@@ -207,11 +207,12 @@ async function reconcileOrcadTransaction(
       }
     }
   }
+  const fallbackIncumbent = await options.fallbackIncumbent?.(transaction.recordBefore)
   const recovery = await recoverOrcadIncumbent(options, {
     transactionStartedAt: transaction.startedAt,
     launchedVersion: plan.launchedVersion,
     incumbent:
-      (await options.fallbackIncumbent?.(transaction.recordBefore)) ??
+      fallbackIncumbent ??
       (plan.activeVersion ? await resolveOrcadSlotIdentity(options, plan.activeVersion) : null),
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState,
@@ -223,7 +224,7 @@ async function reconcileOrcadTransaction(
     : {
         outcome: 'recovered',
         resolution: 'restored-incumbent',
-        activeVersion: plan.activeVersion,
+        activeVersion: fallbackIncumbent ? null : plan.activeVersion,
         readiness: recovery.readiness
       }
 }

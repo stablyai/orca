@@ -25,6 +25,7 @@ import {
   supervisedOrcadRecoveryOptions,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
+import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
 import {
   ACTIVE,
   alive,
@@ -233,7 +234,19 @@ describe.skipIf(process.platform === 'win32')(
       await exited
       await rm(profile.activeDir, { recursive: true, force: true })
 
-      expect(await profile.select()).toEqual({ kind: 'base', reason: 'newer-base' })
+      const logs: string[] = []
+      expect(
+        await selectSupervisedOrcadBoot({
+          appRoot: profile.appRoot,
+          userDataPath: profile.userDataPath,
+          conn: profile.conn,
+          host: HOST,
+          log: (line) => logs.push(line)
+        })
+      ).toEqual({ kind: 'base', reason: 'newer-base' })
+      expect(logs).toContainEqual(
+        expect.stringContaining('restored-incumbent, active base tarball')
+      )
       expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toContain(
         'before-update'
       )
