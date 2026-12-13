@@ -462,3 +462,34 @@ describe('resolveSelectedWorktree', () => {
     expect(resolveSelectedWorktree(undefined, [], '/repo/session-wt')).toBe('/repo/session-wt')
   })
 })
+
+describe('collectBotExplorerWorktrees catalog-backed unreachable', () => {
+  const live = [
+    { id: 'repo-1::/repo/kept', path: '/repo/kept', displayName: '', branch: undefined }
+  ]
+
+  it("keeps a catalog-backed worker's unreachable state on the proven row", () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          // A terminal census failure leaves the worker unreachable; the checkout is still listed.
+          running: [worker({ key: 'w1', state: 'unreachable', worktreeId: 'repo-1::/repo/kept' })]
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    const kept = worktrees.find((worktree) => worktree.worktreeId === 'repo-1::/repo/kept')
+    expect(kept?.unreachable).toBe(true)
+  })
+
+  it('keeps a reachable catalog-backed worker enabled', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [chat({ running: [worker({ key: 'w1', worktreeId: 'repo-1::/repo/kept' })] })],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    const kept = worktrees.find((worktree) => worktree.worktreeId === 'repo-1::/repo/kept')
+    expect(kept?.unreachable ?? false).toBe(false)
+  })
+})

@@ -224,7 +224,10 @@ export function collectBotExplorerWorktrees(args: {
           worktreeId: liveRow.id,
           name: worktreeRowName(liveRow, worker.title),
           branch: liveRow.branch ?? worker.branch,
-          path: liveRow.path
+          path: liveRow.path,
+          // Catalog membership proves the checkout exists, not that the worker is reachable:
+          // a terminal census failure leaves the worker `unreachable` and the row must say so.
+          unreachable: worker.state === 'unreachable' || undefined
         })
       } else {
         const worktree = workerWorktree(worker)

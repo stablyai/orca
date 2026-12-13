@@ -19,6 +19,7 @@ import {
 } from './mobile-file-explorer-worktrees'
 import { setBotExplorerWorktree, useBotExplorerWorktree } from './explorer-worktree-store'
 import { useLiveExplorerWorktrees } from './use-live-explorer-worktrees'
+import { useExplorerFinishedWorkers } from './use-explorer-finished-workers'
 
 function worktreeLabel(worktree: MobileExplorerWorktree, t: Translate): string {
   if (worktree.home) {
@@ -128,15 +129,30 @@ export function MobileBotFileExplorer(props: {
   const remembered = useBotExplorerWorktree(props.hostId, props.botId)
   const { client, state: connState } = useWorkspaceClient(props.hostId)
   const live = useLiveExplorerWorktrees(client, connState)
+  // The chat tree caps each chat's shown finished workers; the extra pages carry the rest of the
+  // workspaces this tab must offer.
+  const extraFinished = useExplorerFinishedWorkers(client, connState, props.botId, props.chats)
+  const chats = useMemo(
+    () =>
+      extraFinished.size === 0
+        ? props.chats
+        : props.chats.map((chat) => {
+            const more = extraFinished.get(chat.chatId)
+            return more && more.length > 0
+              ? { ...chat, finished: [...chat.finished, ...more] }
+              : chat
+          }),
+    [props.chats, extraFinished]
+  )
   const worktrees = useMemo(
     () =>
       collectBotExplorerWorktrees({
-        chats: props.chats,
+        chats,
         folderWorkspaceId: props.folderWorkspaceId,
         fallbackWorktreeId: props.sessionWorktreeId,
         live: live ?? undefined
       }),
-    [props.chats, props.folderWorkspaceId, props.sessionWorktreeId, live]
+    [chats, props.folderWorkspaceId, props.sessionWorktreeId, live]
   )
   // A pick the list no longer holds falls back to the session's own worktree.
   const selected = resolveSelectedWorktree(remembered, worktrees, props.sessionWorktreeId)
