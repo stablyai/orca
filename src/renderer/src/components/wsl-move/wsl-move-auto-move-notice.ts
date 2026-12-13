@@ -16,6 +16,13 @@ import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
 const NOTICE_ID = 'wsl-move-auto-notice:'
 /** The notices this window shows, by toast id, so one main cleared is taken down too. */
 const shown = new Set<string>()
+/** A shown notice lists a repo this window had no name for yet (its lists load after it). */
+let missingNames = false
+
+/** Whether a shown notice would name more repos once this window's lists change. */
+export function wslAutoMoveNoticesMissNames(): boolean {
+  return missingNames
+}
 
 function seen(distro: string): void {
   void window.api.wslMove.orchestratorUserAction({ distro, action: 'notice-seen' })
@@ -59,23 +66,23 @@ function skippedText(
   return names
     ? translate(
         'wslMove.orchestrator.autoMovedNoticeSkippedNamed',
-        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To move this computer’s copy instead, first remove the project on the {{distro}} host, then use Move on that host in Settings.',
+        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.',
         {
           count,
           names,
           distro,
           defaultValue_one:
-            '{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To move this computer’s copy instead, first remove the project on the {{distro}} host, then use Move on that host in Settings.'
+            '{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.'
         }
       )
     : translate(
         'wslMove.orchestrator.autoMovedNoticeSkipped',
-        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To move this computer’s copy instead, first remove the project on the {{distro}} host, then use Move on that host in Settings.',
+        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.',
         {
           count,
           distro,
           defaultValue_one:
-            '{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To move this computer’s copy instead, first remove the project on the {{distro}} host, then use Move on that host in Settings.'
+            '{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.'
         }
       )
 }
@@ -128,10 +135,14 @@ export function showWslAutoMoveNotices(
   nameOf: WslAutoMoveNoticeRepoName = () => undefined
 ): void {
   const current = new Set<string>()
+  missingNames = false
   for (const record of records) {
     const notice = wslMoveVisibleNotice(record)
     if (!notice) {
       continue
+    }
+    if (notice.kind === 'moved' && notice.skipped?.some(({ id }) => nameOf(id) === undefined)) {
+      missingNames = true
     }
     const { distro } = record
     const id = `${NOTICE_ID}${distro.toLowerCase()}`

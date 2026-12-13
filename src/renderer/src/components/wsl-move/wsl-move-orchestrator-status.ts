@@ -9,7 +9,7 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
-import { showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
+import { showWslAutoMoveNotices, wslAutoMoveNoticesMissNames } from './wsl-move-auto-move-notice'
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 import { useAppStore } from '@/store'
 
@@ -103,9 +103,19 @@ export function followWslMoveOrchestratorStatus(): () => void {
       showWslAutoMoveNotices(list, repoName)
     }
   })
+  // After the move's reload the repo lists load after the notice: name them once they do.
+  const stopNames = useAppStore.subscribe((state, previous) => {
+    if (live && loaded && state.repos !== previous.repos && wslAutoMoveNoticesMissNames()) {
+      showWslAutoMoveNotices(
+        Object.values(useWslMoveOrchestratorStatus.getState().records),
+        repoName
+      )
+    }
+  })
   return () => {
     live = false
     stop()
+    stopNames()
     useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
   }
 }

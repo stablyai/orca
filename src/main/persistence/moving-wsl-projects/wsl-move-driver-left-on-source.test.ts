@@ -36,19 +36,15 @@ vi.mock('./execution/wsl-move-driver-journal', () => ({
 vi.mock('./quiescence/wsl-move-quiesce', () => ({
   quiesceWslMove: async () => ({ outcome: 'quiesced', cutover: CUTOVER })
 }))
-// The re-export under the fence fails; the reset finds the host committed, so the run finishes.
-vi.mock('./cutover-recovery/wsl-move-reset', () => ({
-  resetWslMoveToZero: async () => ({
-    outcome: 'committed',
-    cutover: { manifest: { source: { distro: 'Ubuntu' } } }
-  })
-}))
+// The re-export under the fence fails, so the run asks the reset: committed, or no answer.
+const resetWslMoveToZero = vi.hoisted(() => vi.fn())
+vi.mock('./cutover-recovery/wsl-move-reset', () => ({ resetWslMoveToZero }))
 vi.mock('./execution/wsl-move-driver-finish', () => ({ finishWslMove: async () => MOVED }))
 
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
 describe('a run that reached the host', () => {
-  it('returns the projects its plan left on this computer', async () => {
+  const run = async (): Promise<WslMoveResult> => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these on this path.
     const deps = {
       newMigrationId: () => 'move-1',
@@ -66,7 +62,19 @@ describe('a run that reached the host', () => {
       quiesce: {},
       gateInputs: () => ({})
     } as unknown as WslMoveDriverDeps
-    const result = await moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
-    expect(result).toMatchObject({ outcome: 'moved', refused: REFUSED })
+    return moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
+  }
+
+  it('returns the projects its plan left on this computer', async () => {
+    resetWslMoveToZero.mockResolvedValueOnce({
+      outcome: 'committed',
+      cutover: { manifest: { source: { distro: 'Ubuntu' } } }
+    })
+    expect(await run()).toMatchObject({ outcome: 'moved', refused: REFUSED })
+  })
+
+  it('returns them when it waits for the host to answer', async () => {
+    resetWslMoveToZero.mockRejectedValueOnce(new Error('host unreachable'))
+    expect(await run()).toMatchObject({ outcome: 'waiting-for-host', refused: REFUSED })
   })
 })
