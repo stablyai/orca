@@ -26606,6 +26606,7 @@
       "automationRun": "Automation run",
       "botCount_one": "{{count}} bot",
       "botCount_other": "{{count}} bots",
+      "conversation": "Conversation",
       "empty": "No bots yet. Make one from the Bots section.",
       "filterAll": "All",
       "homeChat": "Home Chat",

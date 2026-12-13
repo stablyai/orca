@@ -27563,6 +27563,7 @@
       "botCount_many": "{{count}} ботов",
       "botCount_one": "{{count}} бот",
       "botCount_other": "{{count}} бота",
+      "conversation": "Беседа",
       "empty": "Ботов пока нет. Создайте бота в разделе «Боты».",
       "filterAll": "Все",
       "homeChat": "Главный чат",

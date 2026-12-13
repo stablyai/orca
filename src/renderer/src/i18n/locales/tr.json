@@ -26591,6 +26591,7 @@
       "automationRun": "Otomasyon çalıştırması",
       "botCount_one": "{{count}} bot",
       "botCount_other": "{{count}} bot",
+      "conversation": "Sohbet",
       "empty": "Henüz bot yok. Bots bölümünden bir tane oluşturun.",
       "filterAll": "Tümü",
       "homeChat": "Home Chat",

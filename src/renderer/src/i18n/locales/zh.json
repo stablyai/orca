@@ -25608,6 +25608,7 @@
       "automationRun": "自动化运行",
       "botCount_one": "{{count}} 个机器人",
       "botCount_other": "{{count}} 个机器人",
+      "conversation": "对话",
       "empty": "还没有机器人。请在 Bots 区域创建一个。",
       "filterAll": "全部",
       "homeChat": "主聊天",

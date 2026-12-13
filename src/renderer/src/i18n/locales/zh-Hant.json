@@ -26591,6 +26591,7 @@
       "automationRun": "自動化執行",
       "botCount_one": "{{count}} 個機器人",
       "botCount_other": "{{count}} 個機器人",
+      "conversation": "對話",
       "empty": "還沒有機器人。請在機器人區域建立一個。",
       "filterAll": "全部",
       "homeChat": "Home Chat",

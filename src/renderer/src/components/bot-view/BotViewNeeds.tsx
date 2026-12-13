@@ -110,14 +110,18 @@ export function botViewNeedChat(
       }
     case 'session': {
       const { row } = need
-      const sessionId = row.kind === 'worker' ? null : row.sessionId
-      return sessionId
-        ? {
-            sessionId,
-            place: botActivityRowTitle(row),
-            openInBot: () => openBotSession(bot, sessionId)
-          }
-        : null
+      // A chat worker waits in its own chat; a terminal worker has none and opens its pane.
+      const sessionId = row.kind === 'worker' ? (row.worker?.chatSessionId ?? null) : row.sessionId
+      if (!sessionId) {
+        return null
+      }
+      // Open in bot goes where the row's own opener goes: a worker's tab, or the chat.
+      const opener = rowOpener(row, bot)
+      return {
+        sessionId,
+        place: botActivityRowTitle(row),
+        openInBot: opener ?? (() => openBotSession(bot, sessionId))
+      }
     }
     case 'connector':
     case 'access':

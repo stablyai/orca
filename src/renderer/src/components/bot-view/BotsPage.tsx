@@ -1,7 +1,7 @@
 // The Bots page on the app rail: every bot side by side, the ones that need the owner first, each with
 // what it waits on and what it has running joined under it; quiet bots fold into one card at the end.
 // A question or an item opens in a panel on the right, so answering it doesn't leave the page.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
@@ -16,7 +16,13 @@ import { appStoreActions } from '@/store/actions'
 import { BotAvatar } from '../bots/BotAvatar'
 import { openBotFromSidebar } from '../bots/BotRow'
 import { useBotSidebarFacts } from '../bots/use-bot-sidebar-facts'
-import { BotViewColumn, botViewKey, type BotViewCounts, type BotViewFact } from './BotViewColumn'
+import {
+  BotViewColumn,
+  botViewKey,
+  useBotViewQuietProgress,
+  type BotViewCounts,
+  type BotViewFact
+} from './BotViewColumn'
 import { botViewGroups } from './bot-view-groups'
 import {
   BotViewSelectContext,
@@ -28,8 +34,21 @@ import {
 import { BotViewSidePanel } from './BotViewSidePanel'
 
 /** A quiet bot opens its Home chat on the right, so asking it something new takes one click. */
-function QuietRow({ bot, paused }: { bot: Bot; paused: boolean }): React.JSX.Element {
+function QuietRow({
+  bot,
+  paused,
+  reportCounts,
+  hidden
+}: {
+  bot: Bot
+  paused: boolean
+  reportCounts: Dispatch<SetStateAction<BotViewCounts>>
+  /** Filtered out but kept mounted, so its report still reaches the page. */
+  hidden: boolean
+}): React.JSX.Element {
   const t = useTranslate()
+  // Items in progress lift a quiet bot into its own column (the page reads this report).
+  useBotViewQuietProgress(bot, reportCounts)
   const home = useBotViewHomeOpener(bot, t('components.botView.homeChat', 'Home Chat'), () =>
     openBotFromSidebar(bot, () => {})
   )
@@ -39,7 +58,8 @@ function QuietRow({ bot, paused }: { bot: Bot; paused: boolean }): React.JSX.Ele
       aria-pressed={home.selected || undefined}
       onClick={home.open}
       className={cn(
-        'flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        hidden ? 'hidden' : 'flex',
         home.selected && 'bg-accent text-accent-foreground'
       )}
     >
@@ -52,18 +72,37 @@ function QuietRow({ bot, paused }: { bot: Bot; paused: boolean }): React.JSX.Ele
   )
 }
 
-function QuietColumn({ facts }: { facts: readonly BotViewFact[] }): React.JSX.Element {
+function QuietColumn({
+  facts,
+  shown,
+  reportCounts
+}: {
+  facts: readonly BotViewFact[]
+  /** Whether a quiet bot shows under the current filter and search. */
+  shown: (fact: BotViewFact) => boolean
+  reportCounts: Dispatch<SetStateAction<BotViewCounts>>
+}): React.JSX.Element {
   const t = useTranslate()
+  const count = facts.filter(shown).length
   return (
     <section
-      className="flex w-[300px] shrink-0 flex-col gap-1 rounded-xl border border-dashed border-border bg-card/60 p-2"
+      className={cn(
+        'w-[300px] shrink-0 flex-col gap-1 rounded-xl border border-dashed border-border bg-card/60 p-2',
+        count > 0 ? 'flex' : 'hidden'
+      )}
       aria-label={t('components.botView.quiet', 'Quiet')}
     >
       <h2 className="px-1 pb-1 text-xs font-medium text-muted-foreground">
-        {t('components.botView.quietCount', 'Quiet · {{count}}', { count: facts.length })}
+        {t('components.botView.quietCount', 'Quiet · {{count}}', { count })}
       </h2>
-      {facts.map(({ bot, paused }) => (
-        <QuietRow key={botViewKey(bot)} bot={bot} paused={paused} />
+      {facts.map((fact) => (
+        <QuietRow
+          key={botViewKey(fact.bot)}
+          bot={fact.bot}
+          paused={fact.paused}
+          reportCounts={reportCounts}
+          hidden={!shown(fact)}
+        />
       ))}
     </section>
   )
@@ -116,7 +155,7 @@ export default function BotsPage(): React.JSX.Element {
   const closePanel = useLatestHandler((): void => setSelected(null))
   useEscapeCloses(() => (selected ? setSelected(null) : appStoreActions.closeBotsPage()))
   const { savedFacts } = useBotSidebarFacts()
-  const { active, unread, quiet } = useMemo(() => botViewGroups(savedFacts), [savedFacts])
+  const groups = useMemo(() => botViewGroups(savedFacts), [savedFacts])
   const [counts, setCounts] = useState<BotViewCounts>(() => new Map())
   const [filter, setFilter] = useState<BotViewFilter>('all')
   const [query, setQuery] = useState('')
@@ -131,6 +170,15 @@ export default function BotsPage(): React.JSX.Element {
     progress += count.progress
   }
   const countOf = (fact: BotViewFact) => counts.get(botViewKey(fact.bot))
+  // A bot with nothing asked or running can still hold items in progress: it gets a column too.
+  const holdsWork = (fact: BotViewFact): boolean => (countOf(fact)?.progress ?? 0) > 0
+  const active = [
+    ...groups.active,
+    ...groups.unread.filter(holdsWork),
+    ...groups.quiet.filter(holdsWork)
+  ]
+  const unread = groups.unread.filter((fact) => !holdsWork(fact))
+  const quiet = groups.quiet.filter((fact) => !holdsWork(fact))
   const asks = (fact: BotViewFact): boolean =>
     fact.sortSignal === 'attention' || (countOf(fact)?.needs ?? 0) > 0
   const works = (fact: BotViewFact): boolean =>
@@ -140,10 +188,8 @@ export default function BotsPage(): React.JSX.Element {
   const shownActive = (fact: BotViewFact): boolean =>
     nameMatches(fact, query) &&
     (filter === 'all' || (filter === 'needs' ? asks(fact) : works(fact)))
-  const shownUnread = filter === 'all' ? unread.filter((fact) => nameMatches(fact, query)) : []
-  const shownQuiet = filter === 'all' ? quiet.filter((fact) => nameMatches(fact, query)) : []
-  const nothingShown =
-    !active.some(shownActive) && shownUnread.length === 0 && shownQuiet.length === 0
+  const shownIdle = (fact: BotViewFact): boolean => filter === 'all' && nameMatches(fact, query)
+  const nothingShown = !active.some(shownActive) && ![...unread, ...quiet].some(shownIdle)
   // Every ask the page can answer on its right, bot by bot in the page's order: the panel steps
   // through them, and an answer moves on to the next.
   const waiting = active.flatMap((fact) => countOf(fact)?.waiting ?? [])
@@ -160,7 +206,11 @@ export default function BotsPage(): React.JSX.Element {
   })
   // Enter in the search box: the first bot it finds opens its Home chat, ready for a new ask.
   const askFirstMatch = (): void => {
-    const first = [...active.filter(shownActive), ...shownUnread, ...shownQuiet][0]
+    const first = [
+      ...active.filter(shownActive),
+      ...unread.filter(shownIdle),
+      ...quiet.filter(shownIdle)
+    ][0]
     if (!first) {
       return
     }
@@ -251,25 +301,28 @@ export default function BotsPage(): React.JSX.Element {
                   </p>
                 ) : (
                   <div className="flex flex-wrap items-start justify-center gap-6 px-6 pt-5 pb-20">
-                    {/* Every working bot stays mounted, filtered or not, so the totals and the
-                      Waiting order keep counting what it holds. */}
+                    {/* Every bot stays mounted, filtered or not, so the totals, the Waiting order
+                      and the items-in-progress lift keep counting what each holds. */}
                     {active.map((fact) => (
                       <BotViewColumn
                         key={botViewKey(fact.bot)}
                         fact={fact}
+                        active
                         reportCounts={setCounts}
                         needsOnly={filter === 'needs'}
                         hidden={!shownActive(fact)}
                       />
                     ))}
-                    {shownUnread.map((fact) => (
+                    {unread.map((fact) => (
                       <BotViewColumn
                         key={botViewKey(fact.bot)}
                         fact={fact}
+                        active={false}
                         reportCounts={setCounts}
+                        hidden={!shownIdle(fact)}
                       />
                     ))}
-                    {shownQuiet.length > 0 ? <QuietColumn facts={shownQuiet} /> : null}
+                    <QuietColumn facts={quiet} shown={shownIdle} reportCounts={setCounts} />
                     {nothingShown ? (
                       <p className="w-full py-10 text-center text-sm text-muted-foreground">
                         {query.trim() !== ''

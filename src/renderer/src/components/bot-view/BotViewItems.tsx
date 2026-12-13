@@ -26,7 +26,7 @@ export type BotViewItems = {
 }
 
 export function useBotViewItems(bot: Bot, workers: readonly BotWorkerRow[]): BotViewItems {
-  const { read } = useBotItems(bot)
+  const { read, landed } = useBotItems(bot)
   // Snoozes and staleness move on a clock; a minute is fine-grained enough for both.
   const now = useNow(60_000)
   const items = read?.items ?? []
@@ -41,7 +41,8 @@ export function useBotViewItems(bot: Bot, workers: readonly BotWorkerRow[]): Bot
   }
   const onWorkers = new Set([...byWorker.values()].map((item) => item.uid))
   return {
-    landed: read !== null,
+    // A kept list from before can be stale or empty; only a read that landed this session counts.
+    landed: landed && read !== null,
     needing: items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you'),
     working: items.filter(
       (item) => botItemGroupOf(item, staleDays, now) === 'working' && !onWorkers.has(item.uid)

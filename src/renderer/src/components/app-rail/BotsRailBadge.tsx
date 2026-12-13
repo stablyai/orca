@@ -23,7 +23,8 @@ export const BotsRailBadge = React.memo(function BotsRailBadge({
   return (
     <>
       {/* Always present, so the button's aria-describedby never names a missing element. */}
-      <span id={id} className="sr-only">
+      {/* Polite, so a bot starting to wait is announced without interrupting. */}
+      <span id={id} className="sr-only" role="status" aria-live="polite">
         {count > 0
           ? t('components.botView.railNeedsYou', '{{count}} bots need you', {
               count,

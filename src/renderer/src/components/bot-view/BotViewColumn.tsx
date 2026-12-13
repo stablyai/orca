@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotWorkerRow } from '../../../../shared/bots/bot-activity-model'
 import type { BotPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { BotAvatar } from '../bots/BotAvatar'
@@ -15,7 +16,6 @@ import { useBotActivity } from '../bots/use-bot-activity'
 import { useBotChatTree } from '../bots/use-bot-chat-tree'
 import { useBotHostLabel } from '../bots/use-bot-host-label'
 import { useBotNow } from '../bots/use-bot-now'
-import { botViewIsActive } from './bot-view-groups'
 import {
   BotViewShowsDevicesContext,
   botViewSessionKey,
@@ -84,6 +84,22 @@ function useReportCounts(report: ReportCounts, key: string, count: BotViewCount)
         return next
       })
   }, [report, key, needs, running, progress, keys])
+}
+
+const NO_WORKERS: readonly BotWorkerRow[] = []
+const NO_WAITING: readonly BotViewSelection[] = []
+
+/** A bot with nothing running or asked can still hold items in progress (nothing moves an item on
+ *  when its turn ends): read its items, as its Items tab does, and report them, so the page gives it
+ *  a column instead of folding it away as quiet. */
+export function useBotViewQuietProgress(bot: Bot, report: ReportCounts): void {
+  const items = useBotViewItems(bot, NO_WORKERS)
+  useReportCounts(report, botViewKey(bot), {
+    needs: 0,
+    running: 0,
+    progress: items.working.length,
+    waiting: NO_WAITING
+  })
 }
 
 const STATE_DOT: Record<Exclude<BotPreviewSignal, null>, string> = {
@@ -171,10 +187,11 @@ function ActiveColumn({
   const listedItems = useListedBotItemsNeedingOwner(bot) ?? 0
   const work = useBotViewWork(bot, activity, chats)
   const items = useBotViewItems(bot, work.workers)
-  const needs = now.needs.length + (items.landed ? items.needing.length : listedItems)
+  // Counts and the Waiting order take the reader's own asks; other people's stay listed, uncounted.
+  const needs = now.ownNeeds.length + (items.landed ? items.needing.length : listedItems)
   const homeChat = t('components.botView.homeChat', 'Home Chat')
   const waiting: BotViewSelection[] = [
-    ...now.needs.flatMap((need): BotViewSelection[] => {
+    ...now.ownNeeds.flatMap((need): BotViewSelection[] => {
       const chat = botViewNeedChat(bot, need, homeChat)
       return chat
         ? [{ kind: 'session', key: botViewSessionKey(bot, chat.sessionId), bot, ...chat }]
@@ -217,7 +234,9 @@ function ActiveColumn({
   return (
     <>
       <BotViewBotCard bot={bot} signal={fact.sortSignal} line={line} />
-      {needs > 0 || (!needsOnly && (work.count > 0 || items.working.length > 0)) ? (
+      {now.needs.length > 0 ||
+      needs > 0 ||
+      (!needsOnly && (work.count > 0 || items.working.length > 0)) ? (
         <BotViewTree>
           <BotViewNeedCards bot={bot} needs={now.needs} items={items} listedItems={listedItems} />
           {needsOnly ? null : (
@@ -232,21 +251,47 @@ function ActiveColumn({
   )
 }
 
+/** A bot with only a new reply: its card, and its items read so items in progress still surface. */
+function UnreadCard({
+  fact,
+  reportCounts
+}: {
+  fact: BotViewFact
+  reportCounts: ReportCounts
+}): React.JSX.Element {
+  const t = useTranslate()
+  useBotViewQuietProgress(fact.bot, reportCounts)
+  return (
+    <BotViewBotCard
+      bot={fact.bot}
+      signal={fact.sortSignal}
+      line={
+        fact.sortSignal === 'unread'
+          ? t('components.botView.newReply', 'New reply')
+          : fact.paused
+            ? t('bots.row.paused', 'Paused')
+            : t('bots.row.idle', 'Idle')
+      }
+    />
+  )
+}
+
 export function BotViewColumn({
   fact,
   reportCounts,
+  active,
   needsOnly = false,
   hidden = false
 }: {
   fact: BotViewFact
   reportCounts: ReportCounts
+  /** It asks, works, or holds items in progress: its column reads and shows all of that. */
+  active: boolean
   /** The Needs you view: its asks only, its work left out. */
   needsOnly?: boolean
   /** Filtered out, but still counted: a hidden column keeps reporting what it holds. */
   hidden?: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
-  const active = botViewIsActive(fact)
   return (
     <section
       className={cn('w-[300px] shrink-0 flex-col', hidden ? 'hidden' : 'flex')}
@@ -255,17 +300,7 @@ export function BotViewColumn({
       {active ? (
         <ActiveColumn fact={fact} reportCounts={reportCounts} needsOnly={needsOnly} />
       ) : (
-        <BotViewBotCard
-          bot={fact.bot}
-          signal={fact.sortSignal}
-          line={
-            fact.sortSignal === 'unread'
-              ? t('components.botView.newReply', 'New reply')
-              : fact.paused
-                ? t('bots.row.paused', 'Paused')
-                : t('bots.row.idle', 'Idle')
-          }
-        />
+        <UnreadCard fact={fact} reportCounts={reportCounts} />
       )}
     </section>
   )

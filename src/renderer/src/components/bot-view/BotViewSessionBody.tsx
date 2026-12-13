@@ -37,15 +37,21 @@ function PromptCard({
   sessionId,
   prompt,
   respond,
+  cancel,
   holds
 }: {
   sessionId: string
   prompt: StructuredPromptItem
   respond: BotSessionPrompt['respond']
+  cancel: BotSessionPrompt['cancel']
   holds: BotSessionPrompt['holds']
 }): React.JSX.Element {
   const send = (response: AgentSessionPromptResponse): void => {
     void respond(prompt, response).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  }
+  // Skip, as in the chat: it also lets a card send its answered questions past optional empty ones.
+  const skip = (): void => {
+    void cancel(prompt).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   const memoryKey = `bot-view:${sessionId}:${prompt.itemId}:${prompt.revision}`
   if (prompt.body.kind === 'approval') {
@@ -56,6 +62,7 @@ function PromptCard({
           approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
           memoryKey={memoryKey}
           onChoose={(optionId) => send({ kind: 'option', optionId })}
+          onCancel={skip}
           isSubmitting={holds(prompt)}
           shouldFocus
           wrapOptions
@@ -79,6 +86,7 @@ function PromptCard({
             send({ kind: 'answers', answers })
           }
         }}
+        onCancel={skip}
         isSubmitting={holds(prompt)}
         shouldFocus
         look={{ frameClassName: 'bg-transparent' }}
@@ -98,17 +106,29 @@ function SessionFeed({
   const t = useTranslate()
   const entries = botViewFeed(items)
   const scroller = useRef<HTMLDivElement | null>(null)
-  const last = entries.at(-1)?.key
-  // Follows the newest line, as the chat does.
+  // Whether the reader sits at the bottom: only then does a new or growing line pull the view along.
+  const pinned = useRef(true)
+  const last = entries.at(-1)
+  const lastKey = last?.key
+  // A streaming reply grows under the same key, so its text (or tool count) is followed too.
+  const lastGrowth =
+    last?.kind === 'tools' ? last.tools.reduce((sum, tool) => sum + tool.count, 0) : last?.text
   useEffect(() => {
     const node = scroller.current
-    if (node) {
+    if (node && pinned.current) {
       node.scrollTop = node.scrollHeight
     }
-  }, [last, working])
+  }, [lastKey, lastGrowth, working])
   return (
     <div
       ref={scroller}
+      role="log"
+      aria-live="polite"
+      aria-label={t('components.botView.conversation', 'Conversation')}
+      onScroll={(event) => {
+        const node = event.currentTarget
+        pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24
+      }}
       className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3"
     >
       {entries.length === 0 && !working ? (
@@ -196,8 +216,9 @@ function SessionComposer({
     if (outcome === 'unconfirmed') {
       toast(t('components.botView.sendUnconfirmed', 'Sent, but Orca couldn’t confirm it arrived.'))
     } else if (outcome !== 'recorded') {
-      // Back in the box, unless they already started typing something else.
-      setText((current) => current || words)
+      // Back in the box, ahead of anything typed meanwhile, so neither the failed message nor the
+      // new draft is lost.
+      setText((current) => (current.trim() ? `${words}\n\n${current}` : words))
       toast.error(t('components.botView.sendFailed', 'Couldn’t send it. It’s back in the box.'))
     }
   }
@@ -248,7 +269,10 @@ export function BotViewSessionBody({
   onAnswered: () => void
 }): React.JSX.Element {
   const { sessionId } = selection
-  const { prompt, items, respond, holds } = useBotSessionPrompt(selection.bot, sessionId)
+  // Asks for the reply as it streams, as the chat does, so the feed follows it live.
+  const { prompt, items, respond, cancel, holds } = useBotSessionPrompt(selection.bot, sessionId, {
+    showsReplyText: true
+  })
   // The ask it showed is answered (here or anywhere): on to the next one, if any waits.
   const asked = useRef(false)
   useEffect(() => {
@@ -267,7 +291,13 @@ export function BotViewSessionBody({
       <SessionFeed items={items} working={working && !prompt} />
       {/* While it waits on an answer the chat takes no message, as the chat's own composer steps aside. */}
       {prompt ? (
-        <PromptCard sessionId={sessionId} prompt={prompt} respond={respond} holds={holds} />
+        <PromptCard
+          sessionId={sessionId}
+          prompt={prompt}
+          respond={respond}
+          cancel={cancel}
+          holds={holds}
+        />
       ) : (
         <SessionComposer selection={selection} working={working} />
       )}
