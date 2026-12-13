@@ -4619,9 +4619,11 @@
       "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",
-      "running": "Fermeture 2 min après la fin",
-      "finished": "Fermeture dans {{countdown}}"
+      "running": "Ferme 2 min après la fin",
+      "finished": "Ferme dans {{countdown}}"
     },
     "terminalLayoutSheet": {
       "title": "Disposition du terminal",

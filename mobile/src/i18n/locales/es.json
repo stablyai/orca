@@ -4619,9 +4619,11 @@
       "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente."
     },
     "workerAutoClose": {
-      "keepOpen": "Mantener abierto",
-      "running": "Se cierra 2 min después de terminar",
-      "finished": "Se cierra en {{countdown}}"
+      "badge": "Worker",
+      "badgeTooltip": "Worker de orquestación",
+      "keepOpen": "Dejar abierto",
+      "running": "Cierra 2 min tras terminar",
+      "finished": "Cierra en {{countdown}}"
     },
     "terminalLayoutSheet": {
       "title": "Diseño del terminal",
