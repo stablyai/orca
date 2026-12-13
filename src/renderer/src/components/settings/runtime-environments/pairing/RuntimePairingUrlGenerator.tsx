@@ -80,7 +80,6 @@ export function RuntimePairingUrlGenerator({
   const { networkInterfaces, refreshingNetworkInterfaces, loadNetworkInterfaces } =
     useRuntimePairingNetworkInterfaces(mountedRef)
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
-  const updateSettings = appStoreActions.updateSettings
   const chosenInterface = useAppStore((state) =>
     readRuntimePairingInterface(state.settings?.runtimePairingInterface)
   )
@@ -103,10 +102,10 @@ export function RuntimePairingUrlGenerator({
         chosenInterface
       )
       if (followed) {
-        void updateSettings({ runtimePairingInterface: followed })
+        void appStoreActions.updateSettings({ runtimePairingInterface: followed })
       }
     }
-  }, [chosenInterface, intent, networkInterfaces, selectedAddress, updateSettings])
+  }, [chosenInterface, intent, networkInterfaces, selectedAddress])
 
   const clearGeneratedUrls = (): void => {
     clearGeneratedRuntimePairingLink()
@@ -315,7 +314,7 @@ export function RuntimePairingUrlGenerator({
         nextChoice?.name !== chosenInterface?.name ||
         nextChoice?.address !== chosenInterface?.address
       ) {
-        void updateSettings({ runtimePairingInterface: nextChoice })
+        void appStoreActions.updateSettings({ runtimePairingInterface: nextChoice })
       }
     } else if (intent === 'another') {
       runtimePairingLinkCache.customAddress = address
@@ -340,7 +339,7 @@ export function RuntimePairingUrlGenerator({
         ? followedRuntimePairingInterface(networkInterfaces, nextAddress, chosenInterface)
         : null
     if (followed) {
-      void updateSettings({ runtimePairingInterface: followed })
+      void appStoreActions.updateSettings({ runtimePairingInterface: followed })
     }
   }
 
