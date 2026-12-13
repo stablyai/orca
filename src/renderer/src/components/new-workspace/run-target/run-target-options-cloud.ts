@@ -30,15 +30,16 @@ export function isOrcaCloudSelection({
   return selected ? isOrcaCloudRecipe(selected) : false
 }
 
+/** "8 vCPU · 16 GB": the machine Orca Cloud runs on. The row's name already says what it is. */
 export function getOrcaCloudDetail(t: Translate = translate): string {
-  return `${t('auto.components.new.workspace.RunTargetCombobox.orcaCloudHosted', 'Sandbox')} · ${t(
+  return t(
     'auto.components.new.workspace.RunTargetCombobox.orcaCloudSpecs2',
     '{{value0}} vCPU · {{value1}} GB',
     {
       value0: String(ORCA_CLOUD_SANDBOX_SPEC.vcpus),
       value1: String(ORCA_CLOUD_SANDBOX_SPEC.memoryGb)
     }
-  )}`
+  )
 }
 
 function matches(haystack: string, query: string): boolean {

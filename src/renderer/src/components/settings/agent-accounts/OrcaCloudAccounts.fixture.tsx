@@ -22,8 +22,7 @@ const ACTIONS: OrcaCloudAccountsActions = {
   remove: async () => null,
   setSource: async () => null,
   copyCode: noop,
-  retryLoad: noop,
-  signIn: noop
+  retryLoad: noop
 }
 const STATUS: OrcaCloudAgentsStatus = {
   credentials: {

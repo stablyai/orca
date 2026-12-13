@@ -24,7 +24,6 @@ export type OrcaCloudAccountsActions = {
   ) => Promise<OrcaCloudAgentsErrorCode | null>
   copyCode: (code: string) => void
   retryLoad: () => void
-  signIn: () => void
 }
 
 export type OrcaCloudAccountsViewProps = {
