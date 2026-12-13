@@ -25,6 +25,7 @@ import {
 } from '../worktree-metadata/worktree-meta-structure-index'
 
 export type StateWriteOptions = {
+  worktreeVisibilityRepo?: { id: string; hostId: ExecutionHostId }
   /** Identities captured before this write purged their locators. */
   removedWorktreeInstances?: readonly WorktreeIdentityRef[]
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */

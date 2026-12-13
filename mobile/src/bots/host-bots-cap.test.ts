@@ -95,6 +95,7 @@ function build(opts: {
     ? [
         project,
         row('ordinary', { parentWorktreeId: 'project' }),
+        row('released-lane', { parentWorktreeId: 'ordinary', botOwner: project.botOwner }),
         row('other-bot', {
           parentWorktreeId: 'project',
           botOwner: { botId: 'other', installationId: 'sample', how: 'created' }
@@ -169,7 +170,7 @@ describe('the phone Bots cap', () => {
       result.sections[0].data
         .filter((item) => item.view.botWorkspace)
         .map((item) => item.row.worktreeId)
-    ).toEqual(['project', 'ordinary'])
+    ).toEqual(['project', 'ordinary', 'released-lane'])
   })
 
   it('lists three bots or fewer whole', () => {

@@ -140,13 +140,31 @@ export function getBotWorkerWorktrees(
   const matchOwner = createBotOwnerMatcher([stamped.owner])
   const belongsToBot = (row: Worktree): boolean =>
     !row.isArchived && (!row.botOwner || Boolean(matchOwner(row)))
-  const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>): Worktree[] =>
-    (childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []).filter(belongsToBot)
+  const linkedRoots = (stamped.linkedRoots ?? []).filter(
+    (row) => !row.isArchived && (!row.botOwner || row.botOwner.released)
+  )
+  // Released ownership stays with the linked project branch, including beneath unstamped parents.
+  const linkedParents = new Set(linkedRoots.map(getWorktreeHostIdentity))
+  const linkedChildren = new Map<string, Worktree[]>()
+  for (const id of linkedParents) {
+    if (id === homeIdentity) {
+      continue
+    }
+    const children = (childrenByParentIdentity.get(id) ?? []).filter(
+      (row) => !row.isArchived && (row.botOwner?.released || belongsToBot(row))
+    )
+    linkedChildren.set(id, children)
+    for (const child of children) {
+      linkedParents.add(getWorktreeHostIdentity(child))
+    }
+  }
+  const childrenOf = (parent: Worktree): Worktree[] => {
+    const id = getWorktreeHostIdentity(parent)
+    return linkedChildren.get(id) ?? (childrenByParentIdentity.get(id) ?? []).filter(belongsToBot)
+  }
   const homeChildren = [
     ...(childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot),
-    ...(stamped.linkedRoots ?? []).filter(
-      (row) => !row.isArchived && (!row.botOwner || row.botOwner.released)
-    )
+    ...linkedRoots
   ]
   const stampedRows = stamped.rows.filter(
     (row) =>

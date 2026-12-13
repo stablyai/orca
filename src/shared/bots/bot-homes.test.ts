@@ -104,13 +104,26 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     }
     const project = makeWorktree('project', { botOwner: formerOwner })
     const formerChild = makeWorktree('former-child', { botOwner: formerOwner })
-    const children = new Map([[getFolderWorkspaceHostIdentity(home), [formerChild]]])
+    const branch = makeWorktree('branch')
+    const released = makeWorktree('released-lane', { botOwner: formerOwner })
+    const foreign = makeWorktree('foreign', { botOwner: { ...formerOwner, released: false } })
+    const children = new Map([
+      [getFolderWorkspaceHostIdentity(home), [formerChild]],
+      [getWorktreeHostIdentity(project), [branch, foreign]],
+      [getWorktreeHostIdentity(branch), [released]],
+      [getWorktreeHostIdentity(foreign), [makeWorktree('foreign-lane', { botOwner: formerOwner })]]
+    ])
     const tree = getBotWorkerWorktrees(home, children, {
       rows: [project, formerChild],
       owner: { installationId: INST, botId: NOVA_ID, hostId: 'local' },
       linkedRoots: [project]
     })
     expect(tree.childWorktrees.map((row) => row.id)).toEqual(['project'])
+    expect(collectListedIdentities(tree)).toEqual([
+      'local|project',
+      'local|branch',
+      'local|released-lane'
+    ])
   })
 
   it('lists every stamped case once in Bots, hides it from Projects, and resolves Reveal with exact ancestors', () => {

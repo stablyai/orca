@@ -30,6 +30,10 @@ it('invalidates linked instances once per removal batch and preserves same-locat
   }))
   const local = links.map((link) => hostWorktreeTarget({ id: link.workspaceId, hostId: 'local' }))
   const remote = hostWorktreeTarget({ id: links[0].workspaceId, hostId: 'ssh:sample' })
+  const project = makeRepo({ id: 'sample', path: join(root, 'sample') })
+  const unrelated = makeRepo({ id: 'separate', path: join(root, 'separate') })
+  profile.addRepo(project)
+  profile.addRepo(unrelated)
   profile.setWorktreeMetaBatch(
     local.map((target, i) => ({ target, meta: { instanceId: links[i].instanceId } }))
   )
@@ -39,6 +43,8 @@ it('invalidates linked instances once per removal batch and preserves same-locat
   watch('writer', links)
   watch('archivist', [{ ...links[0], instanceId: 'earlier-draft' }])
 
+  profile.updateRepo(unrelated, { externalWorktreeVisibility: 'show' })
+  profile.updateRepo(project, { displayName: 'Sample project' })
   profile.removeWorktreeMetaBatch([remote])
   expect(notices).toEqual([])
   expect(profile.peekWorktreeMetaForHost(local[0].id, 'local')?.instanceId).toBe('sample-draft')
@@ -57,7 +63,13 @@ it('projects only the assigned folder instance and keeps a later assignment when
       }
     })
   )
-  const project = makeRepo({ id: 'sample', kind: 'folder', path: join(root, 'sample') })
+  const project = makeRepo({
+    id: 'sample',
+    kind: 'folder',
+    path: join(root, 'sample'),
+    externalWorktreeVisibilityLegacy: false,
+    externalWorktreeVisibility: 'show'
+  })
   await mkdir(project.path)
   profile.addRepo(project)
   const bot = makeTestBot({ folderWorkspaceId: folderId })
@@ -65,7 +77,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   const instanceId = '88888888-0000-4000-8000-000000000001'
   const workspaceId = getRuntimeFolderWorkspaceInstanceId(project, instanceId)
   const target = hostWorktreeTarget({ id: workspaceId, hostId: 'local' })
-  profile.setWorktreeMeta(target, { instanceId })
+  profile.setWorktreeMeta(target, { instanceId, taskFolderRoot: join(root, 'notes') })
   const method = BOT_RPC_METHODS.find((entry) => entry.name === 'bots.chats.linkWorkspace')!
   const db = runtime.getOrchestrationDb()
   db.recordBotConversationActsFor(first, { actsFor: [{ kind: 'owner' }] })
@@ -131,6 +143,14 @@ it('projects only the assigned folder instance and keeps a later assignment when
     instanceId: 'old-instance'
   })
   await readSharedBotChatTreeParts(runtime, { botId: other.id })
+  const hidden = nextNotice()
+  profile.updateRepo(project, { externalWorktreeVisibility: 'hide' })
+  expect(await hidden).toEqual([bot.id])
+  expect(await read()).toEqual([])
+  const visible = nextNotice()
+  profile.updateRepo(project, { externalWorktreeVisibility: 'show' })
+  expect(await visible).toEqual([bot.id])
+  expect(await read()).toEqual([{ chatId: first, workspaceId, instanceId }])
   const parent = profile.createFolderWorkspace({ projectGroupId: groupId, name: 'Research' })
   const nested = nextNotice()
   const childKey = worktreeWorkspaceKey(workspaceId)

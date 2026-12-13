@@ -4,6 +4,7 @@ import {
   worktreeWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import { WORKSPACE_LINEAGE_DOMAINS } from '../persistence/profile-save-domains'
+import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { isActiveFolderParent } from '../runtime/workspaces/catalog/local-project-workspace-roots'
 
@@ -85,12 +86,13 @@ export function watchLinkedBotWorkspaces(
   store?.onStateWritten?.((domains, options) => {
     const folderMayHaveChanged =
       domains?.includes('folderWorkspaces') && !options?.preservesUnreadState
-    if (
-      domains &&
-      !options?.removedWorktreeInstances?.length &&
-      !folderMayHaveChanged &&
-      !WORKSPACE_LINEAGE_DOMAINS.some((domain) => domains.includes(domain))
-    ) {
+    const checkLineage =
+      !domains ||
+      folderMayHaveChanged ||
+      WORKSPACE_LINEAGE_DOMAINS.some((domain) => domains.includes(domain))
+    const repo = options?.worktreeVisibilityRepo
+    const visibilityRepoId = repo?.hostId === 'local' ? repo.id : undefined
+    if (!checkLineage && !options?.removedWorktreeInstances?.length && !visibilityRepoId) {
       return
     }
     const affected = new Set<string>()
@@ -99,6 +101,16 @@ export function watchLinkedBotWorkspaces(
     }
     for (const [bot, workspaces] of watched) {
       for (const [id, workspace] of workspaces) {
+        if (
+          visibilityRepoId &&
+          getRepoIdFromWorktreeId(id) === visibilityRepoId &&
+          store.peekWorktreeMetaForHost?.(id, 'local')?.instanceId === workspace.instanceId
+        ) {
+          affected.add(bot)
+        }
+        if (!checkLineage) {
+          continue
+        }
         const parent = savedParent(store, id, workspace.instanceId)
         if (parent !== workspace.parent) {
           workspace.parent = parent

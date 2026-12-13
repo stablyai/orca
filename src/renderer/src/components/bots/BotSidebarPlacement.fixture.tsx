@@ -65,7 +65,7 @@ async function waitForFold(frame: HTMLElement, state: 'working' | 'idle' | 'offl
   throw new Error(`The folded row did not reach ${state}`)
 }
 
-function foldedPlacement(transition: 'reconnect' | 'close') {
+function foldedPlacement(transition: 'reconnect' | 'close' | 'visibility') {
   let closed = false
   let linked = true
   return defineFixture({
@@ -145,14 +145,21 @@ function foldedPlacement(transition: 'reconnect' | 'close') {
         await waitForFold(frame, 'offline')
         linked = false
         listHost(true)
-      } else {
+      } else if (transition === 'close') {
         closed = true
         emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['chats'] })
+      } else {
+        linked = false
+        emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['workspaceLinks'] })
       }
       await waitForFold(frame, 'idle')
       if (transition === 'close') {
         closed = false
         emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['chats'] })
+        await waitForFold(frame, 'working')
+      } else if (transition === 'visibility') {
+        linked = true
+        emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['workspaceLinks'] })
         await waitForFold(frame, 'working')
       }
     }
@@ -161,3 +168,4 @@ function foldedPlacement(transition: 'reconnect' | 'close') {
 
 export const reconnected = foldedPlacement('reconnect')
 export const closedSideChat = foldedPlacement('close')
+export const restoredWorkspace = foldedPlacement('visibility')
