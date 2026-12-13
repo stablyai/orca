@@ -58,7 +58,7 @@ export function AppRailAccountMenu({
   onOpenSettings,
   tabStop
 }: {
-  /** The rail's one Help owner; its dialog is rendered by the rail, not here. */
+  /** The rail's one Help owner. */
   help: HelpMenuController
   /** Unfinished core setup (done/total), or null once it's done or unknown. */
   milestones: SetupMilestones | null

@@ -3,16 +3,12 @@ import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import type * as SidebarFeedbackDialogModule from '../sidebar-feedback/SidebarFeedbackDialog'
 
-// Keep feedback off the boot graph; menu warming and selection share the same lazy module entry.
+// Keep feedback off the boot graph; warms the module the root feedback modal lazy-loads.
 const loadSidebarFeedbackDialog = (): Promise<typeof SidebarFeedbackDialogModule> =>
   import('../sidebar-feedback/SidebarFeedbackDialog')
-
-const SidebarFeedbackDialog = lazyWithRetry(
-  () => loadSidebarFeedbackDialog().then((module) => ({ default: module.SidebarFeedbackDialog })),
-  { reloadKey: 'sidebar-feedback-dialog' }
-)
 
 const LazyHelpMenuItems = lazyWithRetry(
   () => import('./HelpMenuItems').then((module) => ({ default: module.HelpMenuItems })),
@@ -41,10 +37,9 @@ export function MilestonesMenuItem({
   )
 }
 
-/** Help's menu rows and feedback dialog, so the same Help can open from its own button or as a More submenu. */
+/** Help's menu rows, so the same Help can open from its own button or as a More submenu. */
 export type HelpMenuController = {
   items: React.ReactNode
-  dialog: React.ReactNode
   handleMenuOpenChange: (open: boolean) => void
 }
 
@@ -55,9 +50,6 @@ export function useHelpMenuController(
   milestones: SetupMilestones | null,
   dividers: HelpMenuDividers = 'default'
 ): HelpMenuController {
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
-  // Retain the mounted dialog through its closing animation.
-  const [feedbackDialogMounted, setFeedbackDialogMounted] = useState(false)
   const t = useTranslate()
   const [isRestartingOrca, setIsRestartingOrca] = useState(false)
   const lastShowOnboardingAtRef = React.useRef(0)
@@ -89,9 +81,9 @@ export function useHelpMenuController(
     }
   }
 
+  // Root-owned so the native Help menu and every in-app Help menu open the same dialog.
   const handleOpenFeedback = (): void => {
-    setFeedbackDialogMounted(true)
-    setFeedbackOpen(true)
+    useAppStore.getState().openModal('feedback')
   }
 
   return {
@@ -106,15 +98,6 @@ export function useHelpMenuController(
           lastShowOnboardingAtRef={lastShowOnboardingAtRef}
         />
       </React.Suspense>
-    ),
-    dialog: (
-      <>
-        {feedbackDialogMounted ? (
-          <React.Suspense fallback={null}>
-            <SidebarFeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
-          </React.Suspense>
-        ) : null}
-      </>
     ),
     handleMenuOpenChange
   }

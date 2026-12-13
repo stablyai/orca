@@ -88,6 +88,11 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:openFeatureTour', listener)
     return () => ipcRenderer.removeListener('ui:openFeatureTour', listener)
   },
+  onOpenFeedback: (callback: () => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
+    ipcRenderer.on('ui:openFeedback', listener)
+    return () => ipcRenderer.removeListener('ui:openFeedback', listener)
+  },
   onOpenCrashReport: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('ui:openCrashReport', listener)

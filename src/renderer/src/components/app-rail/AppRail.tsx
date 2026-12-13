@@ -82,7 +82,7 @@ export function AppRail({
     [setupProgress]
   )
   // Milestones sits at the top of the account menu, so Help's own list leaves it out; the menu has its own groups, so
-  // Help's rows come grouped. The rail owns the controller so its feedback dialog outlives the account menu closing.
+  // Help's rows come grouped.
   const help = useHelpMenuController(null, 'grouped')
 
   const toolbarRef = useRef<HTMLDivElement | null>(null)
@@ -427,8 +427,6 @@ export function AppRail({
             tabStop={tabStopItem === 'account'}
           />
         </div>
-        {/* Rendered outside the account menu so Send Feedback's dialog survives the menu closing. */}
-        {help.dialog}
       </div>
     </AppRailFrame>
   )
