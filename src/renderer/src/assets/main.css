@@ -3860,11 +3860,11 @@ html.native-shell .app-layout {
   animation: none;
 }
 
-/* Virtual-list rows outside the viewport (overscan included) pause only endless loops; finite animations still finish. */
+/* Virtual-list rows outside the viewport (overscan included) drop endless loops; finite animations still finish. */
 [data-row-offscreen] .animate-spin,
 [data-row-offscreen] .animate-pulse,
 [data-row-offscreen] .shimmer:not(.shimmer-once) {
-  animation-play-state: paused;
+  animation: none;
 }
 
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
@@ -6075,9 +6075,9 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   }
 }
 
-/* The descendant pause above doesn't reach pseudo-elements. */
+/* The descendant pause above doesn't reach pseudo-elements; dropping matches the other offscreen loops. */
 [data-animation-offscreen] .browser-agent-cursor-layer::before {
-  animation-play-state: paused;
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

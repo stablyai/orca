@@ -1,3 +1,5 @@
+import { createModalBlurAnimationPause } from './modal-blur-animation-pause'
+
 /** Radix mounts a Dialog or Sheet backdrop only while it is modal; menus and popovers have none. */
 export const MODAL_OVERLAY_SELECTOR =
   ":is([data-slot='dialog-overlay'], [data-slot='sheet-overlay'])"
@@ -16,6 +18,7 @@ export function installBodyOverlayAttributes(): () => void {
     return disposeInstalledObserver
   }
   const body = document.body
+  const blurAnimationPause = createModalBlurAnimationPause(document)
   const observer = new MutationObserver(() => sync())
   const sync = (): void => {
     for (const overlay of body.querySelectorAll(MOUNTED_MODAL_OVERLAY_CHILD_SELECTOR)) {
@@ -30,13 +33,19 @@ export function installBodyOverlayAttributes(): () => void {
       'data-onboarding-overlay-open',
       body.querySelector(ONBOARDING_OVERLAY_CHILD_SELECTOR) !== null
     )
+    blurAnimationPause.sync()
   }
   sync()
   // Overlays portal as direct body children; watching only body children and overlay state keeps
   // the callback off app mutations.
   observer.observe(body, { childList: true })
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-reduce-effects']
+  })
   disposeInstalledObserver = () => {
     observer.disconnect()
+    blurAnimationPause.dispose()
     disposeInstalledObserver = null
   }
   return disposeInstalledObserver
