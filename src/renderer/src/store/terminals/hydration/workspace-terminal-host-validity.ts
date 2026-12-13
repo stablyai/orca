@@ -1,0 +1,184 @@
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import {
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
+import {
+  currentWindowWorkspaceRef,
+  isTabWindow,
+  isWorkspaceOwnedByThisWindow,
+  isWorkspaceWindow,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { agentHomeHostId } from '../../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { AppState } from '../../types'
+import { worktreeCatalogVersionKey } from '../../slices/worktrees/listing/worktree-catalog-version-state'
+import {
+  worktreeHostMatchOptions,
+  worktreeMatchesHost
+} from '../../slices/worktrees/listing/worktree-host-ownership'
+
+export type HydratedWorkspaceHostValidityContext = {
+  readonly repos: readonly Repo[]
+  readonly worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
+  readonly detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult | undefined>>
+  readonly worktreeCatalogAuthorityByRepoHost: AppState['worktreeCatalogAuthorityByRepoHost']
+  readonly folderWorkspaces: readonly FolderWorkspace[]
+  readonly validWorktreeIds: ReadonlySet<string>
+  readonly persistedWorktreeIds: ReadonlySet<string>
+  readonly runtimeHostIdByWorkspaceSessionKey?: Readonly<Record<string, ExecutionHostId>>
+}
+
+/**
+ * Check whether `(worktreeId, hostId)` is valid for selection on `hostId` specifically.
+ * Bare `validWorktreeIds` merges rows and placeholders across hosts, so a paired twin or
+ * placeholder can mask a removed local worktree unless host rows and scan authority are checked.
+ */
+export function isHydratedWorkspaceValidForHost(
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  context: HydratedWorkspaceHostValidityContext
+): boolean {
+  if (!context.validWorktreeIds.has(worktreeId)) {
+    return false
+  }
+  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+    return hostId === LOCAL_EXECUTION_HOST_ID
+  }
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type === 'folder') {
+    if (
+      context.folderWorkspaces.some(
+        (workspace) =>
+          workspace.id === scope.folderWorkspaceId && getRepoExecutionHostId(workspace) === hostId
+      )
+    ) {
+      return true
+    }
+    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return true
+    }
+    return !context.folderWorkspaces.some((workspace) => workspace.id === scope.folderWorkspaceId)
+  }
+
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const matchOptions = worktreeHostMatchOptions({ repos: context.repos }, repoId, hostId)
+  const rowsForHost = (context.worktreesByRepo[repoId] ?? []).filter((worktree) =>
+    worktreeMatchesHost(worktree, hostId, matchOptions)
+  )
+  if (rowsForHost.some((worktree) => worktree.id === worktreeId)) {
+    return true
+  }
+
+  const detected = context.detectedWorktreesByRepo[repoId]
+  const detectedRowsForHost = (detected?.worktrees ?? []).filter((worktree) =>
+    worktreeMatchesHost(worktree, hostId, matchOptions)
+  )
+  const hasExplicitHostAuthority = Boolean(
+    context.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]
+  )
+  const hasAnyHostAuthority = Object.keys(context.worktreeCatalogAuthorityByRepoHost).some((key) =>
+    key.startsWith(`${repoId}\0`)
+  )
+  const hasRepoForHost = context.repos.some(
+    (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId
+  )
+  const authoritativeForHost =
+    hasExplicitHostAuthority ||
+    (detected?.authoritative === true &&
+      (detectedRowsForHost.length > 0 || (detected.worktrees.length === 0 && !hasAnyHostAuthority)))
+  const loadedForHost = rowsForHost.length > 0 && detected?.authoritative !== false
+  if (authoritativeForHost || loadedForHost) {
+    return false
+  }
+
+  const hasRuntimeSessionForHost =
+    context.runtimeHostIdByWorkspaceSessionKey?.[worktreeId] === hostId ||
+    context.runtimeHostIdByWorkspaceSessionKey?.[worktreeWorkspaceKey(worktreeId)] === hostId
+  return (
+    (hasRepoForHost || hasRuntimeSessionForHost) && context.persistedWorktreeIds.has(worktreeId)
+  )
+}
+
+export function resolveHydratedActiveWorkspace(params: {
+  readonly normalizedSessionActiveWorktreeId: string | null
+  readonly sessionExecutionHostId: ExecutionHostId | null | undefined
+  readonly fallbackActiveWorktreeId: string | null
+  readonly hostValidity: HydratedWorkspaceHostValidityContext
+}): {
+  readonly activeWorktreeId: string | null
+  readonly executionHostId: ExecutionHostId | null
+} {
+  const {
+    normalizedSessionActiveWorktreeId,
+    sessionExecutionHostId,
+    fallbackActiveWorktreeId,
+    hostValidity
+  } = params
+  const claimed = currentWindowWorkspaceRef()
+  // A shared agent's Home restores on its live share's host, healing a save from an ended share.
+  const resolveSessionHostId = (worktreeId: string | null): ExecutionHostId | null =>
+    worktreeId
+      ? (agentHomeHostId(worktreeId, {
+          current: sessionExecutionHostId,
+          rows: hostValidity.folderWorkspaces
+        }) ??
+        sessionExecutionHostId ??
+        null)
+      : null
+
+  if (isTabWindow()) {
+    // Keep tab windows tied to their group claim; never inherit main's active workspace.
+    return claimed && hostValidity.validWorktreeIds.has(claimed.workspaceKey)
+      ? { activeWorktreeId: claimed.workspaceKey, executionHostId: claimed.hostId }
+      : { activeWorktreeId: null, executionHostId: null }
+  }
+  if (isWorkspaceWindow()) {
+    const sessionHostId = resolveSessionHostId(normalizedSessionActiveWorktreeId)
+    const sessionTarget = normalizedSessionActiveWorktreeId
+      ? workspaceRefForRenderer(normalizedSessionActiveWorktreeId, sessionHostId)
+      : null
+    if (
+      sessionTarget &&
+      isWorkspaceOwnedByThisWindow(normalizedSessionActiveWorktreeId!, sessionHostId) &&
+      isHydratedWorkspaceValidForHost(
+        normalizedSessionActiveWorktreeId!,
+        sessionTarget.hostId,
+        hostValidity
+      )
+    ) {
+      return {
+        activeWorktreeId: normalizedSessionActiveWorktreeId,
+        executionHostId: sessionTarget.hostId
+      }
+    }
+    // Fall back to the primary claim only when main projected no valid owned active workspace.
+    return claimed &&
+      isHydratedWorkspaceValidForHost(claimed.workspaceKey, claimed.hostId, hostValidity)
+      ? { activeWorktreeId: claimed.workspaceKey, executionHostId: claimed.hostId }
+      : { activeWorktreeId: null, executionHostId: null }
+  }
+  if (
+    normalizedSessionActiveWorktreeId &&
+    hostValidity.validWorktreeIds.has(normalizedSessionActiveWorktreeId)
+  ) {
+    return {
+      activeWorktreeId: normalizedSessionActiveWorktreeId,
+      executionHostId: resolveSessionHostId(normalizedSessionActiveWorktreeId)
+    }
+  }
+  // An empty workspace is valid; fall back from active repo to avoid a blank landing screen.
+  return {
+    activeWorktreeId: fallbackActiveWorktreeId,
+    executionHostId: resolveSessionHostId(fallbackActiveWorktreeId)
+  }
+}

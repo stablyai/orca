@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWindowClaimMembershipRoots
@@ -31,12 +32,12 @@ import {
   desiredOwners,
   ownerByWorkspaceRecord
 } from '../../../../../shared/window-ownership/window-owner-resolution'
-import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { DetectedWorktree, Worktree } from '../../../../../shared/worktree/types'
 import { projectWindowSessionForRead } from '../../../../../main/runtime/window-ownership/window-view-session-read-projection'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { installSetWindowSelectionSync } from '@/runtime/window-ownership/set-window-selection-sync'
@@ -57,18 +58,34 @@ const TWIN_FOLDER_ID = '22222222-3333-4444-8555-666666666666'
 const TWIN_FOLDER_KEY = folderWorkspaceKey(TWIN_FOLDER_ID)
 const GROUP_ID = '10000000-0000-4000-8000-000000000009'
 
+const TAB_BY_WS: Record<string, string> = {
+  [WS_1]: 'tab-alpha-1',
+  [WS_2]: 'tab-alpha-2',
+  [WS_3]: 'tab-alpha-3',
+  [WS_MAIN]: 'tab-alpha-main',
+  [TWIN_FOLDER_KEY]: 'tab-twin-folder'
+}
+
+const LOCAL_REPO: Repo = {
+  id: REPO_ID,
+  path: '/work/alpha',
+  displayName: 'alpha',
+  badgeColor: '#000',
+  addedAt: 1,
+  executionHostId: LOCAL_EXECUTION_HOST_ID
+}
+
+const PAIRED_REPO: Repo = {
+  ...LOCAL_REPO,
+  addedAt: 2,
+  executionHostId: PAIRED_HOST
+}
+
 function stubWindowIdentity(
   windowKey: string,
   windowKind: 'workspace' | 'project' | 'tab' | 'main'
 ): void {
-  vi.stubGlobal('window', {
-    api: {
-      ownership: {
-        windowKey,
-        windowKind
-      }
-    }
-  })
+  vi.stubGlobal('window', { api: { ownership: { windowKey, windowKind } } })
 }
 
 function makeFolder(
@@ -93,39 +110,46 @@ function makeFolder(
   }
 }
 
+function toDetected(worktree: Worktree): DetectedWorktree {
+  return { ...worktree, ownership: 'orca-managed', selectedCheckout: false, visible: true }
+}
+
+function makeLocalWorktrees(): Worktree[] {
+  return [
+    makeWorktree({
+      id: WS_1,
+      repoId: REPO_ID,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      path: '/work/alpha-1',
+      isMainWorktree: true
+    }),
+    makeWorktree({
+      id: WS_2,
+      repoId: REPO_ID,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      path: '/work/alpha-2'
+    }),
+    makeWorktree({
+      id: WS_3,
+      repoId: REPO_ID,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      path: '/work/alpha-3'
+    }),
+    makeWorktree({
+      id: WS_MAIN,
+      repoId: REPO_ID,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      path: '/work/alpha-main'
+    })
+  ]
+}
+
 function seedLocalCatalog(): void {
   useAppStore.setState({
-    repos: [
-      {
-        id: REPO_ID,
-        path: '/work/alpha',
-        displayName: 'alpha',
-        badgeColor: '#000',
-        addedAt: 1
-      }
-    ],
-    worktreesByRepo: {
-      [REPO_ID]: [
-        makeWorktree({ id: WS_1, repoId: REPO_ID, path: '/work/alpha-1', isMainWorktree: true }),
-        makeWorktree({ id: WS_2, repoId: REPO_ID, path: '/work/alpha-2' }),
-        makeWorktree({ id: WS_3, repoId: REPO_ID, path: '/work/alpha-3' }),
-        makeWorktree({ id: WS_MAIN, repoId: REPO_ID, path: '/work/alpha-main' })
-      ]
-    },
+    repos: [LOCAL_REPO],
+    worktreesByRepo: { [REPO_ID]: makeLocalWorktrees() },
     folderWorkspaces: []
   })
-}
-
-const TAB_BY_WS: Record<string, string> = {
-  [WS_1]: 'tab-alpha-1',
-  [WS_2]: 'tab-alpha-2',
-  [WS_3]: 'tab-alpha-3',
-  [WS_MAIN]: 'tab-alpha-main',
-  [TWIN_FOLDER_KEY]: 'tab-twin-folder'
-}
-
-function tabIdFor(ws: string, index: number): string {
-  return TAB_BY_WS[ws] ?? `tab-ws-${index}`
 }
 
 function makeStoredSession(
@@ -137,17 +161,12 @@ function makeStoredSession(
   const openFilesByWorktree: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
   const activeFileIdByWorktree: Record<string, string | null> = {}
   workspaces.forEach((ws, index) => {
-    const tabId = tabIdFor(ws, index)
+    const tabId = TAB_BY_WS[ws] ?? `tab-ws-${index}`
     const filePath = `/work/${ws}/notes.ts`
     tabsByWorktree[ws] = [makeTab({ id: tabId, worktreeId: ws, ptyId: null, sortOrder: 0 })]
     activeTabIdByWorktree[ws] = tabId
     openFilesByWorktree[ws] = [
-      {
-        filePath,
-        relativePath: 'notes.ts',
-        worktreeId: ws,
-        language: 'typescript'
-      }
+      { filePath, relativePath: 'notes.ts', worktreeId: ws, language: 'typescript' }
     ]
     activeFileIdByWorktree[ws] = filePath
   })
@@ -164,6 +183,23 @@ function makeStoredSession(
     activeFileIdByWorktree,
     ...overrides
   }
+}
+
+function setWorkspaceWindowClaims(
+  windowKey: string,
+  claims: readonly { readonly hostId: ExecutionHostId; readonly workspaceKey: string }[],
+  extraOwned: readonly { readonly hostId: ExecutionHostId; readonly workspaceKey: string }[] = []
+): Record<string, string> {
+  const ownerByWorkspace: Record<string, string> = {}
+  for (const item of [...claims, ...extraOwned]) {
+    ownerByWorkspace[workspaceIdentityOf(item.hostId, item.workspaceKey)] = windowKey
+  }
+  const windowClaims: WindowClaim[] = claims.map((c) => ({ kind: 'workspace', ...c }))
+  setWindowOwnershipSnapshot(
+    { claims: [{ windowKey, claims: windowClaims }], ownerByWorkspace },
+    { hydrated: true }
+  )
+  return ownerByWorkspace
 }
 
 function restoreOwnershipFromPersistedRecords(
@@ -185,10 +221,7 @@ function restoreOwnershipFromPersistedRecords(
     pruned.restorable.map((entry) => [entry.windowKey, entry.payload.view])
   )
   return {
-    snapshot: {
-      claims: pruned.windowClaims,
-      ownerByWorkspace: ownerByWorkspaceRecord(applied)
-    },
+    snapshot: { claims: pruned.windowClaims, ownerByWorkspace: ownerByWorkspaceRecord(applied) },
     ownerOf: (ws) => applied.get(ws) ?? MAIN_WINDOW_KEY,
     viewOf: (windowKey) => viewsByWindow.get(windowKey),
     hasSecondaryClaims: pruned.windowClaims.length > 0
@@ -209,20 +242,21 @@ function hydrateAndSync(
   useAppStore.setState({ workspaceSessionReady: true })
 }
 
+function resetBetweenCases(unsubs: (() => void)[]): void {
+  for (const unsub of unsubs.splice(0)) {
+    unsub()
+  }
+  useAppStore.setState(initialStoreState, true)
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+}
+
 describe('workspace terminal hydration active workspace selection', () => {
   const unsubs: (() => void)[] = []
 
-  beforeEach(() => {
-    useAppStore.setState(initialStoreState, true)
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
-  })
+  beforeEach(() => resetBetweenCases(unsubs))
 
   afterEach(() => {
-    for (const unsub of unsubs.splice(0)) {
-      unsub()
-    }
-    useAppStore.setState(initialStoreState, true)
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+    resetBetweenCases(unsubs)
     vi.unstubAllGlobals()
   })
 
@@ -236,33 +270,21 @@ describe('workspace terminal hydration active workspace selection', () => {
       stubWindowIdentity(winKey, 'workspace')
       seedLocalCatalog()
 
-      const claims: WindowClaim[] = [
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_3 }
-      ]
-      const ownerByWorkspace: Record<string, string> = {
-        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_1)]: winKey,
-        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_2)]: winKey,
-        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_3)]: winKey
-      }
-      setWindowOwnershipSnapshot(
-        { claims: [{ windowKey: winKey, claims }], ownerByWorkspace },
-        { hydrated: true }
-      )
-
-      const stored = makeStoredSession([WS_1, WS_2, WS_3, WS_MAIN])
-      const view: WindowOwnershipView = {
-        activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: activeWs },
-        activeRepoId: REPO_ID
-      }
+      const ownerByWorkspace = setWorkspaceWindowClaims(winKey, [
+        { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+        { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
+        { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_3 }
+      ])
       const projected = projectWindowSessionForRead(
-        stored,
+        makeStoredSession([WS_1, WS_2, WS_3, WS_MAIN]),
         LOCAL_EXECUTION_HOST_ID,
         winKey,
         (ws) => ownerByWorkspace[ws] ?? MAIN_WINDOW_KEY,
         true,
-        view
+        {
+          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: activeWs },
+          activeRepoId: REPO_ID
+        }
       )
 
       hydrateAndSync(projected, unsubs)
@@ -286,58 +308,30 @@ describe('workspace terminal hydration active workspace selection', () => {
       stubWindowIdentity(winKey, 'workspace')
       seedLocalCatalog()
 
-      const claims: WindowClaim[] = [
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_3 }
-      ]
       const persistedPayload = encodeWindowOwnershipPayload({
         v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-        claims,
+        claims: [
+          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
+          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_3 }
+        ],
         view: {
           activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: activeWs },
           activeRepoId: REPO_ID
         }
       })
-
       const restored = restoreOwnershipFromPersistedRecords(
         [{ windowKey: winKey, kind: 'workspace', payload: persistedPayload }],
         {
           registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, REPO_ID)]),
           existingFolderWorkspaces: new Set()
         },
-        [
-          makeWorktree({
-            id: WS_1,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            repoId: REPO_ID,
-            path: '/work/alpha-1'
-          }),
-          makeWorktree({
-            id: WS_2,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            repoId: REPO_ID,
-            path: '/work/alpha-2'
-          }),
-          makeWorktree({
-            id: WS_3,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            repoId: REPO_ID,
-            path: '/work/alpha-3'
-          }),
-          makeWorktree({
-            id: WS_MAIN,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            repoId: REPO_ID,
-            path: '/work/alpha-main'
-          })
-        ]
+        makeLocalWorktrees()
       )
-
       setWindowOwnershipSnapshot(restored.snapshot, { hydrated: true })
-      const stored = makeStoredSession([WS_1, WS_2, WS_3, WS_MAIN])
+
       const projected = projectWindowSessionForRead(
-        stored,
+        makeStoredSession([WS_1, WS_2, WS_3, WS_MAIN]),
         LOCAL_EXECUTION_HOST_ID,
         winKey,
         restored.ownerOf,
@@ -361,20 +355,10 @@ describe('workspace terminal hydration active workspace selection', () => {
     stubWindowIdentity(winKey, 'workspace')
     seedLocalCatalog()
 
-    const claims: WindowClaim[] = [
-      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
-      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 }
-    ]
-    const ownerByWorkspace: Record<string, string> = {
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_1)]: winKey,
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_2)]: winKey
-    }
-    setWindowOwnershipSnapshot(
-      { claims: [{ windowKey: winKey, claims }], ownerByWorkspace },
-      { hydrated: true }
-    )
-
-    // Case 1: main projects null activeWorkspace (e.g. previous active workspace no longer owned).
+    const ownerByWorkspace = setWorkspaceWindowClaims(winKey, [
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 }
+    ])
     const stored = makeStoredSession([WS_1, WS_2, WS_MAIN])
     const projectedNull = projectWindowSessionForRead(
       stored,
@@ -392,13 +376,14 @@ describe('workspace terminal hydration active workspace selection', () => {
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_1)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
 
-    for (const unsub of unsubs.splice(0)) {
-      unsub()
-    }
-    useAppStore.setState(initialStoreState, true)
+    resetBetweenCases(unsubs)
     seedLocalCatalog()
+    setWorkspaceWindowClaims(winKey, [
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 }
+    ])
 
-    // Case 2: even if an unprojected session names a workspace owned by main, reject it and fall back to first claim.
+    // Unprojected session naming a workspace owned by main must still fall back to claim 0.
     hydrateAndSync(stored, unsubs)
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_1)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
@@ -409,68 +394,51 @@ describe('workspace terminal hydration active workspace selection', () => {
     const localWin = 'win-single-local'
     stubWindowIdentity(localWin, 'workspace')
     seedLocalCatalog()
-    const localClaims: WindowClaim[] = [
-      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 }
-    ]
-    const localOwners = { [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_1)]: localWin }
-    setWindowOwnershipSnapshot(
-      { claims: [{ windowKey: localWin, claims: localClaims }], ownerByWorkspace: localOwners },
-      { hydrated: true }
+    const localOwners = setWorkspaceWindowClaims(localWin, [
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 }
+    ])
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_MAIN]),
+        LOCAL_EXECUTION_HOST_ID,
+        localWin,
+        (ws) => localOwners[ws] ?? MAIN_WINDOW_KEY,
+        true,
+        {
+          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+          activeRepoId: REPO_ID
+        }
+      ),
+      unsubs
     )
-    const localProjected = projectWindowSessionForRead(
-      makeStoredSession([WS_1, WS_MAIN]),
-      LOCAL_EXECUTION_HOST_ID,
-      localWin,
-      (ws) => localOwners[ws] ?? MAIN_WINDOW_KEY,
-      true,
-      {
-        activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
-        activeRepoId: REPO_ID
-      }
-    )
-    hydrateAndSync(localProjected, unsubs)
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_1)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
 
-    for (const unsub of unsubs.splice(0)) {
-      unsub()
-    }
-    useAppStore.setState(initialStoreState, true)
+    resetBetweenCases(unsubs)
 
     // 2. Single-claim paired workspace window rejects a host-mismatched local selection with the same key.
     const pairedSingleWin = 'win-single-paired'
     stubWindowIdentity(pairedSingleWin, 'workspace')
     useAppStore.setState({ folderWorkspaces: [makeFolder(TWIN_FOLDER_ID, PAIRED_HOST)] })
-    const pairedSingleSnapshot: WindowOwnershipSnapshot = {
-      claims: [
-        {
-          windowKey: pairedSingleWin,
-          claims: [{ kind: 'workspace', hostId: PAIRED_HOST, workspaceKey: TWIN_FOLDER_KEY }]
-        }
-      ],
-      ownerByWorkspace: {
-        [workspaceIdentityOf(PAIRED_HOST, TWIN_FOLDER_KEY)]: pairedSingleWin
-      }
-    }
-    setWindowOwnershipSnapshot(pairedSingleSnapshot, { hydrated: true })
-    const mismatchedHostSession: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      activeWorktreeId: TWIN_FOLDER_KEY,
-      activeWorkspaceKey: TWIN_FOLDER_KEY,
-      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
-    }
-    hydrateAndSync(mismatchedHostSession, unsubs, {
-      additionalValidWorkspaceKeys: [TWIN_FOLDER_KEY]
-    })
+    setWorkspaceWindowClaims(pairedSingleWin, [
+      { hostId: PAIRED_HOST, workspaceKey: TWIN_FOLDER_KEY }
+    ])
+    hydrateAndSync(
+      {
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: TWIN_FOLDER_KEY,
+        activeWorkspaceKey: TWIN_FOLDER_KEY,
+        activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID
+      },
+      unsubs,
+      { additionalValidWorkspaceKeys: [TWIN_FOLDER_KEY] }
+    )
     expect(useAppStore.getState().activeWorktreeId).toBe(TWIN_FOLDER_KEY)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
 
-    for (const unsub of unsubs.splice(0)) {
-      unsub()
-    }
-    useAppStore.setState(initialStoreState, true)
+    resetBetweenCases(unsubs)
 
-    // 3. Multi-claim window holding both local and paired twins keeps the projected paired twin host instead of claim 0's local host.
+    // 3. Multi-claim window holding both local and paired twins keeps the projected paired twin host.
     const twinWin = 'win-twin-multi'
     stubWindowIdentity(twinWin, 'workspace')
     useAppStore.setState({
@@ -479,44 +447,29 @@ describe('workspace terminal hydration active workspace selection', () => {
         makeFolder(TWIN_FOLDER_ID, PAIRED_HOST)
       ]
     })
-    const twinOwners: Record<string, string> = {
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, TWIN_FOLDER_KEY)]: twinWin,
-      [workspaceIdentityOf(PAIRED_HOST, TWIN_FOLDER_KEY)]: twinWin
-    }
-    setWindowOwnershipSnapshot(
-      {
-        claims: [
-          {
-            windowKey: twinWin,
-            claims: [
-              { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: TWIN_FOLDER_KEY },
-              { kind: 'workspace', hostId: PAIRED_HOST, workspaceKey: TWIN_FOLDER_KEY }
-            ]
-          }
-        ],
-        ownerByWorkspace: twinOwners
-      },
-      { hydrated: true }
+    const twinOwners = setWorkspaceWindowClaims(twinWin, [
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: TWIN_FOLDER_KEY },
+      { hostId: PAIRED_HOST, workspaceKey: TWIN_FOLDER_KEY }
+    ])
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([TWIN_FOLDER_KEY]),
+        LOCAL_EXECUTION_HOST_ID,
+        twinWin,
+        (ws) => twinOwners[ws] ?? MAIN_WINDOW_KEY,
+        true,
+        {
+          activeWorkspace: { hostId: PAIRED_HOST, workspaceKey: TWIN_FOLDER_KEY },
+          activeRepoId: null
+        }
+      ),
+      unsubs,
+      { additionalValidWorkspaceKeys: [TWIN_FOLDER_KEY] }
     )
-    const twinProjected = projectWindowSessionForRead(
-      makeStoredSession([TWIN_FOLDER_KEY]),
-      LOCAL_EXECUTION_HOST_ID,
-      twinWin,
-      (ws) => twinOwners[ws] ?? MAIN_WINDOW_KEY,
-      true,
-      {
-        activeWorkspace: { hostId: PAIRED_HOST, workspaceKey: TWIN_FOLDER_KEY },
-        activeRepoId: null
-      }
-    )
-    hydrateAndSync(twinProjected, unsubs, { additionalValidWorkspaceKeys: [TWIN_FOLDER_KEY] })
     expect(useAppStore.getState().activeWorktreeId).toBe(TWIN_FOLDER_KEY)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
 
-    for (const unsub of unsubs.splice(0)) {
-      unsub()
-    }
-    useAppStore.setState(initialStoreState, true)
+    resetBetweenCases(unsubs)
 
     // 4. Multi-claim paired workspace window with the second paired claim active.
     const pairedMultiWin = 'win-paired-multi'
@@ -531,36 +484,22 @@ describe('workspace terminal hydration active workspace selection', () => {
         makeFolder(pairedFolder2, PAIRED_HOST)
       ]
     })
-    const pairedMultiOwners: Record<string, string> = {
-      [workspaceIdentityOf(PAIRED_HOST, pairedKey1)]: pairedMultiWin,
-      [workspaceIdentityOf(PAIRED_HOST, pairedKey2)]: pairedMultiWin
-    }
-    setWindowOwnershipSnapshot(
-      {
-        claims: [
-          {
-            windowKey: pairedMultiWin,
-            claims: [
-              { kind: 'workspace', hostId: PAIRED_HOST, workspaceKey: pairedKey1 },
-              { kind: 'workspace', hostId: PAIRED_HOST, workspaceKey: pairedKey2 }
-            ]
-          }
-        ],
-        ownerByWorkspace: pairedMultiOwners
-      },
-      { hydrated: true }
+    const pairedMultiOwners = setWorkspaceWindowClaims(pairedMultiWin, [
+      { hostId: PAIRED_HOST, workspaceKey: pairedKey1 },
+      { hostId: PAIRED_HOST, workspaceKey: pairedKey2 }
+    ])
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([pairedKey1, pairedKey2]),
+        PAIRED_HOST,
+        pairedMultiWin,
+        (ws) => pairedMultiOwners[ws] ?? MAIN_WINDOW_KEY,
+        true,
+        { activeWorkspace: { hostId: PAIRED_HOST, workspaceKey: pairedKey2 }, activeRepoId: null }
+      ),
+      unsubs,
+      { additionalValidWorkspaceKeys: [pairedKey1, pairedKey2] }
     )
-    const pairedMultiProjected = projectWindowSessionForRead(
-      makeStoredSession([pairedKey1, pairedKey2]),
-      PAIRED_HOST,
-      pairedMultiWin,
-      (ws) => pairedMultiOwners[ws] ?? MAIN_WINDOW_KEY,
-      true,
-      { activeWorkspace: { hostId: PAIRED_HOST, workspaceKey: pairedKey2 }, activeRepoId: null }
-    )
-    hydrateAndSync(pairedMultiProjected, unsubs, {
-      additionalValidWorkspaceKeys: [pairedKey1, pairedKey2]
-    })
     expect(useAppStore.getState().activeWorktreeId).toBe(pairedKey2)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
   })
@@ -570,37 +509,25 @@ describe('workspace terminal hydration active workspace selection', () => {
     stubWindowIdentity(winKey, 'workspace')
     seedLocalCatalog()
 
-    const ownerByWorkspace: Record<string, string> = {
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_1)]: winKey,
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS_2)]: winKey
-    }
-    setWindowOwnershipSnapshot(
-      {
-        claims: [
-          {
-            windowKey: winKey,
-            claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 }]
-          }
-        ],
-        ownerByWorkspace
-      },
-      { hydrated: true }
-    )
-
-    const projected = projectWindowSessionForRead(
-      makeStoredSession([WS_1, WS_2, WS_MAIN]),
-      LOCAL_EXECUTION_HOST_ID,
+    const ownerByWorkspace = setWorkspaceWindowClaims(
       winKey,
-      (ws) => ownerByWorkspace[ws] ?? MAIN_WINDOW_KEY,
-      true,
-      {
-        activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
-        activeRepoId: REPO_ID
-      }
+      [{ hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 }],
+      [{ hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 }]
     )
-
-    hydrateAndSync(projected, unsubs)
-
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_2, WS_MAIN]),
+        LOCAL_EXECUTION_HOST_ID,
+        winKey,
+        (ws) => ownerByWorkspace[ws] ?? MAIN_WINDOW_KEY,
+        true,
+        {
+          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
+          activeRepoId: REPO_ID
+        }
+      ),
+      unsubs
+    )
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_2)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
   })
@@ -630,28 +557,26 @@ describe('workspace terminal hydration active workspace selection', () => {
       },
       { hydrated: true }
     )
-
     const shareOf = (windowKey: string, ws: string): WorkspaceShare =>
       windowKey === tabWin && ws === ws1Identity
         ? { kind: 'groups', groupIds: new Set([GROUP_ID]) }
         : { kind: 'none' }
 
-    const stored = makeStoredSession([WS_1, WS_2])
-    const projected = projectWindowSessionForRead(
-      stored,
-      LOCAL_EXECUTION_HOST_ID,
-      tabWin,
-      () => MAIN_WINDOW_KEY,
-      true,
-      {
-        activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
-        activeRepoId: REPO_ID
-      },
-      shareOf
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_2]),
+        LOCAL_EXECUTION_HOST_ID,
+        tabWin,
+        () => MAIN_WINDOW_KEY,
+        true,
+        {
+          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
+          activeRepoId: REPO_ID
+        },
+        shareOf
+      ),
+      unsubs
     )
-
-    hydrateAndSync(projected, unsubs)
-
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_1)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
   })
@@ -675,42 +600,177 @@ describe('workspace terminal hydration active workspace selection', () => {
         registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, REPO_ID)]),
         existingFolderWorkspaces: new Set()
       },
-      [
-        makeWorktree({
-          id: WS_1,
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          repoId: REPO_ID,
-          path: '/work/alpha-1'
-        }),
-        makeWorktree({
-          id: WS_2,
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          repoId: REPO_ID,
-          path: '/work/alpha-2'
-        }),
-        makeWorktree({
-          id: WS_3,
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          repoId: REPO_ID,
-          path: '/work/alpha-3'
-        })
-      ]
+      makeLocalWorktrees().slice(0, 3)
     )
     setWindowOwnershipSnapshot(restored.snapshot, { hydrated: true })
 
-    const projected = projectWindowSessionForRead(
-      makeStoredSession([WS_1, WS_2, WS_3]),
-      LOCAL_EXECUTION_HOST_ID,
-      projWin,
-      restored.ownerOf,
-      restored.hasSecondaryClaims,
-      restored.viewOf(projWin)
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_2, WS_3]),
+        LOCAL_EXECUTION_HOST_ID,
+        projWin,
+        restored.ownerOf,
+        restored.hasSecondaryClaims,
+        restored.viewOf(projWin)
+      ),
+      unsubs
     )
-
-    hydrateAndSync(projected, unsubs)
-
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_3)
     expect(useAppStore.getState().activeWorkspaceKey).toBe(worktreeWorkspaceKey(WS_3))
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
+  })
+
+  it.each([
+    { label: 'paired catalog row', withPairedCatalogRow: true },
+    { label: 'paired session placeholder', withPairedCatalogRow: false }
+  ])(
+    'falls back to the primary local claim after restart when the active local second claim was removed and only a $label remains',
+    ({ withPairedCatalogRow }) => {
+      const winKey = `win-restart-removed-local-${withPairedCatalogRow ? 'row' : 'placeholder'}`
+      stubWindowIdentity(winKey, 'workspace')
+
+      const localWs1 = makeLocalWorktrees()[0]
+      const pairedWs2 = makeWorktree({
+        id: WS_2,
+        repoId: REPO_ID,
+        hostId: PAIRED_HOST,
+        runtimeOwnerEnvironmentId: 'paired-box',
+        path: '/work/alpha-2'
+      })
+      useAppStore.setState({
+        repos: withPairedCatalogRow ? [LOCAL_REPO, PAIRED_REPO] : [LOCAL_REPO],
+        worktreesByRepo: { [REPO_ID]: withPairedCatalogRow ? [localWs1, pairedWs2] : [localWs1] },
+        detectedWorktreesByRepo: {
+          [REPO_ID]: {
+            repoId: REPO_ID,
+            worktrees: [toDetected(localWs1)],
+            authoritative: true,
+            source: 'git'
+          }
+        },
+        folderWorkspaces: []
+      })
+
+      const persistedPayload = encodeWindowOwnershipPayload({
+        v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+        claims: [
+          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 }
+        ],
+        view: {
+          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
+          activeRepoId: REPO_ID
+        }
+      })
+      const restored = restoreOwnershipFromPersistedRecords(
+        [{ windowKey: winKey, kind: 'workspace', payload: persistedPayload }],
+        {
+          registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, REPO_ID)]),
+          existingFolderWorkspaces: new Set()
+        },
+        withPairedCatalogRow ? [localWs1, pairedWs2] : [localWs1]
+      )
+      setWindowOwnershipSnapshot(restored.snapshot, { hydrated: true })
+
+      const projected = projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_2]),
+        LOCAL_EXECUTION_HOST_ID,
+        winKey,
+        restored.ownerOf,
+        restored.hasSecondaryClaims,
+        restored.viewOf(winKey)
+      )
+      expect(projected.activeWorktreeId).toBe(WS_2)
+      expect(projected.activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
+
+      hydrateAndSync(
+        projected,
+        unsubs,
+        withPairedCatalogRow
+          ? undefined
+          : { runtimeHostIdByWorkspaceSessionKey: { [WS_2]: PAIRED_HOST } }
+      )
+
+      expect(useAppStore.getState().activeWorktreeId).toBe(WS_1)
+      expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
+    }
+  )
+
+  it('preserves tolerance for inconclusive local scans and offline paired hosts during workspace window restart', () => {
+    const localWs1 = makeLocalWorktrees()[0]
+
+    // 1. Inconclusive local scan (metadata fallback omitting WS_2) keeps persisted active WS_2.
+    const inconclusiveWin = 'win-inconclusive-local'
+    stubWindowIdentity(inconclusiveWin, 'workspace')
+    useAppStore.setState({
+      repos: [LOCAL_REPO],
+      worktreesByRepo: { [REPO_ID]: [localWs1] },
+      detectedWorktreesByRepo: {
+        [REPO_ID]: {
+          repoId: REPO_ID,
+          worktrees: [toDetected(localWs1)],
+          authoritative: false,
+          source: 'metadata-fallback'
+        }
+      },
+      folderWorkspaces: []
+    })
+    const inconclusiveOwners = setWorkspaceWindowClaims(inconclusiveWin, [
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 }
+    ])
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_2]),
+        LOCAL_EXECUTION_HOST_ID,
+        inconclusiveWin,
+        (ws) => inconclusiveOwners[ws] ?? MAIN_WINDOW_KEY,
+        true,
+        {
+          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_2 },
+          activeRepoId: REPO_ID
+        }
+      ),
+      unsubs
+    )
+    expect(useAppStore.getState().activeWorktreeId).toBe(WS_2)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(LOCAL_EXECUTION_HOST_ID)
+
+    resetBetweenCases(unsubs)
+
+    // 2. Offline paired host with a paired session placeholder keeps projected paired WS_2 even when local's authoritative scan lists only WS_1.
+    const offlinePairedWin = 'win-offline-paired'
+    stubWindowIdentity(offlinePairedWin, 'workspace')
+    useAppStore.setState({
+      repos: [LOCAL_REPO],
+      worktreesByRepo: { [REPO_ID]: [localWs1] },
+      detectedWorktreesByRepo: {
+        [REPO_ID]: {
+          repoId: REPO_ID,
+          worktrees: [toDetected(localWs1)],
+          authoritative: true,
+          source: 'git'
+        }
+      },
+      folderWorkspaces: []
+    })
+    const offlinePairedOwners = setWorkspaceWindowClaims(offlinePairedWin, [
+      { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_1 },
+      { hostId: PAIRED_HOST, workspaceKey: WS_2 }
+    ])
+    hydrateAndSync(
+      projectWindowSessionForRead(
+        makeStoredSession([WS_1, WS_2]),
+        LOCAL_EXECUTION_HOST_ID,
+        offlinePairedWin,
+        (ws) => offlinePairedOwners[ws] ?? MAIN_WINDOW_KEY,
+        true,
+        { activeWorkspace: { hostId: PAIRED_HOST, workspaceKey: WS_2 }, activeRepoId: REPO_ID }
+      ),
+      unsubs,
+      { runtimeHostIdByWorkspaceSessionKey: { [WS_2]: PAIRED_HOST } }
+    )
+    expect(useAppStore.getState().activeWorktreeId).toBe(WS_2)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
   })
 })
