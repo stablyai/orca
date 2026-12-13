@@ -282,7 +282,7 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/struct|record/.test(parentType)) {
+  if (/(?:^|_)struct|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {
@@ -305,6 +305,9 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   }
   if (/field|property/.test(parentType)) {
     return 'property'
+  }
+  if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {
+    return 'constant'
   }
   return 'variable'
 }
