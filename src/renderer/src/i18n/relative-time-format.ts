@@ -23,16 +23,11 @@ export function formatUiRelativeTime(diffMs: number, intlLocale?: string): strin
   if (Math.abs(diffHours) < 24) {
     return formatter.format(diffHours, 'hour')
   }
-  return formatter.format(Math.round(diffHours / 24), 'day')
-}
-
-// Like formatUiRelativeTime, but rolls days up into months and years ("3 months ago").
-export function formatUiCoarseRelativeTime(diffMs: number, intlLocale?: string): string {
-  const diffDays = diffMs / 86_400_000
+  const diffDays = Math.round(diffHours / 24)
   if (Math.abs(diffDays) < 30) {
-    return formatUiRelativeTime(diffMs, intlLocale)
+    return formatter.format(diffDays, 'day')
   }
-  const formatter = getUiRelativeTimeFormatter(intlLocale)
+  // Why: "1,077 days ago" reads as noise; months and years are what a reader wants past a month.
   const diffMonths = Math.round(diffDays / 30)
   if (Math.abs(diffMonths) < 12) {
     return formatter.format(diffMonths, 'month')
