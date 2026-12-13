@@ -16,6 +16,7 @@ import type { AgentTeamsTerminalApi } from '../../runtime/terminal/agent-teams/c
 import { rememberWslHome } from '../../wsl/discovery/wsl-home-cache'
 import * as agentConfigFiles from '../agent-configs/agent-config-file-write'
 import { withTerminalMcpServers, type TerminalMcpLaunchInput } from './terminal-mcp-launch'
+import { wslAgentOwnMcpConfig } from './terminal-mcp-wsl-config'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -340,6 +341,12 @@ describe('the host list in an agent terminal', () => {
       command: 'cd ../project && env -- XDG_CONFIG_HOME=/home/guest/xdg opencode',
       configDir: null,
       delivered: ['user-db']
+    },
+    {
+      scenario: 'an unresolved startup directory',
+      command: 'cd /home/guest/new ; opencode',
+      configDir: null,
+      delivered: ['project-db', 'search']
     }
   ])(
     'filters active WSL configs with $scenario',
@@ -354,6 +361,7 @@ describe('the host list in an agent terminal', () => {
       const configDir = tempDir('mcp-wsl-config-')
       const guestFiles = new Map([
         ['\\\\wsl.localhost\\McpFixture\\home\\guest\\project\\opencode.json', 'project-db'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\source\\opencode.json', 'project-db'],
         ['\\\\wsl.localhost\\McpFixture\\home\\guest\\.config\\opencode\\opencode.json', 'user-db'],
         ['\\\\wsl.localhost\\McpFixture\\home\\guest\\alt\\opencode.json', 'search'],
         ['\\\\wsl.localhost\\McpFixture\\home\\guest\\xdg\\opencode\\opencode.json', 'search']
@@ -388,6 +396,46 @@ describe('the host list in an agent terminal', () => {
       }
     }
   )
+
+  it.each([
+    {
+      selector: 'a guest assignment',
+      prefix: 'CLAUDE_CODE_CUSTOM_OAUTH_URL=https://oauth.example.test ',
+      wslEnv: 'CLAUDE_CODE_CUSTOM_OAUTH_URL/w'
+    },
+    {
+      selector: 'a forwarded Windows variable',
+      prefix: '',
+      wslEnv: 'CLAUDE_CODE_CUSTOM_OAUTH_URL/u'
+    }
+  ])('reads the WSL Claude MCP config selected by $selector', async ({ prefix, wslEnv }) => {
+    const guestHome = '\\\\wsl.localhost\\McpClaudeFixture\\home\\guest'
+    rememberWslHome('McpClaudeFixture', guestHome)
+    const fixture = join(tempDir('mcp-wsl-claude-config-'), '.claude-custom-oauth.json')
+    writeFileSync(
+      fixture,
+      JSON.stringify({ mcpServers: { custom: { type: 'http', url: 'https://guest.test/mcp' } } })
+    )
+    const readConfig = agentConfigFiles.readAgentConfigText
+    const reads = vi
+      .spyOn(agentConfigFiles, 'readAgentConfigText')
+      .mockImplementation((file, options) =>
+        file === `${guestHome}\\.claude-custom-oauth.json`
+          ? readConfig(fixture, options)
+          : Promise.resolve(null)
+      )
+
+    try {
+      const config = await wslAgentOwnMcpConfig(
+        'claude',
+        { CLAUDE_CODE_CUSTOM_OAUTH_URL: 'https://host-oauth.example.test', WSLENV: wslEnv },
+        { cwd: null, distro: 'McpClaudeFixture', prefix, tokens: ['claude'] }
+      )
+      expect(config?.names).toEqual(['custom'])
+    } finally {
+      reads.mockRestore()
+    }
+  })
 
   it('reads managed Claude and Codex homes for shadowing even without cwd and records null fingerprint when all are shadowed', async () => {
     const folder = tempDir('mcp-host-list-')

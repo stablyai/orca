@@ -33,7 +33,7 @@ const CONFIG_PATH_KEYS: Readonly<Record<string, readonly string[]>> = {
 function startupEnv(
   prefix: string,
   invocation: readonly string[]
-): Map<string, string | null> | null {
+): { env: Map<string, string | null>; unresolvedCwd: boolean } | null {
   const parsed = tokenizeStartupCommand(prefix, 'posix')
   const tokens = parsed.ok
     ? [...parsed.tokens.slice(parsed.tokens.lastIndexOf('&&') + 1), ...invocation]
@@ -58,9 +58,10 @@ function startupEnv(
       }
       continue
     }
-    break
+    // A cd still in the invocation was not resolved by the setup parser.
+    return { env, unresolvedCwd: token.toLowerCase() === 'cd' }
   }
-  return env
+  return { env, unresolvedCwd: false }
 }
 
 function absoluteGuestConfigPath(value: string): string | null {
@@ -144,10 +145,11 @@ export async function wslAgentOwnMcpConfig(
   ) {
     return null
   }
-  const commandEnv = startupEnv(prefix, tokens)
-  if (!commandEnv) {
+  const startup = startupEnv(prefix, tokens)
+  if (!startup) {
     return null
   }
+  const { env: commandEnv, unresolvedCwd } = startup
   const userEnv: NodeJS.ProcessEnv = {}
   const forwarded = new Map(
     (readEnvironmentVariable(env, 'WSLENV', 'win32') ?? '').split(':').map((entry) => {
@@ -175,6 +177,16 @@ export async function wslAgentOwnMcpConfig(
       userEnv[key] = toWindowsWslUncPath(posix.normalize(guestPath), distro)
     }
   }
+  if (agent === 'claude') {
+    const key = 'CLAUDE_CODE_CUSTOM_OAUTH_URL'
+    const commandValue = commandEnv.get(key)
+    const flags = forwarded.get(key)
+    if (commandValue !== undefined) {
+      userEnv[key] = commandValue ?? undefined
+    } else if (flags !== undefined && !flags.includes('w')) {
+      userEnv[key] = readEnvironmentVariable(env, key, 'win32')
+    }
+  }
   // Keep a cold home probe off the launch critical path after the read budget expires.
   const cachedHome = getCachedWslHome(distro)
   const home =
@@ -191,11 +203,12 @@ export async function wslAgentOwnMcpConfig(
     guestHome && !unknownConfigRoot && !unknownClaudeProfile
       ? toWindowsWslUncPath(guestHome, distro)
       : null
+  const projectCwd = unresolvedCwd ? null : cwd
   return withTimeout(
     (agent === 'codex'
-      ? trustedCodexCwd(cwd, homeDir, userEnv, tokens)
-      : Promise.resolve(cwd)
-    ).then((projectCwd) => agentOwnMcpConfig(agent, userEnv, projectCwd, { distro, homeDir })),
+      ? trustedCodexCwd(projectCwd, homeDir, userEnv, tokens)
+      : Promise.resolve(projectCwd)
+    ).then((configCwd) => agentOwnMcpConfig(agent, userEnv, configCwd, { distro, homeDir })),
     WSL_CONFIG_READ_BUDGET_MS,
     null
   )
