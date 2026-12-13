@@ -10,8 +10,8 @@ export function readCustomAgentId(payload: Record<string, unknown>): string | nu
   if (typeof id !== 'string' || !CUSTOM_AGENT_ID.test(id)) {
     return null
   }
-  // Why: built-in agents carry provider-specific behavior a generic route must not impersonate.
-  return isTuiAgent(id) || id === 'dsb' || id === 'unknown' ? null : id
+  // Why: built-ins carry provider-specific behavior; prototype keys (`constructor`) break agentType map lookups.
+  return isTuiAgent(id) || id === 'dsb' || id === 'unknown' || id in Object.prototype ? null : id
 }
 
 /** The agentType a source's rows carry; a custom agent's rows carry its declared id, so admission must compare against that. */

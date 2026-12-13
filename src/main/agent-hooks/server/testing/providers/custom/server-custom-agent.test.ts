@@ -36,7 +36,16 @@ describe('custom agent hook route', () => {
   })
 
   it('drops ids that would impersonate a built-in agent or break the label', async () => {
-    for (const id of ['claude', 'codex', 'unknown', 'My-Agent', 'a'.repeat(33), 'x\nclaude', 42]) {
+    for (const id of [
+      'claude',
+      'constructor',
+      'codex',
+      'unknown',
+      'My-Agent',
+      'a'.repeat(33),
+      'x\nclaude',
+      42
+    ]) {
       await postHookEvent(
         server,
         buildBody({ hook_event_name: 'UserPromptSubmit', custom_agent_id: id }),
