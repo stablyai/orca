@@ -27162,6 +27162,7 @@
       "loginNow": "Sesión actual de agy",
       "signedInUnread": "agy tiene la sesión iniciada",
       "unreadDetail": "Muestra la cuenta para ver cuál es. macOS puede pedirte que permitas el acceso al llavero.",
+      "unifiedLoginDetail": "Sesión iniciada con agy login. Ejecuta agy login en una terminal para cambiar de cuenta.",
       "showAccount": "Mostrar cuenta",
       "agyCli": "CLI de agy",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",

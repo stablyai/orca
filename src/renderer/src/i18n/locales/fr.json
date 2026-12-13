@@ -27977,6 +27977,7 @@
       "loginNow": "Connexion agy actuelle",
       "signedInUnread": "agy est connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
+      "unifiedLoginDetail": "Connecté avec agy login. Exécutez agy login dans un terminal pour changer de compte.",
       "showAccount": "Afficher le compte",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",

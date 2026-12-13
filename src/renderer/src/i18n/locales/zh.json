@@ -27482,6 +27482,7 @@
       "loginNow": "agy 当前的登录",
       "signedInUnread": "agy 已登录",
       "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
+      "unifiedLoginDetail": "已通过 agy login 登录。要更换账户，请在终端中运行 agy login。",
       "showAccount": "显示账户",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · 有可用的 v{{latest}}",
