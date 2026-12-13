@@ -17,7 +17,8 @@ import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/rel
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   startStoppedWslHostForUserAct,
-  stoppedWslHostMessage
+  stoppedWslHostMessage,
+  wslHostStartFailedMessage
 } from '../../hosts/wsl/wsl-host-user-start'
 
 type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
@@ -82,9 +83,17 @@ async function createWebRuntimeTerminal(
       notify(message)
       return { status: 'failed', message }
     }
-  } else if (options.userAct && !(await startStoppedWslHostForUserAct(args.environmentId))) {
-    // The start already told the user why; the host is still stopped.
-    return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
+  } else if (options.userAct) {
+    // A caller that tells failures itself (notifyFailure: false) gets the start's own words, told
+    // once by it; otherwise the start already told the user why, and the host is still stopped.
+    const quiet = options.notifyFailure === false
+    if (!(await startStoppedWslHostForUserAct(args.environmentId, { quiet }))) {
+      const message =
+        quiet && args.environmentId
+          ? wslHostStartFailedMessage(args.environmentId)
+          : stoppedWslHostMessage(args.environmentId)
+      return { status: 'failed', message }
+    }
   }
   // Why: a relayed WSL host's machine already says why nothing reaches it; the relay would not.
   const relayed = environmentId

@@ -13,6 +13,16 @@ export function stoppedWslHostMessage(environmentId: string | null | undefined):
   })
 }
 
+/** Main's own words can be a probe's command line, so this names the distro and where its reason
+ *  shows instead. */
+export function wslHostStartFailedMessage(environmentId: string): string {
+  return translate(
+    'components.native-chat.hostOutage.startFailed',
+    'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
+    { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
+  )
+}
+
 const starting = new Map<string, Promise<boolean>>()
 
 /**
@@ -29,13 +39,8 @@ export function startWslHostAndReloadProjects(
   if (pending) {
     return pending
   }
-  // Read now: a failed start can leave the host no longer "stopped". Main's own words can be a
-  // probe's command line, so the toast names the distro and where its reason shows instead.
-  const failure = translate(
-    'components.native-chat.hostOutage.startFailed',
-    'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
-    { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
-  )
+  // Read now: a failed start can leave the host no longer "stopped".
+  const failure = wslHostStartFailedMessage(environmentId)
   const start = (async () => {
     try {
       // Why lazy: terminal creation imports this module, and most never start a host.
@@ -55,20 +60,21 @@ export function startWslHostAndReloadProjects(
 
 /** A user act (New Terminal) on a stopped WSL host, or one waiting on the user's Connect while WSL
  *  hosts are off, starts or connects it first; a paired machine's relayed host it stopped idle is
- *  woken first. False when it did not. */
+ *  woken first. False when it did not. `quiet`: the caller tells a failed start itself. */
 export async function startStoppedWslHostForUserAct(
-  environmentId: string | null | undefined
+  environmentId: string | null | undefined,
+  { quiet = false }: { quiet?: boolean } = {}
 ): Promise<boolean> {
   if (environmentId && relayedWslHostOf(toRuntimeExecutionHostId(environmentId))?.idle) {
     // Why lazy: terminal creation imports this module, and most acts wake nothing.
     const { wakeIdleRelayedWslHostForUserAct } =
       await import('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake')
-    return (await wakeIdleRelayedWslHostForUserAct(environmentId)) !== 'wake-failed'
+    return (await wakeIdleRelayedWslHostForUserAct(environmentId, { quiet })) !== 'wake-failed'
   }
   const state = useAppStore.getState()
   return environmentId &&
     (selectStoppedWslDistro(state, environmentId) ||
       selectWslHostAwaitingUserConnect(state, environmentId))
-    ? startWslHostAndReloadProjects(environmentId)
+    ? startWslHostAndReloadProjects(environmentId, { quiet })
     : true
 }
