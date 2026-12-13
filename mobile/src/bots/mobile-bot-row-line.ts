@@ -43,7 +43,7 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
       toolInput: row.toolInput ?? undefined,
       lastAssistantMessage: row.lastAssistantMessage ?? undefined
     }
-    return compactAgentStatusLine({
+    const text = compactAgentStatusLine({
       entry,
       state: row.state,
       presentation: resolveProgramStatusPresentation(entry),
@@ -53,6 +53,13 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
         monitoring: t('worktree.agentRowDisplay.monitoring', 'Monitoring background tasks')
       }
     })
+    // Why: a monitoring row has no status text of its own, but on a bot row null reads as "Replying".
+    return (
+      text ??
+      (agentDotState(row, now) === 'monitoring'
+        ? t('worktree.agentRowDisplay.monitoring', 'Monitoring background tasks')
+        : null)
+    )
   },
   at: (row) => agentRowTimeAt(row)
 })
