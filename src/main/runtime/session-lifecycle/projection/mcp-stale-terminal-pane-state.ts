@@ -73,3 +73,22 @@ export function mcpRestartClaudeResumeFolder(
     process.platform
   )
 }
+
+/** The Claude part of an MCP restart's launch. No resume folder means the conversation resumes on
+ *  the selected account (or its folders were unread): the launch must not infer another owner from
+ *  the transcript again. */
+export function mcpRestartClaudeLaunch(
+  providerSession: AgentProviderSessionMetadata | undefined,
+  restartNote: Parameters<typeof mcpRestartClaudeResumeFolder>[1],
+  folders: ClaudeRateLimitAccountsState | undefined,
+  settings: Parameters<typeof mcpRestartClaudeResumeFolder>[3] | undefined
+): { claudeResumeFolder?: ClaudeResumeFolder; useSelectedAccount?: true } {
+  if (!providerSession) {
+    return {}
+  }
+  const claudeResumeFolder =
+    folders && settings
+      ? mcpRestartClaudeResumeFolder(providerSession, restartNote, folders, settings)
+      : undefined
+  return claudeResumeFolder ? { claudeResumeFolder } : { useSelectedAccount: true }
+}

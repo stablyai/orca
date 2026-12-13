@@ -1,6 +1,7 @@
 import { normalizeCodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   claudeLaunchAccountId,
+  isClaudePaneOnAccount,
   claudeTranscriptConfigDir,
   resolveClaudePaneFolder,
   type ClaudeHostFolders,
@@ -106,7 +107,7 @@ export function resolveHostClaudePaneFolder(
 
 /** Claude refuses to resume a conversation under another organization ("This session belongs to
  *  another account"), so a move there would strand the pane; unknown organizations don't block. */
-function claudeMoveCrossesOrganization(
+export function claudeMoveCrossesOrganization(
   folder: ClaudePaneFolder | undefined,
   toAccountId: string | null,
   host: ClaudeHostFolders
@@ -184,4 +185,26 @@ export function answeredClaudeMove(
         ptyIds: asked.ptyIds
       }
     : undefined
+}
+
+/** Whether a pane still has to move to the account selected now: not already on it, and not into
+ *  another organization, as the selection may have changed since the plan. */
+export function claudePaneStillNeedsMove(
+  restarted: { accountId: string | null | undefined } | undefined,
+  transcriptPath: string | undefined,
+  saved: readonly ClaudeManagedAccount[],
+  host: ClaudeHostFolders & { activeAccountId: string | null }
+): boolean {
+  const folder = resolveHostClaudePaneFolder(
+    restarted,
+    transcriptPath,
+    saved,
+    host,
+    process.platform
+  )
+  const destination = claudeLaunchAccountId(host, host.activeAccountId)
+  return (
+    !isClaudePaneOnAccount(folder, destination, host) &&
+    !claudeMoveCrossesOrganization(folder, destination, host)
+  )
 }

@@ -82,9 +82,7 @@ function formatRunningSessionsMove(move: ClaudeHostRunningSessionsMove | undefin
     lines.push(`Restarting ${move.restarting} running Claude terminal(s) on the new account.`)
   }
   if (move?.notMoved) {
-    lines.push(
-      `${move.notMoved} running Claude terminal(s) stay on the previous account until they restart.`
-    )
+    lines.push(`${move.notMoved} running Claude terminal(s) stay on the previous account.`)
   }
   return lines.join('\n')
 }

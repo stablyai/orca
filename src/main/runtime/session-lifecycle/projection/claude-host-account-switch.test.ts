@@ -3,6 +3,7 @@ import {
   answeredClaudeMove,
   claudeHostAccountSwitch,
   claudeOwningResumeFolder,
+  claudePaneStillNeedsMove,
   type AskedClaudeMove
 } from './claude-host-account-switch'
 import type { ClaudeHostFolders } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
@@ -191,4 +192,25 @@ it('never moves a pane to an account in another organization', () => {
     }).crossesOrganization({ kind: 'account', accountId: 'acct-a' })
   expect(toB('acct-b')).toBe(false)
   expect(toB('acct-c')).toBe(true)
+})
+
+describe('claudePaneStillNeedsMove', () => {
+  const withOrganizations: ClaudeHostFolders & { activeAccountId: string | null } = {
+    activeAccountId: 'acct-c',
+    accounts: hostState.accounts.map((account) => ({
+      ...account,
+      organizationUuid: account.id === 'acct-c' ? 'org-2' : 'org-1'
+    }))
+  }
+
+  it('stops a queued move once the selection lands in another organization', () => {
+    const onA = { accountId: 'acct-a' }
+    expect(claudePaneStillNeedsMove(onA, undefined, [], withOrganizations)).toBe(false)
+    expect(
+      claudePaneStillNeedsMove(onA, undefined, [], {
+        ...withOrganizations,
+        activeAccountId: 'acct-b'
+      })
+    ).toBe(true)
+  })
 })

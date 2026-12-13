@@ -11,10 +11,12 @@ import {
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { waitUntil } from './wait-until'
 import {
   answeredClaudeMove,
   buildClaudeHostMoveSummary,
   claudeHostAccountSwitch,
+  claudePaneStillNeedsMove,
   countClaudeSessionHolders,
   resolveHostClaudePaneFolder,
   type AskedClaudeMove,
@@ -263,26 +265,20 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (
       !pane ||
       pane.session?.id !== session.id ||
-      (onlyIdle && !justRestarted && !pane.idle) ||
       (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle))
     ) {
       return false
     }
     const host = this.accounts.getClaudeAccountsSnapshot()
     const saved = this.store?.getSettings().claudeManagedAccounts ?? []
-    if (
-      isClaudePaneOnAccount(
-        resolveHostClaudePaneFolder(
-          this.restartedClaudePanes.get(pane.pty.ptyId),
-          pane.session?.transcriptPath,
-          saved,
-          host,
-          process.platform
-        ),
-        claudeLaunchAccountId(host, host.activeAccountId),
-        host
-      )
-    ) {
+    const restarted = this.restartedClaudePanes.get(ptyId)
+    if (!claudePaneStillNeedsMove(restarted, pane.session?.transcriptPath, saved, host)) {
+      return false
+    }
+    // Idle-only moves never stop a turn, including a replacement's: wait for its idle evidence.
+    const idle = (): boolean =>
+      this.claudePaneOf(this.ptysById.get(ptyId) ?? pane.pty)?.idle === true
+    if (onlyIdle && !(await waitUntil(idle, justRestarted ? 15_000 : 0))) {
       return false
     }
     return (
@@ -305,7 +301,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session, useSelectedAccount: true },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0, onlyIdle)
+        () => this.claudePaneStillMoves(restarting, session, attempt > 0, onlyIdle),
+        // Synchronous and last: a turn may have started during the awaited checks above.
+        onlyIdle ? (current) => this.claudePaneOf(current)?.idle === true : undefined
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
@@ -333,7 +331,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       return false
     }
     this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
-      this.restartClaudePanes([{ pty: replaced, paneKey, session, idle: false, onlyIdle: false }])
+      this.restartClaudePanes([{ pty: replaced, paneKey, session, idle: false, onlyIdle }])
     )
     return true
   }
