@@ -93,12 +93,12 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
   }
 }
 
-// MSVC, MSBuild and dotnet build print `path(line,col):`; VB and Bicep `path(line,col) : error`; Nim
-// `path(line, col) Error:`, FreePascal `path(line,col) Error:`, and GHC a multi-line span as
-// `path:(line,col)-(line,col)`. The path scanner may keep `(line` (it stops before `,` or `)`), so read
-// from the paren and require the `):`, `) :`, `) Severity:` or `)-(line,col)` these tools always print.
-const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
-const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
+// MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
+// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
+// scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
+const PAREN_LINE_SUFFIX_REGEX =
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
