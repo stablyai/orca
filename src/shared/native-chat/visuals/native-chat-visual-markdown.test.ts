@@ -9,6 +9,16 @@ import {
 const sample = '::orca-visual{file="sample.html"}'
 const actual = '::orca-visual{file="actual.html"}'
 
+it('collects and strips only visuals outside rejected or closed flow math', () => {
+  const rejected = `${'\\[ a\n\n'.repeat(32)}\\] x`
+  const math = '\\[\n::orca-visual{file="ignored.html"}\n\\]'
+  const text = [rejected, actual, math].join('\n\n')
+  const files = new Set<string>()
+  collectNativeChatVisualFiles(text, files)
+  expect([...files]).toEqual(['actual.html'])
+  expect(withoutNativeChatVisualDirectiveLines(text)).toBe([rejected, math].join('\n\n'))
+})
+
 it('copies the list-fenced example and forks only the following visual (#65263)', () => {
   const text =
     '- ```text\n  ::orca-visual{file="sample.html"}\n  ```\n\n::orca-visual{file="actual.html"}'

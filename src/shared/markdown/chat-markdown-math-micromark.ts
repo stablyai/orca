@@ -40,10 +40,8 @@ function construct(flow: boolean): Construct {
   const searches = new WeakMap<TokenizeContext, Map<string, ExhaustedSearch>>()
   const tokenize: Tokenizer = function (effects, ok, nok) {
     const previousChar = () => charOf(this.previous)
-    const knowledge = flow ? undefined : (searches.get(this) ?? new Map<string, ExhaustedSearch>())
-    if (knowledge) {
-      searches.set(this, knowledge)
-    }
+    const knowledge = searches.get(this) ?? new Map<string, ExhaustedSearch>()
+    searches.set(this, knowledge)
     const observed = new Map<number, number>()
     let family = ''
     let opener = ''
@@ -69,20 +67,19 @@ function construct(flow: boolean): Construct {
     }
     const closing: Construct = { partial: true, tokenize: tokenizeClose }
     const exhausted = (code: Code): State | undefined => {
-      if (knowledge) {
-        const end = this.now().offset
-        const previous = knowledge.get(family)
-        if (!previous) {
-          knowledge.set(family, { from: token.start.offset, to: end, last: observed })
-        } else {
-          for (const [length, position] of observed) {
-            previous.last.set(length, Math.max(previous.last.get(length) ?? -1, position))
-          }
-          if (end >= previous.to) {
-            previous.from =
-              end === previous.to ? Math.min(previous.from, token.start.offset) : token.start.offset
-            previous.to = end
-          }
+      // A rejected dollar closer can itself open the next flow block.
+      const end = flow && opener.startsWith('$') ? candidate.start.offset : this.now().offset
+      const previous = knowledge.get(family)
+      if (!previous) {
+        knowledge.set(family, { from: token.start.offset, to: end, last: observed })
+      } else {
+        for (const [length, position] of observed) {
+          previous.last.set(length, Math.max(previous.last.get(length) ?? -1, position))
+        }
+        if (end >= previous.to) {
+          previous.from =
+            end === previous.to ? Math.min(previous.from, token.start.offset) : token.start.offset
+          previous.to = end
         }
       }
       return nok(code)
@@ -114,13 +111,15 @@ function construct(flow: boolean): Construct {
       closer = markdownMathCloser(opener)
       effects.exit('chatMathMarker')
       token.chatMath = { opener, closer, flow, closed: false }
-      family = opener.startsWith('$') && opener.length > 1 ? '$$' : opener
-      const searched = knowledge?.get(family)
+      family = !flow && opener.startsWith('$') && opener.length > 1 ? '$$' : opener
+      const searched = knowledge.get(family)
       if (
         searched &&
         token.start.offset >= searched.from &&
         token.start.offset < searched.to &&
-        (!opener.startsWith('$') || (searched.last.get(opener.length) ?? -1) <= token.start.offset)
+        (flow ||
+          !opener.startsWith('$') ||
+          (searched.last.get(opener.length) ?? -1) <= token.start.offset)
       ) {
         return nok(code)
       }
@@ -200,7 +199,7 @@ function construct(flow: boolean): Construct {
         effects.exit('whitespace')
         return trailing
       }
-      return code === null || lineEnding(code) ? closed(code) : nok(code)
+      return code === null || lineEnding(code) ? closed(code) : exhausted(code)
     }
     function closed(code: Code): State | undefined {
       if (token.chatMath) {
@@ -246,7 +245,7 @@ function construct(flow: boolean): Construct {
     }
     function finish(code: Code): State | undefined {
       if ((!flow && !token.chatMath?.closed) || isCitationBracketMath(opener, body)) {
-        return nok(code)
+        return exhausted(code)
       }
       effects.exit('chatMath')
       return ok(code)
