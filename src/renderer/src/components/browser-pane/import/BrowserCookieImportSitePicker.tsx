@@ -183,7 +183,7 @@ export function BrowserCookieImportSitePicker({
                 {t('browser.import.sites.loading', 'Reading sites…')}
               </p>
             ) : list.status === 'error' ? (
-              <p role="alert" className="px-1 py-1 text-xs text-destructive">
+              <p role="alert" className="px-1 py-1 text-xs text-destructive wrap-anywhere">
                 {list.message}
               </p>
             ) : visible.length === 0 ? (

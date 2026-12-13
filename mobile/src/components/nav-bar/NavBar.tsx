@@ -10,14 +10,16 @@ import {
 } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
+import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
-import { NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
+/** Puts a trailing icon's edge, not its button's, on the page margin. */
+const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 type NavBarProps = {
   /** Usually the back button; a side-panel or close button where a screen has no back. */
@@ -38,9 +40,6 @@ type NavBarProps = {
   style?: StyleProp<ViewStyle>
   /** On a grouped page (grey under white groups): the bar takes the page's grey, and its buttons a fill that reads on it. */
   grouped?: boolean
-  /** From useCollapsingTitle: the title waits until the list's PageTitle has scrolled under the bar. */
-  titleOpacity?: Animated.AnimatedInterpolation<number>
-  dividerOpacity?: Animated.AnimatedInterpolation<number>
   /** From useRefreshHint: shown data is refreshing in the background. */
   refreshing?: boolean
 }
@@ -57,25 +56,16 @@ export function NavBar({
   accessory,
   style,
   grouped = false,
-  titleOpacity,
-  dividerOpacity,
   refreshing = false
 }: NavBarProps) {
   const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
-      <View
-        style={[
-          styles.chrome,
-          grouped && styles.chromeGrouped,
-          dividerOpacity && styles.chromeWithoutDivider,
-          style
-        ]}
-      >
+      <View style={[styles.chrome, grouped && styles.chromeGrouped, style]}>
         <View style={styles.bar}>
-          <View style={styles.side}>{leading}</View>
-          <Animated.View style={[styles.center, titleOpacity && { opacity: titleOpacity }]}>
+          <View style={[styles.side, styles.leading]}>{leading}</View>
+          <View style={styles.center}>
             {center ?? (
               <>
                 {title !== undefined && titleLeading ? (
@@ -107,17 +97,11 @@ export function NavBar({
                 ) : null}
               </>
             )}
-          </Animated.View>
+          </View>
           <View style={[styles.side, styles.trailing]}>{trailing}</View>
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
-        ) : null}
-        {dividerOpacity ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.divider, { opacity: dividerOpacity }]}
-          />
         ) : null}
         {refreshing ? <NavBarRefreshLine /> : null}
       </View>
@@ -233,24 +217,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md
+    paddingHorizontal: BAR_INSET
   },
   accessory: {
     paddingBottom: spacing.sm
   },
   chromeGrouped: {
     backgroundColor: colors.groupedPage
-  },
-  chromeWithoutDivider: {
-    borderBottomColor: 'transparent'
-  },
-  divider: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: -StyleSheet.hairlineWidth,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
   },
   refreshTrack: {
     position: 'absolute',
@@ -279,6 +252,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
+  },
+  // The chevron is narrower than its box, so it moves out as far as its 44 pt target allows; `left` keeps the title centred.
+  leading: {
+    left: spacing.xs - BAR_INSET
   },
   trailing: {
     justifyContent: 'flex-end'

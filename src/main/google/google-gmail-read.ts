@@ -3,6 +3,7 @@
 // words; the CLI shows it fenced as content.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import type {
   GmailAttachment,
   GmailMessageView,
@@ -40,19 +41,6 @@ const AttachmentSchema = lazyZodSchema(() =>
   z.object({ data: z.string(), size: z.number().optional() })
 )
 
-/** `work` over `items`, at most `limit` at a time, in order. */
-export async function inBatches<T, R>(
-  items: readonly T[],
-  limit: number,
-  work: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = []
-  for (let start = 0; start < items.length; start += limit) {
-    results.push(...(await Promise.all(items.slice(start, start + limit).map(work))))
-  }
-  return results
-}
-
 export async function searchGmail(
   api: GoogleApi,
   args: { query: string; pageToken?: string; limit?: number }
@@ -64,14 +52,18 @@ export async function searchGmail(
     url.searchParams.set('pageToken', args.pageToken)
   }
   const list = await api.get('gmail', url.toString(), parseGoogleJson(ThreadListSchema))
-  const threads = await inBatches(list.threads, GMAIL_CALLS_AT_ONCE, async ({ id }) => {
-    const thread = new URL(`${GMAIL}/threads/${id}`)
-    thread.searchParams.set('format', 'metadata')
-    for (const name of ['From', 'Subject', 'Date']) {
-      thread.searchParams.append('metadataHeaders', name)
+  const threads = await mapWithConcurrencyUntilFailure(
+    list.threads,
+    GMAIL_CALLS_AT_ONCE,
+    async ({ id }) => {
+      const thread = new URL(`${GMAIL}/threads/${id}`)
+      thread.searchParams.set('format', 'metadata')
+      for (const name of ['From', 'Subject', 'Date']) {
+        thread.searchParams.append('metadataHeaders', name)
+      }
+      return api.find('gmail', thread.toString(), parseGoogleJson(ThreadSchema))
     }
-    return api.find('gmail', thread.toString(), parseGoogleJson(ThreadSchema))
-  })
+  )
   return {
     account: api.email,
     ...(list.resultSizeEstimate !== undefined ? { estimate: list.resultSizeEstimate } : {}),
