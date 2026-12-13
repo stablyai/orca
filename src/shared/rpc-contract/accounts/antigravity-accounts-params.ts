@@ -6,7 +6,8 @@ export const AntigravityAccountTargetParams = lazyZodSchema(() =>
   z
     .object({
       runtime: z.enum(['host', 'wsl']),
-      wslDistro: z.string().min(1).max(255).nullable().optional()
+      wslDistro: z.string().min(1).max(255).nullable().optional(),
+      rosterOnly: z.literal(true).optional()
     })
     .strict()
 )
