@@ -261,7 +261,7 @@ describe('SidebarUpdatePill', () => {
     )
   })
 
-  it('hides the pill on an invitation claim and wakes it without a CLI map change', async () => {
+  it('keeps invitation claims separate from pill cooldowns and wakes without a CLI map change', async () => {
     const hosts = H([C, X])
     setSt({ updateStatus: IDLE, agentCliUpdates: hosts })
     const { container } = render(<SidebarUpdatePillGate />)
@@ -272,15 +272,11 @@ describe('SidebarUpdatePill', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     const claimPrompt = async () => ({ claimed: true })
     vi.stubGlobal('api', { ...window.api, agentCliAutoUpdate: { claimPrompt } })
-    render(
-      <AgentCliAutoUpdateOptInCard
-        offerKey={'\nclaude\n2'}
-        onClaim={() => {}}
-        onFinish={() => {}}
-      />
-    )
+    render(<AgentCliAutoUpdateOptInCard />)
     await act(() => Promise.resolve())
     expect(screen.getByText('Auto-update agent CLIs?')).toBeTruthy()
+    expect(screen.getByText('2 CLI updates')).toBeTruthy()
+    act(() => writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\nclaude\n2'] }))
     expect(container.querySelector('[data-sidebar-update-pill]')).toBeNull()
     act(() => void vi.advanceTimersByTime(AGENT_CLI_UPDATE_CARD_INTERVAL_MS - 1))
     expect(container.querySelector('[data-sidebar-update-pill]')).toBeNull()
