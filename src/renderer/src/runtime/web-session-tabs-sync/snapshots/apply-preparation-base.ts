@@ -30,6 +30,7 @@ import {
   shouldReplaceTerminalTab
 } from '../tab-projection/terminal-surfaces'
 import { buildMirroredTerminalTabs } from '../tab-projection/terminal-build'
+import { shownTerminalTabIds } from '../../hosted-terminals/mounted-surfaces/shown-terminal-tabs'
 import {
   collectHostRetiredTerminals,
   isTerminalRowRetiredByHost
@@ -185,7 +186,8 @@ export function prepareWebSessionTabsSnapshotBase(
           leafId: callerFocusIntentTab.leafId
         }
       : undefined,
-    options?.terminalPtyMode
+    options?.terminalPtyMode,
+    shownTerminalTabIds(state, worktreeId)
   )
   const mirroredTerminalTabEntries = mirroredTerminalTabs.map((entry) => entry.tab)
   const retainedTerminalIds = new Set(retainedTerminalTabs.map((tab) => tab.id))

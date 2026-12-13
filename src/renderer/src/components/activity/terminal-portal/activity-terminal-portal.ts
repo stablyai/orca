@@ -62,6 +62,11 @@ export function setActivityTerminalPortals(targets: ActivityTerminalPortalTarget
   }
 }
 
+/** The terminals Activity draws now; empty unless its page is mounted. */
+export function getActivityTerminalPortals(): readonly ActivityTerminalPortalTarget[] {
+  return currentTargets
+}
+
 function subscribeActivityTerminalPortals(onStoreChange: () => void): () => void {
   subscribers.add(onStoreChange)
   return () => {

@@ -9,8 +9,10 @@
  *
  * A pane slept by another client while the desktop shows another workspace stops counting as a live
  * terminal there, so the workspace dims and Hide sleeping drops its row; waking the pane brings it back.
+ * An agent pane the desktop is drawing keeps its binding instead: dropping it would reconnect the pane,
+ * and a drawn slept pane starts on connect, undoing the other client's Sleep.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
@@ -308,4 +310,137 @@ for (const [switchName, owner] of SWITCH_SETTINGS) {
       }
     })
   }
+}
+
+/** A Codex stand-in that reports its session to the server's hook server, then stays running. */
+function writeHookReportingCodex(dir: string): string {
+  const file = path.join(dir, 'hook-reporting-codex.js')
+  const stub = path.join(process.cwd(), 'tests/e2e/fixtures/golden-stub-agent/golden-stub-agent.js')
+  writeFileSync(
+    file,
+    `#!/usr/bin/env node
+const env = process.env
+const post = (event) =>
+  fetch('http://127.0.0.1:' + env.ORCA_AGENT_HOOK_PORT + '/hook/codex', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN || '',
+      'X-Orca-Pane-Key': env.ORCA_PANE_KEY || '',
+      'X-Orca-Tab-Id': env.ORCA_TAB_ID || '',
+      'X-Orca-Worktree-Id': env.ORCA_WORKTREE_ID || '',
+      'X-Orca-Launch-Token': env.ORCA_AGENT_LAUNCH_TOKEN || '',
+      'X-Orca-Agent-Hook-Env': env.ORCA_AGENT_HOOK_ENV || '',
+      'X-Orca-Agent-Hook-Version': env.ORCA_AGENT_HOOK_VERSION || ''
+    },
+    body: JSON.stringify({ hook_event_name: event, session_id: 'session-' + env.ORCA_PANE_KEY, cwd: process.cwd() })
+  }).catch(() => {})
+void post('SessionStart').then(() => post('Stop'))
+require(${JSON.stringify(stub)})
+`
+  )
+  chmodSync(file, 0o755)
+  return file
+}
+
+async function createServerAgent(
+  host: HeadlessPairedRuntimeHost,
+  worktreeId: string,
+  agent: string
+): Promise<{ webTabId: string; leafId: string }> {
+  const created = await host.client.call<CreatedTab>('session.tabs.createTerminal', {
+    worktree: `id:${worktreeId}`,
+    activate: false,
+    select: false,
+    navigation: 'caller',
+    agent: 'codex',
+    command: `node ${agent}`
+  })
+  const hostTabId = created.result.tab.id.split('::')[0]!
+  return { webTabId: toWebTerminalSurfaceTabId(hostTabId), leafId: created.result.tab.leafId }
+}
+
+function paneSleepOf(page: Page, paneKey: string): Promise<boolean> {
+  return page.evaluate(
+    (key) => window.__store!.getState().agentStatusByPaneKey.get(key)?.paneSleep !== undefined,
+    paneKey
+  )
+}
+
+function tabLivePtyCount(page: Page, tabId: string): Promise<number> {
+  return page.evaluate((id) => window.__store!.getState().ptyIdsByTabId[id]?.length ?? 0, tabId)
+}
+
+for (const [switchName, owner] of SWITCH_SETTINGS) {
+  test(`switch ${switchName}: an agent pane the desktop draws stays asleep when another client sleeps it`, async ({
+    testRepoPath
+  }, testInfo) => {
+    test.skip(process.platform === 'win32', 'Uses a POSIX node script as the agent')
+    test.setTimeout(300_000)
+    const extraEnv = { ORCA_LAYOUT_OWNER: owner, ORCA_SERVER_LAYOUT_OWNER: owner }
+    const host = await launchHeadlessPairedRuntimeHost({ extraEnv })
+    const client = await launchPairedElectronClient(host.offer, testInfo, 'slept-drawn-agent', {
+      extraEnv
+    })
+    const { page } = client
+    try {
+      const added = await host.client.call<{ repo: { id: string } }>('repo.add', {
+        path: testRepoPath,
+        kind: 'folder'
+      })
+      const worktreeId = await waitForWorktree(host, added.result.repo.id)
+      const agent = writeHookReportingCodex(testInfo.outputPath())
+      const hidden = await createServerAgent(host, worktreeId, agent)
+      const drawn = await createServerAgent(host, worktreeId, agent)
+      await showServerTab(page, client.environmentId, worktreeId, hidden.webTabId)
+      await showServerTab(page, client.environmentId, worktreeId, drawn.webTabId)
+      for (const pane of [hidden, drawn]) {
+        await expect.poll(() => tabLivePtyCount(page, pane.webTabId), { timeout: 30_000 }).toBe(1)
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                (key) => window.__store!.getState().agentStatusByPaneKey.get(key)?.agentType,
+                `${pane.webTabId}:${pane.leafId}`
+              ),
+            { timeout: 30_000, message: 'the agent hook never reached the desktop' }
+          )
+          .toBe('codex')
+      }
+
+      await sleepOnServer(host, worktreeId)
+      await expect
+        .poll(() => serverTerminalCount(host, worktreeId), {
+          timeout: 30_000,
+          message: 'the server terminals never slept'
+        })
+        .toBe(0)
+      for (const pane of [hidden, drawn]) {
+        await expect
+          .poll(() => paneSleepOf(page, `${pane.webTabId}:${pane.leafId}`), { timeout: 30_000 })
+          .toBe(true)
+      }
+      await expect
+        .poll(() => tabLivePtyCount(page, hidden.webTabId), {
+          timeout: 30_000,
+          message: 'the hidden slept agent still counts as live'
+        })
+        .toBe(0)
+      // A drawn pane that lost its binding woke within ~100 ms; give it seconds to try.
+      for (let check = 0; check < 10; check++) {
+        expect(
+          (await serverTerminalCount(host, worktreeId)) ?? 0,
+          'the drawn slept agent woke'
+        ).toBe(0)
+        await page.waitForTimeout(500)
+      }
+      expect(await tabLivePtyCount(page, drawn.webTabId)).toBe(1)
+      if (owner === 'main') {
+        expect(await paneStart(page, drawn.webTabId, drawn.leafId)).toBe('sleeping')
+      }
+    } finally {
+      await client.dispose()
+      await host.dispose()
+    }
+  })
 }

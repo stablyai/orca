@@ -246,6 +246,7 @@ export type WebSessionTabsSyncState = Pick<
   | 'activeTabType'
   | 'activeTabTypeByWorktree'
   | 'activeWorktreeId'
+  | 'activeView'
   | 'agentStatusByPaneKey'
   | 'agentStatusEpoch'
   | 'browserPagesByWorkspace'

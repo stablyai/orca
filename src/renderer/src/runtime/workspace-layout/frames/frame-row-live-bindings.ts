@@ -6,16 +6,16 @@ import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { recordDraft, tabBucketDraft } from '@/store/record-transitions/keyed-record-transitions'
+import {
+  shownTerminalTabIds,
+  type ShownTerminalTabsState
+} from '@/runtime/hosted-terminals/mounted-surfaces/shown-terminal-tabs'
 
 type RowBindingState = Pick<
   AppState,
-  | 'tabsByWorktree'
-  | 'ptyIdsByTabId'
-  | 'terminalLayoutsByTabId'
-  | 'activeWorktreeId'
-  | 'groupsByWorktree'
-  | 'unifiedTabsByWorktree'
->
+  'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
+> &
+  ShownTerminalTabsState
 
 const sameIds = (a: readonly string[] | undefined, b: readonly string[]): boolean =>
   (a?.length ?? 0) === b.length && b.every((id, index) => a?.[index] === id)
@@ -66,19 +66,6 @@ function sleptPtyIdsByTabId(
   return slept
 }
 
-/** As the terminal overlay decides: the active workspace's tab that is its group's active tab. */
-function isTabShown(state: RowBindingState, key: string, tabId: string): boolean {
-  if (state.activeWorktreeId !== key) {
-    return false
-  }
-  const groups = state.groupsByWorktree[key] ?? []
-  return (state.unifiedTabsByWorktree[key] ?? []).some(
-    (tab) =>
-      tab.entityId === tabId &&
-      groups.some((group) => group.id === tab.groupId && group.activeTabId === tab.id)
-  )
-}
-
 /** The rows and binding lists of `keys` as the frames bind them; empty when they already are. */
 export function frameRowLiveBindingsPatch(
   state: RowBindingState,
@@ -97,6 +84,7 @@ export function frameRowLiveBindingsPatch(
     }
     const live = livePanesByTabId(layout)
     const slept = sleptPtyIdsByTabId(layout, state.terminalLayoutsByTabId)
+    const shown = slept.size > 0 ? shownTerminalTabIds(state, key) : null
     let nextRows: TerminalTab[] | null = null
     rows.forEach((row, index) => {
       if (isHeld(key, row.id)) {
@@ -105,10 +93,11 @@ export function frameRowLiveBindingsPatch(
       const panes = live.get(row.id)
       if (!panes) {
         // The layout's leaf bindings stay as the wake hint; only the live record drops a slept terminal.
-        // A shown pane keeps it: losing its binding reconnects the pane, and a shown slept pane wakes on connect.
+        // A drawn tab keeps it until hidden and the next frame: losing its binding reconnects the pane,
+        // and a drawn slept pane starts on connect, undoing the other client's Sleep.
         const sleptIds = slept.get(row.id)
         const current = state.ptyIdsByTabId[row.id]
-        if (!sleptIds || !current?.length || isTabShown(state, key, row.id)) {
+        if (!sleptIds || !current?.length || shown?.has(row.id)) {
           return
         }
         const next = sleptIds === 'all' ? [] : current.filter((id) => !sleptIds.has(id))

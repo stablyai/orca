@@ -67,7 +67,9 @@ export function buildMirroredTerminalTabs(
   sortOffset: number,
   now: number,
   focusTarget?: { parentTabId: string; leafId: string },
-  terminalPtyMode: 'local' | 'remote' = 'remote'
+  terminalPtyMode: 'local' | 'remote' = 'remote',
+  /** Tabs the window draws now: a drawn slept pane starts on reconnect, so it keeps its live binding. */
+  shownTabIds: ReadonlySet<string> = new Set()
 ): MirroredTerminalTab[] {
   const groups = new Map<string, RuntimeMobileSessionTerminalClientTab[]>()
   for (const tab of snapshot.tabs.filter(isTerminalSurfaceTab)) {
@@ -110,9 +112,13 @@ export function buildMirroredTerminalTabs(
     const layoutPtyEntries = Object.entries(layout.ptyIdsByLeafId ?? {})
     // A pane the host marks slept keeps its binding as the wake hint, but its old terminal is no longer live.
     const sleptPtyIds = new Set(
-      surfaces
-        .filter((surface) => surface.status === 'pending-handle' && surface.agentStatus?.paneSleep)
-        .map((surface) => ptyIdsByLeafId[surface.leafId])
+      shownTabIds.has(localTabId)
+        ? []
+        : surfaces
+            .filter(
+              (surface) => surface.status === 'pending-handle' && surface.agentStatus?.paneSleep
+            )
+            .map((surface) => ptyIdsByLeafId[surface.leafId])
     )
     // Wake bindings survive Sleep; only ready surfaces or already-live bindings count as activity.
     const livePtyIds = new Set([
