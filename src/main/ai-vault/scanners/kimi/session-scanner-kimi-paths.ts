@@ -2,6 +2,7 @@ import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -72,7 +73,7 @@ export async function readKimiWireSessionWorkDir(wirePath: string): Promise<stri
 }
 
 // Share parsed indexes by path and file identity; one home can hold many sessions.
-const workDirCacheByIndexPath = new KimiSessionIndexCache()
+const workDirCacheByIndexPath = new KimiSessionIndexCache<Map<string, KimiSessionIndexEntry>>()
 
 export function clearKimiSessionIndexCache(): void {
   workDirCacheByIndexPath.clear()
@@ -82,6 +83,44 @@ export async function readKimiWorkDirBySessionId(
   indexPath: string,
   signal?: AbortSignal
 ): Promise<Map<string, string>> {
+  const { map } = await readKimiSessionIndexEntries(indexPath, signal)
+  return map
+}
+
+/** Session id to the disk folder plus recorded work directory; a `sessionDir` line wins over a
+ *  `workDir`-derived folder because Kimi Web sessions live outside the `wd_` scheme. */
+export type KimiSessionIndexEntries = { map: Map<string, string>; workDirs: Map<string, string> }
+
+// The disk folder a session lives under, the indexed work directory, and whether a deletion
+// tombstone retired it.
+export type KimiSessionIndexEntry = {
+  folder: string | null
+  workDir: string | null
+  deleted: boolean
+}
+
+export async function readKimiSessionIndexEntries(
+  indexPath: string,
+  signal?: AbortSignal
+): Promise<KimiSessionIndexEntries> {
+  const { entries } = await readKimiSessionIndexEntriesById(indexPath, signal)
+  const map = new Map<string, string>()
+  const workDirs = new Map<string, string>()
+  for (const [sessionId, entry] of entries) {
+    if (entry.folder) {
+      map.set(sessionId, entry.folder)
+    }
+    if (entry.workDir) {
+      workDirs.set(sessionId, entry.workDir)
+    }
+  }
+  return { map, workDirs }
+}
+
+async function readKimiSessionIndexEntriesById(
+  indexPath: string,
+  signal?: AbortSignal
+): Promise<{ entries: Map<string, KimiSessionIndexEntry> }> {
   const generation = workDirCacheByIndexPath.beginRead()
   let identity: Awaited<ReturnType<typeof wslGatedStat>>
   try {
@@ -90,35 +129,51 @@ export async function readKimiWorkDirBySessionId(
     throwIfAiVaultScanCancelled(signal)
     // Failed index stats leave sessions listed without cwd; discard cached enrichment for retry.
     workDirCacheByIndexPath.delete(indexPath, generation)
-    return new Map()
+    return { entries: new Map() }
   }
 
-  return waitForAiVaultScan(
-    workDirCacheByIndexPath.get(
-      indexPath,
-      {
-        changeTimeMs: identity.ctimeMs,
-        mtimeMs: identity.mtimeMs,
-        sizeBytes: identity.size
-      },
-      generation,
-      () =>
-        parseKimiSessionIndex(indexPath).then(({ map, refused }) => {
-          // Evict inside the shared loader so every concurrent caller retries refused reads without a signature change.
-          if (refused) {
-            workDirCacheByIndexPath.delete(indexPath, generation)
-          }
-          return map
-        })
-    ),
-    signal
-  )
+  return {
+    entries: await waitForAiVaultScan(
+      workDirCacheByIndexPath.get(
+        indexPath,
+        {
+          changeTimeMs: identity.ctimeMs,
+          mtimeMs: identity.mtimeMs,
+          sizeBytes: identity.size
+        },
+        generation,
+        () =>
+          parseKimiSessionIndex(indexPath).then(({ entries, refused }) => {
+            // Evict inside the shared loader so every concurrent caller retries refused reads without a signature change.
+            if (refused) {
+              workDirCacheByIndexPath.delete(indexPath, generation)
+            }
+            return entries
+          })
+      ),
+      signal
+    )
+  }
 }
 
-async function parseKimiSessionIndex(
-  indexPath: string
-): Promise<{ map: Map<string, string>; refused: boolean }> {
-  const map = new Map<string, string>()
+/** Kimi's folder name for a work directory: `wd_<slug>_<path hash>`. */
+function kimiWorkDirFolder(workDir: string): string {
+  const normalized = workDir.replaceAll('\\', '/').replace(/\/+$/, '')
+  const trimmed = (value: string) => value.replace(/^-+|-+$/g, '')
+  const slug = trimmed(
+    trimmed(
+      (normalized.split('/').pop() ?? normalized).toLowerCase().replace(/[^a-z0-9._-]+/g, '-')
+    ).slice(0, 40)
+  )
+  const name = slug === '' || slug === '.' || slug === '..' ? 'workspace' : slug
+  return `wd_${name}_${createHash('sha256').update(normalized).digest('hex').slice(0, 12)}`
+}
+
+async function parseKimiSessionIndex(indexPath: string): Promise<{
+  entries: Map<string, KimiSessionIndexEntry>
+  refused: boolean
+}> {
+  const entries = new Map<string, KimiSessionIndexEntry>()
   // Share partial results after read failure so one broken index does not hide every session under its home.
   try {
     const lines = createInterface({
@@ -136,14 +191,29 @@ async function parseKimiSessionIndex(
         continue
       }
       const sessionId = extractString(record?.sessionId)
-      const workDir = extractString(record?.workDir)
-      if (sessionId && workDir) {
-        // Later lines win so a resumed session reflects its most recent workDir.
-        map.set(sessionId, workDir)
+      if (!sessionId) {
+        continue
       }
+      // Deleted sessions keep their create line; nothing of them stays on disk to resolve.
+      if (record?.deleted === true) {
+        entries.set(sessionId, { folder: null, workDir: null, deleted: true })
+        continue
+      }
+      const entry = entries.get(sessionId) ?? { folder: null, workDir: null, deleted: false }
+      const workDir = extractString(record?.workDir)
+      if (workDir) {
+        entry.workDir = workDir
+        // Later lines win so a resumed session reflects its most recent workDir.
+        entry.folder ??= kimiWorkDirFolder(workDir)
+      }
+      const sessionDir = extractString(record?.sessionDir)
+      if (sessionDir) {
+        entry.folder = sessionDir
+      }
+      entries.set(sessionId, entry)
     }
   } catch (error) {
-    return { map, refused: error instanceof WslTranscriptFsError }
+    return { entries, refused: error instanceof WslTranscriptFsError }
   }
-  return { map, refused: false }
+  return { entries, refused: false }
 }
