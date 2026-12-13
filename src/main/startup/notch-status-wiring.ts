@@ -1,7 +1,7 @@
 import { app, type BrowserWindow, type WebContents } from 'electron'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { registerNotchHandlers } from '../ipc/notch'
-import { getTrustedUIRendererWindow } from '../ipc/ui'
+import { mainWindow } from '../window/app-window-registry'
 import { NotchStatusService } from '../notch/notch-status-service'
 import {
   NOTCH_QUIT_ABORT_GRACE_MS,
@@ -86,7 +86,7 @@ export function syncNotchStatus(showNotchStatus: boolean): void {
 }
 
 function flushNotchReveal(): void {
-  const window = getTrustedUIRendererWindow()
+  const window = mainWindow()
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
     return
   }
@@ -108,7 +108,7 @@ function flushNotchReveal(): void {
 
 // Why it reopens a closed window: a row click with no app window is the case the notch exists for.
 async function revealNotchPane(args: NotchFocusPaneRequest): Promise<void> {
-  const existing = getTrustedUIRendererWindow()
+  const existing = mainWindow()
   const window = existing ?? (await openMainWindow?.())
   if (!window) {
     return
@@ -168,7 +168,9 @@ function installNotchQuitHandlers(): void {
 }
 
 /** Installs the notch's IPC and app listeners once, after the main quit handlers. */
-export function installNotchStatus(options: { openMainWindow: () => Promise<BrowserWindow> }): void {
+export function installNotchStatus(options: {
+  openMainWindow: () => Promise<BrowserWindow>
+}): void {
   if (process.platform !== 'darwin') {
     return
   }
@@ -185,7 +187,6 @@ export function installNotchStatus(options: { openMainWindow: () => Promise<Brow
   app.on('browser-window-focus', () => setNotchExpanded(false))
   installNotchQuitHandlers()
 }
-
 
 /** Brings the notch up with the deferred tray, once the main window is ready to show. */
 export function withNotchStatusStart(createTray: () => void): () => void {

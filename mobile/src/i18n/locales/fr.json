@@ -754,6 +754,7 @@
       "noEffortLevels": "Aucun niveau d’effort disponible",
       "toggleOption": "Basculer {{value0}}",
       "ultra": "Ultra",
+      "persistent": "Persistant",
       "xhigh": "Extra élevé",
       "xhighShort": "Extra"
     },
@@ -9930,6 +9931,7 @@
     "allWorkspaces": "Tous les espaces de travail",
     "includingLater": "Y compris ceux ajoutés plus tard",
     "appliesToNewNote": "Les modifications s'appliquent aux nouvelles sessions.",
+    "workspacesBotsHint": "Pour les bots, activez aussi « {{setting}} » dans les réglages Outils de chaque bot.",
     "allAgents": "Tous les agents",
     "agentsOf": "{{on}} sur {{total}}",
     "workspacesAll": "Tous",

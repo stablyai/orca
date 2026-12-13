@@ -49,7 +49,11 @@ export function createTerminalPtyReleaseActions(
           // Why: consume pendingActivationSpawn on real activation clears, but keep it when clearing a stale wake-hint id — its fallback spawn still needs the suppression.
           const { pendingActivationSpawn: _unused, ...rest } = tab
           void _unused
-          const nextTabPtyId = remainingPtyIds.at(-1) ?? null
+          // Why: binding pins tab.ptyId to the tab's first live PTY; closing a split must not move it (a tab change forces a whole save).
+          const nextTabPtyId =
+            tab.ptyId && remainingPtyIds.includes(tab.ptyId)
+              ? tab.ptyId
+              : (remainingPtyIds.at(-1) ?? null)
           const shouldRetainActivationSpawn =
             wasActivationSpawn && ptyId != null && !existingPtyIds.includes(ptyId)
           const nextPendingActivationSpawn = shouldRetainActivationSpawn

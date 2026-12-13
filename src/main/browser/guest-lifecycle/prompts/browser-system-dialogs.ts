@@ -7,6 +7,17 @@ import {
   BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
 } from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
+  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
+  STREAMED_BROWSER_CLIPBOARD_CHANNEL,
+  STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
+} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+import {
+  handleStreamedBrowserClipboardAckIpc,
+  setBrowserClipboardServerPageCheck,
+  shouldEnableStreamedBrowserClipboardOnFrameQuery
+} from '../input/browser-streamed-clipboard-arming'
+import { handleStreamedBrowserClipboardIpc } from '../input/browser-streamed-clipboard-capture'
+import {
   registerBrowserSessionFramePreload,
   unregisterBrowserSessionFramePreload
 } from '../../sessions/browser-session-frame-preloads'
@@ -39,9 +50,26 @@ export function unwatchBrowserSystemDialogs(browserSession: Session): void {
 /** Keeps every watched page's frames told whether the agent leads it; once per app. */
 export function listenForBrowserSystemDialogs(): void {
   ipcMain.on(BROWSER_AGENT_LEAD_QUERY_CHANNEL, (event) => {
-    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(event.sender.id))
-    event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(event.sender.id))
+    const guestId = event.sender.id
+    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(guestId))
+    event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(guestId))
+    let senderFrame: Electron.WebFrameMain | null = null
+    try {
+      senderFrame = event.senderFrame ?? null
+    } catch {}
+    if (shouldEnableStreamedBrowserClipboardOnFrameQuery(guestId, senderFrame)) {
+      event.reply(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
+    }
   })
+  ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
+    handleStreamedBrowserClipboardIpc(event, payload)
+  )
+  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) => {
+    handleStreamedBrowserClipboardAckIpc(event, ackId)
+  })
+  setBrowserClipboardServerPageCheck((guestWebContentsId) =>
+    browserManager.isListedAsServerPage(guestWebContentsId)
+  )
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
     const frame = event.senderFrame ?? null
     browserManager.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
@@ -52,7 +80,7 @@ export function listenForBrowserSystemDialogs(): void {
       (popupId) => resolveBrowserRouteGuestPopupOpener(popupId) === guestWebContentsId
     )
     for (const id of [guestWebContentsId, ...routePopups]) {
-      publishAgentLead(id, led)
+      publishToGuestFrames(id, BROWSER_AGENT_LEAD_CHANNEL, led)
       // A passkey request held from Windows Hello for the agent can't resume; cancelling it lets
       // the page offer its own retry to the user who just came back.
       if (!led && process.platform === 'win32') {
@@ -62,14 +90,14 @@ export function listenForBrowserSystemDialogs(): void {
   })
 }
 
-function publishAgentLead(guestWebContentsId: number, led: boolean): void {
+function publishToGuestFrames(guestWebContentsId: number, channel: string, value: boolean): void {
   try {
     const guest = webContents.fromId(guestWebContentsId)
     if (!guest || guest.isDestroyed()) {
       return
     }
     for (const frame of guest.mainFrame.framesInSubtree) {
-      frame.send(BROWSER_AGENT_LEAD_CHANNEL, led)
+      frame.send(channel, value)
     }
   } catch {
     // Best-effort: a guest or frame torn down mid-walk has no dialog left to guard.

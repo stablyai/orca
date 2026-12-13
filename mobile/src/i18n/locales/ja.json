@@ -744,6 +744,7 @@
       "noEffortLevels": "利用できる推論レベルがありません",
       "toggleOption": "{{value0}}を切り替える",
       "ultra": "ウルトラ",
+      "persistent": "持続",
       "xhigh": "最高",
       "xhighShort": "最高"
     },
@@ -9719,6 +9720,7 @@
     "allWorkspaces": "すべてのワークスペース",
     "includingLater": "後から追加したものも含む",
     "appliesToNewNote": "変更は新規セッションに適用されます。",
+    "workspacesBotsHint": "ボットでは、各ボットのツール設定で「{{setting}}」もオンにする必要があります。",
     "allAgents": "すべての Agent",
     "agentsOf": "{{total}} 件中 {{on}} 件",
     "workspacesAll": "全て",

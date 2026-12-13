@@ -44,7 +44,12 @@ export function readI64Safe(view: DataView, offset: number): number | null {
   return hi < -0x200000 || hi > 0x1fffff ? null : hi * 0x1_0000_0000 + lo
 }
 
-export function iterateBoxes(bytes: Uint8Array, start: number, end: number): Mp4BoxSlice[] {
+export function iterateBoxes(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+  allowEofSizeZero = false
+): Mp4BoxSlice[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const boxes: Mp4BoxSlice[] = []
   let offset = start
@@ -64,6 +69,9 @@ export function iterateBoxes(bytes: Uint8Array, start: number, end: number): Mp4
       headerSize = 16
       size = large
     } else if (rawSize === 0) {
+      if (!allowEofSizeZero) {
+        break
+      }
       size = end - offset
     } else if (rawSize < 8) {
       break
@@ -133,10 +141,14 @@ export async function locateMoovBox(
     }
     if (hop === 0) {
       if (type === 'ftyp') {
-        if (boxSize < 12 || boxSize > 4096) {
+        if (boxSize < headerSize + 4 || boxSize > 4096) {
           return null
         }
-        const brand = header.byteLength >= 12 ? ascii4(header, 8) : ''
+        const brandBytes =
+          header.byteLength >= headerSize + 4
+            ? header.subarray(headerSize, headerSize + 4)
+            : await readRange(cursor + headerSize, 4, signal)
+        const brand = brandBytes.byteLength >= 4 ? ascii4(brandBytes, 0) : ''
         if (IMAGE_ONLY_BRANDS.has(brand)) {
           return null
         }
