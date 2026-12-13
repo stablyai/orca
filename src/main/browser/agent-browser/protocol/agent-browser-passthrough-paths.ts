@@ -87,12 +87,16 @@ export function resolveAgentBrowserPassthroughPaths(
   const positions: number[] = []
   for (let index = 1; index < args.length; index += 1) {
     const word = args[index]!
+    const equalsIndex = word.indexOf('=')
     if (grammar.pathOptions?.includes(word)) {
       const value = args[index + 1]
       if (value !== undefined && !value.startsWith('--')) {
         resolved[index + 1] = resolveFileWord(value, resolvePath)
         index += 1
       }
+    } else if (equalsIndex > 0 && grammar.pathOptions?.includes(word.slice(0, equalsIndex))) {
+      const value = word.slice(equalsIndex + 1)
+      resolved[index] = `${word.slice(0, equalsIndex + 1)}${resolveFileWord(value, resolvePath)}`
     } else if (grammar.valueOptions?.includes(word)) {
       index += 1
     } else if (!word.startsWith('-')) {

@@ -67,11 +67,46 @@ describe('resolveAgentBrowserPassthroughPaths', () => {
       ['wait', '--download', '/caller/d.bin']
     ],
     [
+      ['wait', '--download=d.bin'],
+      ['wait', '--download=/caller/d.bin']
+    ],
+    [
+      ['wait', '-d=r.pdf'],
+      ['wait', '-d=/caller/r.pdf']
+    ],
+    [
+      ['diff', 'screenshot', '--baseline=./base.png', '--output=diff.png'],
+      ['diff', 'screenshot', '--baseline=/caller/./base.png', '--output=/caller/diff.png']
+    ],
+    [
+      ['diff', 'screenshot', '-b=base.png', '-o=a=b.png'],
+      ['diff', 'screenshot', '-b=/caller/base.png', '-o=/caller/a=b.png']
+    ],
+    [
+      ['cookies', '--curl=cookies.txt'],
+      ['cookies', '--curl=/caller/cookies.txt']
+    ],
+    [
       ['fill', '@e1', './not-a-path'],
       ['fill', '@e1', './not-a-path']
     ]
   ])('%j', (args, expected) => {
     expect(resolveAgentBrowserPassthroughPaths(args, resolve)).toEqual(expected)
+  })
+
+  it('keeps ~ and empty values untouched for =-joined path options while resolving relative paths', () => {
+    expect(
+      resolveAgentBrowserPassthroughPaths(
+        ['diff', 'screenshot', '--baseline=~/base.png', '--output='],
+        resolve
+      )
+    ).toEqual(['diff', 'screenshot', '--baseline=~/base.png', '--output='])
+    expect(
+      resolveAgentBrowserPassthroughPaths(
+        ['diff', 'screenshot', '--baseline=~/base.png', '--output=out.png'],
+        resolve
+      )
+    ).toEqual(['diff', 'screenshot', '--baseline=~/base.png', '--output=/caller/out.png'])
   })
 
   it('keeps a lone Windows screenshot path readable as a path', () => {
@@ -89,5 +124,18 @@ describe('resolveAgentBrowserPassthroughPaths', () => {
     )
     expect(splitAgentBrowserCommandLine(changed!)).toEqual(['pdf', 'C:\\caller\\a "b".pdf'])
     expect(unchanged).toBe(`fill @e1 'x y'`)
+  })
+
+  it('resolves =-joined path options inside batch steps', () => {
+    const [, step] = resolveAgentBrowserPassthroughPaths(
+      ['batch', 'diff screenshot --baseline=base.png --output=out.png'],
+      resolve
+    )
+    expect(splitAgentBrowserCommandLine(step!)).toEqual([
+      'diff',
+      'screenshot',
+      '--baseline=/caller/base.png',
+      '--output=/caller/out.png'
+    ])
   })
 })
