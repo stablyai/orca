@@ -50,6 +50,10 @@ describe('the notice after a drive add under a WSL default', () => {
     const [title, options] = toastInfo.mock.calls[0]
     expect(title).toBe('app runs on Windows')
     expect(options.action.label).toBe('Keep on C:\\, run agents in Ubuntu')
+    // The body describes the pin that happened, not the trade-offs of the offer.
+    expect(options.description).toBe(
+      "Orca doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in Ubuntu too, add the folder to Ubuntu as well."
+    )
     expect(injected.addRepoPath).not.toHaveBeenCalled()
 
     options.action.onClick()

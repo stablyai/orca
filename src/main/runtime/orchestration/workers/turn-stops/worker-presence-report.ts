@@ -26,6 +26,7 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -38,7 +39,7 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
 
 export type WorkerGone = Pick<
   WorkerTurnStop,
-  'from' | 'lastOutput' | 'cause' | 'leftover' | 'neverStarted' | 'restartsOnMail'
+  'from' | 'lastOutput' | 'cause' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
 > & { reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
@@ -229,7 +230,7 @@ function storedReport(
   const lastOutput = report.lastOutput?.trimEnd()
   return JSON.stringify({
     ...report,
-    ...(lastOutput !== undefined ? { lastOutput: lastOutput.slice(-STORED_OUTPUT_MAX_CHARS) } : {}),
+    lastOutput: lastOutput && sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS),
     legacyStopKey: legacy.legacyStopKey,
     ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
   })

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../shared/bot-types'
+import { memberSearchText } from '../../../../shared/bots/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
 import type { BotWhoCanAskFound, BotWhoCanAskService } from './BotWhoCanAskList'
 
@@ -22,11 +23,6 @@ type Search =
   | { status: 'failed'; error: string }
 
 type Found = BotWhoCanAskFound['members'][number]
-
-/** What a search looks for: the text without a leading @, as people type a Slack @name or GitHub login. */
-export function memberSearchText(query: string): string {
-  return query.trim().replace(/^@/, '')
-}
 
 /** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
 export function useMemberSearch(

@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -46,6 +48,9 @@ import {
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
 import { useMonacoGitBlame } from '../../blame/use-monaco-git-blame'
+import { diffModifiedFileText } from './diff-model-file-text'
+import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { appStoreActions } from '@/store/actions'
 
 export default function DiffViewer({
   modelKey,
@@ -79,16 +84,19 @@ export default function DiffViewer({
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
+  const updateDiffComment = appStoreActions.updateDiffComment
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
-  const diffComments = useMemo(
-    () => (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isDiffComment(c)),
-    [allDiffComments, relativePath]
-  )
+  const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
+  const diffComments = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
+    )
+    return (allDiffComments ?? []).filter((c) => isDiffComment(c) && matchesPath(c.filePath))
+  }, [allDiffComments, relativePath, worktreeId])
 
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const { registerDiffEditor, unregisterDiffEditor } = useDiffEditorRegistration()
@@ -231,8 +239,7 @@ export default function DiffViewer({
     pendingScrollCommentId: pendingScrollForThisViewer
   })
 
-  const handleEnterLargeDiffFallback = useCallback(() => {
-    // Fallback disposes Monaco; clear refs before decorators or save handlers can use them.
+  const clearDiffEditor = useCallback(() => {
     lineNumberOptionsSubRef.current?.dispose()
     lineNumberOptionsSubRef.current = null
     cancelAnimationFrame(wordWrapMountFrameRef.current)
@@ -242,10 +249,10 @@ export default function DiffViewer({
     diffHistoryCleanupRef.current = null
     viewStateRestoreRef.current = null
     // Capture the exact instance before clearing; unregister ignores stale identities.
-    const fallenBackEditor = diffEditorRef.current
+    const mountedDiffEditor = diffEditorRef.current
     diffEditorRef.current = null
-    if (fallenBackEditor) {
-      unregisterDiffEditor(fallenBackEditor)
+    if (mountedDiffEditor) {
+      unregisterDiffEditor(mountedDiffEditor)
     }
     setModifiedEditor(null)
     setOriginalEditor(null)
@@ -267,7 +274,7 @@ export default function DiffViewer({
     originalModelKey,
     modifiedModelKey,
     diffEditorRef,
-    onEnterFallback: handleEnterLargeDiffFallback
+    onEnterFallback: clearDiffEditor
   })
 
   const handleMount: DiffOnMount = useCallback(
@@ -291,21 +298,9 @@ export default function DiffViewer({
       const originalEditor = diffEditor.getOriginalEditor()
       const modifiedEditor = diffEditor.getModifiedEditor()
       modifiedEditor.onDidDispose(() => {
-        if (diffEditorRef.current !== diffEditor) {
-          return
+        if (diffEditorRef.current === diffEditor) {
+          clearDiffEditor()
         }
-        cancelAnimationFrame(wordWrapMountFrameRef.current)
-        lineNumberOptionsSubRef.current?.dispose()
-        lineNumberOptionsSubRef.current = null
-        wordWrapOptionsSubRef.current?.dispose()
-        wordWrapOptionsSubRef.current = null
-        diffHistoryCleanupRef.current?.()
-        diffHistoryCleanupRef.current = null
-        viewStateRestoreRef.current = null
-        unregisterDiffEditor(diffEditor)
-        diffEditorRef.current = null
-        setModifiedEditor(null)
-        setOriginalEditor(null)
       })
       diffEditor.onDidDispose(preserveDiffViewStateAcrossModelSwaps(diffEditor).dispose)
       // Before the content listener attaches, so reconciling never reads as a user edit.
@@ -329,14 +324,14 @@ export default function DiffViewer({
         const cleanupSaveShortcut = installEditorSaveShortcut(
           modifiedEditor.getContainerDomNode(),
           () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
+            onSaveRef.current?.(diffModifiedFileText(modifiedEditor, propsRef))
           }
         )
         const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
         const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)
 
         const modelContentSub = onDiffModelEdit(modifiedEditor, () => {
-          onContentChangeRef.current?.(modifiedEditor.getValue())
+          onContentChangeRef.current?.(diffModifiedFileText(modifiedEditor, propsRef))
         })
         modifiedEditor.onDidDispose(() => {
           // Shortcut bridges and model subscriptions belong to this diff instance.
@@ -351,7 +346,7 @@ export default function DiffViewer({
         diffEditor.focus()
       }
     },
-    [editable, setupCopy, modelKey, filePath, sideBySide, registerDiffEditor, unregisterDiffEditor]
+    [editable, setupCopy, modelKey, filePath, sideBySide, registerDiffEditor, clearDiffEditor]
   )
 
   // Snapshot on layout cleanup before unmount, avoiding scroll-time writes.
@@ -415,8 +410,8 @@ export default function DiffViewer({
             height="100%"
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
-            original={originalContent}
-            modified={modifiedContent}
+            original={withoutByteOrderMark(originalContent)}
+            modified={withoutByteOrderMark(modifiedContent)}
             theme={monacoTheme}
             loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
             onMount={handleMount}
@@ -430,7 +425,11 @@ export default function DiffViewer({
         )}
       </div>
       {editable && !renderLimit.limited && modifiedEditor && onSave && (
-        <VimStatusBar editor={modifiedEditor} onSave={onSave} />
+        <VimStatusBar
+          editor={modifiedEditor}
+          onSave={onSave}
+          getFileText={() => diffModifiedFileText(modifiedEditor, propsRef)}
+        />
       )}
       {toastNode}
     </div>

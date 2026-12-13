@@ -27,10 +27,10 @@ import {
   completeJournalDomainCompaction,
   journalDomainCompactionState,
   pruneJournalDomainRetiredPage,
-  reclaimJournalDomainPage,
   type JournalDomainMaintenance,
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
+import { reclaimJournalDomainPage } from './journal-domain-page-reclaim'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'

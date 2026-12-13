@@ -1,4 +1,5 @@
 import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
+import { withoutTerminalEscapePrefix } from '../../../shared/json-stream/terminal-escape-prefix'
 
 const CONTROL_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 16 } as const
 
@@ -11,7 +12,8 @@ export function readClaudeControlResponses(
   settled?: (requestId: string) => void
 ): Map<string, unknown> {
   const responses = new Map<string, unknown>()
-  for (const line of stdout.split(/\r?\n/)) {
+  for (const output of stdout.split(/\r?\n/)) {
+    const line = withoutTerminalEscapePrefix(output)
     if (!line.trimStart().startsWith('{') || !line.includes('request_id')) {
       continue
     }

@@ -21,6 +21,7 @@ import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobil
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
 import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
 
 type BrowserTabLiveRowReader = (
@@ -275,6 +276,13 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       }
       if (backend) {
         for (const tab of this.serveBrowserTabs.listUnstarted(worktreeId)) {
+          ids.add(tab.browserPageId)
+        }
+      }
+    }
+    if (!backend) {
+      for (const tab of runtimeBrowserEngineSessionTabs(worktreeId)) {
+        if (tab.browserPageId) {
           ids.add(tab.browserPageId)
         }
       }

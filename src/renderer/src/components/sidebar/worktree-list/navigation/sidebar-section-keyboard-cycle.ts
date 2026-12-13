@@ -1,0 +1,130 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
+import {
+  getCyclableRowIdentity,
+  resolveCycleAnchorExecutionHostId,
+  resolveCycleAnchorWorktreeId,
+  resolveCycledWorkspaceRow,
+  resolveCycledWorktreeId
+} from './worktree-keyboard-cycle'
+import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
+import { getRenderedWorkspaceRowsInSidebarOrder } from './worktree-sidebar-row-preference'
+
+/** Where one Previous/Next workspace step lands: a Projects row or a Bots row. */
+export type SidebarCycleStop =
+  | { section: 'projects'; row: RenderedWorkspaceRow }
+  | { section: 'bots'; entry: BotsKeyboardCycleEntry }
+
+type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycleStop }
+
+/**
+ * One keyboard step over both sidebar sections in screen order, wrapping at either end. Bots lists
+ * its rows outside the Projects list, so a cycle over Projects alone could leave a bot but never
+ * come back to it. An active workspace outside the cycle, such as a bot worker, enters at the
+ * first stop going down or the last going up. History supplies an anchor when no workspace is active.
+ */
+export function resolveCycledSidebarStop(
+  args: Parameters<typeof resolveCycledWorkspaceRow>[0] & {
+    botsEntries: readonly BotsKeyboardCycleEntry[]
+    /** Bots sits above Projects (the sidebar's default order). */
+    botsFirst: boolean
+    /** Folded Projects hides its rows, so only Bots is in the cycle. */
+    projectsShown: boolean
+    /** Host identities stepped over, as a row that failed to open; the step lands past them. */
+    skipIdentities?: ReadonlySet<string>
+  }
+): SidebarCycleStop | null {
+  if (args.projectsShown && args.botsEntries.length === 0 && !args.skipIdentities?.size) {
+    const row = resolveCycledWorkspaceRow(args)
+    return row ? { section: 'projects', row } : null
+  }
+  const projectCandidates: CycleCandidate[] = args.projectsShown
+    ? getRenderedWorkspaceRowsInSidebarOrder(args.rows, args.pinnedDisplayPolicy).map((row) => ({
+        identity: getCyclableRowIdentity(row),
+        worktreeId: row.worktree.id,
+        stop: { section: 'projects', row }
+      }))
+    : []
+  const botCandidates: CycleCandidate[] = args.botsEntries.map((entry) => {
+    const stop: SidebarCycleStop = { section: 'bots', entry }
+    return { identity: getSidebarCycleStopIdentity(stop), worktreeId: entry.worktreeId, stop }
+  })
+  const candidates: CycleCandidate[] = []
+  const seen = new Set<string>()
+  // One stop per workspace: a home listed in both sections would otherwise trap the cycle between copies.
+  for (const candidate of args.botsFirst
+    ? [...botCandidates, ...projectCandidates]
+    : [...projectCandidates, ...botCandidates]) {
+    if (!seen.has(candidate.identity)) {
+      seen.add(candidate.identity)
+      candidates.push(candidate)
+    }
+  }
+  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
+    activeWorktreeId: args.activeWorktreeId,
+    navHistory: args.navHistory,
+    navHistoryIndex: args.navHistoryIndex,
+    worktreeIds: candidates.map((candidate) => candidate.worktreeId)
+  })
+  const anchorHostId = resolveCycleAnchorExecutionHostId({
+    anchorWorktreeId,
+    activeWorktreeId: args.activeWorktreeId,
+    activeWorkspaceExecutionHostId: args.activeWorkspaceExecutionHostId,
+    lastActiveWorkspace: args.lastActiveWorkspace
+  })
+  const activeIdentity =
+    anchorWorktreeId === null
+      ? null
+      : anchorHostId
+        ? composeWorktreeHostIdentity(anchorHostId, anchorWorktreeId)
+        : (candidates.find((candidate) => candidate.worktreeId === anchorWorktreeId)?.identity ??
+          null)
+  const identities = candidates.map((candidate) => candidate.identity)
+  let nextIdentity = activeIdentity
+  // A skipped row keeps its place, so a step from it still moves on from where it sits.
+  for (let tries = 0; tries < identities.length; tries += 1) {
+    nextIdentity = resolveCycledWorktreeId({
+      worktreeIds: identities,
+      activeWorktreeId: nextIdentity,
+      direction: args.direction
+    })
+    if (nextIdentity === null) {
+      return null
+    }
+    if (!args.skipIdentities?.has(nextIdentity)) {
+      return candidates.find((candidate) => candidate.identity === nextIdentity)?.stop ?? null
+    }
+  }
+  return null
+}
+
+/** A stop's host identity, as `skipIdentities` names it. */
+export function getSidebarCycleStopIdentity(stop: SidebarCycleStop): string {
+  return stop.section === 'bots'
+    ? composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
+    : getCyclableRowIdentity(stop.row)
+}
+
+/** Where a step starts, host-qualified: the same id on two computers is two workspaces. */
+export type SidebarCycleOrigin = {
+  worktreeId: string | null
+  executionHostId: ExecutionHostId | null
+}
+
+export function shouldDropSidebarKeyboardPreview(args: {
+  hasTarget: boolean
+  isRepeat: boolean
+}): boolean {
+  return !args.hasTarget || !args.isRepeat
+}
+
+/** A hold's preview stands only while the workspace it started from is still in front: another
+ *  input opening anything else mid-hold, the same id on another computer included, voids it, so
+ *  the hold's commit can't take that choice back. */
+export function isSidebarCycleOriginCurrent(
+  from: SidebarCycleOrigin,
+  now: SidebarCycleOrigin
+): boolean {
+  return from.worktreeId === now.worktreeId && from.executionHostId === now.executionHostId
+}

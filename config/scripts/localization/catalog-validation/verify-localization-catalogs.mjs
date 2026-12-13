@@ -1,7 +1,7 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
-  collectLocalizationReferences,
+  collectLocalizationSourceScan,
   main as verifyCatalog
 } from './verify-localization-catalog.mjs'
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
@@ -9,9 +9,9 @@ import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
 
 export async function main(root = process.cwd()) {
   // Share only this invocation's scan, never cached evidence from another checkout.
-  const references = await collectLocalizationReferences(root)
+  const { references, translatorAliases } = await collectLocalizationSourceScan(root)
   const results = await Promise.allSettled([
-    verifyCatalog(root, {}, references),
+    verifyCatalog(root, { translatorAliases }, references),
     verifyRuntimeCatalog(root, [], references),
     verifyProtectedCopyKeys(root, [])
   ])

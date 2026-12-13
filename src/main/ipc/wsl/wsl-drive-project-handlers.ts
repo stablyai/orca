@@ -84,26 +84,38 @@ function registerWindowsTargetHandlers(store: Store): void {
     }
   })
   // Never reads a drive: reading one mapped to a distro share would boot the distro.
-  ipcMain.handle('wslDriveProject:mappedDrives', async (_event, letters: unknown) => {
-    // The classifier's own answer first: it keeps another machine's share, saved answers keep only WSL.
-    const classified = settledDriveLetterKinds()
-    const known = [
-      ...classified,
-      ...wslMappedDriveAnswers()
-        .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
-        .map(({ letter, share }) => ({ letter, share }))
-    ]
-    const unknown = (Array.isArray(letters) ? letters : [])
-      .filter((letter): letter is string => typeof letter === 'string')
-      .map((letter) => letter.toUpperCase())
-      .filter((letter) => !known.some((answer) => answer.letter === letter))
-    // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
-    // drive (the open-time ask can offer "Use Windows") and nothing is classified.
-    if (noWslForMappedDrives()) {
-      return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+  ipcMain.handle(
+    'wslDriveProject:mappedDrives',
+    async (_event, letters: unknown, options: unknown) => {
+      // The classifier's own answer first: it keeps another machine's share, saved answers keep only WSL.
+      const classified = settledDriveLetterKinds()
+      const known = [
+        ...classified,
+        ...wslMappedDriveAnswers()
+          .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
+          .map(({ letter, share }) => ({ letter, share }))
+      ]
+      // Settled answers only: an advisory must not start a classification of its own.
+      if (
+        typeof options === 'object' &&
+        options !== null &&
+        'knownOnly' in options &&
+        options.knownOnly === true
+      ) {
+        return known
+      }
+      const unknown = (Array.isArray(letters) ? letters : [])
+        .filter((letter): letter is string => typeof letter === 'string')
+        .map((letter) => letter.toUpperCase())
+        .filter((letter) => !known.some((answer) => answer.letter === letter))
+      // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
+      // drive (the open-time ask can offer "Use Windows") and nothing is classified.
+      if (noWslForMappedDrives()) {
+        return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+      }
+      return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
     }
-    return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
-  })
+  )
 }
 
 function requireId(value: unknown): string {

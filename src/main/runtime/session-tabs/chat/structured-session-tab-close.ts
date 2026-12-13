@@ -19,6 +19,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
 import { resolveHeadlessBrowserActivationHydration } from '../../session-lifecycle/projection/server-popup-browser-tabs'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/runtime-browser-commands-factory'
 import { applyBrowserSessionTabSelection } from '../../browser/tabs/browser-session-tab-selection-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
@@ -194,7 +195,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     const clientPage = getRuntimeBrowserPageRegistry(this).getPage(browserPageId)
     const hydrate = resolveHeadlessBrowserActivationHydration(
       clientPage ? windowOwns(clientPage.workspaceId) : null,
-      Boolean(this.offscreenBrowserBackend),
+      Boolean(this.offscreenBrowserBackend) ||
+        hasRuntimeBrowserEngineSessionTab(worktreeId, browserPageId),
       this.agentBrowserBridge?.isListedServerPopupPage?.(browserPageId) === true,
       (this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs.length ?? 0) > 0
     )

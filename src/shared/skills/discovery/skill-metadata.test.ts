@@ -14,6 +14,24 @@ describe('skill frontmatter', () => {
     )
   })
 
+  it('reads the \\x, \\u and \\t escapes PyYAML writes for non-ASCII text', () => {
+    expect(skillDescription('"R\\xE9sum\\xE9 helper \\u2014 tabs\\there \\U0001F600"')).toBe(
+      'Résumé helper — tabs\there 😀'
+    )
+  })
+
+  it('keeps unknown, out-of-range and cut-off escapes verbatim', () => {
+    expect(skillDescription('"Match \\d+ in C:\\q \\xZZ \\U00110000 tail \\x4"')).toBe(
+      'Match \\d+ in C:\\q \\xZZ \\U00110000 tail \\x4'
+    )
+  })
+
+  it('joins a description PyYAML wrapped with escaped line breaks', () => {
+    expect(skillDescription('"R\\xE9\\\n  sum\\xE9 builder, then\\\n  \\ exports"')).toBe(
+      'Résumé builder, then exports'
+    )
+  })
+
   it('reads the doubled apostrophe inside a single-quoted description', () => {
     expect(skillDescription("'Routes to that format''s skill.'")).toBe(
       "Routes to that format's skill."

@@ -13,6 +13,7 @@ import { formatActionResult, formatSaved, type ActionResult } from './slack-acti
 import { RuntimeClientError } from '../runtime/connection/types'
 import { actionArgs, readMessageText, type SlackVerb } from './slack-action-args'
 import { slackReadRefusal } from './slack-read-refusal'
+import { parseLinearIssueInput } from '../../shared/linear/links'
 
 // The host retries an unavailable cloud itself, waiting out Retry-After.
 const ACT_TIMEOUT_MS = 180_000
@@ -27,10 +28,14 @@ const HOST_REFUSALS: Readonly<Record<string, string>> = {
 const NOT_SLACK =
   '`orca slack` works only in Slack. On GitHub use `gh`, on Linear `orca linear`; to answer where you were woken, `orca bot reply`.'
 const OTHER_SOURCE =
-  /^(?:linear|github):|^[\w.-]+\/[\w.-]+#\d+$|^[A-Z][A-Z0-9]*-\d+$|^https:\/\/(?:github\.com|linear\.app)\//
+  /^(?:linear|github):|^[\w.-]+\/[\w.-]+#\d+$|^https:\/\/(?:github\.com|linear\.app)\//
+
+// An upper-case Linear key (ENG-42, 4K-12); a lower-case word-number may be a Slack channel name.
+const isOtherSource = (ref: string): boolean =>
+  OTHER_SOURCE.test(ref) || parseLinearIssueInput(ref)?.identifier === ref
 
 export function refuseOtherSource(input: string | undefined): void {
-  if (input !== undefined && OTHER_SOURCE.test(input.trim())) {
+  if (input !== undefined && isOtherSource(input.trim())) {
     throw new RuntimeClientError('invalid_argument', NOT_SLACK)
   }
 }
@@ -92,7 +97,7 @@ export async function callAct(
   if (!answer.result.ok) {
     const { refusal, message, reason, scope } = answer.result
     const slackRead =
-      params.verb === 'read' && params.ref !== undefined && !OTHER_SOURCE.test(params.ref.trim())
+      params.verb === 'read' && params.ref !== undefined && !isOtherSource(params.ref.trim())
     if (!slackRead) {
       throw new RuntimeClientError(refusal, message)
     }
