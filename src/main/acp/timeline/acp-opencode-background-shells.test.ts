@@ -259,6 +259,39 @@ describe('OpenCode background shell tasks', () => {
     ).toMatchObject([{ taskId: 'call_bg', state: 'done', label: 'gh run watch', settledAt: 2_000 }])
   })
 
+  it('frees provisional alias capacity when a late receipt promotes an evicted handed-off task', () => {
+    const h = createHarness()
+    const settleUnverifiable = (i: number, at: number) => {
+      h.translator.openPrompt(`msg_${i}`, at)
+      startCall(h, `call_${i}`, { command: `job ${i}`, background: true }, at + 1)
+      h.apply(h.translator.promptResult(`msg_${i}`, { stopReason: 'end_turn' }, at + 2), at + 2)
+      h.taskBlocks(shellUpdate(`call_${i}`, { status: 'running', shellID: `sh_${i}` }), at + 3)
+      h.update(chunk(`msg_wake_${i}`, 'Done.'), at + 4)
+      h.apply(h.translator.endAgentTurn(at + 5), at + 5)
+    }
+    const pollDone = (i: number, at: number) =>
+      h.taskBlocks(
+        shellUpdate(`call_poll_${i}`, { shellID: `sh_${i}`, status: 'completed', exit: 0 }),
+        at
+      )
+
+    // Fill the 128 settled + 512 provisional retention with unverifiable handed-off shells.
+    for (let i = 0; i < 640; i++) {
+      settleUnverifiable(i, 100 + i * 10)
+    }
+    expect(pollDone(1, 6_510)).toMatchObject([{ taskId: 'call_1', state: 'done', label: 'job 1' }])
+    for (let i = 2; i <= 128; i++) {
+      pollDone(i, 6_500 + i * 10)
+    }
+    // One more unverifiable handoff must not evict sh_0's alias: the 128 promotions above
+    // should have freed their provisional alias slots.
+    settleUnverifiable(640, 7_800)
+    expect(pollDone(0, 7_900)).toMatchObject([
+      { taskId: 'call_0', state: 'done', label: 'job 0', settledAt: 7_900 }
+    ])
+    expect(pollDone(0, 7_910)).toEqual([])
+  })
+
   it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)

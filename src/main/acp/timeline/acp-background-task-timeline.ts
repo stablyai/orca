@@ -177,7 +177,7 @@ export class AcpBackgroundTaskTimeline {
         this.provisional.delete(block.taskId)
         this.settled.set(block.taskId, block)
         if (aliased !== undefined) {
-          this.tools.backgrounded.settleExternal({ ...fields, taskId })
+          this.tools.backgrounded.settleExternal({ ...fields, taskId }, update.taskId)
         }
       } else {
         this.settled.delete(block.taskId)

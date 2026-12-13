@@ -186,11 +186,16 @@ export class AcpToolBackgroundHandoff {
     this.provisionalAliases.get(externalId)
 
   /** Record external settlement (e.g. reactive wake or shell receipt) so late call frames stay consistent. */
-  settleExternal(update: AcpBackgroundTaskUpdate): void {
+  settleExternal(update: AcpBackgroundTaskUpdate, externalId?: string): void {
     const latched = this.settled.get(update.taskId)
     const active = this.active.get(update.taskId)
+    // A retained provisional alias proves ownership after the settled record evicted.
+    const provisionalHit =
+      update.state !== 'unverifiable' &&
+      externalId !== undefined &&
+      this.provisionalAliases.peek(externalId) === update.taskId
     if (
-      (!active && !latched) ||
+      (!active && !latched && !provisionalHit) ||
       (latched && latched.update.state !== 'unverifiable') ||
       (update.state === 'unverifiable' && active?.state === 'unverifiable')
     ) {
