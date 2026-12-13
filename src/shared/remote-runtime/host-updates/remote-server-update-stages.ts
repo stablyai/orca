@@ -102,22 +102,15 @@ export async function downloadRemoteServerUpdate(
         first.pinnedVersion?.trim() ||
         (first.status.state === 'available' ? first.status.version : null)
       from =
-        first.status.state === 'available' ||
-        first.status.state === 'downloading' ||
-        first.status.state === 'downloaded' ||
-        first.status.state === 'not-available'
-          ? first
-          : await pollRemoteServerUpdater(
+        first.status.state === 'checking'
+          ? await pollRemoteServerUpdater(
               entry.environmentId,
               transport,
               timing,
-              (snapshot) =>
-                snapshot.status.state === 'available' ||
-                snapshot.status.state === 'downloading' ||
-                snapshot.status.state === 'downloaded' ||
-                snapshot.status.state === 'not-available',
+              (snapshot) => snapshot.status.state !== 'checking',
               () => undefined
             )
+          : first
       if (from.status.state === 'not-available') {
         const status = await transport.getRuntimeStatus(entry.environmentId, 10_000)
         const currentVersion = status.appVersion?.trim() ?? ''
