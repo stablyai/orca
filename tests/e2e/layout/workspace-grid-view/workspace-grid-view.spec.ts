@@ -13,6 +13,7 @@ import {
   waitForSessionReady
 } from '../../desktop/renderer-probes/store'
 import { waitForActiveTerminalManager } from '../../terminal/layout/terminal-pane-operations'
+import { dismissSetupScriptPrompts } from '../../workspaces/sidebar/sidebar-setup-prompt'
 
 function gridViewCell(page: Page, worktreeId: string) {
   return page.locator(`[data-workspace-grid-view-cell="${worktreeId}"]`)
@@ -130,6 +131,8 @@ test('shows workspaces from different projects side by side', async ({
   })
   const [secondRepoId, secondWorktreeId] = await addRepoWorktree(orcaPage, repoPath)
   expect(secondRepoId).not.toBe(firstRepoId)
+  // The new project's setup-script card can cover its sidebar row.
+  await dismissSetupScriptPrompts(orcaPage)
 
   await orcaPage
     .locator(`[role="option"][data-worktree-id="${secondWorktreeId}"]`)
