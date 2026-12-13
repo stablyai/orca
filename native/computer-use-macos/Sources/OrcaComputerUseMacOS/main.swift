@@ -289,6 +289,7 @@ final class Provider {
     private var unfocusedTargetClick: UnfocusedTargetClick?
     /// Set by an AXPress on a toggle, with its value before the press, for the readback after the action's observation.
     private var pressedToggle: (element: AXUIElement, value: Int)?
+    private var clickedTextEntry: (element: AXUIElement, windowId: CGWindowID)?
     /// When this provider last asked each app process for its full accessibility tree.
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
@@ -347,6 +348,7 @@ final class Provider {
         let params = isForegroundRequest(requestParams) ? try recoverRequestedWindow(params: requestParams) : requestParams
         unfocusedTargetClick = nil
         pressedToggle = nil
+        clickedTextEntry = nil
         // Why: after the delivery read, so a click that brought the app forward still reports foreground.
         defer {
             if let click = unfocusedTargetClick, let userFrontApp {
@@ -386,6 +388,14 @@ final class Provider {
         if action["verification"] == nil, let toggle = pressedToggle,
            ToggleClickReadback.changed(toggle.element, from: toggle.value, ax: AccessibilityClickReadback()) {
             action["verification"] = verifiedAction(property: "value")
+        }
+        if let entry = clickedTextEntry, entry.windowId == snapshot.windowId,
+           TextEntryClickFocus.missed(
+               entry.element,
+               observedFocus: focusedRecord(snapshot).map { CFEqual($0.element, entry.element) },
+               ax: AccessibilityClickReadback()
+           ) {
+            throw ProviderError.coded("accessibility_error", "the click was sent but the text field did not take keyboard focus; check get-app-state before typing")
         }
         // Why: measured after the settle reads, since apps that activate themselves on AXPress (Electron, sheet openers) do it a turn later.
         let frontAfter = frontmostObservation(of: app)
@@ -1221,6 +1231,9 @@ final class Provider {
                count <= 1,
                button.hasAccessibilityAction,
                let actionName = try performClickAction(record: record, mouseButton: button) {
+                if plainClick, let entry = try TextEntryClickFocus.request(record.element, ax: readback) {
+                    clickedTextEntry = (entry, snapshot.windowId)
+                }
                 guard unselectedRow else {
                     pressedToggle = toggleValue.map { (record.element, $0) }
                     return actionMetadata(path: "accessibility", actionName: actionName)
@@ -2791,7 +2804,7 @@ private func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool {
 }
 
 /// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
-private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility {
+private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility, TextEntryClickAccessibility {
     private var unanswered = false
 
     func role(of element: AXUIElement) -> String? {
@@ -2804,6 +2817,15 @@ private final class AccessibilityClickReadback: RowSelectionAccessibility, Toggl
 
     func isSelected(_ element: AXUIElement) -> Bool? {
         read(element, kAXSelectedAttribute as String) as? Bool
+    }
+
+    func isFocused(_ element: AXUIElement) -> Bool? {
+        read(element, kAXFocusedAttribute as String) as? Bool
+    }
+
+    func setFocused(_ element: AXUIElement) throws {
+        guard !unanswered else { throw AccessibilityMessaging.unanswered("the focus read after the click") }
+        _ = try write(kAXFocusedAttribute as String, on: element, value: kCFBooleanTrue)
     }
 
     func parent(of element: AXUIElement) -> AXUIElement? {
