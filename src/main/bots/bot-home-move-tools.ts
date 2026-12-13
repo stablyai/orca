@@ -116,6 +116,28 @@ function rebasedTools(text: string, homes: HomePaths, platform: NodeJS.Platform)
   return `${JSON.stringify(json, null, 2)}\n`
 }
 
+async function resolveToolDirectory(
+  path: string,
+  parts: string[],
+  lastParent: number
+): Promise<string> {
+  if (lastParent !== parts.length - 1) {
+    try {
+      return posix.join(await realpath(posix.dirname(path)), posix.basename(path))
+    } catch (error) {
+      // An output directory after the traversal might not exist yet.
+      if (
+        lastParent === -1 ||
+        !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      ) {
+        throw error
+      }
+    }
+  }
+  const parent = await realpath(parts.slice(0, lastParent + 1).join('/'))
+  return posix.join(parent, parts.slice(lastParent + 1).join('/'))
+}
+
 async function canonicalToolPaths(home: string, text: string): Promise<string> {
   if (process.platform === 'win32') {
     return text
@@ -127,28 +149,26 @@ async function canonicalToolPaths(home: string, text: string): Promise<string> {
     const path = value.slice(equal + 1)
     const parts = path.split('/')
     const lastParent = parts.lastIndexOf('..')
-    if (!posix.isAbsolute(path) || lastParent === -1 || !parts.includes(basename(home))) {
+    if (!posix.isAbsolute(path)) {
       return value
     }
-    // Resolve only through the last parent traversal while the old topology
-    // exists. Keep the remaining names, including an executable symlink.
-    let parent: string
+    const direct = [home, realHome].some((source) => within(normalizePosixDots(path), source))
+    if (lastParent === -1 && direct) {
+      return value
+    }
+    // An alias outside the home can break on rename. Resolve its directory
+    // while the old topology exists, without following the executable itself.
+    let physical: string
     try {
-      parent = await realpath(parts.slice(0, lastParent + 1).join('/'))
+      physical = await resolveToolDirectory(path, parts, lastParent)
     } catch {
       // Unavailable external tools can stay unchanged. Avoid including saved
       // environment values in the error if the home itself may be involved.
-      if (
-        [home, realHome].some(
-          (source) =>
-            within(normalizePosixDots(path), source) || within(posix.normalize(path), source)
-        )
-      ) {
+      if (direct || [home, realHome].some((source) => within(posix.normalize(path), source))) {
         throw new Error('Repair the unresolved tool path through the bot home before moving.')
       }
       return value
     }
-    const physical = posix.join(parent, parts.slice(lastParent + 1).join('/'))
     if (!within(physical, realHome)) {
       return value
     }

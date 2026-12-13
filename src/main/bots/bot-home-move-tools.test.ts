@@ -264,3 +264,30 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32').each(['alias/sh', 'alias/sub/../sh', 'a/../alias/sh'])(
+  'keeps a command reachable through %s when the home moves away from its alias',
+  async (spelling) => {
+    const { root, home } = await fixture()
+    const moved = join(root, 'after')
+    await mkdir(join(home, 'sub'))
+    await writeFile(join(home, 'bash'), 'fixture')
+    await symlink('bash', join(home, 'sh'))
+    await symlink(home, join(root, 'alias'), 'dir')
+    const external = join(root, 'external')
+    await writeFile(external, 'unrelated')
+    const command = `${root}/${spelling}`
+    await writeFile(
+      botToolsPath(home),
+      JSON.stringify({ servers: [{ name: 'local', command, args: [external] }] })
+    )
+    await assertMovableToolsPath(home, moved)
+    await prepareMovedBotToolCommands(home)
+    await rename(home, moved)
+    await rebaseMovedBotTools(moved, home, moved)
+    const server = JSON.parse(await readFile(botToolsPath(moved), 'utf8')).servers[0]
+    expect(server.command).toBe(join(moved, 'sh'))
+    expect(await readFile(server.command, 'utf8')).toBe('fixture')
+    expect(server.args).toEqual([external])
+  }
+)
