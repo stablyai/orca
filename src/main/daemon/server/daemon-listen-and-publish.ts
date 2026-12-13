@@ -52,7 +52,10 @@ export function listenAndPublishDaemonEndpoint(
       }
       publishing = true
       options.endpoint
-        .publish(ownedPublicationPath, { isCancelled: () => failedError !== null })
+        .publish(ownedPublicationPath, {
+          isCancelled: () => failedError !== null,
+          ...(bindPath !== requestedBindPath ? { symlinkTarget: bindPath } : {})
+        })
         .then(
           () => (failedError !== null ? failBind(failedError) : settle()),
           (error: unknown) => failBind(failedError ?? error)
