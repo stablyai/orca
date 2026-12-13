@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { acpCommandText } from './acp-prompt-content'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
@@ -9,7 +8,10 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalNotAnswered
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   AcpSteerMode,
