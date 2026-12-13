@@ -1,13 +1,12 @@
 // Where a bot launch's two keys land in each agent's real launch: the relay key only in the MCP
 // config the agent reads, the identity key only where the agent's commands see it.
-import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeFileSync } from 'node:fs'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { codexStructuredLaunchPart } from '../codex/structured/launch/codex-structured-launch-resolution'
@@ -166,13 +165,14 @@ describe('a bot launch’s keys, in each agent’s real launch', () => {
     const registered: [string, unknown][] = []
     process.env.ORCA_PI_BOT_TOOLS_FILE = handoff
     try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the module is the extension source written just above, whose default export takes Pi's API.
       const loaded = (await import(`${pathToFileURL(extension).href}?${Date.now()}`)) as {
         default: (pi: { registerMcpServer: (name: string, config: unknown) => void }) => void
       }
       loaded.default({ registerMcpServer: (name, config) => registered.push([name, config]) })
     } finally {
       delete process.env.ORCA_PI_BOT_TOOLS_FILE
-      delete (globalThis as Record<symbol, unknown>)[Symbol.for('orca.ORCA_PI_BOT_TOOLS_FILE')]
+      Reflect.deleteProperty(globalThis, Symbol.for('orca.ORCA_PI_BOT_TOOLS_FILE'))
     }
     expect(registered).toEqual([
       [

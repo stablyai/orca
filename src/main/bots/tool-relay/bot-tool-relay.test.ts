@@ -338,10 +338,9 @@ describe("Orca's tool relay", () => {
   it('hands a launch’s keys to its daemon start through the staged front grant', async () => {
     const tool = await upstream((_seen, res) => res.end('{}'))
     const folder = toolsFolder(tool.url, 'cred-notion')
-    vi.spyOn(relay.kept.fronts, 'current').mockResolvedValue({
-      origin: 'http://127.0.0.1:4200',
-      daemonInstance: 'daemon-start-1'
-    } as never)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: grant reads only origin and daemonInstance of a front.
+    const stubFront = { origin: 'http://127.0.0.1:4200', daemonInstance: 'daemon-start-1' } as never
+    vi.spyOn(relay.kept.fronts, 'current').mockResolvedValue(stubFront)
     const keepFor = { chatKey: 'chat-1', cwd: folder }
     const { token, identity, front } = await relay.grant('scout', { bot: folder }, { keepFor })
     expect(front).toBe('daemon-start-1')
