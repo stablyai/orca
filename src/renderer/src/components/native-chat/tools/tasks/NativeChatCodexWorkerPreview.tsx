@@ -146,6 +146,7 @@ function WorkerTranscript({
         }
         transcript={transcript}
         options={journal.options}
+        tokens={journal.tokens}
         stop={
           canStop && turnId ? (
             <Button

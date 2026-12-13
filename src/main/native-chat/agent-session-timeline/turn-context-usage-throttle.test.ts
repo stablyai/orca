@@ -342,11 +342,16 @@ describe('mid-turn contextUsage throttling', () => {
     translator.handle(notify('turn/started', { turn: { id: 'turn-1' } }))
     expect(tap.turnWrites()).toHaveLength(1)
 
-    const sendUsage = (totalTokens: number, turnId = 'turn-1', window = 200_000) =>
+    const sendUsage = (usedTokens: number, turnId = 'turn-1', totalTokens = usedTokens * 2) =>
       translator.handle(
         notify('thread/tokenUsage/updated', {
           turnId,
-          tokenUsage: { last: { totalTokens }, modelContextWindow: window }
+          threadId: 'thread-1',
+          tokenUsage: {
+            last: { totalTokens: usedTokens },
+            total: { totalTokens },
+            modelContextWindow: 200_000
+          }
         })
       )
 
@@ -388,6 +393,10 @@ describe('mid-turn contextUsage throttling', () => {
     expect(tap.turnWrites()).toHaveLength(4)
     expect(tap.selectedUsage()?.usedTokens).toBe(32_500)
 
+    clock = 27_500
+    sendUsage(32_500, 'turn-1', 84_700)
+    expect(tap.liveUpdates.at(-1)?.threadTotalTokens).toBe(84_700)
+
     clock = 28_000
     translator.handle(notify('turn/completed', { turn: { id: 'turn-1', status: 'completed' } }))
     expect(tap.turnWrites()).toHaveLength(5)
@@ -395,6 +404,7 @@ describe('mid-turn contextUsage throttling', () => {
     const settled = tap.turnWrites().at(-1)
     expect(settled?.state).toBe('completed')
     expect(settled?.contextUsage?.used?.kind).toBe('report')
+    expect(settled?.contextUsage?.threadTotalTokens).toBe(84_700)
     expect(tap.selectedUsage()?.usedTokens).toBe(32_500)
 
     // Second turn: mid-turn dispose (normal restart) flushes pending contextUsage.

@@ -41,15 +41,8 @@ export function SubagentElapsed({
   return <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000), t)}</>
 }
 
-/** What it is doing, or once settled its result, then its role, where it runs and its tokens; null when it has none. */
-function subagentDetails(
-  agent: NativeChatSubagentEntry,
-  t: Translate
-): { text: string; result: string; facts: string } | null {
-  const working = normalizeSubagentState(agent.state) === 'working'
-  const text = working ? (subagentEntryDetail(agent) ?? '') : ''
-  const result = working ? '' : (agent.lastMessage?.trim() ?? '')
-  const facts = [
+function subagentFacts(agent: NativeChatSubagentEntry, t: Translate): string {
+  return [
     subagentRoleLabel(agent.agentType, t),
     subagentEntryRunsOn(agent, sayOption),
     typeof agent.tokens === 'number'
@@ -58,7 +51,11 @@ function subagentDetails(
   ]
     .filter(Boolean)
     .join(' · ')
-  return text || result || facts ? { text, result, facts } : null
+}
+
+export function NativeChatSubagentFacts({ agent }: { agent: NativeChatSubagentEntry }) {
+  const facts = subagentFacts(agent, useTranslate())
+  return facts ? <p className="text-xs text-chat-foreground-faint">{facts}</p> : null
 }
 
 /** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
@@ -76,7 +73,9 @@ function NativeChatSubagentRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
-  const details = subagentDetails(agent, t)
+  const text = state === 'working' ? subagentEntryDetail(agent) : null
+  const result = state === 'working' ? null : agent.lastMessage?.trim()
+  const facts = subagentFacts(agent, t)
   return (
     <NativeChatEventRow
       icon={<Bot aria-hidden className="size-3.5" />}
@@ -97,20 +96,18 @@ function NativeChatSubagentRow({
       disclosureKey={disclosureKey}
       details={
         renderDetails?.(agent.id) ??
-        (details ? (
+        (text || result || facts ? (
           <>
-            {details.text ? <p>{details.text}</p> : null}
-            {details.result ? (
+            {text ? <p>{text}</p> : null}
+            {result ? (
               <NativeChatMarkdown
-                content={details.result}
+                content={result}
                 variant="document"
                 renderCodeBlock={NativeChatCodeBlock}
                 className="text-sm"
               />
             ) : null}
-            {details.facts ? (
-              <p className="text-xs text-chat-foreground-faint">{details.facts}</p>
-            ) : null}
+            {facts ? <p className="text-xs text-chat-foreground-faint">{facts}</p> : null}
           </>
         ) : null)
       }

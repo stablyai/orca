@@ -27,7 +27,8 @@ import { useStructuredAgentSessionRead } from '../../session/structured/read/use
 
 export function codexWorkerSubagentEntry(
   worker: NativeChatPreviewWorker,
-  options?: AgentJournalSubmission['options']
+  options?: AgentJournalSubmission['options'],
+  tokens?: number
 ): NativeChatSubagentEntry {
   return {
     id: worker.dispatchId,
@@ -35,6 +36,7 @@ export function codexWorkerSubagentEntry(
     agentType: 'Codex',
     model: options?.model,
     effort: options?.effort,
+    tokens,
     state: worker.state,
     startedAt: worker.startedAt,
     settledAt: worker.settledAt ?? undefined,
@@ -61,12 +63,7 @@ export function useCodexWorkerJournalTarget(
   }, [coordinator, host, hostEnvironmentId])
 }
 
-export function codexWorkerDispatchJournal(
-  items: readonly AgentJournalRenderItem[],
-  dispatchId: string,
-  submissions: readonly AgentJournalSubmission[] = [],
-  retained?: StructuredAgentSubagentRoster
-) {
+function codexWorkerDispatchTurn(items: readonly AgentJournalRenderItem[], dispatchId: string) {
   const task = items.find(
     (item) =>
       item.body.kind === 'message' &&
@@ -77,6 +74,16 @@ export function codexWorkerDispatchJournal(
   const turn =
     task && items.findLast((item) => readAgentJournalTurn(item.body)?.userItemId === task.itemId)
   const lifecycle = readAgentJournalTurn(turn?.body)
+  return { task, turn, lifecycle }
+}
+
+export function codexWorkerDispatchJournal(
+  items: readonly AgentJournalRenderItem[],
+  dispatchId: string,
+  submissions: readonly AgentJournalSubmission[] = [],
+  retained?: StructuredAgentSubagentRoster
+) {
+  const { task, turn, lifecycle } = codexWorkerDispatchTurn(items, dispatchId)
   const nextTurn =
     turn &&
     items.find(
@@ -152,14 +159,13 @@ function codexWorkerTranscriptRow(message: NativeChatMessage) {
     : []
 }
 
-export function useCodexWorkerDispatchJournal(
+function useCodexWorkerRead(
   sessionId: string,
   target: RuntimeClientTarget,
-  dispatchId: string,
   isVisible: boolean,
-  showsReplyText = true
+  showsReplyText: boolean
 ) {
-  const read = useStructuredAgentSessionRead({
+  return useStructuredAgentSessionRead({
     sessionId,
     target,
     isVisible,
@@ -167,6 +173,46 @@ export function useCodexWorkerDispatchJournal(
     showsReplyText,
     showsPromptSuggestions: false
   })
+}
+
+function codexWorkerTurnUsage(
+  read: ReturnType<typeof useStructuredAgentSessionRead>,
+  turnItemId: string | undefined,
+  lifecycle: ReturnType<typeof readAgentJournalTurn>
+) {
+  const working =
+    read.state.working === true &&
+    turnItemId !== undefined &&
+    turnItemId === read.state.latestTurn?.itemId
+  const liveUsage =
+    working && read.readCurrent ? read.state.liveContextUsage?.threadTotalTokens : undefined
+  return { working, tokens: liveUsage ?? lifecycle?.contextUsage?.threadTotalTokens }
+}
+
+export function useCodexWorkerDispatchTokens(
+  sessionId: string,
+  target: RuntimeClientTarget,
+  dispatchId: string,
+  isVisible: boolean
+): number | undefined {
+  const read = useCodexWorkerRead(sessionId, target, isVisible, false)
+  const { items } = read.state
+  const { task, turn, lifecycle } = useMemo(
+    () => codexWorkerDispatchTurn(items, dispatchId),
+    [items, dispatchId]
+  )
+  useCodexWorkerPreviewHistory(read, dispatchId, isVisible, !task)
+  return codexWorkerTurnUsage(read, turn?.itemId, lifecycle).tokens
+}
+
+export function useCodexWorkerDispatchJournal(
+  sessionId: string,
+  target: RuntimeClientTarget,
+  dispatchId: string,
+  isVisible: boolean,
+  showsReplyText = true
+) {
+  const read = useCodexWorkerRead(sessionId, target, isVisible, showsReplyText)
   const journal = useMemo(
     () =>
       codexWorkerDispatchJournal(
@@ -177,15 +223,16 @@ export function useCodexWorkerDispatchJournal(
       ),
     [read.state.items, dispatchId, read.state.submissions, read.state.subagentRoster]
   )
-  const working =
-    read.state.working === true &&
-    journal.turnItemId !== undefined &&
-    journal.turnItemId === read.state.latestTurn?.itemId
   const history = useCodexWorkerPreviewHistory(
     read,
     dispatchId,
     isVisible,
     !journal.taskFound || journal.missingRoster
   )
-  return { ...journal, working, read, history }
+  return {
+    ...journal,
+    ...codexWorkerTurnUsage(read, journal.turnItemId, journal.lifecycle),
+    read,
+    history
+  }
 }

@@ -24,7 +24,8 @@ export function NativeChatCodexWorkerSheetHeader({
   onClose,
   stop,
   transcript,
-  options
+  options,
+  tokens
 }: {
   preview: NativeChatWorkerPreview
   titleId: string
@@ -32,6 +33,7 @@ export function NativeChatCodexWorkerSheetHeader({
   stop?: React.ReactNode
   transcript?: ReturnType<typeof codexWorkerSubagentTranscript>
   options?: AgentSessionExecutionOptions
+  tokens?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useContext(NativeChatSubagentSheetHost)
@@ -54,12 +56,12 @@ export function NativeChatCodexWorkerSheetHeader({
         byId.set(entry.dispatchId, codexWorkerSubagentEntry(entry))
       }
     }
-    byId.set(worker.dispatchId, codexWorkerSubagentEntry(worker, options))
+    byId.set(worker.dispatchId, codexWorkerSubagentEntry(worker, options, tokens))
     for (const [id, entry] of transcript?.entries ?? []) {
       byId.set(id, entry)
     }
     return { entries: byId, parents: parentById, ancestors }
-  }, [worker, workers, transcript, preview, options])
+  }, [worker, workers, transcript, preview, options, tokens])
   function select(id: string | null): void {
     if (id === null) {
       onClose()
