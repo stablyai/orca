@@ -171,10 +171,17 @@ function NativePromptEditor({
           )
         )
       },
-      // A click places the caret even where a restored caret already sits, which dispatches no selection change.
+      // Where the user put the caret, for Add to chat: a click (even on the restored caret) or a key in the editor.
       handleDOMEvents: {
         mousedown: () => {
-          claimSelection()
+          selection.markPlacedByUser()
+          return false
+        },
+        keydown: (_view, event) => {
+          // Leaving the box or holding a modifier moves no caret.
+          if (!['Tab', 'Escape', 'Shift', 'Meta', 'Control', 'Alt'].includes(event.key)) {
+            selection.markPlacedByUser()
+          }
           return false
         }
       },
@@ -349,7 +356,7 @@ function NativePromptEditor({
             applyPosition,
             textPositions,
             readMentionHost,
-            hasUserCaret: () => selection.isUserOwned()
+            hasUserCaret: () => selection.isPlacedByUser()
           })
         : null,
     [editor, scopeKey, applyPosition, textPositions, readMentionHost, selection]
