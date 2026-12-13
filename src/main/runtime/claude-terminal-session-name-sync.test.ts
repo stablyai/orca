@@ -6,7 +6,8 @@ import {
 import {
   claudeTitleShowsName,
   latestClaudeCustomTitle,
-  normalizeClaudeSessionName
+  normalizeClaudeSessionName,
+  verifyClaudeRenameDraft
 } from '../claude/transcripts/claude-terminal-session-name'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
@@ -15,6 +16,7 @@ const PANE = `tab-1:${LEAF}`
 
 function harness(overrides: Partial<ClaudeTerminalSessionNameSyncDeps> = {}) {
   let customTitle: string | null = null
+  let composerText: string | null = ''
   const sent: string[] = []
   const renamed: string[] = []
   let sync: ClaudeTerminalSessionNameSync
@@ -24,11 +26,13 @@ function harness(overrides: Partial<ClaudeTerminalSessionNameSyncDeps> = {}) {
     readTranscriptPath: () => '/t.jsonl',
     getHandle: () => 'handle-1',
     waitForEmptyComposer: async () => true,
-    readComposerDraft: async () => undefined,
+    readComposerDraft: async () => composerText,
     sendCommand: async (_handle, text, _signal, beforeEachWrite) => {
       // The paste, then Enter, each behind the write check.
       await beforeEachWrite()
+      composerText = text
       await beforeEachWrite()
+      composerText = ''
       sent.push(text)
       // Claude records the rename, then retitles its window.
       customTitle = text.replace('/rename ', '')
@@ -330,17 +334,20 @@ describe('ClaudeTerminalSessionNameSync', () => {
     const written: string[] = []
     let releaseDraftRead: (() => void) | undefined
     let holdFirstDraftRead = true
+    let composerText = ''
     const { sync } = harness({
       readComposerDraft: async () => {
         if (holdFirstDraftRead) {
           holdFirstDraftRead = false
           await new Promise<void>((resolve) => (releaseDraftRead = resolve))
         }
-        return undefined
+        return composerText
       },
       sendCommand: async (_handle, text, _signal, beforeEachWrite) => {
         await beforeEachWrite()
+        composerText = text
         await beforeEachWrite()
+        composerText = ''
         written.push(text)
       }
     })
@@ -361,7 +368,7 @@ describe('ClaudeTerminalSessionNameSync', () => {
       markRetryWait = resolve
     })
     let releaseRetryWait!: () => void
-    const drafts: (string | undefined)[] = ['typing', undefined, undefined, 'typing']
+    const drafts: (string | null)[] = ['typing', '', '/rename retried', 'typing']
     const { sync, sent } = harness({
       now: () => nowMs,
       waitForEmptyComposer: async (_handle, _signal, holdMs = 0) => {
@@ -376,7 +383,7 @@ describe('ClaudeTerminalSessionNameSync', () => {
         return holdMs > 0
       },
       readComposerDraft: async () => {
-        const next = drafts.shift()
+        const next = drafts.shift() ?? null
         if (drafts.length === 3) {
           nowMs += 4 * 60_000
         } else if (drafts.length === 0) {
@@ -399,11 +406,79 @@ describe('ClaudeTerminalSessionNameSync', () => {
   })
 
   it('never submits when the user typed into the pasted command', async () => {
-    const drafts: (string | undefined)[] = [undefined, '/rename mine and my draft']
-    const { sync, sent } = harness({ readComposerDraft: async () => drafts.shift() })
+    const drafts: (string | null)[] = ['', '/rename mine and my draft']
+    const { sync, sent } = harness({ readComposerDraft: async () => drafts.shift() ?? null })
     sync.tabRenamed('tab-1', 'mine')
     await flushMicrotasks()
     expect(sent).toEqual([])
+  })
+
+  it('defers when the composer screen is unavailable before paste and refuses Enter if unavailable or cleared after paste', async () => {
+    const prePasteDrafts: (string | null)[] = [null, '', '/rename verified']
+    const { sync: retrySync, sent: retrySent } = harness({
+      readComposerDraft: async () => prePasteDrafts.shift() ?? null
+    })
+    retrySync.tabRenamed('tab-1', 'verified')
+    await flushMicrotasks()
+    await flushMicrotasks()
+    expect(retrySent).toEqual(['/rename verified'])
+
+    const unavailableAfterPaste: (string | null)[] = ['', null]
+    const { sync: unavailSync, sent: unavailSent } = harness({
+      readComposerDraft: async () => unavailableAfterPaste.shift() ?? null
+    })
+    unavailSync.tabRenamed('tab-1', 'blocked')
+    await flushMicrotasks()
+    expect(unavailSent).toEqual([])
+
+    const clearedAfterPaste: (string | null)[] = ['', '']
+    const { sync: clearedSync, sent: clearedSent } = harness({
+      readComposerDraft: async () => clearedAfterPaste.shift() ?? null
+    })
+    clearedSync.tabRenamed('tab-1', 'cleared')
+    await flushMicrotasks()
+    expect(clearedSent).toEqual([])
+
+    expect(() => verifyClaudeRenameDraft('Try "fix login"', 'x', false)).toThrow(
+      'claude_composer_busy'
+    )
+    expect(() => verifyClaudeRenameDraft(null, 'x', false)).toThrow('claude_composer_unavailable')
+    expect(() => verifyClaudeRenameDraft(null, 'x', true)).toThrow('claude_composer_changed')
+    expect(() => verifyClaudeRenameDraft('', 'x', true)).toThrow('claude_composer_changed')
+  })
+
+  it('aborts queued and in-flight renames and clears cached agreement on resetAll (setting toggle)', async () => {
+    let enabled = true
+    let releaseWait: (() => void) | undefined
+    const { sync, sent } = harness({
+      isEnabled: () => enabled,
+      waitForEmptyComposer: (_handle, signal) =>
+        new Promise((resolve) => {
+          releaseWait = () => resolve(!signal.aborted)
+        })
+    })
+    sync.tabRenamed('tab-1', 'stale across toggle')
+    await flushMicrotasks()
+    enabled = false
+    sync.resetAll()
+    enabled = true
+    releaseWait?.()
+    await flushMicrotasks()
+    expect(sent).toEqual([])
+
+    // After resetAll, an already-agreed name can be synced again.
+    let immediate = true
+    const { sync: sync2, sent: sent2 } = harness({
+      waitForEmptyComposer: async () => immediate
+    })
+    sync2.tabRenamed('tab-1', 'same name')
+    await flushMicrotasks()
+    expect(sent2).toEqual(['/rename same name'])
+    sync2.resetAll()
+    sync2.tabRenamed('tab-1', 'same name')
+    await flushMicrotasks()
+    expect(sent2).toEqual(['/rename same name', '/rename same name'])
+    immediate = false
   })
 
   it('rechecks a title shown before its transcript path was known', async () => {

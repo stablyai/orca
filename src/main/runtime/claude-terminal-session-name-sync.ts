@@ -9,8 +9,8 @@ export type ClaudeTerminalSessionNameSyncDeps = {
   getHandle: (paneKey: string) => string | null
   /** Resolves true once the composer is at rest and empty; false when the wait gave up. */
   waitForEmptyComposer: (handle: string, signal: AbortSignal, holdMs?: number) => Promise<boolean>
-  /** The composer's current text, or undefined when it shows none. */
-  readComposerDraft: (handle: string) => Promise<string | undefined>
+  /** The composer's typed text, `''` when verified empty, or `null` when unavailable/unverified. */
+  readComposerDraft: (handle: string) => Promise<string | null>
   /** `beforeEachWrite` runs at every write boundary; it throws to stop the command there. */
   sendCommand: (
     handle: string,
@@ -37,6 +37,7 @@ type PaneState = {
 
 const STALE = 'claude_session_name_sync_stale'
 const COMPOSER_BUSY = 'claude_composer_busy'
+const COMPOSER_UNAVAILABLE = 'claude_composer_unavailable'
 export const CLAUDE_RENAME_HOLD_MS = 10 * 60_000
 
 /** Mirrors a terminal tab's name and the Claude Code session name (`/rename`) both ways, on the execution host. */
@@ -104,6 +105,16 @@ export class ClaudeTerminalSessionNameSync {
     if (tabId && !this.hasPaneForTab(tabId)) {
       this.tabRenameGenerations.delete(tabId)
     }
+  }
+
+  /** Setting toggle: abort pending/in-flight renames and drop cached agreement across all panes. */
+  resetAll(): void {
+    for (const pane of this.panes.values()) {
+      pane.pending?.abort.abort()
+      pane.latest?.abort.abort()
+    }
+    this.panes.clear()
+    this.tabRenameGenerations.clear()
   }
 
   private pane(paneKey: string): PaneState {
@@ -225,7 +236,7 @@ export class ClaudeTerminalSessionNameSync {
         pane.agreed = undefined
       }
       const code = describe(error)
-      if (code === COMPOSER_BUSY && pane.latest === rename) {
+      if ((code === COMPOSER_BUSY || code === COMPOSER_UNAVAILABLE) && pane.latest === rename) {
         this.renameSession(paneKey, rename.name, rename.deadlineMs)
       } else if (!claudeName.isExpectedClaudeRenameRefusal(code)) {
         console.warn('[claude-session-name] /rename was not delivered:', code)

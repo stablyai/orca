@@ -13,12 +13,29 @@ import type { RuntimeStore } from './runtime-store-contract'
 
 const CLAUDE_RENAME_RECHECK_MS = 5_000
 
+function waitForRecheckDelay(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    timer.unref?.()
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 export function createRuntimeClaudeSessionNameSync(
   runtime: OrcaRuntimeWithTerminalWorkerRestartResume,
-  store: RuntimeStore | null
+  store: RuntimeStore | null,
+  readComposerDraft: (handle: string) => Promise<string | null>
 ): ClaudeTerminalSessionNameSync {
-  const readComposerDraft = async (handle: string): Promise<string | undefined> =>
-    (await runtime.readTerminal(handle, { screen: true, limit: 1 })).draft
   return new ClaudeTerminalSessionNameSync({
     isEnabled: () => store?.getSettings().claudeSessionNameSync !== false,
     listRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
@@ -33,10 +50,10 @@ export function createRuntimeClaudeSessionNameSync(
           timeoutMs: Math.max(1, deadline - Date.now()),
           signal
         })
-        if (wait.satisfied && !(await readComposerDraft(handle))) {
+        if (wait.satisfied && (await readComposerDraft(handle)) === '') {
           return true
         }
-        await new Promise((resolve) => setTimeout(resolve, CLAUDE_RENAME_RECHECK_MS).unref?.())
+        await waitForRecheckDelay(CLAUDE_RENAME_RECHECK_MS, signal)
       }
       return false
     },

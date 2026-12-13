@@ -64,6 +64,7 @@ const EXPECTED_RENAME_REFUSALS = new Set([
   'terminal_handle_stale',
   'claude_session_name_sync_stale',
   'claude_composer_busy',
+  'claude_composer_unavailable',
   'claude_composer_changed'
 ])
 
@@ -71,15 +72,20 @@ export function isExpectedClaudeRenameRefusal(code: string): boolean {
   return EXPECTED_RENAME_REFUSALS.has(code)
 }
 
-/** Checks the composer screen before paste (`pasted = false`) and before Enter (`pasted = true`). */
+/** Checks the composer's typed text before paste (`pasted = false`) and before Enter (`pasted = true`).
+ *  `null` means the screen or composer could not be verified. */
 export function verifyClaudeRenameDraft(
-  rawDraft: string | undefined,
+  rawDraft: string | null,
   name: string,
   pasted: boolean
 ): void {
-  const draft = rawDraft?.replace(/\s+/g, ' ').trim()
+  if (rawDraft === null) {
+    // Never retry after paste; pre-paste unavailability retries within the hold deadline.
+    throw new Error(pasted ? 'claude_composer_changed' : 'claude_composer_unavailable')
+  }
+  const draft = rawDraft.replace(/\s+/g, ' ').trim()
   if (pasted) {
-    if (draft && draft !== claudeRenameCommand(name)) {
+    if (draft !== claudeRenameCommand(name)) {
       throw new Error('claude_composer_changed')
     }
     return
