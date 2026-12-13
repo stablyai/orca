@@ -9,9 +9,7 @@ import {
   type ConnectorTelegramFinishConnectInput,
   type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramPairingPollResult,
-  type ConnectorTelegramPairingStartResult,
-  type ConnectorTelegramPeopleResult,
-  type ConnectorTelegramPerson
+  type ConnectorTelegramPairingStartResult
 } from '../../shared/connector-bot-telegram-contract'
 import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { TelegramApiError } from './telegram-api-types'
@@ -26,11 +24,14 @@ import {
 import * as initialPhoto from './telegram-initial-photo'
 import type { TelegramPairingClient, TelegramPairingClientResult } from './telegram-pairing-client'
 
+export { listTelegramCandidatePeople } from './telegram-people-directory'
+
 type ActivePairing = {
   botId: string
   replaceTelegramBotId?: string
   expiresAt: number
   pendingHandoff?: ConnectorTelegramFinishConnectInput
+  existedBeforeConnect?: boolean
   pendingWebhook?: ConnectorTelegramFinishConnectInput
   inFlightPoll?: Promise<ConnectorTelegramPairingPollResult>
 }
@@ -138,14 +139,19 @@ async function runPairingPoll(
         ? { replaceTelegramBotId: session.replaceTelegramBotId }
         : {})
     }
-    // Cache burned token in memory before local getMe/save so transient errors never orphan the bot.
+    // Cache burned token and initial-existence check once before local getMe/save so retries never orphan or misclassify a new bot.
     session.pendingHandoff = input
+    session.existedBeforeConnect = await initialPhoto.wasConnected(p.host, input.token)
   }
-  const existed = await initialPhoto.wasConnected(p.host, input.token)
   const finished = await finishTelegramConnect({ ...p, input })
   if (finished.status === 'connected') {
     activePairings.delete(p.pairingId)
-    initialPhoto.launchIfNew(p, input.token, finished.bot.telegramBotId, existed)
+    initialPhoto.launchIfNew(
+      p,
+      input.token,
+      finished.bot.telegramBotId,
+      session.existedBeforeConnect ?? false
+    )
     return finished
   }
   if (finished.status === 'webhook_conflict') {
@@ -268,48 +274,6 @@ export async function checkTelegramPrivacy(
       status: 'auth_error',
       error: error instanceof TelegramApiError ? error.kind : 'check_failed'
     }
-  }
-}
-
-export async function listTelegramCandidatePeople(
-  host: TelegramHostService,
-  telegramBotId: string,
-  query: string
-): Promise<ConnectorTelegramPeopleResult> {
-  const byId = new Map<string, ConnectorTelegramPerson>(
-    host.stateStore
-      .listPeople(telegramBotId)
-      .map((p) => [p.userId, { userId: p.userId, name: p.name, username: p.username }])
-  )
-  const client = host.getClient(telegramBotId)
-  if (client) {
-    for (const chatId of host.stateStore.listGroupChats(telegramBotId)) {
-      for (const a of await client.getChatAdministrators(chatId).catch(() => [])) {
-        const uid = String(a.user.id)
-        if (!a.user.is_bot && !byId.has(uid)) {
-          const name = [a.user.first_name, a.user.last_name].filter(Boolean).join(' ').trim()
-          byId.set(uid, {
-            userId: uid,
-            name: name || (a.user.username ? `@${a.user.username}` : uid),
-            username: a.user.username
-          })
-        }
-      }
-    }
-  }
-  const ownerId = host.getCredential(telegramBotId)?.ownerUserId
-  if (ownerId) {
-    byId.delete(ownerId)
-  }
-  const q = query.trim().toLowerCase()
-  return {
-    people: [...byId.values()].filter(
-      (p) =>
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.username?.toLowerCase().includes(q) ?? false) ||
-        p.userId.includes(q)
-    )
   }
 }
 

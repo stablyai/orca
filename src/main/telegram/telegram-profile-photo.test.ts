@@ -8,6 +8,10 @@ import type {
   ConnectorTelegramPairingPollResult,
   ConnectorTelegramPairingStartResult
 } from '../../shared/connector-bot-telegram-contract'
+import {
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED
+} from '../../shared/connectors/local-connector-host-contract'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
@@ -545,5 +549,98 @@ describe('Telegram initial profile photo on one-tap creation', () => {
       fake.recordedCalls.filter((c) => c.token === TOKEN_B && c.method === 'setMyProfilePhoto')
     ).toHaveLength(0)
     expect(fake.profilePhotos.list(TOKEN_B)).toHaveLength(0)
+  })
+
+  it('uploads the initial photo once when recovery overwrite succeeds but host start fails on the first poll', async () => {
+    const pairingClient = createTelegramPairingClient({
+      cloud: () => makeFakeCloud(fake.baseUrl, () => 'acct-1')
+    })
+    const started = await startTelegramPairing(pairingClient, bots[0]!, undefined, FIXED_NOW_MS, {
+      account: 'acct-1',
+      profilePhotoJpeg: BLUE_JPEG_BASE64
+    })
+    expect(started.ok).toBe(true)
+    if (!started.ok) {
+      return
+    }
+    fake.completePairing(started.value.pairingId, {
+      token: TOKEN_A,
+      botUsername: started.value.suggestedUsername,
+      ownerUserId: '5001',
+      ownerName: 'Maya Lin',
+      ownerUsername: 'mayalin'
+    })
+    const updateBot = async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
+      bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
+    }
+
+    // Poll 1: recovery callback writes the credential store, then host startup fails once.
+    let recovered = false
+    const recoveryLifecycle = {
+      ensureStarted: async () =>
+        recovered
+          ? ({ status: 'ready', host } as const)
+          : ({ status: 'failed', reason: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } as const),
+      startIfConfigured: async () => (recovered ? host : null),
+      recoverWith: async (overwrite: () => Promise<unknown>) => {
+        // Persist the credential into the store as overwriteAndStart does, then fail startup once.
+        await overwrite().catch(async () => {
+          await credStore.saveBot({
+            telegramBotId: '910001',
+            botToken: TOKEN_A,
+            botUsername: started.value.suggestedUsername,
+            botId: 'bot-scout',
+            ownerUserId: '5001',
+            updatedAt: new Date(FIXED_NOW_MS).toISOString()
+          })
+        })
+        host.stop()
+        await host.start()
+        recovered = true
+        return { status: 'failed', reason: LOCAL_CONNECTOR_HOST_START_FAILED } as const
+      },
+      credentialFilePath: () => credStore.path,
+      endpointOverride: fake.baseUrl
+    }
+    const cloud = makeFakeCloud(fake.baseUrl, () => 'acct-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for recovery retry RPC test
+    const recoveryCtx = {
+      runtime: {
+        get telegramHost() {
+          return recovered ? host : null
+        },
+        telegramHostLifecycle: recoveryLifecycle,
+        getConnectorCloud: () => cloud,
+        bots: {
+          list: () => bots,
+          update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
+            await updateBot(id, updater)
+            return bots.find((b) => b.id === id)!
+          }
+        }
+      }
+    } as unknown as RpcContext
+
+    const firstPoll = await rpcMethod('bots.telegram.pollPairing').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
+      { pairingId: started.value.pairingId } as never,
+      recoveryCtx
+    )
+    expect(firstPoll).toEqual({ ok: false, error: LOCAL_CONNECTOR_HOST_START_FAILED })
+    expect(host.getCredential('910001')).not.toBeNull()
+
+    // Poll 2: host is now ready with the saved credential; the brand-new bot must still get its photo once.
+    const secondPoll = await rpcMethod('bots.telegram.pollPairing').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
+      { pairingId: started.value.pairingId } as never,
+      recoveryCtx
+    )
+    expect(secondPoll).toMatchObject({ ok: true, value: { status: 'connected' } })
+    await vi.waitFor(() => expect(fake.profilePhotos.list(TOKEN_A)).toHaveLength(1), {
+      timeout: 3000
+    })
+    expect(
+      fake.recordedCalls.filter((c) => c.token === TOKEN_A && c.method === 'setMyProfilePhoto')
+    ).toHaveLength(1)
   })
 })

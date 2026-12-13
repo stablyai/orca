@@ -17,6 +17,7 @@ import {
   TelegramHttpTransport,
   type TelegramFetchFn
 } from './telegram-http-transport'
+import { buildSetMyProfilePhotoForm } from './telegram-profile-photo-payload'
 
 export {
   buildTelegramReplyParameters,
@@ -56,10 +57,7 @@ function stripUndefined(obj: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined))
 }
 
-function uploadLimitError(
-  method: 'sendPhoto' | 'sendDocument' | 'setMyProfilePhoto',
-  label: string
-): TelegramApiError {
+function uploadLimitError(method: 'sendPhoto' | 'sendDocument', label: string): TelegramApiError {
   return new TelegramApiError({
     method,
     httpStatus: 413,
@@ -310,28 +308,12 @@ export class TelegramBotApiClient {
     filename?: string
     signal?: AbortSignal
   }): Promise<boolean> {
-    if (params.photo.byteLength === 0) {
-      return Promise.reject(
-        new TelegramApiError({
-          method: 'setMyProfilePhoto',
-          httpStatus: 400,
-          description: 'Profile photo is empty.'
-        })
-      )
+    let form: FormData
+    try {
+      form = buildSetMyProfilePhotoForm(params.photo, params.filename)
+    } catch (error) {
+      return Promise.reject(error)
     }
-    if (params.photo.byteLength > TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES) {
-      return Promise.reject(
-        uploadLimitError('setMyProfilePhoto', 'Photo exceeds Telegram 10 MB limit.')
-      )
-    }
-    const attachName = 'profile_photo'
-    const form = new FormData()
-    form.append('photo', JSON.stringify({ type: 'static', photo: `attach://${attachName}` }))
-    form.append(
-      attachName,
-      new Blob([Buffer.from(params.photo)], { type: 'image/jpeg' }),
-      params.filename ?? 'avatar.jpg'
-    )
     return this.transport.callFormData('setMyProfilePhoto', form, params.signal)
   }
 }
