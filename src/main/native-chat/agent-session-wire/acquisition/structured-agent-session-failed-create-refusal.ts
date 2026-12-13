@@ -189,6 +189,18 @@ export function preSpawnFailureInWords(error: unknown, wording: FailedAcquisitio
   })
 }
 
+/** This host cannot start the agent the record asks for; the record stays readable. */
+export function unsupportedAttachRefusal(): AgentSessionMutationResult<AgentSessionAttachResult> {
+  return {
+    ok: false,
+    refusal: refuse(
+      'structured_agent_session_unsupported',
+      { reason: 'hostUnsupported' },
+      'This execution host cannot create the requested structured agent session.'
+    )
+  }
+}
+
 /** New-operation retry requires a durably failed operation. */
 export function failedCreateRefusal(
   refusal: AgentSessionWireRefusal,

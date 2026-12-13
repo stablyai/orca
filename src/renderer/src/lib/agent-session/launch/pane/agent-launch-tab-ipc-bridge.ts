@@ -30,9 +30,12 @@ export function registerAgentLaunchTabIpcBridge(unsubs: (() => void)[]): void {
         : replyToPublish(request)
     ),
     window.api.ui.onAgentLaunchPaneVerdict(applyAgentLaunchPaneVerdict),
-    // A draft main was to paste into this window's tab never landed: the notice its own pane shows.
+    // Text main was to put into this window's agent never landed: the notice its own pane shows.
     window.api.ui.onStartupDraftNotPasted((event) =>
-      createPasteReadinessTimeoutNotice({ ...event, submitted: false }).onTimeout()
+      createPasteReadinessTimeoutNotice({
+        ...event,
+        submitted: event.submitted === true
+      }).onTimeout()
     )
   )
 }

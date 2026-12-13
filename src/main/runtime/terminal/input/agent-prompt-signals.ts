@@ -5,6 +5,16 @@ export function assertAgentPromptRequestActive(signal?: AbortSignal): void {
   }
 }
 
+/** A trusted in-process caller's approval, for code that waits before its effect and so must ask
+ *  again right before it: first that the asking request is still live, then the approval. A throw
+ *  refuses. */
+export function promptRequestGuard(signal?: AbortSignal, beforeEffect?: () => void): () => void {
+  return () => {
+    assertAgentPromptRequestActive(signal)
+    beforeEffect?.()
+  }
+}
+
 export async function waitForAgentPromptPromise<T>(
   promise: Promise<T>,
   signal?: AbortSignal

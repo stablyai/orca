@@ -8,6 +8,7 @@ import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
   PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
   PLUGIN_PANEL_UI_SINCE,
+  PLUGIN_SETTINGS_PANEL_SINCE,
   PLUGIN_SCHEMA_SINCE_V1,
   PLUGIN_SOURCE_MODULES_SINCE
 } from '../manifest/plugin-schema-field-docs'
@@ -153,6 +154,16 @@ export const pluginPanelContributionSchema = z
           ['components']
         )
       ),
+    location: z
+      .enum(['sidebar', 'settings'])
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Where Orca shows this panel. Defaults to `sidebar`. A `settings` panel appears under Settings > Integrations, must use `ui: "components"`, and is limited to one per plugin. It needs the `settings:own` capability, which is also how its code reads and writes settings, whether or not the plugin declares any. Like a sidebar panel it draws in the sandboxed UI and needs no worker; it uses the worker, settings and storage the plugin has.',
+          PLUGIN_SETTINGS_PANEL_SINCE,
+          ['settings']
+        )
+      ),
     whenHidden: z
       .enum(PLUGIN_PANEL_WHEN_HIDDEN)
       .optional()
@@ -168,6 +179,10 @@ export const pluginPanelContributionSchema = z
   .refine((panel) => panel.ui !== 'components' || COMPONENTS_PANEL_ENTRY.test(panel.entry), {
     path: ['entry'],
     message: 'a components panel entry must be a .js, .mjs, .ts, .tsx, .mts or .jsx module'
+  })
+  .refine((panel) => panel.location !== 'settings' || panel.ui === 'components', {
+    path: ['ui'],
+    message: 'a settings panel must use ui: "components"'
   })
   .meta({
     id: 'PanelContribution',

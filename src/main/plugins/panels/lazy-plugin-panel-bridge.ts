@@ -1,6 +1,7 @@
 import type { PluginEventName } from '../../../shared/plugins/manifest/plugin-manifest'
 import type {
   PluginDataArea,
+  PluginSettingsChangeOrigin,
   PluginWorkerPanelPost
 } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type {
@@ -96,9 +97,14 @@ export class LazyPluginPanelBridge {
     return this.bridge?.publishEvent(event, raw, only) ?? 0
   }
 
-  dataChanged(pluginKey: string, area: PluginDataArea, key: string): void {
+  dataChanged(
+    pluginKey: string,
+    area: PluginDataArea,
+    key: string,
+    origin?: PluginSettingsChangeOrigin
+  ): void {
     if (this.bridge) {
-      this.bridge.dataChanged(pluginKey, area, key)
+      this.bridge.dataChanged(pluginKey, area, key, origin)
       return
     }
     this.deps.runningWorker(pluginKey)?.notifyDataChanged({ area, key })

@@ -278,3 +278,79 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     ])
   })
 })
+
+// The switch off, as a shipped build has it: nobody else pastes this draft or says it was not sent.
+describe('pasteStartupDraftInCustody caller guard', () => {
+  it('writes no startup draft once its request ended as the agent became ready', async () => {
+    vi.useFakeTimers()
+    const request = new AbortController()
+    const notPasted = vi.fn()
+    const { host, writes, emitData } = createHost()
+
+    pasteStartupDraftInCustody(
+      host,
+      'term-1',
+      { agent: 'claude', content: 'Run the tests.' },
+      notPasted,
+      { signal: request.signal }
+    )
+    // Ready and ended in the same instant: the agent's reply arrived after the abort.
+    request.abort()
+    emitData('\x1b[?2004h')
+    await vi.advanceTimersByTimeAsync(1600)
+    await flushMicrotasks()
+
+    expect(writes).toEqual([])
+    expect(notPasted).toHaveBeenCalledOnce()
+  })
+
+  it('writes no startup draft once its caller is refused before the write', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notPasted = vi.fn()
+    const { host, writes, emitData } = createHost()
+
+    pasteStartupDraftInCustody(
+      host,
+      'term-1',
+      { agent: 'claude', content: 'Run the tests.' },
+      notPasted,
+      {
+        assertBeforePromptWrite: () => {
+          throw new Error('plugin_approval_revoked')
+        }
+      }
+    )
+
+    emitData('\x1b[?2004h')
+    await vi.advanceTimersByTimeAsync(1600)
+    await flushMicrotasks()
+
+    expect(writes).toEqual([])
+    expect(notPasted).toHaveBeenCalledOnce()
+    warn.mockRestore()
+  })
+
+  it('hears nothing of a draft that was pasted', async () => {
+    vi.useFakeTimers()
+    const notPasted = vi.fn()
+    const { host, writes, emitData } = createHost()
+
+    pasteStartupDraftInCustody(
+      host,
+      'term-1',
+      { agent: 'claude', content: 'Run the tests.' },
+      notPasted,
+      { assertBeforePromptWrite: () => {} }
+    )
+
+    emitData('\x1b[?2004h')
+    await vi.advanceTimersByTimeAsync(1600)
+    await flushMicrotasks()
+
+    expect(writes).toEqual([
+      { ptyId: 'pty-1', data: '\x1b[200~Run the tests.\x1b[201~', inputKind: 'launch' }
+    ])
+    expect(notPasted).not.toHaveBeenCalled()
+  })
+})

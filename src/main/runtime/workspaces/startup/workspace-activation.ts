@@ -25,6 +25,7 @@ import { recordCreatedWorktreeLineage as recordCreatedWorktreeLineageState } fro
 import {
   deliverStartupFollowupPrompt,
   type StartupFollowupPromptOptions,
+  type StartupPromptDeliveryGuard,
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
 import {
@@ -238,7 +239,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
   protected pasteStartupDraftWhenReady(
     handle: string,
     draft: WorktreeStartupDraftPaste,
-    onNotPasted?: () => void
+    onNotPasted?: () => void,
+    guard: StartupPromptDeliveryGuard = {}
   ): void {
     pasteStartupDraftInCustody(
       {
@@ -255,7 +257,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       },
       handle,
       draft,
-      onNotPasted
+      onNotPasted,
+      guard
     )
   }
 

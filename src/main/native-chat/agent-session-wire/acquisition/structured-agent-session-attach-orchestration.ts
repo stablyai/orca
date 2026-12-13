@@ -5,6 +5,7 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { prepareStructuredAgentSessionAttach } from './structured-agent-session-attach-preparation'
 import {
+  attachedChildBindings,
   publishAttachedChild,
   readBoundChildRewind,
   type AttachAttempt
@@ -170,6 +171,7 @@ async function runAttachUnderAbort(
   }
   try {
     const attached = await performAttach({
+      ...(options.beforeEffect ? { beforeEffect: options.beforeEffect } : {}),
       models: priorRecord ? undefined : options.catalogModels,
       store: context.deps.store,
       adapter: context.deps.adapter,
@@ -260,23 +262,7 @@ async function runAttachUnderAbort(
             failureTextContext: structuredAgentSessionFailureWordsContext(priorRecord)
           })
         }
-        eventSink.bind({
-          journal: attached.journal,
-          fence,
-          publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
-          publishPromptSuggestion: (suggestion) =>
-            context.subscribers.promptSuggestions.publish(sessionId, suggestion),
-          publishContextUsage: (usage) =>
-            context.subscribers.contextUsage.publish(sessionId, usage),
-          liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
-          publishLiveText: (read) => {
-            if (context.sessions.get(sessionId)?.journal === attached.journal) {
-              context.subscribers.publishLiveText(sessionId, attached.journal, fence, read)
-            }
-          },
-          observeSettledTurns: (listener) =>
-            context.sessions.observeSettledTurns(sessionId, attached.journal, listener)
-        })
+        eventSink.bind(attachedChildBindings(context, sessionId, attached, fence))
         const { journal } = attached
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
         attempt.bound = { ...bound, ...launched }

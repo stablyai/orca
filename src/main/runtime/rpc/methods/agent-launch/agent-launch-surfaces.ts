@@ -1,4 +1,5 @@
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { assertAgentPromptRequestActive } from '../../../terminal/input/agent-prompt-signals'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
 
@@ -25,7 +26,7 @@ import { structuredCallerFor } from '../structured-sessions/creation/structured-
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
 import { expectCreatorToReadPromptSuggestions } from '../structured-sessions/creation/structured-agent-session-creator-reads'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
-import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
+import { terminalPromptDelivery } from './agent-launch-terminal-prompt-delivery'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -56,6 +57,11 @@ export function agentLaunchSurfaceFactory(
   const movesHostWindow = agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
   const assertActive = context.agentLaunchPolicy?.assertActive
+  // A trusted in-process caller's approval, asked again right before an effect that an await precedes.
+  const beforeEffect = context.beforeEffect
+  // Only such a caller's abort ends a launch on its way; a client that disconnects does not.
+  const launchSignalOf = (signal?: AbortSignal): AbortSignal | undefined =>
+    signal ?? (beforeEffect ? context.signal : undefined)
   return {
     createStructuredSession: async ({
       worktreeId,
@@ -131,7 +137,14 @@ export function agentLaunchSurfaceFactory(
                 expectCreatorToReadPromptSuggestions(requireInstalledHost(), { sessionId, agent })
             }
           : {}),
-        ...(signal ? { signal } : {}),
+        beforeEffect,
+        // The send and the tab publication await before registration; approval is asked again right before delivery.
+        beforeDelivery: () => {
+          beforeEffect?.()
+          assertAgentPromptRequestActive(launchSignalOf(signal))
+          return true
+        },
+        signal: launchSignalOf(signal),
         activate:
           !callerPresentsSurface &&
           (presentation === undefined || (presentation === 'focused' && movesHostWindow))
@@ -182,11 +195,18 @@ export function agentLaunchSurfaceFactory(
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
       const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const launchSignal = launchSignalOf(signal)
+      try {
+        beforeEffect?.()
+        assertAgentPromptRequestActive(launchSignal)
+      } catch (error) {
+        terminalSpawn.rethrow(error)
+      }
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
-        ...(signal ? { signal } : {}),
+        ...(launchSignal ? { signal: launchSignal } : {}),
         // Let the runtime build the configured launcher: agent ids are not commands (cursor uses cursor-agent).
         startupAgent: agent,
         terminalImageViewerSupported: terminalImageViewerSupported(context),
@@ -220,7 +240,17 @@ export function agentLaunchSurfaceFactory(
                   : agentLaunchTabViewerRule(context, presentation)
             }
           : {}),
-        onPtySpawnDispatched: terminalSpawn.onPtySpawnDispatched
+        onPtySpawnDispatched: () => {
+          beforeEffect?.()
+          assertAgentPromptRequestActive(launchSignal)
+          terminalSpawn.onPtySpawnDispatched()
+        },
+        // The launch hooks and preparation are still awaited after dispatch: approve again where the
+        // provider spawns, the last point at which a refusal starts nothing.
+        onBeforeProviderSpawn: () => {
+          beforeEffect?.()
+          assertAgentPromptRequestActive(launchSignal)
+        }
       })
       const terminal = await created.catch(terminalSpawn.rethrow)
       if (earlyTab?.closedByUser()) {
@@ -244,41 +274,10 @@ export function agentLaunchSurfaceFactory(
         ...(promptRodeLaunchCommand ? { promptRodeLaunchCommand } : {})
       }
     },
-    deliverTerminalPrompt: async ({
-      handle,
-      agent,
-      freshLaunch,
-      terminalCreation,
-      prompt,
-      signal
-    }) => {
-      const { runtime } = context
-      assertActive?.()
-      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
-      // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
-        return runtime.deliverStartupFollowup(
-          handle,
-          { agent, prompt: prompt.text },
-          {
-            agentLaunch: true,
-            terminalCreation,
-            ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),
-            ...(signal ? { signal } : {})
-          }
-        )
-      }
-      return deliverTerminalAgentLaunchPrompt({
-        runtime,
-        handle,
-        agent,
-        freshLaunch,
-        terminalCreation,
-        text: prompt.text,
-        ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),
-        ...(signal ? { signal } : {})
-      })
-    }
+    deliverTerminalPrompt: terminalPromptDelivery(context, {
+      ...(assertActive ? { assertActive } : {}),
+      ...(beforeEffect ? { beforeEffect } : {})
+    })
   }
 }
 

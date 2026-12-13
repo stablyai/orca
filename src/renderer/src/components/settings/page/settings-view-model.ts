@@ -13,6 +13,7 @@ import {
 } from '../navigation/settings-navigation-foundations'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
+import { closePluginIntegrationSettings } from '../integrations/plugin-integration-navigation'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectSelectedSetup,
@@ -107,6 +108,7 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
       setMcpServerSubPage(null)
+      closePluginIntegrationSettings()
       if (!(checkout && sectionId === activeSectionId)) {
         setProjectSubPage(null)
       }
@@ -150,6 +152,8 @@ export function useSettingsNavigationActions(
       setMcpServerSubPage(null)
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
+      // No result opens a plugin's page, so any one of them ends the page that was open.
+      closePluginIntegrationSettings()
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId

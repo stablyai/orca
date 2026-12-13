@@ -1,5 +1,4 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   settlePostAcquisitionAttachFailure,
   settleUnsupportedReservation,
@@ -8,7 +7,8 @@ import {
 import {
   failedAcquisitionRefusal,
   failedAcquisitionSettlement,
-  preSpawnFailureInWords
+  preSpawnFailureInWords,
+  unsupportedAttachRefusal
 } from './structured-agent-session-failed-create-refusal'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
@@ -60,6 +60,7 @@ import {
 export type AttachedOwner = 'acquired' | 'kept' | 'none'
 
 export type AttachFlowInput = {
+  beforeEffect?: () => void
   store: AgentSessionRecordStore
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
@@ -119,14 +120,6 @@ export async function performAttach(
   input: AttachFlowInput
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const { params, store } = input
-  const unsupported = (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
-    ok: false,
-    refusal: refuse(
-      'structured_agent_session_unsupported',
-      { reason: 'hostUnsupported' },
-      'This execution host cannot create the requested structured agent session.'
-    )
-  })
   const sessionId = params.envelope.sessionId
   const admitted = admitAttachOrRefuse(params)
   if (!admitted.ok) {
@@ -140,7 +133,7 @@ export async function performAttach(
       : hostCanStartRecord(input, record)
   // Ensure/recovery bypass create intent, so recheck before effects.
   if (!supported(store.getRecord(sessionId))) {
-    return unsupported()
+    return unsupportedAttachRefusal()
   }
 
   const lock = input.lock ?? heldStructuredAgentSessionAttachLock(input.acquireSignal)
@@ -165,8 +158,9 @@ export async function performAttach(
     let replayed = false
     try {
       const reserved = await withAgentSessionCreatePhase('reserve_owner', input.recordPhase, () =>
-        lock.commit(() =>
-          store.reserveOwner(
+        lock.commit(() => {
+          input.beforeEffect?.()
+          return store.reserveOwner(
             reserveRequestFor({
               sessionId,
               params,
@@ -177,7 +171,7 @@ export async function performAttach(
               models: input.models
             })
           )
-        )
+        })
       )
       record = reserved.record
       replayed = reserved.disposition === 'replayed'
@@ -192,7 +186,7 @@ export async function performAttach(
           unsupportedReservationSettlementAttempted = true
           await settleUnsupportedReservation(input, record)
         }
-        return unsupported()
+        return unsupportedAttachRefusal()
       }
       if (
         replayed &&

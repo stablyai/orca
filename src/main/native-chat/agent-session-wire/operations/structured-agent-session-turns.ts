@@ -62,6 +62,9 @@ export type AgentSessionTurnContext = {
   /** Commit success alongside its accepting write or standalone receipt. */
   operationReceipt?: AgentSessionOperationReceipt
   now: () => number
+  /** A creator's approval, asked synchronously after the admission read and right before the
+   *  admission write. A throw records nothing and reaches the caller as thrown. */
+  beforeAdmissionWrite?: () => void
 }
 
 export type AgentSessionOperationReceipt = JournalOperationReceipt & {
@@ -155,6 +158,8 @@ export async function performSend(
       value: { clientMessageId: input.clientMessageId, submission: { ...existing } }
     }
   }
+  // Asked synchronously after the last await: nothing waits between it and the admission write.
+  ctx.beforeAdmissionWrite?.()
   const captured = captureStructuredExecutionOptions(ctx, input.options, input.selection)
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }

@@ -1,7 +1,4 @@
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
-import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
@@ -25,6 +22,13 @@ import type {
 } from '../startup/runtime-worktree-agent-startup'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
+import {
+  appendStartupWarning,
+  startStartupAgentTerminal,
+  startupAgentTerminalOptions,
+  startupEffectApproval,
+  terminalStartFailureText
+} from '../startup/runtime-startup-agent-terminal'
 import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup,
@@ -94,6 +98,10 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
+  // The plugin hook and lineage above all awaited: its caller's approval is asked again where the first
+  // write starts, so a caller refused or ended meanwhile gets no workspace.
+  request.beforeEffect?.()
+  request.signal?.throwIfAborted()
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
@@ -103,8 +111,12 @@ export async function createRuntimeFolderWorktree(args: {
     memberBaseBranches: request.memberBaseBranches,
     fallbackId: instanceId
   })
-  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
-    deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () => {
+    // The task folder, when there is one, was just written above an await: a refusal here rolls it back,
+    // as it does a failed registration.
+    request.beforeEffect?.()
+    request.signal?.throwIfAborted()
+    return deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
@@ -155,7 +167,7 @@ export async function createRuntimeFolderWorktree(args: {
       ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
-  )
+  })
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
@@ -200,58 +212,56 @@ export async function createRuntimeFolderWorktree(args: {
   let warning: string | undefined = setupResult?.warning
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
+  // Set once its caller ended or was refused before the agent started: nothing more starts for it.
+  let startupRefused = false
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup && (deps.terminals.canSpawn || ORCA_LAYOUT_OWNER_IS_MAIN)) {
+    const approval = startupEffectApproval(request)
     try {
       const launchRuntime = args.startupLaunchRuntime
       if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
         throw launchRuntime
       }
-      const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
-        command: args.startup.command,
-        ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
-        ...paneIdentity(request.startupPaneKey),
-        env: args.startup.env,
-        ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
-        ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
-        ...(launchRuntime instanceof Error
-          ? { startFailure: launchRuntime }
-          : launchRuntime
-            ? { launchRuntime }
-            : {}),
-        ...(args.startup.viewMode ? { viewMode: args.startup.viewMode } : {}),
-        startupCommandDelivery: args.startup.startupCommandDelivery,
-        telemetry: args.startup.telemetry,
-        // Keep failed main-owned starts visible in their panes.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
-        ...(shouldActivate ? {} : { surfaceOwner: false })
+      const started = await startStartupAgentTerminal({
+        worktreeId: worktree.id,
+        worktreePath: worktree.path,
+        approval,
+        ports: deps.terminals,
+        options: {
+          ...startupAgentTerminalOptions({
+            request,
+            startup: args.startup,
+            launchRuntime,
+            ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {})
+          }),
+          ...(shouldActivate ? {} : { surfaceOwner: false })
+        },
+        onStartupTerminalCreated: request.onStartupTerminalCreated,
+        ...(args.draftPaste ? { draftPaste: args.draftPaste } : {}),
+        ...(args.startupFollowup ? { startupFollowup: args.startupFollowup } : {})
       })
-      request.onStartupTerminalCreated?.(terminal)
-      if (args.draftPaste) {
-        deps.terminals.pasteDraft(terminal.handle, args.draftPaste)
+      // The workspace is registered, so it stays the create's answer and a retry replays it: nothing
+      // starts the agent again, here or from a window, for a caller that ended or was refused.
+      startupRefused = started.refused
+      if (!started.refused) {
+        didSpawnStartup = true
+        startupTerminal = {
+          spawned: true,
+          handle: started.terminal.handle,
+          ...(started.terminal.tabId ? { tabId: started.terminal.tabId } : {}),
+          ...(started.terminal.paneKey ? { paneKey: started.terminal.paneKey } : {}),
+          ...(started.terminal.ptyId ? { ptyId: started.terminal.ptyId } : {}),
+          surface: 'background'
+        }
       }
-      if (args.startupFollowup) {
-        deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
-      }
-      didSpawnStartup = true
-      startupTerminal = {
-        spawned: true,
-        handle: terminal.handle,
-        ...(terminal.tabId ? { tabId: terminal.tabId } : {}),
-        ...(terminal.paneKey ? { paneKey: terminal.paneKey } : {}),
-        ...(terminal.ptyId ? { ptyId: terminal.ptyId } : {}),
-        surface: 'background'
-      }
+      warning = appendStartupWarning(warning, started.warning)
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
-      warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
+      warning = `Failed to create the startup terminal for ${worktree.path}: ${terminalStartFailureText(error)}`
       console.warn(`[worktree-create] ${warning}`)
     }
   }
   if (
+    !startupRefused &&
     (!shouldActivate ||
       (!args.startup && request.terminalImageViewerSupported !== undefined) ||
       deps.terminals.provisionInBackground?.() === true) &&
@@ -266,10 +276,7 @@ export async function createRuntimeFolderWorktree(args: {
     try {
       await deps.terminals.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
+      const message = terminalStartFailureText(error)
       const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
       warning = warning
         ? `${warning} Also failed to create the initial terminal for ${worktree.path}: ${message}`
@@ -277,7 +284,8 @@ export async function createRuntimeFolderWorktree(args: {
       console.warn(`[worktree-create] ${warning}`)
     }
   }
-  if (shouldActivate) {
+  // A refused agent is not handed to the window to start either.
+  if (!startupRefused && shouldActivate) {
     deps.activate(
       repo.id,
       worktree.id,

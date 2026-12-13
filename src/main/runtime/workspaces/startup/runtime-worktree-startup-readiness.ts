@@ -44,6 +44,12 @@ export type StartupFollowupPromptOptions = {
   assertBeforePromptWrite?: () => void
 }
 
+/** A startup prompt's live approval: an abort ends its readiness wait, a throw sends nothing. */
+export type StartupPromptDeliveryGuard = Pick<
+  StartupFollowupPromptOptions,
+  'signal' | 'assertBeforePromptWrite'
+>
+
 /** A post-start agent's first prompt: its process in front can still drop typed text (#10336). */
 export async function deliverStartupFollowupPrompt(
   runtime: TerminalPromptRuntime,

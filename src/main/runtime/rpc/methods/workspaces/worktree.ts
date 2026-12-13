@@ -15,14 +15,12 @@ import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   WorktreeCreate,
   WorktreePrefetchCreateBase
 } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import {
-  WorktreeActivate,
   WorktreeForceDeleteBranch,
   WorktreeRemove,
   WorktreePreviewNestedRemoval,
@@ -45,6 +43,7 @@ import {
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
+import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
@@ -95,24 +94,7 @@ export const WORKTREE_METHODS = [
   }),
   WORKTREE_SHOW_METHOD,
   WORKTREE_SLEEP_METHOD,
-  defineMethod({
-    name: 'worktree.activate',
-    ...notShared('workspace'),
-    params: WorktreeActivate,
-    handler: async (params, { runtime, clientKind, callerScope }) =>
-      // Only mobile activation wakes host-renderer slept agents; preserve web/desktop behavior.
-      runtime.activateManagedWorktree(params.worktree, {
-        reader: callerScope,
-        notifyClients: params.notifyClients !== false,
-        clientKind,
-        navigation: resolveRuntimeNavigationTarget({
-          navigation: params.navigation,
-          notifyClients: params.notifyClients,
-          clientKind,
-          defaultTarget: 'host'
-        })
-      })
-  }),
+  WORKTREE_ACTIVATE_METHOD,
   defineLayoutWriteMethod({
     name: 'worktree.create',
     ...notShared('workspace'),
@@ -124,6 +106,8 @@ export const WORKTREE_METHODS = [
         async () => {
           const { runtime } = context
           const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
+          context.beforeEffect?.()
+          context.signal?.throwIfAborted()
           const automationProvenance =
             resolveAutomationWorkspaceProvenance({
               authority: runtime,
@@ -151,7 +135,8 @@ export const WORKTREE_METHODS = [
                   creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
                 },
                 context
-              )
+              ),
+              { beforeEffect: context.beforeEffect, signal: context.signal }
             )
             finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             // Create notification already bumped generation; stamp the catalog containing the new worktree.

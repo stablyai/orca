@@ -203,12 +203,16 @@ export class RuntimeProjectGroupController {
     const { terminalImageViewerSupported: _viewer, ...createInput } = input
     const { createFolderWorkspaceWithPluginHooks } =
       await import('../../plugins/hooks/workspace-create-plugin-hook')
-    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) =>
-      createFolder({
+    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) => {
+      // The path check and the plugin hook awaited: a caller refused or ended meanwhile is refused
+      // here like every refusal above, and nothing is written for it.
+      input.beforeEffect?.()
+      input.signal?.throwIfAborted()
+      return createFolder({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
-    )
+    })
     input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {

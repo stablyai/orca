@@ -8,7 +8,10 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { AttachedOwner } from './structured-agent-session-attach-flow'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
-import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
+import type {
+  DeferredStructuredAgentSessionEventSink,
+  StructuredAgentSessionEventTarget
+} from '../journal-ingress/structured-agent-session-event-sink'
 import { indexProviderChild } from '../host/structured-agent-session-provider-child'
 import { noteStructuredAgentSessionProviderStarted } from '../startup/structured-agent-session-provider-started'
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -45,6 +48,31 @@ export type AttachAttempt = {
   startup: StructuredAgentSessionStartupAttempt | null
   bound: BoundAttach | null
   rewind: StructuredRewindRecoveryEvidence
+}
+
+/** How the child an attach bound reaches the session's subscribers from here on. */
+export function attachedChildBindings(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  attached: AttachedJournal,
+  fence: number
+): StructuredAgentSessionEventTarget {
+  return {
+    journal: attached.journal,
+    fence,
+    publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
+    publishPromptSuggestion: (suggestion) =>
+      context.subscribers.promptSuggestions.publish(sessionId, suggestion),
+    publishContextUsage: (usage) => context.subscribers.contextUsage.publish(sessionId, usage),
+    liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
+    publishLiveText: (read) => {
+      if (context.sessions.get(sessionId)?.journal === attached.journal) {
+        context.subscribers.publishLiveText(sessionId, attached.journal, fence, read)
+      }
+    },
+    observeSettledTurns: (listener) =>
+      context.sessions.observeSettledTurns(sessionId, attached.journal, listener)
+  }
 }
 
 /** The provider's word on a rewind in doubt for the child this attach bound, read outside the

@@ -2,6 +2,9 @@ import type { StructuredAgentSessionFirstMessage } from '../../../../shared/agen
 import type { reserveRequestFor } from './structured-agent-session-attach'
 
 export type StructuredAgentSessionCreateOptions = {
+  /** Plugin handoff re-approval, checked after preparation and before durable ownership, then again
+   *  synchronously right before each durable write, since an await precedes each of them. */
+  beforeEffect?: () => void
   firstMessage?: StructuredAgentSessionFirstMessage
   /** Saved with the record as the user's own name, so automatic naming never runs for it. */
   userConversationName?: string
@@ -22,3 +25,16 @@ export type InProcessCreateOptions = Pick<
   StructuredAgentSessionCreateOptions,
   'userConversationName' | 'beforeFirstMessage' | 'beforeDelivery'
 >
+
+/** What the create asks of its host: the caller's approval, then the launch directory and the
+ *  catalog models the chat prepared, each left out when it has none. */
+export function structuredAgentSessionHostOptions(
+  beforeEffect: (() => void) | undefined,
+  prepared: Pick<StructuredAgentSessionCreateOptions, 'hostLaunchDirectory' | 'catalogModels'>
+): StructuredAgentSessionCreateOptions {
+  return {
+    ...(beforeEffect ? { beforeEffect } : {}),
+    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
+    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
+  }
+}

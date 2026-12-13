@@ -134,3 +134,47 @@ it('discards preparation that finishes after its work deadline before the expira
   await expect(preparing).rejects.toThrow('The prepared checkout expired.')
   await expectRemoved(checkout)
 })
+
+it('adopts the checkout for a caller still approved where it is written into place', async () => {
+  await prepare()
+
+  const creation = await consumePreparedWorktreeCreate({
+    repoPath,
+    workspaceRoot: root,
+    baseBranch: 'main',
+    worktreePath: join(root, 'approved'),
+    branch: 'approved',
+    beforeAdoption: () => {}
+  })
+
+  expect(creation).toMatchObject({ status: 'hit', reset: 'none' })
+  expect(await readFile(join(root, 'approved', 'version.txt'), 'utf8')).toBe('prepared contents\n')
+})
+
+it('asks its caller again once the preparation is ready, and writes no checkout for one refused', async () => {
+  const { preparing } = await pausePreparationAtMaterialization()
+  let approved = true
+  const creation = consumePreparedWorktreeCreate({
+    repoPath,
+    workspaceRoot: root,
+    baseBranch: 'main',
+    worktreePath: join(root, 'refused'),
+    branch: 'refused',
+    beforeAdoption: () => {
+      if (!approved) {
+        throw new Error('caller_refused')
+      }
+    }
+  })
+  const refusal = expect(creation).rejects.toThrow('caller_refused')
+
+  approved = false
+  materialize.resolve()
+  await preparing
+  await refusal
+
+  await expect(lstat(join(root, 'refused'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await vi.waitFor(async () => {
+    expect(await git(repoPath, 'worktree', 'list', '--porcelain')).toBe(originalWorktrees)
+  })
+})

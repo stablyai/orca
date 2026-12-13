@@ -8,6 +8,7 @@ import { useSettingsKeyboardNavigation } from '../navigation/use-settings-keyboa
 import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
 import { useAppStore } from '../../../store/index'
 import { resolveAppearanceAccordionDeepLink } from '../appearance/appearance-usage-percentage-search'
+import { closePluginIntegrationSettingsForTarget } from '../integrations/plugin-integration-navigation'
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
 import {
@@ -137,7 +138,7 @@ export function useSettingsPageEffects(
     )
     if (settingsNavigationTarget.intent === 'toggle' && activeSectionId === paneSectionId) {
       clearSettingsTarget()
-      void closeSettingsPageWithPromptGuard()
+      void closeSettingsPageWithPromptGuard(settingsNavigationTarget.pane)
       return
     }
     // Select the repo’s host before scrolling so host-specific anchors exist.
@@ -170,6 +171,8 @@ export function useSettingsPageEffects(
         mcpServerSubPageFromNavigation(settingsNavigationTarget, settingsHostScope.target)
       )
     }
+    // Only the plugin's own target keeps its page; a provider's, or the bare pane, ends it.
+    closePluginIntegrationSettingsForTarget(settingsNavigationTarget)
     cancelSettingsListReveal()
     consumeSettingsNavigation(settingsNavigationTarget)
     // A newer navigation supersedes any focus an earlier deep link is still waiting to give.

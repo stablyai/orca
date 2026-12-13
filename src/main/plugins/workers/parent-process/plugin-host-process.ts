@@ -1,6 +1,5 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
@@ -30,16 +29,6 @@ import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
-
-/** Fork the unpacked entry because Node cannot execute inside app.asar. */
-export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean): string {
-  const basePath = isPackaged ? appPath.replace('app.asar', 'app.asar.unpacked') : appPath
-  const directEntryPath = join(basePath, 'plugin-host-entry.js')
-  if (existsSync(directEntryPath)) {
-    return directEntryPath
-  }
-  return join(basePath, 'out', 'main', 'plugin-host-entry.js')
-}
 
 export async function startPluginWorker(
   options: StartPluginWorkerOptions
@@ -71,6 +60,7 @@ export async function startPluginWorker(
 
   const pendingCommands = new Map<number, PendingCall>()
   const exitCallbacks: ((code: number | null) => void)[] = []
+  const inFlightHostCalls = new PluginWorkerHostCalls()
   // One id space for host → worker requests: commands and event deliveries share `res`.
   let nextId = 0
   let exited = false
@@ -147,7 +137,6 @@ export async function startPluginWorker(
       rejectAllPending(failure.message)
     })
     child.on('exit', (code) => fail(new Error(`${tag} worker exited before ready (code ${code})`)))
-    const inFlightHostCalls = new PluginWorkerHostCalls()
     child.once('exit', () => inFlightHostCalls.cancelAll())
     child.on('message', (raw) => {
       const message = readPluginEnvelope(raw)
@@ -283,6 +272,7 @@ export async function startPluginWorker(
         return
       }
       disposed = true
+      inFlightHostCalls.cancelAll()
       events.clear()
       if (exited) {
         return
@@ -304,6 +294,7 @@ export async function startPluginWorker(
       })
     },
     kill() {
+      inFlightHostCalls.cancelAll()
       child.kill('SIGKILL')
     },
     onExit(callback) {

@@ -35,11 +35,11 @@ import {
 } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { canCheckoutExistingLocalBranch } from './runtime-worktree-create-git'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
+import { createRuntimeLocalGitWorktree } from './runtime-local-git-worktree-create'
 import {
-  createRuntimeLocalGitWorktree,
+  resolveRuntimeLocalWorktreeCreateBase,
   startRuntimeLocalBaseRefRefresh
-} from './runtime-local-git-worktree-create'
-import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
+} from './runtime-local-worktree-create-base'
 import { materializeRuntimeLocalWorktree } from './runtime-local-worktree-materialization'
 import {
   holdInFlightWorktreeCreate,

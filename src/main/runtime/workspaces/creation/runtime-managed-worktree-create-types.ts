@@ -109,6 +109,9 @@ export type RuntimeManagedWorktreeCreateArgs = {
   allowLocalBaseFallback?: boolean
   cliProvenance?: CliWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']
+  /** Trusted in-process callers revalidate approval after each wait: right before the startup agent
+   *  spawns and before its draft or prompt is written. A throw keeps the workspace and starts no agent. */
+  beforeEffect?: () => void
   botOwner?: WorkspaceBotOwner
   startup?: WorktreeStartupLaunch
   startupDraft?: string

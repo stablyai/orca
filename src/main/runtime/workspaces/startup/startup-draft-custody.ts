@@ -17,6 +17,7 @@ import {
 import type { WorktreeStartupDraftPaste } from './runtime-worktree-agent-startup'
 import {
   waitForWorktreeStartupDraft,
+  type StartupPromptDeliveryGuard,
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
 
@@ -70,7 +71,8 @@ export function pasteStartupDraftInCustody(
   handle: string,
   draft: WorktreeStartupDraftPaste,
   /** Hears when the draft never landed, so the user learns it was not sent. */
-  onNotPasted?: () => void
+  onNotPasted?: () => void,
+  guard: StartupPromptDeliveryGuard = {}
 ): void {
   if (
     ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -85,9 +87,7 @@ export function pasteStartupDraftInCustody(
   const target = ptyId ? host.readPty(ptyId) : undefined
   if (!target) {
     console.warn('[worktree-create] agent did not become ready for draft paste')
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      onNotPasted?.()
-    }
+    onNotPasted?.()
     return
   }
   void holdTerminalInputCustody(
@@ -104,14 +104,15 @@ export function pasteStartupDraftInCustody(
         { ...host.readiness, getPtyId: () => target.ptyId },
         handle,
         draft.agent,
-        { signal: stop.signal, afterSetup: true }
+        {
+          signal: guard.signal ? AbortSignal.any([stop.signal, guard.signal]) : stop.signal,
+          afterSetup: true
+        }
       )
       if (!readyPtyId) {
         assertLive()
         console.warn('[worktree-create] agent did not become ready for draft paste')
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          onNotPasted?.()
-        }
+        onNotPasted?.()
         return
       }
       let finalText = draft.content
@@ -162,6 +163,9 @@ export function pasteStartupDraftInCustody(
           shouldSubmit = false
         }
       }
+      // The agent took time to be ready: the request must still be live and its caller approving.
+      guard.signal?.throwIfAborted()
+      guard.assertBeforePromptWrite?.()
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
         // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
         if (finalText.length > 0) {
@@ -180,8 +184,6 @@ export function pasteStartupDraftInCustody(
     }
   ).catch((error) => {
     console.warn('[worktree-create] failed to paste startup draft:', error)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      onNotPasted?.()
-    }
+    onNotPasted?.()
   })
 }

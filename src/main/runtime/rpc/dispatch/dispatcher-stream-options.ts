@@ -1,9 +1,13 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { captureStructuredAgentCliSource } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { OrchestrationEntryCaller } from '../../orchestration/addressing/orchestration-caller-identity'
-import { isRegistrationFencedUnsubscribe, type RpcContext, type RpcRequest } from '../core'
+import type { RpcContext, RpcRequest } from '../core'
 import { resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
+
+// Unsubscribes that must not retire a registration created after their dispatch began.
+const isRegistrationFencedUnsubscribe = (method: string): boolean =>
+  method === 'terminal.unsubscribe' || method === 'session.tabs.unsubscribe'
 
 export type RpcDispatchStreamingOptions = Pick<
   RpcContext,
@@ -53,6 +57,7 @@ export function rpcContextFromTransport(
   return {
     runtime,
     signal: options?.signal,
+    beforeEffect: options?.beforeInvoke,
     requestId: request.id,
     connectionId: options?.connectionId,
     // Session tabs always need this fence. COMPAT(terminal request-addressed unsubscribe): terminal only for phones without `requestId`.
