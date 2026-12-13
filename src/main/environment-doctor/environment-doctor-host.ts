@@ -68,6 +68,11 @@ export function createHostEnvironmentDoctorDeps(
     },
     fetchJson: async (url, { timeoutMs }) => {
       const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
+      // Only a 200 body is used; reading others could stall and hide a 401/403.
+      if (response.status !== 200) {
+        await response.body?.cancel().catch(() => undefined)
+        return { status: response.status, body: null }
+      }
       // A stalled body rejects here, so the caller reports the timeout; only bad JSON becomes null.
       const text = await response.text()
       return { status: response.status, body: parseJsonOrNull(text) }
