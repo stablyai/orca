@@ -11,6 +11,7 @@ import { ArrowUpRight, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -60,7 +61,7 @@ export function BrowserAction(props: { done: boolean }): React.JSX.Element {
       state.groupsByWorktree[targetWorktree.id]?.[0]?.id
     if (groupId) {
       void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(readIpcErrorDetail(error) ?? String(error))
       })
     } else {
       toast.warning(

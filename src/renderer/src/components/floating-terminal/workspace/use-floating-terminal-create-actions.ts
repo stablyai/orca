@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { extractIpcErrorMessage, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -24,7 +24,7 @@ export const floatingTerminalCreateActions = {
       .getState()
       .openNewBrowserTabInActiveWorkspace(focusedFloatingGroupId() ?? FLOATING_TERMINAL_WORKTREE_ID)
       .catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(readIpcErrorDetail(error) ?? String(error))
       })
   },
   createFloatingMarkdownTab: (): void => {
