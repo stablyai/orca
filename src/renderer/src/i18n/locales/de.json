@@ -25345,7 +25345,14 @@
           "lag": "Verzögerung",
           "underline": "Unterstreichung",
           "dim": "abgedunkelt",
-          "style": "Stil"
+          "style": "Stil",
+          "image": "Bild",
+          "images": "Bilder",
+          "inline": "eingebettet",
+          "picture": "Foto",
+          "drop": "ablegen",
+          "accessibility": "Barrierefreiheit",
+          "washedOut": "verblasst"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",

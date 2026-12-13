@@ -730,46 +730,6 @@
     "count": 9
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalAdvancedTypographyControls.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 21
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalAppearanceSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 3
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalContrastSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 12
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalCursorAppearanceSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 12
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalFontSizeSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 3
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalPaneAppearanceSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalRenderingSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 23
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/appearance/TerminalWindowSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 27
-  },
-  {
     "filePath": "src/renderer/src/components/settings/terminal/platform/TerminalMacKeyboardSection.tsx",
     "kind": "jsx-attribute:keywords",
     "count": 22
@@ -788,16 +748,6 @@
     "filePath": "src/renderer/src/components/settings/terminal/TerminalPredictiveEchoSetting.tsx",
     "kind": "jsx-attribute:keywords",
     "count": 15
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/themes/ServerTerminalThemeSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 13
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal/themes/TerminalThemeSections.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 18
   },
   {
     "filePath": "src/renderer/src/components/settings/updates/AutomaticUpdatesSetting.tsx",

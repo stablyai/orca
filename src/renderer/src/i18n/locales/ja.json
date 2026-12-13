@@ -24360,7 +24360,14 @@
           "lag": "遅延",
           "underline": "下線",
           "dim": "薄く表示",
-          "style": "スタイル"
+          "style": "スタイル",
+          "image": "画像",
+          "images": "イメージ",
+          "inline": "インライン",
+          "picture": "写真",
+          "drop": "ドロップ",
+          "accessibility": "アクセシビリティ",
+          "washedOut": "色あせ"
         },
         "claudeCodeThemeSync": {
           "description": "このコンピュータの Claude Code がターミナルの配色を使用し、Orca の外でもテーマの変更にリアルタイムで追従します。オフにすると、以前の Claude Code のテーマに戻ります。Claude Code でテーマを選ぶと同期は停止します。",
