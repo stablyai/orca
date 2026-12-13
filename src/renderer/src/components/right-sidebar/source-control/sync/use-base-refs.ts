@@ -54,7 +54,7 @@ export function useSourceControlBaseRefs({
     enabled: settings?.sourceControlCompareAgainstUpstream ?? false,
     worktreeBaseRef: normalizedWorktreeBaseRef,
     repoBaseRef: normalizedRepoBaseRef,
-    upstreamName: remoteStatus?.upstreamName ?? null,
+    upstreamName: remoteStatus?.hasUpstream ? (remoteStatus.upstreamName ?? null) : null,
     fallbackBaseRef: effectiveBaseRef
   })
   const pickerBaseRef = resolveSourceControlPickerBaseRef({

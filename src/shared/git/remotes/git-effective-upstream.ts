@@ -3,7 +3,7 @@ import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
-  hasConfiguredBranchPushTarget
+  resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
@@ -199,18 +199,28 @@ export async function getEffectiveGitUpstreamStatus(
   ])
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
-    const hasConfiguredPushTarget = currentBranchName
-      ? await hasConfiguredBranchPushTarget(runGit, currentBranchName)
-      : false
-    return {
-      hasUpstream: false,
-      ahead: 0,
-      behind: 0,
-      ...(hasConfiguredPushTarget ? { hasConfiguredPushTarget: true } : {})
-    }
+    return getNoGitUpstreamStatus(runGit, currentBranchName)
   }
 
   return getGitUpstreamStatusForUpstreamName(runGit, upstream.upstreamName, probeDivergedUpstream)
+}
+
+/** Status of a branch with no readable upstream ref; branch push config alone decides the push target. */
+export async function getNoGitUpstreamStatus(
+  runGit: GitCommandRunner,
+  currentBranchName: string | null
+): Promise<GitUpstreamStatus> {
+  const pushTarget = currentBranchName
+    ? await resolveConfiguredBranchPushTarget(runGit, currentBranchName)
+    : null
+  // Like getPublishTargetStatus, a missing target ref keeps its name so a linked review can match it.
+  return {
+    hasUpstream: false,
+    ...(pushTarget?.upstreamName ? { upstreamName: pushTarget.upstreamName } : {}),
+    ahead: 0,
+    behind: 0,
+    ...(pushTarget ? { hasConfiguredPushTarget: true } : {})
+  }
 }
 
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */

@@ -7,6 +7,9 @@ import * as gitRunner from '../../command-runner/git-exec-file'
 import { gitFetch, gitPull } from '../../remotes/remote'
 import * as resolveGitDirModule from '../resolve-git-dir'
 import { getStatus } from '../status/status-read'
+import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import { hasUsableHostedReviewPushTarget } from '../../../../shared/source-control/hosted-review/hosted-review-push-target'
+import { getUpstreamStatus } from './upstream'
 import {
   clearEffectiveUpstreamStatusCaches,
   resolveEffectiveUpstreamRepoKey
@@ -144,6 +147,73 @@ describe('no-upstream status cache after Fetch', () => {
 
     expect(await nextPoll).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
     await slowPoll
+  })
+})
+
+describe('gone upstream', () => {
+  it('reports the gone upstream from status and from the upstream read alike', async () => {
+    git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
+    git(sibling, ['push', '-q', 'origin', '--delete', 'feat'])
+
+    const expected = {
+      hasUpstream: false,
+      upstreamName: 'origin/feat',
+      ahead: 0,
+      behind: 0,
+      hasConfiguredPushTarget: true
+    }
+    expect(await poll(sibling)).toEqual(expected)
+    expect(await getUpstreamStatus(sibling)).toEqual(expected)
+  })
+
+  it('reports a gone origin/<other> upstream again once its ref returns outside Orca', async () => {
+    git(sibling, ['push', '-q', '-u', 'origin', 'feat:other'])
+    git(sibling, ['push', '-q', 'origin', '--delete', 'other'])
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+
+    git(sibling, ['push', '-q', 'origin', 'feat:other'])
+
+    expect(await poll(sibling)).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/other',
+      ahead: 0,
+      behind: 0
+    })
+  })
+
+  it('does not switch a deleted fork upstream to an unrelated origin/<branch>', async () => {
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
+    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
+    git(sibling, ['push', '-q', 'origin', 'feat'])
+    git(sibling, ['push', '-q', '-u', 'fork', 'feat'])
+    git(sibling, ['push', '-q', 'fork', '--delete', 'feat'])
+
+    expect(await poll(sibling)).toEqual({
+      hasUpstream: false,
+      upstreamName: 'fork/feat',
+      ahead: 0,
+      behind: 0,
+      hasConfiguredPushTarget: true
+    })
+  })
+
+  it('does not offer a linked review a push that would go to a different remote', async () => {
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
+    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
+    git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
+    git(sibling, ['config', 'branch.feat.pushRemote', 'fork'])
+    git(sibling, ['push', '-q', 'origin', '--delete', 'feat'])
+
+    const upstreamStatus = await poll(sibling)
+    const runGit = (args: string[]) => gitRunner.gitExecFileAsync(args, { cwd: sibling })
+    expect(await resolveConfiguredGitPushTarget(runGit)).toMatchObject({ remote: 'fork' })
+    expect(
+      hasUsableHostedReviewPushTarget({
+        upstreamStatus,
+        hasResolvableHostedReviewPushTargetLink: true,
+        branchName: 'feat'
+      })
+    ).toBe(false)
   })
 })
 

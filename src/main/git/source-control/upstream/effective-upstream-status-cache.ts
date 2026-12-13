@@ -101,10 +101,18 @@ export function getEffectiveUpstreamStatusWriteGeneration(
 export function getEffectiveUpstreamStatusCacheKey(
   worktreePath: string,
   branchName: string,
-  upstreamName: string | undefined,
+  liveUpstreamName: string | undefined,
+  goneUpstreamName: string | undefined,
   options: GitRuntimeOptions = {}
 ): string {
-  return [worktreePath, options.wslDistro ?? 'host', branchName, upstreamName ?? ''].join('\0')
+  // Gone and live upstreams of one name key apart, so a ref fetched back never reads the gone answer.
+  return [
+    worktreePath,
+    options.wslDistro ?? 'host',
+    branchName,
+    liveUpstreamName ?? '',
+    goneUpstreamName ?? ''
+  ].join('\0')
 }
 
 export function clearEffectiveUpstreamStatusCaches(): void {
@@ -218,12 +226,14 @@ export function rememberEffectiveUpstreamStatus(
   cacheKey: string,
   status: GitUpstreamStatus,
   now: number,
-  probedSameNameOriginRef: boolean,
+  canCacheNoUpstream: boolean,
+  upstreamGone: boolean,
   writeGeneration: number,
   repoKey?: string | null
 ): void {
   // Positive state gates writes; probe each poll instead of caching stale permission to push.
-  if (status.hasUpstream || status.hasConfiguredPushTarget) {
+  // A gone upstream's push target is config-only; status re-reads the tracked ref and rekeys once it returns.
+  if (status.hasUpstream || (status.hasConfiguredPushTarget && !upstreamGone)) {
     effectiveUpstreamStatusCache.delete(cacheKey)
     effectiveUpstreamStatusWriteGeneration.set(cacheKey, ++writeGenerationSequence)
     trimEffectiveUpstreamStatusGeneration()
@@ -233,7 +243,8 @@ export function rememberEffectiveUpstreamStatus(
   if (getEffectiveUpstreamStatusWriteGeneration(cacheKey, repoKey) !== writeGeneration) {
     return
   }
-  if (!probedSameNameOriginRef) {
+  // Cacheable once the probe read origin/<branch>, or status keys the gone tracked ref.
+  if (!canCacheNoUpstream) {
     return
   }
   // Cache negative state briefly to avoid repeated probes while allowing new refs to appear.
