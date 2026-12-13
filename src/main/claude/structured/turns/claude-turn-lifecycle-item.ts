@@ -5,6 +5,8 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionAppendOptions } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { claudeResultOutcome } from './claude-result-outcome'
+import { claudeTokenUsage } from '../../context-usage/claude-context-usage'
+import type { AgentSessionTokenUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { ClaudeCommandTurn } from './claude-command-turn'
 
 export type ClaudeCurrentTurn = {
@@ -31,6 +33,7 @@ export type ClaudeTurnEnd = {
   outcome?: AgentJournalTurnOutcome
   /** SDK-measured duration, available only on result frames. */
   durationMs?: number
+  tokenUsage?: AgentSessionTokenUsage
 }
 
 /** Failed results complete normally; cancellation or a deferred Stop verdict interrupts the turn. */
@@ -41,10 +44,12 @@ export function claudeTurnEndForResult(
 ): ClaudeTurnEnd {
   const outcome = claudeResultOutcome(message, leftToStop)
   const durationMs = message.duration_ms
+  const tokenUsage = claudeTokenUsage(message.usage)
   return {
     state: outcome === undefined || outcome === 'cancellation' ? 'interrupted' : 'completed',
     completedAt,
     ...(outcome !== undefined ? { outcome } : {}),
+    ...(tokenUsage ? { tokenUsage } : {}),
     ...(typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
       ? { durationMs }
       : {})
@@ -94,6 +99,7 @@ export function claudeTurnLifecycleItem(
             completedAt: end.completedAt,
             userItemId,
             ...origin,
+            ...(end.tokenUsage ? { tokenUsage: end.tokenUsage } : {}),
             ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
           }
         : { turnId, state: 'running', startedAt, ...requested, userItemId, ...origin }

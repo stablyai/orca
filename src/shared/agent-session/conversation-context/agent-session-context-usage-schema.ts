@@ -14,7 +14,7 @@ const WindowTokens = lazyZodSchema(() => z.number().finite().positive())
 const CapturedAt = lazyZodSchema(() => z.number().finite())
 const ModelId = lazyZodSchema(() => z.string().min(1).max(MAX_CONTEXT_MODEL_ID_CHARS))
 
-const TokenUsage = lazyZodSchema(() =>
+export const AgentSessionTokenUsageSchema = lazyZodSchema(() =>
   z.object({
     inputTokens: TokenCount,
     cacheCreationInputTokens: TokenCount,
@@ -43,7 +43,11 @@ const Used = lazyZodSchema(() =>
         .max(MAX_CONTEXT_CATEGORIES),
       capturedAt: CapturedAt
     }),
-    z.object({ kind: z.literal('estimate'), usage: TokenUsage, capturedAt: CapturedAt }),
+    z.object({
+      kind: z.literal('estimate'),
+      usage: AgentSessionTokenUsageSchema,
+      capturedAt: CapturedAt
+    }),
     z.object({
       kind: z.literal('percentage'),
       percentage: z.number().finite().nonnegative(),

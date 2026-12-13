@@ -1,5 +1,6 @@
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './journal-domain-turn-attribution'
+import type { JournalBotWakeUsage, JournalBotWakeUsageRange } from './journal-bot-wake-usage'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
 import type { JournalMailAttempt, JournalMailObservation } from './journal-mail-observation'
 import type { JournalRewindCut, JournalRewindSelection } from './journal-domain-rewind-cut'
@@ -54,6 +55,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: number | null): Promise<BotMemorySources>
+  botWakeUsage(
+    range: JournalBotWakeUsageRange,
+    options?: { signal?: AbortSignal }
+  ): Promise<JournalBotWakeUsage | null>
   /** The chat's newest `limit` asks, newest first. */
   botAsks(limit: number): Promise<JournalBotAsk[]>
   /** Automation-result notes since the last clear, with the sends that read them. */

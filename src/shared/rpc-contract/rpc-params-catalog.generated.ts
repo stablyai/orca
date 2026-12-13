@@ -186,6 +186,7 @@ import {
   BotRemoteOfferReserve,
   BotRemoteOfferSubmit
 } from './bot-remote-offer-params'
+import { BotWakeUsageRange } from './bot-wake-usage-params'
 import {
   ComposioApp,
   ComposioApps,
@@ -1645,6 +1646,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.wakeUsage': BotWakeUsageRange,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,
