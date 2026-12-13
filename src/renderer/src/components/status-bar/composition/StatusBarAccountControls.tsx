@@ -10,6 +10,7 @@ import {
   type CodexRestartStatusSummary
 } from '../accounts/codex-restart-status-summary'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 function createCodexRestartStatusSelector() {
   let prevNotices: AppState['codexRestartNoticeByPtyId'] | undefined
@@ -38,13 +39,15 @@ function createCodexRestartStatusSelector() {
       return prevResult
     }
     prevNotices = notices
-    prevTabs = state.tabsByWorktree
-    prevPtys = state.ptyIdsByTabId
     prevResult = summarizeCodexRestartStatus({
       tabsByWorktree: state.tabsByWorktree,
       ptyIdsByTabId: state.ptyIdsByTabId,
       codexRestartNoticeByPtyId: notices
     })
+    // Dismissed and scheduled notices no longer depend on tab or PTY membership.
+    const needsMembership = prevResult.staleSessionCount > 0
+    prevTabs = needsMembership ? state.tabsByWorktree : undefined
+    prevPtys = needsMembership ? state.ptyIdsByTabId : undefined
     return prevResult
   }
 }
@@ -53,7 +56,7 @@ export function CodexRestartStatusPrompt(): React.JSX.Element | null {
   const t = useTranslate()
   const selectStaleCodexStatus = useMemo(() => createCodexRestartStatusSelector(), [])
   const staleCodexStatus = useAppStore(selectStaleCodexStatus)
-  const queuePaneAccountRestarts = useAppStore((s) => s.queuePaneAccountRestarts)
+  const queuePaneAccountRestarts = appStoreActions.queuePaneAccountRestarts
 
   if (staleCodexStatus.staleTabCount === 0) {
     return null

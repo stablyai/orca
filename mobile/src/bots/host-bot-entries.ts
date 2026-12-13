@@ -15,6 +15,7 @@ import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/wor
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
 import { matchBotSearchText } from '../../../src/shared/bots/bot-sidebar-search'
+import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import type { ListedHostBots } from './host-bot-listing'
 import {
@@ -26,6 +27,7 @@ import {
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
+import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
@@ -69,6 +71,7 @@ export function drawHostBotEntries(
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
   const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
+  const lineQuery = toComposedSearchQuery(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
@@ -161,7 +164,10 @@ export function drawHostBotEntries(
             botId: bot.id,
             folds: inputs.chatFolds,
             steps: inputs.chatSteps,
-            dimmed: bot.paused
+            dimmed: bot.paused,
+            lineLive: botLineLive(
+              statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
+            )
           })
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
@@ -218,7 +224,7 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = query ? placed.filter((line) => matches(line.row, query)) : placed
+    const shownLines = query ? placed.filter((line) => matches(line.row, lineQuery)) : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }

@@ -5,7 +5,7 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
   SessionConfigOption,
@@ -50,8 +50,12 @@ export function resolveAcpOptionWrite(
     const option = acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(option, models)
     const rawCurrent = (option?.currentValue ?? models?.currentModelId) || undefined
+    const families = dialect.modelVariantFamilies
     const resolved =
-      dialect.modelVariantFamilies?.resolveModelId(value, undefined, rawModels, rawCurrent) ?? null
+      families?.resolveModelId(value, undefined, rawModels, rawCurrent) ??
+      (families && option && models && !rawModels.some(({ id }) => id === value)
+        ? groupedFamilySelector(families, value, option, models)
+        : null)
     const model = resolved ?? acpChatModel(dialect, value, option)
     return option
       ? { method: 'config', configId: option.id, value: model }
@@ -208,6 +212,35 @@ export function groupedSelectorVariants(
     }
   }
   return result
+}
+
+function groupedFamilySelector(
+  families: AcpModelVariantFamilies,
+  family: string,
+  option: SelectOption,
+  models: SessionModelState
+): string | null {
+  const efforts = families.efforts(family, acpListedModels(null, models))?.efforts
+  if (!efforts?.length) {
+    return null
+  }
+  const choices = acpSelectChoices(option)
+  const values = new Set(choices.map(({ value }) => value))
+  let match: string | null = null
+  for (const [selector, variants] of groupedSelectorVariants(
+    values,
+    choices,
+    models.availableModels
+  )) {
+    // The next option write applies effort, so the selector has to cover the whole family.
+    if (efforts.every(({ value }) => variants.get(value)?.modelId === `${family}:${value}`)) {
+      if (match !== null) {
+        return null
+      }
+      match = selector
+    }
+  }
+  return match
 }
 
 /** Concrete model id this session runs, resolving a family+effort pair against offered models. */

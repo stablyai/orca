@@ -179,8 +179,7 @@ export function useWorktreePointerDrag(args: {
         !workspaceBoardOpen &&
         onWorkspaceBoardDragPreviewStart !== NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK
       if (
-        (session.getWorktreeDragGroups().find((group) => group.key === sourceGroupKey)?.worktreeIds
-          .length ?? 0) <= 1 &&
+        !session.hasSidebarDropTarget(sourceGroupKey) &&
         !hasWorkspaceKanbanSidebarDropBoard() &&
         !canPreviewWorkspaceBoardOnDrag
       ) {

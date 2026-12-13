@@ -21,6 +21,7 @@ import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type { PreloadApi } from '../../api-types'
 
 export const uiClipboardAndWindowControlsApi = {
@@ -177,8 +178,13 @@ export const uiClipboardAndWindowControlsApi = {
   getZoomLevel: (): number => webFrame.getZoomLevel(),
   setZoomLevel: (level: number): void => webFrame.setZoomLevel(level),
   hasNativeTitleBarOverlay: process.argv.includes('--orca-title-bar-overlay'),
-  syncWindowChrome: (zoomFactor: number): void =>
-    ipcRenderer.send('ui:sync-window-chrome', zoomFactor),
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors): void => {
+    if (colors !== undefined) {
+      ipcRenderer.send('ui:sync-window-chrome', zoomFactor, colors)
+    } else {
+      ipcRenderer.send('ui:sync-window-chrome', zoomFactor)
+    }
+  },
   setMarkdownEditorFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setMarkdownEditorFocused', focused)
   },
@@ -196,6 +202,9 @@ export const uiClipboardAndWindowControlsApi = {
   },
   setShortcutRecorderFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setShortcutRecorderFocused', focused)
+  },
+  setSandboxedFrameFocused: (focused: boolean): void => {
+    ipcRenderer.send('ui:setSandboxedFrameFocused', focused)
   },
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
@@ -247,6 +256,9 @@ export const uiClipboardAndWindowControlsApi = {
   },
   popupMenu: (): void => {
     ipcRenderer.send('menu:popup')
+  },
+  openSettings: (): void => {
+    ipcRenderer.send('ui:open-settings')
   },
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
     const listener = (

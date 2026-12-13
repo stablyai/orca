@@ -22,10 +22,10 @@ import {
 } from './agent-session-write-failure'
 import {
   agentSessionPickUnavailablePart,
+  agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
@@ -149,13 +149,11 @@ function reasonParts(
     if (!words.writes.includes(write)) {
       return undefined
     }
-    const agent =
-      failure.code === 'agent_session_operation_invalid' ? failure.details?.agent : undefined
     const said: AgentSessionWriteNoticePart[] = [
       {
         failure: { kind: words.fact },
         surface: 'row',
-        context: agent ? { ...context, agentName: TUI_AGENT_DISPLAY_NAMES[agent] } : context
+        context: agentSessionRefusalAgentContext(failure, context)
       }
     ]
     return context.retryControl && words.action === 'retry' ? said : [...said, words.step]
@@ -164,6 +162,10 @@ function reasonParts(
     if (write === 'answer' && words.fact === 'providerExited') {
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
+    }
+    if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
+      const refusalContext = agentSessionRefusalAgentContext(failure, context)
+      return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
     }
     return write === 'send' || write === 'composer-send'
       ? [

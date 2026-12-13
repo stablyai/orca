@@ -2,7 +2,7 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 
 /** Profiles by id, with lazy partition and session indexes invalidated on mutation. */
 export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile> {
-  private idsBySession: WeakMap<Electron.Session, string> | null = null
+  private idsBySession: WeakMap<Electron.Session, string | null> | null = null
   private idsByPartition: Map<string, string> | null = null
 
   override set(id: string, profile: BrowserSessionProfile): this {
@@ -31,14 +31,16 @@ export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile>
     if (cached !== undefined) {
       return cached
     }
+    let id: string | null = null
     for (const profile of this.values()) {
       if (fromPartition(profile.partition) === candidate) {
-        this.idsBySession ??= new WeakMap()
-        this.idsBySession.set(candidate, profile.id)
-        return profile.id
+        id = profile.id
+        break
       }
     }
-    return null
+    this.idsBySession ??= new WeakMap()
+    this.idsBySession.set(candidate, id)
+    return id
   }
 
   idForPartition(partition: string): string | null {

@@ -1,5 +1,11 @@
 // Lazy host installer for Telegram: loads zero modules and opens zero files until configured or setup starts.
+import {
+  installLocalConnectorHost,
+  type InstalledLocalConnectorHost
+} from '../connector-cloud/local-connector-host-lifecycle'
+import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import type { TelegramHostService, TelegramHostServiceDeps } from './telegram-host-service'
+export type { TelegramHostService } from './telegram-host-service'
 import { telegramConnectorOn } from './telegram-switch'
 
 export type InstallTelegramHostOptions = {
@@ -11,66 +17,27 @@ export type InstallTelegramHostOptions = {
   }>
 }
 
-export type InstalledTelegramHost = {
-  stop: () => void
-  ensureStarted: () => Promise<TelegramHostService | null>
-}
+export type InstalledTelegramHost = InstalledLocalConnectorHost<TelegramHostService>
 
 export function installTelegramHost(options: InstallTelegramHostOptions): InstalledTelegramHost {
   const isEnabled = options.isEnabled ?? options.deps.isEnabled ?? telegramConnectorOn
   const load = options.loadService ?? (() => import('./telegram-host-service'))
-  let stopped = false
-  let instance: TelegramHostService | null = null
-  let activating: Promise<TelegramHostService | null> | null = null
+  const credentialFilePath = () =>
+    options.deps.credentialStore?.path ??
+    defaultTelegramCredentialStorePath(options.deps.userDataPath)
 
-  const activate = (): Promise<TelegramHostService | null> => {
-    if (stopped || !isEnabled()) {
-      return Promise.resolve(null)
-    }
-    if (instance) {
-      return Promise.resolve(instance)
-    }
-    if (!activating) {
-      let created: TelegramHostService | undefined
-      activating = load()
-        .then(async ({ TelegramHostService: ServiceCtor }) => {
-          if (stopped || !isEnabled()) {
-            return null
-          }
-          created = new ServiceCtor({ ...options.deps, isEnabled })
-          await created.start()
-          if (stopped || !isEnabled()) {
-            created.stop()
-            return null
-          }
-          instance = created
-          options.onInstance(created)
-          return created
-        })
-        .catch((error: unknown) => {
-          console.warn('[telegram] failed to initialize host service', error)
-          created?.stop()
-          return null
-        })
-        .finally(() => {
-          activating = null
-        })
-    }
-    return activating
-  }
-  if (isEnabled() && options.deps.getBots().some((b) => (b.telegramBots?.length ?? 0) > 0)) {
-    void activate()
-  }
-  return {
-    ensureStarted: activate,
-    stop: () => {
-      stopped = true
-      const current = instance
-      instance = null
-      if (current) {
-        options.onInstance(null)
-        current.stop()
-      }
-    }
-  }
+  return installLocalConnectorHost({
+    tag: 'telegram',
+    isEnabled,
+    hasConfiguredRecords: () =>
+      options.deps.getBots().some((b) => (b.telegramBots?.length ?? 0) > 0),
+    credentialFilePath,
+    endpointOverride: options.deps.apiBaseUrl,
+    createService: async () => {
+      const { TelegramHostService: ServiceCtor } = await load()
+      return new ServiceCtor({ ...options.deps, isEnabled })
+    },
+    onInstance: options.onInstance,
+    onStateChanged: options.deps.onStateChanged
+  })
 }

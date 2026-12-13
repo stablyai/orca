@@ -62,24 +62,29 @@ class BrowserSessionRegistry {
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {
-    this.resetDefaultProfile()
+    // At module load the active profile directory is not known yet.
+    this.resetDefaultProfile(null)
   }
 
-  configureForOrcaProfile(options: BrowserSessionRegistryProfileOptions): void {
+  configureForOrcaProfile(
+    options: BrowserSessionRegistryProfileOptions
+  ): BrowserSessionMeta | undefined {
     this.activeOrcaProfileId = options.orcaProfileId
     this.metadataPathOverride = join(options.profileDirectory, BROWSER_SESSION_META_FILE_NAME)
     this.defaultPartition = getOrcaProfileBrowserDefaultPartition(options.orcaProfileId)
     this.profiles.clear()
-    this.resetDefaultProfile()
+    const meta = this.loadPersistedMeta()
+    this.resetDefaultProfile(meta.defaultSource)
+    return didReadBrowserSessionMeta(this.metadataPath) ? meta : undefined
   }
 
-  private resetDefaultProfile(): void {
+  private resetDefaultProfile(source: BrowserSessionProfile['source']): void {
     this.profiles.set('default', {
       id: 'default',
       scope: 'default',
       partition: this.defaultPartition,
       label: 'Default',
-      source: this.loadPersistedMeta().defaultSource
+      source
     })
   }
 
@@ -158,9 +163,9 @@ class BrowserSessionRegistry {
     this.persistMeta({ [key]: update(this.loadPersistedMeta()[key]) })
   }
 
-  async applyPendingCookieImport(): Promise<void> {
+  async applyPendingCookieImport(meta?: BrowserSessionMeta): Promise<void> {
     try {
-      if (Object.keys(this.loadPersistedMeta().pendingCookieImports).length === 0) {
+      if (Object.keys((meta ?? this.loadPersistedMeta()).pendingCookieImports).length === 0) {
         return
       }
     } catch {

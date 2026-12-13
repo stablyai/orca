@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type {
   HookCommandSourcePolicy,
@@ -8,7 +9,8 @@ import type {
 import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { matchesSettingsSearch } from '../../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../../search/settings-search'
+import { searchKeywordTranslator } from '../../search/settings-search-keywords'
 import { Switch } from '@/components/ui/switch'
 import { RepositoryHooksYamlStatus } from './RepositoryHooksYamlStatus'
 import type { HookYamlPresentation } from './repository-hook-settings-draft'
@@ -200,24 +202,48 @@ export function RepositoryHookCommandSourceSetting({
   onAdvancedOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const advancedMatchesSearch =
-    searchQuery.trim() !== '' &&
-    matchesSettingsSearch(searchQuery, {
+  const advancedSearchEntry = useMemo((): SettingsSearchEntry => {
+    const translateSearchKeyword = searchKeywordTranslator(t)
+    return {
       title: t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced'),
       description: t(
         'auto.components.settings.RepositoryHooksSection.610d90fdbd',
         'Command source and orca.yaml details.'
       ),
       keywords: [
-        t('auto.components.settings.RepositoryHooksSection.c5a55a2d2e', 'advanced'),
-        t('auto.components.settings.RepositoryHooksSection.4611b78617', 'command source'),
-        t('auto.components.settings.RepositoryHooksSection.39da2ae12f', 'orca.yaml'),
-        t('auto.components.settings.RepositoryHooksSection.d2b3016c20', 'shared'),
-        t('auto.components.settings.RepositoryHooksSection.2d03a514db', 'local'),
-        t('auto.components.settings.RepositoryHooksSection.0518758f38', 'both'),
-        t('auto.components.settings.RepositoryHooksSection.fac13f8c1e', 'authoritative')
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.c5a55a2d2e',
+          'advanced'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.4611b78617',
+          'command source'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.39da2ae12f',
+          'orca.yaml'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.d2b3016c20',
+          'shared'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.2d03a514db',
+          'local'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.0518758f38',
+          'both'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.RepositoryHooksSection.fac13f8c1e',
+          'authoritative'
+        )
       ]
-    })
+    }
+  }, [t])
+  const advancedMatchesSearch =
+    searchQuery.trim() !== '' && matchesSettingsSearch(searchQuery, advancedSearchEntry)
   const options = getCommandSourcePolicyOptions(t)
   return (
     <details

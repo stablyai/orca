@@ -8,7 +8,10 @@ import {
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
-import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import {
+  DNS_PREFETCH_DISABLED_ARGUMENT,
+  ORCA_BROWSER_GUEST_WEB_PREFERENCES
+} from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
@@ -36,6 +39,7 @@ import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
 } from '../../browser/document-preview/doc-preview-grant-registry'
+import { revokeDocPreviewGrantsForWebContents } from '../../browser/document-preview/doc-preview-grant-owners'
 import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
@@ -57,10 +61,9 @@ import { installNativeChatVisualGuestTheme } from '../../host/native-chat-visual
 import {
   admitPluginFrameAttach,
   attachPluginFrameGuest,
-  isPluginFramePartition,
-  PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS
+  isPluginFramePartition
 } from '../../plugins/panels/guest-isolation/plugin-frame-guest-registry'
-import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../electron-emitter-listener-budget'
 
 /** orca-preview is outside normal browser URL admission; require the doc partition and a main-minted user-preview grant. */
 function isAdmissibleDocPreviewAttach(partition: string, src: string): boolean {
@@ -89,37 +92,43 @@ function isAdmissibleExtensionPageAttach(profileId: string | null, src: string):
   )
 }
 
+let activeWebviewHostCount = 0
+
+function associateCreatedGuest(_event: Electron.Event, guest: Electron.WebContents): void {
+  // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
+  if (guest.getType() === 'webview') {
+    guest.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+  }
+  associateBrowserPageAttach(guest)
+  associateBrowserExtensionSidePanelGuestIfLoaded(guest)
+}
+
 export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): void {
   installNativeChatVisualGuestTheme(mainWindow)
   installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
   // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   ensureLocalBrowserWebRtcGuard()
-  // Why here and on every fresh shell document: the renderer holds the only record of which
-  // preview owns which grant, and a reload throws that record away. Grants it can no longer
-  // release would stay live read authorities for the rest of the process.
-  revokeAllDocPreviewGrants()
+  if (activeWebviewHostCount === 0) {
+    revokeAllDocPreviewGrants()
+    app.on('web-contents-created', associateCreatedGuest)
+  }
+  activeWebviewHostCount += 1
+  const mainWebContentsId = mainWindow.webContents.id
   mainWindow.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
-      revokeAllDocPreviewGrants()
+      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     }
   })
-  // These WebContents own every preview and its failure sink; destruction leaves no readers.
-  const mainWebContentsId = mainWindow.webContents.id
-  const associateCreatedGuest = (_event: Electron.Event, guest: Electron.WebContents): void => {
-    // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
-    if (guest.getType() === 'webview') {
-      guest.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
-    }
-    associateBrowserPageAttach(guest)
-    associateBrowserExtensionSidePanelGuestIfLoaded(guest)
-  }
-  app.on('web-contents-created', associateCreatedGuest)
   mainWindow.webContents.on('destroyed', () => {
-    app.off('web-contents-created', associateCreatedGuest)
     closeBrowserMemoryRenderer(mainWebContentsId)
-    setDocPreviewFailureSink(null)
-    revokeAllDocPreviewGrants()
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
+    activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
+    if (activeWebviewHostCount === 0) {
+      app.off('web-contents-created', associateCreatedGuest)
+      setDocPreviewFailureSink(null)
+      revokeAllDocPreviewGrants()
+    }
   })
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)
@@ -217,7 +226,9 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     webPreferences.sandbox = true
     // Force hardened guest preferences even if host markup omits/misspells them.
     Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES)
-    if (!isDocPreviewAttach && !isSidePanelAttach) {
+    if (isDocPreviewAttach) {
+      webPreferences.additionalArguments = [DNS_PREFETCH_DISABLED_ARGUMENT]
+    } else if (!isSidePanelAttach) {
       webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
     }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
@@ -310,7 +321,7 @@ function hardenPluginFrameGuestPreferences(
   Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES, {
     partition,
     preload,
-    additionalArguments: [...PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS],
+    additionalArguments: [DNS_PREFETCH_DISABLED_ARGUMENT],
     sandbox: true,
     contextIsolation: true,
     nodeIntegration: false,

@@ -211,7 +211,9 @@ export function requireActiveEnvironmentOrNull(): StoredWebRuntimeEnvironment | 
   return webRuntimeState.activeEnvironment
 }
 
-registerActiveWebEnvironmentReader(requireActiveEnvironmentOrNull)
+registerActiveWebEnvironmentReader((mode) =>
+  mode === 'loaded' ? webRuntimeState.activeEnvironment : requireActiveEnvironmentOrNull()
+)
 
 const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
 

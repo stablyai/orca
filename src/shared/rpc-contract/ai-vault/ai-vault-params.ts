@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
 import { AI_VAULT_AGENTS, boundedAiVaultScopeArgs } from '../../ai-vault/contracts/ai-vault-types'
 import { OptionalBoolean } from '../rpc-param-primitives'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {
   AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
   AI_VAULT_TITLE_AGENTS
@@ -128,7 +129,7 @@ export const AiVaultPrepareSessionHandoffParams = lazyZodSchema(() =>
 // Longer preview text is cut, not refused: the host bounds the transcript it builds anyway.
 const HANDOFF_PREVIEW_TEXT_MAX = 16 * 1024
 const handoffText = lazyZodSchema(() =>
-  z.string().transform((value) => value.slice(0, HANDOFF_PREVIEW_TEXT_MAX))
+  z.string().transform((value) => sliceAtCodeUnitLimit(value, HANDOFF_PREVIEW_TEXT_MAX))
 )
 
 // The phone sends the History row it shows; the host saves a database row and builds desktop's prompt.
