@@ -114,12 +114,7 @@ function AgentStatusGlyph({
   if (status === 'working') {
     return (
       <View style={styles.wrapper}>
-        <WorkingRing
-          color={color}
-          style={styles.spinner}
-          paused={paused}
-          visibilityKey={visibilityKey}
-        />
+        <WorkingRing size={STATUS_SLOT_SIZE} paused={paused} visibilityKey={visibilityKey} />
       </View>
     )
   }
@@ -151,11 +146,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: agentStatusColors(colors).unconfirmed
-  },
-  spinner: {
-    width: 8,
-    height: 8,
-    borderRadius: radii.pill,
-    borderWidth: 2
   }
 }))

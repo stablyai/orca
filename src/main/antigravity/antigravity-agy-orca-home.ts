@@ -2,6 +2,7 @@
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
 
 import { basename, join } from 'node:path'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { resolveAntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
@@ -210,7 +211,12 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         role === 'chat' && isGoogle(auth.method)
           ? await restoreSelectedAntigravityAccount(env, envToDelete)
           : undefined
-      const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method))
+      const copied = await copyAgyLoginIntoOrcaHome(
+        home,
+        user,
+        isGoogle(auth.method),
+        resolveProviderChildEnv({ env, envToDelete }, process.env)
+      )
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')
         failListingBoundary(purpose, error)

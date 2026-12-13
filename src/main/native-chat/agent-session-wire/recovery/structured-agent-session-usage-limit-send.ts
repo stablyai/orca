@@ -15,6 +15,8 @@ import {
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
 export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+/** Pause cold auto-continue launches once this many provider children are starting or running a turn on this host. */
+export const USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS = 12
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -142,13 +144,40 @@ export async function sendUsageLimitContinue(args: {
   deps.publish(id)
 }
 
-/** The due cuts to continue this pass, oldest first; a chat the bot fallback just switched is
- *  skipped and each switch spends one of the pass's sends. */
-export function takeReadyUsageLimitCuts<
-  T extends { id: string; at: number; cut: { resetsAt: number } }
->(due: readonly T[], switched: ReadonlySet<string>): T[] {
-  return due
-    .filter((entry) => !switched.has(entry.id))
-    .sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-    .slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS - switched.size)
+/** Sends the oldest due continues, a few per pass. A chat the bot fallback just switched is skipped,
+ *  and each switch spends one send. A chat with no live agent waits while the host is at its cap. */
+export async function sendDueUsageLimitContinues(args: {
+  due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
+  deps: Pick<UsageLimitContinueDeps, 'liveAgentCount' | 'hasLiveAgent'>
+  send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+  /** Chats a bot fallback already continued this pass. */
+  switched?: ReadonlySet<string>
+}): Promise<void> {
+  const { due, deps, send, switched } = args
+  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+  let sent = switched?.size ?? 0
+  let coldSlots = USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
+  for (const next of due) {
+    if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+      break
+    }
+    if (switched?.has(next.id)) {
+      continue
+    }
+    if (deps.liveAgentCount && !deps.hasLiveAgent?.(next.id)) {
+      // Acceptance can precede delivery. Never spend the same free slot twice in one pass.
+      if (coldSlots > 0) {
+        coldSlots = Math.min(
+          coldSlots,
+          USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS - deps.liveAgentCount()
+        )
+      }
+      if (coldSlots <= 0) {
+        continue
+      }
+      coldSlots -= 1
+    }
+    await send(next.id, next.cut)
+    sent += 1
+  }
 }

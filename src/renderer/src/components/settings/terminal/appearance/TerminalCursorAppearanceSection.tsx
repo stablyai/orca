@@ -5,6 +5,7 @@ import {
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,7 +31,16 @@ export function TerminalCursorAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.d455f2ef4f',
           'Default cursor appearance for Orca terminal panes.'
         )}
-        keywords={['terminal', 'cursor', 'bar', 'block', 'underline']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
+            { key: 'auto.components.settings.terminal.search.a6e9dcc829', fallback: 'bar' },
+            { key: 'auto.components.settings.terminal.search.015c82349f', fallback: 'block' },
+            { key: 'auto.components.settings.terminal.search.eefd1d8332', fallback: 'underline' }
+          ],
+          t
+        )}
       >
         <SettingsRow
           label={t('auto.components.settings.TerminalAppearanceSection.4adb9364f4', 'Cursor shape')}
@@ -73,7 +83,14 @@ export function TerminalCursorAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
           'Uses the blinking variant of the selected cursor shape.'
         )}
-        keywords={['terminal', 'cursor', 'blink']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
+            { key: 'auto.components.settings.terminal.search.25f606d9e5', fallback: 'blink' }
+          ],
+          t
+        )}
       >
         <SettingsSwitchRow
           label={t(
@@ -91,7 +108,18 @@ export function TerminalCursorAppearanceSection({
           'auto.components.settings.TerminalAppearanceSection.04cdf85dec',
           'Opacity of the terminal cursor.'
         )}
-        keywords={['terminal', 'cursor', 'opacity', 'transparency']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
+            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
+            {
+              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
+              fallback: 'transparency'
+            }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t(

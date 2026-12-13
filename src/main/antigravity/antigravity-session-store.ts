@@ -186,6 +186,8 @@ export function prepareAntigravitySessionStore(input: {
   canonicalAppDataDir: string
   isOrcaOwnedHome: boolean
   userHome: string
+  /** The environment agy launches with, which picks its credential store. */
+  env?: NodeJS.ProcessEnv
   isGoogleLogin: boolean
   clearOverrideAuthState: boolean
   resumeNativeId?: string
@@ -240,7 +242,12 @@ export function prepareAntigravitySessionStore(input: {
       linkSharedFile(source, target, plat, false, false)
     )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
-    const login = await copyAgyLoginIntoAppDataDir(slotDir, input.userHome, input.isGoogleLogin)
+    const login = await copyAgyLoginIntoAppDataDir(
+      slotDir,
+      input.userHome,
+      input.isGoogleLogin,
+      input.env
+    )
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
     }

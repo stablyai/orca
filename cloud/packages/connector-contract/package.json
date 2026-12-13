@@ -8,10 +8,10 @@
   "scripts": {
     "build": "pnpm clean && tsc -p tsconfig.build.json",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
-    "lint": "tsc -p tsconfig.json --noEmit",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "pretest": "pnpm --filter @orca-cloud/push-contract build",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
   },
   "dependencies": {
     "@orca-cloud/push-contract": "workspace:*",

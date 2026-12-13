@@ -16,11 +16,10 @@ import { SourceControlActionAgentPicker } from './SourceControlActionAgentPicker
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { isCustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import {
-  SOURCE_CONTROL_ACTION_LABELS,
-  type SourceControlActionRecipe,
-  type AiActionId,
-  type SourceControlActionLaunchPreferences
+import type {
+  SourceControlActionRecipe,
+  AiActionId,
+  SourceControlActionLaunchPreferences
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Button } from '../../ui/button'
@@ -32,6 +31,7 @@ import {
   AI_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
+  getSourceControlActionLabel,
   SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from './source-control-action-recipe-options'
 import { translate } from '@/i18n/i18n'
@@ -85,9 +85,13 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
 }
 
 function getActionLabel(actionId: AiActionId, t: Translate = translate): string {
-  return actionId === 'conversationName'
-    ? t('settings.chat.names.recipe', 'Chat name')
-    : SOURCE_CONTROL_ACTION_LABELS[actionId]
+  if (actionId === 'conversationName') {
+    return t('settings.chat.names.recipe', 'Chat name')
+  }
+  if (actionId === 'dictationCleanup') {
+    return ''
+  }
+  return getSourceControlActionLabel(actionId, t)
 }
 
 export function SourceControlActionRecipeRow<ActionId extends AiActionId>({

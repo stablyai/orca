@@ -6,8 +6,10 @@ import {
 import {
   acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
+  isAutoPermissionOmitted,
   reconcileAcpHandshakePermissionChild
 } from '../launch/acp-launch-permission-modes'
+import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
@@ -78,41 +80,66 @@ export function syncDeferredAcpCommandPermission(
   }
 }
 
-/** Applies the chat's permission mode during session handshake; returns a mode deferred on busy. */
+export type AcpHandshakePermissionResult = {
+  deferred?: AgentChatPermissionMode
+  fellBackFromAuto?: true
+}
+
+/** Applies the chat's permission mode during session handshake. */
 export async function applyAcpHandshakePermissionMode(input: {
-  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'>
+  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
+    autoUnavailableByPolicy?: boolean
+  }
   connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
   wanted: AgentChatPermissionChoice | undefined
+  allowAutoFallback?: boolean
   launchVersion?: string
   agentVersion?: string
   assertStarting: () => void
-}): Promise<AgentChatPermissionMode | undefined> {
+}): Promise<AcpHandshakePermissionResult> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
-  reconcileAcpHandshakePermissionChild({
+  const reconciled = reconcileAcpHandshakePermissionChild({
     child,
     options,
     launchVersion: input.launchVersion,
     agentVersion: input.agentVersion,
     wanted: input.wanted,
     kept: Boolean(connection.kept),
+    allowAutoFallback: input.allowAutoFallback,
     agentName
+  })
+  let fellBackFromAuto = reconciled.fellBackFromAuto
+  const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
+    ...(deferred ? { deferred } : {}),
+    ...(fellBackFromAuto ? { fellBackFromAuto: true } : {})
   })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (!mode || input.wanted === 'own' || connection.kept) {
-    return undefined
+    return outcome()
   }
-  const wanted = input.wanted ?? 'ask'
-  const requested = child.permissionModes?.[wanted]
+  let wanted: AgentChatPermissionMode = input.wanted ?? 'ask'
+  let requested = child.permissionModes?.[wanted]
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
   const configId = options.permissionConfigId()
   if (mode.checkAutoOffered && wanted === 'auto') {
-    assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+    if (
+      input.allowAutoFallback &&
+      isAutoPermissionOmitted(options.configOptions, configId, requested) &&
+      child.permissionModes?.ask !== undefined
+    ) {
+      wanted = 'ask'
+      requested = child.permissionModes.ask
+      child.permission = 'ask'
+      fellBackFromAuto = true
+    } else {
+      assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+    }
   }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
@@ -122,7 +149,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     mode.reopenReportsEnforcedMode === true &&
     current(options.configOptions) === requested
   ) {
-    return undefined
+    return outcome()
   }
   try {
     await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
@@ -147,10 +174,10 @@ export async function applyAcpHandshakePermissionMode(input: {
       wanted,
       isAgentChatPermissionMode(reported) ? reported : null
     )
-    return wanted
+    return outcome(wanted)
   }
   assertStarting()
-  return undefined
+  return outcome()
 }
 
 /** The choice the agent runs under now: Orca's own for requests it answers, else the agent's
@@ -259,7 +286,7 @@ async function writeAcpSessionMode(
       session.options.configOptions,
       session.options.permissionConfigId(),
       value,
-      session.spec.agent
+      acpAgentName(session.spec.agent)
     )
   }
   session.permissionModes = modes

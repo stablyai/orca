@@ -11,7 +11,6 @@ import {
   resolveUsageLimitReadState,
   retainUsageLimitShown,
   runUsageLimitContinueSweep,
-  sendSwitchedUsageLimitContinue,
   subscribeUsageLimitSettings
 } from './structured-agent-session-usage-limit-sweep'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
@@ -26,10 +25,9 @@ import { runUsageLimitBotFallbackPass } from './structured-agent-session-usage-l
 import { createUsageLimitCancel } from './structured-agent-session-usage-limit-cancel'
 import { createUsageLimitHoldWake } from './structured-agent-session-usage-limit-hold-wake'
 import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
-import {
-  USAGE_LIMIT_CONTINUE_SENDS_PER_PASS,
-  type UsageLimitContinueSendCut as Cut,
-  type UsageLimitTrackedAttempt as Attempt
+import type {
+  UsageLimitContinueSendCut as Cut,
+  UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
@@ -276,23 +274,12 @@ export class StructuredAgentSessionUsageLimitContinue {
         attempts: this.attempts,
         candidates: scopedIds ?? visible ?? [],
         scopedIds,
-        sendsPerPass: USAGE_LIMIT_CONTINUE_SENDS_PER_PASS,
         activeCut: this.activeCut,
         noteLimitReached: this.noteLimitReached,
         noteLimitedCut: this.noteLimitedCut,
         continuable: this.continuable,
         eligible: this.eligible,
         publishScheduled: () => this.publishScheduled(),
-        send: (id, cut) =>
-          sendSwitchedUsageLimitContinue({
-            deps: this.deps,
-            holds: this.holds,
-            cold: this.cold,
-            attempts: this.attempts,
-            eligible: this.eligible,
-            id,
-            cut
-          }),
         // The bot fallback runs after the account moves and before the publish, so the publish
         // carries the switched chats too; each switch spends one of the pass's sends.
         botFallback: ({ deferred }) =>

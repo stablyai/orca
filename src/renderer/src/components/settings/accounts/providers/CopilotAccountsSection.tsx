@@ -18,6 +18,7 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { appStoreActions } from '@/store/actions'
 
 const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
 const SEARCH_KEYWORDS = ['copilot', 'github', 'aic', 'ai credits', 'usage', 'rate limit']
@@ -73,7 +74,7 @@ async function runCopilotRefresh(
 export function CopilotAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const refreshCopilotRateLimits = useAppStore((s) => s.refreshCopilotRateLimits)
+  const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStore((s) => s.rateLimits.copilot)
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)

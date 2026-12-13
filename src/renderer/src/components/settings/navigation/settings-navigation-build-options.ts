@@ -8,7 +8,6 @@ export type SettingsNavigationBuildOptions = {
   isMac: boolean
   isWindows: boolean
   isLocalWindowsHost: boolean
-  isWindowsTerminalHost: boolean
   isWebClient: boolean
   /** Settings › Bots › Enable bots. */
   botsEnabled: boolean

@@ -630,9 +630,19 @@
       "reason": "原因： ",
       "denyAndSend": "拒絕並傳送",
       "sendAndKeepPlanning": "傳送並繼續規劃",
-      "declineWords": "或告訴 {{agent}} 改做什麼…",
+      "declineWords": "改告訴 {{agent}}…",
       "declineWordsPlan": "或告訴 {{agent}} 要變更什麼…",
-      "declineWordsHint": "你的備註會隨 {{option}} 一併傳送"
+      "declineWordsHint": "你的備註會隨 {{option}} 一併傳送",
+      "runCommandTitle": "執行此指令？",
+      "allowForSession": "本次工作階段允許",
+      "denyAndStop": "拒絕並停止",
+      "showAll": "顯示全部",
+      "showMore": "更多",
+      "showLess": "收合",
+      "showMoreReason": "顯示完整原因",
+      "showLessReason": "收合原因",
+      "declineWordsLabel": "拒絕並告訴 {{agent}} 改做什麼",
+      "declineWordsPlanLabel": "繼續規劃並告訴 {{agent}} 要變更什麼"
     },
     "promptCard": {
       "answerInTerminal": "在終端機中回答",
@@ -1529,7 +1539,9 @@
     },
     "fileAttachment": {
       "attachFailed": "無法附加該檔案",
-      "uploadFailed": "無法上傳 {{name}}"
+      "uploadFailed": "無法上傳 {{name}}",
+      "overLimit": "{{fileName}} 超過 {{max}} MB",
+      "thatFile": "該檔案"
     },
     "promptSend": {
       "answerInTerminalView": "請在終端機檢視中回答此問題",
@@ -1544,6 +1556,12 @@
       "responseNotSent": "回應未傳送",
       "responseNotSentDisconnected": "回應未傳送（已中斷連線）",
       "responseUnconfirmed": "無法確認回應是否送達 — 重試前請先檢查聊天內容"
+    },
+    "listHeader": {
+      "earlierUnavailable": "無法載入較早的訊息。",
+      "loadEarlierFailed": "無法載入較早的訊息",
+      "tryAgain": "重試",
+      "loadingEarlier": "正在載入較早的訊息"
     }
   },
   "common": {
@@ -2215,6 +2233,28 @@
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
         "unread": "引導 · 等待讀取"
+      },
+      "duration": {
+        "seconds": "{{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
+      },
+      "memoryUpdated": {
+        "title": "記憶已更新",
+        "summaryChanges_one": "{{count}} 項變更",
+        "summaryChanges_other": "{{count}} 項變更",
+        "summaryAdded_one": "已新增 {{count}} 項",
+        "summaryAdded_other": "已新增 {{count}} 項",
+        "summaryRemoved_one": "已移除 {{count}} 項",
+        "summaryRemoved_other": "已移除 {{count}} 項",
+        "summaryNotesChanged_one": "{{count}} 則筆記已變更",
+        "summaryNotesChanged_other": "{{count}} 則筆記已變更",
+        "summarySeparator": "、"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "一般用途"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2440,12 +2480,61 @@
         "pageRouteGrantMissing": "此畫面需要較新版的應用程式",
         "pageRouteUnlisted": "主機的工作區未包含此畫面"
       }
+    },
+    "analysis": {
+      "healthyViaPath": "連線狀態正常（透過 {{path}}）。",
+      "healthy": "連線狀態正常。",
+      "noActionNeeded": "無需採取任何動作。",
+      "boundaryNetworkChanged": "上次網路變更",
+      "boundaryAppResumed": "上次應用程式恢復前景",
+      "beforeBoundary": "在{{boundary}}之前：{{likelyCause}}",
+      "relayResumeRejected": "Relay 拒絕了已儲存的續連憑證。",
+      "relayUnavailable": "Relay 服務暫時無法使用。",
+      "relayUnavailableRetry": "Relay 服務暫時無法使用，並要求 Orca 在 {{delay}} 後重試。",
+      "keepOpenRetryAuto": "請保持 Orca 開啟，復原機制會自動重試。",
+      "suspendedDial": "連線逾時通知延遲送達，應用程式可能曾進入背景暫停。",
+      "suspendedDialNextStep": "Orca 正在重新撥號以檢查連線。重試期間請保持應用程式開啟。",
+      "connectedHost": "已連線的主機",
+      "livenessTimeout": "{{path}} 停止回應已驗證的連線狀態檢查。",
+      "livenessTimeoutNextStep": "Orca 已關閉失效的工作階段並開始復原。",
+      "relaySessionFailed": "使用中的 Relay 工作階段意外關閉。",
+      "relaySessionFailedNextStep": "Orca 已啟動 Relay 復原；事件記錄中包含節點關閉原因。",
+      "authRejected": "電腦在驗證期間拒絕了此裝置。",
+      "authRejectedNextStep": "請確認此裝置仍處於配對狀態；若持續遭拒，請重新配對。",
+      "tailscaleTimeout": "已儲存的 Tailscale 端點在連線逾時前沒有回應。",
+      "directTimeout": "已儲存的直接連線端點在連線逾時前沒有回應。",
+      "relayRecoveryInProgress": "Relay 復原進行中；重試期間請保持 Orca 開啟。",
+      "checkNetworkAndDesktop": "請檢查區網／VPN 網路並確認電腦處於喚醒狀態。",
+      "handshakeTimeout": "端點已開啟，但 Orca 加密交握未完成。",
+      "handshakeTimeoutNextStep": "請確認電腦正在執行相容的 Orca 版本後重試。",
+      "relayPending": "已選擇 Relay 復原，但目前尚未記錄到更具體的失敗原因。",
+      "relayPendingNextStep": "請保持此頁面開啟，以記錄下一次復原事件。",
+      "unknown": "無法從已記錄的事件判定單一失敗原因。",
+      "unknownNextStep": "請在下一次連線嘗試後再次執行診斷並複製報告。",
+      "pathTailscaleDirect": "Tailscale／直接連線",
+      "pathLanDirect": "LAN／直接連線",
+      "relayHostOffline": "Relay 已回應，但電腦尚未連線至 Relay（關閉代碼 {{code}}，主機離線）。",
+      "relayHostOfflineNextStep": "請確認電腦處於喚醒狀態、Orca 正在執行，且已登入 Orca Cloud。",
+      "relayCredentialRefused": "Relay 拒絕了此裝置的 Relay 憑證（關閉代碼 {{code}}）。",
+      "relayCredentialRefusedNextStep": "請在電腦所在的網路上連線一次以更新 Relay 存取權，或重新配對。",
+      "relayUnreachable": "手機無法連線至 Relay 節點（傳輸關閉代碼 {{code}}）。",
+      "relayUnreachableNextStep": "請檢查這支手機的網路連線；Relay 復原會自動重試。",
+      "relayDialClosedRetry": "Relay 以代碼 {{code}} 關閉撥號，復原機制將會重試。",
+      "relayDialClosedNextStep": "Relay 復原重試期間請保持 Orca 開啟。",
+      "repairPhone": "請重新配對這支手機。",
+      "relayDialBeforeCell": "Relay 節點回應前撥號即告失敗。"
+    },
+    "hostReachability": {
+      "invalidEndpoint": "無效的端點",
+      "cannotReachTailscale": "無法連線至 {{host}}。請檢查 Tailscale。",
+      "cannotReach": "無法連線至 {{host}}"
     }
   },
   "dictation": {
     "setup": {
       "alreadyActive": "電腦或另一支手機正在使用聽寫功能。請更新電腦上的 Orca，以便在多台裝置上同時聽寫。",
       "cloudModelNeedsKey": "需要 OpenAI 金鑰",
+      "openAiCompatibleLabel": "OpenAI 相容",
       "inUseNeedsUpdate": "另一台裝置已在使用聽寫功能。若要在兩台裝置上都能聽寫，{{update}}。",
       "deleteFailed": "無法刪除模型",
       "desktopUpdateRequired": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。",
@@ -2900,6 +2989,7 @@
       "failedPolicy": "你的更新政策不允許此更新。",
       "failedServerPolicy": "此伺服器管理員的原則不允許這次更新。",
       "failedVersionMismatch": "已下載的更新在安裝前有所變更。請先重新檢查再重試。",
+      "failedRuntimeChanged": "Orca 自上次檢查以來已重新啟動。請先重新檢查再重試。",
       "failedGone": "電腦已不再提供此更新。",
       "failedDownload": "下載已中斷。",
       "failedTimeout": "電腦已停止回報更新狀態。",
@@ -4008,6 +4098,7 @@
       "showMoreHint": "顯示完整訊息"
     },
     "queuedMessageCardRow": {
+      "automation": "自動化",
       "images_one": "{{count}} 張圖片",
       "images_other": "{{count}} 張圖片",
       "moreActions": "更多操作",
@@ -4620,6 +4711,12 @@
       "runtimeIncompatible": "請在主機的原生工作區中開啟聊天後重試。",
       "runtimeRepairRequired": "請檢查主機上的專案執行環境設定，為此聊天還原原生 Windows 執行方式後重試。",
       "sourceUnavailable": "請確認該聊天已有已儲存的對話，並檢查主機上代理程式的命令與設定後重試。"
+    },
+    "terminalSelection": {
+      "selectAll": "全選"
+    },
+    "terminal": {
+      "inputLabel": "終端機輸入"
     }
   },
   "settings": {
@@ -4691,8 +4788,12 @@
       "troubleshooting": "疑難排解",
       "voice": "語音"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "在聊天中開啟代理程式工作階段"
+    "defaultAgentView": {
+      "title": "代理程式預設檢視",
+      "chat": "聊天介面",
+      "tui": "TUI",
+      "chatDescription": "閱讀排版清晰的訊息和程式碼。",
+      "tuiDescription": "在終端機中操控代理程式。"
     },
     "menuScreen": {
       "privacyPolicy": "隱私權政策",
@@ -5454,7 +5555,23 @@
     "itemComments": {
       "noComments": "尚無留言",
       "oneComment": "1 則留言",
-      "commentCount": "{{commentCount}} 則留言"
+      "commentCount": "{{commentCount}} 則留言",
+      "gitlabTodoKind": "{{target}}待辦",
+      "linearTicket": "Linear 工單",
+      "openInGitLab": "在 GitLab 中開啟",
+      "openInJira": "在 Jira 中開啟",
+      "openInLinear": "在 Linear 中開啟",
+      "reopenPullRequest": "重新開啟 PR",
+      "closePullRequest": "關閉 PR",
+      "reopenIssue": "重新開啟議題",
+      "closeIssue": "關閉議題",
+      "reopenMergeRequest": "重新開啟合併請求",
+      "closeMergeRequest": "關閉合併請求",
+      "resolvedReview": "已解決的審查",
+      "review": "審查",
+      "resolvedReviewThread": "已解決的審查討論串",
+      "reviewThread": "審查討論串",
+      "topLevelComment": "頂層留言"
     },
     "listState": {
       "loading": "正在載入任務…"
@@ -6082,6 +6199,29 @@
       "partialLoadFailed_other": "共 {{count}} 個存放庫，其中 {{failed}} 個載入失敗。",
       "localHooks": "本機鉤子",
       "repositoryHooks": "存放庫鉤子"
+    },
+    "itemMapping": {
+      "status": {
+        "restricted": "受限",
+        "locked": "已鎖定"
+      },
+      "target": {
+        "gitlabTodo": "GitLab 待辦"
+      },
+      "gitlabTodoAction": {
+        "assigned": "已指派",
+        "mentioned": "已提及",
+        "buildFailed": "建置失敗",
+        "marked": "已標記",
+        "approvalRequired": "需要核准",
+        "unmergeable": "無法合併",
+        "directlyAddressed": "直接提及",
+        "mergeTrainRemoved": "已從合併佇列移除",
+        "reviewRequested": "要求審查",
+        "reviewSubmitted": "已送出審查",
+        "okToMerge": "可以合併",
+        "memberAccessRequested": "要求成員權限"
+      }
     }
   },
   "terminal": {
@@ -6454,6 +6594,7 @@
       "botFolderMissing": "機器人的資料夾已無法使用。",
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",
@@ -6581,7 +6722,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "沒有來自 {{server}} 的用量資料",
-            "remoteOwnerNotConfigured": "{{server}} 上尚未設定",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "無法從 {{server}} 取得 Claude 用量。可能尚未在該主機登入，或使用 API 金鑰計費。",
             "remoteOwnerSignInSavedHere": "登入資訊僅儲存在這台電腦上。",
             "f8b8dbed85": "用量不可用",
@@ -6898,8 +7039,6 @@
       "folder": "資料夾",
       "copyPath": "複製路徑",
       "pathCopied": "已複製路徑",
-      "tidyNightLine": "每晚凌晨 3 點後",
-      "tidyWeekLine": "每週一次，凌晨 3 點後",
       "withAccess": "{{service}}：{{people}} 有存取權限",
       "requests_one": "{{count}} 個請求",
       "requests_other": "{{count}} 個請求",
@@ -6932,7 +7071,9 @@
       "deleteDetailNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。",
       "backToAgent": "返回代理程式和模型",
       "useChatDefaults": "使用聊天預設設定",
-      "memoryFiles_one": "{{count}} 個檔案"
+      "memoryFiles_one": "{{count}} 個檔案",
+      "tidyEveryDayLine": "每天 {{time}} 之後",
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之後"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -7028,7 +7169,12 @@
         "workingCount_other": "{{count}} 個執行中",
         "filterBot": "機器人",
         "needsYouCount": "{{count}} 個需要你",
-        "workingCount": "{{count}} 個執行中"
+        "workingCount": "{{count}} 個執行中",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverywhere": "顯示所有位置",
+        "sourceBotSettings": "機器人設定"
       },
       "closeThread": "關閉討論串",
       "closedThreads": "已關閉的討論串",
@@ -7510,12 +7656,8 @@
       "nowFailed": "無法開始整理。請再試一次。",
       "undoSuperseded": "記憶在這次整理之後已有變更，因此維持現狀。",
       "undoFailed": "無法復原整理。",
-      "everyNight": "每晚",
-      "everyWeek": "每週一次",
       "title": "記憶維護",
-      "on": "夜間整理記憶",
       "turnedOff": "連續 10 次整理失敗後已關閉。",
-      "every": "頻率",
       "lastTidied": "上次整理",
       "never": "尚未",
       "tidying": "整理中…",
@@ -7533,12 +7675,20 @@
       "summaryTitle": "上次整理",
       "undoStale": "之後又執行了較新的整理。復原前請先檢視。",
       "backToTidyUp": "返回記憶維護",
-      "footerShort": "只會更改記憶檔案。會消耗你的代理程式方案額度。",
       "undoNoteShort": "將 MEMORY.md 恢復到這次整理之前的狀態。",
       "merged_one": "已合併 {{count}} 行重複內容",
       "filed_one": "已將 {{count}} 行歸入 memory/{{topic}}.md",
       "moved_one": "已將 {{count}} 行舊內容移至封存",
-      "readChats_one": "讀取了 {{count}} 則聊天"
+      "readChats_one": "讀取了 {{count}} 則聊天",
+      "everyDay": "每天",
+      "everySevenDays": "每 7 天",
+      "everyDayAfter": "每天 {{time}} 之後",
+      "everySevenDaysAfter": "每 7 天 {{time}} 之後",
+      "usesComputerClock": "使用電腦時鐘。",
+      "onLabel": "整理記憶",
+      "schedule": "排程",
+      "repeat": "重複",
+      "runAfter": "執行時間"
     },
     "search": {
       "pausedMatches_other": "{{count}} 個已暫停的符合項目",
@@ -8954,7 +9104,9 @@
         "off": "關閉",
         "suggested": "建議 · {{when}}",
         "memoryIndex": "它的記憶索引，包含分享的筆記",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 個檔案",
+        "files_other": "{{count}} 個檔案"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",
@@ -9600,5 +9752,20 @@
     "endpointLabel": {
       "unknown": "未知端點"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最強，適合最艱難、耗時最長的任務",
+      "claudeOpus": "最適合日常複雜任務",
+      "claudeSonnet": "適合日常例行任務，效率高",
+      "claudeHaiku": "速度最快，適合快速解答",
+      "grok47": "xAI 最新的尖端模型",
+      "grok46": "xAI 上一代尖端模型",
+      "grok45": "較早期的 xAI 尖端模型"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "無法取得對話紀錄",
+    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。"
   }
 }

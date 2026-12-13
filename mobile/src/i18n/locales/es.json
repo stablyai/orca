@@ -632,9 +632,19 @@
       "reason": "Motivo: ",
       "denyAndSend": "Denegar y enviar",
       "sendAndKeepPlanning": "Enviar y seguir planificando",
-      "declineWords": "O dile a {{agent}} qué hacer en su lugar…",
+      "declineWords": "Indicar a {{agent}} en su lugar…",
       "declineWordsPlan": "O dile a {{agent}} qué cambiar…",
-      "declineWordsHint": "Tu nota se envía con {{option}}"
+      "declineWordsHint": "Tu nota se envía con {{option}}",
+      "runCommandTitle": "¿Ejecutar este comando?",
+      "allowForSession": "Permitir en esta sesión",
+      "denyAndStop": "Denegar y detener",
+      "showAll": "Mostrar todo",
+      "showMore": "Más",
+      "showLess": "Menos",
+      "showMoreReason": "Mostrar motivo completo",
+      "showLessReason": "Mostrar menos del motivo",
+      "declineWordsLabel": "Denegar e indicar a {{agent}} qué hacer en su lugar",
+      "declineWordsPlanLabel": "Seguir planificando e indicar a {{agent}} qué cambiar"
     },
     "promptCard": {
       "answerInTerminal": "Responder en la terminal",
@@ -2511,6 +2521,7 @@
     "setup": {
       "alreadyActive": "El dictado ya se está usando en el ordenador o en otro teléfono. Actualiza Orca en el ordenador para dictar desde varios dispositivos a la vez.",
       "cloudModelNeedsKey": "Requiere una clave de OpenAI",
+      "openAiCompatibleLabel": "Compatible con OpenAI",
       "inUseNeedsUpdate": "El dictado ya se está usando en otro dispositivo. Para dictar desde ambos, actualiza Orca ({{update}}).",
       "deleteFailed": "No se pudo eliminar el modelo",
       "desktopUpdateRequired": "Actualiza la app de Orca en el escritorio emparejado para usar los ajustes de voz del móvil.",
@@ -2975,6 +2986,7 @@
       "failedPolicy": "Tu política de actualizaciones no permite esta actualización.",
       "failedServerPolicy": "La política del administrador de este servidor no permite esta actualización.",
       "failedVersionMismatch": "La actualización descargada cambió antes de instalarse. Vuelve a comprobar antes de reintentar.",
+      "failedRuntimeChanged": "Orca se reinició desde que se comprobó. Vuelve a comprobar antes de reintentar.",
       "failedGone": "El equipo ya no ofrece esta actualización.",
       "failedDownload": "Se interrumpió la descarga.",
       "failedTimeout": "El equipo dejó de responder sobre la actualización.",
@@ -4132,6 +4144,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} imágenes",
+      "automation": "Automatización",
       "images_one": "{{count}} imagen",
       "images_other": "{{count}} imágenes",
       "moreActions": "Más acciones",
@@ -4822,8 +4835,12 @@
       "troubleshooting": "Solución de problemas",
       "voice": "Voz"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Abrir sesiones de agentes en el chat"
+    "defaultAgentView": {
+      "title": "Vista predeterminada del agente",
+      "chat": "Chat",
+      "tui": "TUI",
+      "chatDescription": "Lee mensajes y código con formato.",
+      "tuiDescription": "Controla al agente desde la terminal."
     },
     "menuScreen": {
       "privacyPolicy": "Política de privacidad",
@@ -6623,6 +6640,7 @@
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
       "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
@@ -6750,7 +6768,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
-            "remoteOwnerNotConfigured": "No configurado en {{server}}",
+            "remoteOwnerNotConfigured": "No configurado",
             "claudeUnknownOnHost": "El uso de Claude no está disponible desde {{server}}. Puede que no haya una sesión iniciada allí o que use facturación por clave de API.",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "f8b8dbed85": "Uso no disponible",
@@ -7063,8 +7081,6 @@
       "folder": "Carpeta",
       "copyPath": "Copiar ruta",
       "pathCopied": "Ruta copiada",
-      "tidyNightLine": "Cada noche después de las 3:00",
-      "tidyWeekLine": "Una vez por semana, después de las 3:00",
       "withAccess": "{{service}}: {{people}} con acceso",
       "requests_one": "{{count}} solicitud",
       "requests_other": "{{count}} solicitudes",
@@ -7099,7 +7115,9 @@
       "deleteDetailNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria.",
       "backToAgent": "Volver a Agente y modelo",
       "useChatDefaults": "Usar los valores predeterminados del chat",
-      "requests_many": "{{count}} solicitudes"
+      "requests_many": "{{count}} solicitudes",
+      "tidyEveryDayLine": "Todos los días después de las {{time}}",
+      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}"
     },
     "newHomeChat": {
       "action": "Nuevo chat principal",
@@ -7190,7 +7208,12 @@
         "needsYouCount": "{{count}} te necesita",
         "workingCount": "{{count}} trabajando",
         "needsYouCount_many": "{{count}} te necesitan",
-        "workingCount_many": "{{count}} trabajando"
+        "workingCount_many": "{{count}} trabajando",
+        "filterShow": "Mostrar elementos de",
+        "filterEverywhere": "En todas partes",
+        "allClearInGroup": "Nada requiere tu atención en {{group}}",
+        "showEverywhere": "Mostrar en todas partes",
+        "sourceBotSettings": "Ajustes del bot"
       },
       "closeThread": "Cerrar hilo",
       "closedThreads": "Hilos cerrados",
@@ -7677,12 +7700,8 @@
       "nowFailed": "No se pudo iniciar una limpieza. Inténtalo de nuevo.",
       "undoSuperseded": "La memoria cambió desde esta limpieza, así que se dejó como está.",
       "undoFailed": "No se pudo deshacer la limpieza.",
-      "everyNight": "Cada noche",
-      "everyWeek": "Una vez por semana",
       "title": "Mantenimiento de la memoria",
-      "on": "Limpiar la memoria por la noche",
       "turnedOff": "Se desactivó tras fallar 10 limpiezas seguidas.",
-      "every": "Frecuencia",
       "lastTidied": "Última limpieza",
       "never": "Aún no",
       "tidying": "Limpiando…",
@@ -7708,8 +7727,16 @@
       "summaryTitle": "Última limpieza",
       "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer.",
       "backToTidyUp": "Volver a Mantenimiento de la memoria",
-      "footerShort": "Solo cambia los archivos de memoria. Usa tu plan del agente.",
-      "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza."
+      "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza.",
+      "everyDay": "Todos los días",
+      "everySevenDays": "Cada 7 días",
+      "everyDayAfter": "Todos los días después de las {{time}}",
+      "everySevenDaysAfter": "Cada 7 días después de las {{time}}",
+      "usesComputerClock": "Usa el reloj del equipo.",
+      "onLabel": "Ordenar memoria",
+      "schedule": "Programación",
+      "repeat": "Repetir",
+      "runAfter": "Ejecutar después de"
     },
     "items": {
       "chat": {
@@ -8907,7 +8934,10 @@
         "off": "Desactivada",
         "suggested": "Sugerida · {{when}}",
         "memoryIndex": "Su índice de memoria, con las notas compartidas",
-        "flagIn": "{{flag}} en {{where}}"
+        "flagIn": "{{flag}} en {{where}}",
+        "files_one": "{{count}} archivo",
+        "files_many": "{{count}} archivos",
+        "files_other": "{{count}} archivos"
       },
       "lines": "{{count}} líneas",
       "backToSharing": "Volver a Uso compartido",

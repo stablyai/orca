@@ -6,6 +6,7 @@ import type {
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import { appStoreActions } from '@/store/actions'
 
 export type BrowserResourceNotice =
   | { kind: 'text'; text: string }
@@ -29,7 +30,7 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
     []
   )
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const clearBrowserSessionImportState = useAppStore((s) => s.clearBrowserSessionImportState)
+  const clearBrowserSessionImportState = appStoreActions.clearBrowserSessionImportState
 
   useEffect(() => {
     if (!browserSessionImportState) {

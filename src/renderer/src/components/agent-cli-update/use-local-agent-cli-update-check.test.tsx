@@ -2,6 +2,7 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentCliAutoUpdateState } from '../../../../shared/updater/agent-cli-update-mode'
 import { useAppStore } from '@/store/index'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { useLocalAgentCliUpdateCheck } from './use-local-agent-cli-update-check'
@@ -25,6 +26,7 @@ describe('useLocalAgentCliUpdateCheck', () => {
 
   afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     useAppStore.setState(initial, true)
   })
@@ -75,5 +77,106 @@ describe('useLocalAgentCliUpdateCheck', () => {
       vi.advanceTimersByTime(2 * 60 * 60_000)
     })
     expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['off', 'remind', 'auto'] as const)(
+    'evaluates fresh scheduled checks only in auto mode (%s)',
+    (mode) => {
+      const evaluate = vi.fn(async () => {})
+      const onChanged = vi.fn(() => vi.fn())
+      vi.stubGlobal('api', {
+        ...window.api,
+        agentCliAutoUpdate: { evaluate, onChanged, getState: async () => ({ status: 'idle' }) }
+      })
+      const check = vi.fn(async (_target: unknown, fresh?: () => void) => fresh?.())
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({
+          agentCliUpdateMode: mode,
+          checkAgentCliUpdates: mode !== 'off'
+        }),
+        checkAgentCliUpdates: check
+      })
+      renderHook(() => useLocalAgentCliUpdateCheck())
+      act(() => {
+        vi.advanceTimersByTime(15000 + 3600000)
+      })
+      expect(check).toHaveBeenCalledTimes(mode === 'off' ? 0 : 2)
+      expect(evaluate).toHaveBeenCalledTimes(mode === 'auto' ? 2 : 0)
+      expect(onChanged).toHaveBeenCalledTimes(mode === 'auto' ? 1 : 0)
+    }
+  )
+
+  it('reuses the active follower across auto → remind → auto and settles once', () => {
+    const listeners = new Set<(state: AgentCliAutoUpdateState) => void>()
+    const onChanged = vi.fn((listener: (state: AgentCliAutoUpdateState) => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    })
+    vi.stubGlobal('api', {
+      ...window.api,
+      agentCliAutoUpdate: { onChanged, getState: async () => ({ status: 'idle' }) }
+    })
+    const select = (agentCliUpdateMode: 'auto' | 'remind') =>
+      act(() => {
+        useAppStore.setState({ settings: createGlobalSettingsFixture({ agentCliUpdateMode }) })
+      })
+    select('auto')
+    const { unmount } = renderHook(() => useLocalAgentCliUpdateCheck())
+    const publish = (status: 'running' | 'succeeded') =>
+      act(() => {
+        listeners.forEach((listener) =>
+          listener({ agent: 'claude', targetVersion: '2.0.0', status })
+        )
+      })
+    publish('running')
+    select('remind')
+    select('auto')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(listeners.size).toBe(1)
+    const settled = vi.fn()
+    const stop = useAppStore.subscribe((state, prev) => {
+      if (
+        state.agentCliUpdates !== prev.agentCliUpdates &&
+        state.agentCliUpdates.get('')?.updated?.claude
+      ) {
+        settled()
+      }
+    })
+    publish('succeeded')
+    stop()
+    expect(settled).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('reflects automatic runs and failures in the local manual update list', () => {
+    let publish: (state: AgentCliAutoUpdateState) => void = () => {}
+    const unsubscribe = vi.fn()
+    vi.stubGlobal('api', {
+      ...window.api,
+      agentCliAutoUpdate: {
+        getState: async () => ({ status: 'idle' }),
+        onChanged: (callback: typeof publish) => {
+          publish = callback
+          return unsubscribe
+        }
+      }
+    })
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'auto' }) })
+    const { unmount } = renderHook(() => useLocalAgentCliUpdateCheck())
+    const run = () => useAppStore.getState().agentCliUpdates.get('')?.runs.claude
+    const release = { agent: 'claude', targetVersion: '2.0.0' } as const
+    act(() => publish({ ...release, status: 'running' }))
+    expect(run()?.phase).toBe('running')
+    act(() => publish({ agent: 'claude', status: 'idle' }))
+    expect(run()).toBeUndefined()
+    expect(useAppStore.getState().agentCliUpdates.get('')?.updated?.claude).toBeUndefined()
+    act(() => publish({ ...release, status: 'running' }))
+    act(() => publish({ ...release, status: 'failed', detail: 'Update failed' }))
+    expect(run()).toMatchObject({ phase: 'failed', output: 'Update failed' })
+    act(() => publish({ ...release, status: 'succeeded' }))
+    expect(run()).toBeUndefined()
+    unmount()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
   })
 })

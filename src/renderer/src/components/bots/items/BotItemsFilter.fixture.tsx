@@ -29,7 +29,7 @@ const render = () => (
       onFilter={() => {}}
       group={{
         bots: [{ bot, count: 2 }],
-        cleared: { chatIds: null, botIds: null, needsYou: false },
+        onClear: () => {},
         named: null
       }}
     />

@@ -11,6 +11,7 @@ import { readSourceControlLaunchRecipeAgentId } from '../../../../../shared/sour
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { saveFixChecksActionDefault, startFixChecksFromDialog } from './fix-launch'
+import { appStoreActions } from '@/store/actions'
 
 export function ChecksFixDialog({
   fixChecksComposerPrompt,
@@ -25,8 +26,8 @@ export function ChecksFixDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const updateSettings = appStoreActions.updateSettingsOrThrow
+  const updateRepo = appStoreActions.updateRepo
   const repos = useAppStore((s) => s.repos)
   const projects = useAppStore((s) => s.projects)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)

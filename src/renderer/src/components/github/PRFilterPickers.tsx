@@ -12,6 +12,10 @@ import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../shared/quick-open/quick-open-path-search'
 
 export type PickerOption = { key: string; primary: string; secondary?: string }
 
@@ -46,9 +50,11 @@ export function filterPullRequestPickerOptions(
   if (!trimmedQuery) {
     return options
   }
-  const q = trimmedQuery.toLowerCase()
+  const q = toComposedSearchQuery(trimmedQuery)
   return options.filter(
-    (o) => o.primary.toLowerCase().includes(q) || (o.secondary ?? '').toLowerCase().includes(q)
+    (o) =>
+      includesComposedSearchText(o.primary.toLowerCase(), q) ||
+      includesComposedSearchText((o.secondary ?? '').toLowerCase(), q)
   )
 }
 
@@ -165,7 +171,7 @@ export function SingleSelectList({
         className="text-xs"
       />
       <CommandList>
-        <CommandEmpty>{fallback}</CommandEmpty>
+        <CommandEmpty className="wrap-anywhere">{fallback}</CommandEmpty>
         {customValue ? (
           <CustomValueItem value={customValue} onSelect={() => onSelect(customValue)} />
         ) : null}
@@ -252,7 +258,7 @@ export function MultiSelectList({
         className="text-xs"
       />
       <CommandList>
-        <CommandEmpty>{fallback}</CommandEmpty>
+        <CommandEmpty className="wrap-anywhere">{fallback}</CommandEmpty>
         {customValue ? (
           <CustomValueItem value={customValue} onSelect={() => toggle(customValue)} />
         ) : null}

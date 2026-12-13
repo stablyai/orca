@@ -75,8 +75,8 @@ export function getRequiredNonNegativeIntegerFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): number {
-  const raw = getRequiredStringFlag(flags, name)
-  const value = Number(raw)
+  const raw = getRequiredStringFlag(flags, name).trim()
+  const value = raw === '' ? Number.NaN : Number(raw)
   if (!Number.isInteger(value) || value < 0) {
     throw new RuntimeClientError('invalid_argument', `--${name} must be a non-negative integer`)
   }
