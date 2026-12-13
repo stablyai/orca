@@ -43,6 +43,7 @@ export function createIngressProxy(config: IngressConfig) {
   const tunnels = new Set<Socket>()
   const stats = { tunnels: 0, opened: 0, upstreamErrors: 0, upgrades: {} as Record<string, number>, requests: 0 }
   let draining = false
+  let activeRequests = 0
 
   async function outboundHeaders(req: IncomingMessage, keepHop: boolean): Promise<[string, string][]> {
     const out: [string, string][] = []
@@ -123,6 +124,8 @@ export function createIngressProxy(config: IngressConfig) {
       return
     }
     stats.requests++
+    activeRequests++
+    res.once('close', () => { activeRequests-- })
     const upstream = httpsRequest({
       agent,
       host: config.upstream.hostname,
@@ -167,7 +170,11 @@ export function createIngressProxy(config: IngressConfig) {
     server.close()
     server.closeIdleConnections()
     const deadline = Date.now() + config.drainMs
-    while (tunnels.size > 0 && Date.now() < deadline) { await new Promise((r) => setTimeout(r, 200)) }
+    while (tunnels.size > 0 || activeRequests > 0) {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) { break }
+      await new Promise((r) => setTimeout(r, Math.min(200, remaining)))
+    }
     const cut = tunnels.size
     for (const socket of tunnels) { socket.destroy() }
     server.closeAllConnections()
