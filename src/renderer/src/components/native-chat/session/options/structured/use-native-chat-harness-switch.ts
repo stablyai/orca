@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { structuredTargetSelectionsEqual } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
 } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   pickedSwitchSummary,
+  resolveHarnessSwitchCurrent,
   sendableTargetSelection,
-  setStructuredSessionStagedTarget
+  setStructuredSessionStagedTarget,
+  type OptimisticHarnessSwitchState
 } from './native-chat-harness-switch-rpc'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -20,7 +23,6 @@ import {
   subscribeToNativeChatComposerDraft
 } from '../../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
-import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
 import {
   queuedAgentSwitch,
   type QueuedMessageCard
@@ -124,23 +126,26 @@ export function useNativeChatHarnessSwitch(args: {
     watchesPick ? readNativeChatComposerDraft(scopeKey).targetSelection : undefined
   )
 
-  const [optimistic, setOptimistic] = useState<{
-    scopeKey: string
-    fromAgent: string
-    target: NativeChatComposerTargetSelection | null
-    baselineHost: StructuredAgentSessionTargetSelection | null | undefined
-  } | null>(null)
+  const [optimistic, setOptimistic] = useState<OptimisticHarnessSwitchState | null>(null)
   const requestSeqRef = useRef(0)
   const activeScopeRef = useRef(scopeKey)
+  const latestHostStagedRef = useRef(stagedTargetSelection)
   useEffect(() => {
     activeScopeRef.current = scopeKey
     requestSeqRef.current += 1
   }, [scopeKey])
+  useEffect(() => {
+    latestHostStagedRef.current = stagedTargetSelection
+  }, [stagedTargetSelection])
   const optimisticValid =
     optimistic !== null &&
     optimistic.scopeKey === scopeKey &&
     optimistic.fromAgent === activeAgent &&
-    optimistic.baselineHost === stagedTargetSelection
+    (optimistic.pending ||
+      structuredTargetSelectionsEqual(
+        stagedTargetSelection ?? undefined,
+        optimistic.settledHostBaseline ?? undefined
+      ))
   if (optimistic !== null && !optimisticValid) {
     setOptimistic(null)
   }
@@ -203,7 +208,7 @@ export function useNativeChatHarnessSwitch(args: {
         scopeKey: callScope,
         fromAgent: activeAgent,
         target: nextDraft ?? null,
-        baselineHost: stagedTargetSelection
+        pending: true
       })
       const nextTargetSelection: StructuredAgentSessionTargetSelection | null =
         agent === activeAgent ? null : { agent, ...(options ? { options } : {}) }
@@ -213,13 +218,27 @@ export function useNativeChatHarnessSwitch(args: {
         fence,
         targetSelection: nextTargetSelection
       })
+      if (requestSeqRef.current !== seq || activeScopeRef.current !== callScope) {
+        return accepted
+      }
       if (!accepted) {
-        if (requestSeqRef.current === seq && activeScopeRef.current === callScope) {
-          setOptimistic(null)
-          setNativeChatComposerTargetSelection(callScope, previousPicked)
-        }
+        setOptimistic(null)
+        setNativeChatComposerTargetSelection(callScope, previousPicked)
         return false
       }
+      const hostNow = latestHostStagedRef.current
+      setOptimistic(
+        hostNow !== undefined &&
+          structuredTargetSelectionsEqual(hostNow ?? undefined, nextTargetSelection ?? undefined)
+          ? null
+          : {
+              scopeKey: callScope,
+              fromAgent: activeAgent,
+              target: nextDraft ?? null,
+              pending: false,
+              settledHostBaseline: hostNow ?? null
+            }
+      )
       return true
     },
     [
@@ -227,7 +246,6 @@ export function useNativeChatHarnessSwitch(args: {
       fence,
       scopeKey,
       sessionId,
-      stagedTargetSelection,
       stagedTargetSupported,
       target,
       transportEnabled,
@@ -253,30 +271,13 @@ export function useNativeChatHarnessSwitch(args: {
     if (!supported) {
       return null
     }
-    const localCurrent =
-      picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
-        ? picked
-        : undefined
-    const hostStaged =
-      stagedTargetSupported && stagedTargetSelection && stagedTargetSelection.agent !== activeAgent
-        ? stagedTargetSelection
-        : undefined
-    const hostAuthoritative = stagedTargetSupported && stagedTargetSelection !== undefined
-    const current = activeOptimistic
-      ? (activeOptimistic.target ?? undefined)
-      : hostStaged
-        ? {
-            ...hostStaged,
-            ...(localCurrent?.agent === hostStaged.agent &&
-            localCurrent.options?.model === hostStaged.options?.model &&
-            localCurrent.modelLabel
-              ? { modelLabel: localCurrent.modelLabel }
-              : {}),
-            pickedFromAgent: activeAgent
-          }
-        : hostAuthoritative
-          ? undefined
-          : localCurrent
+    const current = resolveHarnessSwitchCurrent({
+      activeAgent,
+      picked,
+      activeOptimistic,
+      stagedTargetSelection,
+      stagedTargetSupported
+    })
     const sendReleased = transportEnabled && released
     return {
       activeAgent,

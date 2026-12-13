@@ -54,6 +54,48 @@ export function pickedSwitchSummary(
   }
 }
 
+export type OptimisticHarnessSwitchState = {
+  scopeKey: string
+  fromAgent: string
+  target: NativeChatComposerTargetSelection | null
+  pending: boolean
+  settledHostBaseline?: StructuredAgentSessionTargetSelection | null
+}
+
+export function resolveHarnessSwitchCurrent(args: {
+  activeAgent: string
+  picked: NativeChatComposerTargetSelection | undefined
+  activeOptimistic: OptimisticHarnessSwitchState | null
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
+  stagedTargetSupported: boolean
+}): NativeChatComposerTargetSelection | undefined {
+  const { activeAgent, picked, activeOptimistic, stagedTargetSelection, stagedTargetSupported } =
+    args
+  if (activeOptimistic) {
+    return activeOptimistic.target ?? undefined
+  }
+  const localCurrent =
+    picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
+      ? picked
+      : undefined
+  const hostStaged =
+    stagedTargetSupported && stagedTargetSelection && stagedTargetSelection.agent !== activeAgent
+      ? stagedTargetSelection
+      : undefined
+  if (hostStaged) {
+    return {
+      ...hostStaged,
+      ...(localCurrent?.agent === hostStaged.agent &&
+      localCurrent.options?.model === hostStaged.options?.model &&
+      localCurrent.modelLabel
+        ? { modelLabel: localCurrent.modelLabel }
+        : {}),
+      pickedFromAgent: activeAgent
+    }
+  }
+  return stagedTargetSupported && stagedTargetSelection !== undefined ? undefined : localCurrent
+}
+
 export function sendableTargetSelection(
   picked: NativeChatComposerTargetSelection
 ): StructuredAgentSessionTargetSelection {

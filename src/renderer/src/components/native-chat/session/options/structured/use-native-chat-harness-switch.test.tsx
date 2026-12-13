@@ -429,3 +429,78 @@ it('ignores out-of-order earlier switchTo RPC failure so it does not clobber a n
   expect(hook.result.current?.selectedAgent).toBe('antigravity')
   expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('antigravity')
 })
+
+it('keeps in-flight optimistic switch-back when an unrelated status re-parse creates a new equal stagedTargetSelection object', async () => {
+  let resolveBack: (value: { ok: boolean }) => void = () => {}
+  callSession.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: boolean }>((resolve) => {
+        resolveBack = resolve
+      })
+  )
+  let stagedTargetSelection: typeof CODEX | null = {
+    agent: 'codex',
+    options: { model: 'gpt-6.2-sol' }
+  }
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, stagedTargetSelection }))
+  let backPromise: Promise<boolean> | undefined
+  act(() => {
+    backPromise = hook.result.current?.switchTo('claude')
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+
+  // Simulate unrelated status update (phase/stopping/optionStamp) re-parsing a fresh equal object.
+  stagedTargetSelection = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+  hook.rerender()
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+
+  await act(async () => {
+    resolveBack({ ok: true })
+    expect(await backPromise).toBe(true)
+  })
+})
+
+it('does not let an earlier in-flight request publishing Codex override a newer in-flight cancel to Claude', async () => {
+  let resolveA: (value: { ok: boolean }) => void = () => {}
+  let resolveB: (value: { ok: boolean }) => void = () => {}
+  callSession
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveA = resolve
+        })
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveB = resolve
+        })
+    )
+  let stagedTargetSelection: typeof CODEX | null = null
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, stagedTargetSelection }))
+
+  let promiseA: Promise<boolean> | undefined
+  let promiseB: Promise<boolean> | undefined
+  act(() => {
+    promiseA = hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')
+  })
+  act(() => {
+    promiseB = hook.result.current?.switchTo('claude')
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+
+  // Request A commits on host and publishes stagedTargetSelection = Codex while cancel B is still in flight.
+  stagedTargetSelection = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+  hook.rerender()
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+
+  await act(async () => {
+    resolveA({ ok: true })
+    resolveB({ ok: true })
+    await promiseA
+    expect(await promiseB).toBe(true)
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+})
