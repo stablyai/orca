@@ -16,19 +16,28 @@ export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStr
   const { client, connState, sessionTabs, activeSessionTabId } = controller
   const subject = workerSubjectOf(sessionTabs.find((tab) => tab.id === activeSessionTabId))
   const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(client, connState, subject)
+  const activeState = state && !state.kept ? state : null
   const message =
-    !state || state.kept
+    activeState === null
       ? null
-      : state.closesAt === null
+      : activeState.closesAt === null
         ? t('session.workerAutoClose.running', 'Closes 2 min after it finishes')
         : t('session.workerAutoClose.finished', 'Closes in {{countdown}}', {
-            countdown: formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
+            countdown: formatWorkerAutoCloseCountdown(activeState.closesAt, nowMs)
           })
+  // Only unbound workers get the Worker badge; a bound child terminal is not itself a worker.
+  const badge =
+    activeState && !activeState.boundTo ? t('session.workerAutoClose.badge', 'Worker') : undefined
+  const badgeAccessibilityLabel = badge
+    ? t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')
+    : undefined
   // Fades without easing its height: the terminal under it refits on every resize.
   return (
     <Presence animateHeight={false}>
       {message !== null && (
         <HostRouteNoticeBanner
+          badge={badge}
+          badgeAccessibilityLabel={badgeAccessibilityLabel}
           message={message}
           action={{ label: t('session.workerAutoClose.keepOpen', 'Keep open'), onPress: keepOpen }}
         />

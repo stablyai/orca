@@ -4495,6 +4495,8 @@
       "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin."
     },
     "workerAutoClose": {
+      "badge": "Çalışan",
+      "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
       "running": "Bittikten 2 dakika sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"

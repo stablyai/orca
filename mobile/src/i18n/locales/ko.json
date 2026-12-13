@@ -4497,6 +4497,8 @@
       "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
     },
     "workerAutoClose": {
+      "badge": "워커",
+      "badgeTooltip": "오케스트레이션 워커",
       "keepOpen": "열어 두기",
       "running": "완료 2분 후 닫힘",
       "finished": "{{countdown}} 후 닫힘"

@@ -4491,6 +4491,8 @@
       "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。"
     },
     "workerAutoClose": {
+      "badge": "ワーカー",
+      "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "開いたままにする",
       "running": "完了の 2 分後に閉じます",
       "finished": "{{countdown}} 後に閉じます"

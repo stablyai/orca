@@ -4491,6 +4491,8 @@
       "requestLimit": "Orca 已达到请求上限。"
     },
     "workerAutoClose": {
+      "badge": "工作者",
+      "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
       "running": "完成 2 分钟后关闭",
       "finished": "{{countdown}} 后关闭"

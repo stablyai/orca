@@ -4495,6 +4495,8 @@
       "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",
       "running": "Schließt 2 Min. nach Abschluss",
       "finished": "Schließt in {{countdown}}"

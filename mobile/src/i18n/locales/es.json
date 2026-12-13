@@ -4619,6 +4619,8 @@
       "pickUnavailable": "Ese agente no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con su agente actual. Instálalo en ese equipo o elige otro agente."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Worker de orquestación",
       "keepOpen": "Mantener abierto",
       "running": "Se cierra 2 min después de terminar",
       "finished": "Se cierra en {{countdown}}"

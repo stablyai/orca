@@ -3639,6 +3639,8 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
       "running": "Closes 2 min after it finishes",
       "finished": "Closes in {{countdown}}"
