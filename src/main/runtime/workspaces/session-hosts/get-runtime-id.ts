@@ -11,10 +11,7 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  readWorktreeMetaForHost,
-  resolveWorktreeMetaOwner
-} from '../../../persistence/host-qualified-worktree-meta'
+import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
 import { TerminalListHostScope } from '../../terminal/query/terminal-list-host-scope'
 import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 
@@ -136,10 +133,11 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope 
     if (!this.store) {
       return undefined
     }
-    const owner = hostId ?? resolveWorktreeMetaOwner(this.store, worktreeId)?.hostId
-    return owner
-      ? readWorktreeMetaForHost(this.store, worktreeId, owner)?.taskFolderRoot
-      : undefined
+    const owner = resolveWorktreeMetaOwner(this.store, worktreeId)?.hostId
+    const host = hostId ?? owner
+    const meta = host && this.store.peekWorktreeMetaForHost?.(worktreeId, host)
+    // A read never stamps; an unstamped legacy row belongs to its resolved owner alone.
+    return meta && (meta.hostId || host === owner) ? meta.taskFolderRoot : undefined
   }
 
   protected getKnownWorkspaceSessionWorktreeIds(): Set<string> {

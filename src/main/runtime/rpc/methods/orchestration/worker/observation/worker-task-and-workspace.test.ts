@@ -132,7 +132,11 @@ describe('worker answers name the Task and where its worker runs', () => {
 
   it("names a local TaskFolder's own directory even when its repo is also on an SSH host", async () => {
     const taskFolder = 'repo::/projects/root::workspace:4f6c2a1e-8d3b-4c5a-9e7f-1b2c3d4e5f60'
-    const meta = mergeWorktreeMetaForWrite(undefined, { taskFolderRoot: '/workspaces/job' })
+    const meta = mergeWorktreeMetaForWrite(
+      undefined,
+      { taskFolderRoot: '/workspaces/job' },
+      { instanceId: 'job', hostId: 'local' }
+    )
     const repo = {
       id: 'repo',
       path: '/projects/root',
@@ -144,7 +148,7 @@ describe('worker answers name the Task and where its worker runs', () => {
     const store = partialRuntimeStore({
       getRepos: () => [repo, { ...repo, connectionId: 'build-box' }],
       getWorktreeMeta: (id) => (id === taskFolder ? meta : undefined),
-      getWorktreeMetaForHost: (id, hostId) =>
+      peekWorktreeMetaForHost: (id, hostId) =>
         id === taskFolder && hostId === 'local' ? meta : undefined
     })
     const fixture = fixtureWith({ id: taskFolder, branch: '' }, store)
