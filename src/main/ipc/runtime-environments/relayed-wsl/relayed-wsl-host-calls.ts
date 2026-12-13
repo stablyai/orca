@@ -245,8 +245,10 @@ export function subscribeRelayedWslHost(
 }
 
 /** Connect on a relayed host: lift its machine's Relay dial holds, then read the host's status.
- *  Every Connect is a person's click (status bar, Settings, composer, add-project, outage cards),
- *  so it may wake a host its machine stopped idle. */
+ *  For a relayed host every Connect is a person's click (status bar, Settings, composer,
+ *  add-project, outage cards), so it may wake a host its machine stopped idle. The one connect
+ *  from an effect, New bot's auto-wake of a picked sleeping host, is for local WSL hosts only and
+ *  never reaches here. */
 export async function connectRelayedWslHost(
   userDataPath: string,
   target: RelayedWslHostTarget,
