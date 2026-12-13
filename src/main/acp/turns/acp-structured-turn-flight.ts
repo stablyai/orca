@@ -280,7 +280,7 @@ export class AcpTurnFlight {
 
   private releaseHeldAnswer(): void {
     const { active } = this
-    const held = active?.settled
+    const held = active?.settled ?? this.waiting.readAnswer(this.ctx, this)
     if (active && held?.ok && !this.ctx.isEnded() && !this.keepsReplying(held.result)) {
       active.settled = undefined
       this.answerActive(held.result)
