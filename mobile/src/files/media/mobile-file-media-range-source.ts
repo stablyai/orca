@@ -137,12 +137,12 @@ export async function openMobileFileMediaRangeSource(
       : chunkRead.interpret(chunkReply)
     checkActive(chunkSignal)
     const bytes = decodeChunkBase64(chunk.contentBase64)
-    if (bytes.byteLength !== chunk.bytesRead || chunk.bytesRead > length) {
+    const earlyEof = chunk.eof && offset + chunk.bytesRead < stat.size
+    if (bytes.byteLength !== chunk.bytesRead || chunk.bytesRead > length || earlyEof) {
       throw new Error(FILE_CHANGED_ERROR)
     }
     return { bytes, eof: chunk.eof }
   }
-
   const readChunk = async (offset: number, length: number, chunkSignal: AbortSignal) => {
     const first = await fetchSingleChunk(offset, length, chunkSignal)
     let out = first.bytes
@@ -170,7 +170,6 @@ export async function openMobileFileMediaRangeSource(
     }
     return out
   }
-
   return {
     size: stat.size,
     chunkSize: PROGRESSIVE_FILE_CHUNK_BYTES,
@@ -184,16 +183,14 @@ export async function openMobileFileMediaRangeSource(
       }
       while (offset < stat.size) {
         checkActive(downloadSignal)
-        const bytes = await readChunk(
-          offset,
-          Math.min(MOBILE_MEDIA_CHUNK_BYTES, stat.size - offset),
-          downloadSignal
-        )
+        const chunkLen = Math.min(MOBILE_MEDIA_CHUNK_BYTES, stat.size - offset)
+        const bytes = await readChunk(offset, chunkLen, downloadSignal)
         sink.append(bytes)
         offset += bytes.byteLength
         onProgress(offset, stat.size)
       }
       await verifyStatUnchanged(downloadSignal)
+      checkActive(downloadSignal)
       return sink.finish()
     }
   }

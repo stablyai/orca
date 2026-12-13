@@ -128,6 +128,7 @@ function MobileChatAttachmentFilePreview({
     let activeStream: MobileProgressiveMediaStream | null = null
     setState({ status: 'loading', bytes: 0, total: 0 })
     void (async () => {
+      const ATTACHMENT_CHANGED_ERROR = 'Attachment changed while it was loading.'
       const readSnapshotChunk = async (
         snapshot: string,
         offset: number,
@@ -144,7 +145,7 @@ function MobileChatAttachmentFilePreview({
           bytes.byteLength !== reply.bytesRead ||
           reply.bytesRead !== length
         ) {
-          throw new Error('Attachment changed while it was loading.')
+          throw new Error(ATTACHMENT_CHANGED_ERROR)
         }
         return bytes
       }
@@ -223,7 +224,7 @@ function MobileChatAttachmentFilePreview({
             controller.signal.aborted ||
             probeError instanceof AttachmentOverSizeLimitError ||
             msg === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ||
-            msg.includes('changed')
+            (firstRead !== null && msg === ATTACHMENT_CHANGED_ERROR)
           ) {
             throw probeError
           }
