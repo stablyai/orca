@@ -8,26 +8,17 @@ import { getUpstreamStatus, invalidateGitUpstreamStatusReads } from './upstream'
 let root = ''
 let work = ''
 let remote = ''
-
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', ['-c', 'commit.gpgSign=false', ...args], {
+const git = (cwd: string, args: string[]): string =>
+  execFileSync('git', ['-c', 'commit.gpgSign=false', ...args], {
     cwd,
     stdio: 'pipe',
     encoding: 'utf8'
   }).trim()
-}
-
-async function commitFile(
-  cwd: string,
-  name: string,
-  content: string,
-  message = name
-): Promise<void> {
+async function commitFile(cwd: string, name: string, content: string, msg = name): Promise<void> {
   await writeFile(join(cwd, name), content)
   git(cwd, ['add', name])
-  git(cwd, ['commit', '-qm', message])
+  git(cwd, ['commit', '-qm', msg])
 }
-
 beforeEach(async () => {
   invalidateGitUpstreamStatusReads()
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-upstream-exact-diff-')))
@@ -42,12 +33,10 @@ beforeEach(async () => {
   git(work, ['branch', '-M', 'topic'])
   git(work, ['push', '-q', '-u', 'origin', 'topic'])
 })
-
 afterEach(async () => {
   invalidateGitUpstreamStatusReads()
   await rm(root, { recursive: true, force: true })
 })
-
 function cloneTopic(): string {
   const other = join(root, 'other')
   git(root, ['clone', '-q', remote, 'other'])

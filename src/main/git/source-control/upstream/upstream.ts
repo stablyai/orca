@@ -150,7 +150,8 @@ async function walkDivergedUpstream(
   worktreePath: string,
   headOid: string,
   upstreamOid: string,
-  options: GitExecOptions
+  options: GitExecOptions,
+  onExactDiffRead?: () => void
 ): Promise<DivergedUpstreamProbe> {
   const baseExecOptions = gitExecOptions(worktreePath, options)
   let ranExactDiffRead = false
@@ -159,6 +160,7 @@ async function walkDivergedUpstream(
       (argv, execOptions) => {
         if (argv[0] === 'log') {
           ranExactDiffRead = true
+          onExactDiffRead?.()
         }
         return gitExecFileAsync(argv, {
           ...baseExecOptions,
@@ -193,6 +195,10 @@ async function probeDivergedUpstream(
   upstreamName: string,
   options: GitExecOptions = {}
 ): Promise<DivergedUpstreamProbe> {
+  let sawPatchIdMatch = false
+  const markPatchIdMatch = (): void => {
+    sawPatchIdMatch = true
+  }
   try {
     const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
     const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
@@ -206,7 +212,13 @@ async function probeDivergedUpstream(
       return { behindCommitsArePatchEquivalent: false }
     }
     if (scope === null) {
-      return await walkDivergedUpstream(worktreePath, tips.headOid, tips.upstreamOid, options)
+      return await walkDivergedUpstream(
+        worktreePath,
+        tips.headOid,
+        tips.upstreamOid,
+        options,
+        markPatchIdMatch
+      )
     }
     const cacheKey = JSON.stringify([scope, tips.headOid, tips.upstreamOid])
     const existing = divergedUpstreamProbes.get(cacheKey)
@@ -221,14 +233,23 @@ async function probeDivergedUpstream(
       tips.headOid,
       tips.upstreamOid,
       async () => ({
-        probe: await walkDivergedUpstream(worktreePath, tips.headOid, tips.upstreamOid, options),
+        probe: await walkDivergedUpstream(
+          worktreePath,
+          tips.headOid,
+          tips.upstreamOid,
+          options,
+          markPatchIdMatch
+        ),
         storedAtMs: Date.now()
       })
     )
     return entry.probe
   } catch {
-    // Failed patch-equivalence probes retain the conservative pull-first behavior.
-    return { behindCommitsArePatchEquivalent: false }
+    // Transient errors stay uncached; if a patch-id match was already seen, keep Sync from running pull --rebase.
+    return {
+      behindCommitsArePatchEquivalent: false,
+      ...(sawPatchIdMatch ? { hasPatchIdCollision: true } : {})
+    }
   }
 }
 
