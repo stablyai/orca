@@ -74,7 +74,8 @@ export function createTransport(
       callPinned<RemoteServerUpdaterSnapshot>(environmentId, 'updater.check', options),
     download: (environmentId) =>
       callPinned<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
-    install: (environmentId, options) => callPinned(environmentId, 'updater.install', options),
+    install: (environmentId, options, timeoutMs) =>
+      callUpdater(environmentId, 'updater.install', options, timeoutMs, expectedRuntimeId),
     wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
     describeError: remoteServerUpdateErrorMessage,
     fencesRuntimeId: Boolean(expectedRuntimeId)

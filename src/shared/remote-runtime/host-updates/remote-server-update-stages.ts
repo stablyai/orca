@@ -108,7 +108,7 @@ export async function downloadRemoteServerUpdate(
     if (!from || !resumable) {
       onProgress(next)
       const targetTag =
-        from?.pinnedVersionSupported &&
+        (from ?? options.checkedStatus)?.pinnedVersionSupported &&
         entry.targetVersion !== null &&
         isValidAppVersion(entry.targetVersion)
           ? `v${entry.targetVersion.replace(/^v/i, '')}`
@@ -235,14 +235,20 @@ export async function installRemoteServerUpdate(
   entry: RemoteServerUpdateEntry,
   transport: RemoteServerUpdateStageTransport,
   onProgress: (entry: RemoteServerUpdateEntry) => void,
-  options: { timing?: RemoteServerUpdateTiming; install?: RemoteServerUpdateInstallResult } = {}
+  options: {
+    timing?: RemoteServerUpdateTiming
+    install?: RemoteServerUpdateInstallResult
+    /** Return once the host accepts the restart, without waiting for the replacement. */
+    until?: 'accepted'
+    timeoutMs?: number
+  } = {}
 ): Promise<RemoteServerUpdateEntry> {
   const timing = options.timing ?? DEFAULT_REMOTE_SERVER_UPDATE_TIMING
   const expectedRuntimeId = normalizeRuntimeId(entry.runtimeId)
   let next: RemoteServerUpdateEntry = { ...entry, error: null }
   try {
     if (!options.install && expectedRuntimeId && !transport.fencesRuntimeId) {
-      const current = await transport.getUpdaterStatus(entry.environmentId)
+      const current = await transport.getUpdaterStatus(entry.environmentId, options.timeoutMs)
       assertMatchingRemoteRuntimeId(expectedRuntimeId, current.runtimeId)
     }
     const expectedVersion = entry.targetVersion?.trim() || undefined
@@ -250,7 +256,8 @@ export async function installRemoteServerUpdate(
       options.install ??
       (await transport.install(
         entry.environmentId,
-        expectedVersion ? { expectedVersion } : undefined
+        expectedVersion ? { expectedVersion } : undefined,
+        options.timeoutMs
       ))
     next = {
       ...next,
@@ -260,6 +267,9 @@ export async function installRemoteServerUpdate(
       install
     }
     onProgress(next)
+    if (options.until === 'accepted') {
+      return next
+    }
     const replacement = await waitForReplacementRuntime(
       entry.environmentId,
       transport,

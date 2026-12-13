@@ -30,6 +30,8 @@ export function UpdateCard(): React.JSX.Element | null {
   const [mediaFailed, setMediaFailed] = useState(false)
   const [mediaLoaded, setMediaLoaded] = useState(false)
   const installTarget = useAppStore((state) => state.retainedUpdateTarget)
+  // A fleet run restarts this app last, from Restart all, never when its download lands.
+  const fleetRun = useAppStore((state) => state.fleetRun !== null)
   const [installFailure, setInstallFailure] = useState<{
     target: RetainedUpdateTarget
     message: string
@@ -103,10 +105,10 @@ export function UpdateCard(): React.JSX.Element | null {
       return
     }
     hasStartedDownload.current = false
-    if (!status.installing && !status.automaticDownload && !status.requiredByTeam) {
+    if (!status.installing && !status.automaticDownload && !status.requiredByTeam && !fleetRun) {
       requestInstall(installTarget)
     }
-  }, [status, installTarget, requestInstall])
+  }, [status, installTarget, requestInstall, fleetRun])
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const clearAnimationTimers = useCallback(() => {
