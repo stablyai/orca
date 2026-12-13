@@ -525,6 +525,13 @@
       },
       "sessionHost": {
         "sshDetail": "この SSH ホストのページはこのコンピュータで開きます。"
+      },
+      "search": {
+        "hosted": "ホスト",
+        "render": "レンダリング",
+        "stream": "ストリーム",
+        "egress": "送信元",
+        "traffic": "トラフィック"
       }
     },
     "agents": {

@@ -1508,6 +1508,13 @@
       },
       "sessionHost": {
         "sshDetail": "Seiten für diesen SSH-Host werden auf diesem Computer geöffnet."
+      },
+      "search": {
+        "hosted": "gehostet",
+        "render": "rendern",
+        "stream": "Stream",
+        "egress": "Ausgang",
+        "traffic": "Datenverkehr"
       }
     },
     "agents": {

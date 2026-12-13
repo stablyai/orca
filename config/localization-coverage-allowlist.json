@@ -500,56 +500,6 @@
     "count": 2
   },
   {
-    "filePath": "src/renderer/src/components/settings/browser/BrowserDefaultZoomSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 7
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/BrowserHomePageSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 7
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/BrowserSearchEngineSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 11
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/BrowserUserAgentSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/profiles/BrowserSessionCookiesSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 9
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserClientHostedRemoteSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 10
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserLinkRoutingModifierSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 9
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserLinkRoutingSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 10
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserLocalhostWorktreeLabelsSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 7
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserSshWorkspaceRoutingSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 10
-  },
-  {
     "filePath": "src/renderer/src/components/settings/editor/DiffShowWhitespaceSetting.tsx",
     "kind": "jsx-attribute:keywords",
     "count": 6

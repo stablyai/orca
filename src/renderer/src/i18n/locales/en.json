@@ -1522,6 +1522,13 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "search": {
+        "hosted": "hosted",
+        "render": "render",
+        "stream": "stream",
+        "egress": "egress",
+        "traffic": "traffic"
       }
     },
     "agents": {

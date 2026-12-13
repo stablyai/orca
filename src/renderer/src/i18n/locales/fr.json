@@ -1147,6 +1147,13 @@
       },
       "sessionHost": {
         "sshDetail": "Les pages de cet hôte SSH s’ouvrent sur cet ordinateur."
+      },
+      "search": {
+        "hosted": "hébergé",
+        "render": "rendu",
+        "stream": "flux",
+        "egress": "sortie",
+        "traffic": "trafic"
       }
     },
     "agents": {
