@@ -286,7 +286,7 @@ export function rebaseWorkspaceSessionTerminalMembership(
             : {})
         }
       : incoming
-  if (!rebasedMembership && !Object.keys(prior.terminalTopologyRevisionByRepoId).length) {
+  if (!rebasedMembership) {
     return next
   }
   const rebasedIncarnations = rebaseIncarnationBindings(next, prior)
