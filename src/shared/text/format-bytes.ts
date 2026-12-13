@@ -35,18 +35,30 @@ export function formatBytesOneDecimal(bytes: number): string {
   return kilobytes < 1024 ? `${kilobytes.toFixed(1)} KB` : formatMegabytesOrLarger(bytes)
 }
 
-/** Whole KB rounded up below a megabyte, e.g. "2 KB"; one decimal from there, e.g. "1.9 MB", "1.5 GB", "5.0 TB". */
-export function formatFileSize(bytes: number): string {
-  const kilobytes = Math.ceil(bytes / 1024)
-  return kilobytes < 1024 ? `${kilobytes} KB` : formatMegabytesOrLarger(bytes)
+/**
+ * Whole KB rounded up below a megabyte, e.g. "2 KB"; one decimal from there, e.g. "1.9 MB", "1.5 GB", "5.0 TB".
+ * `up` and `down` round every unit that way, so a required size never reads below its bytes and a measured one never above.
+ */
+export function formatFileSize(bytes: number, rounding?: 'up' | 'down'): string {
+  const kilobytes = rounding === 'down' ? Math.floor(bytes / 1024) : Math.ceil(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : formatMegabytesOrLarger(bytes, rounding)
 }
 
 // Why: pick each unit from the printed value so 1073741823 bytes reads "1.0 GB", not "1024.0 MB".
-function formatMegabytesOrLarger(bytes: number): string {
-  const megabytes = (bytes / 1024 ** 2).toFixed(1)
+function formatMegabytesOrLarger(bytes: number, rounding?: 'up' | 'down'): string {
+  const megabytes = toTenths(bytes, 1024 ** 2, rounding)
   if (Number(megabytes) < 1024) {
     return `${megabytes} MB`
   }
-  const gigabytes = (bytes / 1024 ** 3).toFixed(1)
-  return Number(gigabytes) < 1024 ? `${gigabytes} GB` : `${(bytes / 1024 ** 4).toFixed(1)} TB`
+  const gigabytes = toTenths(bytes, 1024 ** 3, rounding)
+  return Number(gigabytes) < 1024 ? `${gigabytes} GB` : `${toTenths(bytes, 1024 ** 4, rounding)} TB`
+}
+
+function toTenths(bytes: number, unitBytes: number, rounding: 'up' | 'down' | undefined): string {
+  if (rounding === undefined) {
+    return (bytes / unitBytes).toFixed(1)
+  }
+  // Why: dividing by a power of two is exact, so whole-tenth sizes don't drift past a ceil/floor boundary.
+  const tenths = (bytes * 10) / unitBytes
+  return ((rounding === 'up' ? Math.ceil(tenths) : Math.floor(tenths)) / 10).toFixed(1)
 }
