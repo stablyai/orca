@@ -29,7 +29,9 @@ const modelSchema = lazyZodSchema(() =>
         defaultEffort: optional(z.string())
       })
     ),
-    thinking_config: optional(z.looseObject({ mode: optional(z.string()) }))
+    thinking_config: optional(
+      z.looseObject({ mode: optional(z.string()), default_value: optional(z.string()) })
+    )
   })
 )
 const providerSchema = lazyZodSchema(() =>
@@ -60,6 +62,7 @@ const OFFICIAL_GATEWAY_ORIGINS = new Set(
   ['agent.minimaxi.com', 'agent.minimax.io', 'agent.minimax.cn'].map((host) => `https://${host}`)
 )
 const THINKING_MODES = ['switchable', 'forced_on', 'forced_off', 'hidden'] as const
+const THINKING_VARIANTS = new Set(['thinking', 'none-thinking', ''])
 
 /** A model as its config states it, before mcode flattens it; `''` is the `none-thinking` variant. */
 type McodeModel = {
@@ -68,6 +71,8 @@ type McodeModel = {
   name: string
   variants: string[]
   thinking?: (typeof THINKING_MODES)[number]
+  /** Whether a thinking switch thinks until a pick says otherwise. */
+  thinksByDefault?: boolean
   effortOptions: string[]
   defaultEffort?: string
 }
@@ -96,6 +101,7 @@ function configModel(
       )
     ],
     thinking: configThinking(model, custom),
+    thinksByDefault: model.thinking_config?.default_value === 'true',
     effortOptions: model.thinking?.effortOptions ?? [],
     defaultEffort: model.thinking?.defaultEffort
   }
@@ -165,8 +171,9 @@ function shippedModel(modelId: string, shipped: CatalogModel): McodeModel {
     effortOptions,
     ...(select ? { defaultEffort: select.defaultValue } : {})
   }
+  // mcode's built-in M3 thinks by default.
   return effortOptions.includes('on') && effortOptions.includes('off')
-    ? { ...stated, variants: ['', 'thinking'], thinking: 'switchable' }
+    ? { ...stated, variants: ['', 'thinking'], thinking: 'switchable', thinksByDefault: true }
     : { ...stated, variants: [], thinking: 'forced_on' }
 }
 
@@ -269,13 +276,42 @@ function pickerRows(entries: readonly ModelInfo[]): AgentSessionModelOption[] {
   })
 }
 
+/** The effort a default thinking switch starts on, as mcode resolves it: the variant `defaultModelVariant`
+ *  names, else whether the model thinks by default. */
+function switchDefaultEffort(model: McodeModel, stated: string | undefined): 'on' | 'off' {
+  const variant =
+    stated !== undefined && THINKING_VARIANTS.has(stated)
+      ? stated
+      : model.thinksByDefault
+        ? 'thinking'
+        : ''
+  return variant === 'thinking' ? 'on' : 'off'
+}
+
 /** The models mcode's config names, as a chat's picker lists them; no config lists what mcode ships. */
 export function mcodeConfigModelCatalog(config: McodeConfig | null): AgentSessionModelOption[] {
-  const rows = pickerRows(
-    [...officialModels(config), ...customModels(config)].flatMap(sessionEntries)
-  )
+  const models = [...officialModels(config), ...customModels(config)]
+  const entries = models.flatMap(sessionEntries)
+  const rows = pickerRows(entries)
   const defaultId = defaultRowId(config, rows)
-  return rows.map((row) => ({ ...row, isDefault: row.id === defaultId }))
+  // A thinking pair is one row whose effort is whether it thinks.
+  const listed = new Set(entries.map((entry) => entry.modelId))
+  const switchRow = models.find(
+    (model) =>
+      `${model.providerId}/${model.modelId}` === defaultId &&
+      listed.has(`${defaultId}#thinking`) &&
+      listed.has(`${defaultId}#none-thinking`)
+  )
+  const effort = switchRow && switchDefaultEffort(switchRow, config?.defaultModelVariant?.trim())
+  return rows.map((row) =>
+    row.id !== defaultId
+      ? { ...row, isDefault: false }
+      : {
+          ...row,
+          isDefault: true,
+          ...(effort ? { defaultEffort: effort, declaredDefaultEffort: effort } : {})
+        }
+  )
 }
 
 /** mcode treats an unreadable config as none. */

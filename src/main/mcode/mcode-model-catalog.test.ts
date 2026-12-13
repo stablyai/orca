@@ -114,6 +114,31 @@ custom_provider:
   expect(defaults(config('defaultModel: custom_provider:gateway/foo#slow'))).toEqual([FLASH])
 })
 
+it("starts a default thinking switch on the effort mcode's own default names", () => {
+  const starts = (config: string) => {
+    const row = mcodeConfigModelCatalog(parseMcodeConfig(config)).find((model) => model.isDefault)
+    return [row?.id, row?.defaultEffort, row?.declaredDefaultEffort]
+  }
+  // Shipped M3 thinks by default; the variant mcode's config names outranks that.
+  expect(starts('defaultModel: minimax/MiniMax-M3\n')).toEqual([M3, 'on', 'on'])
+  for (const variant of ['none-thinking', '""']) {
+    expect(
+      starts(`defaultModel: minimax/MiniMax-M3\ndefaultModelVariant: ${variant}\n`),
+      variant
+    ).toEqual([M3, 'off', 'off'])
+  }
+  // A model the config restates keeps only the default it states.
+  const restated = (thinking: string) => `
+defaultModel: minimax/MiniMax-M3
+provider:
+  minimax:
+    models:
+      MiniMax-M3: { thinking_config: { mode: switchable${thinking} }, variants: { thinking: {}, none-thinking: {} } }
+`
+  expect(starts(restated(''))).toEqual([M3, 'off', 'off'])
+  expect(starts(restated(', default_value: "true"'))).toEqual([M3, 'on', 'on'])
+})
+
 // `mcode acp` 0.8.4: the `session/new` list for the shipped models.
 const ALWAYS_THINKS = { mode: 'forced_on', defaultEffort: 'default', effortOptions: LEVELS }
 const CAN_THINK = { mode: 'switchable', effortOptions: [] }
