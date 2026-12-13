@@ -84,7 +84,7 @@ export function BotSlackCard({
     )
     setRemoving(false)
     if (!result.ok) {
-      toast.error(botSlackErrorMessage(result.error, hostName))
+      toast.error(botSlackErrorMessage(result, hostName))
     }
     await refreshBotSlack(bot)
   }
