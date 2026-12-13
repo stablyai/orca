@@ -27160,6 +27160,7 @@
       "chatPasteCodeLabel": "El código que muestra Google después de iniciar sesión, o la dirección de esa página",
       "launchesUse": "Los nuevos inicios de agy usan esta cuenta",
       "chatBillingDetail": "Google Cloud, pago por uso",
+      "chatBillingShort": "GCP",
       "loginNow": "Sesión actual de agy",
       "signedInUnread": "agy tiene la sesión iniciada",
       "unreadDetail": "Muestra la cuenta para ver cuál es. macOS puede pedirte que permitas el acceso al llavero.",

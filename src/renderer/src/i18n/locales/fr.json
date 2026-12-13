@@ -27975,6 +27975,7 @@
       "chatPasteCodeLabel": "Le code que Google affiche après la connexion, ou l'adresse de cette page",
       "launchesUse": "Les nouveaux lancements d'agy utilisent ce compte",
       "chatBillingDetail": "Google Cloud, paiement à l’usage",
+      "chatBillingShort": "GCP",
       "loginNow": "Connexion agy actuelle",
       "signedInUnread": "agy est connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",

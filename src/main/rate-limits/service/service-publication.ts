@@ -29,7 +29,17 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     onChanged: (listener: () => void) => unknown
   ): void {
     this.antigravityChatBilledMethod = read
-    onChanged(() => this.pushToRenderer())
+    let published = read()
+    // A save that keeps the billed source, or a host with usage off, has nothing new to show.
+    onChanged(() => {
+      const next = read()
+      if (next !== published) {
+        published = next
+        if (this.isProviderUsageEnabled('antigravity')) {
+          this.pushToRenderer()
+        }
+      }
+    })
   }
 
   /** The Antigravity reading clients get. While chats bill a key or gcloud it names that source
@@ -53,7 +63,12 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
       updatedAt: source.updatedAt,
       error: null,
       status: 'unavailable',
-      usageMetadata: { chatBilledMethod: method }
+      // Which runtime answered still routes a WSL workspace to this reading.
+      usageMetadata: {
+        chatBilledMethod: method,
+        readingAccount: source.usageMetadata?.readingAccount,
+        authProvenance: source.usageMetadata?.authProvenance
+      }
     }
     this.billedAntigravity = { source, published }
     return published

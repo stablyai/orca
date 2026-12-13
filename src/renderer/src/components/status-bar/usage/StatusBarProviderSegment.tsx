@@ -317,7 +317,7 @@ export function ProviderSegment({
     return (
       <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
         <ProviderIcon provider={provider} size={12} />
-        <span>{compact ? 'GCP' : chatBilling.name}</span>
+        <span>{compact ? chatBilling.short : chatBilling.name}</span>
       </span>
     )
   }

@@ -27,7 +27,10 @@ const planReading: ProviderRateLimits = {
   updatedAt: 1,
   error: null,
   status: 'ok',
-  usageMetadata: { account: { id: 'acct', email: 'alex@example.com' } }
+  usageMetadata: {
+    account: { id: 'acct', email: 'alex@example.com' },
+    authProvenance: 'wsl:ubuntu'
+  }
 }
 
 it('publishes the billing source instead of plan windows while chats bill a key, and republishes on a switch', async () => {
@@ -57,8 +60,12 @@ it('publishes the billing source instead of plan windows while chats bill a key,
     updatedAt: 1,
     error: null,
     status: 'unavailable',
-    usageMetadata: { chatBilledMethod: 'gemini-api-key' }
+    usageMetadata: { chatBilledMethod: 'gemini-api-key', authProvenance: 'wsl:ubuntu' }
   })
+  // A save that keeps the billed source (say, another project) publishes nothing.
+  switched()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(published).toHaveLength(1)
   // One object per reading: a republish must not re-render every usage surface.
   expect((await service.getState()).antigravity).toBe(published[0])
 })
