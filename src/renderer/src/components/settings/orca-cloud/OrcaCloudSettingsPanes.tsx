@@ -13,6 +13,7 @@ import { CloudSecretsSection } from '../cloud-secrets/CloudSecretsSection'
 import { OrcaCloudSkillsPane } from './cloud-skills/OrcaCloudSkillsPane'
 import { TeamWorkspacesSettings } from '../cloud-workspaces/TeamWorkspacesSettings'
 import { OrcaCloudSignedOutNotice } from './OrcaCloudSignedOutNotice'
+import type { OrcaCloudSignedOutScope } from './orca-cloud-signed-out-scope'
 
 type OrcaCloudAccount = {
   orgId: string | null
@@ -24,8 +25,11 @@ type OrcaCloudAccount = {
 
 /** Every Orca Cloud pane needs the account: show sign-in instead of an empty or failing pane. */
 function OrcaCloudAccountGate({
+  scope,
   children
 }: {
+  /** Which page this gates: the signed-out row names what it shows once signed in. */
+  scope: OrcaCloudSignedOutScope
   children: (account: OrcaCloudAccount) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -45,7 +49,7 @@ function OrcaCloudAccountGate({
     )
   }
   if (authStatus.state !== 'connected') {
-    return <OrcaCloudSignedOutNotice />
+    return <OrcaCloudSignedOutNotice scope={scope} />
   }
   return (
     <Fragment key={accountKey}>
@@ -63,7 +67,7 @@ function OrcaCloudAccountGate({
 /** Settings › Workspaces (team owners and admins): every team cloud workspace, to manage. */
 export function OrcaCloudWorkspacesPane(): React.JSX.Element {
   return (
-    <OrcaCloudAccountGate>
+    <OrcaCloudAccountGate scope="workspaces">
       {(account) => <TeamWorkspacesSettings orgId={account.orgId} />}
     </OrcaCloudAccountGate>
   )
@@ -71,7 +75,7 @@ export function OrcaCloudWorkspacesPane(): React.JSX.Element {
 
 export function OrcaCloudSecretsPane(): React.JSX.Element {
   return (
-    <OrcaCloudAccountGate>
+    <OrcaCloudAccountGate scope="secrets">
       {(account) => <CloudSecretsSection orgId={account.orgId} />}
     </OrcaCloudAccountGate>
   )
@@ -81,7 +85,7 @@ export function OrcaCloudEnvironmentsPane(): React.JSX.Element {
   const t = useTranslate()
   const configured = useOrcaCloudEnvironmentsAvailability()
   return (
-    <OrcaCloudAccountGate>
+    <OrcaCloudAccountGate scope="environments">
       {(account) => (
         <div className="space-y-8">
           {configured === null ? (
@@ -104,5 +108,5 @@ export function OrcaCloudEnvironmentsPane(): React.JSX.Element {
 }
 
 export function OrcaCloudSkillsSyncPane(): React.JSX.Element {
-  return <OrcaCloudAccountGate>{() => <OrcaCloudSkillsPane />}</OrcaCloudAccountGate>
+  return <OrcaCloudAccountGate scope="skills">{() => <OrcaCloudSkillsPane />}</OrcaCloudAccountGate>
 }

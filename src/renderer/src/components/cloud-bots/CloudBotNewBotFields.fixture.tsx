@@ -25,6 +25,7 @@ function form(patch: Partial<CloudBotNewBotForm> = {}): CloudBotNewBotForm {
     setValues: noop,
     pickRepo: noop,
     reload: noop,
+    refresh: noop,
     ready: true,
     reset: noop,
     ...patch
@@ -63,6 +64,12 @@ export const blank = defineFixture({
 export const loginNotLinked = defineFixture({
   width: 480,
   render: () => fields(form({ link: 'not_linked', ready: false }))
+})
+
+/** The login check couldn't run: not shown as linked, with Retry; consent and Create still work. */
+export const loginUnknown = defineFixture({
+  width: 480,
+  render: () => fields(form({ link: 'unknown' }))
 })
 
 export const loginExpired = defineFixture({

@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { openOrcaCloudSignInSheet } from '@/components/settings/agent-accounts/sign-in-sheet/orca-cloud-sign-in-sheet-store'
+import { reloadOrcaCloudAgentAccounts } from '@/lib/orca-cloud/orca-cloud-agent-accounts-store'
 import type { CloudBotLoginLink } from './cloud-bot-agent-login'
 import { cloudBotLoginProvider, type CloudBotLoginAgent } from './cloud-bot-login-provider'
 
@@ -76,6 +77,26 @@ export function CloudBotAgentLoginConsent({
             { provider }
           )}
         </p>
+      ) : link === 'unknown' ? (
+        // Not the same as linked: the check couldn't run. Create still works, since the server
+        // checks the login again when the bot is set up, but the creator can check it here first.
+        <div className="flex items-center gap-2 pl-6.5">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {t(
+              'cloudBots.login.unknownAgent',
+              'Couldn’t check your {{provider}} login. Orca checks it again when the bot is created.',
+              { provider }
+            )}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void reloadOrcaCloudAgentAccounts()}
+          >
+            {t('cloudBots.retry', 'Retry')}
+          </Button>
+        </div>
       ) : fix ? (
         <div className="flex items-center gap-2 pl-6.5">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">{fix.line}</p>
