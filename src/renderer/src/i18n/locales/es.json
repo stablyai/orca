@@ -32145,7 +32145,7 @@
         "title": "Inicia sesión para conectar",
         "note": "Tu navegador abre el inicio de sesión de Google. Tu inicio de sesión de Google se queda en este equipo.",
         "warning": "Google mostrará una advertencia porque esta app es tuya y totalmente nueva. Elige Configuración avanzada y luego Ir a Orca, y marca todas las casillas en la siguiente pantalla.",
-        "noteOnHost": "El navegador de Orca para {{host}} abre el inicio de sesión de Google. Tu inicio de sesión de Google se queda en {{host}}."
+        "noteOnHost": "Tu navegador abre el inicio de sesión de Google. Tu inicio de sesión de Google se queda en {{host}}."
       },
       "connected": {
         "heading": "Google conectado",

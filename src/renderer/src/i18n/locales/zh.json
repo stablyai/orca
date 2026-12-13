@@ -31129,7 +31129,7 @@
         "title": "登录以连接",
         "note": "你的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在此电脑上",
         "warning": "由于这是你刚创建的自有应用，Google 会显示一条警告。请选择“高级”，然后选择“转至 Orca”，并在下一个页面勾选所有复选框",
-        "noteOnHost": "Orca 中对应 {{host}} 的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在 {{host}} 上"
+        "noteOnHost": "你的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在 {{host}} 上"
       },
       "connected": {
         "heading": "Google 已连接",

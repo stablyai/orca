@@ -31946,7 +31946,7 @@
         "title": "Se connecter pour relier le compte",
         "note": "Votre navigateur ouvre la page de connexion de Google. Votre connexion à Google reste sur cet ordinateur.",
         "warning": "Google affichera un avertissement, car cette app est la vôtre et toute nouvelle. Choisissez Paramètres avancés, puis Accéder à Orca, et cochez toutes les cases sur l’écran suivant.",
-        "noteOnHost": "Le navigateur d’Orca pour {{host}} ouvre la page de connexion de Google. Votre connexion à Google reste sur {{host}}."
+        "noteOnHost": "Votre navigateur ouvre la page de connexion de Google. Votre connexion à Google reste sur {{host}}."
       },
       "connected": {
         "heading": "Google connecté",
