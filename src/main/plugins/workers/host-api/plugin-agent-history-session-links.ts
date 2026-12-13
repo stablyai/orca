@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
+import { historyRowOwnershipLookup } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import type { PluginHistorySession } from './plugin-agent-history'
 import type { PluginAgentStatusRow } from './plugin-workspace-projection'
 
@@ -25,6 +26,7 @@ function transcriptKey(agent: string, providerId: string, path: string): string 
 export function pluginHistorySessionLinker(
   rows: readonly PluginAgentStatusRow[]
 ): (session: HistoryIdentity) => string | undefined {
+  const currentOwner = historyRowOwnershipLookup()
   const byTranscript = new Map<string, string | null>()
   for (const {
     agentType,
@@ -54,7 +56,8 @@ export function pluginHistorySessionLinker(
     if (session.hostId !== LOCAL_EXECUTION_HOST_ID) {
       return undefined
     }
-    if (session.orcaSessionId) {
+    // The history rows outlive provider switches; only expose a still-owned link.
+    if (session.orcaSessionId && currentOwner?.(session)?.sessionId === session.orcaSessionId) {
       return session.orcaSessionId
     }
     const agents = isAiVaultAgent(session.agent)
