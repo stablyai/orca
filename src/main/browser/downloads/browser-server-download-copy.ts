@@ -12,10 +12,11 @@ import {
 } from '../../../shared/browser/downloads/browser-download-copy-stream'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { subscribeRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import {
-  callRuntimeEnvironment,
-  subscribeRuntimeEnvironment
-} from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+  browserServerDownloadCopyRoute,
+  releaseBrowserServerDownloadCopy
+} from './browser-server-download-copy-route'
 import { runtimeEnvironmentRevisionFailure } from '../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
@@ -30,7 +31,6 @@ import { withBrowserPaneUiRuntimeRpcSource } from '../../../shared/remote-runtim
 
 const COPY_START_TIMEOUT_MS = 60_000
 const COPY_PROGRESS_TIMEOUT_MS = 60_000
-const COPY_RELEASE_TIMEOUT_MS = 10_000
 
 // Running copies by copy id, for Cancel; `finishing` once the file is being moved into Downloads.
 type RunningCopy = {
@@ -56,6 +56,7 @@ export async function copyBrowserServerDownloadHere(
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
   const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
+  const route = browserServerDownloadCopyRoute(environmentId)
   if (runningCopies.has(copyId)) {
     throw new Error('This download is already being copied.')
   }
@@ -73,7 +74,7 @@ export async function copyBrowserServerDownloadHere(
     running.cancelReason !== null && error === running.cancelReason
   // Removing or re-pairing the server retires its transport; this copy's socket goes with it.
   const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === environmentId) {
+    if (retired === route.machineId) {
       controller.abort(new Error('The connection to the server changed. Download it again.'))
     }
   })
@@ -87,7 +88,10 @@ export async function copyBrowserServerDownloadHere(
   let saved = false
   try {
     // A copy id names a file only on the pairing that sent it.
-    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), environmentId)
+    const environment = await resolveEnvironment(
+      getRuntimeEnvironmentRegistryRoot(),
+      route.machineId
+    )
     const changed = runtimeEnvironmentRevisionFailure(
       environment,
       expectedEnvironmentPairingRevision,
@@ -170,7 +174,7 @@ export async function copyBrowserServerDownloadHere(
       }
       void subscribeRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
-        environmentId,
+        route.machineId,
         'browser.downloadCopyStream',
         // Orca's own window asked, not an agent: no browser-use interaction to record.
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
@@ -212,7 +216,10 @@ export async function copyBrowserServerDownloadHere(
           onClose: () => fail(new Error('The server stopped sending the file.'))
         },
         () => !settled,
-        signal
+        signal,
+        // Copying is the person's own act: the machine may wake a relayed host for it.
+        route.executionHost ? { wake: true } : undefined,
+        route.executionHost
       ).then(
         (opened) => {
           stream.subscription = opened
@@ -283,15 +290,10 @@ export async function copyBrowserServerDownloadHere(
     if (!saved) {
       await cleanupLocalTransferPath(tempPath)
       // The server need not hold a copy nobody will finish.
-      void callRuntimeEnvironment(
-        getRuntimeEnvironmentRegistryRoot(),
+      void releaseBrowserServerDownloadCopy(
         environmentId,
-        'browser.releaseDownloadCopy',
-        withBrowserPaneUiRuntimeRpcSource({ copyId }),
-        COPY_RELEASE_TIMEOUT_MS,
-        expectedEnvironmentPairingRevision,
-        undefined,
-        { background: true }
+        copyId,
+        expectedEnvironmentPairingRevision
       ).catch(() => {})
     }
   }
