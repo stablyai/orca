@@ -7464,7 +7464,10 @@
             "floatingTerminalNewActivity": "{{label}}, новая активность",
             "4fba7dc1e7": "баланс {{value0}}",
             "4025a6f62f": "Без ограничений",
-            "a95969101f": "Кредитов: {{value0}}",
+            "a95969101f_one": "{{value0}} кредит",
+            "a95969101f_few": "{{value0}} кредита",
+            "a95969101f_many": "{{value0}} кредитов",
+            "a95969101f_other": "{{value0}} кредита",
             "codexSignInSuccess": "Вход в Codex выполнен",
             "codexSignInError": "Не удалось войти в Codex. Повторите попытку.",
             "cursorUsageMenu": "Использование Cursor",
@@ -7740,7 +7743,10 @@
             "473d45cd0f": "Баланс: {{value0}}",
             "f21b2ba897": "Кредиты",
             "56c0d70577": "Без ограничений",
-            "87b5bda4d3": "Доступно кредитов: {{value0}}",
+            "87b5bda4d3_one": "Доступен {{value0}} кредит",
+            "87b5bda4d3_few": "Доступно {{value0}} кредита",
+            "87b5bda4d3_many": "Доступно {{value0}} кредитов",
+            "87b5bda4d3_other": "Доступно {{value0}} кредита",
             "minimax": {
               "expired": {
                 "label": "Срок авторизации истёк",
