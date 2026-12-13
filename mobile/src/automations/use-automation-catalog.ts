@@ -249,6 +249,8 @@ export function useAutomationCatalog(
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
+    /** The rows are a copy from an earlier visit until a read on this connection replaces them. */
+    restored: catalog.data?.epoch === null,
     error: actionError ?? readError,
     /** The shown error is a computer too old for phone automations. */
     hostOutdated: automationUpdateRefusal(shownFailure) === 'host',
@@ -275,7 +277,10 @@ const NO_CAPABILITIES: readonly string[] = []
 
 /** Opens the automation a link asked for once a list holds it; a fresh read without it drops the ask. */
 export function useStartOnAutomation(
-  catalog: Pick<ReturnType<typeof useAutomationCatalog>, 'loaded' | 'rows' | 'revision'>,
+  catalog: Pick<
+    ReturnType<typeof useAutomationCatalog>,
+    'loaded' | 'rows' | 'revision' | 'restored'
+  >,
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
 ): void {
@@ -287,7 +292,9 @@ export function useStartOnAutomation(
       return
     }
     const found = catalog.rows.find((entry) => entry.automation.id === pending.id)
-    if (found || catalog.revision > pending.after) {
+    // A copy restored after the ask is an older read arriving late: it may hold the automation, but its
+    // not listing it says nothing about the desktop now.
+    if (found || (catalog.revision > pending.after && !catalog.restored)) {
       ask.current = null
       if (found) {
         open(found)
