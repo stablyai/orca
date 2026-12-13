@@ -51,6 +51,7 @@ vi.mock('../browser/browser-renderer-trust', () => ({
   setTrustedBrowserRendererWebContentsId: vi.fn()
 }))
 vi.mock('../session', () => ({ registerSessionHandlers: vi.fn() }))
+vi.mock('../settings/agent-cli-auto-update', () => ({ registerAgentCliAutoUpdate: vi.fn() }))
 vi.mock('../settings/settings', () => ({ registerSettingsHandlers: vi.fn() }))
 vi.mock('../../keybindings/floating-workspace-keybinding-sync', () => ({
   installFloatingWorkspaceKeybindingSync: vi.fn()

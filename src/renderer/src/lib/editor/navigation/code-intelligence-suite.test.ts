@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { buildRipgrepExcludePattern } from './definition-candidate-ranking'
+import {
+  areSameFilePaths,
+  buildRipgrepExcludePattern,
+  selectRankedCrossFileCandidates
+} from './definition-candidate-ranking'
 import { buildRelativeImportCandidates, normalizePosixUnderRoot } from './import-candidate-paths'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
@@ -288,8 +292,53 @@ describe('Find References AST filtering (comments, strings, and keywords exclude
       expect.objectContaining({ relativePath: 'src/consumer.ts', line: 3 })
     ])
     // Root-level files are anchored with leading `/` so `src/index.ts` is NOT excluded.
-    expect(buildRipgrepExcludePattern('index.ts')).toBe('/index.ts')
-    expect(buildRipgrepExcludePattern('src/routes/[id]/job.ts')).toBeUndefined()
+    expect(buildRipgrepExcludePattern('index.ts', '/repo')).toBe('/index.ts')
+    expect(buildRipgrepExcludePattern('src/routes/[id]/job.ts', '/repo')).toBeUndefined()
+  })
+})
+
+describe('POSIX literal backslash in navigation paths', () => {
+  it('folds separators only for a Windows worktree root', () => {
+    expect(buildRipgrepExcludePattern('docs\\guide.ts', '/repo')).toBeUndefined()
+    expect(buildRipgrepExcludePattern('docs\\guide.ts', 'C:\\repo')).toBe('/docs/guide.ts')
+
+    expect(areSameFilePaths('/repo/docs\\guide.ts', '/repo/docs/guide.ts', '/repo')).toBe(false)
+    expect(areSameFilePaths('/repo/docs\\guide.ts', '/repo/docs/guide.ts')).toBe(false)
+    expect(areSameFilePaths('/repo/x.ts', 'repo/x.ts')).toBe(false)
+    expect(areSameFilePaths('docs\\guide.ts', 'docs/guide.ts')).toBe(true)
+    expect(
+      areSameFilePaths('C:\\repo\\docs\\guide.ts', 'C:\\repo\\docs/guide.ts', 'C:\\repo')
+    ).toBe(true)
+  })
+
+  it('keeps a literal backslash in a POSIX cross-file candidate path', () => {
+    const candidate = (filePath: string, relativePath: string) => ({
+      filePath,
+      relativePath,
+      matches: []
+    })
+
+    const posix = selectRankedCrossFileCandidates(
+      [candidate('/repo/docs\\guide.ts', 'docs\\guide.ts')],
+      '/repo/main.ts',
+      'main.ts',
+      '/repo',
+      'ecmascript',
+      'formatGuide',
+      5
+    )
+    expect(posix.map((entry) => entry.relativePath)).toEqual(['docs\\guide.ts'])
+
+    const windows = selectRankedCrossFileCandidates(
+      [candidate('C:\\repo\\docs\\guide.ts', 'docs\\guide.ts')],
+      'C:\\repo\\main.ts',
+      'main.ts',
+      'C:\\repo',
+      'ecmascript',
+      'formatGuide',
+      5
+    )
+    expect(windows.map((entry) => entry.relativePath)).toEqual(['docs/guide.ts'])
   })
 })
 

@@ -332,6 +332,18 @@ describe('normalizeGitErrorMessage', () => {
     expect(normalizeGitErrorMessage(error, 'fetch')).toBe(expected)
   })
 
+  it('keeps an emoji straddling the cause-line cap whole', () => {
+    const error = new Error(`fatal: ${'x'.repeat(492)}😀 tail`)
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(`fatal: ${'x'.repeat(492)}...`)
+  })
+
+  it('keeps an emoji straddling a newline-free stderr window cap whole', () => {
+    const error = new Error(`x😀${'a'.repeat(65_535)}`)
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(`${'a'.repeat(500)}...`)
+  })
+
   it('ignores the partial first line of the stderr window', () => {
     const error = new Error(
       [

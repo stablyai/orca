@@ -22,6 +22,7 @@ import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
+  requireRuntimeReadFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths
 } from './file-target'
@@ -134,7 +135,8 @@ export class RuntimeFileAccess {
 
   async pathsExistRuntimeFiles(
     worktreeSelector: string,
-    relativePaths: string[]
+    relativePaths: string[],
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<PathExistenceResult[]> {
     validatePathExistenceBatch(relativePaths)
     const targets = await resolveFileExplorerPaths(this.host, worktreeSelector, relativePaths)
@@ -142,15 +144,18 @@ export class RuntimeFileAccess {
     if (targets[0]) {
       await assertRuntimeReadWslDistroRunning(targets[0])
     }
-    return readRuntimeFilePathExistence(targets, this.host)
+    return readRuntimeFilePathExistence(targets, this.host, options)
   }
 
   async statRuntimeFile(
     worktreeSelector: string,
-    relativePath: string
+    relativePath: string,
+    options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<PathStat & { ctime?: number }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
-    const fileStat = await requireRuntimeFileProvider(target, this.host).stat(target.path)
+    const fileStat = await requireRuntimeReadFileProvider(target, this.host, options).stat(
+      target.path
+    )
     return {
       size: fileStat.size,
       isDirectory: fileStat.type === 'directory',

@@ -74,6 +74,8 @@ const deps: FirstWorkRetryDeps = {
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},
+  getTaskFolder: () => undefined,
+  setTaskFolderMembers: () => {},
   setRenameError: () => {},
   isPendingFirstAgentMessageRename: (id) => id === FOLDER_ID,
   getFolderWorkspacePath: (id) => (id === FOLDER_ID ? '/orca-test/notes' : undefined),

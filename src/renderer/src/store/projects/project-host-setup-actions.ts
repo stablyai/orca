@@ -27,6 +27,7 @@ import {
   upsertProjectHostSetup
 } from './project-host-routing'
 import { toastProjectAddFailure } from './project-add-failure-toast'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { upsertProjectKeepingLocalName } from '../../../../shared/project/catalog/project-compatibility-merge'
 
 export function createProjectHostSetupActions(
@@ -126,11 +127,7 @@ export function createProjectHostSetupActions(
         return { project, setup }
       } catch (err) {
         console.error('Failed to create project host setup:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration: ERROR_TOAST_DURATION
-        })
+        toastProjectAddFailure(err)
         return null
       }
     },
@@ -178,11 +175,7 @@ export function createProjectHostSetupActions(
         return { ...result, project, repo, setup }
       } catch (err) {
         console.error('Failed to update project host setup:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration: ERROR_TOAST_DURATION
-        })
+        toastProjectAddFailure(err)
         return null
       }
     },
@@ -239,7 +232,7 @@ export function createProjectHostSetupActions(
         return { ...result, repo }
       } catch (err) {
         console.error('Failed to delete project host setup:', err)
-        const message = err instanceof Error ? err.message : String(err)
+        const message = readIpcErrorDetail(err) ?? String(err)
         toast.error(
           translate('auto.store.slices.repos.removeProjectFailed', 'Failed to remove project'),
           {

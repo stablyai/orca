@@ -86,6 +86,7 @@ function makeFixture(botId = 'b1', link: ExternalConversationLink = THREAD_LINK)
   const changed = vi.fn()
   const sendOwedMail = vi.fn()
   const deps: BotItemAskPressDeps = {
+    enabled: true,
     linkOfChat: async (linkBotId, chatId) =>
       linkBotId === botId && chatId === 'chat-1' ? link : null,
     viewRows: async (uids) => store.viewRows(uids),
@@ -210,6 +211,18 @@ describe('handleBotItemAskPress', () => {
         text: botItemAskStaleText(store.get(uid)!.number)
       }
     })
+
+    // With the default switch off, stale presses on already-posted cards accept quietly without posting.
+    const { enabled: _enabled, ...defaultDeps } = deps
+    const offResult = await handleBotItemAskPress(defaultDeps, {
+      botId: 'b1',
+      link: THREAD_LINK,
+      deliveryId: 'del-stale-off',
+      choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
+      asker: askerOf()
+    })
+    expect(offResult).toEqual({ outcome: 'accepted' })
+    expect(acts).toHaveLength(1)
   })
 
   it('treats re-asked, closed, and out-of-range presses as stale without recording', async () => {

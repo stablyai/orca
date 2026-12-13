@@ -1,4 +1,5 @@
 import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
+import { ResponseUnreadableLinearError } from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
@@ -85,6 +86,9 @@ function errorCauseCode(error: unknown): string {
 export function classifyLinearWriteFailure(error: unknown): LinearWriteFailure {
   if (error instanceof LinearWriteFailure) {
     return error
+  }
+  if (error instanceof ResponseUnreadableLinearError) {
+    return new LinearWriteFailure('unconfirmed', linearWriteMessage(error), error)
   }
   if (isDuplicateIdError(error)) {
     return new LinearWriteFailure('duplicate_id', linearWriteMessage(error), error)
