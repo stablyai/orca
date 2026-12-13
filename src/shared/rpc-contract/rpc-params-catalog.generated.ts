@@ -518,6 +518,7 @@ import {
   FileSearch,
   FileTreePath,
   FileUnwatch,
+  HostPathsExist,
   ResolveTerminalPath,
   ServerDirectoryBrowse
 } from './filesystem/files-params'
@@ -1188,6 +1189,13 @@ import {
   WebhooksList
 } from './webhooks-params'
 import {
+  WindowClaimParams,
+  WindowDestinationsParams,
+  WindowFocusParams,
+  WindowMoveTabsParams,
+  WindowReleaseParams
+} from './window-ownership/window-ownership-params'
+import {
   WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
@@ -1339,6 +1347,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
   'agentCliUpdate.autoPlan': AgentCliAutoPlanParams,
+  'agentCliUpdate.autoReceipts': null,
   'agentCliUpdate.autoResult': AgentCliAutoResultParams,
   'agentCliUpdate.autoRun': AgentCliAutoRunParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
@@ -1848,6 +1857,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.createFile': FileMutationOpen,
   'files.delete': FileDelete,
   'files.formatText': FileFormatText,
+  'files.hostPathsExist': HostPathsExist,
   'files.list': WorktreeSelector,
   'files.listAll': FileListAll,
   'files.listMarkdownDocuments': WorktreeSelector,
@@ -2565,6 +2575,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.rotate': WebhookRotate,
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
+  'window.claim': WindowClaimParams,
+  'window.destinations': WindowDestinationsParams,
+  'window.focus': WindowFocusParams,
+  'window.list': null,
+  'window.moveTabs': WindowMoveTabsParams,
+  'window.release': WindowReleaseParams,
   'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,

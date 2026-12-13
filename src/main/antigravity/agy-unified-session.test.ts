@@ -6,6 +6,7 @@ import { runProcess } from '@orca/process-host'
 import { agyCredentialPresenceWithSlot } from './agy-credential-presence'
 import { agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { copyAgyLoginIntoAppDataDir, copyAgyLoginIntoOrcaHome } from './agy-login-copy'
+import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
 import {
   AGY_UNIFIED_SESSION_FLAG,
   agyKeychainUnifiedLogin,
@@ -171,12 +172,15 @@ it('leaves the flag alone where agy keeps its login in a file', async () => {
 
 it('stages the flag, with no token file, into each folder Orca runs agy with', async () => {
   expect(await copyAgyLoginIntoAppDataDir(folder, home, true, clean)).toBe(true)
-  expect(await readdir(folder)).toEqual([AGY_UNIFIED_SESSION_FLAG])
+  expect((await readdir(folder)).sort()).toEqual([AGY_UNIFIED_SESSION_FLAG, AGY_NO_LOGIN_MARKER])
 
   const naming = join(home, 'naming')
   await mkdir(join(naming, 'antigravity-acp'), { recursive: true })
   await copyAgyLoginIntoOrcaHome(naming, home, true, clean)
-  expect(await readdir(join(naming, 'antigravity-acp'))).toEqual([AGY_UNIFIED_SESSION_FLAG])
+  expect((await readdir(join(naming, 'antigravity-acp'))).sort()).toEqual([
+    AGY_UNIFIED_SESSION_FLAG,
+    AGY_NO_LOGIN_MARKER
+  ])
 
   const discovery = join(home, 'discovery')
   await mkdir(discovery)

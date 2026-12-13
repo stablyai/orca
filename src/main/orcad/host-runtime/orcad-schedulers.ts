@@ -19,6 +19,7 @@ export function startOrcadSchedulers(
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, store)
   registerCleanup(() => cleanupRunner?.stop())
   registerAgentCliConsent(runtime, store)
+  runtime.agentCliAutoUpdate().activate()
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
   return { automations }
 }
@@ -26,6 +27,8 @@ export function startOrcadSchedulers(
 /** A cleanup run mid-removal must finish before idle exit, like a pending automation run. */
 export function orcadSchedulersKeepHostBusy(runtime: OrcaRuntimeService, store: Store): boolean {
   return (
-    orcadAutomationsKeepHostBusy(store) || getWorkspaceCleanupRunner(runtime)?.isRunning() === true
+    runtime.agentCliAutoUpdate().loaded?.installing() === true ||
+    orcadAutomationsKeepHostBusy(store) ||
+    getWorkspaceCleanupRunner(runtime)?.isRunning() === true
   )
 }

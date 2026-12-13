@@ -33,6 +33,7 @@ import {
 } from './use-mobile-session-tab-summaries'
 import { SidebarFade } from './MobileSessionSidebarFade'
 import {
+  useMobileSessionKeepRunningOnClose,
   useMobileSessionTabStopConfirm,
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
@@ -71,6 +72,7 @@ export function MobileSessionSidebar({
     hostId,
     worktreeId,
     worktreeName,
+    client,
     activeSessionTabId,
     switchSessionTab,
     handleCloseSessionTab,
@@ -104,6 +106,7 @@ export function MobileSessionSidebar({
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
   )
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || connState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
@@ -205,6 +208,7 @@ export function MobileSessionSidebar({
             frozen={!sidebar.docked}
             onPick={onPick}
             onStopTabs={onStopTabs}
+            keepsRunningOnClose={keepsRunningOnClose}
             onCurrentLayout={revealCurrent}
           />
           <MobileSessionOtherWorkspaces
@@ -269,7 +273,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   headerScrolled: { borderBottomColor: colors.separator },
   titleText: { ...type.detailTitle, color: colors.textPrimary },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, minWidth: 0 },
-  placeText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
+  placeText: { fontSize: 13, lineHeight: 18, flexShrink: 1, color: colors.textMuted },
   pillAnchor: { position: 'absolute', right: spacing.lg },
   // Home's create button, as a labelled pill: the app's one create colour.
   pill: {

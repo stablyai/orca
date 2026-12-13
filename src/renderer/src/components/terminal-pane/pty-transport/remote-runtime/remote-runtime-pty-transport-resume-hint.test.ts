@@ -8,9 +8,6 @@ import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pt
 import type { PaneResumeHint } from '../../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
