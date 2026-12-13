@@ -1197,6 +1197,10 @@ final class Provider {
     private func renderActionResult(action: [String: Any], snapshot: Snapshot) -> [String: Any] {
         var result = renderSnapshot(snapshot)
         var metadata = action
+        // A focus readback belongs to the clicked window, not a replacement observed after it closed or reordered.
+        if let target = action["targetWindowId"] as? Int, target != Int(snapshot.windowId) {
+            metadata["verification"] = ["state": "unverified", "reason": "window_changed"]
+        }
         metadata["targetWindowId"] = Int(snapshot.windowId)
         result["action"] = metadata
         return result
@@ -1226,7 +1230,12 @@ final class Provider {
                 record.element, role: record.role, actions: record.actions, inWebArea: record.inWebArea, ax: readback
             ) : .standard
             if route == .focused {
-                return actionMetadata(path: "accessibility", actionName: "AXFocused")
+                // The tree shows focus but not caret changes, so use the readback instead of polling.
+                var metadata = actionMetadata(
+                    path: "accessibility", actionName: "AXFocused", verification: verifiedAction(property: "selection")
+                )
+                metadata["targetWindowId"] = Int(snapshot.windowId)
+                return metadata
             }
             let unselectedRow = route == .standard && plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
             let toggleValue = route == .standard && plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
