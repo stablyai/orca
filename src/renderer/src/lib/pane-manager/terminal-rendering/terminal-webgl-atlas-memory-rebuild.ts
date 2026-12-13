@@ -271,13 +271,13 @@ export function trackTerminalWebglAtlasPane(pane: ManagedPaneInternal): void {
   }
 }
 
-/** The pane a rebuild left detached under this chat cover, if it is still shown and should get WebGL back now. */
+/** The pane a rebuild left detached under this chat cover; caller gates visibility so hidden uncovers can defer. */
 export function takeCoveredDetachedPane(
   terminal: ManagedPaneInternal['terminal']
 ): ManagedPaneInternal | undefined {
   const pane = coveredDetachedPanes.get(terminal)
   coveredDetachedPanes.delete(terminal)
-  return pane && shownPaneFilter()(pane) ? pane : undefined
+  return pane
 }
 
 /** Forgets a detached pane so a closed pane is not kept alive. */

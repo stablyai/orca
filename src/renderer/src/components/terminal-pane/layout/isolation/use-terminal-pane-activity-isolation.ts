@@ -4,7 +4,7 @@ import {
   cancelPendingPaneSizeRefreshFrames,
   restoreExpandedLayoutFrom
 } from '../expand/expanded-pane-layout'
-import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { fitRevealedLayoutPane } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
 import { resolvePaneKeyForManager } from '@/lib/pane-manager/pane-key-resolution'
 import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
 
@@ -40,7 +40,7 @@ export function useTerminalPaneActivityIsolation({
           return
         }
         for (const pane of manager.getPanes()) {
-          safeFit(pane)
+          fitRevealedLayoutPane(pane)
         }
       })
     if (isolatedPaneKey === null) {

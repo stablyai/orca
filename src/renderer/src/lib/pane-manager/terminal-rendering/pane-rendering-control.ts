@@ -1,10 +1,12 @@
-import type { ManagedPaneInternal } from '../pane-manager-types'
+import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import {
   resumeTerminalCursorBlink,
   suspendTerminalCursorBlink
 } from '../pane-focus/pane-cursor-blink-suspension'
 import '../pane-layout/pane-tree-ops'
+import { isManagedPaneDisplayNone } from '../terminal-fit/pane-display-visibility'
 import { safeFit } from '../terminal-fit/pane-fit'
+import { flushDeferredPaneMetricOptionsIfMeasurable } from '../terminal-fit/pane-fit-measurability'
 import {
   attachWebgl,
   clearTerminalWebglAttachBackoff,
@@ -35,9 +37,19 @@ import { isElementInVisiblePaneManager } from '../pane-manager-registry'
 import { isXtermInstanceDisposed } from '../terminal-output/xterm-instance-disposed'
 import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
 import { takeCoveredDetachedPane } from './terminal-webgl-atlas-memory-rebuild'
+import { repairPaneWebglCanvasDpr } from './terminal-canvas-dpr-repair'
 import { restoreDomRendererIfMissing } from './terminal-hidden-dom-renderer'
 
 const coveredDeferredPanes = new WeakMap<ManagedPaneInternal['terminal'], ManagedPaneInternal>()
+
+function isDeferredPaneShown(pane: ManagedPaneInternal): boolean {
+  return (
+    getWindowParkVisible() &&
+    isElementInVisiblePaneManager(pane.container) &&
+    !isManagedPaneDisplayNone(pane) &&
+    pane.container.getClientRects().length > 0
+  )
+}
 
 export function setPaneGpuRenderingState(
   panes: Map<number, ManagedPaneInternal>,
@@ -159,29 +171,42 @@ export function resumePaneRendering(
 /** Resumes rendering for a pane deferred or detached under a chat cover once the cover closes while shown. */
 export function restoreWebglAfterChatCover(terminal: ManagedPaneInternal['terminal']): void {
   const deferredPane = coveredDeferredPanes.get(terminal)
-  if (deferredPane) {
-    coveredDeferredPanes.delete(terminal)
-  }
   // Always drain atlas-rebuild cover tracking so a concurrent worktree deferral cannot leave a stale entry.
   const detachedPane = takeCoveredDetachedPane(terminal)
-  if (deferredPane) {
-    if (
-      !isXtermInstanceDisposed(deferredPane.terminal) &&
-      deferredPane.container.isConnected &&
-      getWindowParkVisible() &&
-      isElementInVisiblePaneManager(deferredPane.container) &&
-      deferredPane.container.getClientRects().length > 0
-    ) {
-      resumeSinglePaneRendering(deferredPane)
-    }
+  const targetPane = deferredPane ?? detachedPane
+  if (!targetPane) {
     return
   }
-  if (
-    detachedPane &&
-    !isXtermInstanceDisposed(detachedPane.terminal) &&
-    detachedPane.container.isConnected
-  ) {
-    resumeSinglePaneRendering(detachedPane)
+  if (isXtermInstanceDisposed(targetPane.terminal) || !targetPane.container.isConnected) {
+    coveredDeferredPanes.delete(terminal)
+    return
+  }
+  if (!isDeferredPaneShown(targetPane)) {
+    coveredDeferredPanes.set(terminal, targetPane)
+    return
+  }
+  resumeSinglePaneRendering(targetPane)
+}
+
+/** Fits a pane after layout reveal, resuming first if a chat-cover deferral was parked while hidden. */
+export function fitRevealedLayoutPane(pane: ManagedPane): void {
+  const deferred = coveredDeferredPanes.get(pane.terminal)
+  if (!deferred) {
+    safeFit(pane)
+    return
+  }
+  if (isXtermInstanceDisposed(deferred.terminal) || !deferred.container.isConnected) {
+    coveredDeferredPanes.delete(pane.terminal)
+    return
+  }
+  if (paneIsCoveredByNativeChat(deferred) || !isDeferredPaneShown(deferred)) {
+    return
+  }
+  resumeSinglePaneRendering(deferred)
+  safeFit(deferred)
+  flushDeferredPaneMetricOptionsIfMeasurable(deferred)
+  if (repairPaneWebglCanvasDpr(deferred) !== 'released') {
+    presentPaneViewport(deferred)
   }
 }
 

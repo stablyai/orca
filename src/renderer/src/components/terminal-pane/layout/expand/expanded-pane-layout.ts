@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { fitRevealedLayoutPane } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { PRE_ZOOM_FLEX_ATTRIBUTE } from '@/lib/pane-manager/pane-layout/pane-split-ratio'
 
@@ -150,7 +150,7 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
       }
       const panes = manager.getPanes()
       for (const p of panes) {
-        safeFit(p)
+        fitRevealedLayoutPane(p)
       }
       if (focusActive) {
         const active = manager.getActivePane() ?? panes[0]
@@ -165,7 +165,11 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
   const syncExpandedLayout = (): void => {
     const paneId = state.expandedPaneIdRef.current
     if (paneId === null) {
+      const hadExpanded = state.expandedStyleSnapshotRef.current.size > 0
       restoreExpandedLayout()
+      if (hadExpanded) {
+        refreshPaneSizes(false)
+      }
       return
     }
 
@@ -177,6 +181,7 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     if (panes.length <= 1 || !panes.some((pane) => pane.id === paneId)) {
       setExpandedPane(null)
       restoreExpandedLayout()
+      refreshPaneSizes(false)
       return
     }
     applyExpandedLayoutTo(paneId, state)
@@ -212,10 +217,14 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
       return
     }
 
+    const hadExpanded = state.expandedStyleSnapshotRef.current.size > 0
     setExpandedPane(paneId)
     if (!applyExpandedLayoutTo(paneId, state)) {
       setExpandedPane(null)
       restoreExpandedLayout()
+      if (hadExpanded) {
+        refreshPaneSizes(false)
+      }
       state.persistLayoutSnapshot()
       return
     }
