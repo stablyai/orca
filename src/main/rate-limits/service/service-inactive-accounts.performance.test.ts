@@ -166,3 +166,56 @@ it.each([
     }
   }
 )
+
+it('skips future retryAtMs inactive Codex accounts even with force=true and resumes after expiry', async () => {
+  const service = new RateLimitService()
+  const now = Date.parse('2026-06-02T12:00:00Z')
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  service.setInactiveCodexAccountsResolver(() => [
+    {
+      id: 'codex-held',
+      resolveHome: async () => ({
+        kind: 'ready',
+        managedHomePath: '/tmp/codex-held',
+        backendUsageOnly: true
+      })
+    }
+  ])
+  vi.mocked(fetchCodexRateLimits).mockReset()
+  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+    provider: 'codex',
+    session: null,
+    weekly: null,
+    updatedAt: now,
+    error: 'Rate limited',
+    status: 'error',
+    usageMetadata: { retryAtMs: now + 60_000 }
+  })
+
+  try {
+    await service.fetchInactiveCodexAccountsOnOpen(true)
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+
+    // Still inside Retry-After hold: forced refresh must admit zero reads.
+    clock.mockReturnValue(now + 30_000)
+    await service.fetchInactiveCodexAccountsOnOpen(true)
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+
+    // Once Retry-After expires: forced refresh resumes.
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+      provider: 'codex',
+      session: { usedPercent: 12, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: now + 61_000,
+      error: null,
+      status: 'ok'
+    })
+    clock.mockReturnValue(now + 61_000)
+    await service.fetchInactiveCodexAccountsOnOpen(true)
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
+  } finally {
+    service.stop()
+    clock.mockRestore()
+  }
+})

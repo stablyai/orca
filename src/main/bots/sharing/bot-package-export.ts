@@ -160,8 +160,9 @@ export class BotShareCandidates {
     const packed = withoutRefusedParts(input.shareable, refused)
     const declared = withNote(botPackageFor(input.bot, packed, input.selection))
     const content = buildBotPackageContent({ bot: declared, files: raw })
-    if (this.candidates.size >= MAX_CANDIDATES) {
-      throw new Error('bot-share-candidate-limit')
+    const overflowCount = Math.max(0, this.candidates.size - MAX_CANDIDATES + 1)
+    for (const oldest of [...this.candidates.keys()].slice(0, overflowCount)) {
+      await this.remove(oldest)
     }
     const candidateId = randomUUID()
     const candidate = await this.pack(

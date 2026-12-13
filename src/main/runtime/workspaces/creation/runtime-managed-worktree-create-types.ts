@@ -6,6 +6,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
+  WorkspaceBotOwner,
   WorkspaceLinkedItem,
   WorkspaceAttachment,
   Worktree
@@ -108,6 +109,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   allowLocalBaseFallback?: boolean
   cliProvenance?: CliWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']
+  botOwner?: WorkspaceBotOwner
   startup?: WorktreeStartupLaunch
   startupDraft?: string
   /** Reuse the launch-selected draft agent without changing caller-requested createdWithAgent. */

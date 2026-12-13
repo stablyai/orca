@@ -25,6 +25,7 @@ import {
 // With how the rig opens its record store, such as the bots teammates' Homes are titled by.
 export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   acquiredAccountHome?: () => AgentSessionAccountHome
+  acquiredProcess?: { pid: number; processStartTimeMs: number | null }
   /** The saved account each child launches on, and what a start would record now. */
   accountKey?: () => string
   /** What a running child should match, when not `accountKey` (null: hold it where it is). */
@@ -49,8 +50,8 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   supportsTurnInterrupt?: boolean
   /** Link the conversation as the child opens, as ACP agents do, not as it is acquired. */
   linksOnOpen?: true
-  /** The process each child reports as its own; otherwise a fixed one that never ran. */
-  agentProcess?: { pid: number; processStartTimeMs: number | null }
+  /** Puts real provider code ahead of the scripted provider (its opener before each acquire). */
+  wrapAdapter?: (scripted: StructuredAgentSessionAdapter) => StructuredAgentSessionAdapter
 }
 
 export const KEPT_ENDED_GENERATION = 'kept-ended'
@@ -147,9 +148,11 @@ export function createQueuedRigProvider(
       return {
         process: {
           hostId: 'local',
-          pid: 4242,
-          processStartTimeMs: 1_700_000_000_000,
-          ...options.agentProcess,
+          pid: options.acquiredProcess?.pid ?? 4242,
+          processStartTimeMs:
+            options.acquiredProcess !== undefined
+              ? options.acquiredProcess.processStartTimeMs
+              : 1_700_000_000_000,
           spawnToken
         },
         acquisitionGeneration:
@@ -234,7 +237,8 @@ export function createQueuedRigProvider(
     return (await host().currentWork(sessionId))?.working() ?? false
   }
 
-  const adapter = options.starting ? scripted : startsWhenPublished(scripted, host)
+  const started = options.starting ? scripted : startsWhenPublished(scripted, host)
+  const adapter = options.wrapAdapter?.(started) ?? started
 
   function finishCompact(): void {
     const { command } = compact.mock.calls.at(-1)![0]

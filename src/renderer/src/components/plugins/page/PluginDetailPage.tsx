@@ -50,6 +50,8 @@ type PluginDetailPageProps = {
   install: ReturnType<typeof usePluginInstallAction>
   /** A catalog refresh is in flight. */
   refreshing: boolean
+  /** Rereads the host's catalog; Show newer uses it when only the preview saw the newer release. */
+  reloadCatalog: () => Promise<readonly NonNullable<PluginListEntry['listing']>[] | null>
   onConsent: (
     pluginKey: string,
     reviewedFingerprint: string,
@@ -88,6 +90,7 @@ export function PluginDetailPage({
   fetchPreview,
   install,
   refreshing,
+  reloadCatalog,
   onConsent,
   onBack,
   hasPreviousPage = false,
@@ -97,7 +100,12 @@ export function PluginDetailPage({
 }: PluginDetailPageProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const model = usePluginPageModel({ entry: currentEntry, fetchPreview, refreshing })
+  const model = usePluginPageModel({
+    entry: currentEntry,
+    fetchPreview,
+    refreshing,
+    reloadCatalog
+  })
   const { entry, plugin, listing, preview, stale } = model
   const palettes = usePluginArtPalettes(entry.pluginKey, listing?.release?.themePreview)
   const tooNew = needsNewerOrca(entry.minimumOrca, orcaVersion) !== null
@@ -206,12 +214,19 @@ export function PluginDetailPage({
       <Alert
         tone="info"
         title={t('auto.components.settings.PluginDetailPage.newerTitle', 'Newer version available')}
-        body={t(
-          'auto.components.settings.PluginDetailPage.newerBody',
-          'The catalog changed while you were here.'
-        )}
+        body={
+          model.rereadFailed
+            ? t(
+                'auto.components.settings.PluginMarketplaceBrowser.refreshFailed',
+                "Couldn't refresh catalogs. Try again."
+              )
+            : t(
+                'auto.components.settings.PluginDetailPage.newerBody',
+                'The catalog changed while you were here.'
+              )
+        }
         action={
-          <Button variant="outline" size="xs" onClick={model.showNewer}>
+          <Button variant="outline" size="xs" disabled={model.rereading} onClick={model.showNewer}>
             {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
           </Button>
         }

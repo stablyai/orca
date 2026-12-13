@@ -27,6 +27,7 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
+import type { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
@@ -36,6 +37,8 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
   redeliver: (mailboxHandle: string) => void
+  invalidate?: (mailboxHandle: string) => void
+  startRetry?: Pick<StructuredMailStartRetry, 'scheduleRefused' | 'clearDeadline' | 'forget'>
 }
 
 function isResend(
@@ -82,6 +85,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           retry(id, mailboxHandle, false)
         }
       }
+    }
+    if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
+      ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
     }
     return 'park'
   }
@@ -200,6 +206,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       return
     }
     admitted = true
+    ctx.startRetry?.clearDeadline(mailboxHandle)
     attempts = db.moveStructuredMailSends(attempts, operationId)
     if (escalationIds) {
       db.markAsDelivered([...escalationIds], mailboxHandle)
@@ -256,6 +263,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
+      if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
+        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
+      }
       return 'park'
     }
     case 'obsolete':
@@ -275,6 +285,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       if (outcome.state === 'accepted' || outcome.state === 'unknown') {
         // One observation of the card answers for every message on it.
         const observed = await mailCustody.observeStructuredMailAttempt(ctx.deps.host, attempts[0]!)
+        if (observed.state.kind === 'accepted') {
+          ctx.startRetry?.forget(mailboxHandle)
+        }
         for (const attempt of attempts) {
           // A send's own answer in doubt points at the mail, as a settling pass would.
           const settled = mailCustody.settleStructuredMailAttempt(
@@ -288,6 +301,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
             queueMicrotask(() => ctx.redeliver(mailboxHandle))
           }
         }
+      }
+      if (outcome.state === 'rejected') {
+        ctx.invalidate?.(mailboxHandle)
       }
       // Pending or rejected: the record decides on a later pass.
       return 'next'

@@ -13,6 +13,11 @@ import {
   selectRepoStoppedWslHostDistro,
   selectRepoWslHostEnvironmentId
 } from './repo-wsl-hosts-turned-off'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useWslBridgeOfflineDistro } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 
 const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
   () =>
@@ -30,6 +35,14 @@ const LazyRepoWslHostsTurnedOffIndicator = lazyWithRetry(
   { reloadKey: 'repo-wsl-hosts-turned-off-indicator' }
 )
 
+const LazyRepoWslBridgeOfflineIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslBridgeOfflineIndicator').then((module) => ({
+      default: module.RepoWslBridgeOfflineIndicator
+    })),
+  { reloadKey: 'repo-wsl-bridge-offline-indicator' }
+)
+
 const LazyRepoScanUnavailableBadge = lazyWithRetry(
   () =>
     import('./RepoScanUnavailableBadge').then((module) => ({
@@ -44,6 +57,16 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
   const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
   const hostId = useAppStore((s) => selectRepoWslHostEnvironmentId(s, repo))
   const stoppedHostDistro = useAppStore((s) => selectRepoStoppedWslHostDistro(s, repo))
+  const offlineDistro = useWslBridgeOfflineDistro(repo)
+  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+  // Offline outranks a stopped distro: starting it would bring nothing back.
+  if (offlineDistro) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslBridgeOfflineIndicator repo={repo} distro={offlineDistro} />
+      </React.Suspense>
+    )
+  }
   if (detected && !detected.authoritative && detected.wslDistroStopped) {
     return (
       <React.Suspense fallback={null}>
@@ -64,10 +87,10 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
     )
   }
   // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
-  if (wslHostsTurnedOff && wslHostsAvailable()) {
+  if (wslHostsTurnedOff && host?.kind === 'runtime' && wslHostsAvailable()) {
     return (
       <React.Suspense fallback={null}>
-        <LazyRepoWslHostsTurnedOffIndicator />
+        <LazyRepoWslHostsTurnedOffIndicator environmentId={host.environmentId} />
       </React.Suspense>
     )
   }

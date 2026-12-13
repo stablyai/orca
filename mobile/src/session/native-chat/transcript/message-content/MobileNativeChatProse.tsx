@@ -19,6 +19,7 @@ import {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import {
@@ -35,14 +36,14 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
- *  text the message keeps for copy. */
+ *  text the message keeps for copy, without attachment tokens already shown as actions. */
 export function userProseText(
   message: Pick<NativeChatMessage, 'drawnMarkdown'>,
   text: string
 ): { text: string; slackMentions?: true } {
   return message.drawnMarkdown === undefined
-    ? { text }
-    : { text: message.drawnMarkdown, slackMentions: true }
+    ? { text: stripNativeChatAttachmentTokens(text) }
+    : { text: stripNativeChatAttachmentTokens(message.drawnMarkdown), slackMentions: true }
 }
 
 export function Prose({
@@ -128,17 +129,18 @@ export function Prose({
       )
     }
     if (userMessage) {
-      return (
+      return text ? (
         <MobileNativeChatMarkdown
           content={text}
           tone="userMessage"
           slackMentions={slackMentions}
-          rangeSelectable
+          // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
+          rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
           {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}
         />
-      )
+      ) : null
     }
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>

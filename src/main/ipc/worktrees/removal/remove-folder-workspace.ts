@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
+  isRepoOnCatalogHost,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -22,6 +23,8 @@ import {
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -57,6 +60,13 @@ export async function removeFolderWorkspace(
     allowFailure: args.allowFailedArchiveHook === true,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
+  // When skipped, check for a configured archive script without starting a stopped WSL distro.
+  const archiveSkipped =
+    args.skipArchive === true &&
+    isRepoOnCatalogHost(repo) &&
+    (await hasEffectiveArchiveScriptAsync(repo, undefined, {
+      canReadFilesystem: async () => !(await blockedWslDistroForPath(repo.path))
+    }))
   const ownerHost = parseExecutionHostId(removalHostId)
   const gate = await runtime.acquireFileWatcherRemoval(
     repo.path,
@@ -105,7 +115,10 @@ export async function removeFolderWorkspace(
     )
     removeFolderWorkspaceRunnerFiles(repo, args.worktreeId)
     notifyWorktreesChanged(mainWindow, repoId)
-    return archiveHookOverride ? { archiveHookOverride } : {}
+    return {
+      ...(archiveHookOverride ? { archiveHookOverride } : {}),
+      ...(archiveSkipped ? { archiveHookSkipped: { reason: 'skipped' as const } } : {})
+    }
   } finally {
     await gate.finish(false)
   }

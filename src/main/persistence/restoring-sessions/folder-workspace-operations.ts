@@ -142,6 +142,7 @@ export class FolderWorkspacePersistenceOperations {
         | 'lastTerminalUseAt'
         | 'diffComments'
         | 'externalConversations'
+        | 'botOwner'
       >
     > &
       WorkspaceAttachmentMutation &
@@ -257,6 +258,9 @@ export class FolderWorkspacePersistenceOperations {
     }
     if (updates.externalConversations !== undefined) {
       workspace.externalConversations = updates.externalConversations
+    }
+    if ('botOwner' in updates) {
+      workspace.botOwner = updates.botOwner
     }
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(

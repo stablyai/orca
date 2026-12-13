@@ -19,11 +19,12 @@ import type { DashboardCardBot } from '../../../../../shared/agent-status/presen
 import { dashboardBotLabeler } from '../board/agent-dashboard-filter-options'
 import { toggleDashboardFilter } from '../board/agent-board-filtering'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
+import { appStoreActions } from '@/store/actions'
 
 function HiddenBotSettings({ bots }: { bots: DashboardCardBot[] }): React.JSX.Element {
   const t = useTranslate()
   const hidden = useAppStore((s) => s.settings?.experimentalAgentDashboardHiddenBotKeys)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [saving, startTransition] = useTransition()
   const label = dashboardBotLabeler(bots)
   return (
@@ -79,7 +80,7 @@ export function AgentDashboardSettingsMenu({
   const t = useTranslate()
   const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
   const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {
     if (next === mode) {

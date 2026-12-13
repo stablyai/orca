@@ -1,6 +1,5 @@
-// A comment's files as file links, styled as chat's: their names in one wrapping line. A stored file
-// opens chat's preview; any other goes through the item view's link handler (popover, ⌘ / ⇧⌘ clicks).
-// A stored HTML file is a page, so it takes the link handler too, which opens HTML where http links do.
+// A comment's files as file links, styled as chat's: their names in one wrapping line. A click goes
+// through the item view's link handler (popover, ⌘ / ⇧⌘ clicks); chat's preview is only a fallback.
 import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'

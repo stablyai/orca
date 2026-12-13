@@ -197,3 +197,37 @@ it('reads a row fresh when its index never answers, and stops asking for the res
   expect(await reuse.read(worktree, null, parts)).toEqual({ local, refs })
   expect(hungStat.calls).toBe(1)
 })
+
+it('keeps a row that waits for budget while its index never answers, and reuses it once it does', async () => {
+  const { repo, worktree } = createRepoWithWorktree()
+  const refs: WorkspaceCleanupRefGitEvidence = {
+    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+    unpushed: 'unpushed-commits'
+  }
+  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
+  const memo = new WorkspaceCleanupGitEvidenceReuse()
+  const runPass = async (readBudget?: number): Promise<unknown> => {
+    const pass = memo.beginPass({ reuse: true, now: NOW, readBudget })
+    const read = pass
+      .forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+      .read(worktree, null, parts)
+    if (hungStat.path) {
+      await vi.advanceTimersByTimeAsync(8_000)
+    }
+    const halves = await read
+    pass.commit([worktree.id])
+    return halves
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await runPass()
+  expect(parts.readLocal).toHaveBeenCalledTimes(1)
+
+  hungStat.path = resolve(repo.path, '.git', 'worktrees', 'wt', 'index')
+  // Out of budget with unreadable keys, the row waits unread.
+  expect(await runPass(0)).toBe('deferred')
+
+  hungStat.path = ''
+  expect(await runPass()).toEqual({ local, refs })
+  expect(parts.readLocal).toHaveBeenCalledTimes(1)
+  expect(parts.readRefs).toHaveBeenCalledTimes(1)
+})

@@ -7,12 +7,12 @@ import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
 import {
-  browserGuestToolKeyFromEvent,
   isBrowserGrabActionKey,
   isBrowserGuestToolKey,
   type BrowserAnnotateToolKey,
   type GrabIntent
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { BrowserGuestToolsTransport } from './browser-guest-tools-transport'
@@ -138,7 +138,7 @@ export function useBrowserGrabShortcuts({
         !e.altKey &&
         !e.shiftKey &&
         !e.repeat &&
-        browserGuestToolKeyFromEvent(e) === 'x' &&
+        layoutLetterFromKeyEvent(e) === 'x' &&
         hasSelectedElements &&
         window.getSelection()?.isCollapsed !== false
       ) {
@@ -245,7 +245,7 @@ export function useBrowserGrabShortcuts({
       ) {
         return
       }
-      const key = browserGuestToolKeyFromEvent(e)
+      const key = layoutLetterFromKeyEvent(e)
       if (key !== 'c' && key !== 's') {
         return
       }

@@ -88,7 +88,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
-    createComposition: (input) => {
+    createComposition: (input, { onActivitySettled }) => {
       // Authority replacement rebinds this composition-owned transport to the new lease.
       const fileChannel = new BrowserClientFileChannelTransport()
       const stagingRoot = browserClientFileStagingRoot(input.environmentId)
@@ -146,6 +146,7 @@ const browserClientHosts =
           { handler, getPageInventory, onAuthority, onTransportLost, onReconnected, onError }
         ) => {
           const host = new PairedRuntimeBrowserClientHost({
+            environmentId: input.environmentId,
             connection: next.connection,
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
@@ -173,7 +174,8 @@ const browserClientHosts =
           routes.pageMetadata.bind(host)
           return host
         },
-        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error)
+        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error),
+        onActivitySettled
       })
     }
   })
@@ -274,6 +276,7 @@ function createNetworkRoutes(
     viewer,
     createRoute: (executionHost) =>
       new PairedRuntimeBrowserNetworkRoute({
+        environmentId,
         connection,
         lease: authority,
         executionHost,

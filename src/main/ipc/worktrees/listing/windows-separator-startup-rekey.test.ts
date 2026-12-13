@@ -37,9 +37,12 @@ const tabs = (id: string, count: number) =>
   Array.from({ length: count }, (_, i) => terminalTab(`tab-${i}`, id, null, null))
 
 beforeEach(() => {
+  // Windows startup GC drops missing checkouts idle 30 days, so keep the small seeded times recent.
+  vi.setSystemTime(1_000)
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-startup-'))
 })
 afterEach(async () => {
+  vi.useRealTimers()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
@@ -292,11 +295,16 @@ it('puts every merged unified tab in a group the kept layout shows', () => {
 it('moves the C:\\ tabs even when the C:/ metadata row is newer and wins', async () => {
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
-  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
+  written.setWorktreeMeta(local(backslashId), {
+    displayName: 'renamed-main',
+    lastActivityAt: 100,
+    sortOrder: 11
+  })
   const listedRow = written.setWorktreeMeta(local(forwardId), {
     displayName: '',
     comment: 'newer note',
-    lastActivityAt: 999
+    lastActivityAt: 999,
+    sortOrder: 42
   })
   written.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
@@ -312,7 +320,7 @@ it('moves the C:\\ tabs even when the C:/ metadata row is newer and wins', async
   // The newer listed row's values and identity stand.
   expect(store.getWorktreeMeta(forwardId)?.comment).toBe('newer note')
   expect(store.getWorktreeMeta(forwardId)?.instanceId).toBe(listedRow.instanceId)
-  expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(listedRow.sortOrder)
+  expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(42)
 })
 
 it('points the active group at the fold target when it named a folded group', () => {

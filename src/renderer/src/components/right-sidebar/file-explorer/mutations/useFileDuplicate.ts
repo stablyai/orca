@@ -7,6 +7,7 @@ import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadat
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 import { copyNameCandidate } from '../../../../../../shared/file-import/import-copy-name'
+import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 
 /** Strip Electron invoke error wrappers before showing the underlying message. */
 function extractIpcErrorMessage(err: unknown, fallback: string): string {
@@ -37,6 +38,7 @@ export function useFileDuplicate({
       const name = basename(node.path)
 
       const run = async (): Promise<void> => {
+        const historyMark = getFileExplorerHistoryMark()
         const operationGuard = captureFileExplorerOperationGuard(
           activeWorktreeId,
           node.operationOwner
@@ -79,6 +81,8 @@ export function useFileDuplicate({
             throw err
           }
         }
+
+        dropFileExplorerHistoryThrough(historyMark)
 
         // Refresh failures must not report an already-successful copy as failed.
         try {

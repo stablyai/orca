@@ -20,8 +20,19 @@ vi.mock('../team-share/bot-team-share-rpc', () => ({
   removeBotTeamShare: vi.fn(async () => ({})),
   resendBotTeamShare: vi.fn(async () => ({ emailed: true }))
 }))
+const hostAccount = vi.hoisted(
+  (): {
+    current: {
+      state: string
+      email?: string
+      displayName?: string
+    }
+  } => ({
+    current: { state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo Kim' }
+  })
+)
 vi.mock('@/lib/bot-host-orca-account', () => ({
-  useBotHostOrcaAccount: () => ({ state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo Kim' }),
+  useBotHostOrcaAccount: () => hostAccount.current,
   useBotHostOnOwnAccount: () => true
 }))
 vi.mock('../team-share/use-bot-panel-sharing', () => ({
@@ -106,6 +117,7 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   shown = agent
+  hostAccount.current = { state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo Kim' }
   tree.chats = []
 })
 
@@ -228,5 +240,94 @@ describe('BotPeoplePanel', () => {
     })
     expect(screen.queryByText(`Remove ${who}’s access?`)).toBeNull()
     expect(removeBotTeamShare).toHaveBeenCalledWith(agent, shareId)
+  })
+
+  it('shows the host email on the owner row when display name is absent, and plain Owner without duplicate label when neither is set', async () => {
+    shown = {
+      ...mateCopy,
+      shareViewer: {
+        accountId: 'a1',
+        ownerName: 'host@example.com',
+        teammates: [
+          { accountId: 'a1', name: 'alice@example.com', joined: true },
+          { accountId: 'a2', name: 'bo@example.com', joined: true }
+        ]
+      }
+    }
+    await mount()
+    const withEmail = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
+      name: props.name,
+      description: props.description
+    }))
+    expect(withEmail.slice(-3)).toEqual([
+      { name: 'alice@example.com', description: 'You' },
+      { name: 'host@example.com', description: 'Owner' },
+      { name: 'bo@example.com', description: null }
+    ])
+
+    cleanup()
+    vi.clearAllMocks()
+    // Neither display name nor email (e.g. signed-out host or an old share record without email).
+    shown = {
+      ...mateCopy,
+      shareViewer: {
+        accountId: 'a1',
+        ownerName: null,
+        teammates: [
+          { accountId: 'a1', name: '', joined: true },
+          { accountId: 'a2', name: '', joined: true }
+        ]
+      }
+    }
+    await mount()
+    const fallback = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
+      name: props.name,
+      description: props.description
+    }))
+    expect(fallback.slice(-3)).toEqual([
+      { name: 'You', description: null },
+      { name: 'Owner', description: null },
+      { name: 'Teammate', description: null }
+    ])
+  })
+
+  it('falls back to email on owner’s view for unnamed host and teammates, and to Owner when email is absent', async () => {
+    hostAccount.current = { state: 'signed-in', email: 'host@example.com' }
+    shown = {
+      ...agent,
+      shares: BotSharesSchema.parse([
+        {
+          kind: 'account',
+          shareId: 's-unnamed',
+          accountId: 'a-unnamed',
+          email: 'carol@example.com',
+          addedAt: 1,
+          acceptedAt: 2
+        }
+      ])
+    }
+    await mount()
+    const withEmail = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
+      name: props.name,
+      description: props.description
+    }))
+    expect(withEmail.slice(-2)).toEqual([
+      { name: 'host@example.com', description: 'You · owner' },
+      { name: 'carol@example.com', description: null }
+    ])
+
+    cleanup()
+    vi.clearAllMocks()
+    // Old host account status without displayName or email field.
+    hostAccount.current = { state: 'signed-in' }
+    await mount()
+    const noEmail = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
+      name: props.name,
+      description: props.description
+    }))
+    expect(noEmail.slice(-2)).toEqual([
+      { name: 'Owner', description: 'You · owner' },
+      { name: 'carol@example.com', description: null }
+    ])
   })
 })

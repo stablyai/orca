@@ -9,7 +9,7 @@ export type BotsGlobalSettings = {
   botsEnabled?: boolean
   /** Host-qualified Bot keys hidden by default in both Agent Dashboard views. */
   experimentalAgentDashboardHiddenBotKeys?: string[]
-  /** New Home Chat starts without asking, once the owner ticked Don't ask again. */
+  /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean

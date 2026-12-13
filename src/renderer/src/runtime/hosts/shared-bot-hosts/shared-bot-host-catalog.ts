@@ -16,6 +16,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
@@ -179,13 +180,24 @@ export type AgentHomeContext = {
 }
 
 /** The shares whose agent's Home is `folderWorkspaceId`, in the share list's order. */
-function homeShares(folderWorkspaceId: string, botId: string | undefined): SharedBotHostView[] {
+function homeShares(
+  folderWorkspaceId: string,
+  botId: string | undefined,
+  rows: readonly AgentHomeRow[] | undefined
+): SharedBotHostView[] {
+  const scoped = parseSharedFolderWorkspaceId(folderWorkspaceId)
+  if (scoped) {
+    return views.filter((view) => view.shareId === scoped.shareId)
+  }
+  const heldByNonShare =
+    rows?.some(
+      (row) => row.id === folderWorkspaceId && !isSharedBotHost(getRepoExecutionHostId(row))
+    ) ?? false
   return views.filter((view) => {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
-    const bots = readHostBots(hostId)
     return (
-      bots.some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
-      (botId !== undefined && view.botId === botId && !readBotHostListed(hostId))
+      readHostBots(hostId).some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
+      (!heldByNonShare && botId !== undefined && view.botId === botId && !readBotHostListed(hostId))
     )
   })
 }
@@ -204,7 +216,7 @@ export function agentHomeHostId(
   if (scope?.type !== 'folder') {
     return null
   }
-  const shares = homeShares(scope.folderWorkspaceId, context.botId)
+  const shares = homeShares(scope.folderWorkspaceId, context.botId, context.rows)
   if (shares.length === 0) {
     return null
   }

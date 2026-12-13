@@ -44,8 +44,10 @@ it('claims nothing when the chat closes while its owed work is being read', asyn
     hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
   })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const running = await rig.workingSend()
   const picked = rig.send('On Codex', 'queue-if-active', { targetSelection: { agent: 'codex' } })
-  expect(await picked.result).toMatchObject({ ok: true })
+  expect(await picked.result).toMatchObject({ ok: true, value: { queued: {} } })
+  await rig.settleAccepted(running, 'running')
   await eventually(() => expect(owes.asked).toBeGreaterThan(0))
   const closing = rig.dispose()
   rig = undefined

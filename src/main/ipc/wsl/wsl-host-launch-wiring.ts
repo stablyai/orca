@@ -1,11 +1,17 @@
 /** #49559: the launch connect's schedule and the per-host "Connect on launch" switch's IPC. */
-import { BrowserWindow, type IpcMain } from 'electron'
+import { app, BrowserWindow, type IpcMain } from 'electron'
 import { isHiddenHelperContents } from '../../browser/hidden-helper-window'
 import { runAfterFirstWindowShown } from '../../startup/main-window/first-window-deferral'
 import { setWslHostConnectOnLaunch } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
+import {
+  createWslFocusRecheck,
+  recheckStoppedWslDistros,
+  type WslStoppedDistroRecheck
+} from '../../wsl/host-lifecycle/wsl-stopped-distro-recheck'
 
 // Headless serve and a window that never shows still get their launch connect.
 const LAUNCH_CONNECT_FALLBACK_MS = 15_000
@@ -43,7 +49,13 @@ export function runAfterFirstAppWindowPaint(task: () => void, fallbackMs: number
 }
 
 /** Adopts the holders, then connects at launch off the startup path, once the first window painted. */
-export function startWslHostServiceThenLaunchConnect(service: WslHostService): void {
+export function startWslHostServiceThenLaunchConnect(
+  service: WslHostService,
+  recheck: WslStoppedDistroRecheck = recheckStoppedWslDistros,
+  focusRecheck: () => Promise<void> = createWslFocusRecheck(recheck, {
+    pruneReadWaits: pruneUnwantedReasks
+  })
+): void {
   const started = service.start()
   void started.catch((error: unknown) => {
     console.warn('[wsl-hosts] Could not adopt WSL distro holders:', error)
@@ -52,6 +64,8 @@ export function startWslHostServiceThenLaunchConnect(service: WslHostService): v
   if (import.meta.env.MODE === 'e2e' && readFakeWslHostsConfig()) {
     return
   }
+  // A distro started from a Windows shell tells Orca nothing; returning to Orca re-reads it.
+  app.on('browser-window-focus', () => void focusRecheck().catch(() => {}))
   void started
     .catch(() => {})
     .then(() =>

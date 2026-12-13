@@ -90,7 +90,10 @@ export function MobileMcpWorkspacesPage(props: {
                   if (on) {
                     triggerSelection()
                   }
-                  choose(toggleMcpWorkspace(chosen, workspace.key), all ? undefined : chosen)
+                  choose(
+                    toggleMcpWorkspace(chosen, workspace.key, knownNames),
+                    all ? undefined : chosen
+                  )
                 }}
               />
             )

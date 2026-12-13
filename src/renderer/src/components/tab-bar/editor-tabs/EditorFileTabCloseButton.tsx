@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 
 export function EditorFileTabCloseButton({
@@ -15,17 +16,16 @@ export function EditorFileTabCloseButton({
   return (
     <button
       className={`flex items-center justify-center w-4 h-4 rounded-sm ${
-        // Only the active tab shows a close button (a dirty one on hover, over its dot).
-        !showsSelectionChrome
-          ? INACTIVE_TAB_CLOSE_BUTTON_CLASSES
-          : fileIsDirty
-            ? 'hidden group-hover:flex group-focus-within:flex text-muted-foreground hover:text-foreground hover:bg-muted'
-            : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+        // Active clean tabs keep the close button visible; inactive or dirty tabs reveal it on hover/focus.
+        showsSelectionChrome && !fileIsDirty
+          ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
+          : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
       }`}
       type="button"
       // Share the real close affordance with simulator tabs so E2E exercises their actual button.
       data-tab-close-button="true"
       aria-label={t('auto.components.tab.bar.EditorFileTabCloseButton.4655cf570e', 'Close tab')}
+      {...keepFocusPressProps}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
@@ -52,15 +52,12 @@ export function EditorFileTabStatusSlot({
   return (
     <div className="relative flex items-center justify-center w-4 h-4 shrink-0">
       {isDirty && (
-        // Gives way to the close button where it shows: the active tab's on hover/focus, an inactive tab's on keyboard
-        // focus. Pinned tabs have none, so their dot stays.
+        // Gives way to the close button on hover or keyboard focus; pinned tabs have none, so their dot stays.
         <span
           className={`absolute size-1.5 rounded-full bg-foreground/60${
             isPinned
               ? ''
-              : showsSelectionChrome
-                ? ' group-hover:hidden group-focus-within:hidden'
-                : ' group-has-[[data-tab-close-button]:focus-visible]:hidden'
+              : ' group-hover:hidden group-has-[[data-tab-close-button]:focus-visible]:hidden'
           }`}
         />
       )}

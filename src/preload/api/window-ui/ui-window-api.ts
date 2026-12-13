@@ -5,6 +5,7 @@ import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
@@ -29,7 +30,9 @@ export type UiWindowApi = {
     eventImage?: Blob
     /** A marked notes image to save in place of the clipboard's image. */
     png?: Uint8Array
-    /** Desktop only: the paste event's picture as bytes (IPC cannot clone a Blob), after the native read found none. */
+    /** The name a marked notes image is saved under, so its chip reads as which image it is. */
+    fileName?: string
+    /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
     eventImageBytes?: Uint8Array
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */
@@ -53,7 +56,8 @@ export type UiWindowApi = {
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => void
+  /** Reports native action dispatch, not clipboard delivery. */
+  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
@@ -64,7 +68,9 @@ export type UiWindowApi = {
   ) => Promise<{ ok: boolean; reason?: string }>
   getZoomLevel: () => number
   setZoomLevel: (level: number) => void
-  syncTrafficLights: (zoomFactor: number) => void
+  /** True when the window was created with Electron's native Window Controls Overlay. */
+  hasNativeTitleBarOverlay?: boolean
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors) => void
   setMarkdownEditorFocused: (focused: boolean) => void
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null) => void
   markPlainTextContextMenuTarget: () => void
@@ -75,6 +81,8 @@ export type UiWindowApi = {
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
+  /** Fires when the user starts dragging the window (macOS/Windows). */
+  onWindowWillMove?: (callback: () => void) => () => void
   minimize: () => void
   maximize: () => void
   isMaximized: () => Promise<boolean>

@@ -2,17 +2,17 @@
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import {
+  ParagraphElementSchema,
+  renderParagraphElement,
+  type ParagraphElement
+} from './google-docs-paragraph-element'
 
-type TextRun = {
-  content?: string
-  suggestedInsertionIds?: string[]
-  suggestedDeletionIds?: string[]
-}
 type Element = {
   startIndex?: number
   endIndex?: number
   paragraph?: {
-    elements?: { startIndex?: number; textRun?: TextRun }[]
+    elements?: ParagraphElement[]
     paragraphStyle?: { namedStyleType?: string }
     bullet?: { listId?: string; nestingLevel?: number }
   }
@@ -25,20 +25,7 @@ const ElementSchema: z.ZodType<Element> = lazyZodSchema(() =>
       endIndex: z.number().optional(),
       paragraph: z
         .object({
-          elements: z
-            .array(
-              z.object({
-                startIndex: z.number().optional(),
-                textRun: z
-                  .object({
-                    content: z.string().optional(),
-                    suggestedInsertionIds: z.array(z.string()).optional(),
-                    suggestedDeletionIds: z.array(z.string()).optional()
-                  })
-                  .optional()
-              })
-            )
-            .optional(),
+          elements: z.array(ParagraphElementSchema).optional(),
           paragraphStyle: z.object({ namedStyleType: z.string().optional() }).optional(),
           bullet: z
             .object({ listId: z.string().optional(), nestingLevel: z.number().optional() })
@@ -130,23 +117,9 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
   const tabs = flatTabs(doc)
   const parts = tabs.map((tab) => {
     const lists = tab.documentTab?.lists ?? {}
-    const runText = (run: TextRun) => {
-      const content = (run.content ?? '').replace(/\n$/, '')
-      for (const id of [
-        ...(run.suggestedInsertionIds ?? []),
-        ...(run.suggestedDeletionIds ?? [])
-      ]) {
-        suggestions.add(id)
-      }
-      return run.suggestedDeletionIds?.length
-        ? `[-${content}-]`
-        : run.suggestedInsertionIds?.length
-          ? `[+${content}+]`
-          : content
-    }
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
-        .map((part) => (part.textRun ? runText(part.textRun) : ''))
+        .map((part) => renderParagraphElement(part, suggestions))
         .join('')
         .replaceAll(String.fromCharCode(11), '\n')
     const render = (content: Element[]): string[] =>

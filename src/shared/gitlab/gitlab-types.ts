@@ -9,7 +9,8 @@ import type {
 import type { HostedReviewDecision } from '../source-control/hosted-review/hosted-review-contracts'
 
 // Why: flat owner/repo is inadequate — projects nest (`group/subgroup/project`) and self-hosted hosts must travel with the path for URL/glab targeting.
-export type GitLabProjectRef = { host: string; path: string }
+// `subfolder` is the instance's relative URL root: API paths omit it, web URLs need it.
+export type GitLabProjectRef = { host: string; path: string; subfolder?: string }
 
 // Retain GitLab-native opened state rather than ambiguously mapping to GitHub open.
 

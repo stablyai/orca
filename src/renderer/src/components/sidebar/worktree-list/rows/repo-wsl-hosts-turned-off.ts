@@ -4,12 +4,9 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
-
-// Why: live, failed, or stopped statuses explain themselves; only a never-dialed or idle host needs this hint.
-const NOT_DIALED_STATES = new Set(['idle', 'closed'])
+import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 
 type RepoHostState = Pick<AppState, 'runtimeEnvironments'>
 type RepoHostRef = Pick<Repo, 'executionHostId' | 'connectionId'>
@@ -43,13 +40,5 @@ export function selectRepoOnTurnedOffWslHost(
   state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'wslHostStatuses'>,
   repo: RepoHostRef
 ): boolean {
-  if (isWslHostsSettingOn(state.settings)) {
-    return false
-  }
-  const environmentId = selectRepoWslHostEnvironmentId(state, repo)
-  if (!environmentId) {
-    return false
-  }
-  const hostState = state.wslHostStatuses[environmentId]?.state
-  return !hostState || NOT_DIALED_STATES.has(hostState)
+  return selectWslHostAwaitingUserConnect(state, selectRepoWslHostEnvironmentId(state, repo))
 }
