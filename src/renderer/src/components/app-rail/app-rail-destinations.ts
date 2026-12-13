@@ -12,10 +12,31 @@ import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
 import { APP_RAIL_PAGE_IDS } from './app-rail-layout'
+import type { Translate } from '@/i18n/use-translate'
 
 // MCP servers opens a Settings section, so it isn't a top-level page.
 export const APP_RAIL_DESTINATION_IDS = [...APP_RAIL_PAGE_IDS, 'mcp-servers'] as const
 export type AppRailDestinationId = (typeof APP_RAIL_DESTINATION_IDS)[number]
+
+// The list rows' labels, so the rail reads the same.
+export const destinationLabel = (id: AppRailDestinationId, t: Translate): string => {
+  switch (id) {
+    case 'tasks':
+      return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
+    case 'automations':
+      return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
+    case 'artifacts':
+      return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
+    case 'skills':
+      return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
+    case 'plugins':
+      return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
+    case 'mcp-servers':
+      return t('settings.mcpServers.title', 'MCP servers')
+    case 'mobile':
+      return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
+  }
+}
 
 // The same visibility preferences the list rows read.
 const DESTINATION_VISIBLE: Record<
@@ -94,8 +115,12 @@ export function shownRailDestinationsFromKey(key: string): AppRailDestinationId[
   return APP_RAIL_DESTINATION_IDS.filter((id) => shown.includes(id))
 }
 
-export const selectCurrentRailDestination = (s: AppState): AppRailDestinationId | null =>
-  isRailDestinationId(s.activeView) ? s.activeView : null
+export function selectCurrentRailDestination(s: AppState): AppRailDestinationId | null {
+  if (s.activeView === 'settings' && s.mcpServersSettingsActive) {
+    return 'mcp-servers'
+  }
+  return isRailDestinationId(s.activeView) ? s.activeView : null
+}
 
 /**
  * Open a rail destination. From Settings this runs only after its discard check approves, and Settings closes first so
@@ -103,6 +128,9 @@ export const selectCurrentRailDestination = (s: AppState): AppRailDestinationId 
  * destination is left as it is: re-opening would reset its page state.
  */
 export function activateRailDestination(id: AppRailDestinationId): void {
+  if (selectCurrentRailDestination(useAppStore.getState()) === id) {
+    return
+  }
   navigateFromRail(() => {
     if (useAppStore.getState().activeView === 'settings') {
       useAppStore.getState().closeSettingsPage()

@@ -32,6 +32,7 @@ export type AppRailPreferences = Partial<
     | 'showArtifactsButton'
     | 'showSkillsButton'
     | 'showPluginsButton'
+    | 'showMcpServersButton'
     | 'showMobileButton'
   >
 >
@@ -67,6 +68,7 @@ export type UISliceContextual = {
   openSettingsPage: () => void
   closeSettingsPage: () => void
   settingsNavigationTarget: SettingsNavigationTarget | null
+  mcpServersSettingsActive: boolean
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void
   /** Section Settings reopens on when nothing targets one. Renderer-only; never persisted. */

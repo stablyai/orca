@@ -56,6 +56,7 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
         }
       }),
     settingsNavigationTarget: null,
+    mcpServersSettingsActive: false,
     openSettingsTarget: (target) => {
       if (!isSettingsNavigationTarget(target)) {
         if (import.meta.env.DEV) {

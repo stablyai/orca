@@ -48,6 +48,7 @@ import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
 import {
   APP_RAIL_DESTINATION_IDS,
   activateRailDestination,
+  destinationLabel,
   selectCurrentRailDestination,
   selectShownRailDestinationsKey,
   setRailDestinationShown,
@@ -237,25 +238,7 @@ export function AppRail({
   // The toolbar inside the landmark gets its own name so screen readers don't hear "App navigation" twice.
   const toolsLabel = t('appRail.toolsLabel', 'App tools')
   const workspacesLabel = t('appRail.workspaces', 'Workspaces')
-  // The list rows' labels and icons, so the rail reads the same.
-  const destinationLabel = (id: AppRailDestinationId): string => {
-    switch (id) {
-      case 'tasks':
-        return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
-      case 'automations':
-        return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
-      case 'artifacts':
-        return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
-      case 'skills':
-        return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
-      case 'plugins':
-        return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
-      case 'mcp-servers':
-        return t('settings.mcpServers.title', 'MCP servers')
-      case 'mobile':
-        return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
-    }
-  }
+  // The list rows' icons, so the rail reads the same.
   const destinationIcon = (
     id: AppRailDestinationId,
     size: number,
@@ -287,7 +270,7 @@ export function AppRail({
       (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
-    label: destinationLabel(id),
+    label: destinationLabel(id, t),
     icon: destinationIcon(id, 14, undefined, 'size-3.5'),
     shown: shownDestinationSet.has(id),
     onToggle: () => setRailDestinationShown(id, !shownDestinationSet.has(id))
@@ -395,11 +378,11 @@ export function AppRail({
             />
           ) : null}
           {railDestinations.map((id) => (
-            <RailItem key={id} tooltip={destinationLabel(id)}>
+            <RailItem key={id} tooltip={destinationLabel(id, t)}>
               <AppRailButton
                 itemId={id}
                 icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
-                label={destinationLabel(id)}
+                label={destinationLabel(id, t)}
                 active={destinationActive(id)}
                 tabStop={tabStopItem === id}
                 onClick={() => activateRailDestination(id)}
@@ -412,7 +395,7 @@ export function AppRail({
               customizeRows={customizeRows}
               destinations={foldedDestinations.map((id) => ({
                 id,
-                label: destinationLabel(id),
+                label: destinationLabel(id, t),
                 icon: destinationIcon(id, 14),
                 current: destinationActive(id),
                 // Automations focuses its own title when opened.
@@ -434,7 +417,7 @@ export function AppRail({
           <AppRailAccountMenu
             help={help}
             milestones={milestones}
-            settingsActive={settingsActive}
+            settingsActive={settingsActive && !shownCurrentDestination}
             onOpenSettings={openSettings}
             tabStop={tabStopItem === 'account'}
           />
