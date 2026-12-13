@@ -35520,7 +35520,7 @@
     "searchRefs": "Поиск веток и тегов",
     "moreRefs_one": "Ещё {{count}} ветка или тег",
     "moreRefs_few": "Ещё {{count}} ветки или тега",
-    "moreRefs_many": "Ещё {{count}} веток и тегов",
+    "moreRefs_many": "Ещё {{count}} веток или тегов",
     "moreRefs_other": "Ещё {{count}} ветки или тега",
     "oldServer": "Эта версия Orca на сервере показывает только текущую ветку",
     "copyBranch": "Копировать имя ветки",

@@ -30299,7 +30299,7 @@
     "chosenBranches": "选定分支",
     "searchRefs": "搜索分支和标签",
     "moreRefs_one": "另外 {{count}} 个分支或标签",
-    "moreRefs_other": "另外 {{count}} 个分支和标签",
+    "moreRefs_other": "另外 {{count}} 个分支或标签",
     "oldServer": "此服务器的 Orca 版本仅显示当前分支",
     "copyBranch": "复制分支名称",
     "switchWorkspace": "切换到工作区",

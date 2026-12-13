@@ -30378,7 +30378,7 @@
     "chosenBranches": "선택한 브랜치",
     "searchRefs": "브랜치 및 태그 검색",
     "moreRefs_one": "브랜치 또는 태그 {{count}}개 더 보기",
-    "moreRefs_other": "브랜치 및 태그 {{count}}개 더 보기",
+    "moreRefs_other": "브랜치 또는 태그 {{count}}개 더 보기",
     "oldServer": "이 서버의 Orca 버전은 현재 브랜치만 표시합니다",
     "copyBranch": "브랜치 이름 복사",
     "switchWorkspace": "워크스페이스로 전환",

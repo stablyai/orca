@@ -30436,7 +30436,7 @@
     "chosenBranches": "選択したブランチ",
     "searchRefs": "ブランチとタグを検索",
     "moreRefs_one": "他に {{count}} 件のブランチまたはタグ",
-    "moreRefs_other": "他に {{count}} 件のブランチとタグ",
+    "moreRefs_other": "他に {{count}} 件のブランチまたはタグ",
     "oldServer": "このサーバーのOrcaは現在のブランチのみ表示します",
     "copyBranch": "ブランチ名をコピー",
     "switchWorkspace": "ワークスペースに切り替え",

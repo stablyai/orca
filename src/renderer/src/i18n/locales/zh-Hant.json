@@ -34358,7 +34358,7 @@
     "chosenBranches": "選定分支",
     "searchRefs": "搜尋分支和標籤",
     "moreRefs_one": "另外 {{count}} 個分支或標籤",
-    "moreRefs_other": "另外 {{count}} 個分支和標籤",
+    "moreRefs_other": "另外 {{count}} 個分支或標籤",
     "oldServer": "此伺服器的 Orca 版本僅顯示目前分支",
     "copyBranch": "複製分支名稱",
     "switchWorkspace": "切換至工作區",
