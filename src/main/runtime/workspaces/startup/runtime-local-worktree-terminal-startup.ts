@@ -126,6 +126,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(request.startupTitle ? { title: request.startupTitle } : {}),
         ...(setup && startup ? { claudeAgentTeamsSourceCommand: startup.command } : {}),
         env: sequencedStartup.env,
+        envToDelete: sequencedStartup.envToDelete,
         ...(sequencedStartup.launchConfig ? { launchConfig: sequencedStartup.launchConfig } : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error

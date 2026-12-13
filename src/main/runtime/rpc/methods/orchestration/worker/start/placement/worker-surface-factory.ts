@@ -6,7 +6,11 @@ import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
-import type { WorkerStartResources } from '../launch/worker-start-resources'
+import {
+  resolveWorkerStartResources,
+  type WorkerStartResources
+} from '../launch/worker-start-resources'
+import type { WorkerStartInput } from '../worker-start-input'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree,
@@ -26,6 +30,7 @@ type WorkerSurfaceFactoryArgs = {
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
   resources: WorkerStartResources
+  params: WorkerStartInput
 }
 
 /** Create worker-specific background chat/redrive/mailbox or worker-task terminal without moving the sidebar. */
@@ -47,6 +52,17 @@ export function workerSurfaceFactory(
   }
   return {
     createStructuredSession: async ({ worktreeId }) => {
+      if (args.resources.pendingSkill) {
+        const resolved = await resolveWorkerStartResources({
+          runtime: args.runtime,
+          params: args.params,
+          agent,
+          mode: 'structured',
+          worktree: await args.runtime.showManagedTerminalWorkspace(`id:${worktreeId}`)
+        })
+        args.resources.skill = resolved.skill
+        delete args.resources.pendingSkill
+      }
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const session = await createStructuredWorkerSessionForWorktree({
@@ -68,7 +84,7 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
-      if (args.resources.skill) {
+      if (args.resources.skill || args.resources.pendingSkill) {
         throw new Error(
           'This host cannot attach --skill to a terminal worker. Use Chat mode on the executing host.'
         )

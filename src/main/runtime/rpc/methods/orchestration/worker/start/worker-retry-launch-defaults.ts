@@ -1,4 +1,5 @@
 import { inheritRemoteRetryWorktree } from './worker-retry-workspace'
+import { remoteRetryResources } from './worker-retry-resources'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -20,7 +21,12 @@ import {
 } from './worker-start-selector-refusal'
 
 type RetryLaunchRuntime = Partial<
-  Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
+  Pick<
+    OrcaRuntimeService,
+    | 'resolveOrchestrationAgentLauncher'
+    | 'resolveOrchestrationWorkerServer'
+    | 'callOrchestrationWorkerServer'
+  >
 >
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
@@ -51,9 +57,6 @@ export async function withRetryWorkerLaunchDefaults<
     return params
   }
   const priorContext = db.getDispatchContextById(params.retryOf)
-  if (!priorContext && params.terminal) {
-    return params
-  }
   if (!priorContext) {
     const remotePrior = getRemoteDispatch(db, params.retryOf)
     if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
@@ -61,7 +64,7 @@ export async function withRetryWorkerLaunchDefaults<
     }
     const agent = params.agent ?? remotePrior.agent ?? undefined
     const inherited =
-      params.worktree === undefined
+      params.worktree === undefined && !params.terminal
         ? await inheritRemoteRetryWorktree(runtime, params.retryOf, params.on, {
             environmentId: remotePrior.environment_id,
             worktreeId: remotePrior.worktree_id,
@@ -69,10 +72,13 @@ export async function withRetryWorkerLaunchDefaults<
             peerResolvesMissing: true
           })
         : {}
-    if (agent === params.agent && inherited.worktree === undefined) {
-      return params
+    const resources = await remoteRetryResources(runtime, params, remotePrior.environment_id)
+    return {
+      ...params,
+      ...(agent !== undefined && !params.terminal ? { agent } : {}),
+      ...inherited,
+      ...resources
     }
-    return { ...params, ...(agent !== undefined ? { agent } : {}), ...inherited }
   }
   if (taskId !== undefined && priorContext.task_id !== taskId) {
     return params

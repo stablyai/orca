@@ -29,6 +29,7 @@ import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
+import { terminalAgentAccountRouting } from '../../terminal/launch/terminal-agent-account-routing'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
 export type WorktreeStartupFollowup = {
@@ -307,10 +308,13 @@ export async function resolveWorktreeCreateAgentStartup(
     ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})
   })
-  return args.startupAccountEnv
-    ? {
-        ...built,
-        startup: { ...built.startup, env: { ...built.startup.env, ...args.startupAccountEnv } }
-      }
-    : built
+  const routing = terminalAgentAccountRouting(
+    built.startup.env,
+    {
+      accountEnv: args.startupAccountEnv,
+      launchSource: args.startupLaunchSource
+    },
+    built.agent
+  )
+  return { ...built, startup: { ...built.startup, ...routing } }
 }

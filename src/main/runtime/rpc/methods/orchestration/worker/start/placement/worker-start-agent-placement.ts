@@ -182,7 +182,7 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
-          if (startupAgent && args.resources.skill) {
+          if (startupAgent && (args.resources.skill || args.resources.pendingSkill)) {
             throw new Error(
               'This host cannot attach --skill to a terminal worker. Use Chat mode on the executing host.'
             )

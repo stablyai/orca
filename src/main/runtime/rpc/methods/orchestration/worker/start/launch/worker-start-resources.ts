@@ -14,6 +14,7 @@ import { OrchestrationError } from '../../../../../../orchestration/orchestratio
 
 export type WorkerStartResources = {
   skill?: AgentJournalSkillRef
+  pendingSkill?: string
   accountEnv?: Record<string, string>
 }
 
@@ -83,7 +84,9 @@ export async function resolveWorkerStartResources(args: {
     } else if (agent === 'codex') {
       home = settings.codexManagedAccounts?.find(
         (entry) =>
-          entry.id === params.account && !entry.signedOutAt && entry.managedHomeRuntime !== 'wsl'
+          entry.id === params.account &&
+          (!entry.signedOutAt || entry.lastAuthenticatedAt > entry.signedOutAt) &&
+          entry.managedHomeRuntime !== 'wsl'
       )?.managedHomePath
     } else {
       throw new OrchestrationError(
@@ -119,7 +122,10 @@ export async function resolveWorkerStartResources(args: {
         `Skill ${params.skill} is disabled in this project.`
       )
     }
-    const discoveryTarget = await resolveDiscoveryTarget(
+    if (!args.worktree) {
+      return { ...resources, pendingSkill: params.skill }
+    }
+    const resolvedTarget = await resolveDiscoveryTarget(
       {
         worktreeId: args.worktree?.id,
         cwd: target?.worktree.path ?? repo?.path,
@@ -127,6 +133,11 @@ export async function resolveWorkerStartResources(args: {
       },
       runtime
     )
+    const linkedSkillsFolder = runtime.botLinkedSkillsFolderOfHome(args.worktree.id)
+    const discoveryTarget =
+      linkedSkillsFolder && resolvedTarget.kind === 'native-host'
+        ? { ...resolvedTarget, linkedSkillsFolder }
+        : resolvedTarget
     const providerRootOverrides = await runtime.resolveSkillDiscoveryProviderRoots(discoveryTarget)
     const home = resources.accountEnv?.CODEX_HOME ?? resources.accountEnv?.CLAUDE_CONFIG_DIR
     const discovered = await discoverSkillsOnTarget(discoveryTarget, [], {

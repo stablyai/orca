@@ -57,6 +57,15 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             ]
           }
         }
+        if (method === 'orchestration.workerShow') {
+          const dispatch =
+            typeof payload === 'object' && payload !== null && 'dispatch' in payload
+              ? payload.dispatch
+              : undefined
+          const worker =
+            typeof dispatch === 'string' ? server.db.getWorkerDispatch(dispatch) : undefined
+          return { worker: { startOptions: JSON.parse(worker?.start_options ?? '{}') } }
+        }
         if (refuseNext) {
           refuseNext = false
           throw new OrchestrationError('invalid_argument', 'Refused.', { effectsApplied: false })

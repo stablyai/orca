@@ -178,7 +178,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
       resolveSessionPinnedAccountId: (record) =>
-        workerSessionAccountId(record.sessionId, context.getOrchestrationDbIfAvailable()),
+        workerSessionAccountId(
+          record.sessionId,
+          context.getOrchestrationDbIfAvailable(),
+          record.provider
+        ),
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
