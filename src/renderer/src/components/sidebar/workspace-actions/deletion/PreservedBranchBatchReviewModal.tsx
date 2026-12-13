@@ -6,6 +6,7 @@ import {
   forceDeletePreservedBranchBatch,
   type ActionablePreservedBranch
 } from './preserved-branch-batch-toast'
+import { appStoreActions } from '@/store/actions'
 
 function isPreservedBranchCleanup(value: unknown): value is PreservedBranchCleanup {
   if (!value || typeof value !== 'object') {
@@ -28,7 +29,7 @@ function getModalBranches(value: unknown): PreservedBranchCleanup[] {
 export default function PreservedBranchBatchReviewModal(): React.JSX.Element {
   const activeModal = useAppStore((state) => state.activeModal)
   const modalData = useAppStore((state) => state.modalData)
-  const closeModal = useAppStore((state) => state.closeModal)
+  const closeModal = appStoreActions.closeModal
   const branches = useMemo(() => getModalBranches(modalData.branches), [modalData.branches])
   const open = activeModal === 'preserved-branch-review' && branches.length > 0
 

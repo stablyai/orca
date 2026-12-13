@@ -9,8 +9,10 @@ import type {
 } from './repo-worktree-catalog-observation'
 import {
   invalidateWorktreeCatalogForRepo,
-  readWorktreeCatalog
+  readWorktreeCatalog,
+  retireObsoleteWorktreeCatalogs
 } from './repo-worktree-catalog-owner'
+import { forgetLocalWorktreeScanGeneration } from './local-worktree-scan-generation'
 import { setWorktreeCatalogRouteResolver } from './repo-worktree-catalog-route'
 
 const repo: Repo = {
@@ -367,5 +369,248 @@ describe('worktree catalog hygiene recertification', () => {
       // The released claim re-armed hygiene, so the rescan's own witness carries the pass.
       expect(read.observation?.witness?.hygieneDue, name).toBe(true)
     }
+  })
+})
+
+describe('worktree catalog trailing flight cooldown and unavailable-root reuse', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    setWorktreeCatalogRouteResolver(null)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    setWorktreeCatalogRouteResolver(null)
+  })
+
+  it('spaces trailing flights by clamp(duration, 1s, 5s), shares them across joiners, and absorbs mid-wait invalidations without extending the wait', async () => {
+    const target = repoFor('cooldown-shared')
+    let scans = 0
+    let state = 'v1'
+    const pending: { seen: string; resolve: (outcome: WorktreeCatalogOutcome) => void }[] = []
+    const plan: WorktreeCatalogFlightPlan = {
+      scan: () => {
+        scans += 1
+        const seen = state
+        return new Promise((resolve) => {
+          pending.push({ seen, resolve })
+        })
+      }
+    }
+    const finishNext = async (atMs: number) => {
+      vi.setSystemTime(atMs)
+      const next = pending.shift()!
+      next.resolve({
+        kind: 'rows',
+        worktrees: [
+          {
+            path: `/repos/cooldown-shared/${next.seen}`,
+            head: 'a',
+            branch: 'refs/heads/main',
+            isBare: false,
+            isMainWorktree: true
+          }
+        ]
+      })
+      await Promise.resolve()
+    }
+
+    const first = read(plan, target)
+    expect(scans).toBe(1)
+    // Overtake the first flight mid-scan so the trailing flight is subject to cooldown.
+    vi.setSystemTime(1_000)
+    state = 'v2'
+    invalidateWorktreeCatalogForRepo(target.id)
+    await finishNext(2_500)
+    expect((await first).superseded).toBe(true)
+
+    // Cooldown is clamp(2500, 1000, 5000) = 2500ms; joiners share the one delayed trailing flight.
+    const joinerA = read(plan, target)
+    const joinerB = read(plan, target)
+
+    // Mid-wait invalidation joins the same delayed flight without extending the timer.
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(scans).toBe(1)
+    state = 'v3'
+    invalidateWorktreeCatalogForRepo(target.id)
+    const joinerC = read(plan, target)
+
+    await vi.advanceTimersByTimeAsync(999)
+    expect(scans).toBe(1)
+
+    // Timer fires at exactly +2500ms from first completion and captures v3 (post-mid-wait invalidation).
+    await vi.advanceTimersByTimeAsync(1)
+    expect(scans).toBe(2)
+
+    await finishNext(7_500)
+    const [resA, resB, resC] = await Promise.all([joinerA, joinerB, joinerC])
+    expect(resA.superseded).toBe(false)
+    expect(resB.superseded).toBe(false)
+    expect(resC.superseded).toBe(false)
+    expect(resA.observation).toBe(resB.observation)
+    expect(resB.observation).toBe(resC.observation)
+    expect(resA.observation?.outcome).toMatchObject({
+      worktrees: [{ path: '/repos/cooldown-shared/v3' }]
+    })
+  })
+
+  it('caps cooldown at 5s and resolves waiters as superseded on route retirement or repo forget without starting Git', async () => {
+    const retiredTarget = repoFor('cooldown-retire')
+    let retiredScans = 0
+    const retiredPending: ((outcome: WorktreeCatalogOutcome) => void)[] = []
+    const slowPlan = (
+      inc: () => void,
+      queue: ((outcome: WorktreeCatalogOutcome) => void)[]
+    ): WorktreeCatalogFlightPlan => ({
+      scan: () => {
+        inc()
+        return new Promise((resolve) => {
+          queue.push(resolve)
+        })
+      }
+    })
+    const finishRow = async (
+      queue: ((outcome: WorktreeCatalogOutcome) => void)[],
+      atMs: number
+    ) => {
+      vi.setSystemTime(atMs)
+      queue.shift()!({
+        kind: 'rows',
+        worktrees: [
+          {
+            path: '/repos/slow/v1',
+            head: 'a',
+            branch: 'refs/heads/main',
+            isBare: false,
+            isMainWorktree: true
+          }
+        ]
+      })
+      await Promise.resolve()
+    }
+
+    let routeLive = true
+    setWorktreeCatalogRouteResolver((repoId) =>
+      repoId === retiredTarget.id
+        ? routeLive
+          ? { repoPath: retiredTarget.path, runtimeKey: 'local:default' }
+          : null
+        : { repoPath: `/repos/${repoId}`, runtimeKey: 'local:default' }
+    )
+
+    const initial = read(
+      slowPlan(() => {
+        retiredScans += 1
+      }, retiredPending),
+      retiredTarget
+    )
+    // Overtake mid-scan so the trailing flight enters the 5s-capped cooldown.
+    vi.setSystemTime(1_000)
+    invalidateWorktreeCatalogForRepo(retiredTarget.id)
+    await finishRow(retiredPending, 12_000)
+    const firstObs = (await initial).observation
+    expect(retiredScans).toBe(1)
+
+    // 12s overtaken scan clamps cooldown to 5s; retiring the route mid-wait ends it immediately with last rows.
+    const waitingRetire = read(
+      slowPlan(() => {
+        retiredScans += 1
+      }, retiredPending),
+      retiredTarget
+    )
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(retiredScans).toBe(1)
+    routeLive = false
+    retireObsoleteWorktreeCatalogs()
+    const retiredRead = await waitingRetire
+    expect(retiredRead).toEqual({ observation: firstObs, superseded: true })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(retiredScans).toBe(1)
+
+    // Forgetting a repo mid-wait also ends the cooldown immediately without starting Git.
+    const forgottenTarget = repoFor('cooldown-forget')
+    let forgottenScans = 0
+    const forgottenPending: ((outcome: WorktreeCatalogOutcome) => void)[] = []
+    const forgetInitial = read(
+      slowPlan(() => {
+        forgottenScans += 1
+      }, forgottenPending),
+      forgottenTarget
+    )
+    vi.setSystemTime(24_000)
+    invalidateWorktreeCatalogForRepo(forgottenTarget.id)
+    await finishRow(forgottenPending, 35_000)
+    const forgottenFirstObs = (await forgetInitial).observation
+    expect(forgottenScans).toBe(1)
+
+    const waitingForget = read(
+      slowPlan(() => {
+        forgottenScans += 1
+      }, forgottenPending),
+      forgottenTarget
+    )
+    await vi.advanceTimersByTimeAsync(1_000)
+    forgetLocalWorktreeScanGeneration(forgottenTarget.id)
+    const forgottenRead = await waitingForget
+    expect(forgottenRead).toEqual({ observation: forgottenFirstObs, superseded: true })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(forgottenScans).toBe(1)
+  })
+
+  it('reuses unavailable-root failures for desktop readers across the runtime backoff window, backs off consecutively, does not reuse transient errors, and retries on explicit invalidation', async () => {
+    const plainFolder = repoFor('plain-non-git')
+    let plainScans = 0
+    const nonGitError = Object.assign(
+      new Error('fatal: not a git repository (or any of the parent directories): .git'),
+      { code: 128, stderr: 'fatal: not a git repository (or any of the parent directories): .git' }
+    )
+    const plainPlan: WorktreeCatalogFlightPlan = {
+      scan: async () => {
+        plainScans += 1
+        return { kind: 'failed', error: nonGitError }
+      }
+    }
+
+    const first = await read(plainPlan, plainFolder)
+    expect(first.observation?.outcome.kind).toBe('failed')
+    expect(plainScans).toBe(1)
+
+    // Past desktop maxAgeMs (5s), still within 60s unavailable-root backoff: reused without scanning.
+    vi.setSystemTime(30_000)
+    expect((await read(plainPlan, plainFolder)).observation).toBe(first.observation)
+    expect(plainScans).toBe(1)
+
+    vi.setSystemTime(59_000)
+    expect((await read(plainPlan, plainFolder)).observation).toBe(first.observation)
+    expect(plainScans).toBe(1)
+
+    // Past 60s: retries once, fails again, and backs off to 120s.
+    vi.setSystemTime(61_000)
+    const second = await read(plainPlan, plainFolder)
+    expect(plainScans).toBe(2)
+
+    vi.setSystemTime(61_000 + 119_000)
+    expect((await read(plainPlan, plainFolder)).observation).toBe(second.observation)
+    expect(plainScans).toBe(2)
+
+    // Explicit invalidation bypasses backoff immediately (after 1s cooldown).
+    invalidateWorktreeCatalogForRepo(plainFolder.id)
+    await read(plainPlan, plainFolder)
+    expect(plainScans).toBe(3)
+
+    // Transient failures are NOT reused by desktop readers (reusesFailure is unset).
+    const transientTarget = repoFor('transient-desktop')
+    let transientScans = 0
+    const transientPlan: WorktreeCatalogFlightPlan = {
+      scan: async () => {
+        transientScans += 1
+        return { kind: 'failed', error: new Error('git timed out') }
+      }
+    }
+    await read(transientPlan, transientTarget)
+    expect(transientScans).toBe(1)
+    vi.setSystemTime(Date.now() + 2_000)
+    await read(transientPlan, transientTarget)
+    expect(transientScans).toBe(2)
   })
 })

@@ -1,3 +1,6 @@
+import { useAppStore } from '@/store'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { ArrowRight, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,14 +48,7 @@ export function JiraLinkedWorkspaceAction({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-        {workspaces.map((workspace) => (
-          <DropdownMenuItem key={workspace.id} onSelect={() => onOpenWorkspace(workspace)}>
-            <Layers className="size-3.5" />
-            <span className="min-w-0 truncate">
-              {workspace.displayName || workspace.branch || workspace.path}
-            </span>
-          </DropdownMenuItem>
-        ))}
+        <LinkedWorkspaceItems workspaces={workspaces} onOpenWorkspace={onOpenWorkspace} />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onStartWorkspace(issue)}>
           <ArrowRight className="size-3.5" />
@@ -60,5 +56,36 @@ export function JiraLinkedWorkspaceAction({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+// Read live activity only while the dropdown contents are mounted.
+function LinkedWorkspaceItems({
+  workspaces,
+  onOpenWorkspace
+}: {
+  workspaces: readonly Worktree[]
+  onOpenWorkspace: (workspace: Worktree) => void
+}): React.JSX.Element {
+  const worktreeActivityStamps = useAppStore((s) => s.worktreeActivityStamps)
+  const folderActivityStamps = useAppStore((s) => s.folderActivityStamps)
+  const ordered = withWorkspaceActivityStamps(workspaces, {
+    worktreeActivityStamps,
+    folderActivityStamps
+  }).toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
+  return (
+    <>
+      {ordered.map((workspace) => (
+        <DropdownMenuItem
+          key={composeWorktreeHostIdentity(workspace.hostId, workspace.id)}
+          onSelect={() => onOpenWorkspace(workspace)}
+        >
+          <Layers className="size-3.5" />
+          <span className="min-w-0 truncate">
+            {workspace.displayName || workspace.branch || workspace.path}
+          </span>
+        </DropdownMenuItem>
+      ))}
+    </>
   )
 }

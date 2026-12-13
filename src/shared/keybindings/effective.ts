@@ -19,17 +19,50 @@ import {
   canonicalizeDigitIndexBinding
 } from './normalization'
 
+const defaultBindingsCache = new WeakMap<
+  readonly string[],
+  {
+    source: readonly string[]
+    allowBareKeybindings: boolean
+    allowShiftOnlyKeybindings: boolean
+    normalized: readonly string[]
+  }
+>()
+
 export function getDefaultBindings(
   definition: KeybindingDefinition,
   platform: NodeJS.Platform
 ): string[] {
-  return definition.defaultBindings[getKeybindingPlatform(platform)].map((binding) => {
-    const normalized = normalizeKeybindingWithOptions(binding, {
-      allowBareKeybindings: definition.allowBareKeybindings === true,
-      allowShiftOnlyKeybindings: definition.allowShiftOnlyKeybindings === true
+  const bindings = definition.defaultBindings[getKeybindingPlatform(platform)]
+  if (bindings.length === 0) {
+    return []
+  }
+  const allowBareKeybindings = definition.allowBareKeybindings === true
+  const allowShiftOnlyKeybindings = definition.allowShiftOnlyKeybindings === true
+  const cached = defaultBindingsCache.get(bindings)
+  if (
+    cached &&
+    cached.allowBareKeybindings === allowBareKeybindings &&
+    cached.allowShiftOnlyKeybindings === allowShiftOnlyKeybindings &&
+    cached.source.length === bindings.length &&
+    bindings.every((binding, index) => binding === cached.source[index])
+  ) {
+    return cached.normalized.slice()
+  }
+  const normalized = bindings.map((binding) => {
+    const result = normalizeKeybindingWithOptions(binding, {
+      allowBareKeybindings,
+      allowShiftOnlyKeybindings
     })
-    return normalized.ok ? normalized.value : binding
+    return result.ok ? result.value : binding
   })
+  defaultBindingsCache.set(bindings, {
+    source: bindings.slice(),
+    allowBareKeybindings,
+    allowShiftOnlyKeybindings,
+    normalized
+  })
+  return normalized.slice()
 }
 
 function getConfiguredBindings(

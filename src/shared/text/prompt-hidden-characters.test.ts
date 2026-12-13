@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   stripHiddenCharactersFromEdit,
-  stripHiddenPromptCharacters
+  stripHiddenPromptCharacters,
+  textAround
 } from './prompt-hidden-characters'
 
 const tags = (ascii: string): string =>
@@ -81,6 +82,55 @@ describe('stripHiddenPromptCharacters', () => {
     )
     expect(stripHiddenCharactersFromEdit('a', 'a\u2028b').text).toBe('a\nb')
     expect(stripHiddenCharactersFromEdit('\u0645\u06CC', '\u0645\u06CC\u200C').removed).toBeNull()
+  })
+
+  it('keeps direction marks inserted after LTR text in an RTL draft', () => {
+    expect(stripHiddenCharactersFromEdit('שלום abc', 'שלום abc\u200E')).toEqual({
+      text: 'שלום abc\u200E',
+      removed: null
+    })
+    expect(stripHiddenCharactersFromEdit('مرحبا hello ', 'مرحبا hello \u061C')).toEqual({
+      text: 'مرحبا hello \u061C',
+      removed: null
+    })
+    expect(stripHiddenPromptCharacters('\u200E.', textAround('שלום abc', 8, 8))).toEqual({
+      text: '\u200E.',
+      removed: null
+    })
+    expect(stripHiddenPromptCharacters('\u200F', textAround(' abc שלום', 0, 0))).toEqual({
+      text: '\u200F',
+      removed: null
+    })
+  })
+
+  it('removes inserted direction marks that are not beside RTL text or that make a run', () => {
+    expect(stripHiddenPromptCharacters('abc\u200E', textAround('שלום', 0, 4))).toEqual({
+      text: 'abc',
+      removed: { count: 1, kinds: ['direction'] }
+    })
+    expect(stripHiddenCharactersFromEdit('שלום abc\u200E', 'שלום abc\u200E\u200F')).toEqual({
+      text: 'שלום abc\u200E',
+      removed: { count: 1, kinds: ['direction'] }
+    })
+    expect(stripHiddenCharactersFromEdit('שלום abc\u200F', 'שלום abc\u200E\u200F')).toEqual({
+      text: 'שלום abc\u200F',
+      removed: { count: 1, kinds: ['direction'] }
+    })
+    expect(stripHiddenCharactersFromEdit('שלום abc\u200F', 'שלום abc\u200E\u200B\u200F')).toEqual({
+      text: 'שלום abc\u200F',
+      removed: { count: 2, kinds: ['zero-width', 'direction'] }
+    })
+    expect(stripHiddenCharactersFromEdit('שלום abc\u200F', 'שלום abc\u200E\u202C\u200F')).toEqual({
+      text: 'שלום abc\u200F',
+      removed: { count: 2, kinds: ['direction'] }
+    })
+  })
+
+  it('removes a direction mark inserted between an emoji and its selector', () => {
+    expect(stripHiddenCharactersFromEdit('שלום 👍\uFE0F', 'שלום 👍\u200E\uFE0F')).toEqual({
+      text: 'שלום 👍\uFE0F',
+      removed: { count: 1, kinds: ['direction'] }
+    })
   })
 
   it('turns CR and Unicode line separators into newlines without counting them', () => {

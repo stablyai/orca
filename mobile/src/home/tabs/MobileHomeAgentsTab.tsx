@@ -254,8 +254,8 @@ export function MobileHomeAgentsTab(props: {
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
   const label = hostFilter === null ? allComputers : filteredTitle
   const computerOptions = useMemo(
-    () => [{ value: ALL_COMPUTERS, label: allComputers }, ...hostPickerOptions([...hosts])],
-    [allComputers, hosts]
+    () => [{ value: ALL_COMPUTERS, label: allComputers }, ...hostPickerOptions(t, [...hosts])],
+    [allComputers, hosts, t]
   )
   const { computer, picker } = useHomeTabComputer({
     label,

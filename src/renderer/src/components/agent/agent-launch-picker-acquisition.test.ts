@@ -5,7 +5,11 @@ import {
   observeAgentPickerAcquisition,
   retryAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentLaunchSetupState } from './agent-launch-setup-state'
+import {
+  agentPickerDraft,
+  type AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 const ENTRY: AgentPickerEntry = {
   agent: 'antigravity',
@@ -184,4 +188,45 @@ it('invalidates a shared Claude job without letting its old response repopulate 
   }
   expect(subscribed).toBe(false)
   expect(agentPickerAcquisitionDiagnostics().some((r) => r.key === key)).toBe(false)
+})
+
+it('unlocks Pi model and effort selection once empty launch support settles without injecting defaults', async () => {
+  const piCatalog = catalog('anthropic/claude-sonnet-4-5')
+  const piEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'pi',
+    label: 'Pi',
+    structuredDefaultsPending: true,
+    catalog: piCatalog,
+    catalogRead: 'settled'
+  }
+  let resolveSupport: ((value: AgentPickerEntry['structured'] | undefined) => void) | undefined
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'pi-empty-support-settled',
+    [piEntry],
+    {
+      catalog: async () => piCatalog,
+      support: () =>
+        new Promise<AgentPickerEntry['structured'] | undefined>((resolve) => {
+          resolveSupport = resolve
+        })
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'pi' }
+  )
+
+  expect(shown[0].structuredDefaultsPending).toBe(true)
+  const pendingState = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(pendingState.modelDisabled).toBe(true)
+  expect(pendingState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(false)
+
+  resolveSupport?.({ options: {} })
+  await settle()
+
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  const settledState = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(settledState.modelDisabled).toBe(false)
+  expect(settledState.currentModel).toBeUndefined()
+  expect(settledState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(true)
+  stop()
 })

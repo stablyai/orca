@@ -63,7 +63,9 @@ export class ClaudeAccountService {
       },
     private readonly runLoginCommand = runClaudeCommandProcess
   ) {
-    this.mutations = new HostAccountMutationQueue('claude', store)
+    this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
+      runtimeAuth.router.coveredBySystemDefault(id)
+    )
     this.selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth, (outcome) =>
       this.selectionSettled(outcome)
     )

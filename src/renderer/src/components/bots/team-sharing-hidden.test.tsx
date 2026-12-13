@@ -264,19 +264,19 @@ it('keeps server-to-client messaging switches visible whether team sharing is of
   // Gate unknown / off: server-to-client messaging switch stays visible and interactive.
   expect(screen.getByText('Messages from other computers')).toBeTruthy()
   expect(
-    screen.getByRole('switch', { name: 'Let agents on Studio Mac message bots here' })
+    screen.getByRole('switch', { name: 'Always allow agents on Studio Mac to message bots here' })
   ).toBeTruthy()
 
   // Gate on: still visible.
   const sharing = await act(async () => offerTeamSharing())
   stopSharing = sharing.stop
   expect(
-    screen.getByRole('switch', { name: 'Let agents on Studio Mac message bots here' })
+    screen.getByRole('switch', { name: 'Always allow agents on Studio Mac to message bots here' })
   ).toBeTruthy()
 
   // Gate off: still visible.
   act(() => sharing.publish({ hosts: [], sharing: false, requests: [] }))
   expect(
-    screen.getByRole('switch', { name: 'Let agents on Studio Mac message bots here' })
+    screen.getByRole('switch', { name: 'Always allow agents on Studio Mac to message bots here' })
   ).toBeTruthy()
 })

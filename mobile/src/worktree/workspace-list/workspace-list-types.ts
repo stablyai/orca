@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
+import type { RepoKind } from '../../../../src/shared/repository/repo-types'
 import type { WorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import type {
@@ -98,6 +99,7 @@ export type SectionRepo = ProjectSectionRepo & {
   projectGroupId?: string | null
   projectGroupOrder?: number
   hiddenAt?: number
+  kind?: RepoKind
 }
 
 // Pending creations name only their project; null belongs under the list’s own header.

@@ -170,11 +170,18 @@ export const AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
   'agent-session.live-text-viewer.v1' as const
 
+// agentSession.subscribe installs the structured host itself, so phones need not await no-op agentSession.hold first.
+export const AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY =
+  'agent-session.subscribe-installs-host.v1' as const
+
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
 // The host takes targetSelection on agentSession.send. v1 named the removed agentSession.switchProvider RPC; never advertise it.
 export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v2' as const
+
+export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
+  'agent-session.picked-agent-commands.v1' as const
 
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
@@ -243,6 +250,9 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
-    ...(isAgentSessionProviderSwitchReleased() ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY] : []),
+    AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    ...(isAgentSessionProviderSwitchReleased()
+      ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY, AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY]
+      : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
   ] as const)()

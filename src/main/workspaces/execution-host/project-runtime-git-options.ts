@@ -7,6 +7,7 @@ import {
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 export type LocalProjectGitExecOptions = {
   cwd: string
@@ -63,6 +64,9 @@ export function getLocalProjectGhExecOptions(
   store: ProjectRuntimeResolutionStore,
   repo: Repo
 ): LocalProjectGhExecOptions {
+  // gh/glab often run with no cwd, only the distro: refuse by the project's own path, so a moved
+  // project's runtime in the same distro keeps working (slice 10).
+  assertWslBridgePathOnline(repo.path)
   return {
     ...getLocalProjectWorktreeGitOptions(store, repo),
     ...(repo.ghAccount ? { ghAccount: repo.ghAccount } : {})

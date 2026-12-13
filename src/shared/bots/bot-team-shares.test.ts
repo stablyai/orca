@@ -16,7 +16,8 @@ import {
   botHomeName,
   botHomeAgent,
   botSharePersonName,
-  withBotHome
+  withBotHome,
+  withUnrecordedBotHomeAgents
 } from './bot-home-of'
 
 let next = 0
@@ -145,6 +146,44 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
       )
     }
     expect(botHomeAgent(moved, ALICE)).toBeUndefined()
+  })
+
+  it('stamps unrecorded owner and usable teammate Homes without overwriting recorded ones or touching declined shares', () => {
+    const bot = BotSchema.parse({
+      ...OLD_BOT_FILE,
+      shares: [
+        { ...OLD_BOT_FILE.shares[0], homeSessionId: 'alice-home' },
+        {
+          kind: 'account',
+          shareId: 'share-bo',
+          accountId: 'acct-bo',
+          name: 'Bo',
+          email: 'bo@example.com',
+          addedAt: 1,
+          acceptedAt: 2,
+          homeSessionId: 'bo-home',
+          homeAgent: { sessionId: 'bo-home', agent: 'claude' }
+        },
+        {
+          kind: 'account',
+          shareId: 'share-dec',
+          accountId: 'acct-dec',
+          name: 'Dec',
+          email: 'dec@example.com',
+          addedAt: 1,
+          declinedAt: 3,
+          homeSessionId: 'dec-home'
+        }
+      ]
+    })
+    const stamped = withUnrecordedBotHomeAgents(bot, 'codex')
+    expect(botHomeAgent(stamped, 'owner')).toBe('codex')
+    expect(botHomeAgent(stamped, ALICE)).toBe('codex')
+    expect(botHomeAgent(stamped, { accountId: 'acct-bo' })).toBe('claude')
+    expect(stamped.shares?.[2]).toEqual(bot.shares?.[2])
+    expect(withUnrecordedBotHomeAgents(stamped, 'gemini')).toBe(stamped)
+    const noOwnerHome = BotSchema.parse({ ...OLD_BOT_FILE, chatSessionId: null })
+    expect(withUnrecordedBotHomeAgents(noOwnerHome, 'codex')).toBe(noOwnerHome)
   })
 
   it('never writes a Home for a removed or declined share, leaving the list as it was', () => {

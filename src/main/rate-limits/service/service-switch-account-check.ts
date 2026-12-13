@@ -15,15 +15,24 @@ import {
 const SWITCH_CHECK_RETRY_DELAY_MS = 2_000
 const MAX_SWITCH_ACCOUNT_CHECKS = 64
 
+export type SwitchAccountCheckProvider = 'claude' | 'codex' | 'antigravity'
+
 export type SwitchAccountCheckHost = {
   checks: Map<string, SwitchAccountCheckEntry>
-  isEnabled: (provider: 'claude' | 'codex') => boolean
-  isRetryAfterActive: (provider: 'claude' | 'codex', accountId: string) => boolean
+  isEnabled: (provider: SwitchAccountCheckProvider) => boolean
+  isRetryAfterActive: (provider: SwitchAccountCheckProvider, accountId: string) => boolean
   findClaudeAccount: (accountId: string) => InactiveClaudeAccount | undefined
   findCodexAccount: (accountId: string) => InactiveCodexAccountInfo | undefined
-  beginCycle: (provider: 'claude' | 'codex') => { controller: AbortController; signal: AbortSignal }
+  verifyAntigravityAccount?: (
+    accountId: string,
+    signal: AbortSignal
+  ) => Promise<{ result: SwitchAccountCheckResult; aborted?: boolean }>
+  beginCycle: (provider: SwitchAccountCheckProvider) => {
+    controller: AbortController
+    signal: AbortSignal
+  }
   finishCycle: (controller: AbortController) => void
-  setFetching: (provider: 'claude' | 'codex', accountId: string, active: boolean) => void
+  setFetching: (provider: SwitchAccountCheckProvider, accountId: string, active: boolean) => void
   claudeReadContext: () => {
     allowUsagePanelSupplement: boolean
     networkProxySettings?: NetworkProxySettings
@@ -132,10 +141,38 @@ async function readSingleClaude(
   return fresh
 }
 
+function cachedSwitchCheck(
+  entry: SwitchAccountCheckEntry | undefined,
+  lastAuthenticatedAt: number
+): SwitchAccountCheckResult | undefined {
+  return entry?.status === 'settled' &&
+    entry.lastAuthenticatedAt === lastAuthenticatedAt &&
+    (entry.result.kind === 'rejected' || Date.now() - entry.settledAt <= STALE_THRESHOLD_MS)
+    ? entry.result
+    : undefined
+}
+
+/** What `runSwitchAccountCheck` would answer from a settled check, without starting one. */
+export function peekSwitchAccountCheck(
+  host: Pick<SwitchAccountCheckHost, 'checks' | 'isEnabled'>,
+  provider: SwitchAccountCheckProvider,
+  accountId: string,
+  lastAuthenticatedAt = 0
+): SwitchAccountCheckResult {
+  if (!host.isEnabled(provider)) {
+    return { kind: 'skipped' }
+  }
+  return (
+    cachedSwitchCheck(host.checks.get(`${provider}:${accountId}`), lastAuthenticatedAt) ?? {
+      kind: 'unchecked'
+    }
+  )
+}
+
 /** Lazy per-candidate login check before an automatic switch, deduped and capped per 30 min. */
 export function runSwitchAccountCheck(
   host: SwitchAccountCheckHost,
-  provider: 'claude' | 'codex',
+  provider: SwitchAccountCheckProvider,
   accountId: string,
   lastAuthenticatedAt = 0
 ): Promise<SwitchAccountCheckResult> {
@@ -144,23 +181,21 @@ export function runSwitchAccountCheck(
   }
   const key = `${provider}:${accountId}`
   const existing = host.checks.get(key)
-  if (existing && existing.lastAuthenticatedAt === lastAuthenticatedAt) {
-    if (existing.status === 'in-flight') {
-      return existing.promise
-    }
-    if (
-      existing.result.kind === 'rejected' ||
-      Date.now() - existing.settledAt <= STALE_THRESHOLD_MS
-    ) {
-      return Promise.resolve(existing.result)
-    }
+  if (existing?.status === 'in-flight' && existing.lastAuthenticatedAt === lastAuthenticatedAt) {
+    return existing.promise
+  }
+  const cached = cachedSwitchCheck(existing, lastAuthenticatedAt)
+  if (cached) {
+    return Promise.resolve(cached)
   }
   if (host.isRetryAfterActive(provider, accountId)) {
     return Promise.resolve({ kind: 'skipped' })
   }
   const claudeAccount = provider === 'claude' ? host.findClaudeAccount(accountId) : undefined
   const codexAccount = provider === 'codex' ? host.findCodexAccount(accountId) : undefined
-  if (!claudeAccount && !codexAccount) {
+  if (
+    provider === 'antigravity' ? !host.verifyAntigravityAccount : !claudeAccount && !codexAccount
+  ) {
     return Promise.resolve({ kind: 'skipped' })
   }
 
@@ -179,6 +214,11 @@ export function runSwitchAccountCheck(
     let aborted = false
     let result: SwitchAccountCheckResult = { kind: 'unchecked' }
     try {
+      if (provider === 'antigravity') {
+        const checked = await host.verifyAntigravityAccount!(accountId, signal)
+        aborted = Boolean(checked.aborted) || signal.aborted || !isStillCurrent()
+        return (result = aborted ? { kind: 'unchecked' } : checked.result)
+      }
       let codexHome: Extract<InactiveCodexHome, { kind: 'ready' }> | undefined
       if (codexAccount) {
         const resolved = await codexAccount.resolveHome()
