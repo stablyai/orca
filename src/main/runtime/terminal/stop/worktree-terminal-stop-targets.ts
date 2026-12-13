@@ -15,7 +15,10 @@ import {
 } from '../../workspaces/removal/worktree-pty-host-fence'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import {
+  includeTargetResolvedWorktree,
+  type ResolvedWorktree
+} from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
 import { markPaneSleeping } from '../surface/pane-start-statuses'
 
@@ -47,7 +50,10 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     if (expected.size !== 1) {
       throw new Error('terminal_exact_stop_requires_single_pty')
     }
-    const resolvedWorktrees = [...(await this.getResolvedWorktreeMap()).values()]
+    const resolvedWorktrees = includeTargetResolvedWorktree(
+      [...(await this.getResolvedWorktreeMap()).values()],
+      worktree
+    )
     const refreshedPtyLiveness =
       await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     if (!refreshedPtyLiveness) {
