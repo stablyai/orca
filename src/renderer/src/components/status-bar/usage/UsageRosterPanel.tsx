@@ -260,10 +260,10 @@ export function UsageRosterPanel({
           <span className="text-[13px] font-semibold text-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
-          {machine ? <UsageMachineIcon machine={machine} /> : null}
           <span className="truncate text-[11px]">
-            · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
+            {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
           </span>
+          {machine ? <UsageMachineIcon machine={machine} /> : null}
           <DropdownMenuItem
             onSelect={(event) => {
               event.preventDefault()
