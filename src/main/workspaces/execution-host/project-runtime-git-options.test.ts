@@ -63,11 +63,11 @@ describe('getLocalProjectWorktreeGitOptions with a WSL default runtime', () => {
     expect(runningStateMock).not.toHaveBeenCalledWith('Ubuntu', expect.anything())
   })
 
-  it("uses the share's spelling for a checkout in the default distro's own share", () => {
+  it("keeps the runtime's spelling for its own share spelled in other case", () => {
     const repo = repoAt('\\\\wsl$\\ubuntu\\home\\me\\proj')
 
     expect(getLocalProjectWorktreeGitOptions(storeWith(repo), repo)).toEqual({
-      wslDistro: 'ubuntu'
+      wslDistro: 'Ubuntu'
     })
   })
 

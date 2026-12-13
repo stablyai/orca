@@ -52,8 +52,10 @@ function getLocalProjectGitExecOptionsForRuntime(
     // runtime says. Naming another distro (the global WSL default, say) adds it to the E9 gates,
     // so a stopped default distro blocks this project's scans and Sleep can't find it. The path's
     // own distro keeps callers that read this as "runs in WSL" (chat scope, gh) on the right one.
+    // Same distro in other case keeps the runtime's spelling: saved chat records compare it exactly.
     const pathDistro = parseWslUncPath(repo.path)?.distro
-    return { cwd: repo.path, wslDistro: pathDistro ?? distro }
+    const sameDistro = !pathDistro || pathDistro.toLowerCase() === distro.toLowerCase()
+    return { cwd: repo.path, wslDistro: sameDistro ? distro : pathDistro }
   }
   return { cwd: repo.path }
 }
