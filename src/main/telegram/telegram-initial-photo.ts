@@ -3,8 +3,10 @@ import { extractTelegramBotIdFromToken } from '../../shared/connector-bot-telegr
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
 import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '../../shared/rpc-contract/bots-connector-setup-params'
+import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
+import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 
 const INITIAL_PHOTO_TIMEOUT_MS = 10_000
@@ -50,9 +52,15 @@ export function forget(pairingId?: string): void {
 }
 
 export async function wasConnected(
-  host: Pick<TelegramHostService, 'getCredential' | 'credentialStore'>,
+  host: LocalConnectorConnectHost<
+    Pick<TelegramHostService, 'getCredential' | 'credentialStore'>,
+    TelegramBotCredential
+  >,
   token: string
 ): Promise<boolean> {
+  if (typeof host === 'function') {
+    return false
+  }
   const id = extractTelegramBotIdFromToken(token)
   return Boolean(
     id &&

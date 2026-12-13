@@ -154,9 +154,10 @@ describe('Telegram initial profile photo on one-tap creation', () => {
   afterEach(async () => {
     host.stop()
     await host.poller.stopAll()
+    await host.stateStore.flush().catch(() => undefined)
     await fake.close()
     delete process.env.ORCA_TELEGRAM_API_BASE_URL
-    await rm(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
     vi.restoreAllMocks()
   })
 
@@ -166,7 +167,6 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     return {
       runtime: {
         telegramHost: host,
-        ensureTelegramHost: async () => host,
         getConnectorCloud: () => cloud,
         bots: {
           list: () => bots,
