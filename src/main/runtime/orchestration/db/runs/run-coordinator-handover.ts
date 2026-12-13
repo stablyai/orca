@@ -5,7 +5,7 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../orchestration-db'
-import { joinSharedRun, leaveSharedRun } from './shared-run-coordinators'
+import { joinSharedRun, leaveSharedRun, sharedRunBindings } from './shared-run-coordinators'
 import { currentRunCoordinatorOrcaSessionId } from './run-coordinator-orca-session'
 
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
@@ -48,11 +48,16 @@ export function handOverCoordinatorChatRuns(
           paneKey: null,
           orcaSessionId: from
         })
-        joinSharedRun(db, run.id, {
+        const destination = {
           terminalHandle: null,
           paneKey: null,
           orcaSessionId: to
-        })
+        }
+        if (!sharedRunBindings(db, destination).some((binding) => binding.run_id === run.id)) {
+          joinSharedRun(db, run.id, destination)
+        } else {
+          db.routeAllUnreadDirectMessagesToRunMailbox(run.id, formatOrcaSessionAddress(to))
+        }
         if (currentRunCoordinatorOrcaSessionId(run) === from) {
           db.db
             .prepare(
