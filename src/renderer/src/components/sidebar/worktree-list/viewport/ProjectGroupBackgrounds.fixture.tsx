@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { stubBots } from '@/component-fixtures/fixture-bots'
 import { useAppStore } from '@/store'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { Toaster } from '@/components/ui/sonner'
@@ -83,6 +84,7 @@ function setup(colored: boolean, hierarchy = false): void {
   const fixtureSeeds: WorkspaceSeed[] = hierarchy
     ? [...seeds, { id: 'orca-guides', name: 'nesting-guides', agents: [] }]
     : seeds
+  stubBots([])
   seedWorkspaces(fixtureSeeds, now)
   useAppStore.setState({
     repos: fixtureRepos,
