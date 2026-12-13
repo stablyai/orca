@@ -68,14 +68,15 @@ export async function readConfirmedRunningWslDistros(
   }
 }
 
-export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string }
+// `shellExit`: the stop was a guest shell's own reported exit, so only the settle applies.
+export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
 function ensureStopSubscription(): void {
   unsubscribeObserved ??= onConfirmedRunningWslDistros(recordWslRunningListObserved)
   unsubscribeStops ??= onRunningWslDistrosStopped((stopped) => {
     for (const candidate of stopped) {
-      recordWslDistroMayHaveStopped(candidate, true)
+      recordWslDistroMayHaveStopped(candidate, { seen: true })
       notifyGateNoteListeners({ kind: 'stopped', distro: candidate })
     }
   })
@@ -97,10 +98,21 @@ function notifyGateNoteListeners(note: WslDistroGateNote): void {
   })
 }
 
-/** A link into the distro died, or a read saw it stop: later running reads must start after it settles. */
-export function noteWslDistroMayHaveStopped(distro: string): void {
-  recordWslDistroMayHaveStopped(distro)
-  notifyGateNoteListeners({ kind: 'stopped', distro })
+/**
+ * A link into the distro died, or a read saw it stop: later running reads must start after it
+ * settles. `shellExit`: a bridge pane's guest shell reported its own exit first (a terminate or
+ * shutdown kills it without that), so a list naming the distro needs no confirm window.
+ */
+export function noteWslDistroMayHaveStopped(
+  distro: string,
+  options: { shellExit?: boolean } = {}
+): void {
+  recordWslDistroMayHaveStopped(distro, options)
+  notifyGateNoteListeners({
+    kind: 'stopped',
+    distro,
+    ...(options.shellExit ? { shellExit: true } : {})
+  })
 }
 
 /**

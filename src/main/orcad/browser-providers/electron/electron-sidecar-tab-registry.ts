@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BrowserError } from '../../../browser/browser-error'
+import { applySidecarTabMetaPatch, sidecarTabMetaPatch } from './electron-sidecar-session-tabs'
 
 const CertificateFailure = lazyZodSchema(() =>
   z.object({ browserPageId: z.string() }).passthrough().nullable().optional()
@@ -36,7 +38,31 @@ export type ElectronSidecarPage = {
   worktreeId?: string
   /** Set on a popup window: the page that opened it, where the agent returns when it closes. */
   openerPublicPageId?: string
+  url: string
+  title: string
+  profileId?: string
+  loading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  faviconUrl?: string | null
+  loadError?: RuntimeMobileSessionBrowserTab['loadError']
+  certificateFailure?: RuntimeMobileSessionBrowserTab['certificateFailure']
 }
+
+export type ElectronSidecarPageMetaPatch = Partial<
+  Pick<
+    ElectronSidecarPage,
+    | 'url'
+    | 'title'
+    | 'profileId'
+    | 'loading'
+    | 'canGoBack'
+    | 'canGoForward'
+    | 'faviconUrl'
+    | 'loadError'
+    | 'certificateFailure'
+  >
+>
 
 export class ElectronSidecarTabRegistry {
   private readonly pagesByPublicId = new Map<string, ElectronSidecarPage>()
@@ -49,8 +75,19 @@ export class ElectronSidecarTabRegistry {
     this.activePageIdByWorktree.clear()
   }
 
-  register(sidecarPageId: string, requestedPageId: string | undefined, worktreeId?: string) {
-    const page = this.track(sidecarPageId, requestedPageId || sidecarPageId, worktreeId)
+  register(
+    sidecarPageId: string,
+    requestedPageId: string | undefined,
+    worktreeId?: string,
+    initial?: ElectronSidecarPageMetaPatch
+  ) {
+    const page = this.track(
+      sidecarPageId,
+      requestedPageId || sidecarPageId,
+      worktreeId,
+      undefined,
+      initial
+    )
     this.setActive(page)
     return page
   }
@@ -59,12 +96,38 @@ export class ElectronSidecarTabRegistry {
     sidecarPageId: string,
     publicPageId: string,
     worktreeId?: string,
-    openerPublicPageId?: string
+    openerPublicPageId?: string,
+    initial?: ElectronSidecarPageMetaPatch
   ) {
-    const page = { publicPageId, sidecarPageId, worktreeId, openerPublicPageId }
+    const page: ElectronSidecarPage = {
+      publicPageId,
+      sidecarPageId,
+      worktreeId,
+      openerPublicPageId,
+      url: initial?.url || 'about:blank',
+      title: initial?.title || initial?.url || 'Browser',
+      ...(initial?.profileId ? { profileId: initial.profileId } : {}),
+      loading: initial?.loading ?? false,
+      canGoBack: initial?.canGoBack ?? false,
+      canGoForward: initial?.canGoForward ?? false
+    }
     this.pagesByPublicId.set(publicPageId, page)
     this.pagesBySidecarId.set(sidecarPageId, page)
     return page
+  }
+
+  /** Returns true only when cached tab metadata changed, avoiding no-op session tab publications. */
+  updateMetadata(publicPageId: string, patch: ElectronSidecarPageMetaPatch): boolean {
+    const page = this.pagesByPublicId.get(publicPageId)
+    return page ? applySidecarTabMetaPatch(page, patch) : false
+  }
+
+  allPages(): Iterable<ElectronSidecarPage> {
+    return this.pagesByPublicId.values()
+  }
+
+  activePageId(worktreeId?: string): string | undefined {
+    return this.activePageIdByWorktree.get(worktreeId ?? '')
   }
   find(publicPageId: string): ElectronSidecarPage | undefined {
     return this.pagesByPublicId.get(publicPageId)
@@ -138,26 +201,48 @@ export class ElectronSidecarTabRegistry {
     return this.pagesBySidecarId.get(sidecarPageId)?.publicPageId ?? sidecarPageId
   }
 
-  reconcileTabs(tabs: ElectronSidecarTab[], worktreeId?: string): ElectronSidecarTab[] {
+  reconcileTabs(
+    tabs: ElectronSidecarTab[],
+    worktreeId?: string,
+    callbacks?: {
+      onRemoved?: (page: ElectronSidecarPage) => void
+      onChangedWorktree?: (worktreeId: string) => void
+    }
+  ): ElectronSidecarTab[] {
     const liveSidecarPageIds = new Set(tabs.map((tab) => tab.browserPageId))
     for (const page of this.pagesByPublicId.values()) {
       if (!liveSidecarPageIds.has(page.sidecarPageId)) {
         this.delete(page)
+        callbacks?.onRemoved?.(page)
       }
     }
-    return tabs
+    const changedWorktrees = new Set<string>()
+    const result = tabs
       .flatMap((tab) => {
-        const page =
-          this.pagesBySidecarId.get(tab.browserPageId) ?? this.adoptListedPage(tab, worktreeId)
-        if (!page || (worktreeId && page.worktreeId !== worktreeId)) {
+        const existing = this.pagesBySidecarId.get(tab.browserPageId)
+        const page = existing ?? this.adoptListedPage(tab, worktreeId)
+        if (!page) {
           return []
         }
+        const metaChanged = this.updateMetadata(page.publicPageId, sidecarTabMetaPatch(tab))
+        const activeChanged =
+          tab.active === true && this.activePageId(page.worktreeId) !== page.publicPageId
         if (tab.active === true) {
           this.setActive(page)
+        }
+        if (page.worktreeId && (!existing || metaChanged || activeChanged)) {
+          changedWorktrees.add(page.worktreeId)
+        }
+        if (worktreeId && page.worktreeId !== worktreeId) {
+          return []
         }
         return [this.rewriteTab(tab)]
       })
       .map((tab, index) => ({ ...tab, index }))
+    for (const id of changedWorktrees) {
+      callbacks?.onChangedWorktree?.(id)
+    }
+    return result
   }
 
   // A popup joins its opener's workspace without taking focus; other unknown pages need an unscoped listing.

@@ -248,6 +248,7 @@ export function CommandList({
   className,
   animateHeight = false,
   variant = 'default',
+  label,
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
@@ -255,6 +256,7 @@ export function CommandList({
   animateHeight?: boolean
   variant?: 'default' | 'palette'
 }) {
+  const t = useTranslate()
   const internalRef = React.useRef<HTMLDivElement>(null)
 
   // Radix dialog scroll-lock cancels wheel defaults on external portals; a non-passive list listener restores scrolling.
@@ -296,6 +298,7 @@ export function CommandList({
     <CommandPrimitive.List
       ref={mergedRef}
       data-slot="command-list"
+      label={label ?? t('auto.components.ui.command.suggestions', 'Suggestions')}
       className={cn(
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
         variant === 'palette' &&

@@ -5,6 +5,10 @@ import {
 } from '../../shared/runtime/bun-aot-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import {
+  createBunAotRuntimeLifecycleController,
+  setBunAotRuntimePrestageHandler
+} from '../runtime/bun-aot-runtime-lifecycle'
+import {
   BunAotRuntimeManager,
   initializeInstalledBunAotRuntime
 } from '../runtime/bun-aot-runtime-manager'
@@ -14,12 +18,28 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
   const userDataPath = app.getPath('userData')
   const appVersion = app.getVersion()
   const manager = new BunAotRuntimeManager(userDataPath, appVersion)
+  const lifecycle = createBunAotRuntimeLifecycleController({
+    userDataPath,
+    appVersion,
+    isEnabled: () => store.getSettings().experimentalBunAotRuntime === true,
+    manager
+  })
+
+  setBunAotRuntimePrestageHandler((nextVersion) => lifecycle.prestageForUpdate(nextVersion))
+  app.once('will-quit', () => {
+    setBunAotRuntimePrestageHandler(null)
+    lifecycle.dispose()
+  })
 
   void initializeInstalledBunAotRuntime({
     enabled: store.getSettings().experimentalBunAotRuntime === true,
     userDataPath,
     appVersion
   })
+    .then((binaryPresent) => {
+      lifecycle.onBootInitialized(binaryPresent)
+    })
+    .catch(() => {})
 
   manager.subscribe((status: BunAotRuntimeStatus) => {
     for (const win of BrowserWindow.getAllWindows()) {

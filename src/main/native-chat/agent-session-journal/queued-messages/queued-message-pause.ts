@@ -7,7 +7,12 @@ import type * as journalTypes from '../../../../shared/agent-session/journal/age
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
-import { journalUserStopInForce, type JournalQueuePauseMarks } from './queued-message-pause-marks'
+import {
+  journalQueueReopenBoundary,
+  journalUserStopInForce,
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
+} from './queued-message-pause-marks'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -16,8 +21,10 @@ export type DerivedQueuePause = {
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
-  /** A failure other than a usage limit lets other agents' mail run as the next turn. */
+  /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
   mailRuns?: true
+  /** The failed turn itself stopped at a usage limit. */
+  usageLimit?: true
 }
 
 /** Edit lease renewals leave the ordered rows and pause marks untouched. */
@@ -95,9 +102,12 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
-  /** Whether the failed turn stopped at a usage limit; only then does it hold other agents' mail. */
+  /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
-  reopenFloor: AgentJournalCursor | null
+  /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
+   *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
+  limitAwaitsContinue?: boolean
+  reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
   pauses: readonly DerivedQueuePause[]
@@ -123,15 +133,15 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.failedAtUsageLimit === false ? { mailRuns: true as const } : {})
+      ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
   }
   const cleared = marks.cleared
   if (cleared && !cleared.lifted) {
     pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence } })
   }
-  const floor = input.reopenFloor?.epoch === epoch ? input.reopenFloor.sequence : 0
-  const sequence = Math.max(marks.reopenedSequence, floor)
+  const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
   if (sequence > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence } })
   }
@@ -233,7 +243,7 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   )
 }
 
-/** A failed-turn pause that keeps other agents' mail waiting: only a usage limit does. */
+/** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
   return pause.reason === 'failed' && !pause.mailRuns
 }

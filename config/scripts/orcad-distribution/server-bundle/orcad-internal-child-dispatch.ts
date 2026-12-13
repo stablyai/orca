@@ -28,6 +28,9 @@ export async function dispatchOrcadInternalMainChild(
     case 'utility-worker-host-entry':
       await import('../../../../src/main/utility-worker-host/utility-worker-host-entry')
       break
+    case 'plugin-host-entry':
+      await import('../../../../src/main/plugins/workers/plugin-host-entry')
+      break
     case 'run-script': {
       const scriptPath = remainingArgs[0]
       if (!scriptPath) {

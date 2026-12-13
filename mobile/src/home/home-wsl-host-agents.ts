@@ -36,26 +36,45 @@ export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
 /**
  * Each relayed host once, through the first live desktop in Home's order that lists it; a WSL host
  * through its own desktop, even when another desktop pairs it, since only that desktop counts it.
+ * Copies of one store share an installation id: they are apart only when both name a different
+ * running process, so a host from a desktop that names none is never listed beside another copy.
  */
 export function pickHomeWslHosts(
   hostIds: readonly string[],
   reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
 ): HomeWslHostPick[] {
-  const pickedAt = new Map<string, number>()
+  const pickedByInstallation = new Map<string, number[]>()
   const picks: HomeWslHostPick[] = []
   for (const desktopHostId of hostIds) {
     for (const host of reads[desktopHostId] ?? []) {
-      const identity = host.installationId ?? `${desktopHostId}\n${host.hostId}`
-      const at = pickedAt.get(identity)
+      const installation = host.installationId
+      const picked =
+        installation === undefined ? [] : (pickedByInstallation.get(installation) ?? [])
+      const [at, alsoAt] = picked.filter((index) => sameProcess(picks[index]?.host, host))
       if (at === undefined) {
-        pickedAt.set(identity, picks.length)
+        if (installation !== undefined) {
+          pickedByInstallation.set(installation, [...picked, picks.length])
+        }
         picks.push({ desktopHostId, host })
-      } else if (host.wsl !== undefined && picks[at]?.host.wsl === undefined) {
+      } else if (
+        alsoAt === undefined &&
+        host.wsl !== undefined &&
+        picks[at]?.host.wsl === undefined
+      ) {
+        // Only a host matching one pick takes its place: one matching two could be either copy.
         picks[at] = { desktopHostId, host }
       }
     }
   }
   return picks
+}
+
+function sameProcess(picked: MobileRelayHost | undefined, host: MobileRelayHost): boolean {
+  return (
+    picked?.runtimeId === undefined ||
+    host.runtimeId === undefined ||
+    picked.runtimeId === host.runtimeId
+  )
 }
 
 type Projected = { hostId: string; label: string; entries: readonly HomeAgentEntry[] }

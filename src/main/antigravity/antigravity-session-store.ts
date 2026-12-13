@@ -10,6 +10,7 @@ import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provi
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
+import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
@@ -126,8 +127,7 @@ export function withAntigravitySlotTurn<T>(slotDir: string, run: () => Promise<T
   })
 }
 
-export const antigravitySessionSlotsRoot = (dataDirectory: string) =>
-  join(dataDirectory, 'agy-sessions')
+export { antigravitySessionSlotsRoot }
 
 export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: string) =>
   join(antigravitySessionSlotsRoot(dataDirectory), nativeChatScratchFolderName(sessionId))
@@ -186,6 +186,8 @@ export function prepareAntigravitySessionStore(input: {
   canonicalAppDataDir: string
   isOrcaOwnedHome: boolean
   userHome: string
+  /** The environment agy launches with, which picks its credential store. */
+  env?: NodeJS.ProcessEnv
   isGoogleLogin: boolean
   clearOverrideAuthState: boolean
   resumeNativeId?: string
@@ -215,9 +217,19 @@ export function prepareAntigravitySessionStore(input: {
     if (input.isOrcaOwnedHome) {
       await fs.mkdir(join(canon, 'plugin_data'), { recursive: true, mode: 0o700 })
     }
-    for (const d of ['plugin_data', 'mcp', 'skills'] as const) {
-      await linkAntigravityFolder(join(slotDir, d), join(canon, d), plat).catch(() => undefined)
+    for (const d of ['plugin_data', 'skills'] as const) {
+      await linkAntigravityFolder(join(slotDir, d), join(canon, d), plat).catch((e: unknown) => {
+        console.warn(`[antigravity] ${d} not linked into the session slot:`, slotDir, e)
+      })
     }
+    // agy rewrites its per-session MCP tool cache here; through an untraversable link it falls back
+    // to strict schema validation, so unlink links older builds made.
+    const mcpCache = join(slotDir, 'mcp')
+    await statSafe(fs.lstat(mcpCache))
+      .then((st) => (st?.isSymbolicLink() ? fs.unlink(mcpCache) : undefined))
+      .catch((e: unknown) => {
+        console.warn('[antigravity] shared mcp not unlinked from the session slot:', slotDir, e)
+      })
     const mcp = 'mcp_oauth_tokens.json'
     await linkSharedFile(
       join(canon, mcp),
@@ -230,7 +242,12 @@ export function prepareAntigravitySessionStore(input: {
       linkSharedFile(source, target, plat, false, false)
     )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
-    const login = await copyAgyLoginIntoAppDataDir(slotDir, input.userHome, input.isGoogleLogin)
+    const login = await copyAgyLoginIntoAppDataDir(
+      slotDir,
+      input.userHome,
+      input.isGoogleLogin,
+      input.env
+    )
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
     }

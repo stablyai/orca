@@ -160,11 +160,11 @@ export class StructuredAgentSessionIdleSweep {
         onlyAccountKey
       )
     )
-    if (!unconfirmed) {
+    if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
     const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
-    if (answer === 'unknown') {
+    if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }
     await this.deps.serialize(sessionId, async () => {
@@ -206,7 +206,8 @@ export class StructuredAgentSessionIdleSweep {
     if (
       session.child &&
       session.child.phase !== 'starting' &&
-      (await this.owesWork(sessionId, session))
+      ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+        (await this.owesWork(sessionId, session)))
     ) {
       this.deps.sessions.touch(sessionId)
       return null

@@ -10,6 +10,21 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it('keeps prose after a tilde-fenced block in the reply document caption', () => {
+    const markdown = [
+      'Summary before.',
+      '',
+      '~~~sh',
+      'echo sample\n'.repeat(12),
+      '~~~',
+      '',
+      'Next: check results.'
+    ].join('\n')
+    expect(buildReplyDocumentSummary(markdown, 80)).toBe(
+      'Summary before. [code block] Next: check results.'
+    )
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
@@ -128,6 +143,30 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
     expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
       '<a href="https://example.com">run <code>`cmd`</code></a>'
+    )
+  })
+
+  it('keeps balanced and escaped parentheses in link destinations', () => {
+    expect(
+      markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">f</a>.')
+    expect(markdownToTelegramHtml('[x](https://a.example/b\\(c)')).toBe(
+      '<a href="https://a.example/b(c">x</a>'
+    )
+    expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
+      '[x](https://a.example/(b) more'
+    )
+    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe(
+      'cfg (C:\\Users\\me\\.config)'
+    )
+    expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
+      '[see <a href="https://a.example/d">docs</a>'
+    )
+    expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
+      '<a href="https://a.example">a\\[b</a>'
+    )
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe(
+      'log (C:\\logs\\(old)\\a.txt)'
     )
   })
 

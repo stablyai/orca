@@ -64,6 +64,8 @@ const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
 
+export { call as connectorHostCall }
+
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
   hostId: ExecutionHostId,

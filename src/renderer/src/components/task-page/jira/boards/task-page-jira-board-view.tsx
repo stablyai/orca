@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
 import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,6 +20,7 @@ import {
   enqueueJiraIssueMutation,
   jiraIssueRequestScope
 } from '../issue-workspace/jira-issue-mutation-queue'
+import { appStoreActions } from '@/store/actions'
 
 type Props = {
   issues: JiraIssue[]
@@ -53,7 +53,7 @@ export function TaskPageJiraBoardView({
   onRefresh
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const patchJiraIssue = useAppStore((state) => state.patchJiraIssue)
+  const patchJiraIssue = appStoreActions.patchJiraIssue
   const [prompt, setPrompt] = useState<JiraBoardMovePrompt | null>(null)
   const [pending, setPending] = useState(false)
   const lockedIssueRef = useRef<string | null>(null)

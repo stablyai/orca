@@ -5,6 +5,7 @@ import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostAgents } from '../agents/agent-list-rows'
 import { HOME_ROWS_TOO_LARGE, pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
+import { agentsByHome, homeAgentsKey } from './bots/home-bot-row-views'
 
 const wsl: MobileRelayHost = {
   hostId: 'runtime:wsl',
@@ -65,11 +66,78 @@ const desktop = (agents: HostWorktreeInfo['agents']): HostWorktreeInfo => ({
 })
 
 describe('Home WSL host agents', () => {
-  // Known limit: copies of one store (a cloned machine image) share an installation id and list as one.
-  it('lists hosts that share an installation id once, even when they are different machines', () => {
-    const twin: MobileRelayHost = { ...paired, hostId: 'runtime:mac-clone', label: 'Clone Mac' }
-    const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [paired], 'desk-b': [twin] })
-    expect(picks).toEqual([{ desktopHostId: 'desk-a', host: paired }])
+  // Copies of one store (a cloned machine image) share an installation id; only the running process tells them apart.
+  it('lists copies of one store apart when both name a different running process', () => {
+    const copy: MobileRelayHost = { ...paired, runtimeId: 'rt-1' }
+    const twin: MobileRelayHost = {
+      ...paired,
+      hostId: 'runtime:mac-clone',
+      label: 'Clone Mac',
+      runtimeId: 'rt-2'
+    }
+    expect(pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [copy], 'desk-b': [twin] })).toEqual([
+      { desktopHostId: 'desk-a', host: copy },
+      { desktopHostId: 'desk-b', host: twin }
+    ])
+    // A desktop that names no process can't tell copies apart, so they list as one, as before.
+    const older = { ...twin, runtimeId: undefined }
+    expect(pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [copy], 'desk-b': [older] })).toEqual(
+      [{ desktopHostId: 'desk-a', host: copy }]
+    )
+  })
+
+  it('keeps two copies one desktop relays apart, down to their bot homes’ agents', () => {
+    const copy: MobileRelayHost = { ...paired, runtimeId: 'rt-1' }
+    const twin: MobileRelayHost = { ...copy, hostId: 'runtime:mac-clone', runtimeId: 'rt-2' }
+    const picks = pickHomeWslHosts(['desk'], { desk: [copy, twin] })
+    expect(picks.map((pick) => pick.host.hostId)).toEqual(['runtime:mac', 'runtime:mac-clone'])
+    const info = withWslHostAgents({ desk: desktop([]) }, picks, [
+      [row('runtime:mac', 'home')],
+      [row('runtime:mac-clone', 'home')]
+    ])
+    const homes = agentsByHome(info.desk)
+    expect(homes.get(homeAgentsKey('runtime:mac', 'home'))).toHaveLength(1)
+    expect(homes.get(homeAgentsKey('runtime:mac-clone', 'home'))).toHaveLength(1)
+  })
+
+  // Three desktops relay copies of one store, one of them an older desktop that names no process.
+  it('never lists one running process twice, in any desktop order', () => {
+    const copy = (desk: string, runtimeId?: string, wsl?: true): [string, MobileRelayHost] => [
+      desk,
+      {
+        ...paired,
+        hostId: `runtime:${desk}-mac`,
+        ...(runtimeId ? { runtimeId } : {}),
+        ...(wsl ? { wsl: { distro: 'Ubuntu' } } : {})
+      }
+    ]
+    const orders = <T>(items: T[]): T[][] =>
+      items.length <= 1
+        ? [items]
+        : items.flatMap((item, at) =>
+            orders(items.filter((_, other) => other !== at)).map((rest) => [item, ...rest])
+          )
+    const listed = (hosts: [string, MobileRelayHost][]): (string | undefined)[][] =>
+      orders(hosts).map((order) =>
+        pickHomeWslHosts(
+          order.map(([desk]) => desk),
+          Object.fromEntries(order.map(([desk, host]) => [desk, [host]]))
+        ).map((pick) => pick.host.runtimeId)
+      )
+    // One process (rt-1) seen through three desktops: once, whichever desktop comes first.
+    for (const picked of listed([copy('a', 'rt-1'), copy('b'), copy('c', 'rt-1')])) {
+      expect(picked).toHaveLength(1)
+    }
+    // Two copies (rt-1, rt-2) and a desktop naming neither: its host is either copy, so it is
+    // listed only alone, and is never the one a WSL host matching both copies replaces.
+    for (const old of [copy('b'), copy('b', undefined, true)]) {
+      for (const picked of listed([copy('a', 'rt-1'), old, copy('c', 'rt-2')])) {
+        expect(picked.length === 1 || !picked.includes(undefined)).toBe(true)
+        expect(new Set(picked).size).toBe(picked.length)
+      }
+    }
+    // A host skipped as a copy already listed leaves no mark: the other copy after it still lists.
+    expect(listed([copy('a', 'rt-1'), copy('b'), copy('c', 'rt-2')])[0]).toEqual(['rt-1', 'rt-2'])
   })
 
   it('reads a WSL host two desktops relay through the first one only', () => {

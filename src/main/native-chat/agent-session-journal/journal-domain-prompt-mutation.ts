@@ -25,17 +25,27 @@ export function applyJournalDomainPromptMutation(
 ): JournalDomainLifecycleCommit & { value: JournalAppendResult } {
   const empty = journalDomainLifecycleCommit(db, target)
   const current = journalDomainTimelineReads(db, target).item(input.itemId)
-  if (
-    input.resolution.state === 'cancelled' &&
+  const cancelled =
     (current?.body.kind === 'approval' || current?.body.kind === 'question') &&
     current.body.resolution.state === 'cancelled'
-  ) {
+      ? current.body
+      : null
+  // Only a card Cancel's own dismissal replaces a provider cancellation, which names no resolver;
+  // otherwise the first cancellation stands.
+  const replaces =
+    input.replacesProviderCancel === true &&
+    input.resolution.state === 'cancelled' &&
+    cancelled?.resolution.resolvedBy === null
+  if (current && cancelled && input.resolution.state === 'cancelled' && !replaces) {
     return {
       ...empty,
       value: { itemId: current.itemId, revision: current.revision, cursor: empty.cursor }
     }
   }
-  const pending = validateJournalPendingPrompt(current ?? undefined, target.sessionId, input)
+  const pending =
+    replaces && cancelled
+      ? { ok: true as const, prompt: cancelled }
+      : validateJournalPendingPrompt(current ?? undefined, target.sessionId, input)
   if (!pending.ok) {
     throw new AgentSessionRefusalError(pending.refusal)
   }

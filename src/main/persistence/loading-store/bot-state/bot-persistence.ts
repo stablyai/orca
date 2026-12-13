@@ -219,16 +219,18 @@ export class BotPersistence {
     }
   }
 
-  /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
-  saveBot(bot: Bot): void {
-    revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
+  /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the
+   *  first bots in this order. */
+  saveBot(...saved: Bot[]): void {
+    revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
     const { runtime, scheduling } = this[botPersistenceContext]
-    const bots = this.getBots()
-    this.setBots(
-      bots.some((entry) => entry.id === bot.id)
-        ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
-        : [...bots, bot]
-    )
+    const byId = new Map(saved.map((bot) => [bot.id, bot]))
+    const added = new Map(byId)
+    const bots = this.getBots().map((entry) => {
+      added.delete(entry.id)
+      return byId.get(entry.id) ?? entry
+    })
+    this.setBots(added.size > 0 ? [...bots, ...added.values()] : bots)
     runtime.state.botsPermissionDefaultMigrated = true
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
   }

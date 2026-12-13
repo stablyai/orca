@@ -29,7 +29,8 @@ async function readMenuCommands(
 export function useStructuredAgentSessionCommandMenu(
   target: RuntimeClientTarget,
   sessionId: string,
-  enabled: boolean
+  enabled: boolean,
+  agent?: string
 ) {
   const [open, setOpen] = useState(false)
   // The host answers after any rescan it started, so a slow read means the list may still grow.
@@ -80,7 +81,7 @@ export function useStructuredAgentSessionCommandMenu(
       clearTimeout(hidden)
       show(false)
     }
-  }, [enabled, open, sessionId, target])
+  }, [agent, enabled, open, sessionId, target])
   const refresh = useCallback(() => query.current?.invalidate(), [])
   // Named as the session controller exposes them.
   return {

@@ -25,6 +25,7 @@ import {
   type ShownNativeChatSurfaceEntry,
   type StructuredAgentSessionTab
 } from './native-chat-surface-slots'
+import { appStoreActions } from '@/store/actions'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 
@@ -139,7 +140,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => void
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
-  const focusGroup = useAppStore((state) => state.focusGroup)
+  const focusGroup = appStoreActions.focusGroup
   const focusOwningGroup = useCallback(
     () => (onFocusEntry ? onFocusEntry(entry) : focusGroup(worktreeId, groupId)),
     [onFocusEntry, entry, focusGroup, worktreeId, groupId]

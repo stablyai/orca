@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
+  RateLimitState,
   RuntimeTargetUsageProvider,
   TargetUsageReadProvider,
   UseClaudeResetGrantRequest
@@ -12,6 +13,22 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { withCodexUsageRetry } from '../rate-limits/providers/codex/codex-usage-refresh-retry'
+
+export async function refreshDesktopUsage(
+  rateLimits: RateLimitService,
+  displayedAccounts: readonly RuntimeTargetUsageProvider[]
+): Promise<RateLimitState> {
+  const state = await withCodexUsageRetry(() => rateLimits.refresh(displayedAccounts))
+  // Displayed provider rows can have closed submenus. Claude and Codex read saved accounts on open.
+  if (
+    state.inactiveAntigravityReads?.length ||
+    state.antigravityAccounts?.some((account) => !account.active)
+  ) {
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
+  }
+  return state
+}
 
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
@@ -24,11 +41,11 @@ export function registerRateLimitHandlers(
     rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
   )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
-    rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
+    refreshDesktopUsage(rateLimits, Array.isArray(displayedAccounts) ? displayedAccounts : [])
   )
   ipc.handle('rateLimits:refreshOnOwnerReturn', () => rateLimits.refreshOnOwnerReturn())
   ipc.handle('rateLimits:refreshCodexForTarget', (_event, target: RateLimitRuntimeTarget) =>
-    rateLimits.refreshCodexForTarget(target, true)
+    rateLimits.refreshCodexForUser(target)
   )
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
@@ -53,7 +70,9 @@ export function registerRateLimitHandlers(
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
   ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())
-  ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
+  ipc.handle('rateLimits:refreshCursor', () =>
+    rateLimits.refreshCursor({ desktopPrompt: process.platform === 'darwin' })
+  )
   ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())

@@ -58,23 +58,24 @@ export async function initializeInstalledBunAotRuntime(options: {
   enabled: boolean
   userDataPath: string
   appVersion: string
-}): Promise<void> {
+}): Promise<boolean> {
   if (!options.enabled || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     setInstalledBunAotRuntimePath(null)
-    return
+    return false
   }
   if (!resolveBunAotTarget()) {
     setInstalledBunAotRuntimePath(null)
-    return
+    return false
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion)
   if (await fileExists(installPath)) {
     setInstalledBunAotRuntimePath(installPath)
     trackLifecycle('boot_active')
-  } else {
-    setInstalledBunAotRuntimePath(null)
-    trackLifecycle('boot_fallback', { error_code: 'binary_missing' })
+    return true
   }
+  setInstalledBunAotRuntimePath(null)
+  trackLifecycle('boot_fallback', { error_code: 'binary_missing' })
+  return false
 }
 
 export class BunAotRuntimeManager {

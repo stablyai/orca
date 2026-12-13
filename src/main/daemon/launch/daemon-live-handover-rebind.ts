@@ -1,25 +1,155 @@
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { readdir, rm } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
+import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-errors'
+import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
+import type {
+  CanImportHandoverResult,
+  ImportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
+import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
+import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
+const IMPORT_DRAIN_WAIT_MS = 3_000
+const IMPORT_DRAIN_POLL_MS = 100
+
+export function trackHandover(
+  outcome: 'handover_succeeded' | 'fallback_node',
+  detail?: RustNativeDaemonLaunchDetail
+): void {
+  trackRustNativeDaemonLaunch({
+    daemon: 'terminal_host',
+    outcome,
+    reason: outcome === 'handover_succeeded' ? 'ok' : 'handover_failed',
+    ...(detail ? { detail } : {})
+  })
+}
+
+export function canHandOverWindowsSource(
+  client: Pick<DaemonClient, 'getDaemonIdentity'>,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
+}
+
+export async function checkCanImportHandover(
+  client: Pick<DaemonClient, 'request'>
+): Promise<CanImportHandoverResult> {
+  try {
+    return await client.request<CanImportHandoverResult>('canImportHandover', undefined, 3_000)
+  } catch (error) {
+    if (isUnknownRequestTypeError(error)) {
+      return { ok: true }
+    }
+    throw error
+  }
+}
+
+export function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
+  return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
+}
+
+export type HandoverImportOutcome =
+  | { status: 'imported'; importedCount: number; failedCount: number }
+  | { status: 'rejected' | 'ambiguous'; error: unknown }
+
+function isAmbiguousImportTransportError(error: unknown): boolean {
+  return error instanceof DaemonRequestTimeoutError || error instanceof DaemonConnectionLostError
+}
+
+export async function requestHandoverImport(
+  targetClient: Pick<DaemonClient, 'request' | 'ensureConnectedWithin' | 'isConnected'>,
+  payload: { bundlePath: string; rustHostEndpoint: RustPtyHostEndpoint },
+  timeouts: { connectTimeoutMs: number; rpcTimeoutMs: number }
+): Promise<HandoverImportOutcome> {
+  const send = async (): Promise<HandoverImportOutcome> => {
+    const res = await targetClient.request<ImportHandoverStateResult>(
+      'importHandoverState',
+      { bundlePath: payload.bundlePath, rustHostEndpoint: payload.rustHostEndpoint },
+      timeouts.rpcTimeoutMs
+    )
+    return {
+      status: 'imported',
+      importedCount: res.importedCount,
+      failedCount: res.failedCount ?? 0
+    }
+  }
+  try {
+    return await send()
+  } catch (firstError) {
+    if (!isAmbiguousImportTransportError(firstError)) {
+      return { status: 'rejected', error: firstError }
+    }
+  }
+  try {
+    await targetClient.ensureConnectedWithin(timeouts.connectTimeoutMs)
+    return await send()
+  } catch (retryError) {
+    const rejected = !isAmbiguousImportTransportError(retryError) && targetClient.isConnected()
+    return { status: rejected ? 'rejected' : 'ambiguous', error: retryError }
+  }
+}
+
+export async function pruneStaleHandoverBundles(
+  bundleDir: string,
+  keepPath?: string
+): Promise<void> {
+  const resolvedKeep = keepPath ? resolve(keepPath) : null
+  const entries = await readdir(bundleDir).catch(() => [])
+  await removePathsBestEffort(
+    entries
+      .filter((name) => name.startsWith('.ho-bundle-') && name.endsWith('.json'))
+      .map((name) => join(bundleDir, name))
+      .filter((path) => resolvedKeep === null || resolve(path) !== resolvedKeep)
+  )
+}
+
+export async function abortExportedHandover(
+  sourceClient: Pick<DaemonClient, 'request'>,
+  bundlePath: string | null,
+  keepBundle: boolean
+): Promise<void> {
+  if (!bundlePath) {
+    return
+  }
+  await sourceClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
+  await pruneStaleHandoverBundles(dirname(bundlePath), keepBundle ? bundlePath : undefined)
+}
 
 export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
   const shortId = randomBytes(4).toString('hex')
+  const stagingSocket =
+    process.platform === 'win32'
+      ? `${socketPath}-ho-${shortId}`
+      : resolveDaemonUnixSocketPath(runtimeDir, `.ho-${shortId}.sock`)
+  const stagingTokenPath = join(runtimeDir, `.ho-${shortId}.tok`)
+  const stagingPidPath = join(runtimeDir, `.ho-${shortId}.pid`)
+  const stagingMarkerPath = automaticWorkMarkerPathFor(stagingPidPath)
+  const stagingLegacyRestorePath = legacyRestoreRecordsPathFor(stagingMarkerPath)
   return {
-    stagingSocket:
-      process.platform === 'win32'
-        ? `${socketPath}-ho-${shortId}`
-        : resolveDaemonUnixSocketPath(runtimeDir, `.ho-${shortId}.sock`),
-    stagingTokenPath: join(runtimeDir, `.ho-${shortId}.tok`),
-    stagingPidPath: join(runtimeDir, `.ho-${shortId}.pid`)
+    stagingSocket,
+    stagingTokenPath,
+    stagingPidPath,
+    cleanupStaging: () =>
+      removePathsBestEffort([
+        ...(process.platform !== 'win32' ? [stagingSocket] : []),
+        stagingTokenPath,
+        stagingPidPath,
+        stagingMarkerPath,
+        stagingLegacyRestorePath
+      ])
   }
 }
 
 export async function rebindCanonicalEndpoint(
-  stagedClient: DaemonClient,
+  stagedClient: Pick<DaemonClient, 'request'>,
   target: { socketPath: string; tokenPath: string; pidPath: string }
 ): Promise<void> {
   const deadline = Date.now() + REBIND_TIMEOUT_MS
@@ -36,4 +166,56 @@ export async function rebindCanonicalEndpoint(
   throw lastError instanceof Error
     ? lastError
     : new Error('Timed out rebinding canonical daemon socket after live handover')
+}
+
+export async function recoverAmbiguousSameProtocolHandover(params: {
+  incumbent: Pick<DaemonClient, 'request' | 'disconnect'>
+  stagedClient: Pick<DaemonClient, 'request' | 'disconnect'> & {
+    ensureConnectedWithin?: DaemonClient['ensureConnectedWithin']
+  }
+  target: { socketPath: string; tokenPath: string; pidPath: string }
+  cleanupStaging: () => Promise<unknown>
+  onIncumbentRetiring: () => void
+}): Promise<boolean> {
+  // Reconnect if importHandoverState failed with DaemonConnectionLostError before probing staged.
+  if (params.stagedClient.ensureConnectedWithin) {
+    try {
+      await params.stagedClient.ensureConnectedWithin(2_000)
+    } catch {
+      return false
+    }
+  }
+  // Never inspect listSessions or retire incumbent while importHandoverState is still uncommitted.
+  const drainDeadline = Date.now() + IMPORT_DRAIN_WAIT_MS
+  for (;;) {
+    let check: CanImportHandoverResult
+    try {
+      check = await checkCanImportHandover(params.stagedClient)
+    } catch {
+      return false
+    }
+    if (check.ok || check.reason !== 'handover_import_in_progress') {
+      break
+    }
+    if (Date.now() >= drainDeadline) {
+      return false
+    }
+    await new Promise((r) => setTimeout(r, IMPORT_DRAIN_POLL_MS))
+  }
+  // Positively verify staged owns live adopted sessions; never rely on shutdownIfIdle (false on macOS adoption lease or null on crash).
+  const listed = await params.stagedClient
+    .request<{ sessions?: unknown[] }>('listSessions', undefined, 2_000)
+    .catch(() => null)
+  if (!listed || !Array.isArray(listed.sessions) || listed.sessions.length === 0) {
+    return false
+  }
+  // Mark incumbent retired BEFORE retiring/rebinding so a rebind throw never shuts down the staged owner.
+  params.onIncumbentRetiring()
+  await params.incumbent.request('completeHandoverRetirement', undefined, 3_000).catch(() => {})
+  params.incumbent.disconnect()
+  await rebindCanonicalEndpoint(params.stagedClient, params.target)
+  await params.cleanupStaging()
+  params.stagedClient.disconnect()
+  trackHandover('handover_succeeded')
+  return true
 }
