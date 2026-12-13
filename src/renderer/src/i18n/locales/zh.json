@@ -5101,6 +5101,7 @@
               },
               "Comments": {
                 "fd5cccd138": "评论",
+                "editCommentLabel": "编辑评论",
                 "1c95937c8b": "写评论...",
                 "c0e576e96b": "取消",
                 "c3e829b4d9": "保存",

@@ -5809,6 +5809,7 @@
               },
               "Comments": {
                 "fd5cccd138": "Commentaire",
+                "editCommentLabel": "Modifier le commentaire",
                 "1c95937c8b": "Écrire un commentaire…",
                 "c0e576e96b": "Annuler",
                 "c3e829b4d9": "Enregistrer",
