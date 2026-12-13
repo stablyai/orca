@@ -127,10 +127,14 @@ it.each(['same', 'cross'])(
         file: command.file
       })
     ).toMatchObject({ ok: true })
+    const destination = partition === 'same' ? 'local' : 'ssh:editor-test'
+    const tabIds = (host: string, workspace: string) =>
+      (store.getWorkspaceSession(host).unifiedTabs?.[workspace] ?? []).map((tab) => tab.id)
+    expect(tabIds('local', command.workspace)).toContain('source-tab')
     const migrate = () =>
       partition === 'same'
         ? store.applyLayoutCommand(command)
-        : store.moveTabToWorkspaceAcrossPartitions(command, 'local', 'remote')
+        : store.moveTabToWorkspaceAcrossPartitions(command, 'local', destination)
     const release = acquireBotHomeEditorMoveHold(command.toWorkspace, [home, target])
     try {
       expect(await migrate()).toMatchObject({ ok: false, code: 'invalid_params' })
@@ -141,6 +145,11 @@ it.each(['same', 'cross'])(
     expect(await migrate()).toMatchObject({ ok: false, code: 'invalid_params' })
     retireBotHomeEditorPaths(command.toWorkspace, [home, target], home)
     expect(await migrate()).toMatchObject({ ok: true })
+    expect(tabIds('local', command.workspace)).not.toContain('source-tab')
+    expect(tabIds(destination, command.toWorkspace)).toContain('restored-tab')
+    if (partition === 'cross') {
+      expect(tabIds('local', command.toWorkspace)).not.toContain('restored-tab')
+    }
   }
 )
 
