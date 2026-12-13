@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileResult,
@@ -121,7 +122,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
         ) {
           toast.error(
             translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
-            { description: result.error }
+            {
+              description:
+                hostCopyCodeText(result.errorCode, translate, result.errorParams) ?? result.error
+            }
           )
         }
         return result

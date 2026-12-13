@@ -9,7 +9,10 @@ type Runner = ReturnType<typeof createAgentCliAutoUpdate>
 type Service = {
   dispose: () => void
   ready: Promise<void>
+  activate: () => void
+  loaded?: Runner
   get: () => Promise<Runner>
+  state: AgentCliAutoUpdateState
   changed?: (state: AgentCliAutoUpdateState) => void
 }
 const services = new WeakMap<OrcaRuntimeService, Service>()
@@ -24,31 +27,44 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
     return existing
   }
   let disposed = false
+  let activated = false
   let recovered = false
   const ready = this.structuredAgentSessionLaunchContinuation.continued.then(async (outcome) => {
     await outcome.goneCut
     recovered =
       !outcome.cutUnknown || (outcome.noHost === true && !structuredAgentSessionHostRefusal())
   })
-  const busy = () => !structuredAgentIdle('claude', recovered) || this.hasLocalAgentPty('claude')
+  const busy = () =>
+    !activated || !structuredAgentIdle('claude', recovered) || this.hasLocalAgentPty('claude')
   const load = async () => {
     const { createAgentCliAutoUpdate } =
       await import('../../agent-cli-update/agent-cli-auto-update')
     if (disposed) {
       throw new Error('Agent CLI updater disposed')
     }
-    return createAgentCliAutoUpdate(this.requireStore(), busy, (state) => service.changed?.(state))
+    service.loaded = createAgentCliAutoUpdate(this.requireStore(), busy, (state) => {
+      service.state = state
+      service.changed?.(state)
+    })
+    return service.loaded
   }
   let runner: Promise<Runner> | undefined
   const service: Service = {
     dispose: () => {
       disposed = true
-      void runner?.then(
-        (value) => value.dispose(),
-        () => {}
-      )
+      service.loaded?.dispose()
     },
+    state: { agent: 'claude', status: 'idle' },
     ready,
+    activate: () => {
+      void ready
+        .then(async () => {
+          const value = await service.get()
+          activated = true
+          await value.activate()
+        })
+        .catch((error) => console.warn('[agent-cli-update] Startup failed', error))
+    },
     get: () =>
       disposed ? Promise.reject(new Error('Agent CLI updater disposed')) : (runner ??= load())
   }

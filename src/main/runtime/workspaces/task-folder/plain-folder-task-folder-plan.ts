@@ -10,7 +10,10 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
-import { finishWorktreeNameSegment } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+import {
+  finishWorktreeBranchSegment,
+  finishWorktreeNameSegment
+} from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
@@ -33,7 +36,7 @@ function sanitizeBranchName(raw: string, fallback: string): string {
     .replaceAll(/\s+/g, '-')
     .replaceAll(/[^a-zA-Z0-9._/-]+/g, '-')
     .split('/')
-    .map((segment) => finishWorktreeNameSegment(segment, process.platform))
+    .map((segment) => finishWorktreeBranchSegment(segment, process.platform))
     .filter(Boolean)
     .join('/')
   return cleaned || fallback

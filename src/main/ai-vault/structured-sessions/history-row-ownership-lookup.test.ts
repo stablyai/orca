@@ -57,6 +57,40 @@ describe('parseResumeInvocations for qwen-code', () => {
   })
 })
 
+describe('parseResumeInvocations for hermes', () => {
+  const uuid = '0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f'
+  const otherUuid = '11111111-2222-4333-8444-555555555555'
+  const localId = `local-${'a1b2c3d4'.repeat(8)}`
+
+  it.each([
+    [`hermes -r${uuid}`, [{ provider: 'hermes', target: uuid }]],
+    [
+      'hermes -r 20251213_101500_a1b2c3',
+      [{ provider: 'hermes', target: '20251213_101500_a1b2c3' }]
+    ],
+    [`hermes -r ${localId}`, [{ provider: 'hermes', target: localId }]],
+    [
+      'hermes -r cron_job-1_20251213_101500',
+      [{ provider: 'hermes', target: 'cron_job-1_20251213_101500' }]
+    ],
+    ['hermes --continue="Fix login bug"', [{ provider: 'hermes', target: null }]],
+    ['hermes --co', [{ provider: 'hermes', target: null }]],
+    ['hermes -wc', [{ provider: 'hermes', target: null }]],
+    ['hermes chat -r "Fix login bug"', [{ provider: 'hermes', target: null }]],
+    ['hermes -- chat -r "Fix login bug"', [{ provider: 'hermes', target: null }]],
+    ['hermes --res="Fix login bug"', [{ provider: 'hermes', target: null }]],
+    ['hermes -wr"Fix\nlogin bug"', [{ provider: 'hermes', target: null }]],
+    ['hermes.exe --resume latest', [{ provider: 'hermes', target: null }]],
+    ['hermes -r local-0123456789abcdef', [{ provider: 'hermes', target: null }]],
+    ['hermes -r cron_release', [{ provider: 'hermes', target: null }]],
+    [`hermes -r ${otherUuid} -p work notes`, [{ provider: 'hermes', target: null }]],
+    [`hermes -r ${otherUuid} -r ${uuid}`, [{ provider: 'hermes', target: uuid }]],
+    [`hermes -r ${otherUuid} --resum "Fix login bug"`, [{ provider: 'hermes', target: null }]]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+})
+
 describe('parseResumeInvocations for Claude and CodeBuddy --fork-session and --session-id', () => {
   it('treats --fork-session without --session-id as a new conversation', () => {
     expect(targets('claude --resume sess-1 --fork-session')).toEqual([])

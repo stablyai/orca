@@ -2,6 +2,11 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
+import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { antigravityHostCopyText } from '@/components/settings/accounts/antigravity-host-copy-text'
+import { orcaAccountRefusalText } from '@/components/orca-profiles/orca-account-refusal-copy'
+import { googleHostCopyText } from '@/components/bots/google/google-host-copy-text'
 
 /** A host's fixed sentence in the UI language; any other text is shown as the host sent it. */
 export function hostCopyMessageText(message: string, t: Translate = translate): string {
@@ -12,6 +17,49 @@ export function hostCopyMessageText(message: string, t: Translate = translate): 
       return t('hostCopy.mcpServerRemoved', HOST_COPY.mcpServerRemoved)
     default:
       return message
+  }
+}
+
+/** A host's coded copy (an error code it sent beside its English) in the UI language; null for a
+ *  code this reader doesn't know, so the caller shows the host's English. */
+export function hostCopyCodeText(
+  code: string | null | undefined,
+  t: Translate = translate,
+  params?: Record<string, string>
+): string | null {
+  if (!code) {
+    return null
+  }
+  return (
+    antigravityHostCopyText(code, t) ??
+    orcaAccountRefusalText(code, t, params) ??
+    googleHostCopyText(code, t)
+  )
+}
+
+/** A failed host call's words in the UI language: its `data.hostCopy` code when this reader knows it,
+ *  else the message as the host sent it. */
+export function hostRpcErrorText(error: Error, t: Translate = translate): string {
+  const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
+  return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+}
+
+/** A host result's coded sentence in the UI language; no code or an unknown one keeps the host's English. */
+export function hostCopyCodedText(
+  code: string | undefined,
+  english: string,
+  t: Translate = translate
+): string {
+  switch (code) {
+    case 'gitAmInProgress':
+      return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
+    case 'noMergeInProgress':
+      return t('hostCopy.noMergeInProgress', HOST_COPY.noMergeInProgress)
+    case 'rebaseStateChanged':
+      return t('hostCopy.rebaseStateChanged', HOST_COPY.rebaseStateChanged)
+    case undefined:
+    default:
+      return english
   }
 }
 

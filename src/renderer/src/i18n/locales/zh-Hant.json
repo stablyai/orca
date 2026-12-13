@@ -1637,7 +1637,10 @@
       },
       "defaultAgentTitle": "預設代理程式",
       "defaultAgentAuto": "自動",
-      "reasoningEffort": "推理強度"
+      "reasoningEffort": "推理強度",
+      "search": {
+        "duration": "持續時間"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",
@@ -2718,7 +2721,9 @@
           "indentation": "縮排",
           "long_lines": "長行",
           "about": "關於",
-          "aboutTitle": "關於"
+          "aboutTitle": "關於",
+          "nest": "巢狀",
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -2817,7 +2822,9 @@
       "skipDelayOnceHint": "立即檢查這個版本，保留原有的延遲設定。",
       "keywordDelay": "延遲",
       "keywordCooldown": "等待",
-      "keywordSecurity": "安全性"
+      "keywordSecurity": "安全性",
+      "keywordDefer": "延後",
+      "keywordSupplyChain": "供應鏈"
     },
     "pairedServerAccess": {
       "thisServer": "此伺服器",
@@ -4457,7 +4464,45 @@
           "geminiProjectIdMissingInResponse": "在 API 回應中找不到 Gemini 專案 ID",
           "geminiProjectIdNotFound": "找不到 Gemini 專案 ID",
           "quotaFetchFailed": "無法取得配額（{{status}}）",
-          "tokenRefreshFailed": "權杖更新失敗"
+          "tokenRefreshFailed": "權杖更新失敗",
+          "codexTemporarilyRateLimited": "查詢 Codex 用量的頻率暫時受到限制。",
+          "copilotNoLocalSignIn": "這台電腦上找不到 GitHub Copilot CLI 的登入資訊：請在終端機中執行 `copilot login`。",
+          "copilotNoWslSignIn": "在 WSL（{{distro}}）中找不到 GitHub Copilot CLI 的登入資訊：請在該環境中執行 `copilot login`。",
+          "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 傳回了非預期的回應。",
+          "copilotCreditsNotReadYet": "已找到 Copilot CLI 登入資訊，但目前還無法讀取 AI 額度。請執行任一 Copilot CLI 指令，或使用 `gh auth login` 登入同一個帳戶。",
+          "grokRefreshCancelled": "已取消重新整理 Grok 用量。",
+          "grokCapabilityCheckFailed": "Grok CLI 功能檢查失敗",
+          "grokUsageTimedOut": "Grok 用量請求逾時",
+          "grokUsageUnparseable": "無法解析 Grok 用量回應",
+          "museApiKeySignIn": "無法取得 Muse 用量。Muse 是以 API 金鑰登入，而不是訂閱方案。",
+          "museNoAllowance": "無法取得 Muse 用量。這個帳戶沒有 Muse 訂閱額度。",
+          "museAllowanceNotReported": "無法取得 Muse 用量。Muse 未回報訂閱額度。",
+          "opencodeGoFailedStatus": "OpenCode Go 用量請求失敗（{{status}}）",
+          "opencodeGoFailedNetwork": "OpenCode Go 用量請求失敗（網路錯誤）",
+          "opencodeGoFailedErrorName": "OpenCode Go 用量請求失敗（{{errorName}}）",
+          "opencodeGoUnparseable": "無法解析 OpenCode Go 用量回應",
+          "opencodeGoNoSubscription": "這個 OpenCode 帳戶沒有 OpenCode Go 訂閱。請在 opencode.ai 訂閱，即可查看 Go 用量。",
+          "opencodeConsoleSignInRejected": "OpenCode Console 拒絕了已儲存的登入資訊。請開啟 OpenCode 並執行 /connect，或在「設定」中新增 OpenCode Go 金鑰。",
+          "opencodeGoApiKeyRejected": "OpenCode Go API 金鑰遭到拒絕。請在 OpenCode 中執行 /connect，或在「設定」中更換金鑰。",
+          "opencodeGoCancelled": "已取消 OpenCode Go 用量請求",
+          "opencodeGoNoCredentials": "尚未設定 OpenCode Go API 金鑰或工作階段 Cookie",
+          "opencodeCredentialDatabaseUnreadable": "無法讀取 OpenCode 的憑證資料庫，因此未使用 OPENCODE_API_KEY；它可能是 Zen 金鑰。請在「設定」中新增你的 OpenCode Go 金鑰，或再試一次。",
+          "antigravityRateLimited": "目前無法取得 Antigravity 用量。Antigravity API 正在限制這個帳戶的請求頻率。",
+          "antigravityNotEntitled": "無法取得 Antigravity 用量。這個帳戶已登入，但沒有使用 Antigravity 配額的資格。",
+          "antigravityServerError": "目前無法取得 Antigravity 用量。Antigravity API 傳回了伺服器錯誤。",
+          "antigravityUsageCommandUnsupported": "無法取得 Antigravity 用量。這個版本的 Antigravity CLI 會把 `/usage` 當成提示詞而不是指令，因此 Orca 已停止查詢，以免耗用配額。請更新 `agy` 並重新啟動 Orca。",
+          "antigravityCliStartFailed": "無法取得 Antigravity 用量。無法啟動 Antigravity CLI：{{error}}。",
+          "antigravityUnsupportedSystemProxy": "無法取得 Antigravity 用量。作業系統的代理伺服器使用了 `agy` 不支援的通訊協定（SOCKS4/QUIC）。請在「設定 → 進階 → 網路」中設定 HTTP、HTTPS 或 SOCKS5 代理伺服器。",
+          "antigravityConflictingSystemProxy": "無法取得 Antigravity 用量。作業系統的 PAC 代理設定讓 Antigravity 的配額端點與 OAuth 端點走不同的代理伺服器，而 `agy` 無法同時表示這兩者。請在「設定 → 進階 → 網路」中設定單一代理伺服器。",
+          "antigravityProxyAuthRequired": "無法取得 Antigravity 用量。網路代理伺服器需要驗證（HTTP 407）。請在「設定 → 進階 → 網路」中設定代理伺服器憑證。",
+          "antigravityQuotaUnreadable": "無法取得 Antigravity 用量。CLI 無法讀取這個帳戶的配額。",
+          "antigravityAgyReported": "無法取得 Antigravity 用量。agy 回報：{{detail}}",
+          "antigravityAgyReportedExit": "無法取得 Antigravity 用量。agy 回報（結束代碼 {{code}}）：{{detail}}",
+          "antigravityNoQuotaReported": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額。",
+          "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
+          "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
+          "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
+          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
         }
       },
       "workspacePortBrowserOpen": {
@@ -7142,7 +7187,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "取消",
             "67c4ecda49": "強制結束此終端機。窗格中所有未儲存的工作都會遺失。這無法復原。",
-            "92924a14e3": "清理工作區",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名稱",
             "e7cf14ec78": "終端機工作階段不可用。該清單可能已過時。",
@@ -10666,18 +10710,7 @@
           "2339a89104": "新增 AI 按鈕，用於使用該操作的命令範本執行選定的代理程式。",
           "d5b45a3628": "顯示原始碼控制 AI 操作",
           "7bcad2b200": "為原始碼控制的提交、PR、分支命名和修復操作新增操作方案。",
-          "d54c64163d": "已啟用",
-          "4ec89c319e": "代理程式",
-          "34d0348e34": "產生",
-          "8cd2be0948": "訊息",
-          "ca433708cb": "提交",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "開啟",
-          "6c84ba6de3": "範本",
-          "ebed4d2a29": "草稿",
-          "02bab6542c": "PR",
           "fdee745b87": "合併請求",
-          "b388463881": "PR",
           "19e10a12bb": "託管審查",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "預留位置",
@@ -10940,7 +10973,6 @@
           "externalWorktreesDescription": "選擇此主機預設要顯示哪些在 Orca 外建立的工作樹。",
           "ad65d146f6": "在應用程式中開啟",
           "2ffd7c4fc8": "刪除成品前詢問",
-          "a8ce626e4b": "巢狀工作區",
           "c2d4beaf3a": "刪除工作區之前詢問",
           "9d0ef6a2a6": "工作區目錄",
           "3ae2a59ce9": "刪除自動化之前詢問"
@@ -11007,20 +11039,10 @@
           "808f9a726e": "不會套用前綴"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "目前 GitLab CLI REST 速率限制標頭（如果可用）。",
-          "cdd793134e": "API 預算",
-          "b9c011fbc2": "速率限制",
-          "3072428ac7": "glab",
-          "8a527d48e3": "GitLab",
           "aa204f185f": "目前 GitHub CLI REST、搜尋和 GraphQL 速率限制。",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "選擇分支名稱是使用你的 Git 使用者名稱、自訂前綴還是不使用前綴。",
           "1ffaadf0a0": "建立工作樹時新增到分支名稱的前綴。",
-          "813e15b346": "自訂",
-          "2351aa5a31": "git 使用者名稱",
-          "cc63fce906": "分支命名",
           "b559bf9899": "例如 feature",
           "aefa1ecb59": "沒有設定 git 使用者名稱",
           "3d172725cc": "沒有任何",
@@ -13115,7 +13137,6 @@
             "c9d8c1ce66": "發行說明",
             "9e86ccd05c": "版本",
             "f89a94773c": "更新",
-            "79ff46776e": "檢查應用程式更新並安裝較新的 Orca 版本。",
             "baa263d6d8": "代理程式",
             "bda108e66c": "技能",
             "244e3fb4c8": "安裝 Orca 技能，讓代理程式知道要使用 Orca CLI。",
@@ -13247,7 +13268,6 @@
             "e2947b3723": "編輯器自動換行",
             "aa367d753d": "摺疊未變更的區域",
             "b180c1041b": "分頁順序",
-            "0504f69ba0": "檢查更新",
             "728a309ce1": "Markdown 審查筆記",
             "0f9304f821": "預設 Markdown 檢視",
             "66395fb7ff": "編輯器字型",
@@ -21742,7 +21762,8 @@
             "minutesAgo": "{{count}} 分鐘前",
             "hoursAgo": "{{count}} 小時前",
             "daysAgo": "{{count}} 天前",
-            "monthsAgo": "{{count}} 個月前",
+            "monthsAgo_one": "{{count}} 個月前",
+            "monthsAgo_other": "{{count}} 個月前",
             "yearsAgo": "{{count}} 年前"
           }
         }
@@ -23671,7 +23692,9 @@
         "plan": {
           "file": "計畫檔案",
           "reviewTitle": "審查建議的計畫",
-          "refineHint": "「調整計畫」會關閉審查畫面，以便傳送要變更的內容。"
+          "refineHint": "「調整計畫」會關閉審查畫面，以便傳送要變更的內容。",
+          "approve": "核准計畫",
+          "keepPlanning": "繼續規劃"
         },
         "worker": "工作者 · {{name}}",
         "openWorker": "開啟工作者",
@@ -23711,7 +23734,18 @@
         "declineWordsPlan": "或告訴 {{agent}} 要變更什麼…",
         "cancelWords": "取消",
         "cancelWordsLabel": "取消附註",
-        "escKey": "Esc"
+        "escKey": "Esc",
+        "allowForSession": "在此工作階段中允許",
+        "stop": "停止",
+        "yes": "是",
+        "no": "否",
+        "applyFileChanges": {
+          "title": "要套用檔案變更嗎？",
+          "writeAccess": "寫入權限：{{value0}}"
+        },
+        "runCommandTitle": "要執行命令嗎？",
+        "approveActionTitle": "要核准此動作嗎？",
+        "allowToolCallTitle": "要允許此工具呼叫嗎？"
       },
       "launchPromptNotDelivered": "未送達 — 請檢查終端機",
       "subagents": {
@@ -26970,7 +27004,8 @@
       },
       "baseHeadTitleRequired": "必須提供基底分支、來源分支和標題。",
       "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中，於「設定 > 整合」設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL（或 ORCA_GITEA_API_BASE_URL）。",
-      "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL"
+      "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL",
+      "baseAndTitleRequired": "必須提供基底分支和標題。"
     },
     "model": {
       "auto": "自動",
@@ -27083,7 +27118,10 @@
         "commandTemplateEmptyDictationCleanup": "聽寫整理的命令範本為空。",
         "claudeCliCannotRunToolFree": "Claude Code 需要更新。",
         "dictationCleanupAgentUnsupported": "請在「設定 -> 語音 -> 整理」中為 AI 整理選擇支援的代理程式。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
-        "agentCannotGenerateDictationCleanup": "代理程式「{{agent}}」不支援聽寫整理。支援的代理程式：{{agents}}，也可選擇「自訂命令」。"
+        "agentCannotGenerateDictationCleanup": "代理程式「{{agent}}」不支援聽寫整理。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
+        "agentAccountPrepareFailed": "無法準備所選代理程式帳戶來產生提交訊息。",
+        "branchNameEmptyAfterSanitization": "產生的分支名稱在清理後為空白。",
+        "dictationReturnedNoText": "{{agent}} 未傳回任何文字。"
       },
       "enableSourceControlAi": "請在「設定 -> Git」中啟用原始碼控制 AI。",
       "chooseBaseBranch": "產生前請先選擇基礎分支。",
@@ -28389,7 +28427,8 @@
         "agentNotRun": "Orca 無法執行對話命名代理程式。",
         "noAgentAvailable": "此工作區中沒有可執行的對話命名代理程式。",
         "grokFailed": "Grok 無法為此聊天命名。請嘗試重新產生名稱。",
-        "antigravityFailed": "Antigravity 無法為此聊天命名。請嘗試重新產生名稱。"
+        "antigravityFailed": "Antigravity 無法為此聊天命名。請嘗試重新產生名稱。",
+        "chatNameEmptyAfterSanitization": "產生的聊天名稱在清理後為空白。"
       }
     }
   },
@@ -28465,7 +28504,13 @@
       "automaticInstallTerminalBusy": "重新啟動會結束部分終端機工作階段。Orca 會在之後檢查更新時重試。",
       "macStagingTimeout": "macOS 仍在準備更新。如果此狀態持續，請結束並重新開啟 Orca。",
       "rateLimitedInMinutes_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試。",
-      "rateLimitedInMinutesSignedOut_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。"
+      "rateLimitedInMinutesSignedOut_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
+      "restartToInstallFailedMac": "無法重新啟動以安裝更新。請結束並重新開啟 Orca，然後再試一次。",
+      "installerStartFailed": "無法啟動更新安裝程式。Orca 會保持開啟。",
+      "runningInstancesCheckFailed": "無法檢查是否有其他正在執行的 Orca 執行個體。Orca 會保持開啟，請再試一次。如果檢查一直失敗，請關閉其他 Orca 執行個體和在背景執行的 orca serve 伺服器，然後結束 Orca，讓更新在結束時安裝。完成後再重新開啟 Orca。",
+      "serveRestartPrepareFailed": "無法準備由監管程式重新啟動伺服器。Orca 會繼續執行。",
+      "serveNotSupervised": "這個 orca serve 行程不是由可處理更新的監管程式啟動的。請讓它繼續執行，並透過它的服務管理員更新 Orca。",
+      "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}"
     },
     "automatic": {
       "downloading": "正在下載 Orca {{version}}…",
@@ -28758,10 +28803,8 @@
     "stale": "已過時",
     "restartLocalMenu": "重新啟動本機常駐程式…",
     "noWorkspacesRunning": "沒有執行中的工作區或代理程式",
-    "terminalsWithNoTab_other": "{{count}} 個沒有分頁的終端機",
     "endTerminalsWithNoTab_other": "結束 {{count}} 個沒有分頁的終端機",
     "killAllSessionsMenu": "強制結束所有工作階段…",
-    "terminalsWithNoTab_one": "{{count}} 個沒有分頁的終端機",
     "endTerminalsWithNoTab_one": "結束 {{count}} 個沒有分頁的終端機",
     "terminalsNotMeasured_one": "{{count}} 個終端機未測量"
   },
@@ -29709,7 +29752,19 @@
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",
       "terminalDidNotStart": "代理程式的終端機未在 {{seconds}} 秒內啟動。",
-      "runCancelled": "在 Orca 確認其完成之前已取消。"
+      "runCancelled": "在 Orca 確認其完成之前已取消。",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} 未收到這則排入佇列的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} 無法確認此次執行的提示詞。請先開啟此次執行，再重試。",
+      "agentInterruptedOpenChat": "{{agent}} 已中斷。請開啟聊天，或重新執行自動化。",
+      "agentDidNotComplete": "{{agent}} 未完成此次執行。請開啟聊天後重試。",
+      "agentDidNotStartSlept": "{{agent}} 未啟動（電腦可能已進入睡眠，或啟動逾時），因此從未收到此次執行的提示詞。請重新執行自動化。",
+      "agentResultNotRecorded": "Orca 在記錄此次執行的結果前已重新啟動。請開啟 {{agent}} 的聊天，查看執行結果。",
+      "agentCommandMissing": "自動化代理程式未啟動；此主機無法執行其命令（{{missingCommandLine}}）。",
+      "agentNoResultWithin6h": "{{agent}} 未在 6 小時內回報結果。請先開啟聊天，再重新執行。",
+      "agentUnconfirmedAfterRestart": "Orca 重新啟動後，{{agent}} 無法確認此次執行。請先開啟其工作區，再重新執行。",
+      "agentStoppedReporting": "{{agent}} 已停止回報此次執行的結果。請先開啟聊天，再重新執行。"
     },
     "extraAgentArgs": {
       "errors": {
@@ -34027,7 +34082,7 @@
       "restart": "重新啟動 Orca",
       "unsure": "開啟「訊息」並使用已驗證的 iMessage 電子郵件地址登入。",
       "pick": "選擇 iMessage 地址",
-      "owner": "你的 iMessage 地址",
+      "owner": "你的 iMessage 電話號碼或電子郵件",
       "risk": "自動化可能會讓此帳號面臨風險。允許的訊息可能會傳送給你的模型供應商。",
       "details": "權限與限制",
       "limits": "完整磁碟取用權限也涵蓋其他檔案。訊息自動化能以你的名義傳送訊息。Orca 會保留聊天紀錄並追蹤訊息 ID 七天。僅支援單一私訊對話中的文字。",
@@ -34930,6 +34985,28 @@
     "skillSourceRepo": "存放庫 {{name}}",
     "skillSourceClaudePlugin": "Claude 外掛 {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity 外掛 {{plugin}}",
-    "skillSourceClaudePlugins": "Claude 外掛"
+    "skillSourceClaudePlugins": "Claude 外掛",
+    "antigravitySigningInSelectLater": "Antigravity 正在登入。請在登入完成後再選擇帳戶。",
+    "antigravityIdentifyUnreachable": "無法連線至 Google 以識別 Antigravity 帳戶；未儲存任何內容。",
+    "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請解鎖後再試一次。",
+    "antigravityKeychainDenied": "Orca 被拒絕存取鑰匙圈中 agy 的登入資訊。系統詢問時請允許存取，以顯示或切換帳戶。",
+    "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
+    "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
+    "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
+    "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
+    "noMergeInProgress": "沒有進行中的合併。",
+    "rebaseStateChanged": "檢查期間重定基底狀態已變更。",
+    "googleSignInNetwork": "Orca 無法從這部電腦連線至 Google。請檢查你的 VPN、代理或 HTTPS 檢查設定，然後再試一次。",
+    "googleSignInInvalidClient": "Google 拒絕了此應用程式的用戶端密鑰。請重新下載用戶端檔案，並匯入 Orca。",
+    "googleSignInInvalidGrant": "Google 表示這次登入已使用過或已過期。請在 Orca 中重新開始。",
+    "googleSignInRefused": "Google 未完成登入。請在 Orca 中重新開始。",
+    "googleSignInNoAccount": "Google 未告知登入的是哪個帳戶。請再試一次。",
+    "googleSignInNoRefreshToken": "Google 未傳回可長期使用的登入資訊。請再試一次。",
+    "googleSignInSaveFailed": "Orca 無法在這部電腦上儲存 Google 帳戶。請再試一次。",
+    "googleSignInExpired": "Google 登入已過期。請在 Orca 中重新開始。",
+    "googleSignInCancelled": "Google 登入已取消。",
+    "googleSignInPortUnavailable": "Orca 無法開啟本機連接埠供 Google 返回。",
+    "googleSignInFailed": "Google 登入失敗。請在 Orca 中重新開始。",
+    "googleSignInNotStarted": "Google 登入未能開始。"
   }
 }

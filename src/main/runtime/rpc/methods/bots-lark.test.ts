@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_LARK_OFF } from '../../../../shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../../../shared/connectors/local-connector-host-contract'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { FakeLarkServer } from '../../../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../../../lark/lark-credential-store'
@@ -110,6 +111,27 @@ describe('BOT_LARK_METHODS', () => {
       }
     } as unknown as RpcContext
   })
+
+  function makeRecoveryCtx(
+    recoverWith: (overwrite: () => Promise<unknown>) => Promise<unknown>
+  ): RpcContext {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext whose host must be recovered from unreadable credentials.
+    return {
+      runtime: {
+        bots: ctx.runtime.bots,
+        larkHost: null,
+        larkHostLifecycle: {
+          ensureStarted: async () => ({
+            status: 'failed',
+            reason: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+          }),
+          startIfConfigured: vi.fn(),
+          recoverWith,
+          credentialFilePath: () => join(tmpDir, 'lark-apps.enc')
+        }
+      }
+    } as unknown as RpcContext
+  }
 
   afterEach(async () => {
     if (previousSecretStore) {
@@ -278,8 +300,13 @@ describe('BOT_LARK_METHODS', () => {
 
     // Save failure must preserve the QR session and completed credentials for retry (A1).
     vi.spyOn(store, 'saveApp').mockRejectedValueOnce(new Error('disk_busy'))
-    const failedSave = await callMethod('bots.lark.pollQr', { sessionId }, ctx)
+    const [failedSave, overlappingPoll] = await Promise.all([
+      callMethod('bots.lark.pollQr', { sessionId }, ctx),
+      callMethod('bots.lark.pollQr', { sessionId }, ctx)
+    ])
     expect(failedSave).toEqual({ ok: false, error: 'disk_busy' })
+    expect(overlappingPoll).toEqual(failedSave)
+    expect(await store.getApp(APP_ID_QR)).toBeNull()
 
     // Next poll retries saveAndConnect without re-polling Feishu/Lark registration.
     const completed = await callMethod('bots.lark.pollQr', { sessionId }, ctx)
@@ -320,6 +347,111 @@ describe('BOT_LARK_METHODS', () => {
       ok: true,
       value: { status: 'expired' }
     })
+  })
+
+  it.each([
+    { phase: 'registration', recoversHost: false },
+    { phase: 'access probe', recoversHost: false },
+    // Recovery writes credentials inside overwriteAndStart, so only the check before it stops the link.
+    { phase: 'access probe', recoversHost: true }
+  ])(
+    'does not install an app when QR setup is cancelled during the $phase (recovers host: $recoversHost)',
+    async ({ phase, recoversHost }) => {
+      const pollCtx = recoversHost
+        ? makeRecoveryCtx(async (overwrite) => {
+            await overwrite()
+            return { status: 'ready', host }
+          })
+        : ctx
+      const started = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(jsonResponse({ ok: true }))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            device_code: 'dev_cancel',
+            verification_uri: 'https://accounts.feishu.cn/'
+          })
+        )
+        .mockImplementation(async () => {
+          if (phase === 'registration') {
+            started.resolve()
+            await resume.promise
+          }
+          return jsonResponse({
+            client_id: APP_ID_QR,
+            client_secret: APP_SECRET,
+            user_info: { open_id: 'ou_owner_maya' }
+          })
+        })
+      vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockImplementation(async () => {
+        if (phase === 'access probe') {
+          started.resolve()
+          await resume.promise
+        }
+        return { status: 'connected', groupMsgStatus: 'active' }
+      })
+
+      const { value } = await callMethod<{ value: { sessionId: string } }>(
+        'bots.lark.startQr',
+        { botId: 'bot-scout', region: 'feishu' },
+        pollCtx
+      )
+      const { sessionId } = value
+      const poll = callMethod('bots.lark.pollQr', { sessionId }, pollCtx)
+      await started.promise
+      await callMethod('bots.lark.cancelQr', { sessionId }, pollCtx)
+      resume.resolve()
+      const result = await poll
+      expect(await store.getApp(APP_ID_QR)).toBeNull()
+      expect(bots[0]?.larkApps).toEqual([])
+      expect(result).toEqual({ ok: true, value: { status: 'expired' } })
+    }
+  )
+
+  it('does not save credentials when QR setup is cancelled while another setup recovers the host', async () => {
+    const recoveryStarted = Promise.withResolvers<void>()
+    const otherRecovery = Promise.withResolvers<void>()
+    const recoverWith = vi.fn(async () => {
+      recoveryStarted.resolve()
+      await otherRecovery.promise
+      return { status: 'ready', host } as const
+    })
+    const recoveryCtx = makeRecoveryCtx(recoverWith)
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ ok: true }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          device_code: 'dev_recover',
+          verification_uri: 'https://accounts.feishu.cn/'
+        })
+      )
+      .mockResolvedValue(
+        jsonResponse({
+          client_id: APP_ID_QR,
+          client_secret: APP_SECRET,
+          user_info: { open_id: 'ou_owner_maya' }
+        })
+      )
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'active'
+    })
+
+    const { value } = await callMethod<{ value: { sessionId: string } }>(
+      'bots.lark.startQr',
+      { botId: 'bot-scout', region: 'feishu' },
+      recoveryCtx
+    )
+    const poll = callMethod('bots.lark.pollQr', { sessionId: value.sessionId }, recoveryCtx)
+    await recoveryStarted.promise
+    await callMethod('bots.lark.cancelQr', { sessionId: value.sessionId }, recoveryCtx)
+    otherRecovery.resolve()
+
+    expect(await poll).toEqual({ ok: true, value: { status: 'expired' } })
+    expect(recoverWith).toHaveBeenCalledTimes(1)
+    expect(await store.getApp(APP_ID_QR)).toBeNull()
+    expect(bots[0]?.larkApps).toEqual([])
   })
 
   it('saves no secret on manual connect for an unknown agent, an App ID another agent holds, or a malformed App ID', async () => {

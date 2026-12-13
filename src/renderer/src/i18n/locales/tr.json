@@ -1637,7 +1637,10 @@
       },
       "defaultAgentTitle": "Varsayılan ajan",
       "defaultAgentAuto": "Otomatik",
-      "reasoningEffort": "Akıl yürütme düzeyi"
+      "reasoningEffort": "Akıl yürütme düzeyi",
+      "search": {
+        "duration": "süre"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "sembolik bağlantı",
@@ -2051,7 +2054,9 @@
           "wrap": "kaydırma",
           "markdown": "Markdown",
           "long_lines": "uzun satırlar",
-          "auto_save": "otomatik kaydetme"
+          "auto_save": "otomatik kaydetme",
+          "nest": "iç içe yerleştir",
+          "nonOrca": "Orca dışı"
         }
       },
       "folder": {
@@ -2166,7 +2171,9 @@
       "skipDelayOnceHint": "Bu sürümü şimdi kontrol edin. Gecikme ayarınız değişmez.",
       "teamManaged": "Ekibiniz tarafından ayarlandı",
       "1b4d825e0e": "Güncelleme gecikmesi",
-      "description": "Orca bir sürümü sunmadan önce yayınlanmasının üzerinden bu kadar gün geçmesini bekler."
+      "description": "Orca bir sürümü sunmadan önce yayınlanmasının üzerinden bu kadar gün geçmesini bekler.",
+      "keywordDefer": "ertele",
+      "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
       "tidyUp": {
@@ -7142,7 +7149,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "İptal",
             "67c4ecda49": "Bu terminali zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz.",
-            "92924a14e3": "Çalışma alanlarını temizle",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Ad",
             "e7cf14ec78": "Terminal oturumları kullanılamıyor. Liste güncel olmayabilir.",
@@ -10669,18 +10675,7 @@
           "2339a89104": "Seçilen ajanı o eylem için komut şablonuyla çalıştıran AI düğmeleri ekler.",
           "d5b45a3628": "Kaynak Kontrolü AI eylemlerini göster",
           "7bcad2b200": "Kaynak Kontrolü commit, pull request, branch adı ve düzeltme eylemleri için eylem tarifleri ekler.",
-          "d54c64163d": "etkin",
-          "4ec89c319e": "ajan",
-          "34d0348e34": "oluştur",
-          "8cd2be0948": "mesaj",
-          "ca433708cb": "commit",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "aç",
-          "6c84ba6de3": "şablon",
-          "ebed4d2a29": "taslak",
-          "02bab6542c": "pr",
           "fdee745b87": "merge request",
-          "b388463881": "pull request",
           "19e10a12bb": "barındırılan inceleme",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "yer tutucu",
@@ -10943,7 +10938,6 @@
           "externalWorktreesDescription": "Bu ana makinede Orca dışında oluşturulan worktree'lerden hangilerinin varsayılan olarak görüneceğini seçin.",
           "ad65d146f6": "Şunda Aç Uygulamaları",
           "2ffd7c4fc8": "Yapıtları Silmeden Önce Sor",
-          "a8ce626e4b": "Çalışma Alanlarını İç İçe Yerleştir",
           "c2d4beaf3a": "Çalışma Alanlarını Silmeden Önce Sor",
           "9d0ef6a2a6": "Çalışma Alanı Dizini",
           "3ae2a59ce9": "Otomasyonları Silmeden Önce Sor"
@@ -11010,20 +11004,10 @@
           "808f9a726e": "Hiçbir önek uygulanmayacak"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "Mevcut olduğunda güncel GitLab CLI REST oran sınırı başlıkları.",
-          "cdd793134e": "api bütçesi",
-          "b9c011fbc2": "oran sınırı",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "Güncel GitHub CLI REST, Search ve GraphQL oran sınırları.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "Branch adlarının Git kullanıcı adınızla mı, özel bir önekle mi yoksa öneksiz mi oluşturulacağını seçin.",
           "1ffaadf0a0": "Worktree oluşturulurken branch adlarına eklenen önek.",
-          "813e15b346": "özel",
-          "2351aa5a31": "git kullanıcı adı",
-          "cc63fce906": "branch adlandırma",
           "b559bf9899": "e.g. feature",
           "aefa1ecb59": "Yapılandırılmış git kullanıcı adı yok",
           "3d172725cc": "Yok",
@@ -13122,7 +13106,6 @@
             "c9d8c1ce66": "sürüm notları",
             "9e86ccd05c": "sürüm",
             "f89a94773c": "güncelle",
-            "79ff46776e": "Uygulama güncellemelerini denetleyin ve daha yeni bir Orca sürümü yükleyin.",
             "baa263d6d8": "ajanlar",
             "bda108e66c": "beceri",
             "244e3fb4c8": "Ajanların Orca CLI'yi kullanmayı bilmesi için Orca becerisini yükleyin.",
@@ -13251,7 +13234,6 @@
             "e2947b3723": "Düzenleyici Satır Kaydırma",
             "aa367d753d": "Değişmeyen Bölgeleri Daralt",
             "b180c1041b": "Sekme Sırası",
-            "0504f69ba0": "Güncellemeleri Denetle",
             "728a309ce1": "Markdown İnceleme Notları",
             "66395fb7ff": "Düzenleyici Yazı Tipi Ailesi",
             "aa1c06eb2c": "Varsayılan Diff Görünümü",
@@ -21742,8 +21724,9 @@
             "hoursAgo": "{{count}} sa önce",
             "justNow": "az önce",
             "minutesAgo": "{{count}} dk önce",
-            "monthsAgo": "{{count}} ay önce",
-            "yearsAgo": "{{count}} y önce"
+            "monthsAgo_one": "{{count}} ay önce",
+            "monthsAgo_other": "{{count}} ay önce",
+            "yearsAgo": "{{count}} yıl önce"
           }
         }
       },
@@ -28759,8 +28742,6 @@
     "stale": "Güncel değil",
     "restartLocalMenu": "Yerel arka plan hizmetini yeniden başlat…",
     "noWorkspacesRunning": "Hiçbir çalışma alanı veya ajan çalışmıyor",
-    "terminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminal",
-    "terminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminal",
     "endTerminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminali sonlandır",
     "endTerminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminali sonlandır",
     "killAllSessionsMenu": "Tüm oturumları sonlandır…"
@@ -33939,7 +33920,7 @@
       "restart": "Orca’yı Yeniden Başlat",
       "unsure": "Mesajlar’ı açın ve doğrulanmış bir iMessage e-posta adresiyle giriş yapın.",
       "pick": "Bir iMessage adresi seçin",
-      "owner": "iMessage adresiniz",
+      "owner": "iMessage telefon numaranız veya e-posta adresiniz",
       "risk": "Otomasyon bu hesabı riske atabilir. İzin verilen mesajlar model sağlayıcınıza ulaşabilir.",
       "details": "İzinler ve sınırlar",
       "limits": "Tam Disk Erişimi diğer dosyaları da kapsar. Mesajlar Otomasyonu sizin adınıza mesaj gönderebilir. Orca sohbet dökümünü saklar ve mesaj kimliklerini yedi gün boyunca izler. Yalnızca tek bir doğrudan sohbetteki metin desteklenir.",

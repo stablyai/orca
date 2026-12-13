@@ -654,7 +654,10 @@
       },
       "defaultAgentTitle": "デフォルトの Agent",
       "defaultAgentAuto": "自動",
-      "reasoningEffort": "推論レベル"
+      "reasoningEffort": "推論レベル",
+      "search": {
+        "duration": "持続時間"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "シンボリックリンク",
@@ -812,7 +815,9 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
-          "aboutTitle": "バージョン情報"
+          "aboutTitle": "バージョン情報",
+          "nest": "ネスト",
+          "nonOrca": "Orca 以外"
         }
       },
       "cli": {
@@ -1024,7 +1029,9 @@
       "keywordCooldown": "クールダウン",
       "keywordSecurity": "セキュリティ",
       "1b4d825e0e": "アップデートの遅延",
-      "teamManaged": "チームによって設定されています"
+      "teamManaged": "チームによって設定されています",
+      "keywordDefer": "延期",
+      "keywordSupplyChain": "サプライチェーン"
     },
     "editorFormatOnSave": {
       "description": "手動保存と自動保存の前にテキストをフォーマットします。設定 > プロジェクトでフォーマッターコマンドを設定してください。デフォルトではオフです。",
@@ -6144,7 +6151,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "キャンセル",
             "67c4ecda49": "このターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。",
-            "92924a14e3": "ワークスペースをクリーンアップ",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名前",
             "e7cf14ec78": "ターミナルセッションは利用できません。リストは古い可能性があります。",
@@ -9653,18 +9659,7 @@
           "2339a89104": "選択した Agent をその操作のコマンドテンプレートで実行する AI ボタンを追加します。",
           "d5b45a3628": "ソース管理 AI 操作を表示する",
           "7bcad2b200": "ソース管理のコミット、PR、ブランチ名、修正操作に使う操作レシピを追加します。",
-          "d54c64163d": "有効",
-          "4ec89c319e": "Agent",
-          "34d0348e34": "生成する",
-          "8cd2be0948": "メッセージ",
-          "ca433708cb": "commit",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "開く",
-          "6c84ba6de3": "テンプレート",
-          "ebed4d2a29": "下書き",
-          "02bab6542c": "PR",
           "fdee745b87": "MR",
-          "b388463881": "PR",
           "19e10a12bb": "ホストされたレビュー",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "プレースホルダー",
@@ -9927,7 +9922,6 @@
           "externalWorktreesDescription": "このホストで、Orca 外で作成されたどのワークツリーをデフォルトで表示するかを選択します。",
           "ad65d146f6": "アプリで開く",
           "2ffd7c4fc8": "アーティファクトを削除する前に確認する",
-          "a8ce626e4b": "ネストワークスペース",
           "c2d4beaf3a": "ワークスペースを削除する前に確認する",
           "9d0ef6a2a6": "ワークスペースディレクトリ",
           "3ae2a59ce9": "オートメーションを削除する前に確認する"
@@ -9994,20 +9988,10 @@
           "808f9a726e": "プレフィックスは適用されません"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "GitHub",
           "c4f610d057": "現在の GitLab CLI REST レート制限ヘッダー (利用可能な場合)。",
-          "cdd793134e": "APIの予算",
-          "b9c011fbc2": "レート制限",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "現在の GitHub CLI REST、Search、および GraphQL のレート制限。",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "ブランチ名に Git ユーザー名を使用するか、カスタムプレフィックスを使用するか、プレフィックスを使用しないかを選択します。",
           "1ffaadf0a0": "ワークツリーの作成時にブランチ名に追加されるプレフィックス。",
-          "813e15b346": "カスタム",
-          "2351aa5a31": "git ユーザー名",
-          "cc63fce906": "ブランチの命名",
           "b559bf9899": "例: feature",
           "aefa1ecb59": "git ユーザー名が設定されていません",
           "3d172725cc": "なし",
@@ -12092,7 +12076,6 @@
             "c9d8c1ce66": "リリースノート",
             "9e86ccd05c": "バージョン",
             "f89a94773c": "更新",
-            "79ff46776e": "アプリのアップデートを確認し、新規 Orca バージョンをインストールします。",
             "baa263d6d8": "Agent",
             "bda108e66c": "スキル",
             "244e3fb4c8": "Orca スキルをインストールして、Agent が Orca CLI を使用できるようにします。",
@@ -12224,7 +12207,6 @@
             "e2947b3723": "エディターのワードラップ",
             "aa367d753d": "変更されていない領域を折りたたむ",
             "b180c1041b": "タブオーダー",
-            "0504f69ba0": "アップデートをチェックする",
             "728a309ce1": "Markdown レビューノート",
             "0f9304f821": "Markdown のデフォルト表示",
             "66395fb7ff": "エディターフォント",
@@ -20744,7 +20726,8 @@
             "hoursAgo": "{{count}} 時間前",
             "justNow": "たった今",
             "minutesAgo": "{{count}} 分前",
-            "monthsAgo": "{{count}} か月前",
+            "monthsAgo_one": "{{count}} か月前",
+            "monthsAgo_other": "{{count}} か月前",
             "yearsAgo": "{{count}} 年前"
           }
         }
@@ -28694,11 +28677,9 @@
     "moreActions": "その他の操作",
     "stale": "古い情報",
     "restartLocalMenu": "ローカルデーモンを再起動…",
-    "terminalsWithNoTab_other": "タブのないターミナル {{count}} 件",
     "endTerminalsWithNoTab_other": "タブのないターミナル {{count}} 件を終了",
     "killAllSessionsMenu": "すべてのセッションを強制終了…",
     "noWorkspacesRunning": "実行中のワークスペースや Agent はありません",
-    "terminalsWithNoTab_one": "タブのないターミナル {{count}} 個",
     "endTerminalsWithNoTab_one": "タブのない {{count}} 個のターミナルを終了",
     "terminalsNotMeasured_one": "未計測のターミナル {{count}} 個"
   },
@@ -34214,7 +34195,7 @@
       "restart": "Orca を再起動",
       "unsure": "メッセージを開き、確認済みの iMessage メールアドレスでサインインしてください。",
       "pick": "iMessage アドレスを選択",
-      "owner": "自分の iMessage アドレス",
+      "owner": "自分の iMessage の電話番号またはメールアドレス",
       "risk": "自動化によりこのアカウントがリスクにさらされる場合があります。許可されたメッセージはモデルプロバイダーに送信されることがあります。",
       "details": "権限と制限",
       "limits": "フルディスクアクセスは他のファイルにも適用されます。メッセージのオートメーションはあなたに代わって送信できます。Orca はチャット履歴を保持し、メッセージ ID を 7 日間追跡します。1 つの直接会話内のテキストのみサポートされます。",

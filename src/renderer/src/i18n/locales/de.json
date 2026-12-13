@@ -1637,7 +1637,10 @@
       },
       "defaultAgentTitle": "Standard-Agent",
       "defaultAgentAuto": "Automatisch",
-      "reasoningEffort": "Denktiefe"
+      "reasoningEffort": "Denktiefe",
+      "search": {
+        "duration": "Dauer"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "Symbolischer Link",
@@ -1745,7 +1748,9 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
-          "aboutTitle": "Info"
+          "aboutTitle": "Info",
+          "nest": "verschachteln",
+          "nonOrca": "Nicht-Orca"
         }
       },
       "cli": {
@@ -2590,7 +2595,9 @@
       "skipDelayOnceHint": "Jetzt nach dieser Version suchen. Die Verzögerungseinstellung bleibt unverändert.",
       "keywordDelay": "Verzögerung",
       "keywordCooldown": "Wartezeit",
-      "keywordSecurity": "Sicherheit"
+      "keywordSecurity": "Sicherheit",
+      "keywordDefer": "aufschieben",
+      "keywordSupplyChain": "Lieferkette"
     },
     "mcpServers": {
       "custom": {
@@ -7142,7 +7149,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Abbrechen",
             "67c4ecda49": "Erzwingt das Beenden dieses Terminals. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
-            "92924a14e3": "Arbeitsbereiche bereinigen",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal-Sitzungen sind nicht verfügbar. Die Liste ist möglicherweise veraltet.",
@@ -10663,18 +10669,7 @@
           "2339a89104": "Fügt KI-Schaltflächen hinzu, die den ausgewählten Agenten mit der Befehlsvorlage für die jeweilige Aktion ausführen.",
           "d5b45a3628": "KI-Aktionen der Quellcodeverwaltung anzeigen",
           "7bcad2b200": "Fügt Aktionsrezepte für Commits, Pull Requests, Branch-Namen und Korrekturen in der Quellcodeverwaltung hinzu.",
-          "d54c64163d": "Aktiviert",
-          "4ec89c319e": "Agent",
-          "34d0348e34": "Generieren",
-          "8cd2be0948": "Nachricht",
-          "ca433708cb": "Commit",
-          "0b7eafe55f": "KI",
-          "2c5436c018": "Öffnen",
-          "6c84ba6de3": "Vorlage",
-          "ebed4d2a29": "Entwurf",
-          "02bab6542c": "PR",
           "fdee745b87": "Merge Request",
-          "b388463881": "Pull Request",
           "19e10a12bb": "Gehostetes Review",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "Platzhalter",
@@ -10937,7 +10932,6 @@
           "externalWorktreesDescription": "Auswählen, welche außerhalb von Orca erstellten Worktrees auf diesem Host standardmäßig angezeigt werden.",
           "ad65d146f6": "Apps für „Öffnen in“",
           "2ffd7c4fc8": "Vor dem Löschen von Artefakten nachfragen",
-          "a8ce626e4b": "Arbeitsbereiche verschachteln",
           "c2d4beaf3a": "Vor dem Löschen von Arbeitsbereichen nachfragen",
           "9d0ef6a2a6": "Arbeitsbereichsverzeichnis",
           "3ae2a59ce9": "Vor dem Löschen von Automatisierungen nachfragen"
@@ -11004,20 +10998,10 @@
           "808f9a726e": "Es wird kein Präfix verwendet"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "Aktuelle REST-Ratenlimit-Header der GitLab CLI, sofern verfügbar.",
-          "cdd793134e": "API-Kontingent",
-          "b9c011fbc2": "Ratenlimit",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "Aktuelle Ratenlimits der GitHub CLI für REST, Search und GraphQL.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "Auswählen, ob Branch-Namen den Git-Benutzernamen, ein benutzerdefiniertes Präfix oder kein Präfix verwenden.",
           "1ffaadf0a0": "Präfix, das beim Erstellen von Worktrees den Branch-Namen vorangestellt wird.",
-          "813e15b346": "Benutzerdefiniert",
-          "2351aa5a31": "Git-Benutzername",
-          "cc63fce906": "Branch-Benennung",
           "b559bf9899": "z. B. feature",
           "aefa1ecb59": "Kein Git-Benutzername konfiguriert",
           "3d172725cc": "Keines",
@@ -13112,7 +13096,6 @@
             "c9d8c1ce66": "Versionshinweise",
             "9e86ccd05c": "Version",
             "f89a94773c": "Aktualisieren",
-            "79ff46776e": "Nach App-Updates suchen und eine neuere Orca-Version installieren.",
             "baa263d6d8": "Agenten",
             "bda108e66c": "Skill",
             "244e3fb4c8": "Den Orca-Skill installieren, damit Agenten wissen, dass sie die Orca-CLI verwenden sollen.",
@@ -13241,7 +13224,6 @@
             "e2947b3723": "Zeilenumbruch im Editor",
             "aa367d753d": "Unveränderte Bereiche einklappen",
             "b180c1041b": "Tab-Reihenfolge",
-            "0504f69ba0": "Nach Updates suchen",
             "728a309ce1": "Markdown-Review-Notizen",
             "66395fb7ff": "Editor-Schriftfamilie",
             "aa1c06eb2c": "Standard-Diff-Ansicht",
@@ -21735,11 +21717,12 @@
         },
         "checksPanel": {
           "commentTime": {
-            "daysAgo": "vor {{count}} T.",
+            "daysAgo": "vor {{count}} Tg.",
             "hoursAgo": "vor {{count}} Std.",
             "justNow": "gerade eben",
             "minutesAgo": "vor {{count}} Min.",
-            "monthsAgo": "vor {{count}} Mon.",
+            "monthsAgo_one": "vor {{count}} Mon.",
+            "monthsAgo_other": "vor {{count}} Mon.",
             "yearsAgo": "vor {{count}} J."
           }
         }
@@ -29002,8 +28985,6 @@
     "stale": "Veraltet",
     "restartLocalMenu": "Lokalen Daemon neu starten…",
     "noWorkspacesRunning": "Keine Arbeitsbereiche oder Agenten aktiv",
-    "terminalsWithNoTab_one": "{{count}} Terminal ohne Tab",
-    "terminalsWithNoTab_other": "{{count}} Terminals ohne Tab",
     "endTerminalsWithNoTab_one": "{{count}} Terminal ohne Tab beenden",
     "endTerminalsWithNoTab_other": "{{count}} Terminals ohne Tab beenden",
     "killAllSessionsMenu": "Alle Sitzungen beenden…"
@@ -34015,7 +33996,7 @@
       "restart": "Orca neu starten",
       "unsure": "Öffne Nachrichten und melde dich mit einer verifizierten iMessage-E-Mail-Adresse an.",
       "pick": "iMessage-Adresse auswählen",
-      "owner": "Deine iMessage-Adresse",
+      "owner": "Deine iMessage-Telefonnummer oder E-Mail-Adresse",
       "risk": "Die Automatisierung kann dieses Konto gefährden. Zugelassene Nachrichten können deinen Modellanbieter erreichen.",
       "details": "Berechtigungen und Einschränkungen",
       "limits": "Der Festplattenvollzugriff umfasst auch andere Dateien. Die Nachrichten-Automation kann in deinem Namen senden. Orca speichert das Chatprotokoll und verfolgt Nachrichten-IDs sieben Tage lang. Es wird nur Text in einer einzelnen Direktnachricht unterstützt.",
@@ -34075,7 +34056,7 @@
       "listens": "Empfängt Nachrichten, solange auf {{host}} kein Ruhezustand aktiv ist.",
       "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
       "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
-      "sameOwner": "Verwende eine andere Adresse als die Accounts auf diesem Mac."
+      "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
     }
   },
   "plugins": {

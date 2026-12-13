@@ -1651,7 +1651,10 @@
       "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
       "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
-      "reasoningEffort": "Reasoning effort"
+      "reasoningEffort": "Reasoning effort",
+      "search": {
+        "duration": "duration"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -1863,7 +1866,9 @@
           "indentation": "indentation",
           "long_lines": "long lines",
           "about": "about",
-          "aboutTitle": "About"
+          "aboutTitle": "About",
+          "nest": "nest",
+          "nonOrca": "non-Orca"
         }
       },
       "cli": {
@@ -2354,7 +2359,9 @@
       "keywordCooldown": "cooldown",
       "keywordSecurity": "security",
       "1b4d825e0e": "Update delay",
-      "teamManaged": "Set by your team"
+      "teamManaged": "Set by your team",
+      "keywordDefer": "defer",
+      "keywordSupplyChain": "supply chain"
     },
     "editorFormatOnSave": {
       "description": "Format text before manual saves and auto save. Configure a formatter command in Settings > Projects. Off by default.",
@@ -4475,7 +4482,45 @@
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
           "wslClaudeConfigUnavailable": "WSL Claude config unavailable for {{distro}}",
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
-          "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}"
+          "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
+          "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
+          "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
+          "copilotUnexpectedUsageResponse": "Unexpected response from GitHub Copilot usage API.",
+          "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
+          "grokRefreshCancelled": "Grok usage refresh was cancelled.",
+          "grokCapabilityCheckFailed": "Grok CLI capability check failed",
+          "grokUsageTimedOut": "Grok usage request timed out",
+          "grokUsageUnparseable": "Grok usage response could not be parsed",
+          "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
+          "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
+          "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
+          "opencodeGoUnparseable": "Could not parse OpenCode Go usage response",
+          "opencodeGoNoSubscription": "This OpenCode account has no OpenCode Go subscription. Subscribe at opencode.ai to see Go usage.",
+          "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
+          "opencodeGoApiKeyRejected": "The OpenCode Go API key was rejected. Run /connect in OpenCode, or replace the key in Settings.",
+          "opencodeGoCancelled": "OpenCode Go usage request cancelled",
+          "opencodeGoNoCredentials": "No OpenCode Go API key or session cookie configured",
+          "opencodeCredentialDatabaseUnreadable": "Could not read OpenCode's credential database, so OPENCODE_API_KEY was not used; it may be a Zen key. Add your OpenCode Go key in Settings, or retry.",
+          "antigravityRateLimited": "Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.",
+          "antigravityNotEntitled": "Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.",
+          "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
+          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
+          "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
+          "antigravityUnsupportedSystemProxy": "Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.",
+          "antigravityConflictingSystemProxy": "Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.",
+          "antigravityProxyAuthRequired": "Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.",
+          "antigravityQuotaUnreadable": "Antigravity usage is not available. The CLI could not read this account’s quota.",
+          "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
+          "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
+          "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
+          "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
+          "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },
       "workspacePortBrowserOpen": {
@@ -7156,7 +7201,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Cancel",
             "67c4ecda49": "Force-quits this terminal. Any unsaved work in the pane is lost. This can't be undone.",
-            "92924a14e3": "Clean up workspaces",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal sessions unavailable. The list may be stale.",
@@ -10680,18 +10724,7 @@
           "2339a89104": "Adds AI buttons that run the selected agent with the command template for that action.",
           "d5b45a3628": "Show Source Control AI actions",
           "7bcad2b200": "Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.",
-          "d54c64163d": "enabled",
-          "4ec89c319e": "agent",
-          "34d0348e34": "generate",
-          "8cd2be0948": "message",
-          "ca433708cb": "commit",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "open",
-          "6c84ba6de3": "template",
-          "ebed4d2a29": "draft",
-          "02bab6542c": "pr",
           "fdee745b87": "merge request",
-          "b388463881": "pull request",
           "19e10a12bb": "hosted review",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "placeholder",
@@ -10954,7 +10987,6 @@
           "externalWorktreesDescription": "Choose which worktrees created outside Orca appear by default on this host.",
           "ad65d146f6": "Open in apps",
           "2ffd7c4fc8": "Ask before deleting artifacts",
-          "a8ce626e4b": "Nest workspaces",
           "c2d4beaf3a": "Ask before deleting workspaces",
           "9d0ef6a2a6": "Workspace directory",
           "3ae2a59ce9": "Ask before deleting automations"
@@ -11021,20 +11053,10 @@
           "808f9a726e": "No prefix will be applied"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "Current GitLab CLI REST rate-limit headers when available.",
-          "cdd793134e": "api budget",
-          "b9c011fbc2": "rate limit",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "Current GitHub CLI REST, Search, and GraphQL rate limits.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "Choose whether branch names use your Git username, a custom prefix, or no prefix.",
           "1ffaadf0a0": "Prefix added to branch names when creating worktrees.",
-          "813e15b346": "custom",
-          "2351aa5a31": "git username",
-          "cc63fce906": "branch naming",
           "b559bf9899": "e.g. feature",
           "aefa1ecb59": "No git username configured",
           "3d172725cc": "None",
@@ -13129,7 +13151,6 @@
             "c9d8c1ce66": "release notes",
             "9e86ccd05c": "version",
             "f89a94773c": "update",
-            "79ff46776e": "Check for app updates and install a newer Orca version.",
             "baa263d6d8": "agents",
             "bda108e66c": "skill",
             "244e3fb4c8": "Install the Orca skill so agents know to use the Orca CLI.",
@@ -13261,7 +13282,6 @@
             "e2947b3723": "Editor word wrap",
             "aa367d753d": "Collapse unchanged regions",
             "b180c1041b": "Tab order",
-            "0504f69ba0": "Check for updates",
             "728a309ce1": "Markdown review notes",
             "0f9304f821": "Default Markdown view",
             "66395fb7ff": "Editor font family",
@@ -21756,7 +21776,8 @@
             "minutesAgo": "{{count}}m ago",
             "hoursAgo": "{{count}}h ago",
             "daysAgo": "{{count}}d ago",
-            "monthsAgo": "{{count}}mo ago",
+            "monthsAgo_one": "{{count}}mo ago",
+            "monthsAgo_other": "{{count}}mo ago",
             "yearsAgo": "{{count}}y ago"
           }
         }
@@ -23692,7 +23713,9 @@
         "plan": {
           "file": "Plan file",
           "reviewTitle": "Review proposed plan",
-          "refineHint": "Refine plan closes the review so you can send what to change."
+          "refineHint": "Refine plan closes the review so you can send what to change.",
+          "approve": "Approve plan",
+          "keepPlanning": "Keep planning"
         },
         "worker": "Worker · {{name}}",
         "openWorker": "Open worker",
@@ -23725,7 +23748,18 @@
           "coordinatorDeniedHere": "Coordinator denied <tool>{{tool}}</tool>",
           "allowedUnnamed": "Allowed <tool>{{tool}}</tool>",
           "deniedUnnamed": "Denied <tool>{{tool}}</tool>"
-        }
+        },
+        "allowForSession": "Allow for this session",
+        "stop": "Stop",
+        "yes": "Yes",
+        "no": "No",
+        "applyFileChanges": {
+          "title": "Apply file changes?",
+          "writeAccess": "Write access: {{value0}}"
+        },
+        "runCommandTitle": "Run a command?",
+        "approveActionTitle": "Approve this action?",
+        "allowToolCallTitle": "Allow this tool call?"
       },
       "launchPromptNotDelivered": "Not delivered — check the terminal",
       "subagents": {
@@ -25533,6 +25567,11 @@
         "idleCompactionSearchCache": "cache",
         "idleCompactionSearchUsage": "usage",
         "idleCompactionToggleLabel": "Toggle compacting idle Claude chats",
+        "claudeArtifactToolTitle": "Claude's Artifact tool",
+        "claudeArtifactToolCopy": "Lets Claude publish pages to claude.ai from a chat. The tool adds context to every request, which counts toward your Claude usage. Applies the next time a chat's agent starts.",
+        "claudeArtifactToolSearchArtifacts": "artifacts",
+        "claudeArtifactToolSearchPublish": "publish",
+        "claudeArtifactToolSearchTokens": "tokens",
         "idleStopNever": "Never",
         "openedPullRequestsTitle": "Opened pull requests",
         "openedPullRequestsCopy": "Shows the pull requests each turn opened, with titles and line counts, below the reply.",
@@ -26957,7 +26996,8 @@
         "stackRegistrationUnavailable": "The pull request was created, but GitHub stacks are not available for this repository.",
         "stackRegistrationFailed": "The pull request was created, but GitHub could not add it to the stack. Retry to finish stack registration."
       },
-      "baseHeadTitleRequired": "base branch, head branch, and title are required."
+      "baseHeadTitleRequired": "base branch, head branch, and title are required.",
+      "baseAndTitleRequired": "base branch and title are required."
     },
     "variables": {
       "basePrompt": "Orca’s built-in prompt for this action, including the context Orca knows how to gather safely.",
@@ -27070,7 +27110,10 @@
         "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
         "claudeCliCannotRunToolFree": "Claude Code needs an update.",
         "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
-        "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
+        "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
+        "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
+        "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
+        "dictationReturnedNoText": "{{agent}} returned no text."
       },
       "enableSourceControlAi": "Enable Source Control AI in Settings -> Git.",
       "chooseBaseBranch": "Choose a base branch before generating.",
@@ -28411,7 +28454,8 @@
         "agentNotRun": "Orca could not run the chat-name agent.",
         "noAgentAvailable": "No chat-name agent can run in this workspace.",
         "grokFailed": "Grok could not name this chat. Try generating the name again.",
-        "antigravityFailed": "Antigravity could not name this chat. Try generating the name again."
+        "antigravityFailed": "Antigravity could not name this chat. Try generating the name again.",
+        "chatNameEmptyAfterSanitization": "Generated chat name was empty after sanitization."
       }
     }
   },
@@ -28490,7 +28534,13 @@
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
       "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
-      "teamUpdatePolicy": "Your team manages Orca updates."
+      "teamUpdatePolicy": "Your team manages Orca updates.",
+      "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
+      "installerStartFailed": "Could not start the update installer. Orca remains open.",
+      "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
+      "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
+      "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
+      "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
     },
     "automatic": {
       "downloading": "Downloading Orca {{version}}…",
@@ -28835,7 +28885,9 @@
       "windowsGitWorktrees": "Git for Windows recorded some of its worktrees, and Git on the WSL host can’t use those records. Choose Repair to point them at Linux paths; it names any worktree it can’t repair.",
       "windowsGitDir": "Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow. If it is a worktree, run git worktree repair followed by its folder from its main project in WSL. For a separate Git folder, change the path in its .git file to a Linux path. Then check again.",
       "gitUnreadable": "Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.",
-      "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again."
+      "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.",
+      "hostPathConflict": "Its folder is already a different project on the WSL host, so it stays on this computer. Remove one of them, then Check again.",
+      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -29020,8 +29072,6 @@
     "stale": "Stale",
     "restartLocalMenu": "Restart local daemon…",
     "noWorkspacesRunning": "No workspaces or agents running",
-    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
-    "terminalsWithNoTab_other": "{{count}} terminals with no tab",
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "killAllSessionsMenu": "Kill all sessions…",
@@ -29031,7 +29081,18 @@
     "unmeasuredTerminals": "Unmeasured terminals",
     "sharedWithTeammates": "Shared with teammates",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
+    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone.",
+    "cleanup": {
+      "tab": "Cleanup",
+      "orphanCount_one": "{{count}} orphan terminal",
+      "orphanCount_other": "{{count}} orphan terminals",
+      "orphanTitle": "Orphan terminals",
+      "orphanActiveSub": "Running with no open tab",
+      "orphanEmptySub": "No orphan terminals",
+      "workspacesTitle": "Workspaces",
+      "workspacesSub": "Remove merged or stale worktrees",
+      "cleanUpAction": "Clean up"
+    }
   },
   "browserExtensions": {
     "permission": {
@@ -29780,7 +29841,19 @@
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Orca saw it finish."
+      "runCancelled": "Cancelled before Orca saw it finish.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} did not receive this queued prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} could not confirm this run's prompt. Open the chat before running it again.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} could not confirm this run's prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} could not confirm this run's prompt. Open the run before trying again.",
+      "agentInterruptedOpenChat": "{{agent}} was Interrupted. Open the chat or run the automation again.",
+      "agentDidNotComplete": "{{agent}} did not complete this run. Open the chat and try again.",
+      "agentDidNotStartSlept": "{{agent}} did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.",
+      "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
+      "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
+      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again."
     },
     "extraAgentArgs": {
       "errors": {
@@ -33441,6 +33514,8 @@
         "otherLabel": "Other answer",
         "otherToBox": "Shift+Enter answers in the comment box, to attach files",
         "sendOther": "Send answer",
+        "navigateTip": "Navigate",
+        "gotIt": "Got it",
         "answered": "Answered",
         "answeredCount": "{{count}} of {{total}} answered",
         "answeredSkippedCount": "{{count}} answered, {{skipped}} skipped",
@@ -34931,6 +35006,28 @@
     "skillSourceRepo": "Repo {{name}}",
     "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
-    "skillSourceClaudePlugins": "Claude plugins"
+    "skillSourceClaudePlugins": "Claude plugins",
+    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
+    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
+    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
+    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "noMergeInProgress": "There is no merge in progress.",
+    "rebaseStateChanged": "Rebase state changed while checking.",
+    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
+    "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
+    "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
+    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
+    "googleSignInCancelled": "The Google sign-in was cancelled.",
+    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
+    "googleSignInNotStarted": "The Google sign-in did not start."
   }
 }

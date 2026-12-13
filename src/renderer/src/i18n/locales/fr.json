@@ -1281,7 +1281,10 @@
       },
       "defaultAgentTitle": "Agent par défaut",
       "defaultAgentAuto": "Automatique",
-      "reasoningEffort": "Effort de raisonnement"
+      "reasoningEffort": "Effort de raisonnement",
+      "search": {
+        "duration": "durée"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",
@@ -2151,7 +2154,9 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
-          "aboutTitle": "À propos"
+          "aboutTitle": "À propos",
+          "nest": "imbriquer",
+          "nonOrca": "hors Orca"
         }
       },
       "cli": {
@@ -2250,7 +2255,9 @@
       "skipDelayOnceHint": "Rechercher cette version maintenant. Votre réglage du délai reste le même.",
       "keywordDelay": "délai",
       "keywordCooldown": "attente",
-      "keywordSecurity": "sécurité"
+      "keywordSecurity": "sécurité",
+      "keywordDefer": "différer",
+      "keywordSupplyChain": "chaîne d’approvisionnement"
     },
     "mcpServers": {
       "custom": {
@@ -6864,7 +6871,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Annuler",
             "67c4ecda49": "Force la fermeture de ce terminal. Tout travail non enregistré dans le volet est perdu. Action irréversible.",
-            "92924a14e3": "Nettoyer les espaces de travail",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nom",
             "e7cf14ec78": "Sessions de terminal indisponibles. La liste est peut-être obsolète.",
@@ -10497,18 +10503,7 @@
           "2339a89104": "Ajoute des boutons IA qui exécutent l'agent sélectionné avec le modèle de commande de cette action.",
           "d5b45a3628": "Afficher les actions IA du contrôle de code source",
           "7bcad2b200": "Ajoute des recettes d'actions pour les actions commit, pull request, nom de branche et correction de Source Control.",
-          "d54c64163d": "activé",
-          "4ec89c319e": "agent",
-          "34d0348e34": "générer",
-          "8cd2be0948": "message",
-          "ca433708cb": "commit",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "ouvrir",
-          "6c84ba6de3": "template",
-          "ebed4d2a29": "brouillon",
-          "02bab6542c": "pr",
           "fdee745b87": "merge request",
-          "b388463881": "pull request",
           "19e10a12bb": "hosted review",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "placeholder",
@@ -10771,7 +10766,6 @@
           "externalWorktreesDescription": "Choisissez quels worktrees créés en dehors d'Orca apparaissent par défaut sur cet hôte.",
           "ad65d146f6": "Applications « Ouvrir dans »",
           "2ffd7c4fc8": "Confirmer avant de supprimer les artefacts",
-          "a8ce626e4b": "Imbriquer les espaces de travail",
           "c2d4beaf3a": "Confirmer avant de supprimer les espaces de travail",
           "9d0ef6a2a6": "Dossier des espaces de travail",
           "3ae2a59ce9": "Confirmer avant de supprimer les automatisations"
@@ -10842,20 +10836,10 @@
           "808f9a726e": "Aucun préfixe ne sera appliqué"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "En-têtes de limite de débit REST actuels de la CLI GitLab, lorsqu'ils sont disponibles.",
-          "cdd793134e": "budget api",
-          "b9c011fbc2": "limite de débit",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "Limites de débit REST, Search et GraphQL actuelles de la CLI GitHub.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "Choisissez si les noms de branches utilisent votre nom d'utilisateur Git, un préfixe personnalisé ou aucun préfixe.",
           "1ffaadf0a0": "Préfixe ajouté aux noms de branches à la création des worktrees.",
-          "813e15b346": "custom",
-          "2351aa5a31": "nom d'utilisateur git",
-          "cc63fce906": "nommage des branches",
           "b559bf9899": "p. ex. feature",
           "aefa1ecb59": "Aucun nom d'utilisateur git configuré",
           "3d172725cc": "Aucun",
@@ -12947,7 +12931,6 @@
             "c9d8c1ce66": "notes de version",
             "9e86ccd05c": "version",
             "f89a94773c": "mise à jour",
-            "79ff46776e": "Recherche les mises à jour de l'application et installe une version plus récente d'Orca.",
             "baa263d6d8": "agents",
             "bda108e66c": "skill",
             "244e3fb4c8": "Installer le skill Orca pour que les agents sachent utiliser la CLI Orca.",
@@ -13079,7 +13062,6 @@
             "e2947b3723": "Retour à la ligne dans l'éditeur",
             "aa367d753d": "Réduire les régions inchangées",
             "b180c1041b": "Ordre des onglets",
-            "0504f69ba0": "Rechercher des mises à jour",
             "728a309ce1": "Notes de revue Markdown",
             "0f9304f821": "Vue Markdown par défaut",
             "66395fb7ff": "Police de l'éditeur",
@@ -21685,7 +21667,9 @@
             "hoursAgo": "il y a {{count}} h",
             "justNow": "à l'instant",
             "minutesAgo": "il y a {{count}} min",
-            "monthsAgo": "il y a {{count}} mois",
+            "monthsAgo_one": "il y a {{count}} mois",
+            "monthsAgo_other": "il y a {{count}} mois",
+            "monthsAgo_many": "il y a {{count}} mois",
             "yearsAgo": "il y a {{count}} an(s)"
           }
         }
@@ -24368,18 +24352,18 @@
         "noteChanged": "Note modifiée",
         "indexChanged": "MEMORY.md modifié",
         "openMemory": "Ouvrir la mémoire",
-        "summaryAdded_one": "{{count}} ajoutée",
-        "summaryAdded_other": "{{count}} ajoutées",
-        "summaryAdded_many": "{{count}} ajoutées",
+        "summaryAdded_one": "{{count}} ajouté",
+        "summaryAdded_other": "{{count}} ajoutés",
+        "summaryAdded_many": "{{count}} ajoutés",
         "summaryChanges_one": "{{count}} modification",
         "summaryChanges_other": "{{count}} modifications",
         "summaryChanges_many": "{{count}} modifications",
         "summaryNotesChanged_one": "{{count}} note modifiée",
         "summaryNotesChanged_other": "{{count}} notes modifiées",
         "summaryNotesChanged_many": "{{count}} notes modifiées",
-        "summaryRemoved_one": "{{count}} supprimée",
-        "summaryRemoved_other": "{{count}} supprimées",
-        "summaryRemoved_many": "{{count}} supprimées",
+        "summaryRemoved_one": "{{count}} supprimé",
+        "summaryRemoved_other": "{{count}} supprimés",
+        "summaryRemoved_many": "{{count}} supprimés",
         "summarySeparator": ", ",
         "title": "Mémoire mise à jour"
       },
@@ -28547,9 +28531,6 @@
     "stale": "Obsolète",
     "restartLocalMenu": "Redémarrer le démon local…",
     "noWorkspacesRunning": "Aucun espace de travail ni agent en cours d’exécution",
-    "terminalsWithNoTab_one": "{{count}} terminal sans onglet",
-    "terminalsWithNoTab_other": "{{count}} terminaux sans onglet",
-    "terminalsWithNoTab_many": "{{count}} terminaux sans onglet",
     "endTerminalsWithNoTab_one": "Arrêter {{count}} terminal sans onglet",
     "endTerminalsWithNoTab_other": "Arrêter {{count}} terminaux sans onglet",
     "endTerminalsWithNoTab_many": "Arrêter {{count}} terminaux sans onglet",
@@ -34740,7 +34721,7 @@
       "restart": "Redémarrer Orca",
       "unsure": "Ouvrez Messages et connectez-vous avec une adresse e-mail iMessage vérifiée.",
       "pick": "Choisir une adresse iMessage",
-      "owner": "Votre adresse iMessage",
+      "owner": "Votre numéro de téléphone ou adresse e-mail iMessage",
       "risk": "L’automatisation peut exposer ce compte à des risques. Les messages autorisés peuvent atteindre votre fournisseur de modèles.",
       "details": "Autorisations et limites",
       "limits": "L’Accès complet au disque couvre aussi d’autres fichiers. L’Automatisation de Messages peut envoyer des messages en votre nom. Orca conserve la transcription du chat et suit les identifiants de message pendant sept jours. Seul le texte dans une seule conversation directe est pris en charge.",

@@ -654,7 +654,10 @@
       },
       "defaultAgentTitle": "기본 에이전트",
       "defaultAgentAuto": "자동",
-      "reasoningEffort": "추론 수준"
+      "reasoningEffort": "추론 수준",
+      "search": {
+        "duration": "기간"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "심볼릭 링크",
@@ -1508,7 +1511,9 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
-          "aboutTitle": "정보"
+          "aboutTitle": "정보",
+          "nest": "중첩",
+          "nonOrca": "Orca 외부"
         }
       },
       "cli": {
@@ -1607,7 +1612,9 @@
       "skipDelayOnceHint": "지금 이 버전을 확인합니다. 지연 설정은 그대로 유지됩니다.",
       "keywordDelay": "지연",
       "keywordCooldown": "대기",
-      "keywordSecurity": "보안"
+      "keywordSecurity": "보안",
+      "keywordDefer": "연기",
+      "keywordSupplyChain": "공급망"
     },
     "mcpServers": {
       "custom": {
@@ -6144,7 +6151,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "취소",
             "67c4ecda49": "이 터미널을 강제 종료합니다. 창에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
-            "92924a14e3": "워크스페이스 정리",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "이름",
             "e7cf14ec78": "터미널 세션을 사용할 수 없습니다. 목록이 오래되었을 수 있습니다.",
@@ -9653,18 +9659,7 @@
           "2339a89104": "해당 작업에 대한 명령 템플릿을 사용하여 선택한 에이전트를 실행하는 AI 버튼을 추가합니다.",
           "d5b45a3628": "소스 제어 AI 작업 표시",
           "7bcad2b200": "소스 제어 커밋, PR, 브랜치 이름 및 수정 작업에 대한 작업 레시피를 추가합니다.",
-          "d54c64163d": "활성화됨",
-          "4ec89c319e": "에이전트",
-          "34d0348e34": "생성",
-          "8cd2be0948": "메시지",
-          "ca433708cb": "커밋",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "열림",
-          "6c84ba6de3": "템플릿",
-          "ebed4d2a29": "초안",
-          "02bab6542c": "PR",
           "fdee745b87": "MR",
-          "b388463881": "PR",
           "19e10a12bb": "호스팅 PR",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "자리 표시자",
@@ -9927,7 +9922,6 @@
           "externalWorktreesDescription": "이 호스트에서 Orca 외부에서 만든 워크트리 중 기본적으로 표시할 항목을 선택합니다.",
           "ad65d146f6": "앱에서 열기",
           "2ffd7c4fc8": "아티팩트를 삭제하기 전에 확인",
-          "a8ce626e4b": "워크스페이스 중첩",
           "c2d4beaf3a": "워크스페이스를 삭제하기 전에 확인",
           "9d0ef6a2a6": "워크스페이스 디렉터리",
           "3ae2a59ce9": "자동화를 삭제하기 전에 확인하세요"
@@ -9955,20 +9949,10 @@
           "808f9a726e": "접두사가 적용되지 않습니다"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "GitHub",
           "c4f610d057": "사용 가능한 경우 현재 GitLab CLI REST 속도 제한 헤더입니다.",
-          "cdd793134e": "API 예산",
-          "b9c011fbc2": "속도 제한",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "현재 GitHub CLI REST, 검색 및 GraphQL 속도 제한.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "브랜치 이름에 Git 사용자 이름, 사용자 지정 접두사 또는 접두사 없음을 사용할지 선택합니다.",
           "1ffaadf0a0": "워크트리를 생성할 때 브랜치 이름에 접두사가 추가됩니다.",
-          "813e15b346": "custom",
-          "2351aa5a31": "Git 사용자 이름",
-          "cc63fce906": "브랜치 이름 지정",
           "b559bf9899": "예: feature",
           "aefa1ecb59": "Git 사용자 이름이 구성되지 않았습니다.",
           "3d172725cc": "없음",
@@ -12053,7 +12037,6 @@
             "c9d8c1ce66": "릴리스 노트",
             "9e86ccd05c": "버전",
             "f89a94773c": "업데이트",
-            "79ff46776e": "앱 업데이트를 확인하고 최신 Orca 버전을 설치하세요.",
             "baa263d6d8": "에이전트",
             "bda108e66c": "스킬",
             "244e3fb4c8": "에이전트가 Orca CLI를 사용하도록 Orca 스킬을 설치하세요.",
@@ -12185,7 +12168,6 @@
             "e2947b3723": "편집기 자동 줄 바꿈",
             "aa367d753d": "변경되지 않은 영역 축소",
             "b180c1041b": "탭 순서",
-            "0504f69ba0": "업데이트 확인",
             "728a309ce1": "Markdown 리뷰 노트",
             "0f9304f821": "기본 Markdown 보기",
             "66395fb7ff": "편집기 글꼴",
@@ -20744,7 +20726,8 @@
             "hoursAgo": "{{count}}시간 전",
             "justNow": "방금 전",
             "minutesAgo": "{{count}}분 전",
-            "monthsAgo": "{{count}}개월 전",
+            "monthsAgo_one": "{{count}}개월 전",
+            "monthsAgo_other": "{{count}}개월 전",
             "yearsAgo": "{{count}}년 전"
           }
         }
@@ -28696,10 +28679,8 @@
     "stale": "오래됨",
     "restartLocalMenu": "로컬 데몬 다시 시작…",
     "noWorkspacesRunning": "실행 중인 워크스페이스 또는 에이전트 없음",
-    "terminalsWithNoTab_other": "탭 없는 터미널 {{count}}개",
     "endTerminalsWithNoTab_other": "탭 없는 터미널 {{count}}개 종료",
     "killAllSessionsMenu": "모든 세션 강제 종료…",
-    "terminalsWithNoTab_one": "탭 없는 터미널 {{count}}개",
     "endTerminalsWithNoTab_one": "탭 없는 터미널 {{count}}개 종료"
   },
   "workspaceSpace": {
@@ -34156,7 +34137,7 @@
       "restart": "Orca 다시 시작",
       "unsure": "메시지를 열고 확인된 iMessage 이메일 주소로 로그인하세요.",
       "pick": "iMessage 주소 선택",
-      "owner": "내 iMessage 주소",
+      "owner": "내 iMessage 전화번호 또는 이메일",
       "risk": "자동화로 인해 이 계정이 위험에 노출될 수 있습니다. 허용된 메시지는 모델 제공업체로 전달될 수 있습니다.",
       "details": "권한 및 제한 사항",
       "limits": "전체 디스크 접근 권한은 다른 파일에도 적용됩니다. 메시지 자동화는 사용자 대신 메시지를 보낼 수 있습니다. Orca는 채팅 기록을 보관하며 7일간 메시지 ID를 추적합니다. 하나의 1:1 대화에서 텍스트만 지원됩니다.",

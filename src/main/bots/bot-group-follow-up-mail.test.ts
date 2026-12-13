@@ -318,8 +318,8 @@ describe("a room worker's follow-up reports", () => {
           applied.push(action.page)
         }
       },
-      (error) => {
-        throw new Error(error)
+      (error: unknown) => {
+        throw error
       },
       () => open
     )

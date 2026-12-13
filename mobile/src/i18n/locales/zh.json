@@ -478,7 +478,6 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
-      "editAndResend": "编辑并重新发送",
       "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",

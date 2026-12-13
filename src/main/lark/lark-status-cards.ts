@@ -2,21 +2,46 @@
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { deliverLarkMessage, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { buildStatusCard } from './lark-cards'
+import { isLarkTransientError } from './lark-http-transport'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import { pairKey } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
 
-/** Deletes a status card at most once when tracked in `stateStore` (prevents duplicate closes). */
+// Only one DELETE per card when turn end and outbox drain race, even if the client reconnects.
+const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
+
+/** Leave transient failures for the next orphan sweep without blocking answer delivery. */
 export async function deletePendingStatusCard(
   client: LarkRestClient,
   stateStore: LarkStateStore | undefined,
   appId: string,
   messageId: string
 ): Promise<void> {
-  if (stateStore && !stateStore.removePendingStatusCard(appId, messageId)) {
+  if (!stateStore) {
+    await client.deleteMessage(messageId).catch(() => undefined)
     return
   }
-  await client.deleteMessage(messageId).catch(() => undefined)
+  let inFlight = recallsInFlight.get(stateStore)
+  if (!inFlight) {
+    inFlight = new Set<string>()
+    recallsInFlight.set(stateStore, inFlight)
+  }
+  const key = pairKey(appId, messageId)
+  if (inFlight.has(key) || !stateStore.hasPendingStatusCard(appId, messageId)) {
+    return
+  }
+  inFlight.add(key)
+  try {
+    await client.deleteMessage(messageId)
+  } catch (error) {
+    if (isLarkTransientError(error)) {
+      return
+    }
+  } finally {
+    inFlight.delete(key)
+  }
+  stateStore.removePendingStatusCard(appId, messageId)
 }
 
 /** Posts a Thinking/Stop card if absent, recalls superseded cards, and persists the active card. */
@@ -118,11 +143,13 @@ export async function recallAnsweredTurnCards(
   stateStore?: LarkStateStore
 ): Promise<void> {
   const answered = new Set(deliveryIds)
+  const attempted = new Set<string>()
   // Copy the queue and clear each card before awaiting: a turn-ended can shift it meanwhile.
   for (const turn of Array.from(turns.get(externalId) ?? [])) {
     const cardId = turn.statusMessageId
     if (cardId && turn.deliveryIds.some((id) => answered.has(id))) {
       turn.statusMessageId = undefined
+      attempted.add(cardId)
       await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
     }
   }
@@ -131,7 +158,7 @@ export async function recallAnsweredTurnCards(
     return
   }
   for (const card of stateStore.listPendingStatusCards(parsed.appId, externalId)) {
-    if (card.deliveryIds.some((id) => answered.has(id))) {
+    if (!attempted.has(card.messageId) && card.deliveryIds.some((id) => answered.has(id))) {
       await deletePendingStatusCard(client, stateStore, card.appId, card.messageId)
     }
   }
