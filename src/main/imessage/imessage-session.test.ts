@@ -9,6 +9,7 @@ import {
   installReplyMatrix,
   start as openJournal
 } from '../external-conversations/connector-reply-matrix.test-fixture'
+import { sendSelfChat } from './messages-sender'
 import { messagesAccounts } from './imessage-permissions'
 import { fixture, start } from './self-chat.test-fixture'
 import { disconnect } from './imessage-state'
@@ -16,11 +17,18 @@ import { workerCommands } from './imessage-worker'
 import { createIMessageSession, openMessages } from './imessage-session'
 
 vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
+const scripts = vi.hoisted((): string[] => [])
 const launches = vi.hoisted((): string[][] => [])
 vi.mock('@orca/process-host', () => ({
   runProcess: async ({ program, args }: { program: string; args: string[] }) => {
     if (program === '/usr/bin/osascript') {
-      return { code: null, timedOut: true, stdout: '', stderr: '' }
+      const stderr = scripts.shift() ?? ''
+      return {
+        code: stderr ? 1 : null,
+        timedOut: !stderr || stderr === 'ORCA_SEND_STARTED',
+        stdout: '',
+        stderr
+      }
     }
     launches.push([program, ...args])
     return { code: 0, timedOut: false }
@@ -52,18 +60,18 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
   const rig = openJournal({ bot: true })
   const replies: string[] = []
   const conversations: string[] = []
-  let fail = false
+  let now = start
   const commands = () =>
     workerCommands(
       reader.state,
       reader.path,
-      async (_, text) => {
-        replies.push(text)
-        if (fail) {
-          throw new Error('send interrupted')
+      async (recipient, text) => {
+        if (scripts.length) {
+          return sendSelfChat(recipient, text)
         }
+        replies.push(text)
       },
-      () => start
+      () => now
     )
   let call = commands()
   async function load(first = false) {
@@ -116,7 +124,7 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
       host: () => ({}),
       journal: () => rig.journal,
       call,
-      now: () => start
+      now: () => now
     })
   }
   let session = await load(true)
@@ -142,8 +150,11 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
     turns,
     replies,
     conversations,
-    async complete(shouldFail = false) {
-      fail = shouldFail
+    writer,
+    advance(ms: number) {
+      now += ms
+    },
+    async complete() {
       rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])
       await rig.recovery.boot()
     },
@@ -212,11 +223,12 @@ it('blocks admission on sign-out and opens Messages without a recipient to sign 
   expect(h.state().status).toBe('signed-out')
   await h.manage('open')
   expect(launches.at(-1)).toEqual(['/usr/bin/open', '-b', 'com.apple.MobileSMS'])
+  h.add('during outage', 0)
   h.access.signedIn = true
   await h.manage('refresh')
   h.add('signed in again', 0)
   await h.poll()
-  expect(h.turns).toEqual(['signed in again'])
+  expect(h.turns).toEqual(['after sign-out', 'during outage', 'signed in again'])
 })
 
 it('discards a scanned request if paused during account verification', async () => {
@@ -281,13 +293,14 @@ it('reports uncertain delivery durably and does not double send on resume', asyn
   const h = await harness()
   h.add('question', 0)
   await h.poll()
-  await h.complete(true)
+  scripts.push('ORCA_SEND_STARTED')
+  await h.complete()
   await h.poll()
   await h.reboot()
   expect(h.state()).toMatchObject({ status: 'paused', deliveryUnknown: true })
   await h.manage('resume')
   await h.poll()
-  expect(h.replies).toEqual(['[Scout] Done'])
+  expect(h.replies).toEqual([])
 })
 
 it('recovers a scanned request and unread rows after an account preflight timeout', async () => {
@@ -307,3 +320,50 @@ it('recovers a scanned request and unread rows after an account preflight timeou
   await h.poll()
   expect(h.turns).toEqual(['in flight', 'during timeout'])
 })
+
+it('resumes after deletion and answers a new message with a reused row ID once', async () => {
+  const h = await harness()
+  h.add('deleted', 0)
+  h.writer.exec("UPDATE message SET service='SMS' WHERE ROWID=2")
+  await h.poll()
+  h.writer.exec(
+    'DELETE FROM chat_message_join WHERE message_id=2; DELETE FROM message WHERE ROWID=2'
+  )
+  await h.manage('pause')
+  await h.manage('resume')
+  h.add('new question', 0)
+  await h.poll()
+  await h.complete()
+  await h.poll()
+  await h.poll()
+  expect(h.turns).toEqual(['new question'])
+  expect(h.replies).toEqual(['[Scout] Done'])
+})
+
+it.each([
+  ['(-1743)', 'permission'],
+  ['(1001)', 'signed-out']
+])(
+  'backs off and keeps the owed reply when a pre-send check fails with %s',
+  async (error, status) => {
+    const h = await harness()
+    h.add('question', 0)
+    await h.poll()
+    await h.complete()
+    scripts.push(error, error, error)
+    await h.poll()
+    await h.poll()
+    h.advance(2000)
+    await h.poll()
+    h.advance(2000)
+    await h.poll()
+    expect(h.state().status).toBe('connected')
+    h.advance(2000)
+    await h.poll()
+    expect(h.state()).toMatchObject({ status, deliveryUnknown: false })
+    await h.manage('refresh')
+    await h.poll()
+    await h.poll()
+    expect(h.replies).toEqual(['[Scout] Done'])
+  }
+)

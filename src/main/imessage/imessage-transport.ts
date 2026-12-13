@@ -27,7 +27,7 @@ export type Command =
   | { kind: 'scan'; generation: string; signature: string }
   | { kind: 'ack'; generation: string; key: string }
   | { kind: 'reply'; generation: string; reply: Reply }
-  | { kind: 'pause'; generation: string; automatic: boolean }
+  | { kind: 'pause'; generation: string; automatic: boolean; interrupted?: boolean }
   | { kind: 'resume'; generation: string }
   | { kind: 'disconnect'; generation: string }
 

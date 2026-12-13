@@ -1,3 +1,4 @@
+import type { Source } from './messages-snapshot'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,6 +7,7 @@ import type { IMessageConnection } from '../../shared/connector-imessage-contrac
 import { requireIMessageHost } from './imessage-switch'
 
 export const DELIVERY_UNKNOWN = 3
+export const INTERRUPTED = 4
 
 export type SelfChat = Readonly<{
   address: string
@@ -151,4 +153,42 @@ export function disconnect(
     state.exec('DELETE FROM missing_join')
     state.prepare('DELETE FROM connection WHERE generation=?').run(connection.generation)
   })
+}
+
+export function resumeCheckpoint(
+  state: DatabaseSync,
+  generation: string,
+  { db, high, file }: Source,
+  now: number
+) {
+  const saved = state
+    .prepare('SELECT * FROM checkpoint WHERE generation=? AND paused<>0')
+    .get(generation)
+  if (typeof saved?.cursor !== 'number') {
+    throw new Error('IMESSAGE_CONNECTION_CHANGED')
+  }
+  const cursor = Number(
+    db.prepare('SELECT max(ROWID) AS id FROM message WHERE ROWID<=?').get(saved.cursor)?.id ?? 0
+  )
+  const replaced = saved.file !== file
+  if (replaced || cursor < saved.cursor || saved.paused === INTERRUPTED) {
+    // Reused row IDs must not suppress new GUIDs. Keep old keys for the reply ledger.
+    state
+      .prepare(
+        'UPDATE observed SET source_id=-rowid WHERE source_id>? AND key NOT IN (SELECT key FROM pending)'
+      )
+      .run(replaced ? 0 : cursor)
+    state
+      .prepare(
+        'UPDATE checkpoint SET file=?, baseline=min(baseline,?), cursor=?, paused=0 WHERE generation=?'
+      )
+      .run(file, cursor, cursor, generation)
+  } else {
+    state.exec('DELETE FROM missing_join; DELETE FROM pending')
+    state
+      .prepare(
+        'UPDATE checkpoint SET baseline=?, cursor=?, connected=?, paused=0 WHERE generation=?'
+      )
+      .run(high, high, now, generation)
+  }
 }

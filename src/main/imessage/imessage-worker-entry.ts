@@ -41,7 +41,7 @@ port.on('message', async ({ id, command }: { id: number; command: Command | Prob
       error:
         code === 'IMESSAGE_PAUSED'
           ? 'paused'
-          : code === 'IMESSAGE_BUSY'
+          : code === 'IMESSAGE_BUSY' || code === 'IMESSAGE_DATABASE_CHANGED'
             ? 'busy'
             : code === 'IMESSAGE_LOCKED'
               ? 'locked'

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
-import { DELIVERY_UNKNOWN, connectionKey, disconnect } from './imessage-state'
+import { INTERRUPTED, DELIVERY_UNKNOWN, connectionKey, disconnect } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
 import { retryRead } from './imessage-retry'
 import type { Command, Result } from './imessage-transport'
@@ -81,7 +81,11 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           accountId: account,
           deliveryUnknown: binding.paused === DELIVERY_UNKNOWN,
           pause:
-            binding.paused === 0 ? null : binding.paused === WAIT_FOR_ACCESS ? 'access' : 'manual'
+            binding.paused === 0
+              ? null
+              : binding.paused === WAIT_FOR_ACCESS || binding.paused === INTERRUPTED
+                ? 'access'
+                : 'manual'
         }
       }
     }
@@ -93,7 +97,10 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
       case 'pause':
         state
           .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
-          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation)
+          .run(
+            command.interrupted ? INTERRUPTED : command.automatic ? WAIT_FOR_ACCESS : 1,
+            command.generation
+          )
         return {}
       case 'scan': {
         retryRead(() => readSelfChat(current, now(), command.signature))

@@ -38,6 +38,8 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   let stopped = false
   let changing: ReturnType<typeof update> | undefined
   let checked = 0
+  let failures = 0
+  let retryAt = 0
   let revision = 0
   const state = (machineName: string): IMessageCard => ({
     address: binding.address,
@@ -64,7 +66,12 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     const automatic = reason !== 'paused'
     binding.pause = automatic ? 'access' : 'manual'
     publish(reason)
-    await deps.call({ kind: 'pause', generation: binding.generation, automatic })
+    await deps.call({
+      kind: 'pause',
+      generation: binding.generation,
+      automatic,
+      interrupted: reason === 'signed-out' || (automatic && failures > 0)
+    })
   }
   async function inspect(allow: boolean, checkDisk: boolean) {
     const { automation, accounts } = await deps.accounts(allow)
@@ -83,6 +90,13 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
             : 'signed-out'
     return { reason, automation, readable } as const
   }
+  async function refused(reason: 'permission' | 'signed-out') {
+    if (++failures >= 3) {
+      await suspend(reason)
+    } else {
+      retryAt = deps.now() + failures * 2000
+    }
+  }
   // Verify identity before admitting a fresh batch or handing a reply to Messages.
   const guarded: Transport = async (command) => {
     const before = revision
@@ -93,17 +107,24 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
         return false
       }
       if (reason !== 'connected') {
-        await suspend(reason)
+        await (command.kind === 'reply' ? refused(reason) : suspend(reason))
         return false
       }
       return true
     }
-    if (!active() || (command.kind === 'reply' && !(await verify()))) {
+    if (!active() || (command.kind === 'reply' && (deps.now() < retryAt || !(await verify())))) {
       return {}
     }
     const result = await deps.call(command)
     if (!active() || (result.rows?.length && !(await verify()))) {
       return {}
+    }
+    if (result.outcome === 'permission' || result.outcome === 'signed-out') {
+      await refused(result.outcome)
+      return result
+    }
+    if (result.outcome === 'submitted') {
+      failures = 0
     }
     if (result.outcome === 'unknown') {
       // The sender reserved this attempt before invoking Messages. Never resend blindly.
@@ -146,6 +167,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
         throw new Error('IMESSAGE_RESUME_FAILED')
       }
       binding = next.binding
+      failures = retryAt = 0
       actionToken = randomUUID()
       if (stopped || before !== revision) {
         return
@@ -161,7 +183,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       if (stopped || changing) {
         return
       }
-      if (binding.pause === 'manual') {
+      if (binding.pause === 'manual' || failures >= 3) {
         return
       }
       if (!checked || deps.now() - checked >= 60000) {

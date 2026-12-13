@@ -99,3 +99,33 @@ it.each(['EPERM', 'EACCES'])('keeps the reader paused across restart after %s', 
   restart()
   expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
 })
+
+it('revalidates a replacement database and retains unread rows after the previous cursor', () => {
+  const { reader, add } = fixture()
+  add('seen')
+  expect(scan(reader, start, () => {}).accepted).toBe(1)
+  const replacement = fixture()
+  replacement.add('seen')
+  replacement.add('unread')
+  const { path } = replacement.reader
+  const restored = { ...reader, path }
+  expect(() => scan(restored, start, () => {})).toThrow('IMESSAGE_PAUSED')
+  connect(reader.state, path, reader.target, start, reader.connection)
+  const seen: string[] = []
+  scan(restored, start, (row) => seen.push(row.text))
+  scan(restored, start, (row) => seen.push(row.text))
+  expect(seen).toEqual(['unread'])
+})
+
+it('keeps request keys but releases deleted row IDs for new messages on resume', () => {
+  const { reader, writer, add } = fixture()
+  add('original')
+  expect(scan(reader, start, () => {}).accepted).toBe(1)
+  writer.exec('DELETE FROM message WHERE ROWID=2; DELETE FROM chat_message_join WHERE message_id=2')
+  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
+  connect(reader.state, reader.path, reader.target, start, reader.connection)
+  add('new')
+  expect(scan(reader, start, () => {}).accepted).toBe(1)
+  expect(scan(reader, start, () => {}).accepted).toBe(0)
+  expect(reader.state.prepare('SELECT count(*) AS n FROM observed').get()?.n).toBe(2)
+})
