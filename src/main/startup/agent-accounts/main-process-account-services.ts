@@ -3,7 +3,7 @@ import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-d
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
-import { getUnavailableKeybindingActionIds } from '../../keybindings/keybinding-feature-gates'
+import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -21,6 +21,7 @@ import { createDesktopOrcaAccountService } from '../desktop-orca-account-service
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import { setBotToolSignInBrowser } from '../../bots/tool-oauth/bot-tool-sign-in-browser-slot'
+import { createDesktopStatusBarVisibilitySource } from '../../window/window-list/window-status-bar-visibility'
 
 export type DesktopAccountServiceDeps = {
   store: Store
@@ -45,6 +46,7 @@ export async function initializeMainProcessAccountServices(
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
+    statusBarVisibility: createDesktopStatusBarVisibilitySource(),
     readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
   })
   core.rateLimits = services.rateLimits

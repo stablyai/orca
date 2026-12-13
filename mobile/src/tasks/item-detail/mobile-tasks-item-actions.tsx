@@ -22,7 +22,7 @@ export function mobileTasksItemMenuActions(
   if (actionItem.provider === 'github' && actionItem.source.state !== 'merged') {
     const closing = actionItem.source.state !== 'closed'
     actions.push({
-      label: taskStatusActionLabel(actionItem),
+      label: taskStatusActionLabel(actionItem, t),
       icon: closing ? X : RefreshCw,
       disabled: mutatingStatus,
       onPress: () =>
@@ -56,7 +56,7 @@ export function mobileTasksItemMenuActions(
   ) {
     const closing = actionItem.source.state !== 'closed'
     actions.push({
-      label: taskStatusActionLabel(actionItem),
+      label: taskStatusActionLabel(actionItem, t),
       icon: closing ? X : RefreshCw,
       disabled: mutatingStatus,
       onPress: () =>

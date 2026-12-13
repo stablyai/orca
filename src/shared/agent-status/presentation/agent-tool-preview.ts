@@ -5,18 +5,26 @@ import { orcaCliDisplayToolInput } from '../../cli/orca-cli-display-command'
 
 type AgentToolPreviewFields = { toolName?: string | null; toolInput?: string | null }
 
+function trimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 /** Only OSC 7501 programs may show bare input as their message; an agent’s orphaned tool argument needs a tool name. */
 export function agentToolPreviewInput(
   entry: AgentToolPreviewFields,
   allowsBareInput: boolean
 ): string {
-  const toolInput = orcaCliDisplayToolInput(entry.toolName, entry.toolInput?.trim() ?? '')
-  return entry.toolName?.trim() || allowsBareInput ? toolInput : ''
+  const toolName = trimmedString(entry.toolName)
+  const rawInput = trimmedString(entry.toolInput)
+  if (!rawInput || (!toolName && !allowsBareInput)) {
+    return ''
+  }
+  return orcaCliDisplayToolInput(toolName || undefined, rawInput)
 }
 
 /** Codex's question tool id would push the question out of a narrow row. */
 export function agentToolDisplayName(toolName: string | null | undefined): string {
-  const name = toolName?.trim() ?? ''
+  const name = trimmedString(toolName)
   return name === CODEX_ASYNC_QUESTION_TOOL ? 'question' : name
 }
 

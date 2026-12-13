@@ -3,6 +3,7 @@ import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/
 
 import { NATIVE_CHAT_TURN_DIFF_FILE_LIMIT } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -34,6 +35,8 @@ export type NativeChatRowChromeMetrics = {
   hasOpenedPullRequests?: boolean
   /** Folded prose/tools paint only a roster and must not reserve their expanded height. */
   folded?: boolean
+  /** Clamped single-line Needs you cards drawn in place of the message body. */
+  needsYouCount?: number
 }
 
 export type NativeChatRowTypography = {
@@ -61,8 +64,11 @@ const IMAGE_STRIP_PX = 88
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
-/** A message between agents is one status row until opened. */
-const COMPACT_AGENT_MESSAGE_PX = 24
+/** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-6` / `min-h-6`). */
+export const NATIVE_CHAT_ONE_LINE_ROW_PX = 24
+/** One clamped `Needs you` row (`py-1` + `Button size="xs"` `h-6`) and the `gap-1.5` between items. */
+const NEEDS_YOU_ROW_PX = 32
+const NEEDS_YOU_GAP_PX = 6
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
@@ -136,7 +142,8 @@ export function nativeChatRowContentMetrics(
     textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
   const metrics: NativeChatRowContentMetrics = {
     role: message.role,
-    compactAgentMessage: agentMessageIsCompact(message),
+    compactAgentMessage:
+      agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
@@ -216,8 +223,12 @@ export function estimateNativeChatRowHeight(
     // A folded row still draws the subagent and task rows it keeps.
     height = (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
+  } else if ((chrome.needsYouCount ?? 0) > 0) {
+    const count = chrome.needsYouCount!
+    height = (count * NEEDS_YOU_ROW_PX + (count - 1) * NEEDS_YOU_GAP_PX) * scale
+    partCount = 1
   } else if (content.compactAgentMessage) {
-    height = COMPACT_AGENT_MESSAGE_PX * scale
+    height = NATIVE_CHAT_ONE_LINE_ROW_PX * scale
     partCount = 1
   } else {
     height =

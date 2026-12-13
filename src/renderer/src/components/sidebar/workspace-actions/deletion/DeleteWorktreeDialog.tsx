@@ -39,21 +39,18 @@ import { useDeleteWorktreeDialogTargets } from './use-delete-worktree-dialog-tar
 import { useDetachWorktreeDeleteChildren } from './use-detach-worktree-delete-children'
 import { useDeleteWorktreeDialogDismissal } from './use-delete-worktree-dialog-dismissal'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { appStoreActions } from '@/store/actions'
 
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const removeWorktree = useAppStore((s) => s.removeWorktree)
-  const clearWorktreeDeleteState = useAppStore((s) => s.clearWorktreeDeleteState)
+  const { closeModal, removeWorktree, clearWorktreeDeleteState } = appStoreActions
+  const { updateSettingsOrThrow, openSettingsTarget, openSettingsPage } = appStoreActions
   const allWorktrees = useAllWorktrees()
   const repos = useAppStore((s) => s.repos)
   const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const { hostOptions } = useSidebarHostScopeOptions()
   const hostLabelById = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
@@ -113,10 +110,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
   const deleteStateByWorktreeId = useAppStore((s) => s.deleteStateByWorktreeId)
   const lineageDelete = useMemo(
-    () =>
+    (): ReturnType<typeof getWorkspaceDeleteLineage> =>
       !isBatchDelete && worktree
         ? getWorkspaceDeleteLineage(worktree, allWorktrees, worktreeLineageById)
-        : { descendants: [], directChildren: [], deleteAllTargets: [] },
+        : {
+            descendants: [],
+            directChildren: [],
+            deleteAllTargets: [],
+            lineageParentIdentityByIdentity: new Map()
+          },
     [allWorktrees, isBatchDelete, worktree, worktreeLineageById]
   )
   // Git cannot remove the original clone with worktree remove; block it before the force-delete dead end.
@@ -289,6 +291,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     runLineageDeleteAll({
       deleteAllTargetCount: lineageDelete.deleteAllTargets.length,
       lineageDeleteIdentities,
+      lineageParentIdentityByIdentity: lineageDelete.lineageParentIdentityByIdentity,
       resolveConfirmedTargets,
       forceOnConfirm,
       onForceDeleted: handleForceDeletedFromToast,

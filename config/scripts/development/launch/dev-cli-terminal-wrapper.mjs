@@ -1,37 +1,169 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import path from 'node:path'
+
+const VALUE_FLAGS = new Set([
+  '--environment',
+  '--pairing-code',
+  '--port',
+  '--bind',
+  '--pairing-address',
+  '--project-root',
+  '--data-root',
+  '--command'
+])
+const RUNTIME_STARTING_COMMANDS = new Set(['serve', 'open'])
 
 function escapeWindowsBatchValue(value) {
   // Why: cmd.exe expands %NAME% even inside quotes, so literal path percent signs must be doubled.
   return value.replaceAll('%', '%%')
 }
 
+function quotePosixShell(value) {
+  // Why: single quotes keep $, backticks, and backslashes literal in bash.
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+export function isRuntimeStartingDevCliCommand(argv) {
+  const commandPath = []
+  let helpEnabled = false
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    if (token === '--reclaim-stale-lock' || token.startsWith('--reclaim-stale-lock=')) {
+      return false
+    }
+    if (token === '--help') {
+      helpEnabled = true
+      continue
+    }
+    if (token.startsWith('--help=')) {
+      helpEnabled = token.slice('--help='.length) !== 'false'
+      continue
+    }
+    if (VALUE_FLAGS.has(token)) {
+      if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+        i += 1
+      }
+      continue
+    }
+    if (token.startsWith('--')) {
+      continue
+    }
+    commandPath.push(token)
+  }
+  return !helpEnabled && commandPath.length === 1 && RUNTIME_STARTING_COMMANDS.has(commandPath[0])
+}
+
+function writeExecutableFileAtomically(filePath, content) {
+  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    writeFileSync(tempPath, content, { encoding: 'utf8', mode: 0o755 })
+    chmodSync(tempPath, 0o755)
+    renameSync(tempPath, filePath)
+  } catch (error) {
+    rmSync(tempPath, { force: true })
+    throw error
+  }
+}
+
+function buildPosixDevCliWrapper({ userDataPath, electronExecutable, cliPath, launcherPath }) {
+  const cliCommandLine = launcherPath
+    ? `export ORCA_CLI_COMMAND=${quotePosixShell(launcherPath)}\n`
+    : ''
+  return `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${quotePosixShell(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\n${cliCommandLine}export ORCA_APP_EXECUTABLE=${quotePosixShell(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nexec node ${quotePosixShell(cliPath)} "$@"\n`
+}
+
+function refreshStalePosixDevShim(content, launcherPath) {
+  const isDevShim =
+    /^export ORCA_USER_DATA_PATH=/m.test(content) &&
+    (/^export ORCA_DEV_CLI_INVOCATION=1$/m.test(content) ||
+      content.includes('ELECTRON_RUN_AS_NODE=1 exec '))
+  if (!isDevShim) {
+    return null
+  }
+  const missing = []
+  if (!/^export ORCA_DEV_CLI_INVOCATION=1$/m.test(content)) {
+    missing.push('export ORCA_DEV_CLI_INVOCATION=1')
+  }
+  if (!/^export ORCA_CLI_COMMAND=/m.test(content)) {
+    missing.push(`export ORCA_CLI_COMMAND=${quotePosixShell(launcherPath)}`)
+  }
+  if (missing.length === 0) {
+    return null
+  }
+  // Insert right after the shebang/set line so multiline quoted values below are never split.
+  const anchor = /^(?:#![^\n]*\n(?:set -euo pipefail\n)?)/.exec(content)
+  if (!anchor) {
+    return null
+  }
+  const prefix = anchor[0]
+  return `${prefix}${missing.join('\n')}\n${content.slice(prefix.length)}`
+}
+
+export function ensurePosixDevCliReplayShim({ repoRoot, userDataPath, electronExecutable }) {
+  const shimPath = path.resolve(userDataPath, 'cli', 'bin', 'orca-dev')
+  if (!existsSync(shimPath)) {
+    mkdirSync(path.dirname(shimPath), { recursive: true })
+    const content = buildPosixDevCliWrapper({
+      userDataPath,
+      electronExecutable,
+      cliPath: path.join(repoRoot, 'out', 'cli', 'index.js'),
+      launcherPath: shimPath
+    })
+    writeExecutableFileAtomically(shimPath, content)
+    return shimPath
+  }
+  const refreshed = refreshStalePosixDevShim(readFileSync(shimPath, 'utf8'), shimPath)
+  if (refreshed !== null) {
+    writeExecutableFileAtomically(shimPath, refreshed)
+  }
+  return shimPath
+}
+
 export function prepareDevCliTerminalWrappers({
   repoRoot,
   userDataPath,
   electronExecutable,
-  platform = process.platform
+  platform = process.platform,
+  writeUserDataBin = true
 }) {
   const binDir = path.join(repoRoot, 'out', 'bin')
   const userDataBinDir = path.join(userDataPath, 'cli', 'bin')
   const cliPath = path.join(repoRoot, 'out', 'cli', 'index.js')
-  mkdirSync(binDir, { recursive: true })
-  mkdirSync(userDataBinDir, { recursive: true })
+  const targetDirs = writeUserDataBin ? [binDir, userDataBinDir] : [binDir]
+  for (const targetDir of targetDirs) {
+    mkdirSync(targetDir, { recursive: true })
+  }
 
   if (platform === 'win32') {
     const wrapperContent = `@echo off\r\nset "ORCA_USER_DATA_PATH=${escapeWindowsBatchValue(userDataPath)}"\r\nset "ORCA_DEV_CLI_INVOCATION=1"\r\nset "ORCA_APP_EXECUTABLE=${escapeWindowsBatchValue(electronExecutable)}"\r\nset "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1"\r\nnode "${escapeWindowsBatchValue(cliPath)}" %*\r\n`
-    for (const targetDir of [binDir, userDataBinDir]) {
+    for (const targetDir of targetDirs) {
       for (const commandName of ['orca-dev.cmd', 'orca.cmd']) {
         writeFileSync(path.join(targetDir, commandName), wrapperContent, 'utf8')
       }
     }
   } else {
-    const wrapperContent = `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${JSON.stringify(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\nexport ORCA_APP_EXECUTABLE=${JSON.stringify(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nexec node ${JSON.stringify(cliPath)} "$@"\n`
-    for (const targetDir of [binDir, userDataBinDir]) {
+    for (const targetDir of targetDirs) {
+      const isProfilePinnedDir = targetDir === userDataBinDir
       for (const commandName of ['orca-dev', 'orca']) {
-        const wrapperPath = path.join(targetDir, commandName)
-        writeFileSync(wrapperPath, wrapperContent, 'utf8')
-        chmodSync(wrapperPath, 0o755)
+        const wrapperPath = path.resolve(targetDir, commandName)
+        const wrapperContent = buildPosixDevCliWrapper({
+          userDataPath,
+          electronExecutable,
+          cliPath,
+          // Only `<profile>/cli/bin` shims are permanently pinned to one profile; checkout-local `out/bin`
+          // shims are rewritten per run and must not overwrite an inherited profile-pinned ORCA_CLI_COMMAND.
+          launcherPath: isProfilePinnedDir ? wrapperPath : undefined
+        })
+        writeExecutableFileAtomically(wrapperPath, wrapperContent)
       }
     }
   }

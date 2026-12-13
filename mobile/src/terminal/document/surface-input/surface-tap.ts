@@ -1,4 +1,5 @@
 import type { TerminalDocumentScope } from '../document-scope'
+import { eventTargetInRoot } from '../document-host-seams'
 import { notify } from '../host-bridge/host-notify'
 import {
   buildMouseClickInput,
@@ -12,6 +13,22 @@ import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
 } from '../../../../../src/shared/terminal/links/terminal-link-buffer-hit-testing'
+
+// Release DOM focus inside this terminal document before native focuses the live TextInput.
+export function blurActiveElementInDocument(scope: TerminalDocumentScope) {
+  if (typeof document === 'undefined') {
+    return
+  }
+  const active = document.activeElement
+  if (
+    active &&
+    eventTargetInRoot(scope.root, active) &&
+    'blur' in active &&
+    typeof active.blur === 'function'
+  ) {
+    active.blur()
+  }
+}
 
 export function notifyTerminalSurfaceTap(
   scope: TerminalDocumentScope,
@@ -59,6 +76,7 @@ export function notifyTerminalSurfaceTap(
     !isClickMouseTrackingMode(getMouseTrackingMode(scope)) ||
     !scope.mouseEncodingKnown
   ) {
+    blurActiveElementInDocument(scope)
     notify(scope, { type: 'terminal-tap' })
   }
 }

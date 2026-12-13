@@ -5,6 +5,7 @@ import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'reac
 import type { editor as monacoEditor } from 'monaco-editor'
 import type { DecoratedDiffComment } from '../../../diff-comments/decorated-diff-comment'
 import type { DiffSection } from './diff-section-types'
+import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
 
 export type DiffSectionItemProps = {
   section: DiffSection
@@ -16,6 +17,8 @@ export type DiffSectionItemProps = {
   worktreeId?: string
   /** The combined diff's tab; its review notes belong to the copy it names. */
   noteSource?: WorkspaceResource
+  /** The combined diff tab's new-file line ending, read once for all its editable sections. */
+  newModelLineEnding?: EditorLineEnding | null
   loadSection: (index: number) => void
   loadDeferredSection?: (index: number) => void
   retrySection: (index: number) => void

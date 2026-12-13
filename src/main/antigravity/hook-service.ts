@@ -43,6 +43,12 @@ import {
 } from './hooks-json-bundle'
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 import { installAntigravityHooksRemote } from './remote-hook-install'
+import {
+  getAntigravityTuiStateScript,
+  getAntigravityTuiStateScriptPath,
+  installLocalAntigravityTuiStateSettings,
+  removeLocalAntigravityTuiStateSettings
+} from './tui-state-settings'
 
 const MAX_INSTALL_CAS_ATTEMPTS = 3
 
@@ -65,7 +71,9 @@ export class AntigravityHookService {
 
   async refreshManagedScripts(): Promise<void> {
     const corePresent =
-      process.platform !== 'win32' || (await scriptStillExists(getAntigravityManagedScriptPath()))
+      process.platform !== 'win32' ||
+      (await scriptStillExists(getAntigravityManagedScriptPath())) ||
+      (await scriptStillExists(getAntigravityTuiStateScriptPath()))
     if (corePresent) {
       const runtimePath =
         process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
@@ -89,6 +97,10 @@ export class AntigravityHookService {
       await refreshManagedScriptIfPresent(
         getAntigravityManagedScriptPath(),
         getManagedScript('local', runtimePath)
+      )
+      await refreshManagedScriptIfPresent(
+        getAntigravityTuiStateScriptPath(),
+        getAntigravityTuiStateScript('local', runtimePath)
       )
     }
     const configPath = getAntigravityHookConfigPath()
@@ -244,6 +256,10 @@ export class AntigravityHookService {
           expectedRaw: snapshot.raw,
           shouldContinue: options?.shouldContinue
         })
+        await installLocalAntigravityTuiStateSettings({
+          runtimePath,
+          shouldContinue: options?.shouldContinue
+        })
         return this.getStatus()
       } catch (error) {
         if (!(error instanceof ConcurrentFileEditError)) {
@@ -263,7 +279,7 @@ export class AntigravityHookService {
 
   async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getAntigravityHookConfigPath()
-    return await withHooksJsonPathLock(configPath, async () => {
+    const status = await withHooksJsonPathLock(configPath, async () => {
       for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
         const snapshot = readHooksJsonWithRaw(configPath)
         if (!snapshot.config) {
@@ -287,6 +303,8 @@ export class AntigravityHookService {
       }
       return this.getStatus()
     })
+    await removeLocalAntigravityTuiStateSettings()
+    return status
   }
 }
 

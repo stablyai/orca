@@ -62,6 +62,30 @@ const ISO_MEDIA_IMAGE_EXTENSION_BY_BRAND: Readonly<Record<string, ImageFileExten
   avis: 'avif'
 }
 
+// Real `ftyp` boxes list a handful of brands; a forged size must not turn a sniff into a long scan.
+const FTYP_SCAN_MAX_BYTES = 4096
+
+/**
+ * ImageMagick and libheif write AVIF under the generic HEIF brand `mif1`, listing `avif` among the
+ * compatible brands browsers read. A listed HEVC brand means the file may hold HEVC, so it stays HEIF.
+ */
+function ftypListsOnlyAvifCodec(buffer: Uint8Array): boolean {
+  const boxSize = new DataView(buffer.buffer, buffer.byteOffset, 4).getUint32(0)
+  const end = Math.min(boxSize, buffer.length, FTYP_SCAN_MAX_BYTES)
+  let listsAvif = false
+  for (let offset = 16; offset + 4 <= end; offset += 4) {
+    const codec =
+      ISO_MEDIA_IMAGE_EXTENSION_BY_BRAND[
+        String.fromCharCode(...buffer.subarray(offset, offset + 4))
+      ]
+    if (codec === 'heic') {
+      return false
+    }
+    listsAvif ||= codec === 'avif'
+  }
+  return listsAvif
+}
+
 /** The extension for any image format these bytes are known to be, so a save never names one format as another. */
 export function detectImageFileExtension(buffer: Uint8Array): ImageFileExtension | null {
   const inline = detectImageFileSignature(buffer)
@@ -70,7 +94,8 @@ export function detectImageFileExtension(buffer: Uint8Array): ImageFileExtension
   }
   if (startsWithAscii(buffer, 'ftyp', 4) && buffer.length >= 12) {
     const brand = String.fromCharCode(...buffer.subarray(8, 12))
-    return ISO_MEDIA_IMAGE_EXTENSION_BY_BRAND[brand] ?? null
+    const extension = ISO_MEDIA_IMAGE_EXTENSION_BY_BRAND[brand] ?? null
+    return extension === 'heif' && ftypListsOnlyAvifCodec(buffer) ? 'avif' : extension
   }
   if (
     startsWith(buffer, [0x49, 0x49, 0x2a, 0x00]) ||

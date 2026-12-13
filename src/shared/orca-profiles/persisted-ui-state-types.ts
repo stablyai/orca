@@ -12,6 +12,7 @@ import type { FeatureInteractionState } from '../feature-education/interactions/
 import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
 import type { UsageDetailsView } from '../agent-usage/display/usage-details-view'
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
 import type { CustomPet } from '../pets/pet-types'
@@ -32,6 +33,7 @@ import type {
 } from '../ui-chrome/ui-chrome-types'
 import type {
   ActivityGroupBy,
+  ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
@@ -62,11 +64,7 @@ export type PersistedUIState = {
   activityBarHidden?: string[]
   markdownTocPanelWidth?: number
   combinedDiffFileTreeWidth?: number
-  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'host'
-  /** Group by Host, kept apart from groupBy for one release so an older build falls back to the groupBy beside it. */
-  groupByHost?: boolean
-  /** One-shot: a saved 2+ host filter (which drew host sections) became Group by Host. */
-  _groupByHostFromHostFilterMigrated?: boolean
+  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   /** Project-header order in repo grouping, independent of workspace sort: manual permits drag, recent follows visible activity. */
   projectOrderBy: ProjectOrderBy
@@ -98,6 +96,8 @@ export type PersistedUIState = {
   hideDetachedHeadWorkspaces?: boolean
   /** Hide workspaces with known provenance from another paired device or the host UI. */
   hideWorkspacesFromOtherDevices?: boolean
+  /** Hide workspaces, folder workspaces, and projects owned by another desktop window. */
+  hidePoppedOutWorkspaces?: boolean
   /** Keep each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   /** Per-worktree Explorer dotfile visibility. Missing entries inherit the default: show. */
@@ -140,9 +140,13 @@ export type PersistedUIState = {
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Activity inbox status filter (rail on). Absent means 'all'. */
+  activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number
+  /** Per-window native chat text size for secondary windows (px, 12–28); main uses settings.nativeChatAppearance.fontSize. */
+  nativeChatFontSize?: number
   worktreeCardProperties: WorktreeCardProperty[]
   /** One-shot migration flag for deriving card properties from the two worktree card modes. */
   _worktreeCardModeDefaulted?: boolean
@@ -194,6 +198,8 @@ export type PersistedUIState = {
   statusBarUsageMode?: StatusBarUsageMode
   /** Selected chart mode inside the Usage details popover. */
   usageDetailsView?: UsageDetailsView
+  /** Machine the usage popover shows; null or absent follows the focused workspace. */
+  usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null

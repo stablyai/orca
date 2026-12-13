@@ -1,21 +1,42 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from 'vitest'
-import type { KernelStartResult } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
+import { afterEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import type {
+  KernelFrameEvent,
+  KernelStartResult
+} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+import {
+  createVirtualEnvironment,
+  interruptKernel,
+  offerVirtualEnvironment,
+  runCells,
+  selectEnvironment,
+  trustNotebook
+} from './ipynb-kernel-session'
 import { getSession, setEnvironment } from './ipynb-kernel-store'
 
-const { startKernel, execute } = vi.hoisted(() => {
+const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
+  const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
   const api = {
     startKernel: vi.fn(),
     execute: vi.fn(),
-    onKernelFrame: () => () => {}
+    interrupt: vi.fn(),
+    createVenv: vi.fn(),
+    onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+      frameHandlers.push(handler)
+      return () => {}
+    }
   }
   Object.assign(window, { api: { notebook: api } })
-  return api
+  return { ...api, frameHandlers }
 })
 
 vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('ignores the reply of a kernel start superseded by a newer interpreter pick', async () => {
   const filePath = '/project/analysis.ipynb'
@@ -41,4 +62,58 @@ it('ignores the reply of a kernel start superseded by a newer interpreter pick',
 
   await vi.waitFor(() => expect(getSession(filePath).status).toBe('ready'))
   expect(execute).toHaveBeenCalledWith({ filePath, code: 'value = 1' })
+})
+
+it('does not let an earlier interrupt deadline mark a rerun of the same cell as stalled', async () => {
+  vi.useFakeTimers()
+  const filePath = '/project/interrupt.ipynb'
+  const cell = { key: 'cell', code: 'import time; time.sleep(60)' }
+  const finish = (): void =>
+    frameHandlers.forEach((handler) =>
+      handler({ filePath, frame: { type: 'done', status: 'error', execution_count: 1 } })
+    )
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  await runCells(filePath, [cell], null)
+
+  interruptKernel(filePath)
+  vi.advanceTimersByTime(1_000)
+  finish()
+  await runCells(filePath, [cell], null)
+  vi.advanceTimersByTime(9_000)
+  expect(getSession(filePath).interruptStalled).toBe(false)
+
+  interruptKernel(filePath)
+  vi.advanceTimersByTime(10_000)
+  expect(getSession(filePath).interruptStalled).toBe(true)
+})
+
+it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
+  const filePath = '/project/deleted.ipynb'
+  startKernel.mockRejectedValue(
+    new Error(
+      "Error invoking remote method 'notebook:startKernel': Error: no such file or directory"
+    )
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+
+  await runCells(filePath, [], null)
+
+  expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+    description: 'no such file or directory'
+  })
+})
+
+it('shows the venv creation reason without Electron’s IPC wrapper', async () => {
+  const filePath = '/project/setup.ipynb'
+  createVenv.mockRejectedValue(
+    new Error("Error invoking remote method 'notebook:createVenv': Error: Path is not authorized")
+  )
+  offerVirtualEnvironment(filePath, { path: '/usr/bin/python3', name: 'system' })
+
+  await createVirtualEnvironment(filePath, null)
+
+  expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
 })

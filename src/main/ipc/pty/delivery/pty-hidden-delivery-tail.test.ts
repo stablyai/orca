@@ -9,7 +9,7 @@ import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   clearHiddenRendererPtyDeliveryState,
   markRuntimeOwnedHiddenRendererPty,
-  resetRendererScopedHiddenPtyDeliveryState
+  resetRendererScopedHiddenPtyDeliveryStateForPredicate
 } from './pty-hidden-delivery-gate'
 import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
 import { ptySizes } from './visibility-state'
@@ -39,7 +39,16 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
   const session = createPtyIpcSession({
     mainWindow: testDouble<PtyRendererDelivery>({
       isDestroyed: () => false,
-      webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) }
+      isFocused: () => true,
+      isMinimized: () => false,
+      isVisible: () => true,
+      webContents: {
+        id: 1,
+        isDestroyed: () => false,
+        send: (channel: string, payload: unknown) => sent.push({ channel, payload }),
+        on: () => {},
+        removeListener: () => {}
+      }
     }),
     runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
     getSettings: () =>
@@ -50,7 +59,7 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
       })
   })
   wirePtyIpcSession(session)
-  session.rendererPtyDispatcherReady = true
+  session.ptyWindowHolders.getDefaultSlot()!.dispatcherReady = true
   ptySizes.set(PTY, { cols: 80, rows: 24 })
   const print = (data: string, transformed = false): void => {
     seq += data.length
@@ -184,20 +193,29 @@ describe('hidden delivery tail', () => {
     }
   )
 
-  it('sends no tail that ends inside an escape sequence or contains Kitty graphics APC', () => {
-    const escaped = createPane()
-    escaped.print('tick\x1b[3')
-    escaped.setHidden(false)
-    expect(escaped.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
-      { reason: 'unhide', hiddenTail: undefined }
-    ])
+  it('sends no tail that ends inside an escape sequence, including an open Kitty graphics APC', () => {
+    for (const unfinished of ['tick\x1b[3', 'img \x1b_Ga=T,f=24;AA']) {
+      clearHiddenRendererPtyDeliveryState(PTY)
+      const pane = createPane()
+      pane.print(unfinished)
+      pane.setHidden(false)
+      expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
+        { reason: 'unhide', hiddenTail: undefined }
+      ])
+    }
+  })
 
-    clearHiddenRendererPtyDeliveryState(PTY)
-    const graphics = createPane()
-    graphics.print('img \x1b_Ga=T,f=24;AAAA\x1b\\ done\r\n')
-    graphics.setHidden(false)
-    expect(graphics.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
-      { reason: 'unhide', hiddenTail: undefined }
+  it('sends a tail holding a complete Kitty graphics APC so reveal can draw its image', () => {
+    const pane = createPane()
+    const data = 'img \x1b_Ga=T,f=24;AAAA\x1b\\ done\r\n'
+    const startSeq = 'visible\r\n'.length
+    pane.print(data)
+    pane.setHidden(false)
+    expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
+      {
+        reason: 'unhide',
+        hiddenTail: { data, startSeq, endSeq: startSeq + data.length, cols: 80, rows: 24 }
+      }
     ])
   })
 
@@ -219,7 +237,7 @@ describe('hidden delivery tail', () => {
     pane.print('tick 1\r\n')
     expect(getRetainedHiddenPtyTailChars()).toBe(8)
 
-    resetRendererScopedHiddenPtyDeliveryState()
+    resetRendererScopedHiddenPtyDeliveryStateForPredicate(() => true)
     expect(getRetainedHiddenPtyTailChars()).toBe(0)
     pane.setHidden(false)
     expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([

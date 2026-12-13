@@ -173,6 +173,9 @@ export class JsonlRpcAgentConnection {
   get closed(): boolean {
     return this.peer.closed
   }
+  get requestIdPrefix(): string {
+    return this.peer.requestIdPrefix
+  }
   get rootVerdict(): ManagedProviderProcess['rootVerdict'] {
     return this.managed.rootVerdict
   }

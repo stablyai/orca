@@ -78,6 +78,7 @@ export function MobileNativeChatComposer({
   onAttachImage,
   onPasteImages,
   attachments = NO_ATTACHMENTS,
+  imageSource,
   onRemoveAttachment,
   isAttaching = false,
   onMicPress,
@@ -296,8 +297,7 @@ export function MobileNativeChatComposer({
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
-              images={attachments}
-              files={files}
+              {...{ images: attachments, files, imageSource }}
               onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
               onRemoveFile={editSession?.locked ? undefined : structured?.onRemoveFile}
             />
@@ -312,10 +312,10 @@ export function MobileNativeChatComposer({
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
-                  const first = menu.rows[0]
-                  if (first) {
-                    menu.pick(first)
-                  } else if (editSession || value.trim() !== '' || attachmentCount > 0) {
+                  if (menu.submit()) {
+                    return
+                  }
+                  if (editSession || value.trim() !== '' || attachmentCount > 0) {
                     void handleSend(editSession ? undefined : { alternate: true }, true)
                   } else {
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.

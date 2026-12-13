@@ -24,12 +24,22 @@ const REPAIR_WORDS: Record<ProjectExecutionRuntimeRepairReason, [key: string, en
   ]
 }
 
+const FOLLOWS_DEFAULT: [key: string, english: string] = [
+  'auto.components.settings.ProjectWindowsRuntimeSetting.followsGlobalDefault',
+  'This project follows the default in Settings > Project Runtime.'
+]
+
 export function projectRuntimeRepairSentence(
-  repair: ProjectExecutionRuntimeRepair,
+  repair: Pick<ProjectExecutionRuntimeRepair, 'reason' | 'preferredRuntime'>,
   t: RepairTranslate
 ): string {
   const [key, english] = REPAIR_WORDS[repair.reason]
   return t(key, english, { value0: repair.preferredRuntime.distro ?? 'WSL' })
+}
+
+/** Names the global default as the setting to change when the repair came from it. */
+export function projectRuntimeRepairSourceSentence(t: RepairTranslate): string {
+  return t(FOLLOWS_DEFAULT[0], FOLLOWS_DEFAULT[1], { value0: '' })
 }
 
 const english: RepairTranslate = (_key, fallback, { value0 }) =>
@@ -37,8 +47,6 @@ const english: RepairTranslate = (_key, fallback, { value0 }) =>
 
 export function agentLaunchRepairRefusal(repair: ProjectExecutionRuntimeRepair): string {
   const byDefault =
-    repair.source === 'global-default'
-      ? ' This project follows the default in Settings > Project Runtime.'
-      : ''
+    repair.source === 'global-default' ? ` ${projectRuntimeRepairSourceSentence(english)}` : ''
   return `No agent was started. ${projectRuntimeRepairSentence(repair, english)}${byDefault}`
 }

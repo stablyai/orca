@@ -63,14 +63,17 @@ export class StructuredAgentSessionKeptOpens {
 
   constructor(private readonly input: StructuredAgentSessionKeptOpensInput) {
     // A start asks fresh; a gone run the host held settles inside that start, before it spawns.
-    installProviderRelayRunGate(async (chatKey) => {
+    installProviderRelayRunGate(async (chatKey, options) => {
       const record = input.record(chatKey)
       if (!record) {
         return 'gone'
       }
       // No route: no daemon can be asked, so only the agent's own exit proof ends the run.
       const verdict = providerRelayRouteInstalled()
-        ? await providerRelayRunLiveness(record, { fresh: true })
+        ? await providerRelayRunLiveness(record, {
+            fresh: true,
+            ...(options?.requireTreeCloseProof ? { requireTreeCloseProof: true } : {})
+          })
         : await unroutedProviderRelayRunLiveness(record)
       if (verdict === 'gone') {
         await this.settleNow(chatKey)

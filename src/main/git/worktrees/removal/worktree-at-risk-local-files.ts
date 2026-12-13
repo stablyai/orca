@@ -13,7 +13,7 @@ import { withRepositoryGitCause } from '../../repository-git-cause'
 import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 import {
   dropProjectOutputPaths,
-  isProjectFileName,
+  isProjectFileEntry,
   isProjectOutputDirectoryName
 } from './msbuild-project-output'
 
@@ -213,7 +213,7 @@ async function readDirectoryVerdict(
         projectOutputNames.push(child.name)
         continue
       }
-      hasProjectFile ||= isProjectFileName(child.name)
+      hasProjectFile ||= await isProjectFileEntry(worktreeDirectory, child)
       const verdict = await readEntryVerdict(
         join(worktreeDirectory, child.name),
         join(mainDirectory, child.name),
