@@ -73,7 +73,8 @@ export struct TerminalShortcutSettings {
 
   private saveLayout(next: TerminalAccessoryLayout): void {
     try {
-      writePagePreferenceSync(getContext(this), LAYOUT_KEY, JSON.stringify(next));
+      // As the shared pages write it: a bare `smartRail` cannot tell an opt-out from never choosing.
+      writePagePreferenceSync(getContext(this), LAYOUT_KEY, JSON.stringify(terminalShortcuts.terminalAccessoryLayoutPreference(next)));
       this.layout = next;
       this.error = '';
     } catch (e) {

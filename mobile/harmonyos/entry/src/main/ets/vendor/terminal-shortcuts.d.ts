@@ -33,6 +33,7 @@ declare const terminalShortcuts: {
   buildSavedTerminalShortcutKey(binding: TerminalShortcutBinding): TerminalShortcutBuildResult | null
   normalizeShortcutKeyInput(value: string): string | null
   terminalAccessoryLayout(value: Object | null, directionPadAvailable: boolean): TerminalAccessoryLayout
+  terminalAccessoryLayoutPreference(layout: TerminalAccessoryLayout): TerminalAccessoryLayout
   describeBuiltInShortcut(id: string, translate: (key: string, fallback: string) => string): TerminalShortcutDescription
 }
 export default terminalShortcuts

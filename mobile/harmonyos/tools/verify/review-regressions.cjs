@@ -1233,3 +1233,46 @@ test('the shortcut editor cannot save a Tab with Ctrl or an Enter with two modif
   }
 })
 
+test('a Smart Rail opt-out survives the settings page saving its layout and reading it back', () => {
+  const shortcuts = require('../../entry/src/main/ets/vendor/terminal-shortcuts.js')
+  const off = shortcuts.terminalAccessoryLayout(null, false)
+  off.smartRail = false
+  // What the page writes for it, then what reading that back makes of it.
+  const saved = JSON.parse(JSON.stringify(shortcuts.terminalAccessoryLayoutPreference(off)))
+  assert.equal(saved.smartRail, false)
+  assert.equal(saved.agentKeys, false)
+  assert.equal(shortcuts.terminalAccessoryLayout(saved, false).smartRail, false)
+  // A page that never chose keeps the default.
+  const untouched = shortcuts.terminalAccessoryLayout(null, false)
+  const rewritten = JSON.parse(
+    JSON.stringify(shortcuts.terminalAccessoryLayoutPreference(untouched))
+  )
+  assert.equal(shortcuts.terminalAccessoryLayout(rewritten, false).smartRail, true)
+})
+
+test('the special-key picker and the built-in shortcut titles speak their names in the page language', () => {
+  const shortcuts = require('../../entry/src/main/ets/vendor/terminal-shortcuts.js')
+  const spoken = Object.fromEntries(
+    shortcuts.TERMINAL_SHORTCUT_SPECIAL_KEYS.map((key) => [key.id, key.accessibilityLabel])
+  )
+  assert.equal(spoken.backspace, 'Backspace')
+  assert.equal(spoken.arrowUp, 'Arrow up')
+  assert.ok(Object.values(spoken).every((name) => typeof name === 'string' && name.length > 0))
+  // A title the definitions have no line for is asked of the page, not taken from the visible label.
+  const asked = []
+  const translate = (key, fallback) => {
+    asked.push(key)
+    return `zh:${fallback}`
+  }
+  assert.deepEqual(shortcuts.describeBuiltInShortcut('ctrlC', translate), {
+    label: 'Ctrl+C',
+    title: 'zh:Interrupt terminal'
+  })
+  assert.equal(shortcuts.describeBuiltInShortcut('arrowUp', translate).title, 'zh:Arrow Up')
+  assert.deepEqual(asked, [
+    'terminal.keyDefinitions.interruptTerminal',
+    'terminal.keyDefinitions.accessoryArrowUp'
+  ])
+  // A key whose name is not translated keeps the name it has.
+  assert.equal(shortcuts.describeBuiltInShortcut('escape', translate).title, 'Escape')
+})

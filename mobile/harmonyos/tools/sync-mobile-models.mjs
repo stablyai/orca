@@ -40,17 +40,30 @@ const models = [
     provenance: 'orcaTerminalShortcuts',
     contents: `
       export { buildSavedTerminalShortcutKey, normalizeShortcutKeyInput } from './mobile/src/terminal/key-input/terminal-accessory-keys'
-      export { TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS as TERMINAL_SHORTCUT_SPECIAL_KEYS } from './mobile/src/terminal/key-input/terminal-key-definitions'
-      import { TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS } from './mobile/src/terminal/key-input/terminal-key-definitions'
-      import { normalizeTerminalAccessoryLayoutPreference } from './mobile/src/terminal/key-input/terminal-accessory-layout'
-      import { withTranslation } from 'orca-diagnostic-translation'
+      import {
+        TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS,
+        TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS,
+        terminalAccessoryKeyAccessibilityLabel,
+        terminalSpecialKeyAccessibilityLabel
+      } from './mobile/src/terminal/key-input/terminal-key-definitions'
+      import { createTerminalAccessoryLayoutPreference, normalizeTerminalAccessoryLayoutPreference } from './mobile/src/terminal/key-input/terminal-accessory-layout'
+      import { translate, withTranslation } from 'orca-diagnostic-translation'
+      // The picker shows symbols, so each key speaks its name. The bundle is built once: English, as the
+      // definitions give it.
+      export const TERMINAL_SHORTCUT_SPECIAL_KEYS = TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS.map((key) => ({
+        id: key.id, label: key.label, accessibilityLabel: terminalSpecialKeyAccessibilityLabel(key.id, translate)
+      }))
       export function terminalAccessoryLayout(value, directionPadAvailable) {
         return normalizeTerminalAccessoryLayoutPreference(value, undefined, directionPadAvailable)
+      }
+      // What a page that changes the layout writes, as the shared pages write it.
+      export function terminalAccessoryLayoutPreference(layout) {
+        return createTerminalAccessoryLayoutPreference(layout)
       }
       export function describeBuiltInShortcut(id, translator) {
         const key = TERMINAL_ACCESSORY_KEYS.find((entry) => entry.id === id)
         return withTranslation(translator, () => key
-          ? { label: key.label, title: key.accessibilityLabel ?? key.label }
+          ? { label: key.label, title: terminalAccessoryKeyAccessibilityLabel(key, translate) ?? key.label }
           : { label: id, title: id })
       }
     `
