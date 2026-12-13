@@ -141,7 +141,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
       }
       case 'ack':
-        state.prepare('DELETE FROM pending WHERE key=?').run(command.key)
+        state
+          .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')
+          .run(JSON.stringify(command.keys))
         return {}
       case 'reply':
         return {

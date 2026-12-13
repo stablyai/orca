@@ -49,19 +49,16 @@ function worker(userData: string, idleTeardownMs = 2_147_483_647) {
   })
 }
 
-export function installIMessageHost({
-  runtime,
-  store,
-  userDataPath,
-  isFenced
-}: ConnectorHostOptions) {
+export function installIMessageHost(options: ConnectorHostOptions) {
+  const { runtime, store, userDataPath, isFenced } = options
   let queue: ReturnType<typeof worker> | undefined
   let bridge: ReturnType<typeof createIMessageSession> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   let opening:
-    | { botId?: string; identified: Promise<void>; cancel: () => void; done: Promise<boolean> }
+    | { botId?: string; identified: Promise<void>; cancel: () => void; done: Promise<void> }
     | undefined
+  let disconnected = true
   let connectedId: string | undefined
   const enabled = () => !stopped && !isFenced() && imessageConnectorOn()
   const call: Transport = async (command) => {
@@ -72,6 +69,9 @@ export function installIMessageHost({
     if (result.error) {
       throw new Error(result.error)
     }
+    if (command.kind === 'disconnect') {
+      disconnected = true
+    }
     return result
   }
   function release() {
@@ -79,14 +79,17 @@ export function installIMessageHost({
     bridge?.stop()
     bridge = undefined
     connectedId = undefined
-    queue?.dispose()
+    const retiring = queue
     queue = undefined
+    retiring?.dispose()
+    return retiring
   }
   async function disconnect() {
     const current = bridge
     if (!current) {
       opening?.cancel()
-      if (opening && !(await opening.done)) {
+      await opening?.done
+      if (!disconnected) {
         throw new Error('IMESSAGE_UNAVAILABLE')
       }
       return
@@ -133,8 +136,7 @@ export function installIMessageHost({
     }
     const cancellation = Promise.withResolvers<void>()
     const identified = Promise.withResolvers<void>()
-    const finished = Promise.withResolvers<boolean>()
-    let cleaned = false
+    const finished = Promise.withResolvers<void>()
     let rollback: string | undefined
     let cancelled = false
     opening = {
@@ -149,12 +151,14 @@ export function installIMessageHost({
     try {
       if (!setup) {
         await access(join(userDataPath, 'imessage', 'state.sqlite'))
+        disconnected = false
       }
       if (!enabled()) {
         return
       }
       queue = worker(userDataPath)
       const { binding } = await call({ kind: 'open', setup })
+      disconnected = !binding
       if (!binding || !enabled()) {
         return
       }
@@ -206,15 +210,15 @@ export function installIMessageHost({
         if (rollback && (setup || cancelled)) {
           await call({ kind: 'disconnect', generation: rollback })
         }
-        cleaned = true
       } finally {
-        const retiring = !bridge ? queue : undefined
-        if (!bridge) {
-          release()
+        try {
+          if (!bridge) {
+            await release()?.retired()
+          }
+        } finally {
+          opening = undefined
+          finished.resolve()
         }
-        await retiring?.retired()
-        opening = undefined
-        finished.resolve(cleaned)
       }
     }
   }

@@ -625,3 +625,25 @@ it('does not report a database change for a transient resume lock', async () => 
     locked.mockRestore()
   }
 })
+
+it.each(['signed-out', 'permission'])(
+  'automatically answers new messages after Resume fails with %s',
+  async (reason) => {
+    const h = await harness()
+    await h.manage('pause')
+    h.add('private', 0)
+    h.access.signedIn = reason !== 'signed-out'
+    h.access.readable = reason !== 'permission'
+    await h.manage('resume')
+    expect(h.state().status).toBe(reason)
+    h.access.signedIn = h.access.readable = true
+    h.advance(60000)
+    await h.poll()
+    h.add('new question', 0, start + 60000)
+    await h.poll()
+    expect(h.turns).toEqual(['new question'])
+    await h.complete()
+    await h.poll()
+    expect(h.replies).toEqual(['[Scout] Done'])
+  }
+)

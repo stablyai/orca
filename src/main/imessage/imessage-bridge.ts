@@ -111,7 +111,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow): Promise<'retry' | void> {
+  async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
     const bot = current()
     if (!bot) {
       return
@@ -174,7 +174,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
     }
     if (active) {
-      await call({ kind: 'ack', generation, key: row.key })
+      await call({ kind: 'ack', generation, keys: [...blocked, row.key] })
+      blocked.length = 0
     }
   }
   async function drain() {
@@ -232,14 +233,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
-      let blocked = false
+      const blocked: string[] = []
       for (const row of rows) {
-        // Only Stop may overtake a refused approval.
-        if (blocked && !isStop(row.text)) {
-          continue
-        }
-        if ((await deliver(row)) === 'retry') {
-          blocked = true
+        // Stop acknowledges the blocked prefix together with the cancellation.
+        if ((blocked.length && !isStop(row.text)) || (await deliver(row, blocked)) === 'retry') {
+          blocked.push(row.key)
         }
       }
       await drain()

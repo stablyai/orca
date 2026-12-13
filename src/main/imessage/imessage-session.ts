@@ -169,7 +169,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     return result
   }
   function refresh(allow = false, resume = false) {
-    if (stopped || (!resume && binding.pause === 'manual' && !(allow && status === 'permission'))) {
+    if (stopped || (!resume && binding.pause === 'manual' && status === 'paused')) {
       return
     }
     changing ??= update(allow).finally(() => {
@@ -224,7 +224,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       if (stopped || changing) {
         return
       }
-      if (binding.pause === 'manual') {
+      if (binding.pause === 'manual' && status === 'paused') {
         return
       }
       if (!checked || deps.now() - checked >= interval) {

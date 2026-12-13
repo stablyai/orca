@@ -24,6 +24,7 @@ vi.mock('./imessage-permissions', () => ({
 
 let commands: ReturnType<typeof workerCommands>
 let profile: string
+const retire = vi.fn(async () => {})
 vi.mock('../worker-threads/worker-thread-request-queue', () => ({
   WorkerThreadRequestQueue: class {
     lock?: ReturnType<typeof lockLogin>
@@ -38,7 +39,7 @@ vi.mock('../worker-threads/worker-thread-request-queue', () => ({
     dispose() {
       this.lock?.close()
     }
-    async retired() {}
+    retired = retire
   }
 }))
 
@@ -178,6 +179,44 @@ it('can retry Remove after storage recovers', async () => {
     reader.state.exec('DROP TRIGGER prevent_delete')
     await remove()
     expect(await host.card()).toBeNull()
+  } finally {
+    host.stop()
+  }
+})
+
+it('allows Connect after worker retirement rejects', async () => {
+  retire.mockRejectedValueOnce(new Error('termination failed'))
+  const { host, ready } = await lifecycle(false, true)
+  try {
+    await host.card()
+    ready.resolve()
+    expect(
+      await host.setup({ action: 'connect', botId: 'scout', login: 'self@example.test' })
+    ).toEqual({ step: 'connected' })
+    await host.setup({ action: 'disconnect', botId: 'scout' })
+  } finally {
+    host.stop()
+  }
+})
+
+it('reports an unreadable saved connection to Disconnect', async () => {
+  const { host, reader, remove } = await lifecycle()
+  try {
+    reader.state.exec('ALTER TABLE binding RENAME TO unreadable')
+    await expect(remove()).rejects.toThrow()
+    expect(reader.state.prepare('SELECT count(*) AS n FROM connection').get()?.n).toBe(1)
+  } finally {
+    host.stop()
+  }
+})
+
+it('does not confirm a repeated Disconnect after cleanup failed', async () => {
+  const { host, starting, block, remove } = await lifecycle()
+  try {
+    await starting.promise
+    block()
+    await expect(remove()).rejects.toThrow()
+    await expect(remove()).rejects.toThrow()
   } finally {
     host.stop()
   }
