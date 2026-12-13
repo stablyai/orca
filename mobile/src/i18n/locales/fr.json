@@ -4825,8 +4825,12 @@
       "troubleshooting": "Dépannage",
       "voice": "Voix"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Ouvrir les sessions d'agent dans le chat"
+    "defaultAgentView": {
+      "title": "Vue par défaut de l’agent",
+      "chat": "Chat",
+      "tui": "TUI",
+      "chatDescription": "Lisez les messages et le code formatés.",
+      "tuiDescription": "Pilotez l’agent dans le terminal."
     },
     "menuScreen": {
       "privacyPolicy": "Politique de confidentialité",

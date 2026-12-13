@@ -4694,8 +4694,12 @@
       "troubleshooting": "トラブルシューティング",
       "voice": "音声"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agent セッションをチャットで開く"
+    "defaultAgentView": {
+      "title": "Agent の既定の表示",
+      "chat": "チャット UI",
+      "tui": "TUI",
+      "chatDescription": "整形されたメッセージやコードを読む。",
+      "tuiDescription": "ターミナルで Agent を操作する。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",
