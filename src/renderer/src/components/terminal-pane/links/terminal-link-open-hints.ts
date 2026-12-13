@@ -24,11 +24,11 @@ export function getTerminalFileOpenHint(showActions = true): string {
   return showActions
     ? translate(
         'auto.components.terminal.pane.linkOpenHints.fileOtherActions',
-        'Click for actions, Ctrl+click to open, or Shift+Ctrl+click for default app'
+        'Click for actions, Ctrl+click to open, or ⇧+Ctrl+click for default app'
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.fileOther',
-        'Ctrl+click to open, or Shift+Ctrl+click for default app'
+        'Ctrl+click to open, or ⇧+Ctrl+click for default app'
       )
 }
 
@@ -114,11 +114,11 @@ export function getTerminalUrlOpenHint(options: TerminalUrlOpenHintOptions = {})
     return showActions
       ? translate(
           'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaOtherActions',
-          'Click for actions, Ctrl+click to open, or Shift+Ctrl+click to open in Orca'
+          'Click for actions, Ctrl+click to open, or ⇧+Ctrl+click to open in Orca'
         )
       : translate(
           'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaOther',
-          'Ctrl+click to open, or Shift+Ctrl+click to open in Orca'
+          'Ctrl+click to open, or ⇧+Ctrl+click to open in Orca'
         )
   }
   if (isMacPlatform()) {
@@ -135,11 +135,11 @@ export function getTerminalUrlOpenHint(options: TerminalUrlOpenHintOptions = {})
   return showActions
     ? translate(
         'auto.components.terminal.pane.linkOpenHints.urlSystemOtherActions',
-        'Click for actions, Ctrl+click to open, or Shift+Ctrl+click for system browser'
+        'Click for actions, Ctrl+click to open, or ⇧+Ctrl+click for system browser'
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.urlSystemOther',
-        'Ctrl+click to open, or Shift+Ctrl+click for system browser'
+        'Ctrl+click to open, or ⇧+Ctrl+click for system browser'
       )
 }
 
@@ -151,7 +151,7 @@ export function getTerminalUrlSystemBrowserHint(): string {
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.urlSystemOnlyOther',
-        'Shift+Ctrl+click for system browser'
+        '⇧+Ctrl+click for system browser'
       )
 }
 
@@ -164,7 +164,7 @@ export function getTerminalUrlOrcaBrowserHint(): string {
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.urlOrcaOnlyOther',
-        'Shift+Ctrl+click to open in Orca'
+        '⇧+Ctrl+click to open in Orca'
       )
 }
 
@@ -209,10 +209,10 @@ export function getTerminalWorktreePathOpenHint(
   return showActions
     ? translate(
         'auto.components.terminal.pane.linkOpenHints.worktreeFolderOtherActions',
-        'Click for actions, Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder'
+        'Click for actions, Ctrl+click to switch workspace, or ⇧+Ctrl+click to open folder'
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.worktreeFolderOther',
-        'Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder'
+        'Ctrl+click to switch workspace, or ⇧+Ctrl+click to open folder'
       )
 }
