@@ -46,7 +46,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     view_image: ['path', 'file_path'],
     AskUser: ['question', 'prompt', 'message'],
     // Copilot sends a question string; Gemini sends questions: [{ question }].
-    ask_user: ['question', 'questions', 'prompt', 'message'],
+    ask_user: ['question', 'prompt', 'message', 'questions'],
     AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
     ask_user_question: ['questions', 'question', 'prompt', 'message'],
     bash: ['command'],
