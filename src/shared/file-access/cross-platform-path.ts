@@ -162,8 +162,8 @@ export function isPosixAbsolutePath(value: string): boolean {
   return value.startsWith('/') && !value.startsWith('//')
 }
 
-export function getRuntimePathBasename(value: string): string {
-  const backslashSeparates = !isPosixAbsolutePath(value)
+export function getRuntimePathBasename(value: string, pathFlavor?: 'posix' | 'windows'): string {
+  const backslashSeparates = pathFlavor ? pathFlavor === 'windows' : !isPosixAbsolutePath(value)
   let end = value.length
   while (end > 0) {
     const code = value.charCodeAt(end - 1)
