@@ -75,8 +75,7 @@ export function useWorkerDockExpandedDetail({
 }) {
   const [detail, setDetail] = useState<StoredDetail | null>(null)
   const requestSeq = useRef(0)
-  const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
+  const isExpanded = useLatestHandler(() => expanded)
   const resolved = expanded && detail ? resolveRow(detail.id)?.row : undefined
   const valid =
     detail &&
@@ -91,7 +90,7 @@ export function useWorkerDockExpandedDetail({
     const row = live?.row ?? pressed
     const openTargetRow = live && !live.reasonCurrent ? { ...row, reason: null } : row
     openWorkerDockRow(openTargetRow, target, (endedRow, ending) => {
-      if (seq !== requestSeq.current || !expandedRef.current) {
+      if (seq !== requestSeq.current || !isExpanded()) {
         return
       }
       setDetail({
