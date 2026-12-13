@@ -2,17 +2,28 @@ import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
-const COMMIT_HEADER_LINE = /^commit ([0-9a-f]{40}|[0-9a-f]{64})$/gm
-const HUNK_HEADER_OR_BLANK_LINE = /^(?:@@ [^\n]*|)\n/gm
+export type ExactCommitDiffExecOptions = {
+  stdin?: string
+  encoding?: 'latin1'
+}
+
+export type ExactCommitDiffExec = (
+  argv: string[],
+  options?: ExactCommitDiffExecOptions
+) => Promise<{ stdout: string }>
+
+// Anchor on LF (not `/m`, which also treats bare CR as a line terminator and could split mid-line).
+const COMMIT_HEADER_LINE = /(?<=^|\n)commit ([0-9a-f]{40}|[0-9a-f]{64})(?=\n|$)/g
+const HUNK_HEADER_OR_BLANK_LINE = /(?<=^|\n)(?:@@ [^\n]*|)\n/g
 // Why: patch-id skips `\ No newline` markers; after a context line one only says both sides lack it.
-const NO_NEWLINE_MARKER_AFTER_CONTEXT = /^( [^\n]*)\n\\ [^\n]*/gm
+const NO_NEWLINE_MARKER_AFTER_CONTEXT = /(?<=^|\n)( [^\n]*)\n\\ [^\n]*/g
 // Why: context stripped of whitespace as patch-id does, so diffs only match within one patch-id group.
 // Lines with no whitespace after the marker are already stripped, so they skip the callback.
-const CONTEXT_LINE_WITH_WHITESPACE = /^ [^\t\r \n]*[\t\r ][^\n]*/gm
+const CONTEXT_LINE_WITH_WHITESPACE = /(?<=^|\n) [^\t\r \n]*[\t\r ][^\n]*/g
 // Git's isspace(): \s would also strip bytes such as latin1 0xA0 that patch-id keeps.
 const PATCH_ID_WHITESPACE = /[\t\r ]+/g
 // Why: `log -p` prints no content for binary files, so their blob IDs are the only proof of equality.
-const TEXT_INDEX_LINE = /^index [^\n]*\n(?!Binary files )/gm
+const TEXT_INDEX_LINE = /(?<=^|\n)index [^\n]*\n(?!Binary files )/g
 // Why: a slice ends only before a +/- line, so no pattern above spans two slices.
 const SLICE_END_BEFORE_CHANGED_LINE = /\n(?=[+-])/g
 // Keeps each synchronous step on the main process to about a millisecond.
@@ -23,6 +34,7 @@ const DIFF_LOG_ARGS = [
   'log',
   '--no-walk=unsorted',
   '-p',
+  '--root',
   '--no-merges',
   '--no-renames',
   '--no-color',
@@ -66,17 +78,48 @@ async function yieldAfterEachSliceOfCommits(at: number): Promise<void> {
   }
 }
 
+async function readGitTrimmedStdout(
+  runGit: ExactCommitDiffExec,
+  argv: string[],
+  swallowErrors: boolean
+): Promise<string | null> {
+  if (swallowErrors) {
+    return readOptionalGitStdout(runGit, argv)
+  }
+  const { stdout } = await runGit(argv)
+  return stdout.trim() || null
+}
+
+async function readGitRawStdout(
+  runGit: ExactCommitDiffExec,
+  argv: string[],
+  options: ExactCommitDiffExecOptions,
+  swallowErrors: boolean
+): Promise<string | null> {
+  if (swallowErrors) {
+    return readOptionalGitRawStdout(runGit, argv, options)
+  }
+  const { stdout } = await runGit(argv, options)
+  return stdout || null
+}
+
 /** Each listed commit's diff without hunk headers and context whitespace, keyed by commit OID. */
 async function readNormalizedCommitDiffs(
-  runGit: GitBranchCleanupExec,
-  commitOids: string[]
+  runGit: ExactCommitDiffExec,
+  commitOids: string[],
+  swallowErrors: boolean
 ): Promise<Map<string, string> | null> {
   // latin1 keeps one char per byte; UTF-8 decoding would collapse distinct invalid bytes to U+FFFD.
-  // Only the runner's maxBuffer bounds the listing; overflow fails the read and keeps the branch.
-  const stdout = await readOptionalGitRawStdout(runGit, DIFF_LOG_ARGS, {
-    stdin: `${commitOids.join('\n')}\n`,
-    encoding: 'latin1'
-  })
+  // Only the runner's maxBuffer bounds the listing; overflow fails the read closed.
+  const stdout = await readGitRawStdout(
+    runGit,
+    DIFF_LOG_ARGS,
+    {
+      stdin: `${commitOids.join('\n')}\n`,
+      encoding: 'latin1'
+    },
+    swallowErrors
+  )
   if (stdout === null) {
     return null
   }
@@ -99,22 +142,23 @@ async function readNormalizedCommitDiffs(
 
 /**
  * Why: patch-ids ignore all whitespace, even inside string literals, so a patch-id match alone can
- * hide a real change. Every branch-only commit needs its own target twin whose diff is identical,
+ * hide a real change. Every right-only commit needs its own left twin whose diff is identical,
  * with whitespace on +/- lines kept as is.
  */
-export async function branchOnlyCommitsLandExactly(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchOid: string
+export async function rightOnlyCommitsHaveExactLeftTwins(
+  runGit: ExactCommitDiffExec,
+  leftOid: string,
+  rightOid: string,
+  options: { skipMerges: boolean; swallowErrors: boolean }
 ): Promise<boolean> {
+  const { skipMerges, swallowErrors } = options
+  const mergeArgs = skipMerges ? ['--no-merges'] : []
   const marked = (
-    await readOptionalGitStdout(runGit, [
-      'rev-list',
-      '--cherry-mark',
-      '--left-right',
-      '--no-merges',
-      `${targetOid}...${branchOid}`
-    ])
+    await readGitTrimmedStdout(
+      runGit,
+      ['rev-list', '--cherry-mark', '--left-right', ...mergeArgs, `${leftOid}...${rightOid}`],
+      swallowErrors
+    )
   )?.split(/\r?\n/)
   if (!marked || marked.some((line) => line.startsWith('>'))) {
     return false
@@ -123,33 +167,48 @@ export async function branchOnlyCommitsLandExactly(
   if (equivalent.length === 0) {
     return false
   }
-  const [branchOnly, diffs] = await Promise.all([
+  const [rightOnly, diffs] = await Promise.all([
     // `--left-right` prints `=` in place of the side for matched commits; this walk computes no patch-ids.
-    readOptionalGitStdout(runGit, ['rev-list', '--no-merges', `${targetOid}..${branchOid}`]),
-    readNormalizedCommitDiffs(runGit, equivalent)
+    readGitTrimmedStdout(
+      runGit,
+      ['rev-list', ...mergeArgs, `${leftOid}..${rightOid}`],
+      swallowErrors
+    ),
+    readNormalizedCommitDiffs(runGit, equivalent, swallowErrors)
   ])
-  if (!branchOnly || !diffs) {
+  if (!rightOnly || !diffs) {
     return false
   }
-  const branchCommits = branchOnly.split(/\r?\n/)
-  const branchCommitSet = new Set(branchCommits)
-  // Why: git pairs twins by patch-id lookup, so one target commit can vouch for several branch commits.
-  const unclaimedTargetDiffs = new Map<string, number>()
+  const rightCommits = rightOnly.split(/\r?\n/)
+  const rightCommitSet = new Set(rightCommits)
+  // Why: git pairs twins by patch-id lookup, so one left commit can vouch for several right commits.
+  const unclaimedLeftDiffs = new Map<string, number>()
   for (const [at, oid] of equivalent.entries()) {
     const diff = diffs.get(oid)
-    if (!branchCommitSet.has(oid) && diff !== undefined) {
-      unclaimedTargetDiffs.set(diff, (unclaimedTargetDiffs.get(diff) ?? 0) + 1)
+    if (!rightCommitSet.has(oid) && diff !== undefined) {
+      unclaimedLeftDiffs.set(diff, (unclaimedLeftDiffs.get(diff) ?? 0) + 1)
     }
     await yieldAfterEachSliceOfCommits(at)
   }
-  for (const [at, oid] of branchCommits.entries()) {
+  for (const [at, oid] of rightCommits.entries()) {
     const diff = diffs.get(oid)
-    const unclaimed = diff === undefined ? 0 : (unclaimedTargetDiffs.get(diff) ?? 0)
+    const unclaimed = diff === undefined ? 0 : (unclaimedLeftDiffs.get(diff) ?? 0)
     if (diff === undefined || unclaimed === 0) {
       return false
     }
-    unclaimedTargetDiffs.set(diff, unclaimed - 1)
+    unclaimedLeftDiffs.set(diff, unclaimed - 1)
     await yieldAfterEachSliceOfCommits(at)
   }
   return true
+}
+
+export function branchOnlyCommitsLandExactly(
+  runGit: GitBranchCleanupExec,
+  targetOid: string,
+  branchOid: string
+): Promise<boolean> {
+  return rightOnlyCommitsHaveExactLeftTwins(runGit, targetOid, branchOid, {
+    skipMerges: true,
+    swallowErrors: true
+  })
 }

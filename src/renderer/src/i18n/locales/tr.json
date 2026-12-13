@@ -16780,6 +16780,10 @@
               "pending": "Senkronize ediliyor…",
               "branch": "Branch'i Senkronize Et"
             },
+            "force_push": {
+              "pending": "Force push yapılıyor…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "Sunucudaki seçili yorum dizisi çözüldü olarak işaretlenemedi.",
             "updateReactionFailed": "Tepki güncellenemedi.",
             "gitlabMoreActions": "Diğer MR işlemleri",
@@ -17522,6 +17526,10 @@
                 "needs_sync": {
                   "title": "Branch senkronize edilmeli",
                   "body": "Bir {{reviewLabel}} oluşturmadan önce bu branch'i upstream'i ile senkronize edin."
+                },
+                "needs_force_push": {
+                  "title": "Dal için force push gerekiyor",
+                  "body": "{{reviewLabel}} oluşturmadan önce rebase edilmiş dalınızı force push ile gönderin."
                 },
                 "auth_required": {
                   "title": "{{provider}} bağlantısı kur",
@@ -27246,6 +27254,7 @@
         "sync": "Senkronizasyon merge çakışmaları nedeniyle durdu. Kaynak Kontrolü bölümünde çakışmaları çözün, ardından merge işlemini commit'leyin.",
         "pull": "Pull merge çakışmaları nedeniyle durdu. Kaynak Kontrolü bölümünde çakışmaları çözün, ardından merge işlemini commit'leyin."
       },
+      "syncRequiresReview": "Senkronizasyon durduruldu. Push yapmadan önce ayrışan dalları inceleyin.",
       "syncRemoteMoved": "Senkronizasyon yapılamadı — senkronizasyon sırasında remote değişti. Tekrar deneyin.",
       "forcePushRejected": "Force push reddedildi — son fetch'ten bu yana remote değişti. Önce fetch yapıp tekrar deneyin.",
       "pushRejected": "Push reddedildi — remote'da değişiklikler var. Önce pull yapıp tekrar deneyin.",

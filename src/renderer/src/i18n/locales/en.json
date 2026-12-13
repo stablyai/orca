@@ -16803,6 +16803,10 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
+            "force_push": {
+              "pending": "Force pushing…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "Could not resolve the selected thread on the host.",
             "updateReactionFailed": "Failed to update reaction.",
             "gitlabMoreActions": "More MR actions",
@@ -17545,6 +17549,10 @@
                 "needs_sync": {
                   "title": "Branch needs to sync",
                   "body": "Sync this branch with its upstream before creating a {{reviewLabel}}."
+                },
+                "needs_force_push": {
+                  "title": "Branch needs force push",
+                  "body": "Force push your rebased branch before creating a {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Connect {{provider}}",
@@ -27242,6 +27250,7 @@
         "sync": "Sync stopped with merge conflicts. Resolve them in Source Control, then commit the merge.",
         "pull": "Pull stopped with merge conflicts. Resolve them in Source Control, then commit the merge."
       },
+      "syncRequiresReview": "Sync stopped. Review the diverged branches before pushing.",
       "syncRemoteMoved": "Sync failed — remote moved while syncing. Try again.",
       "forcePushRejected": "Force push rejected — remote changed since last fetch. Fetch first, then try again.",
       "pushRejected": "Push rejected — remote has changes. Pull first, then try again.",

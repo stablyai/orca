@@ -16780,6 +16780,10 @@
               "pending": "同步中…",
               "branch": "同步分支"
             },
+            "force_push": {
+              "pending": "正在強制推送…",
+              "branch": "強制推送"
+            },
             "430f1a62d4": "無法在主機上解決選取的討論串。",
             "updateReactionFailed": "無法更新反應。",
             "gitlabMoreActions": "更多 MR 動作",
@@ -17522,6 +17526,10 @@
                 "needs_sync": {
                   "title": "分支需要同步",
                   "body": "請在建立 {{reviewLabel}} 之前將此分支與其上游同步。"
+                },
+                "needs_force_push": {
+                  "title": "分支需要強制推送",
+                  "body": "在建立 {{reviewLabel}} 之前，請先強制推送您變基後的分支。"
                 },
                 "auth_required": {
                   "title": "連線 {{provider}}",
@@ -27246,6 +27254,7 @@
         "sync": "同步因合併衝突而停止。請在原始碼控制中解決衝突，再提交合併。",
         "pull": "拉取因合併衝突而停止。請在原始碼控制中解決衝突，再提交合併。"
       },
+      "syncRequiresReview": "同步已停止。推送前請檢查已分歧的分支。",
       "syncRemoteMoved": "同步失敗 — 同步期間遠端已變更。請再試一次。",
       "forcePushRejected": "強制推送遭拒 — 自上次擷取以來，遠端已有變更。請先擷取後再試一次。",
       "pushRejected": "推送遭拒 — 遠端有變更。請先拉取後再試一次。",

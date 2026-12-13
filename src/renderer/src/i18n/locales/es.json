@@ -15988,6 +15988,10 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
+            "force_push": {
+              "pending": "Haciendo force push…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "No se pudo resolver el hilo seleccionado en el host.",
             "updateReactionFailed": "No se pudo actualizar la reacción.",
             "gitlabMoreActions": "Más acciones de MR",
@@ -16750,6 +16754,10 @@
                 "needs_sync": {
                   "title": "La rama necesita sincronizarse",
                   "body": "Sincroniza esta rama con su upstream antes de crear una solicitud de revisión ({{reviewLabel}})."
+                },
+                "needs_force_push": {
+                  "title": "La rama requiere force push",
+                  "body": "Haz force push de tu rama rebased antes de crear {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Conecta {{provider}}",
@@ -28463,6 +28471,7 @@
         "sync": "La sincronización se detuvo por conflictos de merge. Resuélvelos en Control de código fuente y luego haz commit del merge.",
         "pull": "El pull se detuvo por conflictos de merge. Resuélvelos en Control de código fuente y luego haz commit del merge."
       },
+      "syncRequiresReview": "Sincronización detenida. Revisa las ramas divergentes antes de hacer push.",
       "syncRemoteMoved": "La sincronización falló — el remoto cambió durante la sincronización. Vuelve a intentarlo.",
       "forcePushRejected": "Force push rechazado — el remoto cambió desde el último fetch. Haz fetch primero y vuelve a intentarlo.",
       "pushRejected": "Push rechazado — hay cambios en el remoto. Haz pull primero y vuelve a intentarlo.",

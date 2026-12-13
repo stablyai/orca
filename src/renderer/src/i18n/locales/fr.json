@@ -16607,6 +16607,10 @@
               "pending": "Synchronisation…",
               "branch": "Synchroniser la branche"
             },
+            "force_push": {
+              "pending": "Force push en cours…",
+              "branch": "Force Push"
+            },
             "430f1a62d4": "Impossible de résoudre le fil sélectionné côté hôte.",
             "updateReactionFailed": "Échec de la mise à jour de la réaction.",
             "gitlabMoreActions": "Plus d'actions MR",
@@ -17369,6 +17373,10 @@
                 "needs_sync": {
                   "title": "La branche doit être synchronisée",
                   "body": "Synchronisez cette branche avec son upstream avant de créer une {{reviewLabel}}."
+                },
+                "needs_force_push": {
+                  "title": "La branche nécessite un force push",
+                  "body": "Effectuez un force push de votre branche rebasée avant de créer {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Connecter {{provider}}",
@@ -27712,6 +27720,7 @@
         "sync": "La synchronisation s'est arrêtée sur des conflits de fusion. Résolvez-les dans Contrôle de code source, puis commitez la fusion.",
         "pull": "Le pull s'est arrêté sur des conflits de fusion. Résolvez-les dans Contrôle de code source, puis commitez la fusion."
       },
+      "syncRequiresReview": "Synchronisation interrompue. Vérifiez les branches qui ont divergé avant de pousser.",
       "syncRemoteMoved": "La synchronisation a échoué — le dépôt distant a changé pendant la synchronisation. Réessayez.",
       "forcePushRejected": "Force push rejeté — le dépôt distant a changé depuis le dernier fetch. Faites d'abord un fetch, puis réessayez.",
       "pushRejected": "Push rejeté — le dépôt distant a des modifications. Faites d'abord un pull, puis réessayez.",

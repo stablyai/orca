@@ -15741,6 +15741,10 @@
               "pending": "正在同步…",
               "branch": "同步分支"
             },
+            "force_push": {
+              "pending": "正在强制推送…",
+              "branch": "强制推送"
+            },
             "430f1a62d4": "无法在主机上解决选中的话题",
             "updateReactionFailed": "更新回应失败，",
             "gitlabMoreActions": "更多 MR 操作",
@@ -16482,6 +16486,10 @@
                 "needs_sync": {
                   "title": "分支需要同步",
                   "body": "请在创建 {{reviewLabel}} 之前将此分支与其上游同步"
+                },
+                "needs_force_push": {
+                  "title": "分支需要强制推送",
+                  "body": "在创建 {{reviewLabel}} 之前，请先强制推送您变基后的分支。"
                 },
                 "auth_required": {
                   "title": "连接 {{provider}}",
@@ -27230,6 +27238,7 @@
         "sync": "同步因合并冲突而停止。请在源代码控制中解决冲突，然后提交合并",
         "pull": "拉取因合并冲突而停止。请在源代码控制中解决冲突，然后提交合并"
       },
+      "syncRequiresReview": "同步已停止。推送前请检查已分叉的分支。",
       "syncRemoteMoved": "同步失败 — 同步期间远程发生了更改。请重试",
       "forcePushRejected": "强制推送被拒绝 — 远程在上次获取后发生了更改。请先获取，再重试",
       "pushRejected": "推送被拒绝 — 远程有更改。请先拉取，再重试",

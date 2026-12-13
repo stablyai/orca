@@ -2,10 +2,8 @@ import * as path from 'node:path'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import {
-  type DivergedUpstreamProbe,
-  parseDivergedUpstreamProbe
-} from '../../../../shared/git/remotes/git-upstream-status'
+import { rightOnlyCommitsHaveExactLeftTwins } from '../../../../shared/git/branches/git-branch-exact-commit-diffs'
+import type { DivergedUpstreamProbe } from '../../../../shared/git/remotes/git-upstream-status'
 import {
   isNoUpstreamError,
   normalizeGitErrorMessage
@@ -13,6 +11,7 @@ import {
 import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import {
@@ -149,25 +148,31 @@ async function readDivergedTipOids(
 
 async function walkDivergedUpstream(
   worktreePath: string,
-  symmetricRange: string,
+  headOid: string,
+  upstreamOid: string,
   options: GitExecOptions
 ): Promise<DivergedUpstreamProbe> {
-  const { stdout } = await gitExecFileAsync(
-    [
-      'log',
-      '--no-show-signature',
-      '--no-color',
-      // Topo order lists the upstream tip first, giving its OID without another process.
-      '--format=%m %H',
-      '--topo-order',
-      '--cherry-mark',
-      '--right-only',
-      symmetricRange,
-      '--'
-    ],
-    gitExecOptions(worktreePath, options)
-  )
-  return parseDivergedUpstreamProbe(stdout)
+  const baseExecOptions = gitExecOptions(worktreePath, options)
+  try {
+    const behindCommitsArePatchEquivalent = await rightOnlyCommitsHaveExactLeftTwins(
+      (argv, execOptions) =>
+        gitExecFileAsync(argv, {
+          ...baseExecOptions,
+          ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
+          ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {})
+        }),
+      headOid,
+      upstreamOid,
+      { skipMerges: false, swallowErrors: false }
+    )
+    return { behindCommitsArePatchEquivalent, upstreamOid }
+  } catch (error) {
+    // Overflow is deterministic for this commit pair; memoize false instead of re-overflowing every poll.
+    if (isMaxBufferOverflowError(error)) {
+      return { behindCommitsArePatchEquivalent: false, upstreamOid }
+    }
+    throw error
+  }
 }
 
 async function probeDivergedUpstream(
@@ -180,11 +185,15 @@ async function probeDivergedUpstream(
     const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
     const readScope = (): Promise<string | null> =>
       readDivergedProbeScopeBounded(worktreePath, scopeOptions)
-    const scope = await readScope()
-    const tips =
-      scope === null ? null : await readDivergedTipOids(worktreePath, upstreamName, options)
+    const [scope, tips] = await Promise.all([
+      readScope(),
+      readDivergedTipOids(worktreePath, upstreamName, options)
+    ])
     if (!tips) {
-      return await walkDivergedUpstream(worktreePath, `HEAD...${upstreamName}`, options)
+      return { behindCommitsArePatchEquivalent: false }
+    }
+    if (scope === null) {
+      return await walkDivergedUpstream(worktreePath, tips.headOid, tips.upstreamOid, options)
     }
     const cacheKey = JSON.stringify([scope, tips.headOid, tips.upstreamOid])
     const existing = divergedUpstreamProbes.get(cacheKey)
@@ -199,11 +208,7 @@ async function probeDivergedUpstream(
       tips.headOid,
       tips.upstreamOid,
       async () => ({
-        probe: await walkDivergedUpstream(
-          worktreePath,
-          `${tips.headOid}...${tips.upstreamOid}`,
-          options
-        ),
+        probe: await walkDivergedUpstream(worktreePath, tips.headOid, tips.upstreamOid, options),
         storedAtMs: Date.now()
       })
     )
