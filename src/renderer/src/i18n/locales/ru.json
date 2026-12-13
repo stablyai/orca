@@ -1002,11 +1002,9 @@
     },
     "signInImport": {
       "title": "Вы вошли на {{site}} в {{browser}}?",
-      "detail": "Импортируйте файлы cookie {{site}} из {{browser}} ({{profile}}), чтобы использовать этот вход здесь. Другие сайты не изменятся.",
       "never": "Не спрашивать для этого сайта",
       "importing": "Импорт…",
       "retry": "Повторить",
-      "import": "Импортировать из {{browser}}",
       "notNow": "Не сейчас",
       "imported_one": "Импортировано файлов cookie {{site}} из {{browser}}: {{count}}",
       "imported_few": "Импортировано файлов cookie {{site}} из {{browser}}: {{count}}",

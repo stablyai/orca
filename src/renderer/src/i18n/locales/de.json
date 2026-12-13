@@ -934,11 +934,9 @@
     },
     "signInImport": {
       "title": "In {{browser}} bei {{site}} angemeldet?",
-      "detail": "Importiere die Cookies von {{site}} aus {{browser}} ({{profile}}), um diese Anmeldung hier zu nutzen. Andere Websites bleiben unverändert.",
       "never": "Für diese Website nicht mehr fragen",
       "importing": "Wird importiert…",
       "retry": "Erneut versuchen",
-      "import": "Aus {{browser}} importieren",
       "notNow": "Nicht jetzt",
       "imported_one": "{{count}} Cookie von {{site}} aus {{browser}} importiert",
       "imported_other": "{{count}} Cookies von {{site}} aus {{browser}} importiert",

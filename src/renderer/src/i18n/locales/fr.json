@@ -596,11 +596,9 @@
     },
     "signInImport": {
       "title": "Connecté à {{site}} dans {{browser}} ?",
-      "detail": "Importez les cookies de {{site}} depuis {{browser}} ({{profile}}) pour utiliser cette connexion ici. Les autres sites ne changent pas.",
       "never": "Ne plus demander pour ce site",
       "importing": "Importation…",
       "retry": "Réessayer",
-      "import": "Importer depuis {{browser}}",
       "notNow": "Pas maintenant",
       "imported_one": "{{count}} cookie de {{site}} importé depuis {{browser}}",
       "imported_many": "{{count}} cookies de {{site}} importés depuis {{browser}}",

@@ -934,11 +934,9 @@
     },
     "signInImport": {
       "title": "{{browser}} içinde {{site}} oturumunuz açık mı?",
-      "detail": "Bu oturumu burada kullanmak için {{site}} çerezlerini {{browser}} ({{profile}}) üzerinden içe aktarın. Diğer siteler değişmez.",
       "never": "Bu site için sorma",
       "importing": "İçe aktarılıyor…",
       "retry": "Tekrar dene",
-      "import": "{{browser}} üzerinden içe aktar",
       "notNow": "Şimdi değil",
       "imported_one": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
       "imported_other": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
