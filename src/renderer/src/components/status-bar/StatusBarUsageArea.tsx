@@ -1,19 +1,15 @@
 import React, { useId, useRef } from 'react'
-import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { Loader2, RefreshCw } from 'lucide-react'
-import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import {
+  preloadUsageRosterMenuPanel,
+  UsageRosterMenuContent
+} from './usage/UsageRosterMenuContent'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
-import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -32,15 +28,6 @@ import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-lab
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
-
-// A failed menu chunk stays inside the menu's own boundary instead of reloading the window.
-const StatusBarUsageMenuPanel = lazyWithPreload(
-  () =>
-    import('./usage/StatusBarUsageMenuPanel').then((module) => ({
-      default: module.StatusBarUsageMenuPanel
-    })),
-  { reloadKey: 'status-bar-usage-menu', canRecover: () => false }
-)
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({
@@ -125,8 +112,8 @@ export function StatusBarUsageArea({
                   ref={usageTriggerRef}
                   type="button"
                   data-usage-trigger=""
-                  onPointerEnter={StatusBarUsageMenuPanel.preload}
-                  onFocus={StatusBarUsageMenuPanel.preload}
+                  onPointerEnter={preloadUsageRosterMenuPanel}
+                  onFocus={preloadUsageRosterMenuPanel}
                   className={cn(
                     'inline-flex items-center rounded px-1 py-0.5',
                     compactBar ? 'gap-3.5' : 'gap-3'
@@ -168,27 +155,12 @@ export function StatusBarUsageArea({
                   ) : null}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+              <UsageRosterMenuContent
+                controller={controller}
                 side="top"
                 align="start"
-                sideOffset={8}
                 // Reserve footer height so the popover and drill-in submenus stay above the status bar.
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-                variant="picker"
-                className="w-[440px] max-w-[calc(100vw-1rem)]"
-                onInteractOutside={(event) => {
-                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
-                    event.preventDefault()
-                  }
-                }}
-                onPointerDownOutside={(event) => {
-                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
-                    event.preventDefault()
-                    return
-                  }
-                  usageMenuFocusHandoff.onPointerDownOutside()
-                }}
                 onPointerDown={() => {
                   lastMenuInputWasPointerRef.current = true
                 }}
@@ -206,23 +178,7 @@ export function StatusBarUsageArea({
                   event.preventDefault()
                   usageTriggerRef.current?.focus({ preventScroll: true, focusVisible: false })
                 }}
-              >
-                <RecoverableRenderErrorBoundary
-                  boundaryId="status-bar.usage-menu"
-                  surface="overlay"
-                  compact
-                >
-                  <StatusBarUsageMenuPanel.WithFallback
-                    recoveryEnabled={false}
-                    fallback={
-                      <div className="flex h-9 items-center justify-center text-muted-foreground">
-                        <Loader2 className="size-4 animate-spin" />
-                      </div>
-                    }
-                    controller={controller}
-                  />
-                </RecoverableRenderErrorBoundary>
-              </DropdownMenuContent>
+              />
             </DropdownMenu>
           </StatusBarUsageChangeNotices>
         ) : null}

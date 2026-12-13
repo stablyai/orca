@@ -175,6 +175,7 @@
 1 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
 2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-create.ts
 5 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-create-actions.ts
+1 src/renderer/src/components/usage-indicators/UsageIndicatorMenu.tsx # opens the status bar's Usage popover (useStatusBarController) from the rail rings and composer meter
 2 src/renderer/src/components/worktree-jump/results/use-worktree-jump-palette-filter.ts
 2 src/renderer/src/components/worktree-jump/state/WorktreeJumpPaletteSettings.tsx
 4 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts
