@@ -45,6 +45,7 @@ import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import { withEffectiveSharedCodexServersSetting } from '../../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 export class RuntimeClientSettingsController {
@@ -70,7 +71,8 @@ export class RuntimeClientSettingsController {
       projectClientReadableSettings(settings)
     return {
       // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
-      ...projectHostOwnedSettings(settings, [
+      // The switch as this host acts on it, its rollout default included.
+      ...projectHostOwnedSettings(withEffectiveSharedCodexServersSetting(settings), [
         ...(this.sharingServices?.artifacts() === false
           ? (['artifactSharingEnabled'] as const)
           : []),

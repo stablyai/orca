@@ -84,6 +84,7 @@ export function ExperimentalPane({
           <SharedCodexServersExperimentalSetting
             settings={settings}
             updateSettings={updateSettings}
+            hostScope={hostScope}
           />
         ) : null}
 
