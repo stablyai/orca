@@ -1,14 +1,24 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
-import { AgentCliUpdateCheckSetting } from './AgentsPane'
+import {
+  publicRuntimeEnvironment,
+  connectedRuntimeStatus
+} from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import * as rpc from '@/runtime/rpc/calls/runtime-rpc-call'
+import * as owner from '@/store/slices/runtime-status/views/runtime-status-owner'
+import * as views from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { queuedConsent, useConsentFleet } from './agent-cli-consent-fleet'
+import { AgentCliUpdateCheckSetting, MachineUpdates } from './AgentsPane'
 
 const initial = useAppStore.getState()
 afterEach(() => {
-  vi.useRealTimers()
   cleanup()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   useAppStore.setState(initial, true)
 })
@@ -18,21 +28,6 @@ function show() {
   render(<AgentCliUpdateCheckSetting settings={createGlobalSettingsFixture({})} />)
   return save
 }
-it('defaults to reminders and saves the compatible mode pair', async () => {
-  const save = show()
-  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
-  const off = screen.getByRole('radio', { name: 'Off' })
-  fireEvent.click(screen.getByRole('radio', { name: 'Auto-update' }))
-  await waitFor(() => {
-    expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'auto', checkAgentCliUpdates: true })
-    expect(off.getAttribute('aria-disabled')).not.toBe('true')
-  })
-  fireEvent.click(off)
-  await waitFor(() => {
-    expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'off', checkAgentCliUpdates: false })
-    expect(off.getAttribute('aria-disabled')).not.toBe('true')
-  })
-})
 it('keeps the paired host reminder switch editable without a policy', async () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   const save = show()
@@ -75,4 +70,224 @@ it.each([undefined, 'auto'] as const)('locks every team segment for %s', (agentC
     fireEvent.click(radio)
   }
   expect(save).not.toHaveBeenCalled()
+})
+
+const local = LOCAL_SETTINGS_HOST_SCOPE
+const scope = (environmentId: string) => ({
+  target: { kind: 'environment' as const, environmentId },
+  available: true
+})
+const consent = {
+  installationId: 'own',
+  policy: 'member',
+  stored: 'remind',
+  effective: 'remind',
+  canAuto: true,
+  explicit: false,
+  revision: 'first'
+}
+const settings = createGlobalSettingsFixture({})
+const statuses = new Map<string, ReturnType<typeof connectedRuntimeStatus>>()
+function pair(id: string, installationId = id, capable = true, pairingRevision = 1) {
+  const entry = connectedRuntimeStatus(id, 1)
+  const status = {
+    ...entry.status!,
+    hostDescriptor: { installationId },
+    capabilities: capable ? ['agent-cli-consent.v1'] : []
+  }
+  statuses.set(id, {
+    ...entry,
+    status,
+    snapshot: {
+      environmentId: id,
+      pairingRevision,
+      sequence: 1,
+      checkedAt: 1,
+      status,
+      verification: 'verified',
+      transport: 'ready'
+    }
+  })
+  useAppStore.setState({
+    runtimeEnvironments: [...statuses.keys()].map((key) =>
+      publicRuntimeEnvironment({
+        id: key,
+        pairingRevision: statuses.get(key)?.snapshot?.pairingRevision
+      })
+    )
+  })
+}
+const advance = async (ms = 0) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
+describe('desktop machine consent', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    statuses.clear()
+    vi.spyOn(views, 'useRuntimeStatusByEnvironmentId').mockReturnValue(statuses)
+    vi.spyOn(owner, 'readRuntimeStatuses').mockReturnValue(statuses)
+  })
+  afterEach(async () => {
+    cleanup()
+    await vi.advanceTimersByTimeAsync(60000)
+  })
+  it('limits a fleet to four simultaneous requests and four starts per second', async () => {
+    const start = vi.fn()
+    const gate = Promise.withResolvers<void>()
+    const work = Array.from({ length: 120 }, () =>
+      queuedConsent(async () => {
+        start()
+        await gate.promise
+      })
+    )
+    await advance(1500)
+    expect(start).toHaveBeenCalledTimes(4)
+    gate.resolve()
+    await advance(999)
+    expect(start).toHaveBeenCalledTimes(8)
+    await advance(30000)
+    await Promise.all(work)
+    expect(start).toHaveBeenCalledTimes(120)
+  })
+  it('pins the local store, collapses aliases and ignores late results after switching', async () => {
+    pair('self', 'own')
+    pair('remote')
+    pair('alias', 'remote')
+    const slow = Promise.withResolvers<unknown>()
+    const call = vi
+      .spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce(consent)
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValue({ ...consent, effective: 'off' })
+    const { rerender } = render(<MachineUpdates settings={settings} hostScope={scope('alias')} />)
+    await advance()
+    await advance()
+    expect(call).toHaveBeenCalledTimes(2)
+    rerender(<MachineUpdates settings={settings} hostScope={local} />)
+    slow.resolve({ ...consent, effective: 'auto', stored: 'auto', revision: 'remote' })
+    await advance()
+    expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
+    expect(screen.getByText('Mixed')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
+    await advance()
+    expect(call).toHaveBeenLastCalledWith(
+      local.target,
+      'agentCliUpdate.consentSet',
+      { mode: 'off', expectedRevision: 'first' },
+      expect.anything()
+    )
+  })
+  it('drops a late answer for a replaced pairing even at the same environment ID', async () => {
+    pair('one')
+    const slow = Promise.withResolvers<unknown>()
+    const call = vi
+      .spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce(consent)
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValue({ ...consent, effective: 'off', revision: 'replacement' })
+    const { result } = renderHook(() => useConsentFleet(scope('one')))
+    await advance()
+    await advance()
+    act(() => pair('one', 'replacement', true, 2))
+    await advance()
+    slow.resolve({ ...consent, effective: 'auto' })
+    await advance()
+    expect(call).toHaveBeenCalledTimes(3)
+    expect(result.current.current?.consent?.revision).toBe('replacement')
+    expect(result.current.current?.consent?.effective).toBe('off')
+  })
+
+  it('cancels queued reads when the pane closes and prioritizes the selection', async () => {
+    for (let i = 0; i < 20; i++) {
+      pair(`server-${i}`)
+    }
+    const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    const { unmount } = renderHook(() => useConsentFleet(scope('server-19')))
+    await advance()
+    await advance()
+    expect(call.mock.calls[1][0]).toEqual(scope('server-19').target)
+    unmount()
+    await advance(20000)
+    expect(call).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps older and locked machines read-only with a visible active segment and named outcomes', async () => {
+    pair('old', 'old', false)
+    pair('managed')
+    const call = vi
+      .spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce({ ...consent, canAuto: false })
+      .mockResolvedValue({ ...consent, policy: 'auto', effective: 'auto' })
+    const { rerender } = render(<MachineUpdates settings={settings} hostScope={scope('old')} />)
+    await advance()
+    await advance()
+    expect(screen.getByText('Update server to change')).toBeTruthy()
+    expect(screen.getByRole('radio', { checked: true }).className).toContain('bg-accent')
+    expect(screen.getByRole('combobox').title).toMatch(/Auto-update unavailable/)
+    rerender(<MachineUpdates settings={settings} hostScope={scope('managed')} />)
+    expect(screen.getByText('Managed by your team')).toBeTruthy()
+    for (const button of screen.getAllByRole('radio')) {
+      expect(button.className).toContain('cursor-not-allowed')
+      fireEvent.click(button)
+    }
+    expect(call).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Show list' }))
+    const list = screen.getByRole('list')
+    expect(list.className).toContain('max-h-56 overflow-y-auto')
+    expect(list.closest('[aria-live="polite"]')).toBeTruthy()
+    expect(list.textContent).toContain('old')
+  })
+  it('confirms ambiguous writes and retries only failures using the refreshed revision', async () => {
+    pair('one')
+    pair('two')
+    const call = vi
+      .spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce({ ...consent, explicit: true, stored: 'off', effective: 'off' })
+      .mockResolvedValue(consent)
+    const { result } = renderHook(() => useConsentFleet(local))
+    await advance()
+    await advance(1000)
+    call.mockImplementation(async (target, method) => {
+      if (method.endsWith('Set')) {
+        throw new Error('timeout')
+      }
+      return target.kind === 'environment' && target.environmentId === 'one'
+        ? { ...consent, stored: 'off', effective: 'off', explicit: true }
+        : { ...consent, revision: 'refreshed' }
+    })
+    act(() => result.current.save('off'))
+    await advance(2000)
+    expect(result.current.batch?.results.map((r) => r.outcome).sort()).toEqual([
+      'failed',
+      'saved',
+      'unchanged'
+    ])
+    call
+      .mockClear()
+      .mockResolvedValue({ ...consent, stored: 'off', explicit: true, effective: 'off' })
+    act(() => result.current.retry())
+    await advance(1000)
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      scope('two').target,
+      'agentCliUpdate.consentSet',
+      { expectedRevision: 'refreshed', mode: 'off' },
+      expect.objectContaining({ expectedEnvironmentPairingRevision: 1 })
+    )
+  })
+  it('never sends queued writes through a disconnected or replaced pairing', async () => {
+    pair('one')
+    const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    const { result } = renderHook(() => useConsentFleet(scope('one')))
+    await advance()
+    await advance()
+    const host = result.current.current!
+    act(() => result.current.save('off', [host]))
+    statuses.delete('one')
+    await advance(2000)
+    expect(result.current.batch?.results[0].outcome).toBe('unconfirmed')
+    expect(call).toHaveBeenCalledTimes(2)
+  })
 })

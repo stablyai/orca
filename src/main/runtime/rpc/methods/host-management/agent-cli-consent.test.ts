@@ -121,7 +121,11 @@ it('tracks a Windows owner independently of installer support and fences stale p
   expect(advertised()).toBe(false)
   registerAgentCliConsent(runtime, store)
   expect(advertised()).toBe(true)
+  const read = vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue('own-store')
   const initial = await get.handler({}, owner)
+  expect(initial).toMatchObject({ installationId: 'own-store' })
+  expect(await get.handler({}, paired)).not.toHaveProperty('installationId')
+  expect(read).toHaveBeenCalledOnce()
   expect(initial).toMatchObject({ effective: 'remind', canAuto: false })
   await expect(
     set.handler({ mode: 'auto', expectedRevision: initial.revision }, paired)
