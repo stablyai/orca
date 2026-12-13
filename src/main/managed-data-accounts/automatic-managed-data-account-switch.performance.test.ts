@@ -7,6 +7,7 @@ import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
 import { createManagedDataSwitchAdapter } from './automatic-managed-data-account-switch'
 import { ManagedDataAccountService } from './service'
+import { ProfileSignInEvidenceStore } from './profile-sign-in-evidence'
 
 // Guards #65752: the usage-limit sweep re-read the saved profile list per sweep, per chat and per profile.
 const NOW = 1_800_000_000_000
@@ -57,12 +58,18 @@ it.skipIf(process.platform === 'win32')(
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields set here.
     let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
-    const adapter = createManagedDataSwitchAdapter('devin', 'devin', 'Devin', {
+    const evidence = new ProfileSignInEvidenceStore(root)
+    for (const id of ids) {
+      await evidence.note('devin', id, { signedIn: true }, 1)
+    }
+    const adapter = createManagedDataSwitchAdapter('devin', 'Devin', {
       settings: () => settings,
       saveState: (patch) => {
         settings = { ...settings, ...patch }
       },
       service: () => service,
+      evidence: (key) => evidence.read(key),
+      evidenceRevision: () => evidence.revision,
       stateKey: (_now, extra) => extra,
       now: () => NOW
     })

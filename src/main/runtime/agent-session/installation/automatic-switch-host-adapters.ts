@@ -35,6 +35,7 @@ import {
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { getProfileSignInEvidence } from '../../../managed-data-accounts/profile-sign-in-evidence'
 import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
@@ -230,23 +231,27 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  const dataAdapter = (provider: ManagedDataAccountProvider, key: string, label: string) =>
-    createManagedDataSwitchAdapter(provider, key, label, {
+  const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
+    createManagedDataSwitchAdapter(provider, label, {
       settings: deps.settings,
       saveState: (patch) => deps.requireStore().updateSettings?.(patch),
       service: getManagedDataAccountService,
+      evidence: (key) => getProfileSignInEvidence().read(key),
+      evidenceRevision: () => getProfileSignInEvidence().revision,
       stateKey: (now, extra) => deps.stateKey(provider, now, extra),
       now: Date.now
     })
 
-  return new Map(
-    [
+  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
+  const openCode = dataAdapter('opencode', 'OpenCode')
+  return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+    ...[
       managedAdapter('claude', 'Claude'),
       managedAdapter('codex', 'Codex'),
-      antigravityAdapter,
-      dataAdapter('opencode', 'opencode', 'OpenCode'),
-      dataAdapter('opencode', 'opencode2', 'OpenCode'),
-      dataAdapter('devin', 'devin', 'Devin')
-    ].map((adapter) => [adapter.provider, adapter])
-  )
+      antigravityAdapter
+    ].map((adapter) => [adapter.provider, adapter] as const),
+    ['opencode', openCode],
+    ['opencode2', openCode],
+    ['devin', dataAdapter('devin', 'Devin')]
+  ])
 }

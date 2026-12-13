@@ -6,13 +6,18 @@ import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/man
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { normalizePausedAccounts } from '../../shared/settings/paused-accounts'
-import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticSwitchAdapter
+} from '../providers/accounts/automatic-switch-adapter'
+import { switchBatches } from '../native-chat/agent-session-wire/recovery/structured-agent-session-account-switch-controller'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
 import {
   createManagedDataSwitchAdapter,
   type ManagedDataSwitchDeps
 } from './automatic-managed-data-account-switch'
 import { ManagedDataAccountService } from './service'
+import { ProfileSignInEvidenceStore } from './profile-sign-in-evidence'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -30,9 +35,15 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-function harness(
+async function harness(
   provider: ManagedDataAccountProvider,
-  accounts: { id: string; label: string; integrations: string[] }[]
+  accounts: {
+    id: string
+    label: string
+    integrations: string[]
+    /** What Orca saw: signed in running these integrations (default), signed out, or nothing. */
+    seen?: 'signed-out' | 'unknown'
+  }[]
 ) {
   for (const { id } of accounts) {
     mkdirSync(join(root, provider, id, 'data'), { recursive: true })
@@ -45,6 +56,17 @@ function harness(
     })
   )
   const service = new ManagedDataAccountService(root)
+  const evidence = new ProfileSignInEvidenceStore(root)
+  for (const { id, integrations, seen } of accounts) {
+    if (seen !== 'unknown') {
+      for (const integration of integrations) {
+        await evidence.note(provider, id, { signedIn: true, integration }, 1)
+      }
+    }
+    if (seen === 'signed-out') {
+      await evidence.note(provider, id, { signedIn: false }, 2)
+    }
+  }
   const state = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields these tests set.
     settings: { automaticAccountSwitching: true } as AccountSwitchSettings,
@@ -60,12 +82,14 @@ function harness(
       return service.select(...args)
     }
   }
-  const adapter = createManagedDataSwitchAdapter(provider, provider, provider, {
+  const adapter = createManagedDataSwitchAdapter(provider, provider, {
     settings: () => state.settings,
     saveState: (patch) => {
       state.settings = { ...state.settings, ...patch }
     },
     service: () => watched,
+    evidence: (key) => evidence.read(key),
+    evidenceRevision: () => evidence.revision,
     stateKey: () => '',
     now: () => state.now
   })
@@ -98,7 +122,7 @@ function harness(
       isCurrent: () => true,
       commitAtCut
     })
-  return { service, state, run, limited, hooks }
+  return { service, state, run, limited, hooks, evidence }
 }
 
 const openCodeProfiles = [
@@ -116,7 +140,7 @@ describe.skipIf(process.platform === 'win32')(
   'automatic profile switch for profile-store agents',
   () => {
     it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
-      const { service, state, run } = harness('opencode', openCodeProfiles)
+      const { service, state, run } = await harness('opencode', openCodeProfiles)
 
       const first = await run(onProfile(A))
 
@@ -133,7 +157,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('leaves the selection alone when a person picked another profile first', async () => {
-      const { service, state, run } = harness('opencode', openCodeProfiles)
+      const { service, state, run } = await harness('opencode', openCodeProfiles)
 
       const result = await run(onProfile(A), async (_cut, go) => {
         await service.select('opencode', B)
@@ -146,7 +170,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('skips paused profiles and is not blocked by a limited chat no other profile can run', async () => {
-      const { service, state, run, limited } = harness('opencode', [
+      const { service, state, run, limited } = await harness('opencode', [
         { id: A, label: 'Work', integrations: ['anthropic', 'openai'] },
         { id: B, label: 'Paused', integrations: ['anthropic'] },
         { id: C, label: 'Personal', integrations: ['anthropic'] }
@@ -162,7 +186,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('never picks a profile with its own current limit, and every limit on a profile keeps it cooling', async () => {
-      const { service, state, run, limited } = harness('opencode', [
+      const { service, state, run, limited } = await harness('opencode', [
         { id: A, label: 'Work', integrations: ['anthropic'] },
         { id: B, label: 'Also limited', integrations: ['anthropic'] },
         { id: C, label: 'Personal', integrations: ['anthropic'] }
@@ -184,7 +208,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('keeps the selection when the limit resets while the switch waits its turn', async () => {
-      const { service, state, run, hooks } = harness('opencode', openCodeProfiles)
+      const { service, state, run, hooks } = await harness('opencode', openCodeProfiles)
       hooks.beforeSelect = () => {
         state.now = RESET + 1
       }
@@ -194,7 +218,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('keeps the selection when a pause lands while the switch waits its turn', async () => {
-      const { service, state, run, hooks } = harness('opencode', openCodeProfiles)
+      const { service, state, run, hooks } = await harness('opencode', openCodeProfiles)
       hooks.beforeSelect = () => {
         state.settings = {
           ...state.settings,
@@ -207,8 +231,105 @@ describe.skipIf(process.platform === 'win32')(
       expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
     })
 
+    it('picks only a profile seen signed in and running the model; unknown and signed out are skipped', async () => {
+      const { service, state, run, limited, evidence } = await harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic'] },
+        { id: B, label: 'Signed out', integrations: ['anthropic'], seen: 'signed-out' },
+        { id: C, label: 'Never used here', integrations: ['anthropic'], seen: 'unknown' }
+      ])
+
+      expect(await run(onProfile(A))).toMatchObject({ reasons: [{ reason: 'could-not-check' }] })
+      // A chat whose model names no provider can't be matched to any profile either.
+      expect(await run([limited(onProfile(A), 'default', 'chat-2')])).toMatchObject({
+        reasons: [{ reason: 'could-not-check' }]
+      })
+      expect(service.list('opencode').activeAccountId).toBe(A)
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+
+      // A later successful turn on the signed-out profile makes it usable again.
+      await evidence.note('opencode', B, { signedIn: true, integration: 'anthropic' }, 3)
+      await run(onProfile(A))
+      expect(service.list('opencode').activeAccountId).toBe(B)
+    })
+
+    it('never picks a Devin profile Orca has not seen signed in', async () => {
+      const { service, run } = await harness('devin', [
+        { id: A, label: 'Devin work', integrations: ['devin'] },
+        { id: B, label: 'Devin personal', integrations: ['devin'], seen: 'unknown' }
+      ])
+
+      await run({ variable: 'XDG_DATA_HOME', path: join(root, 'devin', A, 'data') })
+
+      expect(service.list('devin').activeAccountId).toBe(A)
+    })
+
+    it('counts nothing when a person already picked the same profile', async () => {
+      const { service, state, run } = await harness('opencode', openCodeProfiles)
+
+      const result = await run(onProfile(A), async (_cut, go) => {
+        await service.select('opencode', C)
+        return go()
+      })
+
+      expect(result).toBeUndefined()
+      expect(service.list('opencode').activeAccountId).toBe(C)
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+      expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])
+    })
+
+    it('stays consistent when Orca stops between the profile move and the saved switch state', async () => {
+      const { service, state, run } = await harness('opencode', openCodeProfiles)
+      const save = state.settings
+      let crash = true
+      const crashing = async <T>(_cut: AutomaticAccountSwitchCut, go: () => Promise<T>) => {
+        const result = await go()
+        if (crash) {
+          crash = false
+          state.settings = save
+          throw new Error('stopped')
+        }
+        return result
+      }
+
+      await expect(run(onProfile(A), crashing)).rejects.toThrow('stopped')
+      expect(service.list('opencode').activeAccountId).toBe(C)
+
+      // The next pass sees the chat limited on a profile the selection left and records it.
+      expect(await run(onProfile(A))).toMatchObject({
+        reasons: [{ reason: 'stays-on-profile', profiles: { from: 'Work', to: 'Personal' } }]
+      })
+      expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
+      expect(service.list('opencode').activeAccountId).toBe(C)
+    })
+
+    it('decides OpenCode and OpenCode 2 limits on one pool together', async () => {
+      const { service, run, limited } = await harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic'] },
+        { id: B, label: 'Also limited', integrations: ['anthropic'] },
+        { id: C, label: 'Personal', integrations: ['anthropic'] }
+      ])
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: switchBatches reads only the adapter's provider.
+      const pool = { provider: 'opencode' } as AutomaticSwitchAdapter
+      const batches = switchBatches(
+        new Map([
+          ['opencode', pool],
+          ['opencode2', pool]
+        ]),
+        new Map([
+          ['opencode', [limited(onProfile(A))]],
+          ['opencode2', [limited(onProfile(B), 'anthropic/model', 'chat-2')]]
+        ])
+      )
+      expect(batches).toHaveLength(1)
+
+      await run(batches[0].cuts)
+      await run(batches[0].cuts)
+
+      expect(service.list('opencode').activeAccountId).toBe(C)
+    })
+
     it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {
-      const { service, state, run } = harness('devin', [
+      const { service, state, run } = await harness('devin', [
         { id: A, label: 'Devin work', integrations: ['devin'] },
         { id: B, label: 'Devin personal', integrations: ['devin'] }
       ])

@@ -1,12 +1,7 @@
 import type {
   ManagedDataAccountProvider,
-  ManagedDataAccountsState,
   ManagedDataAccountSummary
 } from '../../shared/agent-accounts/managed-account-types'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -14,17 +9,22 @@ import {
   readAutomaticAccountSwitchHandledCuts
 } from '../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchAdapter
 } from '../providers/accounts/automatic-switch-adapter'
 import {
-  restoreAutomaticSwitchStatePatch,
+  pickAutomaticSwitchSkipReason,
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings
 } from '../providers/accounts/automatic-switch-reason'
+import {
+  modelIntegration,
+  profileResolver,
+  profileSignedIn,
+  type ProfileSignInEvidence
+} from './profile-sign-in-evidence'
 import type { AccountSwitchStatePatch } from '../providers/accounts/automatic-account-switch'
 import type { ManagedDataAccountService } from './service'
 
@@ -35,55 +35,20 @@ export type ManagedDataSwitchDeps = {
     ManagedDataAccountService,
     'list' | 'environmentForAccount' | 'select' | 'onChanged'
   >
+  /** What launches and turns that ran anyway showed about each saved profile. */
+  evidence: (
+    provider: ManagedDataAccountProvider
+  ) => Readonly<Record<string, ProfileSignInEvidence>>
+  evidenceRevision: () => number
   stateKey: (now: number, extra: string) => string
   now: () => number
 }
 
-/** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
- *  undefined for the user's own store or another home. */
-function profileResolver(
-  provider: ManagedDataAccountProvider,
-  state: ManagedDataAccountsState,
-  service: Pick<ManagedDataAccountService, 'environmentForAccount'>
-): (home: AgentSessionAccountHome) => string | undefined {
-  const byId = new Map(state.accounts.map((a) => [a.id.toLowerCase(), a.id]))
-  let byPath: Map<string, string> | undefined
-  return (home) => {
-    if (!isLegacyAgentSessionAccountHome(home)) {
-      const locator = home.locator
-      return provider === 'opencode' && locator.kind === 'managed'
-        ? byId.get(locator.managedProfileId.toLowerCase())
-        : undefined
-    }
-    byPath ??= new Map(
-      state.accounts.flatMap((a) => {
-        try {
-          const own = service.environmentForAccount(provider, a.id, state).XDG_DATA_HOME
-          return [[normalizeRuntimePathForComparison(own), a.id] as const]
-        } catch {
-          return []
-        }
-      })
-    )
-    return byPath.get(normalizeRuntimePathForComparison(home.path))
-  }
-}
-
-// OpenCode model ids are `<integration>/<model>`; a profile without that integration cannot run it.
-const runsModel = (
-  provider: ManagedDataAccountProvider,
-  account: ManagedDataAccountSummary,
-  model: string | undefined
-) => {
-  const integration =
-    provider === 'opencode' && model?.includes('/') ? model.slice(0, model.indexOf('/')) : undefined
-  return !integration || account.integrations.includes(integration)
-}
+type Destination = 'usable' | 'signed-out' | 'unknown'
 
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
 export function createManagedDataSwitchAdapter(
   provider: ManagedDataAccountProvider,
-  key: string,
   label: string,
   deps: ManagedDataSwitchDeps
 ): AutomaticSwitchAdapter {
@@ -102,11 +67,11 @@ export function createManagedDataSwitchAdapter(
     return revision
   }
   return {
-    provider: key,
+    provider,
     label,
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
-    stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
+    stateKey: (now) => deps.stateKey(now, `:${profileRevision()}:${deps.evidenceRevision()}`),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       const settings = deps.settings()
       const now = deps.now()
@@ -179,20 +144,45 @@ export function createManagedDataSwitchAdapter(
         cooldowns[profile] = Math.max(cooldowns[profile] ?? 0, until)
       }
       const paused = readPausedAccountIds(settings, provider)
+      const evidence = deps.evidence(provider)
+      // Only a profile seen signed in, and for OpenCode seen running this model's integration, is a
+      // destination; nothing is read to find out, so a profile Orca knows nothing about is skipped.
+      const destination = (
+        account: ManagedDataAccountSummary,
+        integration?: string
+      ): Destination => {
+        const seen = evidence[account.id]
+        const signedIn = profileSignedIn(seen)
+        if (signedIn !== true) {
+          return signedIn === false ? 'signed-out' : 'unknown'
+        }
+        return provider !== 'opencode' || seen?.integrations?.includes(integration ?? '')
+          ? 'usable'
+          : 'unknown'
+      }
       const start = state.accounts.indexOf(active)
       const rotation = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
-      // The first limited chat whose model another usable profile runs picks the next profile.
+      const seen = { coolingDown: false, couldNotCheck: false, paused: false, notSignedIn: false }
+      // The first limited chat that another usable profile can take picks the next profile.
       let trigger: AutomaticAccountSwitchCut | undefined
       let next: ManagedDataAccountSummary | undefined
-      let cooling = false
       for (const cut of onActive) {
-        const model = cut.record?.options?.model
-        if (!runsModel(provider, active, model)) {
+        const integration = modelIntegration(provider, cut.record?.options?.model)
+        if (provider === 'opencode' && !integration) {
+          seen.couldNotCheck = rotation.length > 0
           continue
         }
-        const others = rotation.filter((a) => !paused.has(a.id) && runsModel(provider, a, model))
-        next = others.find((a) => !((cooldowns[a.id] ?? 0) > now))
-        cooling ||= others.length > 0
+        for (const account of rotation) {
+          const verdict = paused.has(account.id) ? 'paused' : destination(account, integration)
+          if (verdict === 'usable' && !((cooldowns[account.id] ?? 0) > now)) {
+            next = account
+            break
+          }
+          seen.coolingDown ||= verdict === 'usable'
+          seen.paused ||= verdict === 'paused'
+          seen.couldNotCheck ||= verdict === 'unknown'
+          seen.notSignedIn ||= verdict === 'signed-out'
+        }
         if (next) {
           trigger = cut
           break
@@ -200,14 +190,12 @@ export function createManagedDataSwitchAdapter(
       }
       if (!trigger || !next) {
         recordStays()
-        // With no other profile that runs these models, nothing changes for these chats.
-        return cooling
-          ? {
-              reasons: [...onActive, ...stays].map((cut) => ({
-                cut,
-                reason: 'all-cooling-down' as const
-              }))
-            }
+        const reason = Object.values(seen).some(Boolean)
+          ? pickAutomaticSwitchSkipReason(seen)
+          : undefined
+        // With no other profile at all, nothing changes for these chats.
+        return reason
+          ? { reasons: [...onActive, ...stays].map((cut) => ({ cut, reason })) }
           : stays.length
             ? { reasons: staysOn(stays, active.label) }
             : undefined
@@ -217,54 +205,36 @@ export function createManagedDataSwitchAdapter(
       const handledIds = [...onActive.map(cutId), ...staysIds]
       const triggerCut = trigger
       const moved = await commitAtCut(triggerCut, async () => {
-        const nowAtCommit = deps.now()
-        const before = deps.settings()
-        if (
-          !isCurrent(triggerCut) ||
-          cutCooldownResetAt(triggerCut.cut, nowAtCommit) <= nowAtCommit ||
-          !sameAutomaticSwitchSettings(provider, settings, before)
-        ) {
+        const stillWanted = () =>
+          isCurrent(triggerCut) &&
+          cutCooldownResetAt(triggerCut.cut, deps.now()) > deps.now() &&
+          sameAutomaticSwitchSettings(provider, settings, deps.settings())
+        if (!stillWanted()) {
           return false
         }
-        const recorded = nextAutomaticAccountSwitchState(
-          before,
-          provider,
-          active.id,
-          resetAt,
-          handledIds,
-          nowAtCommit,
-          limits
-        )
-        deps.saveState(recorded)
-        const saved = deps.settings()
-        // A pause or switch-off that lands while the selection waits its turn still wins.
-        const stillWanted = () => sameAutomaticSwitchSettings(provider, saved, deps.settings())
-        let selected = false
-        try {
-          const after = await service.select(
-            provider,
-            target.id,
-            (current) =>
-              current === active.id &&
-              stillWanted() &&
-              isCurrent(triggerCut) &&
-              cutCooldownResetAt(triggerCut.cut, deps.now()) > deps.now()
-          )
-          selected = after.activeAccountId === target.id
-          return selected
-        } finally {
-          if (!selected) {
-            const patch = restoreAutomaticSwitchStatePatch(
+        // Counted only when this switch made the move: a person who already picked the target
+        // leaves `applied` false. A pause or switch-off that lands while it waits still wins.
+        let applied = false
+        await service.select(provider, target.id, (current) => {
+          applied = current === active.id && stillWanted()
+          return applied
+        })
+        if (applied) {
+          // Recorded after the move: a crash in between leaves the limited chat on a profile the
+          // selection already left, which the next pass records as cooling.
+          deps.saveState(
+            nextAutomaticAccountSwitchState(
               deps.settings(),
-              before,
-              recorded,
-              provider
+              provider,
+              active.id,
+              resetAt,
+              handledIds,
+              deps.now(),
+              limits
             )
-            if (patch) {
-              deps.saveState(patch)
-            }
-          }
+          )
         }
+        return applied
       })
       return moved ? { reasons: staysOn([...onActive, ...stays], target.label) } : undefined
     }
