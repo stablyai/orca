@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   answeredClaudeMove,
+  claudeHostAccountSwitch,
   claudeOwningResumeFolder,
+  claudePaneStillNeedsMove,
   type AskedClaudeMove
 } from './claude-host-account-switch'
 import type { ClaudeHostFolders } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
@@ -170,5 +172,45 @@ describe('claudeOwningResumeFolder', () => {
       kind: 'config-dir',
       configDir: '/opt/Own-Claude'
     })
+  })
+})
+
+// A pane moved across organizations stops at "This session belongs to another account" (#62271).
+it('never moves a pane to an account in another organization', () => {
+  const state: ClaudeHostFolders = {
+    ...hostState,
+    accounts: hostState.accounts.map((account, index) => ({
+      ...account,
+      organizationUuid: index === 2 ? 'org-other' : 'org-same'
+    }))
+  }
+  const toB = (to: string) =>
+    claudeHostAccountSwitch({
+      target: { runtime: 'host' },
+      before: { state, accountId: 'acct-a' },
+      after: { state, accountId: to }
+    }).crossesOrganization({ kind: 'account', accountId: 'acct-a' })
+  expect(toB('acct-b')).toBe(false)
+  expect(toB('acct-c')).toBe(true)
+})
+
+describe('claudePaneStillNeedsMove', () => {
+  const withOrganizations: ClaudeHostFolders & { activeAccountId: string | null } = {
+    activeAccountId: 'acct-c',
+    accounts: hostState.accounts.map((account) => ({
+      ...account,
+      organizationUuid: account.id === 'acct-c' ? 'org-2' : 'org-1'
+    }))
+  }
+
+  it('stops a queued move once the selection lands in another organization', () => {
+    const onA = { accountId: 'acct-a' }
+    expect(claudePaneStillNeedsMove(onA, undefined, [], withOrganizations)).toBe(false)
+    expect(
+      claudePaneStillNeedsMove(onA, undefined, [], {
+        ...withOrganizations,
+        activeAccountId: 'acct-b'
+      })
+    ).toBe(true)
   })
 })

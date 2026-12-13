@@ -13,6 +13,7 @@ import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-a
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
+import { mcpRestartClaudeResumeFolder } from '../../session-lifecycle/projection/mcp-stale-terminal-pane-state'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
@@ -46,6 +47,8 @@ export type ResumableAgentSessionSource = {
   launchConfig?: SleepingAgentLaunchConfig
   /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
   launchPreferences?: AgentLaunchPreferences
+  /** An account switch moving the conversation on purpose: resume it on the selected account. */
+  useSelectedAccount?: true
 }
 
 export type MobileTerminalCommand = {
@@ -69,6 +72,37 @@ function normalizeOriginConnectionId(connectionId: string | null | undefined): s
 }
 
 export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
+  /** A Claude conversation resumes on the account that holds it, not whichever is selected now:
+   *  under another organization Claude stops at "This session belongs to another account". Windows
+   *  shells have no per-command assignment, and SSH and WSL panes keep their own logins. */
+  private owningClaudeResumeFolder(
+    workspace: TerminalWorkspaceLaunchScope,
+    record: ResumableAgentSessionSource,
+    providerSession: AgentProviderSessionMetadata
+  ): ClaudeResumeFolder | undefined {
+    const settings = this.store?.getSettings()
+    if (
+      record.agent !== 'claude' ||
+      record.useSelectedAccount ||
+      workspace.connectionId ||
+      process.platform === 'win32' ||
+      !settings?.claudeManagedAccounts?.length
+    ) {
+      return undefined
+    }
+    try {
+      return mcpRestartClaudeResumeFolder(
+        providerSession,
+        undefined,
+        this.accounts.getClaudeAccountsSnapshot(),
+        settings
+      )
+    } catch {
+      // Unread folders resume on the selection, as before.
+      return undefined
+    }
+  }
+
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
   protected resolveMobileSessionResumeCommand(
     workspace: TerminalWorkspaceLaunchScope,
@@ -93,6 +127,8 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     const sessionOptions = this.toAgentSessionOptions(record.launchPreferences)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
+    const claudeResumeFolder =
+      record.claudeResumeFolder ?? this.owningClaudeResumeFolder(workspace, record, providerSession)
     // Throws WslHostWindowsOnlyAgentError; callers choose refusal or a plain-shell restore.
     const resumeInputs = resolveWslHostAgentResumeInputs({
       agent: record.agent,
@@ -113,8 +149,8 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path,
-      ...(record.claudeResumeFolder && {
-        claudeResumeFolder: record.claudeResumeFolder,
+      ...(claudeResumeFolder && {
+        claudeResumeFolder,
         typedLineShell: nameLocalTypedLineShell({
           isRemote: Boolean(workspace.connectionId),
           shellOverride: launchRuntime.pty.shellOverride

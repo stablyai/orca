@@ -126,14 +126,28 @@ export function renderClaudeAccountRow(
       accountRuntimeView
     )
 
+  const changedFrom = account.loginChangedFromEmail
+    ? t('accounts.claude.loginChangedFrom', 'Changed from {{value0}}', {
+        value0: account.loginChangedFromEmail
+      })
+    : null
   const subtitle = joinAccountDetails(
     account.needsSignIn
       ? [
           namedEmail,
           organization,
+          changedFrom,
           t('accounts.claude.signInRequired', 'Sign in again to use this account')
         ]
-      : [namedEmail, organization, plan]
+      : [
+          namedEmail,
+          organization,
+          plan,
+          changedFrom,
+          account.duplicateOfAccountId
+            ? t('accounts.claude.duplicateLogin', 'Same login as another account; remove one')
+            : null
+        ]
   )
   const runtimeLabel = getClaudeAccountRuntimeLabel(account, accountRuntime.label)
   const identity = joinAccountDetails([

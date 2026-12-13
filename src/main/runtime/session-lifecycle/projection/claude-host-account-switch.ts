@@ -1,6 +1,7 @@
 import { normalizeCodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   claudeLaunchAccountId,
+  isClaudePaneOnAccount,
   claudeTranscriptConfigDir,
   resolveClaudePaneFolder,
   type ClaudeHostFolders,
@@ -12,6 +13,21 @@ import type {
   ClaudeManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+
+export type ClaudePane = {
+  pty: RuntimePtyWorktreeRecord
+  paneKey: string
+  session: AgentProviderSessionMetadata | null
+  /** Its last hook said the turn ended, so a restart cuts no work. */
+  idle: boolean
+}
+export type ClaudePaneRestart = ClaudePane & {
+  session: AgentProviderSessionMetadata
+  /** Restarted without an explicit Restart, so only while its turn stays ended. */
+  onlyIdle: boolean
+}
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
@@ -19,6 +35,8 @@ export function claudeHostAccountSwitch(change: ClaudeHostSelectionChange): {
   fromAccountId: string | null
   toAccountId: string | null
   movesHost: boolean
+  /** Whether moving a pane in this folder to the new account would cross organizations. */
+  crossesOrganization: (folder: ClaudePaneFolder | undefined) => boolean
 } {
   const fromAccountId = claudeLaunchAccountId(change.before.state, change.before.accountId)
   const toAccountId = claudeLaunchAccountId(change.after.state, change.after.accountId)
@@ -27,7 +45,9 @@ export function claudeHostAccountSwitch(change: ClaudeHostSelectionChange): {
     toAccountId,
     movesHost:
       normalizeCodexAccountSelectionTarget(change.target).runtime === 'host' &&
-      fromAccountId !== toAccountId
+      fromAccountId !== toAccountId,
+    crossesOrganization: (folder) =>
+      claudeMoveCrossesOrganization(folder, toAccountId, change.after.state)
   }
 }
 
@@ -83,6 +103,27 @@ export function resolveHostClaudePaneFolder(
       : { kind: 'account', accountId: restarted.accountId }
   }
   return resolveClaudePaneFolder(transcriptPath, saved, host, platform)
+}
+
+/** Claude refuses to resume a conversation under another organization ("This session belongs to
+ *  another account"), so a move there would strand the pane; unknown organizations don't block. */
+export function claudeMoveCrossesOrganization(
+  folder: ClaudePaneFolder | undefined,
+  toAccountId: string | null,
+  host: ClaudeHostFolders
+): boolean {
+  const organizationOf = (accountId: string | null) =>
+    accountId === null
+      ? host.systemDefaultOrganizationUuid
+      : host.accounts.find((account) => account.id === accountId)?.organizationUuid
+  const from =
+    folder?.kind === 'account'
+      ? organizationOf(folder.accountId)
+      : folder?.kind === 'system-default'
+        ? organizationOf(null)
+        : undefined
+  const to = organizationOf(toAccountId)
+  return !!from && !!to && from !== to
 }
 
 /** The folder an in-place restart resumes a host pane's conversation in when it is not the selected
@@ -144,4 +185,26 @@ export function answeredClaudeMove(
         ptyIds: asked.ptyIds
       }
     : undefined
+}
+
+/** Whether a pane still has to move to the account selected now: not already on it, and not into
+ *  another organization, as the selection may have changed since the plan. */
+export function claudePaneStillNeedsMove(
+  restarted: { accountId: string | null | undefined } | undefined,
+  transcriptPath: string | undefined,
+  saved: readonly ClaudeManagedAccount[],
+  host: ClaudeHostFolders & { activeAccountId: string | null }
+): boolean {
+  const folder = resolveHostClaudePaneFolder(
+    restarted,
+    transcriptPath,
+    saved,
+    host,
+    process.platform
+  )
+  const destination = claudeLaunchAccountId(host, host.activeAccountId)
+  return (
+    !isClaudePaneOnAccount(folder, destination, host) &&
+    !claudeMoveCrossesOrganization(folder, destination, host)
+  )
 }

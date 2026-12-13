@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -110,7 +110,9 @@ it.each([false, true])(
     roots.push(root)
     writeFileSync(
       claudeStateFile(root),
-      JSON.stringify({ oauthAccount: { emailAddress: 'replacement@example.test' } })
+      JSON.stringify({
+        oauthAccount: { emailAddress: 'a@example.test', organizationName: 'Renamed org' }
+      })
     )
     let settings: GlobalSettings = {
       ...getDefaultSettings('/tmp'),
@@ -153,7 +155,7 @@ it.each([false, true])(
       const { accounts } = selection.list()
       const observed = accounts.find(({ id }) => id === 'a')
       expect(observed).not.toHaveProperty('needsSignIn', true)
-      expect(observed).toMatchObject({ email: 'replacement@example.test', updatedAt: 100 })
+      expect(observed).toMatchObject({ organizationName: 'Renamed org', updatedAt: 100 })
       expect(accounts.map(({ id }) => id)).toEqual(['a', 'newer'])
       expect(selection.list().accounts).toEqual(accounts)
     } finally {
@@ -162,3 +164,56 @@ it.each([false, true])(
     }
   }
 )
+
+// A `/login` inside a terminal rewrote the account's folder: the label must show the login the
+// folder really holds, say what it changed from, and never hide or delete the other saved account.
+it('shows the real login when its folder is signed in as someone else', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-changed-login-'))
+  roots.push(root)
+  writeFileSync(
+    claudeStateFile(root),
+    JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
+  )
+  const saved = [account, { ...account, id: 'b', email: 'b@example.test' }]
+  mkdirSync(join(root, 'b'))
+  writeFileSync(
+    claudeStateFile(join(root, 'b')),
+    JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
+  )
+  let settings: GlobalSettings = { ...getDefaultSettings('/tmp'), claudeManagedAccounts: saved }
+  const selection = new ClaudeAccountSelection(
+    {
+      getSettings: () => settings,
+      updateSettings: (patch) => {
+        settings = { ...settings, ...patch }
+      }
+    },
+    {
+      evictInactiveClaudeCache: () => {},
+      refreshForClaudeAccountChange: async () => createEmptyRateLimitState()
+    },
+    {
+      router: {
+        accountHome: (id) => (id === 'a' ? root : join(root, id)),
+        userConfigDir: () => join(root, 'personal'),
+        systemDefaultHome: () => join(root, 'personal'),
+        copiedLoginIntoSystemDefault: () => false,
+        coveredBySystemDefault: () => false
+      },
+      syncForCurrentSelection: vi.fn(),
+      publishAll: vi.fn(),
+      prepareAccountFolder: vi.fn(),
+      removeAccountFolder: vi.fn()
+    }
+  )
+  const listed = selection.list().accounts
+  const relabelled = listed.find(({ id }) => id === 'a')
+  expect(relabelled).toMatchObject({
+    email: 'b@example.test',
+    loginChangedFromEmail: 'a@example.test',
+    duplicateOfAccountId: 'b'
+  })
+  expect(relabelled).not.toHaveProperty('needsSignIn')
+  expect(listed.map(({ id }) => id).sort()).toEqual(['a', 'b'])
+  expect(settings.claudeManagedAccounts).toHaveLength(2)
+})
