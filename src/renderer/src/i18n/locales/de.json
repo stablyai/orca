@@ -33956,7 +33956,7 @@
       "expired": "Dieser Code ist nicht mehr gültig.",
       "ready": "Schreibe {{login}} von {{owner}}.",
       "try": "Schreibe dir selbst an {{login}}. Probiere „Wie lief der Build?“",
-      "awake": "Lasse {{host}} mit aktiver Anmeldung wach.",
+      "awake": "Verhindere den Ruhezustand auf {{host}}, während diese Anmeldung aktiv ist.",
       "error": "Nachrichten konnte auf diesem Mac nicht verifiziert werden. Öffne Nachrichten und versuche es erneut.",
       "disconnect": "Trennen",
       "finish": "Fertig",

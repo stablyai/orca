@@ -32317,9 +32317,9 @@
       "addPeople": "ユーザーを追加",
       "onlyMe": "自分のみ",
       "removeAll": "すべて削除",
-      "removeAllPrompt": "{{count}} 件すべてを削除しますか？",
-      "removeAllPrompt_one": "{{count}} 件すべてを削除しますか？",
-      "removeAllPrompt_other": "{{count}} 件すべてを削除しますか？",
+      "removeAllPrompt": "{{count}} 人すべてを削除しますか？",
+      "removeAllPrompt_one": "{{count}} 人すべてを削除しますか？",
+      "removeAllPrompt_other": "{{count}} 人すべてを削除しますか？",
       "showLess": "表示を減らす"
     },
     "automations": {
@@ -34127,7 +34127,7 @@
       "owner": "自分の iMessage アドレス",
       "risk": "自動化によりこのアカウントがリスクにさらされる場合があります。許可されたメッセージはモデルプロバイダーに送信されることがあります。",
       "details": "権限と制限",
-      "limits": "フルディスクアクセスは他のファイルにも適用されます。メッセージのオートメーションはあなたに代わって送信できます。Orca はチャット履歴を保持し、メッセージ ID を 7 日間追跡します。1 対 1 の直接会話のテキストのみサポートされます。",
+      "limits": "フルディスクアクセスは他のファイルにも適用されます。メッセージのオートメーションはあなたに代わって送信できます。Orca はチャット履歴を保持し、メッセージ ID を 7 日間追跡します。1 つの直接会話内のテキストのみサポートされます。",
       "done": "{{name}} は iMessage に接続されています",
       "title": "iMessage を接続",
       "access": "メッセージへのアクセスを許可",

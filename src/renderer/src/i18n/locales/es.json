@@ -34655,7 +34655,7 @@
       "owner": "Tu dirección de iMessage",
       "risk": "La automatización puede poner en riesgo esta cuenta. Los mensajes permitidos pueden llegar a tu proveedor de modelos.",
       "details": "Permisos y límites",
-      "limits": "El Acceso total al disco también abarca otros archivos. La Automatización de Mensajes puede enviar mensajes en tu nombre. Orca guarda la transcripción del chat y rastrea los ID de mensaje durante siete días. Solo se admite texto en una conversación directa.",
+      "limits": "El Acceso total al disco también abarca otros archivos. La Automatización de Mensajes puede enviar mensajes en tu nombre. Orca guarda la transcripción del chat y rastrea los ID de mensaje durante siete días. Solo se admite texto en una sola conversación directa.",
       "done": "{{name}} está en iMessage",
       "title": "Conectar iMessage",
       "access": "Permitir acceso a Mensajes",
