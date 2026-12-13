@@ -14,6 +14,7 @@ import type {
 } from '../../../../../shared/git/history/git-history-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 
 type GitGraphFilterProps = {
   worktreeId: string
@@ -127,7 +128,7 @@ function GitGraphFilterForOwner({
           }
         } catch (cause) {
           if (live) {
-            setSearch({ owner, query, error: String(cause) })
+            setSearch({ owner, query, error: readGitCommandFailureMessage(cause) ?? String(cause) })
           }
         }
       }
@@ -191,7 +192,7 @@ function GitGraphFilterForOwner({
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('gitGraph.searchRefs', 'Search branches and tags')}
             />
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
             <div className="max-h-72 overflow-auto scrollbar-sleek">
               {refs.map((ref) => (
                 <label
