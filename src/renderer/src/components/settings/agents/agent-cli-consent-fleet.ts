@@ -6,6 +6,7 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { isRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
@@ -50,7 +51,7 @@ export async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, ke
 function remote(id: string, statuses: RuntimeStatuses) {
   const entry = statuses.get(id)
   const snapshot = entry?.snapshot
-  const status = entry?.status
+  const status = snapshot?.status
   const installation = status?.hostDescriptor?.installationId
   const live =
     snapshot?.verification === 'verified' &&
@@ -65,7 +66,8 @@ function remote(id: string, statuses: RuntimeStatuses) {
     key,
     live,
     pairing,
-    capable: status?.capabilities?.includes('agent-cli-consent.v1')
+    capable:
+      status?.capabilities?.includes('agent-cli-consent.v1') && isRuntimeStatusCompatible(status)
   }
 }
 
@@ -110,6 +112,7 @@ function rpc(host: Host, write?: { mode: Mode; expectedRevision: string }, reads
         write ?? {},
         {
           timeoutMs: 10000,
+          skipCompatibilityCheck: true,
           expectedEnvironmentPairingRevision: host.pairing,
           beforeSend,
           wake: false

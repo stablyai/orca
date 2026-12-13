@@ -8,13 +8,8 @@ import { exclusion, type useConsentFleet } from './agent-cli-consent-fleet'
 import type { AgentCliUpdateMode as Mode } from '../../../../../shared/updater/agent-cli-update-mode'
 
 const modes: Mode[] = ['off', 'remind', 'auto']
-export function BulkCliConsent({
-  fleet,
-  labels
-}: {
-  fleet: ReturnType<typeof useConsentFleet>
-  labels: Record<Mode, string>
-}) {
+type Props = { fleet: ReturnType<typeof useConsentFleet>; labels: Record<Mode, string> }
+export function BulkCliConsent({ fleet, labels }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const { machines, batch, saving, retry, save, multiple } = fleet
@@ -26,6 +21,8 @@ export function BulkCliConsent({
     : undefined
   const label = t('agentCliUpdate.allMachines', 'All connected machines')
   const value = editable[0]?.consent?.effective
+  const consensus =
+    !loading && editable.every((m) => m.consent?.effective === value) ? (value ?? '') : ''
   const placeholder = loading
     ? t('agentCliUpdate.loading', 'Loading…')
     : !value
@@ -46,47 +43,61 @@ export function BulkCliConsent({
       const outcome = exclusion(machine)
       return outcome ? [{ machine, outcome }] : []
     })
+  const issue = results.find((r) => r.outcome === 'failed' || r.outcome === 'unconfirmed')
+  const retryButton = issue && (
+    <Button variant="link" size="inlineText" onClick={retry}>
+      {t('agentCliUpdate.retry', 'Retry')}
+    </Button>
+  )
+  if (!multiple) {
+    return issue ? (
+      <div role="alert" className="flex items-center gap-2 pb-2 text-xs text-muted-foreground">
+        {outcomes[issue.outcome]}
+        {retryButton}
+      </div>
+    ) : null
+  }
   const counts = Map.groupBy(results, ({ outcome }) => outcomes[outcome])
-  const summary = [...counts]
-    .map(([text, { length: count }]) => `${count}\u00a0${text}`)
-    .join(' · ')
+  const summary = Array.from(counts, ([text, rows]) => `${rows.length}\u00a0${text}`).join(' · ')
   const Chevron = open ? ChevronUp : ChevronDown
+  const listLabel = open
+    ? t('agentCliUpdate.hideList', 'Hide list')
+    : t('agentCliUpdate.showList', 'Show list')
   return (
     <>
-      {multiple && (
-        <SettingsRow
-          className="@max-sm:[&>div:last-child]:w-full @max-sm:[&_button]:w-full"
-          label={label}
-          description={reason}
-          control={
-            <Select
-              value={
-                !loading && value && editable.every((m) => m.consent?.effective === value)
-                  ? value
-                  : ''
+      <SettingsRow
+        className="@max-sm:[&>div:last-child]:w-full @max-sm:[&_button]:w-full"
+        label={label}
+        description={reason}
+        control={
+          <Select
+            value={consensus}
+            disabled={loading || !value || saving}
+            onValueChange={(next) => {
+              const mode = modes.find((m) => m === next)
+              if (mode) {
+                save(mode)
               }
-              disabled={loading || !value || saving}
-              onValueChange={(next) => {
-                const mode = modes.find((m) => m === next)
-                if (mode) {
-                  save(mode)
-                }
-              }}
-            >
-              <SelectTrigger size="sm" aria-label={label} title={reason} aria-description={reason}>
-                <SelectValue placeholder={placeholder} />
-              </SelectTrigger>
-              <SelectContent>
-                {modes.map((m) => (
-                  <SelectItem key={m} value={m} disabled={m === 'auto' && !!veto}>
-                    {labels[m]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          }
-        />
-      )}
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={label} title={reason} aria-description={reason}>
+              <SelectValue placeholder={placeholder} />
+            </SelectTrigger>
+            <SelectContent>
+              {modes.map((m) => (
+                <SelectItem
+                  key={m}
+                  value={m}
+                  disabled={m === 'auto' && !!veto}
+                  title={m === 'auto' ? reason : undefined}
+                >
+                  {labels[m]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
       <div aria-live="polite" className="text-xs text-muted-foreground">
         {saving && batch
           ? t('agentCliUpdate.saving', 'Saving {{done}} of {{total}}…', {
@@ -95,23 +106,14 @@ export function BulkCliConsent({
             })
           : summary && (
               <>
-                <div className="flex items-center gap-2 pb-2 @max-sm:flex-wrap">
-                  <span className="@max-sm:w-full">{summary}</span>
-                  {results.some((r) => r.outcome === 'failed' || r.outcome === 'unconfirmed') && (
-                    <Button variant="link" size="inlineText" onClick={retry}>
-                      {t('agentCliUpdate.retry', 'Retry')}
-                    </Button>
-                  )}
+                <div className="flex items-center gap-2 pb-2">
+                  <span className="min-w-0 flex-1">{summary}</span>
+                  {retryButton}
                   <Button
-                    className="ml-auto"
                     size="icon-xs"
                     variant="ghost"
                     aria-expanded={open}
-                    aria-label={
-                      open
-                        ? t('agentCliUpdate.hideList', 'Hide list')
-                        : t('agentCliUpdate.showList', 'Show list')
-                    }
+                    aria-label={listLabel}
                     onClick={() => setOpen(!open)}
                   >
                     <Chevron />

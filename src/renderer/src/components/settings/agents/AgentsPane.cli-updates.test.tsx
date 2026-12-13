@@ -7,6 +7,7 @@ import {
   publicRuntimeEnvironment,
   connectedRuntimeStatus
 } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import * as rpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import * as owner from '@/store/slices/runtime-status/views/runtime-status-owner'
 import * as views from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -91,7 +92,7 @@ const statuses = new Map<string, ReturnType<typeof connectedRuntimeStatus>>()
 function pair(id: string, installationId = id, capable = true, pairingRevision = 1) {
   const entry = connectedRuntimeStatus(id, 1)
   const status = {
-    ...entry.status!,
+    ...createCompatibleRuntimeStatusResponse(id).result,
     hostDescriptor: { installationId },
     capabilities: capable ? ['agent-cli-consent.v1'] : []
   }
@@ -151,6 +152,68 @@ describe('desktop machine consent', () => {
     await advance(30000)
     await Promise.all(work)
     expect(start).toHaveBeenCalledTimes(120)
+  })
+  it('uses verified compatible snapshots for reads and writes without extra probes', async () => {
+    pair('current')
+    pair('incompatible')
+    pair('checking')
+    statuses.get('incompatible')!.snapshot!.status!.minCompatibleRuntimeClientVersion =
+      Number.MAX_SAFE_INTEGER
+    statuses.get('checking')!.snapshot!.verification = 'checking'
+    const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    const { result } = renderHook(() => useConsentFleet(scope('current')))
+    await advance()
+    await advance()
+    act(() => result.current.save('off'))
+    await advance(2000)
+    const remote = call.mock.calls.filter(([target]) => target.kind === 'environment')
+    expect(
+      remote.map(([target, method, , options]) => [target, method, options?.skipCompatibilityCheck])
+    ).toEqual([
+      [scope('current').target, 'agentCliUpdate.consentGet', true],
+      [scope('current').target, 'agentCliUpdate.consentSet', true]
+    ])
+  })
+  it('keeps a single machine quiet on success and offers an inline retry on failure', async () => {
+    const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    render(<MachineUpdates settings={settings} hostScope={local} />)
+    await advance()
+    call.mockRejectedValueOnce(new Error('timeout'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
+    await advance(1000)
+    expect(screen.getByRole('alert').textContent).toContain('Failed')
+    expect(screen.queryByRole('button', { name: 'Show list' })).toBeNull()
+    call.mockResolvedValue({ ...consent, explicit: true, stored: 'off', effective: 'off' })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await advance(1000)
+    expect(screen.getByRole('radio', { name: 'Off', checked: true })).toBeTruthy()
+    expect(screen.queryByText(/Saved/)).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+  it('shows an unconfirmed single-machine save once with an inline retry', async () => {
+    vi.spyOn(rpc, 'callRuntimeRpc')
+      .mockResolvedValueOnce(consent)
+      .mockRejectedValue(new Error('timeout'))
+    render(<MachineUpdates settings={settings} hostScope={local} />)
+    await advance()
+    fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
+    await advance(1000)
+    expect(screen.getAllByText('Unconfirmed')).toHaveLength(1)
+    expect(
+      screen.getByRole('button', { name: 'Retry' }).closest('[role="alert"]')?.textContent
+    ).toContain('Unconfirmed')
+    expect(screen.queryByRole('button', { name: 'Show list' })).toBeNull()
+  })
+  it('avoids a single managed-machine disclosure and duplicate policy copy', async () => {
+    vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue({
+      ...consent,
+      policy: 'auto',
+      effective: 'auto'
+    })
+    render(<MachineUpdates settings={settings} hostScope={local} />)
+    await advance()
+    expect(screen.getAllByText(/Managed/)).toHaveLength(1)
+    expect(screen.queryByRole('button')).toBeNull()
   })
   it('pins the local store, collapses aliases and ignores late results after switching', async () => {
     pair('self', 'own')

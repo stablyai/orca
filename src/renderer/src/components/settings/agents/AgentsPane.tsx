@@ -213,7 +213,7 @@ export function AgentCliUpdateCheckSetting({
         : host.skip === 'older'
           ? t('agentCliUpdate.older', 'Update server to change')
           : consent === null
-            ? t('agentCliUpdate.unconfirmed', 'Unconfirmed')
+            ? fleet.multiple && t('agentCliUpdate.unconfirmed', 'Unconfirmed')
             : t('agentCliUpdate.loading', 'Loading…')
       : null
   const description = locked ? (
