@@ -7,17 +7,27 @@ import {
 } from './bot-managed-folders'
 
 describe('bot-managed-folders', () => {
-  it('trims trailing slashes, preserves roots, and deduplicates folders', () => {
+  it('trims trailing slashes, preserves roots and POSIX whitespace/backslashes, and deduplicates folders', () => {
     expect(
       normalizeBotManagedFolders([
-        '  /Users/dev/project/  ',
+        '/Users/dev/project/',
         '/Users/dev/project',
+        '/tmp/project ',
+        '/tmp/project\\',
         '/',
         '///',
         'C:\\',
+        'C:\\Users\\dev\\',
         '   '
       ])
-    ).toEqual(['/Users/dev/project', '/', 'C:\\'])
+    ).toEqual([
+      '/Users/dev/project',
+      '/tmp/project ',
+      '/tmp/project\\',
+      '/',
+      'C:\\',
+      'C:\\Users\\dev'
+    ])
   })
 
   it('adds new folders without duplicates and respects the maximum cap', () => {

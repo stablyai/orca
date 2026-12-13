@@ -2,6 +2,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { normalizeBotManagedFolders } from '../../../../shared/bots/bot-managed-folders'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
@@ -72,6 +73,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let sanitizedManagedFolders: string[] | undefined
   if (u.managedFolders !== undefined) {
     const allowedUncHosts = context.runtime.requireStore?.().getSettings?.().allowedUncHosts
+    const existingBot = context.runtime.bots.list?.().find((entry) => entry.id === params.botId)
+    const existingFolderKeys = new Set(
+      normalizeBotManagedFolders(existingBot?.managedFolders).map(normalizeRuntimePathForComparison)
+    )
     const resolvedFolders: string[] = []
     for (const rawFolder of normalizeBotManagedFolders(u.managedFolders)) {
       if (!isAbsolute(rawFolder)) {
@@ -87,8 +92,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         throw new InvalidArgumentError('Managed folder path is not allowed.')
       }
       if (isNetworkSharePath(resolvedFolder)) {
+        const isRetainedExisting = existingFolderKeys.has(
+          normalizeRuntimePathForComparison(resolvedFolder)
+        )
         const uncHost = extractUncShareHost(resolvedFolder)
-        if (!uncHost || !isApprovedUncHost(uncHost, allowedUncHosts)) {
+        if (!isRetainedExisting && (!uncHost || !isApprovedUncHost(uncHost, allowedUncHosts))) {
           throw new InvalidArgumentError('Managed folder network share is not approved.')
         }
       }

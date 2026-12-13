@@ -1,6 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import {
+  acquireSharedLocalWatchRoot,
+  releaseSharedLocalWatchRoot
+} from '@/components/editor/external-changes/watching/editor-external-watch-local-roots'
 import { basename } from '@/lib/path'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { normalizeBotManagedFolders } from '../../../../../../shared/bots/bot-managed-folders'
@@ -43,55 +47,55 @@ export function useBotExplorerFolderScope({
     showsBotManagedFolders ? activeBot.id : null,
     botManagedFolders
   )
-  const browsingManagedFolder = showsBotManagedFolders && selectedManagedFolder !== null
-  const effectiveWorktreePath = browsingManagedFolder ? selectedManagedFolder : baseWorktreePath
+  // Resolve reveal destination synchronously so useFileExplorerReveal receives the matching root in the same commit.
+  const pendingRevealForBot =
+    showsBotManagedFolders &&
+    pendingExplorerReveal &&
+    pendingExplorerReveal.worktreeId === activeWorktreeId
+      ? pendingExplorerReveal
+      : null
+  const revealMatchedFolder = pendingRevealForBot
+    ? (botManagedFolders.find((folder) =>
+        isPathInsideOrEqual(folder, pendingRevealForBot.filePath)
+      ) ?? null)
+    : null
+  const revealTargetsBotHome = Boolean(
+    pendingRevealForBot &&
+    baseWorktreePath &&
+    isPathInsideOrEqual(baseWorktreePath, pendingRevealForBot.filePath)
+  )
+  const activeSelectedFolder =
+    revealMatchedFolder !== null
+      ? revealMatchedFolder
+      : revealTargetsBotHome
+        ? null
+        : selectedManagedFolder
+  const browsingManagedFolder = showsBotManagedFolders && activeSelectedFolder !== null
+  const effectiveWorktreePath = browsingManagedFolder ? activeSelectedFolder : baseWorktreePath
 
-  // Editor external watch only covers bot home; watch the selected managed folder while visible.
+  // Share reference-counted local watches with useEditorExternalWatch so switching folders never tears down an editor watch.
   useEffect(() => {
-    if (!browsingManagedFolder || !selectedManagedFolder || !rightSidebarOpen || !isLocalHost) {
+    if (!browsingManagedFolder || !activeSelectedFolder || !rightSidebarOpen || !isLocalHost) {
       return
     }
-    void window.api.fs.watchWorktree({ worktreePath: selectedManagedFolder }).catch(() => {})
+    void acquireSharedLocalWatchRoot(activeSelectedFolder)
     return () => {
-      void window.api.fs.unwatchWorktree({ worktreePath: selectedManagedFolder }).catch(() => {})
+      releaseSharedLocalWatchRoot(activeSelectedFolder)
     }
-  }, [browsingManagedFolder, selectedManagedFolder, rightSidebarOpen, isLocalHost])
+  }, [browsingManagedFolder, activeSelectedFolder, rightSidebarOpen, isLocalHost])
 
-  // Switch to the matching managed folder (or back to bot home) when revealing an open file.
+  // Persist the reveal-driven folder switch once the reveal finishes clearing pendingExplorerReveal.
   useEffect(() => {
-    if (
-      !showsBotManagedFolders ||
-      !pendingExplorerReveal ||
-      pendingExplorerReveal.worktreeId !== activeWorktreeId
-    ) {
-      return
-    }
-    const targetPath = pendingExplorerReveal.filePath
-    const matchingFolder = botManagedFolders.find((folder) =>
-      isPathInsideOrEqual(folder, targetPath)
-    )
-    if (matchingFolder) {
-      if (selectedManagedFolder !== matchingFolder) {
-        setSelectedManagedFolder(matchingFolder)
+    if (revealMatchedFolder !== null) {
+      if (selectedManagedFolder !== revealMatchedFolder) {
+        setSelectedManagedFolder(revealMatchedFolder)
       }
       return
     }
-    if (
-      baseWorktreePath &&
-      isPathInsideOrEqual(baseWorktreePath, targetPath) &&
-      selectedManagedFolder !== null
-    ) {
+    if (revealTargetsBotHome && selectedManagedFolder !== null) {
       setSelectedManagedFolder(null)
     }
-  }, [
-    showsBotManagedFolders,
-    pendingExplorerReveal,
-    activeWorktreeId,
-    botManagedFolders,
-    selectedManagedFolder,
-    setSelectedManagedFolder,
-    baseWorktreePath
-  ])
+  }, [revealMatchedFolder, revealTargetsBotHome, selectedManagedFolder, setSelectedManagedFolder])
 
   const hasExpandedInRoot = (expanded: ReadonlySet<string>): boolean => {
     if (expanded.size === 0) {
@@ -112,11 +116,11 @@ export function useBotExplorerFolderScope({
     activeBot,
     showsBotManagedFolders,
     browsingManagedFolder,
-    selectedManagedFolder,
+    selectedManagedFolder: activeSelectedFolder,
     setSelectedManagedFolder,
     effectiveWorktreePath,
-    managedFolderDisplayName: selectedManagedFolder
-      ? basename(selectedManagedFolder) || selectedManagedFolder
+    managedFolderDisplayName: activeSelectedFolder
+      ? basename(activeSelectedFolder) || activeSelectedFolder
       : null,
     hasExpandedInRoot
   }

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Bot as BotIcon,
   ChevronDown,
@@ -100,6 +100,10 @@ export function BotManagedFoldersSection({
   const selectedKey = selectedFolderPath
     ? normalizeRuntimePathForComparison(selectedFolderPath)
     : null
+  const selectedFolderPathRef = useRef(selectedFolderPath)
+  useLayoutEffect(() => {
+    selectedFolderPathRef.current = selectedFolderPath
+  }, [selectedFolderPath])
   const homeKey = botHomePath ? normalizeRuntimePathForComparison(botHomePath) : null
   const canAddMore = managedFolders.length < BOT_MAX_MANAGED_FOLDERS
 
@@ -132,18 +136,27 @@ export function BotManagedFoldersSection({
       toast.info(t('bots.files.alreadyBotHome', 'This folder is already the bot’s own folder.'))
       return
     }
-    const nextFolders = addBotManagedFolders(managedFolders, filtered)
-    const firstPicked = normalizeBotManagedFolders(filtered)[0] ?? null
+    const normalizedPicked = normalizeBotManagedFolders(filtered)
+    const firstPicked = normalizedPicked[0] ?? null
     const existingKeys = new Set(managedFolders.map(normalizeRuntimePathForComparison))
-    const hasNew = nextFolders.some(
+    const uniqueNewPicked = normalizedPicked.filter(
       (entry) => !existingKeys.has(normalizeRuntimePathForComparison(entry))
     )
-    if (!hasNew) {
+    if (uniqueNewPicked.length === 0) {
       if (firstPicked) {
         onSelectFolderPath(firstPicked)
       }
       return
     }
+    if (managedFolders.length + uniqueNewPicked.length > BOT_MAX_MANAGED_FOLDERS) {
+      toast.error(
+        t('bots.files.maxFoldersReached', 'You can attach up to {{max}} folders per bot.', {
+          max: BOT_MAX_MANAGED_FOLDERS
+        })
+      )
+      return
+    }
+    const nextFolders = addBotManagedFolders(managedFolders, uniqueNewPicked)
     await saveBotManagedFolders({
       bot,
       nextFolders,
@@ -177,21 +190,24 @@ export function BotManagedFoldersSection({
         return
       }
       const nextFolders = removeBotManagedFolder(managedFolders, folderPath)
-      const removingSelected =
-        selectedKey !== null && normalizeRuntimePathForComparison(folderPath) === selectedKey
+      const removedKey = normalizeRuntimePathForComparison(folderPath)
       await saveBotManagedFolders({
         bot,
         nextFolders,
         fallbackError: t('bots.files.removeFolderFailed', 'Could not remove folder.'),
         setSaving,
         onSuccess: () => {
-          if (removingSelected) {
+          const currentSelected = selectedFolderPathRef.current
+          if (
+            currentSelected &&
+            normalizeRuntimePathForComparison(currentSelected) === removedKey
+          ) {
             onSelectFolderPath(null)
           }
         }
       })
     },
-    [bot, managedFolders, onSelectFolderPath, saving, selectedKey, t]
+    [bot, managedFolders, onSelectFolderPath, saving, t]
   )
 
   return (

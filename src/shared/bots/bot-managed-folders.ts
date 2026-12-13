@@ -2,19 +2,26 @@ import { normalizeRuntimePathForComparison } from '../file-access/cross-platform
 
 export const BOT_MAX_MANAGED_FOLDERS = 32
 
+function isWindowsSyntaxPath(folderPath: string): boolean {
+  return /^[A-Za-z]:[/\\]/.test(folderPath) || folderPath.startsWith('\\\\')
+}
+
 function trimTrailingSeparators(folderPath: string): string {
-  const trimmed = folderPath.trim()
-  if (!trimmed) {
+  if (!folderPath || folderPath.trim().length === 0) {
     return ''
   }
-  // Preserve POSIX root `/` and Windows drive roots like `C:\` or `C:/`.
-  if (/^[/\\]+$/.test(trimmed)) {
-    return trimmed[0] ?? '/'
+  if (isWindowsSyntaxPath(folderPath)) {
+    // Preserve Windows drive roots like `C:\` or `C:/`.
+    if (/^[A-Za-z]:[/\\]+$/.test(folderPath)) {
+      return `${folderPath.slice(0, 2)}${folderPath[2]}`
+    }
+    return folderPath.replace(/[/\\]+$/, '')
   }
-  if (/^[A-Za-z]:[/\\]+$/.test(trimmed)) {
-    return `${trimmed.slice(0, 2)}${trimmed[2]}`
+  // Preserve POSIX root `/` as well as literal trailing whitespace or backslashes in directory names.
+  if (/^\/+$/.test(folderPath)) {
+    return '/'
   }
-  return trimmed.replace(/[/\\]+$/, '')
+  return folderPath.replace(/\/+$/, '')
 }
 
 /** Trims and deduplicates folder paths while preserving order and enforcing the per-bot cap. */
