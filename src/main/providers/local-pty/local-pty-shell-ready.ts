@@ -97,6 +97,8 @@ export function getShellLaunchConfig(
     return {
       args,
       env: {
+        // Empty PS1 keeps bash's automatic system bashrc off; the wrapper runs it once from /etc/profile.
+        PS1: '',
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
         ...(startupCommand !== undefined
           ? { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand }
