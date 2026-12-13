@@ -1,4 +1,5 @@
 import { ANTIGRAVITY_HOST_COPY } from './antigravity-host-copy'
+import { GOOGLE_HOST_COPY } from './google-host-copy'
 
 /**
  * English a host builds for another device to show (a phone or a paired desktop). Hosts never
@@ -19,7 +20,8 @@ export const HOST_COPY = {
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
-  ...ANTIGRAVITY_HOST_COPY
+  ...ANTIGRAVITY_HOST_COPY,
+  ...GOOGLE_HOST_COPY
 } as const
 
 export type HostCopyCode = keyof typeof HOST_COPY
