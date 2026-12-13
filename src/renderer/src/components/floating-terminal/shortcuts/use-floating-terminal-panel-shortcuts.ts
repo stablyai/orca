@@ -12,6 +12,7 @@ import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-te
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { requestTerminalTabRename } from '@/components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { launchFloatingWorkspaceAgentShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
@@ -170,7 +171,7 @@ export function useFloatingTerminalPanelShortcuts({
       }
       consume()
       if (resolution.action === 'floatingWorkspace.maximize') {
-        toggleMaximized()
+        runBuiltInOrReplacement('floatingWorkspace.maximize', toggleMaximized)
       } else {
         onOpenChange(false)
       }
