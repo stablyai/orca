@@ -1,3 +1,4 @@
+import { recordRepeatedAutomationSkip } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
 // Perf contract: a run result that arrives after the run was cancelled changes nothing, yet it saved the
 // whole profile (every retained run serialized on main) and announced a change (#52857).
 
@@ -12,7 +13,6 @@ import { WAIT_EXPIRY_MS } from '../../../shared/automation-once'
 import {
   listAutomationRuns,
   listAutomationRunsByAutomation,
-  recordRepeatedAutomationSkip,
   updateAutomationRun,
   type AutomationRunOperations
 } from '../../persistence/scheduling-automations/automation-run-operations'
@@ -370,6 +370,7 @@ it('unchanged repeat skips and expired refused waits do O(1) history passes with
       })
     )
     const ops: AutomationRunOperations = {
+      storageAuthority: 'desktop',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: skip folding reads only these state fields.
       state: {
         automations,
@@ -424,6 +425,7 @@ it('unchanged repeat skips and expired refused waits do O(1) history passes with
           singleListCalls++
           return listAutomationRuns(ops.state, id)
         },
+        listRecoveringAutomationIds: () => new Set<string>(),
         listAutomationRunsByAutomation: (ids: readonly string[]) => {
           batchListCalls++
           return listAutomationRunsByAutomation(ops.state, ids)

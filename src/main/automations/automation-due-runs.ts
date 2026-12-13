@@ -50,9 +50,11 @@ export async function runDueAutomations(input: {
       continue
     }
     const retryDue = onceRuns !== undefined && onceStartRetryState(onceRuns, now).kind === 'retry'
-    const due = retryDue || automationIsDue(automation, now, (occurrence) =>
-      ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
-    )
+    const due =
+      retryDue ||
+      automationIsDue(automation, now, (occurrence) =>
+        ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
+      )
     try {
       if (!due) {
         if (

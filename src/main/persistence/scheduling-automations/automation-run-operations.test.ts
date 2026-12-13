@@ -33,6 +33,7 @@ const automation: Automation = {
 
 it('keeps a scheduled run distinct from a Run Now row at the same timestamp', () => {
   const operations: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     state: getDefaultPersistedState('/home/test'),
     flush: () => {},
     recordManualRun: () => {},
