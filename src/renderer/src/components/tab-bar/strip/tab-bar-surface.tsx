@@ -24,6 +24,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
+import { TabBarSwitchButton } from '../recent-switcher/TabBarSwitchButton'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
@@ -253,6 +254,11 @@ export function renderTabBarSurface(
           botGroup={botGroup}
         />
       </DropdownMenu>
+      <TabBarSwitchButton
+        worktreeId={worktreeId}
+        tabCount={orderedItems.length}
+        hideClassName={newTabButtonHideClassName(strip)}
+      />
     </div>
   )
 }
