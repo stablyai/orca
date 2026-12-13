@@ -1,3 +1,4 @@
+import { getTerminalWindowsShellSearchEntry } from './terminal-windows-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
@@ -9,6 +10,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 type TerminalWindowsShellSectionProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   windowsShell: string
+  usesPwsh: boolean
   gitBashAvailable: boolean
 }
 
@@ -24,9 +26,12 @@ function windowsShellLabel(shell: string, label: string): React.JSX.Element {
 export function TerminalWindowsShellSection({
   updateSettings,
   windowsShell,
+  usesPwsh,
   gitBashAvailable
 }: TerminalWindowsShellSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const powerShell = t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
+  const powerShellLabel = usesPwsh ? `${powerShell} (pwsh)` : powerShell
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
   // New WSL choices need a distro; retain only existing WSL defaults here.
   const showWslOption = windowsShell === 'wsl.exe'
@@ -47,17 +52,7 @@ export function TerminalWindowsShellSection({
           'auto.components.settings.TerminalPane.bd68f3170d',
           'Choose the default shell for new terminal panes on Windows.'
         )}
-        keywords={[
-          'terminal',
-          'windows',
-          'shell',
-          'powershell',
-          'cmd',
-          'command prompt',
-          'git bash',
-          'bash.exe',
-          'default'
-        ]}
+        keywords={getTerminalWindowsShellSearchEntry()[0].keywords}
       >
         <SettingsRow
           className="flex-col items-stretch @lg:flex-row @lg:items-center"
@@ -77,11 +72,8 @@ export function TerminalWindowsShellSection({
               options={[
                 {
                   value: 'powershell.exe',
-                  label: windowsShellLabel(
-                    'powershell.exe',
-                    t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
-                  ),
-                  ariaLabel: t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
+                  label: windowsShellLabel('powershell.exe', powerShellLabel),
+                  ariaLabel: powerShellLabel
                 },
                 {
                   value: 'cmd.exe',

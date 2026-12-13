@@ -43,6 +43,24 @@ export function createScopedWorktreeReads(): ScopedWorktreeReads {
   return new Map()
 }
 
+type ScopedRepoOwners = ReturnType<typeof createRepoRowExecutionHostLookup<Repo>>
+const scopedRepoOwnersByReads = new WeakMap<ScopedWorktreeReads, ScopedRepoOwners>()
+
+function readScopedRepoOwners(
+  store: RepoWorktreeRowDeps['store'],
+  reads?: ScopedWorktreeReads
+): ScopedRepoOwners {
+  if (!reads) {
+    return createRepoRowExecutionHostLookup(store.getRepos())
+  }
+  let owners = scopedRepoOwnersByReads.get(reads)
+  if (!owners) {
+    owners = createRepoRowExecutionHostLookup(store.getRepos())
+    scopedRepoOwnersByReads.set(reads, owners)
+  }
+  return owners
+}
+
 async function readOwner(
   deps: RepoWorktreeRowDeps,
   repo: Repo,
@@ -76,7 +94,7 @@ export async function resolveScopedWorktreeIdRow(
   if (!parsed?.repoId || !parsed.worktreePath) {
     return null
   }
-  const repoOwners = createRepoRowExecutionHostLookup(store.getRepos())
+  const repoOwners = readScopedRepoOwners(store, reads)
   const owners = repoOwners
     .rowsFor(parsed.repoId)
     .filter(
@@ -148,19 +166,27 @@ export async function resolveScopedWorktreeIdRow(
       : candidates
   const relatedRepoIds = new Set(relatedIdsByRepo.keys())
   relatedRepoIds.delete(repo.id)
+  if (relatedRepoIds.size === 0) {
+    const projected = projectResolvedWorktreeLineage(ownerRows, lineageById)
+    return projected[ownerRows.findIndex((row) => row.id === target.id)] ?? null
+  }
   const hostId = getRepoExecutionHostId(repo)
-  const registered = store.getRepos()
-  const relatedOwners = createRepoRowExecutionHostLookup(registered)
-  const relatedRepos = registered.filter(
-    (candidate) => relatedRepoIds.has(candidate.id) && getRepoExecutionHostId(candidate) === hostId
-  )
-  if (new Set(relatedRepos.map((candidate) => candidate.id)).size !== relatedRepos.length) {
-    return null
+  const relatedRepos: Repo[] = []
+  for (const relatedRepoId of relatedRepoIds) {
+    const matching = repoOwners
+      .rowsFor(relatedRepoId)
+      .filter((candidate) => getRepoExecutionHostId(candidate) === hostId)
+    if (matching.length > 1) {
+      return null
+    }
+    if (matching.length === 1) {
+      relatedRepos.push(matching[0])
+    }
   }
   const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, relatedRepos)
   const otherRows = await Promise.all(
     relatedRepos.map(async (relatedRepo) => {
-      const count = relatedOwners.rowsFor(relatedRepo.id).length
+      const count = repoOwners.rowsFor(relatedRepo.id).length
       const scan = isFolderRepo(relatedRepo)
         ? null
         : await scanRepoWorktreeRows(deps, relatedRepo, projectRuntimeByRepoId, count)

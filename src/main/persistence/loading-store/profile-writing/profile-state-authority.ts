@@ -83,8 +83,6 @@ export type AsyncProfileStateAuthority = Omit<
     patches?: readonly ProfileStateDomainPatch[],
     automationRunsPatch?: AutomationRunsPatchInput
   ): Promise<void>
-  writeJsonExport(targetPath: string): Promise<number>
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined>
   quarantineDatabase(
     quarantineRoot?: string,
     reason?: string

@@ -145,6 +145,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
   ): NormalizedLocalHook {
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(this.state, source, body, this.env, {
+        isReplay,
         admitOpenCodeTui: (identity) => {
           const disposition = this.getAgentStatusDisposition(identity.paneKey, {
             ...identity,
@@ -158,11 +159,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         }
       })
       retainOpenCodeWriterTopology(event, source, body)
-      if (
-        event &&
-        event.hookEventName === 'SessionStart' &&
-        isOpenCodeSharedServerPost(source, body)
-      ) {
+      if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
         this.kickOpenCodeBinder()
       }
       return {

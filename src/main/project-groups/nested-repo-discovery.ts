@@ -6,7 +6,7 @@ import type {
 } from '../../shared/project/groups/project-group-types'
 import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
@@ -64,7 +64,7 @@ async function mayNeedGitDiscovery(path: string, signal?: AbortSignal): Promise<
   try {
     if (process.platform === 'win32') {
       // WSL can discover Git through its shell environment rather than this process's environment.
-      if (parseWslUncPath(path)) {
+      if (isWslBackedPath(path)) {
         return true
       }
       await awaitWindowsHostGitEnvironmentReady({ cwd: path })

@@ -86,6 +86,7 @@ export function commitAgentSessionProviderSwitch(
     options: _previousOptions,
     permissionMode: _previousPermissionMode,
     providerSwitchDivider: _previousDivider,
+    providerConversationTitle: _previousProviderTitle,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
   const cleanOptions =

@@ -1,3 +1,7 @@
+import {
+  omitWorktreeRecordKey as omitKey,
+  setBoundedWorktreeRecordEntry
+} from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
@@ -11,8 +15,8 @@ import {
   getKnownGitHead
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
+import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -76,7 +80,7 @@ export function createGitStatusActions(
         get().setConflictOperation(worktreeId, status.conflictOperation)
         return
       }
-      const filesBefore = ORCA_LAYOUT_OWNER_IS_MAIN ? get().openFiles : null
+      const filesBefore = get().openFiles
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
@@ -158,7 +162,10 @@ export function createGitStatusActions(
           prevIgnored.every((p, i) => p === nextIgnored[i])
 
         const prevHuge = s.gitStatusHugeByWorktree[worktreeId]
-        const nextHuge = status.didHitLimit ? { limit: nextEntries.length } : undefined
+        // Staged and conflicted rows past the cap are listed too; the banner names the cap itself.
+        const nextHuge = status.didHitLimit
+          ? { limit: Math.min(nextEntries.length, DEFAULT_GIT_STATUS_LIMIT) }
+          : undefined
         const hugeUnchanged = (prevHuge?.limit ?? null) === (nextHuge?.limit ?? null)
 
         const prevBranchLineTotal = s.gitBranchLineTotalByWorktree[worktreeId] ?? null
@@ -231,21 +238,13 @@ export function createGitStatusActions(
           ? s.gitStatusHugeByWorktree
           : nextHuge
             ? { ...s.gitStatusHugeByWorktree, [worktreeId]: nextHuge }
-            : (() => {
-                const copy = { ...s.gitStatusHugeByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            : omitKey(s.gitStatusHugeByWorktree, worktreeId)
 
         const nextStatusHeadMap = statusHeadUnchanged
           ? s.gitStatusHeadByWorktree
           : nextStatusHead
             ? { ...s.gitStatusHeadByWorktree, [worktreeId]: nextStatusHead }
-            : (() => {
-                const copy = { ...s.gitStatusHeadByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            : omitKey(s.gitStatusHeadByWorktree, worktreeId)
         const nextBranchCompareSummaries = shouldInvalidateBranchCompare
           ? {
               ...s.gitBranchCompareSummaryByWorktree,
@@ -258,11 +257,7 @@ export function createGitStatusActions(
 
         const nextReadErrorMap = readErrorUnchanged
           ? s.gitStatusReadErrorByWorktree
-          : (() => {
-              const copy = { ...s.gitStatusReadErrorByWorktree }
-              delete copy[worktreeId]
-              return copy
-            })()
+          : omitKey(s.gitStatusReadErrorByWorktree, worktreeId)
 
         return {
           openFiles: nextOpenFiles,
@@ -276,7 +271,13 @@ export function createGitStatusActions(
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
           gitIgnoredPathsByWorktree: ignoredUnchanged
             ? s.gitIgnoredPathsByWorktree
-            : { ...s.gitIgnoredPathsByWorktree, [worktreeId]: nextIgnored },
+            : setBoundedWorktreeRecordEntry(
+                s.gitIgnoredPathsByWorktree,
+                worktreeId,
+                nextIgnored,
+                32,
+                s.activeWorktreeId
+              ),
           gitConflictOperationByWorktree: operationUnchanged
             ? s.gitConflictOperationByWorktree
             : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },
@@ -288,7 +289,7 @@ export function createGitStatusActions(
         }
       })
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && filesBefore && filesBefore !== get().openFiles) {
+      if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
     },

@@ -8,10 +8,17 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
+import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
+import { showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 
-type StatusState = { records: Record<string, WslMoveOrchestratorRecord> }
+/** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
+type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
 
-export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({ records: {} }))
+export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({
+  records: {},
+  choicesLoaded: false
+}))
 
 /**
  * WSL compares distro names case-insensitively. Not the journal key from wsl-move-cutover: that
@@ -44,6 +51,10 @@ function announce(
     if (record.state.kind === before) {
       continue
     }
+    // Orca's own moves have a notice that stays until dismissed instead.
+    if (wslMoveVisibleNotice(record)) {
+      continue
+    }
     if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
@@ -63,27 +74,32 @@ function announce(
 export function followWslMoveOrchestratorStatus(): () => void {
   let live = true
   let loaded = false
-  const stop = window.api.wslMove.onOrchestratorStatus((list) => {
+  const stop = window.api.wslMove.onOrchestratorStatus((list, choicesLoaded) => {
     if (!live) {
       return
     }
     const next = byDistro(list)
     if (loaded) {
-      announce(useWslMoveOrchestratorStatus.getState().records, next)
+      const previous = useWslMoveOrchestratorStatus.getState().records
+      announce(previous, next)
+      refreshWslMoveHostCatalogs(previous, next)
     }
     loaded = true
-    useWslMoveOrchestratorStatus.setState({ records: next })
+    useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
+    showWslAutoMoveNotices(list)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
     if (live && !loaded && list) {
       loaded = true
-      useWslMoveOrchestratorStatus.setState({ records: byDistro(list) })
+      // Main answers a list only once the saved choices are read.
+      useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
+      showWslAutoMoveNotices(list)
     }
   })
   return () => {
     live = false
     stop()
-    useWslMoveOrchestratorStatus.setState({ records: {} })
+    useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
   }
 }

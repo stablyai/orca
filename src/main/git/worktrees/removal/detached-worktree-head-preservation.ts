@@ -34,6 +34,28 @@ export async function readDetachedHeadBeforeRemoval(
   }
 }
 
+/** Teardown may commit on a detached HEAD: expect that HEAD only while it holds the listed commit. */
+export async function includeCommitsSinceListing<T extends { head: string }>(
+  repoPath: string,
+  listed: T | null,
+  head: string,
+  options: RemoveWorktreeOptions
+): Promise<T | null> {
+  if (!listed || !head || head === listed.head) {
+    return listed
+  }
+  try {
+    await gitExecFileAsync(
+      ['merge-base', '--is-ancestor', listed.head, head],
+      gitExecOptions(repoPath, options)
+    )
+  } catch {
+    // Reset or rewritten since the listing, or Git cannot tell: the removal still refuses.
+    return listed
+  }
+  return { ...listed, head }
+}
+
 /** A detached checkout has no branch to keep, so park commits no ref holds on a new one. Run after removal so the checkout's own HEAD no longer counts. */
 export async function preserveDetachedHeadAfterWorktreeRemoval(
   repoPath: string,
@@ -43,12 +65,12 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
 ): Promise<RemoveWorktreeResult> {
   const execOptions = gitExecOptions(repoPath, options)
   if (await isHeadHeldByDurableRef(head, execOptions)) {
-    return {}
+    return { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    (args) => gitExecFileAsync(args, execOptions),
+    [(args) => gitExecFileAsync(args, execOptions)],
     baseName,
     (leaf) => leaf,
     ''
@@ -63,13 +85,19 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
     return unsavedDetachedHeadResult(head, error)
   }
   console.warn(`[git] Preserved detached HEAD ${head} of a removed worktree on "${branchName}"`)
-  return { preservedBranch: { branchName, head, reason: 'detached-commits' } }
+  return {
+    branchDeleted: false,
+    branchDeleteOutcome: 'detached',
+    preservedBranch: { branchName, head, reason: 'detached-commits' }
+  }
 }
 
 // The checkout is already gone, so report the recovery instead of failing the delete.
 function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
   console.warn(`[git] Failed to preserve detached HEAD ${head} of a removed worktree`, reason)
   return {
+    branchDeleted: false,
+    branchDeleteOutcome: 'detached',
     warning: `The workspace was deleted, but Orca couldn't keep its commits on a branch. Recover them with: git branch <name> ${head}`,
     unsavedDetachedHead: head
   }

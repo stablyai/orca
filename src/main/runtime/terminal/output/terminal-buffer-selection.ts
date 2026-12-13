@@ -1,12 +1,16 @@
 import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type {
+  PtyHistorySeed,
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
+import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../../daemon/sessions/daemon-session-scrollback-window'
 import type { ProviderTerminalBufferWait } from '../records/runtime-terminal-state-records'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
+
+const AGENT_RESTART_SEED_READ_TIMEOUT_MS = 5_000
 
 export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState extends OrcaRuntimeWithCreatePtyHeadlessTerminalState {
   protected abstract captureProviderTerminalBuffer(
@@ -205,5 +209,33 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
       return { snapshot: null, late: acquisition.promise }
     }
     return { snapshot: result.value, late: null }
+  }
+
+  protected async captureAgentRestartHistorySeed(
+    ptyId: string
+  ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }> {
+    const seedWait = await this.awaitProviderTerminalBuffer(
+      ptyId,
+      { scrollbackRows: DAEMON_SESSION_SCROLLBACK_ROWS },
+      { timeoutMs: AGENT_RESTART_SEED_READ_TIMEOUT_MS }
+    )
+    if (seedWait.late !== null) {
+      return { busy: true }
+    }
+    const snapshot = seedWait.snapshot
+    return {
+      busy: false,
+      ...(snapshot
+        ? {
+            historySeed: {
+              data: snapshot.data,
+              scrollbackAnsi: snapshot.scrollbackAnsi,
+              alternateScreen: snapshot.alternateScreen,
+              cols: snapshot.cols,
+              rows: snapshot.rows
+            }
+          }
+        : {})
+    }
   }
 }

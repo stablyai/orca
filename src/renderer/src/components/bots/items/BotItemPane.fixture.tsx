@@ -68,6 +68,7 @@ function Pane({
               item: shown,
               events: activity,
               eventsRead: true,
+              refreshed: true,
               hasEarlier,
               failed: false,
               deleted,
