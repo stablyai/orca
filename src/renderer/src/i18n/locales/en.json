@@ -312,7 +312,10 @@
       "settingsGroup": "Sidebar",
       "showOnHostAriaLabel": "Show {{name}} on {{host}} in the sidebar",
       "keywordShow": "show",
-      "keywordUnhide": "unhide"
+      "keywordUnhide": "unhide",
+      "dontShowAgain": "Don't show again",
+      "toastSettingLabel": "Project hidden",
+      "toastSettingDescription": "Show a confirmation with Undo after you hide a project from the sidebar."
     },
     "cardSlot": {
       "needsYouLabel": "Waiting on you",

@@ -13,6 +13,11 @@ type HiddenRepoRow = Pick<Repo, 'id' | 'kind' | 'hiddenAt' | 'connectionId' | 'e
 /** A workspace row as the hidden-project check reads it; `hostId` is its own stamp, if any. */
 export type HiddenProjectRowRef = { repoId: string; hostId?: string | null }
 
+export type HiddenProjectToastSettings = {
+  /** Set by Don't show again on the project-hidden toast; Settings > Notifications turns it back on. */
+  projectHiddenToastOff?: boolean
+}
+
 /** The user's own Hide project toggle. Projects lists read `isRepoHiddenFromProjects`. */
 export function isRepoHidden(repo: Pick<Repo, 'hiddenAt'> | null | undefined): boolean {
   return typeof repo?.hiddenAt === 'number'

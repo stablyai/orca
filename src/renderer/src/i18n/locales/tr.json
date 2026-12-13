@@ -291,7 +291,10 @@
       "settingsGroup": "Kenar Çubuğu",
       "showOnHostAriaLabel": "{{host}} sunucusundaki {{name}} projesini kenar çubuğunda göster",
       "keywordShow": "göster",
-      "keywordUnhide": "gizlemeyi kaldır"
+      "keywordUnhide": "gizlemeyi kaldır",
+      "dontShowAgain": "Bir daha gösterme",
+      "toastSettingLabel": "Proje gizlendi",
+      "toastSettingDescription": "Bir projeyi kenar çubuğunda gizledikten sonra Geri al seçenekli bir onay göster."
     },
     "cardSlot": {
       "needYouCount": "{{count}} sizi bekliyor",

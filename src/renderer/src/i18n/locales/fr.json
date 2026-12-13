@@ -27257,7 +27257,10 @@
       "settingsGroup": "Barre latérale",
       "showOnHostAriaLabel": "Afficher {{name}} sur {{host}} dans la barre latérale",
       "keywordShow": "afficher",
-      "keywordUnhide": "réafficher"
+      "keywordUnhide": "réafficher",
+      "dontShowAgain": "Ne plus afficher",
+      "toastSettingLabel": "Projet masqué",
+      "toastSettingDescription": "Afficher une confirmation avec Annuler après avoir masqué un projet dans la barre latérale."
     },
     "cardSlot": {
       "needsYouLabel": "Vous attend",

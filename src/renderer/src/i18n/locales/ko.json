@@ -26577,7 +26577,10 @@
       "settingsGroup": "사이드바",
       "showOnHostAriaLabel": "사이드바에 {{host}}의 {{name}} 표시",
       "keywordShow": "표시",
-      "keywordUnhide": "숨김 해제"
+      "keywordUnhide": "숨김 해제",
+      "dontShowAgain": "다시 표시하지 않음",
+      "toastSettingLabel": "프로젝트 숨김",
+      "toastSettingDescription": "사이드바에서 프로젝트를 숨긴 후 실행 취소 버튼이 있는 확인을 표시합니다."
     },
     "cardSlot": {
       "needsYouLabel": "사용자 대기 중",

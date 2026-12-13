@@ -26577,7 +26577,10 @@
       "settingsGroup": "侧边栏",
       "showOnHostAriaLabel": "在侧边栏中显示 {{host}} 上的 {{name}}",
       "keywordShow": "显示",
-      "keywordUnhide": "取消隐藏"
+      "keywordUnhide": "取消隐藏",
+      "dontShowAgain": "不再显示",
+      "toastSettingLabel": "项目已隐藏",
+      "toastSettingDescription": "在侧边栏中隐藏项目后，显示带有“撤销”的确认提示。"
     },
     "cardSlot": {
       "needsYouLabel": "等待你操作",

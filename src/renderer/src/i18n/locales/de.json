@@ -298,7 +298,10 @@
       "settingsGroup": "Seitenleiste",
       "showOnHostAriaLabel": "{{name}} auf {{host}} in der Seitenleiste anzeigen",
       "keywordShow": "Anzeigen",
-      "keywordUnhide": "Wieder einblenden"
+      "keywordUnhide": "Wieder einblenden",
+      "dontShowAgain": "Nicht mehr anzeigen",
+      "toastSettingLabel": "Projekt ausgeblendet",
+      "toastSettingDescription": "Nach dem Ausblenden eines Projekts aus der Seitenleiste eine Bestätigung mit „Rückgängig machen“ anzeigen."
     },
     "cardSlot": {
       "needsYouLabel": "Wartet auf dich",

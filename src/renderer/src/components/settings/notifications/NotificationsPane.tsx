@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import {
+  BellRing,
+  Bot,
+  CircleDot,
+  EyeOff,
+  FolderClosed,
+  MessageCircleQuestion,
+  Siren
+} from 'lucide-react'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -267,6 +275,19 @@ export function NotificationsPane({
         />
 
         <PerfNoticeToggles settings={settings} />
+
+        <NotificationSettingToggle
+          icon={<FolderClosed className="size-4" />}
+          label={t('sidebar.hiddenProjects.toastSettingLabel', 'Project hidden')}
+          description={t(
+            'sidebar.hiddenProjects.toastSettingDescription',
+            'Show a confirmation with Undo after you hide a project from the sidebar.'
+          )}
+          checked={!settings.projectHiddenToastOff}
+          onToggle={() =>
+            void updateSettings({ projectHiddenToastOff: !settings.projectHiddenToastOff })
+          }
+        />
 
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button

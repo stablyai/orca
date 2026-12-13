@@ -350,7 +350,10 @@
       "settingsGroup": "Боковая панель",
       "showOnHostAriaLabel": "Показать {{name}} на сервере {{host}} в боковой панели",
       "keywordShow": "показать",
-      "keywordUnhide": "вернуть видимость"
+      "keywordUnhide": "вернуть видимость",
+      "dontShowAgain": "Больше не показывать",
+      "toastSettingLabel": "Проект скрыт",
+      "toastSettingDescription": "Показывать подтверждение с кнопкой «Отменить» после скрытия проекта из боковой панели."
     },
     "cardSlot": {
       "needsYouLabel": "Ждёт вас",
