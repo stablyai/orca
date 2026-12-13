@@ -370,7 +370,7 @@ export function JiraConnectDialog({
               />
             </div>
             {connectState === 'error' && connectError ? (
-              <p id={errorId} role="alert" className="text-xs text-destructive">
+              <p id={errorId} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {connectError}
               </p>
             ) : null}

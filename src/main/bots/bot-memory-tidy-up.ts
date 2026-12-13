@@ -6,8 +6,10 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../shared/bot-memory-lines'
 import {
-  TIDY_UP_HOURS,
+  TIDY_UP_DEFAULT_AT,
+  TIDY_UP_WINDOW_MS,
   botTidyUp,
+  tidyUpSlot,
   type TidyNowRefusal,
   type BotTidyUpSummary,
   type TidyUpEvery,
@@ -97,22 +99,7 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
   return state.tidyUp ?? EMPTY
 }
 
-function startOfLocalHourAfter(at: number, hour: number): number {
-  const day = new Date(at)
-  day.setHours(hour, 0, 0, 0)
-  return day.getTime()
-}
-
-/** The last night's start at or before `now`: today's 3 AM, or yesterday's before it. */
-export function tidyUpSlot(now: number): number {
-  const day = new Date(now)
-  day.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
-  if (day.getTime() > now) {
-    day.setDate(day.getDate() - 1)
-    day.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
-  }
-  return day.getTime()
-}
+export { tidyUpSlot }
 
 /** Due from the night's start until the next one, unless this night already ran or found nothing
  *  new; once a week, also unless one applied in the six nights before. A host asleep through the
@@ -125,15 +112,16 @@ export function tidyUpDue(
   /** When Tidy-up was last turned on (the setting's `since`, else when the bot was made). */
   onSince = 0,
   /** Past the night's start, when this bot's run begins (`tidyUpStartOffset`). */
-  offsetMs = 0
+  offsetMs = 0,
+  at: string = TIDY_UP_DEFAULT_AT
 ): boolean {
-  const from = tidyUpSlot(now)
-  const tonight = now < startOfLocalHourAfter(from, TIDY_UP_HOURS.until)
+  const from = tidyUpSlot(now, at)
+  const inWindow = now < from + TIDY_UP_WINDOW_MS
   if (
-    (tonight && now < from + offsetMs) ||
+    (inWindow && now < from + offsetMs) ||
     slotTaken(state.runs, from, now) ||
     (state.checkedAt ?? 0) >= from ||
-    (!tonight && onSince > from)
+    (!inWindow && onSince > from)
   ) {
     return false
   }
@@ -152,12 +140,18 @@ export function tidyUpOwed(
   now: number
 ): boolean {
   const setting = botTidyUp(bot)
-  // Offered during tonight's window: its first run is the next night's, even while this one is open.
-  if ((state.offeredAt ?? 0) > tidyUpSlot(now)) {
+  const from = tidyUpSlot(now, setting.at)
+  const dayStart = new Date(from).setHours(0, 0, 0, 0)
+  const ranToday = slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
+  // Offered during tonight's window, or time changed mid-window after today already tidied: wait for the next slot.
+  if ((state.offeredAt ?? 0) > from || ((setting.atSince ?? 0) >= from && ranToday)) {
     return false
   }
   const onSince = Math.max(setting.since ?? bot.createdAt, state.offeredAt ?? 0)
-  return setting.on && tidyUpDue(state, now, setting.every, onSince, tidyUpStartOffset(bot.id))
+  return (
+    setting.on &&
+    tidyUpDue(state, now, setting.every, onSince, tidyUpStartOffset(bot.id), setting.at)
+  )
 }
 
 /** Until every agent could tidy, only Look around's agents could; a bot on another agent that never
@@ -299,13 +293,14 @@ function chatsText(chats: readonly TidyUpChat[]): string {
   let left: number = TIDY_UP_CHATS.total
   const parts: string[] = []
   for (const chat of chats.slice(0, TIDY_UP_CHATS.max)) {
+    // slice(-0) below would keep the whole chat once the budget is spent.
+    if (left <= 0) {
+      break
+    }
     const lines = chat.lines.map(
       ({ by, text }) => `${by === 'owner' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').trim()}`
     )
     const text = lines.join('\n').slice(-Math.min(TIDY_UP_CHATS.chars, left))
-    if (text === '') {
-      break
-    }
     left -= text.length
     parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text}`)
   }
