@@ -183,12 +183,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       'components.settings.nativeChat.reasoningExpandedCopy',
       'Reasoning blocks start open, while the agent works and after. Clicking one still collapses it.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'components.settings.nativeChat.reasoningExpandedSearchThinking',
-        'thinking'
-      )
-    ]
+    keywords: translateSearchKeyword(
+      'components.settings.nativeChat.reasoningExpandedSearchThinking',
+      'thinking'
+    )
   },
   composerSpellcheck: {
     targetSectionId: 'chat-composer-spellcheck',
