@@ -630,9 +630,19 @@
       "reason": "理由: ",
       "denyAndSend": "拒否して送信",
       "sendAndKeepPlanning": "送信してプランを続行",
-      "declineWords": "または {{agent}} に別の指示を入力…",
+      "declineWords": "代わりに {{agent}} へ指示…",
       "declineWordsPlan": "または {{agent}} に変更内容を入力…",
-      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます"
+      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます",
+      "runCommandTitle": "このコマンドを実行しますか？",
+      "allowForSession": "このセッションで許可",
+      "denyAndStop": "拒否して停止",
+      "showAll": "すべて表示",
+      "showMore": "もっと見る",
+      "showLess": "折りたたむ",
+      "showMoreReason": "理由の全文を表示",
+      "showLessReason": "理由を折りたたむ",
+      "declineWordsLabel": "拒否して {{agent}} に別の指示を送る",
+      "declineWordsPlanLabel": "計画を続けて {{agent}} に変更内容を伝える"
     },
     "promptCard": {
       "queueLabel": "待機中の {{total}} 件のうち {{position}} 番目",

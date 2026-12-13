@@ -632,9 +632,19 @@
       "reason": "Motivo: ",
       "denyAndSend": "Denegar y enviar",
       "sendAndKeepPlanning": "Enviar y seguir planificando",
-      "declineWords": "O dile a {{agent}} qué hacer en su lugar…",
+      "declineWords": "Indicar a {{agent}} en su lugar…",
       "declineWordsPlan": "O dile a {{agent}} qué cambiar…",
-      "declineWordsHint": "Tu nota se envía con {{option}}"
+      "declineWordsHint": "Tu nota se envía con {{option}}",
+      "runCommandTitle": "¿Ejecutar este comando?",
+      "allowForSession": "Permitir en esta sesión",
+      "denyAndStop": "Denegar y detener",
+      "showAll": "Mostrar todo",
+      "showMore": "Más",
+      "showLess": "Menos",
+      "showMoreReason": "Mostrar motivo completo",
+      "showLessReason": "Mostrar menos del motivo",
+      "declineWordsLabel": "Denegar e indicar a {{agent}} qué hacer en su lugar",
+      "declineWordsPlanLabel": "Seguir planificando e indicar a {{agent}} qué cambiar"
     },
     "promptCard": {
       "answerInTerminal": "Responder en la terminal",

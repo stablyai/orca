@@ -974,9 +974,19 @@
       "reason": "이유: ",
       "denyAndSend": "거부하고 보내기",
       "sendAndKeepPlanning": "보내고 계속 계획하기",
-      "declineWords": "또는 {{agent}}에게 대신 할 작업을 알려주세요…",
+      "declineWords": "대신 {{agent}}에게 알리기…",
       "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
-      "declineWordsHint": "메모가 {{option}}과(와) 함께 전송됩니다"
+      "declineWordsHint": "메모가 {{option}}과(와) 함께 전송됩니다",
+      "runCommandTitle": "이 명령을 실행할까요?",
+      "allowForSession": "세션 동안 허용",
+      "denyAndStop": "거부하고 중지",
+      "showAll": "모두 보기",
+      "showMore": "더 보기",
+      "showLess": "접기",
+      "showMoreReason": "전체 이유 보기",
+      "showLessReason": "이유 접기",
+      "declineWordsLabel": "거부하고 {{agent}}에게 대신 할 작업을 알리기",
+      "declineWordsPlanLabel": "계획을 계속하고 {{agent}}에게 변경할 내용을 알리기"
     },
     "promptCard": {
       "answerInTerminal": "터미널에서 응답",
