@@ -3,7 +3,7 @@ import type { IMessageAction } from '../../shared/rpc-contract/bots-connector-se
 import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
 import type { messagesAccounts } from './imessage-permissions'
 import type { Claim, Evidence, Probe, Setup } from './imessage-transport'
-import { canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer, receivingAddresses } from '../../shared/imessage-address'
 
 type Deps = {
   probe: (command: Probe) => Promise<Evidence>
@@ -11,7 +11,7 @@ type Deps = {
   open: (setup: Setup) => Promise<unknown>
   now: () => number
 }
-type Challenge = { token: string; target: Setup; claim: Claim }
+type Challenge = { token: string; target: Setup; claim: Claim; destinations: string[] }
 
 export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
   let pending: Challenge | undefined
@@ -29,7 +29,11 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
         pending = undefined
         return { step: 'expired' }
       }
-      const result = await probe({ kind: 'probe', target, claim })
+      const result = await probe({
+        kind: 'probe',
+        target: { ...target, destinations: current.destinations },
+        claim
+      })
       if (pending !== current) {
         return { step: 'expired' }
       }
@@ -61,7 +65,7 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
       await open({ ...target, chatGuid: result.chatGuid })
       return { step: 'connected' }
     }
-    const { automation, accounts: available } = await accounts(action.action === 'allow')
+    const { automation, accounts: available, aliases } = await accounts(action.action === 'allow')
     const snapshot = await probe({ kind: 'probe' }).catch(() => null)
     const access = {
       automation,
@@ -86,6 +90,7 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
       const token = randomUUID()
       pending = {
         token,
+        destinations: receivingAddresses(account.address, aliases),
         target: { ...target, dedicatedAccount: account.address },
         claim: { file: snapshot.file, baseline: snapshot.high, issued: now(), code }
       }

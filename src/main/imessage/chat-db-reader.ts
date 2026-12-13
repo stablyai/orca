@@ -84,6 +84,7 @@ export function loadRows(
 ) {
   const { address } = target
   const login = target.dedicatedAccount ?? address
+  const destinations = new Set([login, ...(target.destinations ?? [])])
   const { db, chat } = source
   const envelopes = db.prepare(`SELECT m.ROWID AS id, m.guid, m.account, m.destination_caller_id,
     m.is_from_me, m.date, m.handle_id, h.id AS sender, h.service AS sender_service
@@ -108,7 +109,7 @@ export function loadRows(
       typeof row.guid !== 'string' ||
       !row.guid ||
       typeof row.date !== 'bigint' ||
-      canonicalEmail(row.destination_caller_id) !== login ||
+      !destinations.has(canonicalPeer(row.destination_caller_id) ?? '') ||
       (row.account && canonicalEmail(row.account) !== login)
     ) {
       continue

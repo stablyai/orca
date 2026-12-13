@@ -128,10 +128,14 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         return changes ? {} : { outcome: 'unknown' }
       }
       case 'scan': {
+        const scan = {
+          ...current,
+          target: { ...current.target, destinations: command.destinations }
+        }
         try {
-          retryRead(() => readSelfChat(current, now(), command.signature))
+          retryRead(() => readSelfChat(scan, now(), command.signature))
           current.firstScan = false
-          return { rows: retryRead(() => recoverPending(current, now(), digest)) }
+          return { rows: retryRead(() => recoverPending(scan, now(), digest)) }
         } catch (error) {
           const outcome = readProblem(error)
           if (outcome) {

@@ -26,7 +26,7 @@ export type Evidence = {
 }
 export type Command =
   | { kind: 'open'; setup?: Setup }
-  | { kind: 'scan'; generation: string; signature: string }
+  | { kind: 'scan'; generation: string; signature: string; destinations?: string[] }
   | { kind: 'ack'; generation: string; keys: string[] }
   | { kind: 'reply'; generation: string; reply: Reply }
   | { kind: 'pause'; generation: string; automatic: boolean }

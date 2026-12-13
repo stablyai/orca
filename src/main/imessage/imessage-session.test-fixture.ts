@@ -55,7 +55,8 @@ vi.mock('@orca/process-host', () => ({
 installReplyMatrix()
 export async function harness(
   dedicated: boolean | 'phone' | 'email' = false,
-  beforeCheck?: () => Promise<void>
+  beforeCheck?: () => Promise<void>,
+  receiving?: { aliases: unknown; claim?: string }
 ) {
   const { reader, writer, add, restart } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
@@ -109,6 +110,7 @@ export async function harness(
     probe: async (command) => probeMessages(reader.path, command, now),
     accounts: async () => ({
       automation: 'allowed',
+      aliases: receiving?.aliases,
       accounts: [{ id: target.accountId, address: target.address }]
     }),
     open: async (setup) => {
@@ -137,7 +139,12 @@ export async function harness(
     writer.prepare('UPDATE message SET handle_id=2 WHERE ROWID=?').run(stranger)
     expect(await setupFlow(poll)).toEqual({ step: 'waiting' })
     expect((await call({ kind: 'open' })).binding).toBeUndefined()
-    add(result.code, 0)
+    const code = add(result.code, 0)
+    if (receiving?.claim) {
+      writer
+        .prepare('UPDATE message SET destination_caller_id=? WHERE ROWID=?')
+        .run(receiving.claim, code)
+    }
     expect(await setupFlow(poll)).toEqual({ step: 'connected' })
     expect(await setupFlow(poll)).toEqual({ step: 'expired' })
   }
@@ -160,6 +167,7 @@ export async function harness(
         }
         return {
           automation: allow && access.automation === 'ask' ? 'allowed' : access.automation,
+          aliases: receiving?.aliases,
           accounts: access.signedIn ? [{ id: target.accountId, address: target.address }] : []
         }
       },
@@ -243,7 +251,7 @@ export async function harness(
       return result.json
     },
     scriptAccounts(records: string[][]) {
-      checks.push('0', JSON.stringify(records))
+      checks.push('{"permission":0}', JSON.stringify(records))
       useScriptedCheck = true
     },
     state,

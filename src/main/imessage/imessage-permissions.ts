@@ -7,7 +7,13 @@ const PREFLIGHT = `ObjC.import('Cocoa')
 ObjC.import('CoreServices')
 ObjC.bindFunction('AEDeterminePermissionToAutomateTarget',['int',['void *','unsigned int','unsigned int','bool']])
 const app = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier('com.apple.MobileSMS')
-$.AEDeterminePermissionToAutomateTarget(app.aeDesc,0x2a2a2a2a,0x2a2a2a2a,false)`
+const permission = $.AEDeterminePermissionToAutomateTarget(app.aeDesc,0x2a2a2a2a,0x2a2a2a2a,false)
+let aliases
+try {
+  const prefs = $.NSUserDefaults.standardUserDefaults.persistentDomainForName('com.apple.madrid')
+  aliases = ObjC.deepUnwrap(prefs.objectForKey('IMD-IDS-Aliases'))
+} catch {}
+JSON.stringify({permission, aliases})`
 
 const ACCOUNTS = `use framework "Foundation"
 use scripting additions
@@ -48,6 +54,7 @@ export async function messagesAccounts(allow: boolean): Promise<{
   automation: IMessageAccess['automation']
   accounts: Account[]
   unverified?: boolean
+  aliases?: unknown
 }> {
   const run = (args: string[]) =>
     runProcess({
@@ -56,25 +63,24 @@ export async function messagesAccounts(allow: boolean): Promise<{
       timeoutMs: allow ? 60000 : 6000,
       maxOutputBytes: 8192
     })
-  if (!allow) {
-    const probe = await run(['-l', 'JavaScript', '-e', PREFLIGHT])
-    if (probe.code !== 0 || probe.timedOut) {
+  const probe = await run(['-l', 'JavaScript', '-e', PREFLIGHT])
+  if (probe.code !== 0 || probe.timedOut) {
+    throw new Error('IMESSAGE_CHECK_FAILED')
+  }
+  const { permission, aliases } = JSON.parse(probe.stdout)
+  if (!allow && permission !== 0) {
+    if (permission === -600) {
+      return { automation: 'closed', accounts: [], aliases }
+    }
+    if (permission !== -1743 && permission !== -1744) {
       throw new Error('IMESSAGE_CHECK_FAILED')
     }
-    if (probe.stdout.trim() !== '0') {
-      if (probe.stdout.trim() === '-600') {
-        return { automation: 'closed', accounts: [] }
-      }
-      if (!['-1743', '-1744'].includes(probe.stdout.trim())) {
-        throw new Error('IMESSAGE_CHECK_FAILED')
-      }
-      return { automation: probe.stdout.trim() === '-1743' ? 'denied' : 'ask', accounts: [] }
-    }
+    return { automation: permission === -1743 ? 'denied' : 'ask', accounts: [] }
   }
   const result = await run(['-e', ACCOUNTS])
   if (result.code !== 0 || result.timedOut) {
     if (result.stderr.includes('(-600)')) {
-      return { automation: 'closed', accounts: [] }
+      return { automation: 'closed', accounts: [], aliases }
     }
     if (result.stderr.includes('-1743')) {
       return { automation: 'denied', accounts: [] }
@@ -84,7 +90,12 @@ export async function messagesAccounts(allow: boolean): Promise<{
   const rows: unknown = JSON.parse(result.stdout)
   const accounts = verifiedAccounts(rows)
   const unverified = !accounts.length && (!Array.isArray(rows) || rows.length > 0)
-  return { automation: 'allowed', accounts, unverified }
+  return {
+    automation: 'allowed',
+    accounts,
+    unverified,
+    aliases: accounts.length === 1 ? aliases : undefined
+  }
 }
 
 export async function openMessages(recipient?: string) {
