@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { removeWorktree } from './worktree-removal'
+import { preserveDetachedHeadAfterWorktreeRemoval } from './detached-worktree-head-preservation'
 
 const execFileAsync = promisify(execFile)
 
@@ -117,8 +118,11 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
   it('reports the recovery command when Git refuses the new branch', async () => {
     const sha = await commitInDetached('work.txt')
-    // A branch nested under the name makes Git refuse it without any branch of that name existing.
-    await git(['branch', `detached-scratch-${sha.slice(0, 7)}/held`, seedSha], repoPath)
+    // A live ref lock makes Git refuse creation after the name is found to be available.
+    await writeFile(
+      join(repoPath, '.git', 'refs', 'heads', `detached-scratch-${sha.slice(0, 7)}.lock`),
+      ''
+    )
     const before = await localBranches()
 
     const result = await removeWorktree(repoPath, detachedPath, true)
@@ -131,6 +135,24 @@ describe('deleting a detached worktree against the real Git binary', () => {
     })
     expect(existsSync(detachedPath)).toBe(false)
     expect(await localBranches()).toBe(before)
+  })
+
+  it('reports the recovery command when Git cannot enumerate branch names after removal', async () => {
+    const sha = await commitInDetached('work.txt')
+    await git(['worktree', 'remove', '--force', detachedPath], repoPath)
+    await writeFile(join(repoPath, '.git', 'packed-refs'), 'not-a-valid-packed-ref\n')
+
+    await expect(
+      preserveDetachedHeadAfterWorktreeRemoval(repoPath, detachedPath, sha, {})
+    ).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
+      warning: expect.stringContaining(`git branch <name> ${sha}`),
+      unsavedDetachedHead: sha
+    })
+    expect(existsSync(detachedPath)).toBe(false)
+    await writeFile(join(repoPath, '.git', 'packed-refs'), '')
+    expect(await git(['cat-file', '-t', sha], repoPath)).toBe('commit')
   })
 
   it('creates no branch when the workspace added no commits', async () => {

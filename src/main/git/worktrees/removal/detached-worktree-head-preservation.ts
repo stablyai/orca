@@ -69,26 +69,26 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
-  const branchName = await resolveUniqueBranchName(
-    (args) => gitExecFileAsync(args, execOptions),
-    baseName,
-    (leaf) => leaf,
-    ''
-  )
-  if (!branchName) {
-    return unsavedDetachedHeadResult(head, `no free branch name starting with "${baseName}"`)
-  }
   try {
+    const branchName = await resolveUniqueBranchName(
+      (args) => gitExecFileAsync(args, execOptions),
+      baseName,
+      (leaf) => leaf,
+      ''
+    )
+    if (!branchName) {
+      return unsavedDetachedHeadResult(head, `no free branch name starting with "${baseName}"`)
+    }
     // The empty old value makes Git refuse to move a branch created since the name was picked.
     await gitExecFileAsync(['update-ref', `refs/heads/${branchName}`, head, ''], execOptions)
+    console.warn(`[git] Preserved detached HEAD ${head} of a removed worktree on "${branchName}"`)
+    return {
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
+      preservedBranch: { branchName, head, reason: 'detached-commits' }
+    }
   } catch (error) {
     return unsavedDetachedHeadResult(head, error)
-  }
-  console.warn(`[git] Preserved detached HEAD ${head} of a removed worktree on "${branchName}"`)
-  return {
-    branchDeleted: false,
-    branchDeleteOutcome: 'detached',
-    preservedBranch: { branchName, head, reason: 'detached-commits' }
   }
 }
 

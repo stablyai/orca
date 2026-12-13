@@ -45,19 +45,15 @@ async function localBranchConflicts(
   branch: string,
   currentBranch: string
 ): Promise<boolean> {
-  try {
-    // Two results let the current ref be excluded without overlooking another descendant.
-    const { stdout } = await exec([
-      'for-each-ref',
-      '--format=%(refname)',
-      '--count=2',
-      `refs/heads/${branch}`
-    ])
-    if (stdout.split(/\r?\n/).some((ref) => ref && ref !== `refs/heads/${currentBranch}`)) {
-      return true
-    }
-  } catch {
-    return false
+  // Two results let the current ref be excluded without overlooking another descendant.
+  const { stdout } = await exec([
+    'for-each-ref',
+    '--format=%(refname)',
+    '--count=2',
+    `refs/heads/${branch}`
+  ])
+  if (stdout.split(/\r?\n/).some((ref) => ref && ref !== `refs/heads/${currentBranch}`)) {
+    return true
   }
   for (let slash = branch.indexOf('/'); slash !== -1; slash = branch.indexOf('/', slash + 1)) {
     const ancestor = branch.slice(0, slash)

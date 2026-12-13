@@ -167,6 +167,22 @@ it('rejects a name below an existing companion branch', async () => {
   ).toBeNull()
 })
 
+it('propagates a companion ref-list failure instead of selecting an occupied name', async () => {
+  const f = await fixture()
+  git(f.sources[1], 'branch', 'add-test-file')
+  await writeFile(path.join(f.sources[1], '.git', 'packed-refs'), 'not-a-valid-packed-ref\n')
+  expect(git(f.sources[1], 'show-ref', '--verify', 'refs/heads/add-test-file')).toContain(
+    'refs/heads/add-test-file'
+  )
+  const runs: GitExec[] = f.folder.members.map((member) => async (args) => ({
+    stdout: git(member.checkoutPath, ...args),
+    stderr: ''
+  }))
+  await expect(
+    resolveUniqueBranchName(runs[0], 'add-test-file', (leaf) => leaf, 'gar', 2, runs.slice(1))
+  ).rejects.toThrow('packed-refs')
+})
+
 it.each([
   { current: 'gar', target: 'gar/add-test-file' },
   { current: 'add-test-file/gar', target: 'add-test-file' }
