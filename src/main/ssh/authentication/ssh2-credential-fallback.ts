@@ -28,6 +28,7 @@ type FailedSsh2Attempt = {
   resolved: SshResolvedConfig | null
   effectiveProxy: EffectiveProxy
   skippedIdentityFiles?: SkippedIdentityFiles
+  deferKeyboardInteractiveForCertificate?: () => Promise<boolean>
 }
 
 /** What the fallback ladder reads from and drives on its connection attempt; getters read live state. */
@@ -68,7 +69,25 @@ async function promptPassphraseAndRetry(
   host.setCachedPassphrase(val)
   retryConfig.passphrase = val
   host.respawnProxy(retryConfig, effectiveProxy)
-  await host.connect(retryConfig)
+  try {
+    await host.connect(retryConfig)
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      isHostKeyVerificationError(error) ||
+      !isAgentFallbackError(error) ||
+      !didDeferKeyboardInteractive(retryConfig) ||
+      host.isKeyboardInteractiveCancelled() ||
+      !host.isCurrentAttempt()
+    ) {
+      throw error
+    }
+    const challengeConfig = buildConnectConfig(host.target, resolved, {
+      keyboardInteractiveOnly: true
+    })
+    host.respawnProxy(challengeConfig, effectiveProxy)
+    await host.connect(challengeConfig)
+  }
   return true
 }
 
@@ -136,7 +155,8 @@ export async function recoverFailedSsh2Attempt(
     const keyConfig = buildConnectConfig(host.target, resolved, {
       includeAgent: false,
       includePrivateKey: true,
-      skippedIdentityFiles
+      skippedIdentityFiles,
+      deferKeyboardInteractiveForCertificate: attempt.deferKeyboardInteractiveForCertificate
     })
     // After agent failure, later credential retries must use the selected key config.
     credentialRetryConfig = keyConfig
@@ -185,32 +205,34 @@ export async function recoverFailedSsh2Attempt(
             return
           }
         }
-        // MaxAuthTries may drop the key retry before its deferred host challenge; offer that challenge alone.
-        if (
-          isAgentFallbackError(authError) &&
-          didDeferKeyboardInteractive(config) &&
-          !didOfferKeyboardInteractive(keyConfig)
-        ) {
-          const challengeConfig = buildConnectConfig(host.target, resolved, {
-            keyboardInteractiveOnly: true
-          })
-          host.respawnProxy(challengeConfig, effectiveProxy)
-          try {
-            await host.connect(challengeConfig)
-            return
-          } catch (challengeErr) {
-            if (
-              !(challengeErr instanceof Error) ||
-              isHostKeyVerificationError(challengeErr) ||
-              host.isKeyboardInteractiveCancelled()
-            ) {
-              host.killProxyIfCurrent()
-              throw challengeErr
-            }
-            authError = challengeErr
-          }
-        }
       }
+    }
+  }
+
+  // A failed certificate may have no local key to retry. Restore its deferred first-factor
+  // challenge too, while retaining the existing post-agent MaxAuthTries recovery.
+  if (
+    isAgentFallbackError(authError) &&
+    didDeferKeyboardInteractive(config) &&
+    !didOfferKeyboardInteractive(credentialRetryConfig)
+  ) {
+    const challengeConfig = buildConnectConfig(host.target, resolved, {
+      keyboardInteractiveOnly: true
+    })
+    host.respawnProxy(challengeConfig, effectiveProxy)
+    try {
+      await host.connect(challengeConfig)
+      return
+    } catch (challengeErr) {
+      if (
+        !(challengeErr instanceof Error) ||
+        isHostKeyVerificationError(challengeErr) ||
+        host.isKeyboardInteractiveCancelled()
+      ) {
+        host.killProxyIfCurrent()
+        throw challengeErr
+      }
+      authError = challengeErr
     }
   }
 

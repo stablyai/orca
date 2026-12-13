@@ -49,7 +49,7 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean } = {}
+  options: { deferKeyboardInteractive?: () => boolean | Promise<boolean> } = {}
 ): void {
   const firstKey = keys[0]
   if (firstKey) {
@@ -93,7 +93,7 @@ export function configurePrivateKeyAuthentication(
         return method !== 'none' && offered.includes(method)
       })
     }
-    let attempt = queue.shift()
+    const attempt = queue.shift()
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
     // are tried. A host that lists keyboard-interactive offers it as a first factor, so skip it while
     // publickey is listed too (otherwise the deferred key cannot help). After an agent sign the host
@@ -105,10 +105,24 @@ export function configurePrivateKeyAuthentication(
       Array.isArray(authsLeft) &&
       authsLeft.includes('keyboard-interactive') &&
       authsLeft.includes('publickey') &&
-      options.deferKeyboardInteractive?.()
+      options.deferKeyboardInteractive
     ) {
-      deferredKeyboardInteractive.add(config)
-      attempt = queue.shift()
+      const decision = options.deferKeyboardInteractive()
+      const continueAuthentication = (defer: boolean): void => {
+        if (defer) {
+          deferredKeyboardInteractive.add(config)
+          next((queue.shift() ?? false) as Parameters<NextAuthHandler>[0])
+        } else {
+          offeredKeyboardInteractive.add(config)
+          next('keyboard-interactive')
+        }
+      }
+      if (typeof decision === 'boolean') {
+        continueAuthentication(decision)
+      } else {
+        void decision.then(continueAuthentication, () => continueAuthentication(false))
+      }
+      return
     }
     if (attempt === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)

@@ -21,6 +21,8 @@ export type BuildConnectConfigOptions = {
   keyboardInteractiveOnly?: boolean
   /** Collects identity files this config could not use, for the attempt's final error. */
   skippedIdentityFiles?: SkippedIdentityFiles
+  /** OpenSSH certificate identities should precede an alternative first-factor challenge. */
+  deferKeyboardInteractiveForCertificate?: () => Promise<boolean>
 }
 
 // ssh2 parses privateKey before agent auth; defer encrypted keys until the post-agent passphrase path.
@@ -64,16 +66,17 @@ export function buildConnectConfig(
     keys,
     findEncryptedPrivateKeyPath(keys),
     {
-      // Defer the host challenge only for one usable unencrypted post-agent key; multiple attempts risk MaxAuthTries. Read deferred files lazily only after agent failure.
+      // Read deferred keys/certificates only when the server still offers both first factors.
       deferKeyboardInteractive:
-        keys.length === 0 && !options.keyboardInteractiveOnly
+        !options.keyboardInteractiveOnly &&
+        (keys.length === 0 || options.deferKeyboardInteractiveForCertificate)
           ? () => {
-              if (deferralDecision === undefined) {
+              if (keys.length === 0 && deferralDecision === undefined) {
                 const deferredKeys = resolvePrivateKeys(target, resolved)
                 deferralDecision =
                   deferredKeys.length === 1 && isUnencryptedPrivateKey(deferredKeys[0].contents)
               }
-              return deferralDecision
+              return deferralDecision || options.deferKeyboardInteractiveForCertificate?.() || false
             }
           : undefined
     }

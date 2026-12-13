@@ -77,8 +77,6 @@ export function verifiedHostKeySshArgs(pin: SystemSshVerifiedHostKeyOptions): st
     '-o',
     'UpdateHostKeys=no',
     '-o',
-    'CheckHostIP=no',
-    '-o',
-    `HostKeyAlias=${pin.hostKeyAlias}`
+    'CheckHostIP=no'
   ]
 }

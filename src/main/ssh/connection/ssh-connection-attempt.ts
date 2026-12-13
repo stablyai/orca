@@ -25,6 +25,7 @@ import {
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
 import { SshConnectionSystemTransport } from './ssh-connection-system-transport'
+import { requiresSystemSshForCertificate } from '../system-transport/ssh-certificate-transport'
 
 const SSH_KEYBOARD_INTERACTIVE_MAX_PROMPTS = 8
 
@@ -110,6 +111,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     this.setState('connecting')
     this.killProxy()
     this.keyboardInteractiveCancelled = false
+    this.certificateAuthenticationFailure = null
     this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }
 
     const resolved = await resolveWithSshG(this.target.configHost || this.target.label).catch(
@@ -146,7 +148,13 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     this.resetSystemTransport()
 
     const skippedIdentityFiles: SkippedIdentityFiles = new Map()
-    const config = buildConnectConfig(this.target, resolved, { skippedIdentityFiles })
+    let certificateAvailable: Promise<boolean> | undefined
+    const deferKeyboardInteractiveForCertificate = (): Promise<boolean> =>
+      (certificateAvailable ??= requiresSystemSshForCertificate(this.target, resolved))
+    const config = buildConnectConfig(this.target, resolved, {
+      skippedIdentityFiles,
+      deferKeyboardInteractiveForCertificate
+    })
 
     // ssh2 needs resolved ProxyCommand/ProxyJump spawned as config.sock.
     const effectiveProxy = resolveEffectiveProxy(this.target, resolved)
@@ -171,15 +179,29 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       }
       await recoverFailedSsh2Attempt(
         err,
-        { config, resolved, effectiveProxy, skippedIdentityFiles },
-        this.credentialFallbackHost(connectGeneration)
+        {
+          config,
+          resolved,
+          effectiveProxy,
+          skippedIdentityFiles,
+          deferKeyboardInteractiveForCertificate
+        },
+        this.credentialFallbackHost(connectGeneration, resolved)
       ).catch((finalErr: unknown) => {
-        throw withSkippedIdentityFileDetail(finalErr, skippedIdentityFiles)
+        throw withSkippedIdentityFileDetail(
+          this.isCurrentConnectAttempt(connectGeneration)
+            ? this.withCertificateAuthenticationDetail(finalErr)
+            : finalErr,
+          skippedIdentityFiles
+        )
       })
     }
   }
 
-  private credentialFallbackHost(connectGeneration: number): Ssh2CredentialFallbackHost {
+  private credentialFallbackHost(
+    connectGeneration: number,
+    resolved: SshResolvedConfig | null
+  ): Ssh2CredentialFallbackHost {
     return {
       target: this.target,
       hasCredentialPrompter: () => Boolean(this.callbacks.onCredentialRequest),
@@ -195,7 +217,15 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       },
       isKeyboardInteractiveCancelled: () => this.keyboardInteractiveCancelled,
       isCurrentAttempt: () => this.isCurrentConnectAttempt(connectGeneration),
-      connect: (config) => this.doSsh2Connect(config, connectGeneration),
+      connect: async (config) => {
+        try {
+          await this.doSsh2Connect(config, connectGeneration)
+        } catch (error) {
+          if (!(await this.tryCertificateTransport(error, config, resolved, connectGeneration))) {
+            throw error
+          }
+        }
+      },
       respawnProxy: (config, proxy) => this.respawnProxy(config, proxy, connectGeneration),
       killProxyIfCurrent: () => this.killProxyIfCurrent(connectGeneration),
       isPinnedByOrcaHostKeyStore: () => this.orcaStorePinnedGeneration === connectGeneration,

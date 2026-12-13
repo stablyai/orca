@@ -22,6 +22,24 @@ import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createSystemSshVerifiedHostKey } from '../host-keys/system-ssh-verified-host-key'
 
 export abstract class SshConnectionSystemTransport extends SshConnectionTeardown {
+  protected certificateAuthenticationFailure: Error | null = null
+
+  protected withCertificateAuthenticationDetail(error: unknown): unknown {
+    if (
+      error instanceof Error &&
+      isAuthError(error) &&
+      !this.keyboardInteractiveCancelled &&
+      this.certificateAuthenticationFailure
+    ) {
+      error.message +=
+        ` ${this.certificateAuthenticationFailure.message}` +
+        ' The certificate fallback is non-interactive: encrypted certificate keys must already' +
+        ' be unlocked in ssh-agent. Certificate authentication requiring an additional' +
+        ' interactive factor is not supported.'
+    }
+    return error
+  }
+
   /** Certificates are a public-key fallback, never a reason to skip the existing trust or password path. */
   protected async tryCertificateTransport(
     error: unknown,
@@ -77,6 +95,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         !isDefiniteSystemSshHostFailure(probeError) &&
         (isAuthError(probeError) || isPassphraseError(probeError))
       ) {
+        this.certificateAuthenticationFailure = probeError
         return false
       }
       throw probeError
