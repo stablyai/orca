@@ -35,6 +35,7 @@ export class RemoteRuntimeCompatGate {
   private checked = false
   private connectionAfterWake: PairedRuntimeConnection | null = null
   private relayMachineName: Promise<string> | null = null
+  private relayedHostStatus: RuntimeStatus | null = null
 
   constructor(
     private readonly userDataPath: string,
@@ -105,32 +106,92 @@ export class RemoteRuntimeCompatGate {
     )
   }
 
-  // Every relayed call is vetted on its own socket: the status that vouches is the one it rides on.
+  // Every relayed call is vetted on its own socket: the machine's status that vouches for the relay
+  // is the one the call rides on. The call runs on the WSL host, so its compat and its request
+  // selection are judged against the host's own status, read once like the direct path's check.
   private async sendRelayed<TResult>(
     args: Parameters<RemoteRuntimeCompatGate['send']>[0],
     connection: PairedRuntimeConnection,
     route: RelayedWslRoute
   ): Promise<RuntimeRpcResponse<TResult>> {
     const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
+    const selection = args.requestSelection
+    const statusOnly = args.method === 'status.get' && !selection
+    const hostStatus =
+      statusOnly || (this.relayedHostStatus && !selection)
+        ? null
+        : await this.readRelayedHostStatus(args, connection, route, name)
+    const sent = await this.sendVetted<TResult>(args, connection, route, name, {
+      method: args.method,
+      params: args.params,
+      envelope: args.envelope,
+      selection:
+        selection && hostStatus
+          ? { ...selection, paramsForStatus: () => selection.paramsForStatus(hostStatus) }
+          : undefined
+    })
+    if (statusOnly && sent.ok) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
+      this.noteRelayedHostStatus(sent.result as RuntimeStatus)
+    }
+    return sent
+  }
+
+  private async readRelayedHostStatus(
+    args: Parameters<RemoteRuntimeCompatGate['send']>[0],
+    connection: PairedRuntimeConnection,
+    route: RelayedWslRoute,
+    name: string
+  ): Promise<RuntimeStatus> {
+    const response = await this.sendVetted<RuntimeStatus>(args, connection, route, name, {
+      method: 'status.get',
+      params: undefined,
+      envelope: undefined,
+      selection: undefined
+    })
+    if (response.ok === false) {
+      throw new RuntimeRpcFailureError(response)
+    }
+    this.noteRelayedHostStatus(response.result)
+    return response.result
+  }
+
+  private noteRelayedHostStatus(status: RuntimeStatus): void {
+    this.noteVerifiedStatus(status)
+    this.relayedHostStatus = status
+  }
+
+  /** One call to the WSL host, sent only once the machine's own status on its socket vouches. */
+  private async sendVetted<TResult>(
+    args: Parameters<RemoteRuntimeCompatGate['send']>[0],
+    connection: PairedRuntimeConnection,
+    route: RelayedWslRoute,
+    name: string,
+    call: {
+      method: string
+      params: unknown
+      envelope: RuntimeOrchestrationEnvelope | undefined
+      selection: RuntimeRequestSelection | undefined
+    }
+  ): Promise<RuntimeRpcResponse<TResult>> {
     let machineRuntimeId: string | null = null
     const response = await args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
       connection,
-      args.method,
-      args.params,
+      call.method,
+      call.params,
       args.timeoutMs,
       (status) => {
         if (status.ok === false) {
           throw new RuntimeRpcFailureError(status)
         }
         assertMachineRelays(status, name)
-        this.noteVerifiedStatus(status.result)
         machineRuntimeId = status._meta.runtimeId
         recordRuntimeEnvironmentUsage(this.userDataPath, route.pairedEnvironmentId, {
           runtimeId: status._meta.runtimeId
         })
       },
-      { ...args.envelope, executionHost: route.executionHost },
-      args.requestSelection,
+      { ...call.envelope, executionHost: route.executionHost },
+      call.selection,
       args.signal
     )
     return relayedRefusalForCli(response, { name, runtimeId: machineRuntimeId })

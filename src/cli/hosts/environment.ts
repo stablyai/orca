@@ -175,19 +175,23 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 /** Each paired machine's own WSL hosts, dialed in parallel; reads only their catalogs. */
-async function listRelayedWslHostsForCli(paired: readonly { id: string; name: string }[]) {
+async function listRelayedWslHostsForCli(
+  paired: readonly { id: string; name: string; source?: string; orcadDeployment?: unknown }[]
+) {
   if (paired.length === 0) {
     return { hosts: [], unknown: [] }
   }
-  const [{ listRelayedWslHostEntries }, { resolveRemoteConnection }, transport] = await Promise.all(
-    [
-      import('./relayed-wsl-host-list.js'),
-      import('../runtime/pairing/runtime-remote-pairing.js'),
-      import('../runtime/connection/websocket-transport.js')
-    ]
-  )
+  const [
+    { listRelayedWslHostEntries, couldRelayWslHosts },
+    { resolveRemoteConnection },
+    transport
+  ] = await Promise.all([
+    import('./relayed-wsl-host-list.js'),
+    import('../runtime/pairing/runtime-remote-pairing.js'),
+    import('../runtime/connection/websocket-transport.js')
+  ])
   const userDataPath = getDefaultUserDataPath()
-  return await listRelayedWslHostEntries(paired, {
+  return await listRelayedWslHostEntries(paired.filter(couldRelayWslHosts), {
     resolveConnection: (environmentId) =>
       resolveRemoteConnection(userDataPath, null, environmentId),
     sendWithStatusPreflight: (connection, method, params, timeoutMs, validateStatus) =>

@@ -90,7 +90,7 @@ export async function sendWebSocketRequest<TResult>(
       undefined,
       undefined
     )
-    return await readStagedReply(connection, response, timeoutMs, envelope, signal)
+    return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -122,7 +122,7 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       requestSelection,
       undefined
     )
-    return await readStagedReply(connection, response, timeoutMs, envelope, signal)
+    return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -136,18 +136,15 @@ async function readStagedReply<TResult>(
   connection: PairedRuntimeConnection,
   response: RuntimeRpcResponse<TResult>,
   timeoutMs: number,
-  envelope: RuntimeOrchestrationEnvelope | undefined,
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
-  // A relayed host staged the reply, so its parts are read from that host too.
-  const executionHost = envelope?.executionHost
   return await readRuntimeRpcStagedReply(response, (params) =>
     sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
       connection,
       RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
       params,
       timeoutMs,
-      executionHost ? { executionHost } : undefined,
+      undefined,
       undefined,
       signal,
       CLI_CLIENT_CAPABILITIES

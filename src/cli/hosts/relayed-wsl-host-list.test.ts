@@ -70,7 +70,9 @@ vi.mock('../../shared/remote-runtime/host-store/runtime-environment-store', () =
   listEnvironments: async () => [
     { id: 'windows', name: 'Windows' },
     { id: 'old-pc', name: 'Old PC' },
-    { id: 'laptop', name: 'Laptop' }
+    { id: 'laptop', name: 'Laptop' },
+    { id: 'vm', name: 'Recipe VM', source: 'ephemeral-vm' },
+    { id: 'box', name: 'Managed box', orcadDeployment: { kind: 'ssh' } }
   ]
 }))
 
@@ -139,7 +141,8 @@ describe('host list’s relayed WSL hosts', () => {
       },
       expect.objectContaining({ name: 'Debian on Windows', state: 'idle' })
     ])
-    // An older machine has no relayed hosts; an unreachable one may have some we can't see now.
+    // An older machine has no relayed hosts; an unreachable desktop may have some we can't see now.
+    // A recipe VM or a managed server never relays, so it is not asked, even while it is offline.
     expect(result.relayedWslUnknown).toEqual(['Laptop'])
   })
 })

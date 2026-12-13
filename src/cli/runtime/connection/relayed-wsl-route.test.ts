@@ -3,21 +3,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { RuntimeClient } from '../client'
-import {
-  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-  RUNTIME_RPC_REPLY_STAGED_CODE
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { relayedRefusalForCli } from './relayed-wsl-route'
 
 type Sent = { method: string; params: unknown; executionHost: unknown }
 
-const { machine, sent, dialed, recorded, nextReply } = vi.hoisted(() => {
+const { machine, wslHost, sent, dialed, recorded, nextReply } = vi.hoisted(() => {
   const capabilities: string[] = []
+  const hostStatus = { runtimeProtocolVersion: 1, capabilities: ['wsl-host-capability'] }
   const sentCalls: Sent[] = []
   const dialedSelectors: (string | null)[] = []
   const usage: [string, unknown][] = []
   const reply: { value: null | ((method: string, params: unknown) => unknown) } = { value: null }
   return {
     machine: { capabilities },
+    wslHost: hostStatus,
     sent: sentCalls,
     dialed: dialedSelectors,
     recorded: usage,
@@ -34,23 +33,28 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     params: unknown,
     _timeoutMs: number,
     envelope?: { executionHost?: unknown },
-    validateStatus?: (status: unknown) => void
+    validateStatus?: (status: unknown) => void,
+    _signal?: unknown,
+    _capabilities?: unknown,
+    requestSelection?: { paramsForStatus: (status: unknown) => unknown }
   ) => {
+    const machineStatus = {
+      runtimeProtocolVersion: 1,
+      minCompatibleRuntimeClientVersion: 0,
+      capabilities: machine.capabilities
+    }
     validateStatus?.({
       id: 's',
       ok: true,
-      result: {
-        runtimeProtocolVersion: 1,
-        minCompatibleRuntimeClientVersion: 0,
-        capabilities: machine.capabilities
-      },
+      result: machineStatus,
       _meta: { runtimeId: 'windows-runtime' }
     })
-    sent.push({ method, params, executionHost: envelope?.executionHost })
+    // As the real socket does, a selection is made from the status read on this socket: the machine's.
+    const sentParams = requestSelection ? requestSelection.paramsForStatus(machineStatus) : params
+    sent.push({ method, params: sentParams, executionHost: envelope?.executionHost })
     const reply = nextReply.value?.(method, params)
-    return (
-      reply ?? { id: 'r', ok: true, result: { ran: method }, _meta: { runtimeId: 'wsl-runtime' } }
-    )
+    const result = method === 'status.get' ? { ...wslHost } : { ran: method }
+    return reply ?? { id: 'r', ok: true, result, _meta: { runtimeId: 'wsl-runtime' } }
   }
 }))
 vi.mock('../pairing/runtime-remote-pairing', () => ({
@@ -70,8 +74,9 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', (
   listEnvironments: async () => [{ id: 'windows', name: 'Windows' }]
 }))
 vi.mock('../../../shared/remote-runtime/protocol/protocol-compat', () => ({
-  evaluateRuntimeCompat: () => ({ kind: 'compatible' }),
-  describeRuntimeCompatBlock: () => ''
+  evaluateRuntimeCompat: (input: { serverProtocolVersion?: number }) =>
+    input.serverProtocolVersion === 99 ? { kind: 'blocked' } : { kind: 'compatible' },
+  describeRuntimeCompatBlock: () => 'blocked'
 }))
 
 const SELECTOR = 'relayed-wsl:windows:wsl%3AUbuntu'
@@ -83,6 +88,7 @@ beforeEach(() => {
   dialed.length = 0
   recorded.length = 0
   nextReply.value = null
+  wslHost.runtimeProtocolVersion = 1
 })
 
 describe('a call under a relayed WSL host selector', () => {
@@ -120,28 +126,34 @@ describe('a call under a relayed WSL host selector', () => {
     ).toBe(true)
   })
 
-  it('reads a staged reply’s parts from the WSL host that staged it', async () => {
-    const whole = { id: 'r', ok: true, result: { big: true }, _meta: { runtimeId: 'wsl-runtime' } }
-    const text = JSON.stringify(whole)
-    nextReply.value = (method) =>
-      method === RUNTIME_RPC_READ_STAGED_REPLY_METHOD
-        ? { id: 'p', ok: true, result: { text }, _meta: { runtimeId: 'wsl-runtime' } }
-        : {
-            id: 'r',
-            ok: false,
-            error: {
-              code: RUNTIME_RPC_REPLY_STAGED_CODE,
-              message: 'staged',
-              data: { replyId: 'reply-1', length: text.length }
-            },
-            _meta: { runtimeId: 'wsl-runtime' }
-          }
-    const response = await client().call('worktree.ps')
-    expect(response.result).toEqual({ big: true })
-    expect(sent.map((call) => [call.method, call.executionHost])).toEqual([
-      ['worktree.ps', 'runtime:wsl%3AUbuntu'],
-      [RUNTIME_RPC_READ_STAGED_REPLY_METHOD, 'runtime:wsl%3AUbuntu']
+  it('selects params and checks compat against the WSL host’s own status, not the machine’s', async () => {
+    const runtime = client()
+    const selection = {
+      paramsForStatus: (status: unknown) => ({
+        seen:
+          typeof status === 'object' && status !== null && 'capabilities' in status
+            ? status.capabilities
+            : null
+      })
+    }
+    await runtime.call('repo.list', undefined, { requestSelection: selection })
+    expect(sent).toEqual([
+      { method: 'status.get', params: undefined, executionHost: 'runtime:wsl%3AUbuntu' },
+      {
+        method: 'repo.list',
+        params: { seen: ['wsl-host-capability'] },
+        executionHost: 'runtime:wsl%3AUbuntu'
+      }
     ])
+    // The host's status is read once, as the direct path checks once; later calls go straight out.
+    sent.length = 0
+    await runtime.call('worktree.ps')
+    expect(sent.map((call) => call.method)).toEqual(['worktree.ps'])
+
+    wslHost.runtimeProtocolVersion = 99
+    sent.length = 0
+    await expect(client().call('repo.list')).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(sent.map((call) => call.method)).toEqual(['status.get'])
   })
 
   it('names the machine and how to start a stopped host when the machine can’t reach it', async () => {
@@ -164,5 +176,17 @@ describe('a call under a relayed WSL host selector', () => {
       )
     })
     expect(failure instanceof Error ? failure.message : '').not.toContain('your computer')
+  })
+
+  it('keeps the WSL host’s own words when the host, not the machine, refused', () => {
+    const fromHost = {
+      id: 'r',
+      ok: false as const,
+      error: { code: 'remote_runtime_unavailable', message: 'The repo is on a stopped volume.' },
+      _meta: { runtimeId: 'wsl-runtime' }
+    }
+    expect(relayedRefusalForCli(fromHost, { name: 'Windows', runtimeId: 'windows-runtime' })).toBe(
+      fromHost
+    )
   })
 })
