@@ -28,7 +28,10 @@ import {
   placeMobileSessionTabEntries
 } from './mobile-session-tabs-sheet-sections'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
-import { mobileSessionTabStopKind, type MobileSessionTabStop } from './MobileSessionTabStopConfirm'
+import {
+  mobileSessionTabStopPrompt,
+  type MobileSessionTabStop
+} from './MobileSessionTabStopConfirm'
 import {
   SIDEBAR_MARK_SIZE,
   SidebarRow,
@@ -125,12 +128,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       return
     }
     // Any pane still running asks first, whatever the split's most urgent state says.
-    const running = closing.find(
-      (row) => !keepsRunningOnClose?.(row.tab) && mobileSessionTabStopKind(row.dotState) !== null
-    )
-    const stop = running ? mobileSessionTabStopKind(running.dotState) : null
-    if (running && stop) {
-      onStopTabs({ tabs: closing.map((row) => row.tab), title: running.title, kind: stop })
+    const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose)
+    if (stop) {
+      onStopTabs(stop)
       return
     }
     closingKeysRef.current.add(key)

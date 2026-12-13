@@ -33,6 +33,7 @@ import {
 } from './use-mobile-session-tab-summaries'
 import { SidebarFade } from './MobileSessionSidebarFade'
 import {
+  useMobileSessionKeepRunningOnClose,
   useMobileSessionTabStopConfirm,
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
@@ -41,7 +42,6 @@ import {
   isSidebarHeaderScrolled
 } from './mobile-session-sidebar-scroll'
 import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
-import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 
 const PILL_HEIGHT = 48
 
@@ -106,18 +106,7 @@ export function MobileSessionSidebar({
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
   )
-  useEffect(
-    () => (client ? mobileStructuredSessionStatusFeed(client).subscribe(() => {}) : undefined),
-    [client]
-  )
-  const keepsRunningOnClose = useCallback(
-    (tab: MobileSessionTabSummary['tab']) =>
-      tab.type === 'agent-session' &&
-      client !== null &&
-      mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
-        ?.keepRunningOnClose === true,
-    [client]
-  )
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || connState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
