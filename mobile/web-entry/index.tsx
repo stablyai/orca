@@ -20,10 +20,10 @@ import {
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-bootstrap'
 import {
   automationCatalogReadResultSchema,
-  BRIDGE_AUTOMATION_CATALOG_VERB,
-  linkOpenResultSchema,
-  storageReadResultSchema
-} from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+  BRIDGE_AUTOMATION_CATALOG_VERB
+} from '../src/mobile-web-shell/bridge/native-capabilities/bridge-automation-catalog-verb'
+import { linkOpenResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-page-storage-verb'
 import {
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_HOST_CATALOGS_GRANT,

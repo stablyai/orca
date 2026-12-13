@@ -45,9 +45,9 @@ import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-r
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   isBridgeHostFileVerb,
-  storageReadParamsSchema,
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
+import { storageReadParamsSchema } from './bridge/native-capabilities/bridge-page-storage-verb'
 import { ShellPageCover } from './presentation/ShellWaitingFrame'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {

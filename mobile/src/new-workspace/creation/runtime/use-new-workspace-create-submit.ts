@@ -218,8 +218,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       if (!(await saveStartupPolicy(client, setupRepo, args.setupWait, args.setError))) {
         return
       }
-      const createdWithAgentId =
-        args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
+      const agentId = args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
       const trimmedNote = args.note.trim() || undefined
       const result = selection
         ? await createWorkspaceFromComposerSource({
@@ -242,12 +241,11 @@ export function useNewWorkspaceCreateSubmit(args: {
           })
         : await createBlankWorkspace({
             client,
-            repoId: selectedRepo.id,
+            repo: selectedRepo,
             baseName,
-            branchNameOverride:
-              selectedRepo.kind === 'folder' ? undefined : args.composer.branchNameOverride,
+            branchNameOverride: args.composer.branchNameOverride,
             nameWasGenerated: !trimmedName,
-            createdWithAgentId,
+            createdWithAgentId: agentId,
             comment: trimmedNote,
             setupDecision,
             approvedSetupHash: setupApproval?.approvedSetupHash,

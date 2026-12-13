@@ -10,11 +10,13 @@ import type { WorktreeCreateAgentLaunch } from '../../session/agent-launch/agent
 import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempotency-policy'
 import { startupAgentCreateFields, type WorkspaceCreateParams } from './workspace-create-params'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../src/shared/worktree/create-types'
+import type { MobileWorkspaceRepo } from './forms/new-worktree-modal-types'
 
 export async function createBlankWorkspace(args: {
   client: RpcClient
-  repoId: string
+  repo: Pick<MobileWorkspaceRepo, 'id' | 'kind'>
   baseName: string
+  // Sent for the worktree a repo creates. A folder workspace has no branch to name.
   branchNameOverride?: string
   createdWithAgentId: TuiAgent | undefined
   comment: string | undefined
@@ -29,7 +31,7 @@ export async function createBlankWorkspace(args: {
   const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.createdWithAgentId
     ? { agent: args.createdWithAgentId, supported: args.agentLaunchSupported }
     : undefined
-  const branchNameOverride = args.branchNameOverride
+  const branchNameOverride = args.repo.kind === 'folder' ? undefined : args.branchNameOverride
   return createWorktreeWithNameRetry({
     client: args.client,
     baseName: args.baseName,
@@ -40,7 +42,7 @@ export async function createBlankWorkspace(args: {
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name, attempt) => {
       const params: WorkspaceCreateParams = {
-        repo: `id:${args.repoId}`,
+        repo: `id:${args.repo.id}`,
         setupDecision: args.setupDecision,
         name,
         ...(branchNameOverride
