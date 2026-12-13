@@ -79,6 +79,8 @@ export function createBotTurnContext(
     await Promise.all([turnEnd.stored(sessionId), firstRunEnd.stored(sessionId)])
     return given.get(sessionId)
   }
+  const readRecent = (botId: string, sessionId: string, lists: Given['lists']) =>
+    recentChats(botId, sessionId, lists.chatsSnapshot ?? null).catch(() => null)
   const update = (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>): void => {
     const entry = given.get(sessionId)
     if (entry) {
@@ -116,6 +118,93 @@ export function createBotTurnContext(
       name: bot?.name ?? name
     }
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
+  }
+  const planTurn = async (
+    sessionId: string,
+    message: AgentJournalMessageItem,
+    held: Held,
+    clientMessageId: string | undefined,
+    personTurn: boolean
+  ): Promise<TurnPlan | null> => {
+    const stored = await storedAfterTurn(sessionId)
+    if (!stored) {
+      return null
+    }
+    const gen = compactionGeneration(sessionId)
+    update(sessionId, rewoundBotTurnFiles(stored, held))
+    const current = given.get(sessionId) ?? stored
+    const receiptVersion = record.version(current.botId)
+    const baseLists = current.lists
+    const [entry, files, work, topics, initialRecent, unanswered] = await Promise.all([
+      relinked(sessionId, current),
+      readBotHomeFiles(fs, current.folder),
+      personTurn ? workNote(sessionId, message).catch(() => null) : Promise.resolve(null),
+      readTopics(current.folder),
+      personTurn ? readRecent(current.botId, sessionId, baseLists) : Promise.resolve(null),
+      turnNote(sessionId, current.botId, message, clientMessageId, current).catch(() => null)
+    ])
+    // If lists were invalidated mid-read, rebuild against the current baseline instead of a stale diff.
+    const recent =
+      personTurn && entry.lists !== baseLists && baseLists.chatsSnapshot
+        ? await readRecent(current.botId, sessionId, entry.lists)
+        : initialRecent
+    const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
+    update(sessionId, home.atStart)
+    const skillsNow = skillsUpdate(entry)
+    const rules = carriesBotFirstRunRules(message)
+      ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      : null
+    const lists = recent && botTurnListsUpdate(entry.lists, recent, clientMessageId)
+    const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
+    const noteKeys = noteContextKeys(unanswered)
+    const botContextKeys =
+      home.contextKeys || listKeys || Object.keys(noteKeys).length > 0
+        ? { ...home.contextKeys, ...listKeys, ...noteKeys }
+        : undefined
+    const isCurrent = () => {
+      if (compactionGeneration(sessionId) !== gen) {
+        return false
+      }
+      if (!personTurn) {
+        return true
+      }
+      const latest = given.get(sessionId)
+      return latest?.launchedHomeKeys === stored.launchedHomeKeys && latest.lists === entry.lists
+    }
+    const parts = [
+      rules,
+      ...home.updates,
+      skillsNow?.text,
+      lists?.text,
+      work,
+      unanswered?.text
+    ].filter(Boolean)
+    if (parts.length === 0 && !unanswered) {
+      return withOrcaRules(sessionId, entry, held, null)
+    }
+    return withOrcaRules(sessionId, entry, held, {
+      text: parts.join('\n\n'),
+      ...(home.note ? { note: home.note } : {}),
+      ...(botContextKeys ? { botContextKeys } : {}),
+      ...(personTurn
+        ? {
+            uncertain: () =>
+              lists && isCurrent() ? recordListInvalidation(sessionId, lists.uncertain) : undefined
+          }
+        : {}),
+      given: withNoteGiven(unanswered, () => {
+        if (!isCurrent()) {
+          return
+        }
+        update(sessionId, {
+          ...home.given(),
+          ...(rules ? { firstRunRulesGiven: true } : {}),
+          ...(lists ? { lists: lists.next } : {}),
+          ...(skillsNow ? { skills: skillsNow.skills } : {}),
+          ...noteKeys
+        })
+      })
+    })
   }
   return {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
@@ -177,118 +266,10 @@ export function createBotTurnContext(
       const lists = unrunBotLists(given.get(sessionId)?.lists, id)
       return lists && recordListInvalidation(sessionId, lists)
     },
-    launchUpdate: async (sessionId, message, held) => {
-      const stored = await storedAfterTurn(sessionId)
-      if (!stored) {
-        return null
-      }
-      const gen = compactions.get(sessionId) ?? 0
-      update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recorded = given.get(sessionId) ?? stored
-      const receiptVersion = record.version(stored.botId)
-      const [entry, files, topics, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
-        readTopics(stored.folder),
-        turnNote(sessionId, stored.botId, message, undefined, recorded).catch(() => null)
-      ])
-      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
-      update(sessionId, home.atStart)
-      const rules = carriesBotFirstRunRules(message)
-        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-        : null
-      const skillsNow = skillsUpdate(entry)
-      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const noteKeys = noteContextKeys(unanswered)
-      const botContextKeys =
-        home.contextKeys || Object.keys(noteKeys).length > 0
-          ? { ...home.contextKeys, ...noteKeys }
-          : undefined
-      const taken = withNoteGiven(unanswered, () => {
-        if ((compactions.get(sessionId) ?? 0) !== gen) {
-          return
-        }
-        update(sessionId, {
-          ...home.given(),
-          ...(rules ? { firstRunRulesGiven: true } : {}),
-          ...(skillsNow ? { skills: skillsNow.skills } : {}),
-          ...noteKeys
-        })
-      })
-      const plan =
-        text.length === 0 && !unanswered
-          ? null
-          : {
-              text: text.join('\n\n'),
-              ...(home.note ? { note: home.note } : {}),
-              ...(botContextKeys ? { botContextKeys } : {}),
-              given: taken
-            }
-      return withOrcaRules(sessionId, entry, held, plan)
-    },
-    plan: async (sessionId, message, held, clientMessageId) => {
-      const stored = await storedAfterTurn(sessionId)
-      if (!stored) {
-        return null
-      }
-      const gen = compactions.get(sessionId) ?? 0
-      update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recorded = given.get(sessionId) ?? stored
-      const receiptVersion = record.version(stored.botId)
-      const [entry, files, work, topics, recent, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
-        workNote(sessionId, message).catch(() => null),
-        readTopics(stored.folder),
-        recentChats(stored.botId, sessionId, stored.lists.chatsSnapshot ?? null).catch(() => null),
-        turnNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(() => null)
-      ])
-      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
-      update(sessionId, home.atStart)
-      const skillsNow = skillsUpdate(entry)
-      const rules = carriesBotFirstRunRules(message)
-        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-        : null
-      const lists = recent && botTurnListsUpdate(entry.lists, recent, clientMessageId)
-      const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
-      const noteKeys = noteContextKeys(unanswered)
-      const botContextKeys =
-        home.contextKeys || listKeys || Object.keys(noteKeys).length > 0
-          ? { ...home.contextKeys, ...listKeys, ...noteKeys }
-          : undefined
-      const isCurrent = () => {
-        const current = given.get(sessionId)
-        return (
-          compactionGeneration(sessionId) === gen &&
-          current?.launchedHomeKeys === stored.launchedHomeKeys &&
-          current.lists === entry.lists
-        )
-      }
-      const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [...home.updates, skillsNow?.text, lists?.text].filter(Boolean)
-      if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
-        return withOrcaRules(sessionId, entry, held, null)
-      }
-      return withOrcaRules(sessionId, entry, held, {
-        text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
-        ...(home.note ? { note: home.note } : {}),
-        ...(botContextKeys ? { botContextKeys } : {}),
-        uncertain: () =>
-          lists && isCurrent() ? recordListInvalidation(sessionId, lists.uncertain) : undefined,
-        given: withNoteGiven(unanswered, () => {
-          if (!isCurrent()) {
-            return
-          }
-          update(sessionId, {
-            ...home.given(),
-            ...(rules ? { firstRunRulesGiven: true } : {}),
-            ...(lists ? { lists: lists.next } : {}),
-            ...(skillsNow ? { skills: skillsNow.skills } : {}),
-            ...noteKeys
-          })
-        })
-      })
-    },
+    launchUpdate: (sessionId, message, held) =>
+      planTurn(sessionId, message, held, undefined, false),
+    plan: (sessionId, message, held, clientMessageId) =>
+      planTurn(sessionId, message, held, clientMessageId, true),
     handedOver: (sessionId) =>
       markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     turnRunning: (sessionId) => markTurnActive(sessionId),
@@ -302,9 +283,8 @@ export function createBotTurnContext(
       }
     },
     turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
-      const memory = { fs, chats, record, given, update, readTopics, compactionGeneration }
       const done = endBotTurnMemory(
-        memory,
+        { fs, chats, record, given, update, readTopics, compactionGeneration },
         sessionId,
         turnId,
         readItems,
