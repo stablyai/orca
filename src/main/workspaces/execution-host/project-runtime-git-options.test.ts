@@ -3,10 +3,12 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { Project } from '../../../shared/project/project-types'
 import { getLocalProjectWorktreeGitOptions } from './project-runtime-git-options'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
+import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 
 const { runningStateMock } = vi.hoisted(() => ({ runningStateMock: vi.fn() }))
 
-vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: runningStateMock,
   wasWslDistroWokenSince: () => false
 }))
