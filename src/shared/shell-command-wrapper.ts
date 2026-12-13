@@ -40,13 +40,14 @@ export function applyShellCommandWrapper(
     return normalizedCommand
   }
 
-  // Why: replace every variant ($CMD, $COMMAND, {command}) — stop-after-first
-  // leaves mixed templates like `echo $CMD && {command}` half-substituted.
-  if (SHELL_COMMAND_WRAPPER_PLACEHOLDERS.some((placeholder) => normalizedWrapper.includes(placeholder))) {
-    return SHELL_COMMAND_WRAPPER_PLACEHOLDERS.reduce(
-      (wrapped, placeholder) => wrapped.split(placeholder).join(normalizedCommand),
-      normalizedWrapper
+  // Why: replace every variant in one pass so mixed templates work without processing inserted command text.
+  if (
+    SHELL_COMMAND_WRAPPER_PLACEHOLDERS.some((placeholder) =>
+      normalizedWrapper.includes(placeholder)
     )
+  ) {
+    // Why: match only the original template so placeholder-like text inside a command stays literal.
+    return normalizedWrapper.replace(/\$COMMAND|\$CMD|\{command\}/g, () => normalizedCommand)
   }
 
   return `${normalizedWrapper} ${normalizedCommand}`

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { normalizeShellCommandWrapper } from '../../../../../shared/shell-command-wrapper'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
@@ -39,6 +39,7 @@ export function TerminalShellCommandWrapperSection({
   updateSettings
 }: TerminalShellCommandWrapperSectionProps): React.JSX.Element {
   const [draftState, setDraftState] = useState(() => createDraftState(settings.shellCommandWrapper))
+  const skipNextBlurCommit = useRef(false)
   const resolved = resolveDraftState(draftState, settings.shellCommandWrapper)
   if (resolved !== draftState) {
     setDraftState(resolved)
@@ -109,13 +110,20 @@ export function TerminalShellCommandWrapperSection({
                     draft: e.target.value
                   }))
                 }
-                onBlur={commit}
+                onBlur={() => {
+                  if (skipNextBlurCommit.current) {
+                    skipNextBlurCommit.current = false
+                    return
+                  }
+                  commit()
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     commit()
                     e.currentTarget.blur()
                   }
                   if (e.key === 'Escape') {
+                    skipNextBlurCommit.current = true
                     setDraftState(createDraftState(settings.shellCommandWrapper))
                     e.currentTarget.blur()
                   }

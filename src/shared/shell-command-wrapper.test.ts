@@ -61,6 +61,12 @@ describe('applyShellCommandWrapper', () => {
     )
   })
 
+  it('does not replace placeholder text inside the inserted command', () => {
+    expect(
+      applyShellCommandWrapper('devenv shell -- $COMMAND and $CMD', "claude 'explain $CMD'")
+    ).toBe("devenv shell -- claude 'explain $CMD' and claude 'explain $CMD'")
+  })
+
   it('exposes placeholders longest-first for callers that mirror the order', () => {
     expect([...SHELL_COMMAND_WRAPPER_PLACEHOLDERS]).toEqual(['$COMMAND', '$CMD', '{command}'])
   })
