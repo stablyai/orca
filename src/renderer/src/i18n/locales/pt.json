@@ -4378,7 +4378,8 @@
         "reconnectTimeout": "O servidor não se reconectou na versão atualizada.",
         "serverPolicyBlocked": "A política do administrador deste servidor não permite esta atualização.",
         "policyBlocked": "Esta atualização do servidor não é permitida pela sua política de atualização atual.",
-        "versionMismatch": "A atualização do servidor que foi baixada mudou antes da instalação. Verifique novamente antes de tentar outra vez."
+        "versionMismatch": "A atualização do servidor que foi baixada mudou antes da instalação. Verifique novamente antes de tentar outra vez.",
+        "runtimeChanged": "Este servidor foi reiniciado desde a última verificação. Verifique novamente antes de tentar outra vez."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "O espaço de trabalho não está conectado a um host Orca remoto.",

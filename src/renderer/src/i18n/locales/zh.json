@@ -21515,7 +21515,8 @@
         "reconnectTimeout": "服务器未以更新后的版本重新连接",
         "serverPolicyBlocked": "此服务器的管理员策略不允许此次更新。",
         "policyBlocked": "你当前的更新策略不允许此次服务器更新。",
-        "versionMismatch": "下载的服务器更新在安装前发生了变化。请重新检查后再重试。"
+        "versionMismatch": "下载的服务器更新在安装前发生了变化。请重新检查后再重试。",
+        "runtimeChanged": "此服务器自上次检查以来已重启。请重新检查后再重试。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作区未连接到远程 Orca 主机",

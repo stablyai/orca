@@ -22495,7 +22495,8 @@
         "reconnectTimeout": "Der Server hat sich nicht mit der aktualisierten Version wieder verbunden.",
         "serverPolicyBlocked": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu.",
         "policyBlocked": "Dieses Server-Update ist nach deiner aktuellen Update-Richtlinie nicht erlaubt.",
-        "versionMismatch": "Das heruntergeladene Server-Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst."
+        "versionMismatch": "Das heruntergeladene Server-Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst.",
+        "runtimeChanged": "Dieser Server wurde seit der letzten Prüfung neu gestartet. Prüfe erneut, bevor du es noch einmal versuchst."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Der Arbeitsbereich ist nicht mit einem entfernten Orca-Host verbunden.",

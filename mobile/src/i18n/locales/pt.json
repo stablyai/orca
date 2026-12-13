@@ -2976,6 +2976,7 @@
       "failedPolicy": "Esta atualização não é permitida pela sua política de atualização.",
       "failedServerPolicy": "A política do administrador deste servidor não permite esta atualização.",
       "failedVersionMismatch": "A atualização baixada mudou antes da instalação. Verifique novamente antes de tentar outra vez.",
+      "failedRuntimeChanged": "O Orca reiniciou desde a última verificação. Verifique novamente antes de tentar outra vez.",
       "failedGone": "O computador não oferece mais esta atualização.",
       "failedDownload": "O download foi interrompido.",
       "failedTimeout": "O computador parou de responder sobre a atualização.",

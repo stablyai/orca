@@ -2901,6 +2901,7 @@
       "failedPolicy": "你的更新政策不允許此更新。",
       "failedServerPolicy": "此伺服器管理員的原則不允許這次更新。",
       "failedVersionMismatch": "已下載的更新在安裝前有所變更。請先重新檢查再重試。",
+      "failedRuntimeChanged": "Orca 自上次檢查以來已重新啟動。請先重新檢查再重試。",
       "failedGone": "電腦已不再提供此更新。",
       "failedDownload": "下載已中斷。",
       "failedTimeout": "電腦已停止回報更新狀態。",

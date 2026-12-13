@@ -22498,7 +22498,8 @@
         "reconnectTimeout": "Sunucu, güncellenmiş sürümde yeniden bağlanmadı.",
         "serverPolicyBlocked": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
         "policyBlocked": "Bu sunucu güncellemesine mevcut güncelleme ilkeniz izin vermiyor.",
-        "versionMismatch": "İndirilen sunucu güncellemesi kurulumdan önce değişti. Yeniden denemeden önce tekrar kontrol edin."
+        "versionMismatch": "İndirilen sunucu güncellemesi kurulumdan önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
+        "runtimeChanged": "Bu sunucu son kontrolden bu yana yeniden başlatıldı. Yeniden denemeden önce tekrar kontrol edin."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "Çalışma alanı uzak bir Orca sunucusuna bağlı değil.",

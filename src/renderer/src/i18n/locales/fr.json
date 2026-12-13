@@ -22465,7 +22465,8 @@
         "reconnectTimeout": "Le serveur ne s'est pas reconnecté avec la version mise à jour.",
         "serverPolicyBlocked": "La stratégie définie par l’administrateur de ce serveur n’autorise pas cette mise à jour.",
         "policyBlocked": "Cette mise à jour du serveur n’est pas autorisée par votre politique de mise à jour actuelle.",
-        "versionMismatch": "La mise à jour du serveur téléchargée a changé avant l’installation. Vérifiez à nouveau avant de réessayer."
+        "versionMismatch": "La mise à jour du serveur téléchargée a changé avant l’installation. Vérifiez à nouveau avant de réessayer.",
+        "runtimeChanged": "Ce serveur a redémarré depuis la dernière vérification. Vérifiez à nouveau avant de réessayer."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "L'espace de travail n'est pas connecté à un hôte Orca distant.",

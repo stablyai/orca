@@ -2921,6 +2921,7 @@
       "updateComputerFirst": "请先更新 {{computer}}",
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
+      "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
       "updateInstructions": "更新说明："
     },
     "updateNotice": {
