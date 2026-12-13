@@ -134,7 +134,8 @@ export async function attemptReply(
   const target = { ...reader.target }
   const { text, id, request } = reply
   if (!id || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 4096) {
-    return 'not-ready'
+    console.warn('[imessage] skipping invalid reply')
+    return 'invalid'
   }
   const outcome = transaction(state, () => {
     const secret = connectionKey(state, connection, target)
