@@ -79,4 +79,22 @@ describe('re-owning a moved chat draft', () => {
     expect(records.get(scope)?.owner).toEqual(NEW)
     expect(storage.drafts.get(scope)?.owner).toEqual(NEW)
   })
+
+  it('does not mark text whose save failed as saved when the chat moves before the load', async () => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    storage.drafts.set(scope, { text: 'saved', images: [], savedAt: 1, owner: OLD })
+    storage.loadAll = () => new Promise(() => {})
+    setNativeChatComposerDraftStorageForTests(storage)
+    void hydrateNativeChatComposerDrafts()
+
+    storage.refuseWrites = true
+    appendToNativeChatComposerDraft(scope, { text: 'handed back' }, OLD)
+    await Promise.resolve()
+    storage.refuseWrites = false
+    reownNativeChatComposerDraft(scope, NEW)
+    await Promise.resolve()
+
+    // Only the owner changed. A newer save time would make the journal drop the unsaved text.
+    expect(storage.drafts.get(scope)).toEqual({ text: 'saved', images: [], savedAt: 1, owner: NEW })
+  })
 })

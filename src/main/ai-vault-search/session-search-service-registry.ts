@@ -22,6 +22,10 @@ import {
   type AiVaultSearchNamedSession
 } from '../../shared/ai-vault/search/ai-vault-search-title-match'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  hasAiVaultSearchQueryOperators,
+  splitAiVaultSearchQuery
+} from '../../shared/ai-vault/search/ai-vault-search-query-operators'
 import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
 
 let service: SessionSearchService | null = null
@@ -97,10 +101,13 @@ export async function searchSessionService(
   const moved = allMoved
     .slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
     .map(({ agent, sessionId, cwd }) => ({ agent, sessionId, cwd }))
-  // Past the cap a moved chat can sit in the wrong project, so a scoped answer says it may be off.
+  // Past the cap a moved chat can sit in the wrong folder, so an answer that filters by folder
+  // (a scope, path: or repo:) says it may be missing sessions.
   const movedCut =
     allMoved.length > moved.length &&
-    (resolvedScope !== undefined || (request.filters?.scopePaths?.length ?? 0) > 0)
+    (resolvedScope !== undefined ||
+      (request.filters?.scopePaths?.length ?? 0) > 0 ||
+      hasAiVaultSearchQueryOperators(splitAiVaultSearchQuery(request.query)))
   const hostScope =
     resolvedScope?.kind === 'resolved'
       ? { ...resolvedScope, ...(moved.length > 0 ? { moved } : {}) }

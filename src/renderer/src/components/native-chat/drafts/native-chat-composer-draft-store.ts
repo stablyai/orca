@@ -43,6 +43,7 @@ import {
   sameNativeChatComposerDraftImages
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import { reownSavedNativeChatComposerDraft } from './native-chat-composer-draft-saved-owner'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts
@@ -227,18 +228,16 @@ export function reownNativeChatComposerDraft(
     return
   }
   installNativeChatDraftRecord(scopeKey, { ...current, owner })
-  if (!isNativeChatMemoryOnlyDraft(scopeKey)) {
-    // Before the load, memory may hold only appended text: change the owner on the saved record
-    // in place, so the older saved text is kept. A loaded or edited draft is written whole.
-    persistNativeChatComposerDraft(scopeKey, 'immediate', (draft) => {
-      const reowned = { ...draft, owner }
-      const position = nativeChatDraftPositions.get(draft)
-      if (position) {
-        nativeChatDraftPositions.set(reowned, position)
-      }
-      return reowned
-    })
+  if (isNativeChatMemoryOnlyDraft(scopeKey)) {
+    return
   }
+  if (!load.hydrated && !load.editedBeforeLoad.has(scopeKey)) {
+    // Memory may hold only appended text whose save is still pending. Change just the saved
+    // owner; the load merges the text and saves it whole under the new owner.
+    reownSavedNativeChatComposerDraft(scopeKey, owner)
+    return
+  }
+  persistNativeChatComposerDraft(scopeKey, 'immediate')
 }
 
 /** Replay additions over late hydration without duplicates; true means durable hand-back, allowing deletion of its source copy. */

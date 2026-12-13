@@ -132,10 +132,10 @@ function persist(scopeKey: string): void {
       return false
     }
   )
-  track(scopeKey, written)
+  trackDraftWrite(scopeKey, written)
 }
 
-function track(scopeKey: string, written: Promise<boolean>): void {
+export function trackDraftWrite(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
   const pending = scopeWrites.get(scopeKey) ?? new Set()
   scopeWrites.set(scopeKey, pending)
@@ -219,7 +219,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return false
       }
     )
-  track(scopeKey, written)
+  trackDraftWrite(scopeKey, written)
 }
 
 /** Coalesce deferred typing; persist immediate edits now, with pre-hydration edits replacing and appends replaying over loaded drafts. */
