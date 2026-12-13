@@ -1277,7 +1277,10 @@
       },
       "defaultAgentTitle": "Agent par défaut",
       "defaultAgentAuto": "Automatique",
-      "reasoningEffort": "Effort de raisonnement"
+      "reasoningEffort": "Effort de raisonnement",
+      "search": {
+        "duration": "durée"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",
@@ -2136,7 +2139,9 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
-          "aboutTitle": "À propos"
+          "aboutTitle": "À propos",
+          "nest": "imbriquer",
+          "nonOrca": "hors Orca"
         }
       },
       "cli": {
@@ -2235,7 +2240,9 @@
       "skipDelayOnceHint": "Rechercher cette version maintenant. Votre réglage du délai reste le même.",
       "keywordDelay": "délai",
       "keywordCooldown": "attente",
-      "keywordSecurity": "sécurité"
+      "keywordSecurity": "sécurité",
+      "keywordDefer": "différer",
+      "keywordSupplyChain": "chaîne d’approvisionnement"
     },
     "mcpServers": {
       "custom": {
@@ -10739,7 +10746,6 @@
           "externalWorktreesDescription": "Choisissez quels worktrees créés en dehors d'Orca apparaissent par défaut sur cet hôte.",
           "ad65d146f6": "Applications « Ouvrir dans »",
           "2ffd7c4fc8": "Confirmer avant de supprimer les artefacts",
-          "a8ce626e4b": "Imbriquer les espaces de travail",
           "c2d4beaf3a": "Confirmer avant de supprimer les espaces de travail",
           "9d0ef6a2a6": "Dossier des espaces de travail",
           "3ae2a59ce9": "Confirmer avant de supprimer les automatisations"
@@ -12915,7 +12921,6 @@
             "c9d8c1ce66": "notes de version",
             "9e86ccd05c": "version",
             "f89a94773c": "mise à jour",
-            "79ff46776e": "Recherche les mises à jour de l'application et installe une version plus récente d'Orca.",
             "baa263d6d8": "agents",
             "bda108e66c": "skill",
             "244e3fb4c8": "Installer le skill Orca pour que les agents sachent utiliser la CLI Orca.",
@@ -13047,7 +13052,6 @@
             "e2947b3723": "Retour à la ligne dans l'éditeur",
             "aa367d753d": "Réduire les régions inchangées",
             "b180c1041b": "Ordre des onglets",
-            "0504f69ba0": "Rechercher des mises à jour",
             "728a309ce1": "Notes de revue Markdown",
             "0f9304f821": "Vue Markdown par défaut",
             "66395fb7ff": "Police de l'éditeur",

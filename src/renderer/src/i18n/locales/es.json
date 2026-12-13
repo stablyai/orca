@@ -658,7 +658,10 @@
       },
       "defaultAgentTitle": "Agente predeterminado",
       "defaultAgentAuto": "Automático",
-      "reasoningEffort": "Esfuerzo de razonamiento"
+      "reasoningEffort": "Esfuerzo de razonamiento",
+      "search": {
+        "duration": "duración"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "enlace simbólico",
@@ -1521,7 +1524,9 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
-          "aboutTitle": "Acerca de"
+          "aboutTitle": "Acerca de",
+          "nest": "anidar",
+          "nonOrca": "fuera de Orca"
         }
       },
       "cli": {
@@ -1616,7 +1621,9 @@
       "skipDelayOnceHint": "Busca esta versión ahora. La configuración del retraso no cambia.",
       "keywordDelay": "retraso",
       "keywordCooldown": "espera",
-      "keywordSecurity": "seguridad"
+      "keywordSecurity": "seguridad",
+      "keywordDefer": "posponer",
+      "keywordSupplyChain": "cadena de suministro"
     },
     "mcpServers": {
       "custom": {
@@ -10120,7 +10127,6 @@
           "externalWorktreesDescription": "Elige qué worktrees creados fuera de Orca aparecen de forma predeterminada en este host.",
           "ad65d146f6": "Abrir en aplicaciones",
           "2ffd7c4fc8": "Preguntar antes de eliminar artefactos",
-          "a8ce626e4b": "Espacios de trabajo anidados",
           "c2d4beaf3a": "Preguntar antes de eliminar espacios de trabajo",
           "9d0ef6a2a6": "Directorio de espacio de trabajo",
           "3ae2a59ce9": "Preguntar antes de eliminar automatizaciones"
@@ -12248,7 +12254,6 @@
             "c9d8c1ce66": "notas de lanzamiento",
             "9e86ccd05c": "versión",
             "f89a94773c": "actualizar",
-            "79ff46776e": "Busque actualizaciones de la aplicación e instale una versión más reciente de Orca.",
             "baa263d6d8": "agentes",
             "bda108e66c": "skill",
             "244e3fb4c8": "Instala el skill de Orca para que los agentes sepan usar la CLI de Orca.",
@@ -12377,7 +12382,6 @@
             "e2947b3723": "Ajuste de línea en el editor",
             "aa367d753d": "Contraer regiones sin cambios",
             "b180c1041b": "Orden de pestañas",
-            "0504f69ba0": "Buscar actualizaciones",
             "728a309ce1": "Notas de revisión Markdown",
             "66395fb7ff": "Fuente del editor",
             "aa1c06eb2c": "Vista de diff predeterminada",

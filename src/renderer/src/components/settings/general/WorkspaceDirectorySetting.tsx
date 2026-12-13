@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen, RotateCcw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -155,7 +156,7 @@ export function WorkspaceDirectorySetting({
         'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
         'Root directory where workspace folders are created.'
       )}
-      keywords={['workspace', 'folder', 'path', 'worktree', 'host', 'override']}
+      keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.folder)}
       className="space-y-2 py-3"
     >
       <div className="flex items-center justify-between gap-2">

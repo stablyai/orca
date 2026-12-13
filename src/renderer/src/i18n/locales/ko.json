@@ -650,7 +650,10 @@
       },
       "defaultAgentTitle": "기본 에이전트",
       "defaultAgentAuto": "자동",
-      "reasoningEffort": "추론 수준"
+      "reasoningEffort": "추론 수준",
+      "search": {
+        "duration": "기간"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "심볼릭 링크",
@@ -1493,7 +1496,9 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
-          "aboutTitle": "정보"
+          "aboutTitle": "정보",
+          "nest": "중첩",
+          "nonOrca": "Orca 외부"
         }
       },
       "cli": {
@@ -1592,7 +1597,9 @@
       "skipDelayOnceHint": "지금 이 버전을 확인합니다. 지연 설정은 그대로 유지됩니다.",
       "keywordDelay": "지연",
       "keywordCooldown": "대기",
-      "keywordSecurity": "보안"
+      "keywordSecurity": "보안",
+      "keywordDefer": "연기",
+      "keywordSupplyChain": "공급망"
     },
     "mcpServers": {
       "custom": {
@@ -9895,7 +9902,6 @@
           "externalWorktreesDescription": "이 호스트에서 Orca 외부에서 만든 워크트리 중 기본적으로 표시할 항목을 선택합니다.",
           "ad65d146f6": "앱에서 열기",
           "2ffd7c4fc8": "아티팩트를 삭제하기 전에 확인",
-          "a8ce626e4b": "워크스페이스 중첩",
           "c2d4beaf3a": "워크스페이스를 삭제하기 전에 확인",
           "9d0ef6a2a6": "워크스페이스 디렉터리",
           "3ae2a59ce9": "자동화를 삭제하기 전에 확인하세요"
@@ -12021,7 +12027,6 @@
             "c9d8c1ce66": "릴리스 노트",
             "9e86ccd05c": "버전",
             "f89a94773c": "업데이트",
-            "79ff46776e": "앱 업데이트를 확인하고 최신 Orca 버전을 설치하세요.",
             "baa263d6d8": "에이전트",
             "bda108e66c": "스킬",
             "244e3fb4c8": "에이전트가 Orca CLI를 사용하도록 Orca 스킬을 설치하세요.",
@@ -12153,7 +12158,6 @@
             "e2947b3723": "편집기 자동 줄 바꿈",
             "aa367d753d": "변경되지 않은 영역 축소",
             "b180c1041b": "탭 순서",
-            "0504f69ba0": "업데이트 확인",
             "728a309ce1": "Markdown 리뷰 노트",
             "0f9304f821": "기본 Markdown 보기",
             "66395fb7ff": "편집기 글꼴",

@@ -1633,7 +1633,10 @@
       },
       "defaultAgentTitle": "Varsayılan ajan",
       "defaultAgentAuto": "Otomatik",
-      "reasoningEffort": "Akıl yürütme düzeyi"
+      "reasoningEffort": "Akıl yürütme düzeyi",
+      "search": {
+        "duration": "süre"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "sembolik bağlantı",
@@ -2036,7 +2039,9 @@
           "wrap": "kaydırma",
           "markdown": "Markdown",
           "long_lines": "uzun satırlar",
-          "auto_save": "otomatik kaydetme"
+          "auto_save": "otomatik kaydetme",
+          "nest": "iç içe yerleştir",
+          "nonOrca": "Orca dışı"
         }
       },
       "folder": {
@@ -2151,7 +2156,9 @@
       "skipDelayOnceHint": "Bu sürümü şimdi kontrol edin. Gecikme ayarınız değişmez.",
       "teamManaged": "Ekibiniz tarafından ayarlandı",
       "1b4d825e0e": "Güncelleme gecikmesi",
-      "description": "Orca bir sürümü sunmadan önce yayınlanmasının üzerinden bu kadar gün geçmesini bekler."
+      "description": "Orca bir sürümü sunmadan önce yayınlanmasının üzerinden bu kadar gün geçmesini bekler.",
+      "keywordDefer": "ertele",
+      "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
       "tidyUp": {
@@ -10911,7 +10918,6 @@
           "externalWorktreesDescription": "Bu ana makinede Orca dışında oluşturulan worktree'lerden hangilerinin varsayılan olarak görüneceğini seçin.",
           "ad65d146f6": "Şunda Aç Uygulamaları",
           "2ffd7c4fc8": "Yapıtları Silmeden Önce Sor",
-          "a8ce626e4b": "Çalışma Alanlarını İç İçe Yerleştir",
           "c2d4beaf3a": "Çalışma Alanlarını Silmeden Önce Sor",
           "9d0ef6a2a6": "Çalışma Alanı Dizini",
           "3ae2a59ce9": "Otomasyonları Silmeden Önce Sor"
@@ -13090,7 +13096,6 @@
             "c9d8c1ce66": "sürüm notları",
             "9e86ccd05c": "sürüm",
             "f89a94773c": "güncelle",
-            "79ff46776e": "Uygulama güncellemelerini denetleyin ve daha yeni bir Orca sürümü yükleyin.",
             "baa263d6d8": "ajanlar",
             "bda108e66c": "beceri",
             "244e3fb4c8": "Ajanların Orca CLI'yi kullanmayı bilmesi için Orca becerisini yükleyin.",
@@ -13219,7 +13224,6 @@
             "e2947b3723": "Düzenleyici Satır Kaydırma",
             "aa367d753d": "Değişmeyen Bölgeleri Daralt",
             "b180c1041b": "Sekme Sırası",
-            "0504f69ba0": "Güncellemeleri Denetle",
             "728a309ce1": "Markdown İnceleme Notları",
             "66395fb7ff": "Düzenleyici Yazı Tipi Ailesi",
             "aa1c06eb2c": "Varsayılan Diff Görünümü",

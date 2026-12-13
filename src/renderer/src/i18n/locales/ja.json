@@ -650,7 +650,10 @@
       },
       "defaultAgentTitle": "デフォルトの Agent",
       "defaultAgentAuto": "自動",
-      "reasoningEffort": "推論レベル"
+      "reasoningEffort": "推論レベル",
+      "search": {
+        "duration": "持続時間"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "シンボリックリンク",
@@ -797,7 +800,9 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
-          "aboutTitle": "バージョン情報"
+          "aboutTitle": "バージョン情報",
+          "nest": "ネスト",
+          "nonOrca": "Orca 以外"
         }
       },
       "cli": {
@@ -1009,7 +1014,9 @@
       "keywordCooldown": "クールダウン",
       "keywordSecurity": "セキュリティ",
       "1b4d825e0e": "アップデートの遅延",
-      "teamManaged": "チームによって設定されています"
+      "teamManaged": "チームによって設定されています",
+      "keywordDefer": "延期",
+      "keywordSupplyChain": "サプライチェーン"
     },
     "editorFormatOnSave": {
       "description": "手動保存と自動保存の前にテキストをフォーマットします。設定 > プロジェクトでフォーマッターコマンドを設定してください。デフォルトではオフです。",
@@ -9895,7 +9902,6 @@
           "externalWorktreesDescription": "このホストで、Orca 外で作成されたどのワークツリーをデフォルトで表示するかを選択します。",
           "ad65d146f6": "アプリで開く",
           "2ffd7c4fc8": "アーティファクトを削除する前に確認する",
-          "a8ce626e4b": "ネストワークスペース",
           "c2d4beaf3a": "ワークスペースを削除する前に確認する",
           "9d0ef6a2a6": "ワークスペースディレクトリ",
           "3ae2a59ce9": "オートメーションを削除する前に確認する"
@@ -12060,7 +12066,6 @@
             "c9d8c1ce66": "リリースノート",
             "9e86ccd05c": "バージョン",
             "f89a94773c": "更新",
-            "79ff46776e": "アプリのアップデートを確認し、新規 Orca バージョンをインストールします。",
             "baa263d6d8": "Agent",
             "bda108e66c": "スキル",
             "244e3fb4c8": "Orca スキルをインストールして、Agent が Orca CLI を使用できるようにします。",
@@ -12192,7 +12197,6 @@
             "e2947b3723": "エディターのワードラップ",
             "aa367d753d": "変更されていない領域を折りたたむ",
             "b180c1041b": "タブオーダー",
-            "0504f69ba0": "アップデートをチェックする",
             "728a309ce1": "Markdown レビューノート",
             "0f9304f821": "Markdown のデフォルト表示",
             "66395fb7ff": "エディターフォント",

@@ -4,7 +4,10 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { useAppStore } from '../../../../store/index'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
-import { getAgentCacheTimerSearchEntries } from './agent-cache-timer-search'
+import {
+  getAgentCacheTimerDurationSearchEntry,
+  getAgentCacheTimerSearchEntries
+} from './agent-cache-timer-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
@@ -78,7 +81,7 @@ export function AgentCacheTimerSection({
             'auto.components.settings.AgentCacheTimerSection.80c454e8a6',
             "Match this to your provider's cache TTL."
           )}
-          keywords={['cache', 'timer', 'duration', 'ttl']}
+          keywords={getAgentCacheTimerDurationSearchEntry().keywords}
           className="flex items-center justify-between gap-4 py-3 pl-7"
         >
           <div className="min-w-0 flex-1 space-y-0.5">

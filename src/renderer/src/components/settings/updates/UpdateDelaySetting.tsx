@@ -14,6 +14,7 @@ import {
   UPDATE_DELAY_DAY_OPTIONS
 } from '../../../../../shared/updater/update-delay'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
+import { getUpdateDelaySearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
@@ -77,16 +78,7 @@ export function UpdateDelaySetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'update',
-        'delay',
-        'cooldown',
-        'defer',
-        'wait',
-        'stable',
-        'security',
-        'supply chain'
-      ]}
+      keywords={getUpdateDelaySearchEntry().keywords}
       forceVisible={forceVisible}
     >
       <SettingsRow

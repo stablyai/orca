@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import type { GeneralSubPage } from './general-sub-pages'
 import type React from 'react'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -69,16 +70,7 @@ export function GeneralWorkspaceSettingsSection({
               'auto.components.settings.GeneralWorkspaceSettingsSection.4fbf910ded',
               'Create workspaces inside a repo-named subfolder.'
             )}
-            keywords={[
-              'nest',
-              'nested',
-              'subfolder',
-              'directory',
-              t(
-                'auto.components.settings.GeneralWorkspaceSettingsSection.a8ce626e4b',
-                'Nest workspaces'
-              )
-            ]}
+            keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.nesting)}
           >
             <SettingsSwitchRow
               label={t('settings.general.folder.perProject', 'Folder per project')}
@@ -112,20 +104,7 @@ export function GeneralWorkspaceSettingsSection({
               'Choose which worktrees created outside Orca appear by default on this host.'
             )}
             className="py-3"
-            keywords={[
-              'external',
-              'non-Orca',
-              'worktree',
-              'visibility',
-              'sidebar',
-              'show',
-              'hide',
-              'source',
-              'location',
-              'root',
-              'Claude',
-              'GSD'
-            ]}
+            keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.worktrees)}
           >
             <GlobalWorktreeVisibilitySourcesSetting
               key={getRuntimeTargetHostId(hostScope.target)}
@@ -145,22 +124,7 @@ export function GeneralWorkspaceSettingsSection({
               'auto.components.settings.GeneralWorkspaceSettingsSection.3d538a98f7',
               "Choose apps available from a workspace's Open in menu."
             )}
-            keywords={[
-              'open in',
-              'open menu',
-              'editor',
-              'launcher',
-              'cursor',
-              'zed',
-              'windsurf',
-              'devin',
-              'devin desktop',
-              'antigravity',
-              'command',
-              'vscode',
-              'finder',
-              'file explorer'
-            ]}
+            keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.openIn)}
             className="space-y-3 py-3"
           >
             <OpenInMenuEditor

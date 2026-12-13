@@ -650,7 +650,10 @@
       },
       "defaultAgentTitle": "默认智能体",
       "defaultAgentAuto": "自动",
-      "reasoningEffort": "推理强度"
+      "reasoningEffort": "推理强度",
+      "search": {
+        "duration": "持续时间"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -1073,7 +1076,9 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
-          "aboutTitle": "关于"
+          "aboutTitle": "关于",
+          "nest": "嵌套",
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -1188,7 +1193,9 @@
       "keywordCooldown": "冷却",
       "keywordSecurity": "安全",
       "1b4d825e0e": "更新延迟",
-      "teamManaged": "由你的团队设置"
+      "teamManaged": "由你的团队设置",
+      "keywordDefer": "推迟",
+      "keywordSupplyChain": "供应链"
     },
     "breadcrumb": {
       "back": "返回{{label}}",
@@ -9895,7 +9902,6 @@
           "externalWorktreesDescription": "选择此主机上默认显示哪些在 Orca 外部创建的工作树",
           "ad65d146f6": "在应用程序中打开",
           "2ffd7c4fc8": "删除工件之前询问",
-          "a8ce626e4b": "嵌套工作区",
           "c2d4beaf3a": "删除工作区之前询问",
           "9d0ef6a2a6": "工作区目录",
           "3ae2a59ce9": "删除自动化之前询问"
@@ -12021,7 +12027,6 @@
             "c9d8c1ce66": "发行说明",
             "9e86ccd05c": "版本",
             "f89a94773c": "更新",
-            "79ff46776e": "检查应用程序更新并安装较新的 Orca 版本",
             "baa263d6d8": "智能体",
             "bda108e66c": "技能",
             "244e3fb4c8": "安装 Orca 技能，以便智能体知道如何使用 Orca CLI",
@@ -12150,7 +12155,6 @@
             "e2947b3723": "编辑器自动换行",
             "aa367d753d": "折叠未更改的区域",
             "b180c1041b": "标签页顺序",
-            "0504f69ba0": "检查更新",
             "728a309ce1": "Markdown 评审笔记",
             "66395fb7ff": "编辑器字体",
             "aa1c06eb2c": "默认差异视图",

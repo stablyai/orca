@@ -233,17 +233,7 @@ export function AdvancedNetworkSettingsSection({
         'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
         'Proxy URL for Orca network requests and local terminal children.'
       )}
-      keywords={[
-        'proxy',
-        'http_proxy',
-        'https_proxy',
-        'no_proxy',
-        'network',
-        'bypass',
-        'localhost',
-        'mirror',
-        'nodejs'
-      ]}
+      keywords={getAdvancedNetworkSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-4">

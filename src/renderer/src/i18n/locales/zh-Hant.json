@@ -1637,7 +1637,10 @@
       },
       "defaultAgentTitle": "預設代理程式",
       "defaultAgentAuto": "自動",
-      "reasoningEffort": "推理強度"
+      "reasoningEffort": "推理強度",
+      "search": {
+        "duration": "持續時間"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",
@@ -2718,7 +2721,9 @@
           "indentation": "縮排",
           "long_lines": "長行",
           "about": "關於",
-          "aboutTitle": "關於"
+          "aboutTitle": "關於",
+          "nest": "巢狀",
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -2817,7 +2822,9 @@
       "skipDelayOnceHint": "立即檢查這個版本，保留原有的延遲設定。",
       "keywordDelay": "延遲",
       "keywordCooldown": "等待",
-      "keywordSecurity": "安全性"
+      "keywordSecurity": "安全性",
+      "keywordDefer": "延後",
+      "keywordSupplyChain": "供應鏈"
     },
     "pairedServerAccess": {
       "thisServer": "此伺服器",
@@ -10935,7 +10942,6 @@
           "externalWorktreesDescription": "選擇此主機預設要顯示哪些在 Orca 外建立的工作樹。",
           "ad65d146f6": "在應用程式中開啟",
           "2ffd7c4fc8": "刪除成品前詢問",
-          "a8ce626e4b": "巢狀工作區",
           "c2d4beaf3a": "刪除工作區之前詢問",
           "9d0ef6a2a6": "工作區目錄",
           "3ae2a59ce9": "刪除自動化之前詢問"
@@ -13110,7 +13116,6 @@
             "c9d8c1ce66": "發行說明",
             "9e86ccd05c": "版本",
             "f89a94773c": "更新",
-            "79ff46776e": "檢查應用程式更新並安裝較新的 Orca 版本。",
             "baa263d6d8": "代理程式",
             "bda108e66c": "技能",
             "244e3fb4c8": "安裝 Orca 技能，讓代理程式知道要使用 Orca CLI。",
@@ -13242,7 +13247,6 @@
             "e2947b3723": "編輯器自動換行",
             "aa367d753d": "摺疊未變更的區域",
             "b180c1041b": "分頁順序",
-            "0504f69ba0": "檢查更新",
             "728a309ce1": "Markdown 審查筆記",
             "0f9304f821": "預設 Markdown 檢視",
             "66395fb7ff": "編輯器字型",

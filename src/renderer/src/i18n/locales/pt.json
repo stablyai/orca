@@ -2616,7 +2616,10 @@
       },
       "defaultAgentTitle": "Agente padrão",
       "defaultAgentAuto": "Automático",
-      "reasoningEffort": "Esforço de raciocínio"
+      "reasoningEffort": "Esforço de raciocínio",
+      "search": {
+        "duration": "duração"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "link simbólico",
@@ -2930,7 +2933,9 @@
           "indentation": "indentação",
           "long_lines": "linhas longas",
           "about": "sobre",
-          "aboutTitle": "Sobre"
+          "aboutTitle": "Sobre",
+          "nest": "aninhar",
+          "nonOrca": "fora do Orca"
         }
       },
       "cli": {
@@ -3041,7 +3046,9 @@
       "keywordCooldown": "intervalo",
       "keywordSecurity": "segurança",
       "1b4d825e0e": "Atraso de atualização",
-      "teamManaged": "Definido pela sua equipe"
+      "teamManaged": "Definido pela sua equipe",
+      "keywordDefer": "adiar",
+      "keywordSupplyChain": "cadeia de suprimentos"
     },
     "groupHooks": {
       "invalidSetup": "O arquivo está presente, mas o Orca não encontrou um script de configuração válido.",
@@ -6907,7 +6914,6 @@
             "c9d8c1ce66": "notas de versão",
             "9e86ccd05c": "versão",
             "f89a94773c": "atualização",
-            "79ff46776e": "Verifica atualizações do app e instala uma versão mais recente do Orca.",
             "baa263d6d8": "agentes",
             "bda108e66c": "skill",
             "244e3fb4c8": "Instala a skill do Orca para que os agentes saibam usar a CLI do Orca.",
@@ -7039,7 +7045,6 @@
             "e2947b3723": "Quebra de Linha do Editor",
             "aa367d753d": "Recolher Regiões Inalteradas",
             "b180c1041b": "Ordem das Abas",
-            "0504f69ba0": "Verificar Atualizações",
             "728a309ce1": "Notas de Revisão em Markdown",
             "66395fb7ff": "Família de Fonte do Editor",
             "aa1c06eb2c": "Visualização de Diff Padrão",
@@ -9971,7 +9976,6 @@
           "externalWorktreesDescription": "Escolha quais worktrees criadas fora do Orca aparecem por padrão neste host.",
           "ad65d146f6": "Apps do Abrir Em",
           "2ffd7c4fc8": "Perguntar Antes de Excluir Artefatos",
-          "a8ce626e4b": "Aninhar Espaços de Trabalho",
           "c2d4beaf3a": "Perguntar Antes de Excluir Espaços de Trabalho",
           "9d0ef6a2a6": "Diretório de Espaços de Trabalho",
           "3ae2a59ce9": "Perguntar Antes de Excluir Automações"
