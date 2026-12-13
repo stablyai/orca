@@ -191,7 +191,12 @@ export function createStructuredAgentSessionConversationLifetime(
     providerHoldsDispatch,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
-    stopAgent: (sessionId) => stopAgent(sessionId, { cause: 'evict', resting: true }),
+    stopAgent: (sessionId, releasing) =>
+      stopAgent(sessionId, {
+        cause: 'evict',
+        evictionReason: releasing ? 'idle-release' : 'idle-sweep',
+        resting: true
+      }),
     // Word handed-over and queued startup failures from the same hostStopped fact.
     stopStartingAgent: (sessionId) => stopAgent(sessionId, { cause: 'host-stop' }),
     startTimed: (id, child) => host.context().runtimeState.startupAttempts.onClock(id, child),
@@ -300,7 +305,8 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean
+      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
+      evictionReason = 'close-session'
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
@@ -313,7 +319,9 @@ export function createStructuredAgentSessionConversationLifetime(
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
+        await holdStopClose(sessionId, () =>
+          stopClosedChat(host.context(), sessionId, cause, evictionReason)
+        )
       })
     }
   }

@@ -107,6 +107,7 @@ export type StructuredAgentSessionChildClose = {
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   readonly reason: string | null
+  readonly evictionReason?: string
   readonly failure?: SubmissionRejectionFact
   stopOutcome?: AgentSessionStopOutcome
   /** Fold Stop before settling work; repeated unnamed personal closes reopen settlement. */
