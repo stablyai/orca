@@ -155,7 +155,6 @@ export function createAgentCliAutoUpdate(
   }
 
   async function evaluate(fence: Fence, row?: Receipt): Promise<Receipt | undefined> {
-    const scheduled = !row
     const changed = row ? undefined : notify
     const authorized = () => !disposed && automatic(fence)
     if (!row && (!authorized() || controller)) {
@@ -252,12 +251,10 @@ export function createAgentCliAutoUpdate(
         const finalAttempt = { ...attempt, outcome } as const
         await history.persist(() => recordAgentCliAutoUpdateAttempt(install, finalAttempt))
         const terminal: Receipt = { ...row, outcome }
-        await history.persist(() =>
-          saveReceipt(terminal, false, undefined, history, {
-            previousVersion: eligible.installedVersion,
-            failure: result.ok ? undefined : detail === 'Update failed' ? 'install' : 'verification'
-          })
-        )
+        const code = detail === 'Update failed' ? 'install' : 'verification'
+        const failure = result.ok ? undefined : code
+        const info = { previousVersion: eligible.installedVersion, failure } as const
+        await history.persist(() => saveReceipt(terminal, false, undefined, history, info))
         notifyAgentCliUpdateFinished('claude')
         if (!disposed && allowed(fence)) {
           changed?.(
@@ -267,19 +264,22 @@ export function createAgentCliAutoUpdate(
         return terminal
       }
     } catch (error) {
-      if (!scheduled) {
-        throw error
+      if (started) {
+        changed?.({ agent: 'claude', status: 'idle' })
       }
       if (!signal.aborted) {
         console.warn('[agent-cli-update] Automatic update deferred', error)
       }
+      if (!changed) {
+        throw error
+      }
     } finally {
       try {
-        if (scheduled && !started && row?.outcome === 'pending') {
+        if (changed && !started && row?.outcome === 'pending') {
           await saveReceipt(row, false, undefined, history, 'remove')
         }
       } finally {
-        if (scheduled) {
+        if (changed) {
           controller = undefined
         }
         started = false

@@ -488,10 +488,7 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
         if (!blocked && file === target && JSON.stringify(value).includes('"failed"')) {
           blocked = true
           failed.resolve()
-          if (stage === 'receipt') {
-            throw new Error('EIO')
-          }
-          return false
+          throw new Error('EIO')
         }
         return write(file, value)
       })
@@ -524,6 +521,71 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
       runner.dispose()
     }
   })
+
+  it.each(['conflict', 'unavailable'])(
+    'releases the host after terminal storage is %s',
+    async (failure) => {
+      vi.useFakeTimers({ now: 1000 })
+      const { runner, changed } = setup()
+      const finished = vi.fn()
+      const stop = onAgentCliUpdateFinished(finished)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const record = attempts.recordAgentCliAutoUpdateAttempt
+      const save = attempts.saveReceipt
+      let failures = 0
+      const first = Promise.withResolvers<void>()
+      const ledger = vi
+        .spyOn(attempts, 'recordAgentCliAutoUpdateAttempt')
+        .mockImplementation(async (...args) => {
+          if (failure === 'conflict' && args[1].outcome === 'failed') {
+            failures++
+            first.resolve()
+            return false
+          }
+          return record(...args)
+        })
+      const receipt = vi.spyOn(attempts, 'saveReceipt').mockImplementation(async (...args) => {
+        if (failure === 'unavailable' && args[0].outcome === 'failed') {
+          failures++
+          first.resolve()
+          throw new Error('EIO')
+        }
+        return save(...args)
+      })
+      try {
+        const done = runner.evaluate()
+        await first.promise
+        await vi.advanceTimersByTimeAsync(0)
+        if (failure === 'unavailable') {
+          await vi.advanceTimersByTimeAsync(6999)
+          expect(runner.installing()).toBe(true)
+          await vi.advanceTimersByTimeAsync(1)
+        }
+        await done
+        expect(failures).toBe(failure === 'conflict' ? 1 : 4)
+        expect(vi.getTimerCount()).toBe(0)
+        expect(warn).toHaveBeenCalledOnce()
+        expect(finished).not.toHaveBeenCalled()
+        expect(changed).toHaveBeenLastCalledWith({ agent: 'claude', status: 'idle' })
+        expect(runner.installing()).toBe(false)
+        expect((await runner.receipts()).receipts[0].outcome).toBe('pending')
+        runner.dispose()
+        const restarted = setup().runner
+        expect((await restarted.receipts()).receipts[0].outcome).toBe(
+          failure === 'conflict' ? 'interrupted' : 'failed'
+        )
+        await restarted.evaluate()
+        expect(run).toHaveBeenCalledOnce()
+        restarted.dispose()
+      } finally {
+        ledger.mockRestore()
+        receipt.mockRestore()
+        warn.mockRestore()
+        stop()
+        runner.dispose()
+      }
+    }
+  )
 
   it('preserves history and request bindings across transient lookup and save failures', async () => {
     const { runner } = setup()

@@ -17,17 +17,13 @@ const detail = lazyZodSchema(() =>
 type Detail = z.infer<typeof detail>
 
 function project(rows: Receipt[], details: Map<string, Detail>) {
-  const pending = new Set(
-    rows.filter((r) => r.outcome === 'pending').map((r) => r.retryOfRequestId)
-  )
+  const pending = rows.filter((r) => r.outcome === 'pending')
+  const parents = new Set(pending.map((r) => r.retryOfRequestId))
+  const retryable = (r: Receipt) => r.outcome === 'failed' && !r.retryOfRequestId && !r.retryUsed
   const receipts = rows.map(({ installKey: _install, attemptedAt: _time, ...row }) => ({
     ...row,
-    retryable:
-      row.outcome === 'failed' &&
-      !row.retryOfRequestId &&
-      !row.retryUsed &&
-      !pending.has(row.requestId),
-    pendingRetry: pending.has(row.requestId),
+    retryable: retryable(row) && !parents.has(row.requestId),
+    pendingRetry: parents.has(row.requestId),
     ...details.get(row.requestId)
   }))
   return { receipts, token: createHash('sha256').update(JSON.stringify(receipts)).digest('hex') }
@@ -38,13 +34,17 @@ export class ReceiptHistory {
   private readonly path = join(this.root, 'agent-cli-auto-update-details.json')
   private details = new Map<string, Detail>()
   snapshot?: ReturnType<typeof project>
-
+  read = () => this.snapshot ?? Promise.reject(new Error('CLI receipts unavailable'))
   current = () => this.root === getProfileUserDataPath()
 
-  async persist(write: () => Promise<Receipt | boolean>) {
-    for (let delay = 1000; ; delay = Math.min(delay * 2, 60000)) {
-      if (await write().catch(() => false)) {
+  async persist(write: () => Promise<Receipt | boolean>): Promise<void> {
+    for (const delay of [1000, 2000, 4000, 0]) {
+      const saved = await write().catch(() => undefined)
+      if (saved) {
         return
+      }
+      if (saved === false || !delay) {
+        throw new Error('CLI settlement failed')
       }
       await new Promise<void>((resolve) => setTimeout(resolve, delay).unref())
     }
@@ -54,8 +54,6 @@ export class ReceiptHistory {
     const requestId = randomUUID()
     return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'pending' }
   }
-
-  read = () => this.snapshot ?? Promise.reject(new Error('CLI receipts unavailable'))
 
   async recover(rows: Receipt[]) {
     try {

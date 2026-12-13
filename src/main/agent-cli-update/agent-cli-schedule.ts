@@ -53,10 +53,9 @@ export function createAgentCliSchedule(
       try {
         if (automatic(fence) && !busy()) {
           if (!cachedTarget()) {
-            const { latestAgentCliReleaseWithFreshness } =
-              await import('./agent-cli-latest-release')
+            const releases = await import('./agent-cli-latest-release')
             if (automatic(fence)) {
-              await latestAgentCliReleaseWithFreshness({ kind: 'claude' })
+              await releases.latestAgentCliReleaseWithFreshness({ kind: 'claude' })
             }
           }
           if (due === timer) {
