@@ -9870,13 +9870,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Lokale Branches auswählen, deren Löschung erzwungen werden soll. Nicht ausgewählte Branches bleiben in ihren Repositorys.",
           "38c947f7c5": "Alle auswählen",
-          "9602129d38": "{{value0}} von {{value1}} ausgewählt",
-          "ee39e872d5": "Möglicherweise nicht gemergt",
           "676db406fd": "HEAD nicht verfügbar",
-          "285e1e4882": "Abbrechen",
-          "keptReason": "Git hat diese behalten, da sie möglicherweise nicht gemergte Commits enthalten."
+          "285e1e4882": "Abbrechen"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Nach oben springen"

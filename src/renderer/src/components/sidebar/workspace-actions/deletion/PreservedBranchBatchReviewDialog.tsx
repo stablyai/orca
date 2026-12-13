@@ -14,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { Label } from '../../../ui/label'
 import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 
 type ActionablePreservedBranch = PreservedBranchCleanup & { expectedHead: string }
@@ -187,9 +186,9 @@ export function PreservedBranchBatchReviewDialog({
                   scrollEdges.top && 'border-border'
                 )}
               >
-                <Label
+                <label
                   htmlFor="preserved-branch-select-all"
-                  className="cursor-pointer gap-2.5 text-xs"
+                  className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-foreground select-none"
                 >
                   <Checkbox
                     id="preserved-branch-select-all"
@@ -203,7 +202,7 @@ export function PreservedBranchBatchReviewDialog({
                     'auto.components.sidebar.PreservedBranchBatchReviewDialog.38c947f7c5',
                     'Select all'
                   )}
-                </Label>
+                </label>
                 <span className="text-2xs tabular-nums text-muted-foreground">
                   {t(
                     'auto.components.sidebar.PreservedBranchBatchReviewDialog.selectedCount',
@@ -242,18 +241,13 @@ export function PreservedBranchBatchReviewDialog({
                       id={checkboxId}
                       checked={actionableBranch ? selectedKeys.has(branchKey) : false}
                       disabled={!actionableBranch}
-                      className={
-                        actionableBranch
-                          ? undefined
-                          : 'disabled:opacity-100 disabled:border-muted-foreground/50 disabled:bg-foreground/[0.04]'
-                      }
                       onCheckedChange={(checked) => {
                         if (actionableBranch) {
                           setBranchSelected(actionableBranch, checked === true)
                         }
                       }}
                     />
-                    <Label
+                    <label
                       htmlFor={checkboxId}
                       className={cn(
                         'block min-w-0 leading-snug',
@@ -270,7 +264,7 @@ export function PreservedBranchBatchReviewDialog({
                       <span className="mt-0.5 block truncate text-2xs font-normal text-muted-foreground">
                         {meta}
                       </span>
-                    </Label>
+                    </label>
                     {actionableBranch ? null : (
                       <span className="rounded-full bg-foreground/[0.08] px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-muted-foreground">
                         {t(
@@ -294,11 +288,10 @@ export function PreservedBranchBatchReviewDialog({
             type="button"
             variant="destructive"
             size="sm"
-            className="tabular-nums"
             disabled={selectedBranches.length === 0}
             onClick={() => onForceDelete(selectedBranches)}
           >
-            {deleteLabel}
+            <span className="tabular-nums">{deleteLabel}</span>
           </Button>
         </DialogFooter>
       </DialogContent>

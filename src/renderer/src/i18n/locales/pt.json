@@ -15550,13 +15550,9 @@
           "otherClientsAria": "Ocultar espaços de trabalho criados por outros clientes Orca em servidores remotos compartilhados"
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Selecione as branches locais que você quer forçar a exclusão. As branches não selecionadas permanecem em seus repositórios.",
           "38c947f7c5": "Selecionar todas",
-          "9602129d38": "{{value0}} de {{value1}} selecionada(s)",
-          "ee39e872d5": "Pode estar não mesclada",
           "676db406fd": "Head indisponível",
-          "285e1e4882": "Cancelar",
-          "keptReason": "O Git manteve estas branches porque elas podem conter commits ainda não mesclados."
+          "285e1e4882": "Cancelar"
         },
         "local": {
           "base": {

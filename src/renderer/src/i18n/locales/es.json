@@ -9101,13 +9101,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Seleccione las sucursales locales que desea forzar la eliminación. Las sucursales no seleccionadas permanecen en sus repositorios.",
           "38c947f7c5": "Seleccionar todo",
-          "9602129d38": "{{value0}} de {{value1}} seleccionado",
-          "ee39e872d5": "Puede estar desfusionado",
           "676db406fd": "Cabeza no disponible",
-          "285e1e4882": "Cancelar",
-          "keptReason": "Git las conservó porque pueden contener commits sin fusionar."
+          "285e1e4882": "Cancelar"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Saltar hacia arriba"
