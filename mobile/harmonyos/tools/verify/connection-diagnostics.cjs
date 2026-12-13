@@ -288,3 +288,37 @@ test('default-network recovery reacts to a new route and a return from offline, 
   assert.deepEqual(changes, [4, 4, 4])
 })
 
+test('a wrapped event stays one event when the report is cut to the feedback limit', () => {
+  // Enough events to pass the limit, each within its own line's limit, with a wrapped line in every
+  // third detail.
+  const entries = Array.from({ length: 700 }, (_, index) => ({
+    ts: 1_700_000_000_000 + index,
+    level: index % 2 ? 'info' : 'warn',
+    code: index % 2 ? 'direct-connected' : 'socket-closed',
+    message: `Event ${index} ${'x'.repeat(120)}`,
+    detail: index % 3 === 0 ? `first line ${index}\nsecond line ${index}` : ''
+  }))
+  // The history-only report the page copies, and then sends.
+  const report = [
+    'Orca Mobile connection diagnostics',
+    'App: Orca Mobile 1.0.0 · harmonyos test',
+    'No paired hosts.',
+    '',
+    upstream.formatConnectionLogHistory(entries)
+  ].join('\n')
+  // The copy a user sees has one line per event.
+  assert.equal(report.split('\n').length, 705)
+  const sent = JSON.parse(
+    upstream.serializeConnectionDiagnosticsSubmission({
+      report,
+      appVersion: '1.0.0',
+      platform: 'harmonyos'
+    })
+  ).feedback
+  assert.ok(Buffer.byteLength(sent) <= 64 * 1024)
+  // What the limit keeps of the newest event is that event, with its time and code.
+  const newest = sent.split('\n').at(-1)
+  assert.ok(newest.startsWith(new Date(entries.at(-1).ts).toISOString()), newest)
+  assert.ok(newest.includes('[direct-connected]'), newest)
+  assert.ok(newest.includes('\\nsecond line 699'), newest)
+})

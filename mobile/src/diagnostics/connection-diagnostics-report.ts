@@ -101,7 +101,7 @@ export function formatConnectionLogHistory(entries: readonly ConnectionLogEntry[
       const evidence = [entry.code, entry.path].filter(Boolean).join(' · ')
       lines.push(
         truncateUtf8WithMarker(
-          `${new Date(entry.ts).toISOString()} [${entry.level}]${evidence ? ` [${evidence}]` : ''} ${entry.message}${detail}`,
+          `${new Date(entry.ts).toISOString()} [${entry.level}]${evidence ? ` [${evidence}]` : ''} ${onOneLine(entry.message)}${onOneLine(detail)}`,
           MAX_EVENT_LINE_BYTES,
           EVENT_TRUNCATION_MARKER
         )
@@ -109,6 +109,12 @@ export function formatConnectionLogHistory(entries: readonly ConnectionLogEntry[
     }
   }
   return lines.join('\n')
+}
+
+/** A message may wrap. The report is cut to its limit a line at a time, each counting as an event, so a
+ *  break inside one is written for what it is instead of splitting the event from its time and code. */
+function onOneLine(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replaceAll('\n', '\\n')
 }
 
 // Past Date's range toISOString throws, which would fail the whole report.
