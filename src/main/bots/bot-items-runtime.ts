@@ -32,6 +32,7 @@ import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import { botItemChatSource, botItemOwningChat } from './bot-items-chat-source'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -53,15 +54,6 @@ export type BotItemsHostDeps = {
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
-}
-
-function isHomeChat(
-  bot: Pick<Bot, 'chatSessionId'> | undefined,
-  chatId: string,
-  root: (id: string) => string
-): boolean {
-  const home = bot?.chatSessionId
-  return home ? root(home) === chatId : false
 }
 
 export class BotItemsHost {
@@ -184,17 +176,7 @@ export class BotItemsHost {
     root: (id: string) => string,
     title: string | null
   ): BotItemSource {
-    if (isHomeChat(bot, chatId, root)) {
-      return { kind: 'home', title: 'Home Chat' }
-    }
-    const thread = this.deps.threadChats().find((entry) => root(entry.sessionId) === chatId)
-    if (thread) {
-      return { kind: 'thread', title: thread.title || title }
-    }
-    if (this.deps.automationRunChats().some((sessionId) => root(sessionId) === chatId)) {
-      return { kind: 'automation', title }
-    }
-    return { kind: 'chat', title }
+    return botItemChatSource(this.deps, bot, chatId, root, title)
   }
 
   chatRootOf(sessionId: string): string {
@@ -206,24 +188,8 @@ export class BotItemsHost {
   }
 
   /** The chat that owns an item, as the item view shows it. */
-  owningChat({
-    chatId: id,
-    ownerBotId,
-    source
-  }: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>): BotItem['chat'] {
-    const gone = this.deps.chatExists(id) ? {} : { gone: true as const }
-    const { kind, title } = this.currentSource(ownerBotId, id, source)
-    return { id, kind, title: this.deps.chatTitle(id) ?? title, ...gone }
-  }
-
-  /** `bot new-chat` leaves items made in the old Home Chat recording `home`; that chat is a plain
-   *  chat now, so it goes by its own title, not "Home Chat". */
-  private currentSource(ownerBotId: string, chatId: string, source: BotItemSource): BotItemSource {
-    if (source.kind !== 'home') {
-      return source
-    }
-    const owner = this.deps.bots().find((bot) => bot.id === ownerBotId)
-    return isHomeChat(owner, chatId, this.deps.chatRoot) ? source : { kind: 'chat', title: null }
+  owningChat(item: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>): BotItem['chat'] {
+    return botItemOwningChat(this.deps, item)
   }
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with

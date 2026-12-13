@@ -22,9 +22,9 @@ import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import {
   botItemStatusResolution,
-  postBotItemQuestionToOrigin,
-  settleBotItemQuestionOrigin
+  postBotItemQuestionToOrigin
 } from '../../../bots/bot-item-question-origin-post'
+import { settleBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-settle'
 import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'

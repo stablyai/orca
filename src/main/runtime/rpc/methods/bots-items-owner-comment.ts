@@ -12,7 +12,7 @@ import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { settleBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-post'
+import { settleBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-settle'
 import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'

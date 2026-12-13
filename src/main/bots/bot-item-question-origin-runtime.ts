@@ -10,11 +10,8 @@ import { requireStructuredHost } from './bot-chat-session'
 import { botMailSession } from './bot-mail-chat'
 import type { BotItemRecord } from './bot-items-schema'
 import { botItemStatusResolution } from './bot-item-question-origin-card'
-import {
-  settleBotItemQuestionOrigin,
-  type BotItemQuestionOriginDeps,
-  type PostedOriginAsk
-} from './bot-item-question-origin-post'
+import type { BotItemQuestionOriginDeps, PostedOriginAsk } from './bot-item-question-origin-post'
+import { settleBotItemQuestionOrigin } from './bot-item-question-origin-settle'
 import { orcaSignInServer } from './orca-sign-in-server'
 
 const ORIGIN_ACT_TIMEOUT_MS = 30_000

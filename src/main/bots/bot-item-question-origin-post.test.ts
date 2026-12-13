@@ -15,9 +15,9 @@ import {
   botItemQuestionChoices,
   botItemQuestionPostId,
   postBotItemQuestionToOrigin,
-  settleBotItemQuestionOrigin,
   type BotItemQuestionOriginDeps
 } from './bot-item-question-origin-post'
+import { settleBotItemQuestionOrigin } from './bot-item-question-origin-settle'
 
 type Link = Awaited<ReturnType<BotItemQuestionOriginDeps['linkOfChat']>>
 
