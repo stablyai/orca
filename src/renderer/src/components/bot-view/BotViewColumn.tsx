@@ -40,6 +40,8 @@ export type BotViewCount = {
   needs: number
   running: number
   progress: number
+  /** Every item in progress, worker-shown ones included: whether a quiet bot gets a column. */
+  inProgress: number
   /** The asks it can answer on the page's right, in the column's order. */
   waiting: readonly BotViewSelection[]
 }
@@ -54,7 +56,7 @@ const waitingKeys = (waiting: readonly BotViewSelection[]): string =>
   waiting.map((selection) => selection.key).join('\n')
 
 function useReportCounts(report: ReportCounts, key: string, count: BotViewCount) {
-  const { needs, running, progress, waiting } = count
+  const { needs, running, progress, inProgress, waiting } = count
   const keys = waitingKeys(waiting)
   // Read through a ref so a new array with the same asks re-reports nothing.
   const latest = useRef(waiting)
@@ -68,11 +70,18 @@ function useReportCounts(report: ReportCounts, key: string, count: BotViewCount)
         current?.needs === needs &&
         current.running === running &&
         current.progress === progress &&
+        current.inProgress === inProgress &&
         waitingKeys(current.waiting) === keys
       ) {
         return prev
       }
-      return new Map(prev).set(key, { needs, running, progress, waiting: latest.current })
+      return new Map(prev).set(key, {
+        needs,
+        running,
+        progress,
+        inProgress,
+        waiting: latest.current
+      })
     })
     return () =>
       report((prev) => {
@@ -83,7 +92,7 @@ function useReportCounts(report: ReportCounts, key: string, count: BotViewCount)
         next.delete(key)
         return next
       })
-  }, [report, key, needs, running, progress, keys])
+  }, [report, key, needs, running, progress, inProgress, keys])
 }
 
 const NO_WORKERS: readonly BotWorkerRow[] = []
@@ -98,6 +107,7 @@ export function useBotViewQuietProgress(bot: Bot, report: ReportCounts): void {
     needs: 0,
     running: 0,
     progress: items.working.length,
+    inProgress: items.inProgress,
     waiting: NO_WAITING
   })
 }
@@ -203,6 +213,7 @@ function ActiveColumn({
     needs,
     running: work.count,
     progress: items.working.length,
+    inProgress: items.inProgress,
     waiting
   })
   const parts = [

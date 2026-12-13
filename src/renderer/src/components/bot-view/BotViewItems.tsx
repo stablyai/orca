@@ -21,6 +21,9 @@ export type BotViewItems = {
   landed: boolean
   needing: BotItem[]
   working: BotItem[]
+  /** Every item in progress, those a running worker shows included: what lifts a quiet bot into a
+   *  column. One count whoever's workers the page lists, so a lifted bot never drops back. */
+  inProgress: number
   /** The item each running worker reports to, by the worker row's key. */
   byWorker: ReadonlyMap<string, BotItem>
 }
@@ -47,6 +50,7 @@ export function useBotViewItems(bot: Bot, workers: readonly BotWorkerRow[]): Bot
     working: items.filter(
       (item) => botItemGroupOf(item, staleDays, now) === 'working' && !onWorkers.has(item.uid)
     ),
+    inProgress: items.filter((item) => botItemGroupOf(item, staleDays, now) === 'working').length,
     byWorker
   }
 }

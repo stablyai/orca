@@ -28,6 +28,7 @@ import {
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotSessionPrompt, type BotSessionPrompt } from '../bots/use-bot-session-prompt'
 import { botViewFeed } from './bot-view-feed'
+import { returnBotViewDraft, useBotViewDraft } from './bot-view-drafts'
 import type { BotViewSelection } from './bot-view-selection'
 
 type SessionSelection = Extract<BotViewSelection, { kind: 'session' }>
@@ -188,7 +189,10 @@ function SessionComposer({
   working: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const [text, setText] = useState('')
+  // Kept per chat outside the panel, so switching chats or closing it loses neither a draft nor a
+  // message that fails to send meanwhile.
+  const draftKey = `${selection.bot.hostId}/${selection.sessionId}`
+  const [text, setText] = useBotViewDraft(draftKey)
   const [sending, setSending] = useState(false)
   const input = useRef<HTMLTextAreaElement | null>(null)
   useEffect(() => input.current?.focus({ preventScroll: true }), [])
@@ -216,9 +220,9 @@ function SessionComposer({
     if (outcome === 'unconfirmed') {
       toast(t('components.botView.sendUnconfirmed', 'Sent, but Orca couldn’t confirm it arrived.'))
     } else if (outcome !== 'recorded') {
-      // Back in the box, ahead of anything typed meanwhile, so neither the failed message nor the
-      // new draft is lost.
-      setText((current) => (current.trim() ? `${words}\n\n${current}` : words))
+      // Back in the chat's draft (shown now, or when the chat is opened again), ahead of anything
+      // typed meanwhile.
+      returnBotViewDraft(draftKey, words)
       toast.error(t('components.botView.sendFailed', 'Couldn’t send it. It’s back in the box.'))
     }
   }

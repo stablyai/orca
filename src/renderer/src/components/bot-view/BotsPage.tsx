@@ -171,7 +171,7 @@ export default function BotsPage(): React.JSX.Element {
   }
   const countOf = (fact: BotViewFact) => counts.get(botViewKey(fact.bot))
   // A bot with nothing asked or running can still hold items in progress: it gets a column too.
-  const holdsWork = (fact: BotViewFact): boolean => (countOf(fact)?.progress ?? 0) > 0
+  const holdsWork = (fact: BotViewFact): boolean => (countOf(fact)?.inProgress ?? 0) > 0
   const active = [
     ...groups.active,
     ...groups.unread.filter(holdsWork),
