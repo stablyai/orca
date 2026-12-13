@@ -98,7 +98,14 @@ export function MobileBotWorkerRow({
         : worker.note === 'automation-terminal'
           ? t('bots.chats.automationTerminal', 'Automation run · terminal')
           : null
-  const line2 = [note, worker.branch].filter(Boolean).join(' · ')
+  const workspace = worker.workspaceDisplayName
+  const line2 = [
+    workspace !== worker.title ? workspace : null,
+    note,
+    worker.branch !== workspace ? worker.branch : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
   const resolvedSubtitle = subtitle ?? (line2 || undefined)
   const rawStateWord = stateLabel !== undefined ? stateLabel : workerState

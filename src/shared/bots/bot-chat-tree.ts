@@ -7,6 +7,7 @@ export type BotChatOrigin = 'home' | 'slack' | 'linear' | 'github' | 'automation
 export type BotChatTreeWorker = {
   key: string
   title: string
+  workspaceDisplayName?: string
   branch?: string
   /** `unreachable`: open, but its host can't say how it is (out of contact, or no status). */
   state: 'running' | 'needs-you' | 'asking-bot' | 'unreachable' | 'done' | 'failed'

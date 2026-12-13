@@ -54,6 +54,7 @@ const workerSchema = lazyZodSchema(() =>
   z.looseObject({
     key: z.string(),
     title: z.string(),
+    workspaceDisplayName: salvagedOptional('workspaceDisplayName', z.string()),
     branch: salvagedOptional('branch', z.string()),
     state: z.enum(WORKER_STATES),
     startedAt: z.number(),

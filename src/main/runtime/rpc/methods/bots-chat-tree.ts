@@ -10,6 +10,7 @@ import {
   runtimeBotChatTreeHost,
   type BotChatTreeParts
 } from '../../../bots/bot-chat-tree-host'
+import { withBotChatWorkspaceNames } from '../../../bots/bot-chat-workspace-names'
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
@@ -76,7 +77,10 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
-      return withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+      const result = withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+      return bot && !botShareScopeOf(context)
+        ? withBotChatWorkspaceNames(result, runtime.requireStore(), bot.folderWorkspaceId)
+        : result
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
@@ -113,7 +117,7 @@ export const BOT_CHAT_TREE_METHODS = [
         .treeParts(params.botId)
         .then(hostWorkOf)
         .catch(() => undefined)
-      return withBotChatPeople(
+      const result = withBotChatPeople(
         context.runtime,
         bot,
         await searchBotChats(
@@ -125,6 +129,9 @@ export const BOT_CHAT_TREE_METHODS = [
         viewer.person,
         work
       )
+      return bot && !botShareScopeOf(context)
+        ? withBotChatWorkspaceNames(result, context.runtime.requireStore(), bot.folderWorkspaceId)
+        : result
     }
   }),
   defineMethod({
