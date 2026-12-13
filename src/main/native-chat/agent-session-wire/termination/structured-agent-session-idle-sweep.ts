@@ -9,6 +9,7 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
@@ -32,8 +33,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
   store: StructuredAgentSessionCurrentWorkHost['store']
-  /** Already inside nonreentrant session serialization. */
-  stopAgent: (sessionId: string) => Promise<void>
+  /** Already inside nonreentrant session serialization; decide again at the point of close. */
+  stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -202,15 +203,29 @@ export class StructuredAgentSessionIdleSweep {
     if (session.child?.phase === 'starting' && this.deps.startTimed(sessionId, session.child)) {
       return null
     }
-    // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
-    if (
-      session.child &&
-      session.child.phase !== 'starting' &&
-      ((!releasing && this.deps.childWorkOpen(sessionId)) ||
-        (await this.owesWork(sessionId, session)))
-    ) {
-      this.deps.sessions.touch(sessionId)
-      return null
+    let unchanged: (() => boolean) | null = null
+    for (let remaining = 2; remaining > 0; remaining--) {
+      unchanged =
+        releasing && confirmed && !confirmed.close
+          ? unchangedStructuredAgentSessionChild(session, confirmed)
+          : null
+      // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
+      if (
+        session.child &&
+        session.child.phase !== 'starting' &&
+        ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+          (await this.owesWork(sessionId, session)))
+      ) {
+        this.deps.sessions.touch(sessionId)
+        return null
+      }
+      if (!unchanged || unchanged()) {
+        break
+      }
+      // A completed background task can still be committing. Re-read once; ongoing changes retain it.
+      if (remaining === 1) {
+        return null
+      }
     }
     // Never only keeps agents running; a handle with no agent still retires on the default window.
     const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
@@ -233,7 +248,18 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(sessionId)
+      const stillUnchanged = unchanged
+      await this.deps.stopAgent(
+        sessionId,
+        stillUnchanged
+          ? () =>
+              stillUnchanged() &&
+              !this.deps.deliveryActive(sessionId) &&
+              !this.deps.childWorkOpen(sessionId) &&
+              !this.deps.hasOpenDispatch(sessionId) &&
+              !this.deps.providerHoldsDispatch(sessionId)
+          : undefined
+      )
     }
     await this.deps.closeConversation(sessionId)
     return null
