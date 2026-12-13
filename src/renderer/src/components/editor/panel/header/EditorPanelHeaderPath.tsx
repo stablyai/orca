@@ -115,7 +115,8 @@ export function EditorPanelHeaderPath({
             title={headerCopyState.pathTitle}
           >
             <span className="editor-header-path-prefix">
-              <bdi>{displayPath.prefix}</bdi>
+              {/* dir: auto would flip the folder order when the first folder is RTL. */}
+              <bdi dir="ltr">{displayPath.prefix}</bdi>
             </span>
             <span className="editor-header-path-file">{displayPath.fileName}</span>
           </button>
