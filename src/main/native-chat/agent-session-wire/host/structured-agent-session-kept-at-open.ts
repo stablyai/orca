@@ -27,7 +27,9 @@ export async function structuredAgentSessionKeptAtOpen(
 
 /**
  * The open recovery a kept open skipped: handed-over sends become unknown, and a stopped queue awaits
- * reopen from the open's own boundary, so a Resume pressed since then still stands.
+ * reopen from the open's own boundary, so a Resume pressed since then still stands. Only a kept
+ * agent found gone gets here: its turn was cut and nothing continued it, so what the reopen held
+ * waits for the person whatever the setting.
  */
 export async function recoverStructuredAgentSessionKeptOpen(
   journal: Pick<SqlAgentSessionJournal, 'write' | 'markQueueReopen'>,

@@ -1,7 +1,6 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from './context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -12,7 +11,6 @@ import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-t
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalWriterCoordinate } from './journal-writer-effects'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
-import type { JournalAppendResult, JournalStopAcceptance } from './journal-store-contracts'
 import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import {
   foldJournalQueuePauseMark,
@@ -22,21 +20,20 @@ import {
 } from './queued-messages/queued-message-pause-marks'
 import { journalRowBase } from './writing/journal-row-builders'
 import { assertJournalFence } from './writing/journal-write-guards'
-import type { JournalDomainSubmissionCommit } from './journal-domain-submission-records'
 import type { JournalDomainInputCoordinate } from './journal-domain-input-commit'
 import { applyJournalDomainInputRecovery } from './journal-domain-input-recovery'
 import { withdrawStopTakenBackReplies } from './connector-replies/journal-connector-stop-withdrawal'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { observeJournalDomainInputStop } from './journal-domain-input-ends'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
-import {
-  journalDomainQueueAwaitsReopen,
-  readJournalDomainQueuePauses
-} from './journal-domain-queue-reads'
-import { appendJournalSqlEvent } from './journal-sql-event-tail'
+import { journalDomainQueueAwaitsReopen } from './journal-domain-queue-reads'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
-import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { readJournalDomainVisibleItem } from './journal-domain-visible-item'
+import {
+  writeJournalDomainControlMark as writeMark,
+  type JournalDomainControlCommit
+} from './journal-domain-control-mark'
+import { releaseJournalDomainRestartHold } from './journal-domain-restart-release'
 import {
   journalDomainEditLeaseDeadline,
   retireJournalDomainEditHolds
@@ -53,22 +50,10 @@ export type JournalDomainControlOperation = Extract<
       | 'queue-resume'
       | 'queue-reopen'
       | 'queue-reopen-mark'
+      | 'queue-restart-release'
       | 'shutdown-cut'
   }
 >
-
-export type JournalDomainControlValue =
-  | AgentJournalCursor
-  | JournalStopAcceptance
-  | JournalAppendResult
-  | number
-  | null
-
-/** Coordinates are physical; an empty list means the legacy no-op bound no receipt. */
-export type JournalDomainControlCommit = Omit<
-  JournalDomainSubmissionCommit<JournalDomainControlValue>,
-  'coordinates'
-> & { coordinates: JournalWriterCoordinate[] }
 
 // Host-held sends prove non-delivery.
 export const STOP_WITHDRAWAL = agentSessionFailureWords(
@@ -121,17 +106,13 @@ export function applyJournalDomainControlCommand(
     case 'stop-accept':
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
-      if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
-        if (pauses.length === 0 || pauses.some((pause) => pause.reason !== 'restarted')) {
-          return result
-        }
-      }
       result.value = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
         db.prepare(`UPDATE journal_chat_state SET queue_resumed_sequence=?
           WHERE session_id=? AND epoch=?`).run(sequence, target.sessionId, target.epoch)
       })
       return result
+    case 'queue-restart-release':
+      return releaseJournalDomainRestartHold(db, target, operation, facts, savedAt, result)
     case 'queue-reopen':
     case 'queue-reopen-mark': {
       const { since, cause } = operation
@@ -187,33 +168,6 @@ function acceptStop(
   })
   result.value = { mark, withdrawn, turnId }
   return result
-}
-
-/** One event-only head mark; the receipt binds this command's last coordinate. */
-function writeMark(
-  db: Database.Database,
-  target: Target,
-  fence: number,
-  savedAt: number,
-  result: JournalDomainControlCommit,
-  /** Returns the cards it changed. */
-  write: (sequence: number) => readonly string[] | void
-): AgentJournalCursor {
-  const sequence = result.cursor.sequence + 1
-  const cards = write(sequence) ?? []
-  invalidateJournalDomainQueue(db, target, sequence)
-  appendJournalSqlEvent(
-    db,
-    target,
-    sequence,
-    savedAt,
-    { items: [], submissions: [], cards: [...cards] },
-    { fence, observedAt: savedAt }
-  )
-  result.cursor = { epoch: target.epoch, sequence }
-  result.coordinates.push({ kind: 'tombstone', epoch: target.epoch, seq: sequence })
-  result.inputChanged = true
-  return result.cursor
 }
 
 /** Saved marks only; the host's unsaved settle overlay never reaches the head. */

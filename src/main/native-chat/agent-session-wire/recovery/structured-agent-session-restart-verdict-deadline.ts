@@ -10,6 +10,8 @@ export type RestartVerdictTracker = {
   readonly answerWaitMs: number
   /** Bound concurrent journal writes across both per-chat timeouts and deadline settlement. */
   boundSettlement: <T>(task: () => Promise<T>) => Promise<T>
+  /** Orca continued on its own at launch, so a release counts toward the loop bound. */
+  readonly automatic?: boolean
   track: (
     sessionId: string,
     started: {

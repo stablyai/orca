@@ -134,10 +134,17 @@ export async function holdRestartedStructuredAgentSessionSends(
   }
 }
 
-/** Release only the restart pause still present at the writer position. */
+/** Release a restart's hold for the person at the writer position, unless something they must
+ *  see first still holds: a Stop, failure or Clear, a close, an edit, or a returned card ahead. */
 export async function liftStructuredQueueRestartHold(
   journal: Pick<AgentSessionJournal, 'write'>,
-  fence: number
+  fence: number,
+  options: { automatic?: boolean; onlyUnattended?: boolean } = {}
 ): Promise<void> {
-  await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
+  await journal.write({
+    kind: 'queue-restart-release',
+    fence,
+    ...(options.automatic ? { automatic: true } : {}),
+    ...(options.onlyUnattended ? { onlyUnattended: true } : {})
+  })
 }

@@ -64,7 +64,7 @@ export type JournalWriterCoreOperation =
     }
   | { kind: 'dispatch'; input: ResolveDispatchInput; onlyIfUnsettled?: true }
   | { kind: 'stop'; event: Omit<JournalStopEvent, 'at'>; fence: number }
-  | { kind: 'queue-resume'; fence: number; onlyRestarted?: true }
+  | { kind: 'queue-resume'; fence: number }
   | { kind: 'queue-reopen'; fence: number; since?: number; cause: JournalQueueReopenCause }
 
 export type JournalWriterOperation =
@@ -134,6 +134,8 @@ export type JournalWriterInputOperation =
   /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
   | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number; cause: JournalQueueReopenCause }
+  /** Lift a restart's hold for the person, unless something they must see first still holds. */
+  | { kind: 'queue-restart-release'; fence: number; automatic?: true; onlyUnattended?: true }
   | { kind: 'pending-unknown'; fence: number; reason?: string }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }
   | {

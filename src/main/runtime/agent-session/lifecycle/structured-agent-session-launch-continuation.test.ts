@@ -82,4 +82,40 @@ describe('continueStructuredAgentSessionsAtLaunch', () => {
     expect(result.candidates.map((row) => row.sessionId)).toEqual(['visible-chat'])
     expect(result.superseded).toEqual([])
   })
+
+  it('passes over offers and returns while the queue release is still starting agents', async () => {
+    const { launch } = deps(true)
+    const passOverAutomatic = vi.fn(async () => {})
+    const [olderOffer] = (
+      await structuredAgentSessionResumableSet({
+        markers: [marker({ sessionId: 'older-offer-chat', recordedAt: 500 })],
+        getRecord: (sessionId) => ({ ...record(), sessionId }),
+        supportsRecord: () => true,
+        latestPrompt: () => 'continue',
+        movedOn: () => false,
+        savedByNewerOrca: () => false,
+        isSessionClosed: () => false,
+        leaseState: 'may-be-held'
+      })
+    ).candidates
+    launch.restartResume = {
+      ...launch.restartResume,
+      passOverAutomatic,
+      list: async () => [olderOffer!]
+    }
+    // A chat's agent start held open for the whole test.
+    const releaseRestartHolds = vi.fn((_skip: ReadonlySet<string>) => new Promise<void>(() => {}))
+    launch.releaseRestartHolds = releaseRestartHolds
+
+    const settled = await continueStructuredAgentSessionsAtLaunch(launch)
+
+    expect(settled.automatic).toBe(true)
+    expect(passOverAutomatic).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(releaseRestartHolds).toHaveBeenCalledOnce())
+    // The cut chat and a chat whose offer an earlier launch recorded both wait for the person.
+    expect([...releaseRestartHolds.mock.calls[0]![0]].sort()).toEqual([
+      'cut-chat',
+      'older-offer-chat'
+    ])
+  })
 })

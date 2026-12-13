@@ -109,7 +109,7 @@ export function applyJournalDomainSubmission(
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
     // Each standing floor is written with its own cause: a close part waits for the person.
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
+    const cards = writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
     if (floor.held) {
       writeJournalDomainQueueReopenMark(db, target, sequence, floor.held, 'close')
     }
@@ -118,7 +118,7 @@ export function applyJournalDomainSubmission(
       target,
       sequence,
       savedAt,
-      { items: [], submissions: [], cards: [] },
+      { items: [], submissions: [], cards },
       { fence: input.fence, observedAt: savedAt }
     )
     result.coordinates.push({

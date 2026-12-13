@@ -230,6 +230,7 @@ function commandMayChangeWaitingCards(
     case 'prompt-mutate':
     case 'queue-reopen':
     case 'queue-reopen-mark':
+    case 'queue-restart-release':
     case 'queue-resume':
     case 'rewind-cut':
     case 'shutdown-cut':

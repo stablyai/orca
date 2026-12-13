@@ -23,6 +23,7 @@ import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversiz
 import { readJournalSqlUsageLimitChats } from './journal-sql-usage-limit-lookup'
 import { journalRowSizeExpression } from './journal-domain-import-discard'
 import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
+import { readJournalDomainRestartReleaseCandidates } from './journal-domain-restart-release'
 import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
@@ -236,6 +237,11 @@ function read(
       return {
         kind: 'usage-limit-chats',
         sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
+      }
+    case 'restart-release-candidates':
+      return {
+        kind: 'restart-release-candidates',
+        sessionIds: readJournalDomainRestartReleaseCandidates(db, operation.now)
       }
   }
 }

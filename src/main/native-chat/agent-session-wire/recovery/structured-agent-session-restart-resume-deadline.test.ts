@@ -588,7 +588,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     }
   })
 
-  it('lifts the restart queue hold on continued, refused, and deadline-unanswered outcomes', async () => {
+  it('lifts the restart queue hold only on a continued outcome', async () => {
     const harness = await createRestartHarness({
       sessions: [
         { sessionId: 'queue-continued', behavior: 'accept', queuedPause: true },
@@ -609,9 +609,14 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(outcomes.get('queue-refused')).toBe('refused')
     expect(outcomes.get('queue-deadline')).toBe('unknown')
 
-    for (const sessionId of ['queue-continued', 'queue-refused', 'queue-deadline']) {
+    // A refused or unanswered continuation leaves the person's queue to them.
+    for (const [sessionId, held] of [
+      ['queue-continued', false],
+      ['queue-refused', true],
+      ['queue-deadline', true]
+    ] as const) {
       const pausesAfter = await harness.byId.get(sessionId)!.journal.queuedMessages.pauses()
-      expect(pausesAfter.some((pause) => pause.reason === 'restarted')).toBe(false)
+      expect(pausesAfter.some((pause) => pause.reason === 'restarted')).toBe(held)
     }
   })
 
@@ -826,7 +831,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
           (await pendingHarness.byId.get(sessionId)!.journal.queuedMessages.pauses()).some(
             (p) => p.reason === 'restarted'
           )
-        ).toBe(false)
+        ).toBe(sessionId === 'chat-pool-hang')
       }
     } finally {
       await runPromise.catch(() => undefined)

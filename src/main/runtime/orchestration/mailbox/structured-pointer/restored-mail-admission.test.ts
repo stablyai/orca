@@ -70,7 +70,7 @@ it('lifts a bot chat restart hold on its lane after opening it, and delivers aft
   const chat = botChat()
   await chat.wake()
   expect(chat.steps).toEqual(['open', 'lane', 'lift', 'lane end', 'deliver'])
-  expect(chat.writes).toEqual([{ kind: 'queue-resume', fence: 3, onlyRestarted: true }])
+  expect(chat.writes).toEqual([{ kind: 'queue-restart-release', fence: 3, onlyUnattended: true }])
 })
 
 it.each([
