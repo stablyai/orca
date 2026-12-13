@@ -171,7 +171,7 @@ export function SingleSelectList({
         className="text-xs"
       />
       <CommandList>
-        <CommandEmpty>{fallback}</CommandEmpty>
+        <CommandEmpty className="wrap-anywhere">{fallback}</CommandEmpty>
         {customValue ? (
           <CustomValueItem value={customValue} onSelect={() => onSelect(customValue)} />
         ) : null}
@@ -258,7 +258,7 @@ export function MultiSelectList({
         className="text-xs"
       />
       <CommandList>
-        <CommandEmpty>{fallback}</CommandEmpty>
+        <CommandEmpty className="wrap-anywhere">{fallback}</CommandEmpty>
         {customValue ? (
           <CustomValueItem value={customValue} onSelect={() => toggle(customValue)} />
         ) : null}
