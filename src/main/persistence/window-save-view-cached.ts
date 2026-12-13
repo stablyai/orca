@@ -1,6 +1,7 @@
 // Apply a WindowViewRecord onto an already-loaded SavedPartition read without whole-partition reload/resave.
 
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
 import {
   presentViewRecordMaps,
   type WindowViewRecord
@@ -11,10 +12,8 @@ import {
   wasFoldedRowAdopted,
   type TouchedSessionRecords
 } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import {
-  saveWorkspaceFieldsForViewRecord,
-  type ViewSaveField
-} from '../../shared/workspace-layout/persistence/workspace-layout-save-view-fields'
+import { saveWorkspaceFieldsForViewRecord } from '../../shared/workspace-layout/persistence/workspace-layout-save-view-fields'
+import { setSafeProp } from '../../shared/workspace-layout/persistence/stored-record-fields'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -24,10 +23,16 @@ import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdo
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import type { PartitionLoad } from '../runtime/terminal/surface/workspace-layout-partition-reload'
 import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import { collectAffectedWorkspaces, pickKeptViewMap } from './window-save-view-cached-fields'
 import {
   applyTerminalTabViewMaps,
-  applyWorkspaceViewMaps
+  collectAffectedWorkspaces,
+  fieldsForViewSave,
+  normalizeBrowserTabsForWorkspace,
+  normalizeEditorDraftsForWorkspace,
+  normalizeGroupsForWorkspace,
+  normalizeLastFocusedForWorkspace,
+  normalizeTabLabelsForWorkspace,
+  ownViewEntry
 } from './window-save-view-cached-normalize'
 
 export type CachedViewPatchAdvance = {
@@ -106,6 +111,24 @@ export function canReuseCachedPartitionForViewPatch(
   )
 }
 
+function setOrDelete<T>(target: Record<string, T>, key: string, value: T | undefined): void {
+  if (value === undefined) {
+    delete target[key]
+  } else {
+    setSafeProp(target, key, value)
+  }
+}
+
+function pickKeptMap<T>(source: Record<string, T>, keys: readonly string[]): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const key of keys) {
+    if (Object.hasOwn(source, key)) {
+      setSafeProp(out, key, source[key]!)
+    }
+  }
+  return out
+}
+
 export function mergeViewRecordWithCachedRead(args: {
   stored: WorkspaceSessionState
   saved: WorkspaceSessionState
@@ -159,30 +182,58 @@ export function mergeViewRecordWithCachedRead(args: {
     : cachedRead.facts.scrollback
 
   const changedKeys = new Set<string>(addedVisitedOwners)
-  const changedKeysByField = new Map<ViewSaveField, Set<string>>()
-  if (addedVisitedOwners.length > 0) {
-    changedKeysByField.set('tabsByWorktree', new Set(addedVisitedOwners))
-  }
   const keptRowIds: string[] = []
   const keptLeafIds: string[] = []
   const needKeptRows =
     computeKept && (record.panes !== undefined || record.terminalRows !== undefined)
   const needKeptLeaves = computeKept && record.scrollback !== undefined
 
-  const workspaceTargets = { groups, lastFocusedAt, editorDrafts, tabLabels, browserTabs }
   for (const key of affectedKeys) {
     const workspace = cachedRead.layout.workspaces[key]!
     const inRecord = recordKeySet.has(key)
-    if (inRecord) {
-      applyWorkspaceViewMaps(
-        key,
+    if (record.groups && inRecord) {
+      const next = normalizeGroupsForWorkspace(workspace, ownViewEntry(record.groups, key))
+      if (!structuralValuesEqual(ownViewEntry(cachedRead.desktopView.groups, key), next)) {
+        changedKeys.add(key)
+      }
+      setOrDelete(groups, key, next)
+    }
+    if (record.lastFocusedAt && inRecord) {
+      const next = normalizeLastFocusedForWorkspace(
         workspace,
-        record,
-        cachedRead,
-        workspaceTargets,
-        changedKeys,
-        changedKeysByField
+        ownViewEntry(record.lastFocusedAt, key)
       )
+      if (!structuralValuesEqual(ownViewEntry(cachedRead.desktopView.lastFocusedAt, key), next)) {
+        changedKeys.add(key)
+      }
+      setOrDelete(lastFocusedAt, key, next)
+    }
+    if (record.editorDrafts && inRecord) {
+      const next = normalizeEditorDraftsForWorkspace(
+        workspace,
+        ownViewEntry(record.editorDrafts, key)
+      )
+      if (!structuralValuesEqual(ownViewEntry(cachedRead.desktopView.editorDrafts, key), next)) {
+        changedKeys.add(key)
+      }
+      setOrDelete(editorDrafts, key, next)
+    }
+    if (record.tabLabels && inRecord) {
+      const next = normalizeTabLabelsForWorkspace(workspace, ownViewEntry(record.tabLabels, key))
+      if (!structuralValuesEqual(ownViewEntry(cachedRead.facts.tabLabels, key), next)) {
+        changedKeys.add(key)
+      }
+      setOrDelete(tabLabels, key, next)
+    }
+    if (record.browserTabs && inRecord) {
+      const next = normalizeBrowserTabsForWorkspace(
+        workspace,
+        ownViewEntry(record.browserTabs, key)
+      )
+      if (!structuralValuesEqual(ownViewEntry(cachedRead.facts.browserTabs, key), next)) {
+        changedKeys.add(key)
+      }
+      setOrDelete(browserTabs, key, next)
     }
     if (record.panes || record.terminalRows || record.scrollback) {
       applyTerminalTabViewMaps(
@@ -195,7 +246,6 @@ export function mergeViewRecordWithCachedRead(args: {
         terminalRows,
         scrollback,
         changedKeys,
-        changedKeysByField,
         keptRowIds,
         keptLeafIds,
         needKeptRows,
@@ -207,7 +257,7 @@ export function mergeViewRecordWithCachedRead(args: {
   const nextDesktopViewMaps = { groups, lastFocusedAt, panes, editorDrafts }
   const nextFacts = { tabLabels, terminalRows, scrollback, browserTabs }
   const changedList = [...changedKeys]
-  const fields = new Set<ViewSaveField>(changedKeysByField.keys())
+  const fields = fieldsForViewSave(presentMaps, addedVisitedOwners.length > 0)
 
   let session = stored
   if (changedList.length > 0 && fields.size > 0) {
@@ -219,8 +269,7 @@ export function mergeViewRecordWithCachedRead(args: {
       changedList,
       cachedRead,
       fields,
-      beforeHasOwner,
-      changedKeysByField
+      beforeHasOwner
     )
     const afterPartial = saveWorkspaceFieldsForViewRecord(
       changedList,
@@ -230,8 +279,7 @@ export function mergeViewRecordWithCachedRead(args: {
         facts: nextFacts
       },
       fields,
-      afterHasOwner,
-      changedKeysByField
+      afterHasOwner
     )
     session = patchSlicedSession(stored, beforePartial, afterPartial, touched)
   }
@@ -240,20 +288,18 @@ export function mergeViewRecordWithCachedRead(args: {
   if (computeKept && presentMaps.length > 0) {
     kept = {
       workspaces: [...record.workspaces],
-      ...(record.groups ? { groups: pickKeptViewMap(groups, record.workspaces) } : {}),
+      ...(record.groups ? { groups: pickKeptMap(groups, record.workspaces) } : {}),
       ...(record.lastFocusedAt
-        ? { lastFocusedAt: pickKeptViewMap(lastFocusedAt, record.workspaces) }
+        ? { lastFocusedAt: pickKeptMap(lastFocusedAt, record.workspaces) }
         : {}),
       ...(record.editorDrafts
-        ? { editorDrafts: pickKeptViewMap(editorDrafts, record.workspaces) }
+        ? { editorDrafts: pickKeptMap(editorDrafts, record.workspaces) }
         : {}),
-      ...(record.tabLabels ? { tabLabels: pickKeptViewMap(tabLabels, record.workspaces) } : {}),
-      ...(record.browserTabs
-        ? { browserTabs: pickKeptViewMap(browserTabs, record.workspaces) }
-        : {}),
-      ...(record.panes ? { panes: pickKeptViewMap(panes, keptRowIds) } : {}),
-      ...(record.terminalRows ? { terminalRows: pickKeptViewMap(terminalRows, keptRowIds) } : {}),
-      ...(record.scrollback ? { scrollback: pickKeptViewMap(scrollback, keptLeafIds) } : {})
+      ...(record.tabLabels ? { tabLabels: pickKeptMap(tabLabels, record.workspaces) } : {}),
+      ...(record.browserTabs ? { browserTabs: pickKeptMap(browserTabs, record.workspaces) } : {}),
+      ...(record.panes ? { panes: pickKeptMap(panes, keptRowIds) } : {}),
+      ...(record.terminalRows ? { terminalRows: pickKeptMap(terminalRows, keptRowIds) } : {}),
+      ...(record.scrollback ? { scrollback: pickKeptMap(scrollback, keptLeafIds) } : {})
     }
   }
 

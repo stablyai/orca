@@ -13,25 +13,12 @@ export function subscribeWorkspaceSessionHostWrites({
   acknowledged,
   onPersistError,
   debounceMs,
-  interactionQuietMs,
-  maxWaitMs,
-  getLastInteractionAt,
-  now,
   onReady,
   isWriteHeld,
   waitForWriteHold
 }: Pick<
   SessionWriteSubscriberDeps,
-  | 'store'
-  | 'onPersistError'
-  | 'debounceMs'
-  | 'interactionQuietMs'
-  | 'maxWaitMs'
-  | 'getLastInteractionAt'
-  | 'now'
-  | 'onReady'
-  | 'isWriteHeld'
-  | 'waitForWriteHold'
+  'store' | 'onPersistError' | 'debounceMs' | 'onReady' | 'isWriteHeld' | 'waitForWriteHold'
 > & {
   api: SessionApi
   acknowledged: AcknowledgedWorkspaceSessionEntries
@@ -43,10 +30,6 @@ export function subscribeWorkspaceSessionHostWrites({
       acknowledged.forget(toRuntimeExecutionHostId(environmentId))
     },
     debounceMs,
-    interactionQuietMs,
-    maxWaitMs,
-    getLastInteractionAt,
-    now,
     onReady,
     isWriteHeld,
     waitForWriteHold,

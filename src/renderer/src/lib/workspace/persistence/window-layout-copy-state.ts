@@ -1,9 +1,11 @@
 // Per-partition window layout copy state for main-owned session saves.
 
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { windowAcknowledgedSessionEntries } from './workspace-session-acknowledged-entries'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { isLayoutSessionField } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type {
@@ -101,6 +103,47 @@ export function forgetWindowLayoutCopies(): void {
   unsettledViewHosts.clear()
   emptiedViewHosts.clear()
   seededInitialViewHosts.clear()
+}
+
+type BaselineRunner = {
+  runHydration: (apply: () => void) => void
+  runUnifiedTabBaselineUpdate: (apply: () => void) => void
+}
+let sessionWriteBaselineRunner: BaselineRunner | null = null
+
+export function registerSessionWriteBaselineRunner(runner: BaselineRunner | null): void {
+  sessionWriteBaselineRunner = runner
+}
+
+export function runWithSessionWriteHydrationBaseline(apply: () => void): void {
+  if (sessionWriteBaselineRunner) {
+    sessionWriteBaselineRunner.runHydration(apply)
+  } else {
+    apply()
+  }
+}
+
+/** Seed acknowledged entries, window layout copies, and the write-subscriber baseline after startup hydration. */
+export function seedHydratedMainOwnedSessionBaselines(
+  sessionsByHost: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | undefined
+): void {
+  for (const [hostId, rawSession] of Object.entries(sessionsByHost ?? {})) {
+    if (!rawSession) {
+      continue
+    }
+    const parsedHostId = parseExecutionHostId(hostId)?.id ?? LOCAL_EXECUTION_HOST_ID
+    windowAcknowledgedSessionEntries.seed(parsedHostId, rawSession)
+    seedWindowLayoutCopy(parsedHostId, rawSession)
+  }
+  runWithSessionWriteHydrationBaseline(() => {})
+}
+
+export function runWithUnifiedTabBaselineUpdate(apply: () => void): void {
+  if (sessionWriteBaselineRunner) {
+    sessionWriteBaselineRunner.runUnifiedTabBaselineUpdate(apply)
+  } else {
+    apply()
+  }
 }
 
 /**

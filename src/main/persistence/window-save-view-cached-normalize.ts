@@ -1,12 +1,10 @@
 // Normalize incoming WindowViewRecord entries against an already-loaded workspace layout.
 
 import { editorFileKey } from '../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
-import {
-  markChangedFieldsForMap,
-  ownViewEntry,
-  setOrDeleteViewEntry
-} from './window-save-view-cached-fields'
+import type {
+  WindowViewRecord,
+  WindowViewRecordMapName
+} from '../../shared/workspace-layout/persistence/window-view-record'
 import {
   BLANK_BROWSER_TAB_STATE,
   BROWSER_TAB_LAYOUT_FIELDS,
@@ -29,6 +27,90 @@ import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/termi
 import type { WorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-model'
 
 const BROWSER_OMIT_FIELDS = [...BROWSER_TAB_LAYOUT_FIELDS, ...BROWSER_TAB_WORKSPACE_FIELDS] as const
+
+export const ownViewEntry = <T>(
+  record: Record<string, T> | undefined,
+  key: string
+): T | undefined => (record && Object.hasOwn(record, key) ? record[key] : undefined)
+
+const VIEW_MAP_FIELDS: Record<WindowViewRecordMapName, readonly ViewSaveField[]> = {
+  groups: ['tabGroups'],
+  lastFocusedAt: ['unifiedTabs'],
+  tabLabels: ['unifiedTabs'],
+  editorDrafts: ['openFilesByWorktree'],
+  browserTabs: ['browserTabsByWorktree'],
+  terminalRows: ['tabsByWorktree', 'unifiedTabs'],
+  panes: ['terminalLayoutsByTabId', 'tabsByWorktree'],
+  scrollback: ['terminalLayoutsByTabId']
+}
+
+export function fieldsForViewSave(
+  maps: readonly WindowViewRecordMapName[],
+  hasAddedVisitedOwners: boolean
+): Set<ViewSaveField> {
+  const fields = new Set<ViewSaveField>(hasAddedVisitedOwners ? ['tabsByWorktree'] : undefined)
+  for (const map of maps) {
+    for (const field of VIEW_MAP_FIELDS[map]) {
+      fields.add(field)
+    }
+  }
+  return fields
+}
+
+export function collectAffectedWorkspaces(
+  workspaces: Readonly<Record<string, WorkspaceLayout>>,
+  record: WindowViewRecord,
+  addedVisitedOwners: readonly string[]
+): { affectedKeys: string[]; recordKeySet: Set<string> } {
+  const affected = new Set<string>()
+  const recordKeySet = new Set<string>()
+  for (const key of record.workspaces) {
+    recordKeySet.add(key)
+    if (Object.hasOwn(workspaces, key)) {
+      affected.add(key)
+    }
+  }
+  for (const key of addedVisitedOwners) {
+    if (Object.hasOwn(workspaces, key)) {
+      affected.add(key)
+    }
+  }
+  if (record.panes || record.terminalRows || record.scrollback) {
+    for (const [key, workspace] of Object.entries(workspaces)) {
+      if (affected.has(key)) {
+        continue
+      }
+      let hits = false
+      for (const tab of workspace.tabs) {
+        if (tab.kind !== 'terminal') {
+          continue
+        }
+        if (
+          (record.panes && Object.hasOwn(record.panes, tab.entityId)) ||
+          (record.terminalRows && Object.hasOwn(record.terminalRows, tab.entityId))
+        ) {
+          hits = true
+          break
+        }
+        if (record.scrollback) {
+          for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+            if (Object.hasOwn(record.scrollback, leafId)) {
+              hits = true
+              break
+            }
+          }
+          if (hits) {
+            break
+          }
+        }
+      }
+      if (hits) {
+        affected.add(key)
+      }
+    }
+  }
+  return { affectedKeys: [...affected], recordKeySet }
+}
 
 export function normalizeGroupsForWorkspace(
   workspace: WorkspaceLayout,
@@ -141,74 +223,6 @@ export function normalizeBrowserTabsForWorkspace(
   return out
 }
 
-export function applyWorkspaceViewMaps(
-  key: string,
-  workspace: WorkspaceLayout,
-  record: WindowViewRecord,
-  cachedRead: LoadedWorkspaceLayoutRead,
-  targets: {
-    groups: DesktopLayoutView['groups']
-    lastFocusedAt: DesktopLayoutView['lastFocusedAt']
-    editorDrafts: DesktopLayoutView['editorDrafts']
-    tabLabels: LayoutContentFacts['tabLabels']
-    browserTabs: LayoutContentFacts['browserTabs']
-  },
-  changedKeys: Set<string>,
-  changedKeysByField: Map<ViewSaveField, Set<string>>
-): void {
-  const apply = <T>(
-    map: 'groups' | 'lastFocusedAt' | 'editorDrafts' | 'tabLabels' | 'browserTabs',
-    cached: Record<string, T>,
-    target: Record<string, T>,
-    next: T | undefined
-  ): void => {
-    if (!structuralValuesEqual(ownViewEntry(cached, key), next)) {
-      markChangedFieldsForMap(changedKeys, changedKeysByField, map, key)
-      setOrDeleteViewEntry(target, key, next)
-    }
-  }
-  if (record.groups) {
-    apply(
-      'groups',
-      cachedRead.desktopView.groups,
-      targets.groups,
-      normalizeGroupsForWorkspace(workspace, ownViewEntry(record.groups, key))
-    )
-  }
-  if (record.lastFocusedAt) {
-    apply(
-      'lastFocusedAt',
-      cachedRead.desktopView.lastFocusedAt,
-      targets.lastFocusedAt,
-      normalizeLastFocusedForWorkspace(workspace, ownViewEntry(record.lastFocusedAt, key))
-    )
-  }
-  if (record.editorDrafts) {
-    apply(
-      'editorDrafts',
-      cachedRead.desktopView.editorDrafts,
-      targets.editorDrafts,
-      normalizeEditorDraftsForWorkspace(workspace, ownViewEntry(record.editorDrafts, key))
-    )
-  }
-  if (record.tabLabels) {
-    apply(
-      'tabLabels',
-      cachedRead.facts.tabLabels,
-      targets.tabLabels,
-      normalizeTabLabelsForWorkspace(workspace, ownViewEntry(record.tabLabels, key))
-    )
-  }
-  if (record.browserTabs) {
-    apply(
-      'browserTabs',
-      cachedRead.facts.browserTabs,
-      targets.browserTabs,
-      normalizeBrowserTabsForWorkspace(workspace, ownViewEntry(record.browserTabs, key))
-    )
-  }
-}
-
 export function applyTerminalTabViewMaps(
   key: string,
   workspace: WorkspaceLayout,
@@ -219,7 +233,6 @@ export function applyTerminalTabViewMaps(
   terminalRows: LayoutContentFacts['terminalRows'],
   scrollback: LayoutContentFacts['scrollback'],
   changedKeys: Set<string>,
-  changedKeysByField: Map<ViewSaveField, Set<string>>,
   keptRowIds: string[],
   keptLeafIds: string[],
   needKeptRows: boolean,
@@ -253,9 +266,9 @@ export function applyTerminalTabViewMaps(
           sent?.expandedLeafId && leafIds.includes(sent.expandedLeafId) ? sent.expandedLeafId : null
       }
       if (!structuralValuesEqual(ownViewEntry(cachedPanes, rowId), next)) {
-        markChangedFieldsForMap(changedKeys, changedKeysByField, 'panes', key)
-        setSafeProp(panes, rowId, next)
+        changedKeys.add(key)
       }
+      setSafeProp(panes, rowId, next)
     }
     if (record.terminalRows && (inRecord || Object.hasOwn(record.terminalRows, rowId))) {
       const sent = ownViewEntry(record.terminalRows, rowId)
@@ -264,9 +277,9 @@ export function applyTerminalTabViewMaps(
         ...(sent?.generation !== undefined ? { generation: sent.generation } : {})
       }
       if (!structuralValuesEqual(ownViewEntry(cachedTerminalRows, rowId), next)) {
-        markChangedFieldsForMap(changedKeys, changedKeysByField, 'terminalRows', key)
-        setSafeProp(terminalRows, rowId, next)
+        changedKeys.add(key)
       }
+      setSafeProp(terminalRows, rowId, next)
     }
     if (record.scrollback) {
       for (const leafId of leafIds) {
@@ -282,12 +295,12 @@ export function applyTerminalTabViewMaps(
               }
             : undefined
         if (!structuralValuesEqual(ownViewEntry(cachedScrollback, leafId), next)) {
-          markChangedFieldsForMap(changedKeys, changedKeysByField, 'scrollback', key)
-          if (next === undefined) {
-            delete scrollback[leafId]
-          } else {
-            setSafeProp(scrollback, leafId, next)
-          }
+          changedKeys.add(key)
+        }
+        if (next === undefined) {
+          delete scrollback[leafId]
+        } else {
+          setSafeProp(scrollback, leafId, next)
         }
       }
     }

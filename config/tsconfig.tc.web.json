@@ -111,7 +111,6 @@
     "../src/main/persistence/restoring-sessions/tab-terminal-pane-binding-repair.ts",
     "../src/main/persistence/window-save-view.ts",
     "../src/main/persistence/window-save-view-cached.ts",
-    "../src/main/persistence/window-save-view-cached-fields.ts",
     "../src/main/persistence/window-save-view-cached-normalize.ts",
     "../src/main/persistence/window-save-view-narrow.ts",
     "../src/main/persistence/window-save-view-patch-narrow.ts",

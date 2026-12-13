@@ -32,12 +32,6 @@ export type SessionWriteFlushRunnerDeps = {
   readonly isWriteHeld?: () => boolean
   readonly waitForWriteHold?: () => Promise<void>
   readonly debounceMs: number
-  /** Quiet window after recent pane/layout interaction before an unsent debounced write flushes. */
-  readonly interactionQuietMs?: number
-  /** Upper bound from the first dirty change so deferral cannot starve persistence. */
-  readonly maxWaitMs?: number
-  readonly getLastInteractionAt?: () => number | null
-  readonly now?: () => number
   readonly evaluateState: (state: AppState) => void
 }
 
@@ -46,60 +40,15 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
   let timer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
   let writing = false
-  let firstPendingAt: number | null = null
   let inFlightWrite: Promise<void> = Promise.resolve()
   const pendingChangedFields = new Map<SessionRelevantField, SessionFieldChangeScope | 'whole'>()
   const deferredFields = new Set<SessionRelevantField>()
   const unifiedTabSessionCache = createUnifiedTabSessionCache()
-  const now = deps.now ?? Date.now
 
   const markPending = (
     field: SessionRelevantField,
     scope: SessionFieldChangeScope | 'whole'
-  ): void => {
-    if (pendingChangedFields.size === 0 && firstPendingAt === null) {
-      firstPendingAt = now()
-    }
-    mergePendingSessionFieldScope(pendingChangedFields, field, scope)
-  }
-
-  const readRecentInteractionAt = (nowMs: number): number | null => {
-    const quietMs = deps.interactionQuietMs ?? 0
-    if (quietMs <= 0) {
-      return null
-    }
-    const at = deps.getLastInteractionAt?.() ?? null
-    // Ignore future timestamps if a test clock moved backwards.
-    return at !== null && at <= nowMs ? at : null
-  }
-
-  const computeFlushDelay = (nowMs: number): number => {
-    const baseTarget = nowMs + deps.debounceMs
-    const lastInteractionAt = readRecentInteractionAt(nowMs)
-    const quietTarget =
-      lastInteractionAt !== null ? lastInteractionAt + (deps.interactionQuietMs ?? 0) : baseTarget
-    const desiredTarget = Math.max(baseTarget, quietTarget)
-    const boundedTarget =
-      deps.maxWaitMs !== undefined && firstPendingAt !== null
-        ? Math.min(desiredTarget, firstPendingAt + deps.maxWaitMs)
-        : desiredTarget
-    return Math.max(0, boundedTarget - nowMs)
-  }
-
-  const computeInteractionDeferralMs = (nowMs: number): number => {
-    const lastInteractionAt = readRecentInteractionAt(nowMs)
-    if (lastInteractionAt === null) {
-      return 0
-    }
-    const quietRemaining = lastInteractionAt + (deps.interactionQuietMs ?? 0) - nowMs
-    if (quietRemaining <= 0) {
-      return 0
-    }
-    if (deps.maxWaitMs !== undefined && firstPendingAt !== null) {
-      return Math.max(0, Math.min(quietRemaining, firstPendingAt + deps.maxWaitMs - nowMs))
-    }
-    return quietRemaining
-  }
+  ): void => mergePendingSessionFieldScope(pendingChangedFields, field, scope)
 
   const armFlushTimer = (): void => {
     if (disposed || writing || deps.isWriteHeld?.()) {
@@ -108,7 +57,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     if (timer !== null) {
       clearTimeout(timer)
     }
-    timer = setTimeout(() => flushPendingWrite(false), computeFlushDelay(now()))
+    timer = setTimeout(flushPendingWrite, deps.debounceMs)
   }
 
   const persistChangedKeys = (
@@ -150,17 +99,10 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     return Object.keys(patch).length === 0 ? null : deps.persist({ patch, fields })
   }
 
-  const flushPendingWrite = (bypassInteractionDeferral = false): void => {
+  const flushPendingWrite = (): void => {
     timer = null
     if (disposed || writing || deps.isWriteHeld?.() || pendingChangedFields.size === 0) {
       return
-    }
-    if (!bypassInteractionDeferral) {
-      const deferMs = computeInteractionDeferralMs(now())
-      if (deferMs > 0) {
-        timer = setTimeout(() => flushPendingWrite(false), deferMs)
-        return
-      }
     }
     // Build from live getState, not the scheduled snapshot; future payload inputs outside the timer-gated fields must not silently persist stale values.
     const fresh = deps.store.getState()
@@ -171,7 +113,6 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     const changed = new Map(pendingChangedFields)
     const fields = [...changed.keys()]
     pendingChangedFields.clear()
-    firstPendingAt = null
     writing = true
     const settle = (
       failed: boolean,
@@ -251,7 +192,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
         await inFlightWrite
       }
       if (!disposed && pendingChangedFields.size > 0) {
-        flushPendingWrite(true)
+        flushPendingWrite()
         if (writing) {
           await inFlightWrite
         }
@@ -263,7 +204,6 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
         clearTimeout(timer)
       }
       pendingChangedFields.clear()
-      firstPendingAt = null
     }
   }
 }

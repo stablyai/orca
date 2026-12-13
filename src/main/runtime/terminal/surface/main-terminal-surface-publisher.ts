@@ -23,7 +23,7 @@ import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { createScheduledSurfaceRefreshDriver } from './deferred-surface-refresh'
+import { mergeDeferredSurfaceRefresh } from './deferred-surface-refresh'
 import { createMainTerminalSurfaceIndex } from './main-terminal-surface-index-factory'
 import { DirtyPtyTracker } from './dirty-pty-tracker'
 
@@ -36,37 +36,18 @@ export class MainSurfacePublisher {
   private hasPublishedGraph = false
   /** The main surfaces the last installed graph carried. */
   private installed: MainTerminalSurfaces | null = null
+  private scheduled = false
+  private forceNext = false
+  private refreshNext: 'all' | 'changed' | null = null
+  /** Workspaces to re-row in full whatever else the next refresh skips. */
+  private refreshAlso = new Set<string>()
   private readonly ownedRows: MainOwnedSessionRows
-  private readonly scheduledRefresh: ReturnType<typeof createScheduledSurfaceRefreshDriver>
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
-    this.index = createMainTerminalSurfaceIndex(host, () =>
-      this.scheduledRefresh.schedule({ refresh: 'changed' })
-    )
+    this.index = createMainTerminalSurfaceIndex(host, () => this.schedule({ refresh: 'changed' }))
     this.ownedRows = new MainOwnedSessionRows(this.index, host)
     this.dirtyComposerPtys = new DirtyPtyTracker(typeof host.onPtyStateChanged === 'function')
     host.onPtyStateChanged?.(this.dirtyComposerPtys.mark)
-    this.scheduledRefresh = createScheduledSurfaceRefreshDriver({
-      isSuppressed: () => this.isSuppressedForQuit(),
-      refreshRows: (changedOnly, budgetMs) =>
-        this.ownedRows.refresh(undefined, changedOnly, budgetMs),
-      refreshSubset: (also) => this.refreshOwnedRows(also),
-      hasDeferredRows: () => this.ownedRows.hasDeferredWork(),
-      republish: (force) => this.republish({ force }),
-      verifyScheduled: (meta, force) => {
-        if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-          verifyScheduledMainSurfaces({
-            refresh: meta.refresh,
-            alsoCount: meta.alsoCount,
-            force,
-            verifyOwnedRows: (ctx) => this.ownedRows.verifyAll(ctx),
-            readyPublisher: this.host.readyGraphPublisher() !== null,
-            installed: this.installed,
-            freshSurfaces: () => this.index.surfaces()
-          })
-        }
-      }
-    })
   }
 
   /** The graph a publisher installs: main's panes merged with every live window's mount facts. */
@@ -86,7 +67,7 @@ export class MainSurfacePublisher {
     }
     this.installed = this.index.surfaces()
     // Installing now composes every current terminal registration/exit fact, satisfying prior forceNext.
-    this.scheduledRefresh.clearForce()
+    this.forceNext = false
     // Main writes the rows of what it owns; filter before compose so incremental graph deltas keep identity.
     const mergedInput = filterOwnedMobileSessionTabs(
       graph,
@@ -145,19 +126,30 @@ export class MainSurfacePublisher {
   /** Main's rows for its workspaces (all, or those named); `changedOnly` after a layout write. */
   refreshOwnedRows(only?: Iterable<string>, changedOnly = false): boolean {
     if (this.isSuppressedForQuit()) {
-      this.scheduledRefresh.mergeSuppressed(only, changedOnly)
+      this.refreshNext = mergeDeferredSurfaceRefresh(
+        this.refreshNext,
+        this.refreshAlso,
+        only,
+        changedOnly
+      )
       return false
     }
     if (only === undefined && !changedOnly) {
       // An unconditional full refresh supersedes any already-queued row refresh.
-      this.scheduledRefresh.clearQueuedFullRefresh()
+      this.refreshNext = null
+      this.refreshAlso.clear()
     }
     return this.ownedRows.refresh(only, changedOnly)
   }
 
   /** Re-arm one reconcile if row or surface refreshes were suppressed during an aborted quit. */
   resumeAfterQuitAborted(): void {
-    this.scheduledRefresh.resumeIfPending()
+    if (
+      !this.isSuppressedForQuit() &&
+      (this.forceNext || this.refreshNext !== null || this.refreshAlso.size > 0)
+    ) {
+      this.schedule()
+    }
   }
 
   /** Current projected surfaces object (reference identity moves only on layout/routing changes). */
@@ -235,9 +227,7 @@ export class MainSurfacePublisher {
   /** Installs main's panes under the current authority, keeping every live window's mount facts. */
   republish(opts: { force?: boolean } = {}): void {
     if (this.isSuppressedForQuit()) {
-      if (opts.force === true) {
-        this.scheduledRefresh.markForce()
-      }
+      this.forceNext ||= opts.force === true
       return
     }
     const windowId = this.host.readyGraphPublisher()
@@ -269,7 +259,7 @@ export class MainSurfacePublisher {
       return
     }
     if (this.isSuppressedForQuit()) {
-      this.scheduledRefresh.markForce()
+      this.forceNext = true
       return
     }
     const pane = this.findPaneForPty(ptyId)
@@ -277,13 +267,13 @@ export class MainSurfacePublisher {
     const alreadyBound =
       pane !== null &&
       !surfacesChanged &&
-      !this.scheduledRefresh.hasForce() &&
+      !this.forceNext &&
       this.host.isLeafBoundToPty?.(pane.tabId, pane.leafId, ptyId) === true
     if (!surfacesChanged && (pane === null || alreadyBound)) {
       return
     }
     // Drain pending row refreshes before republishing synchronously so the queued microtask skips a second install.
-    this.scheduledRefresh.drainNow()
+    this.drainPendingRowRefreshes()
     // Registering can also move a workspace to its SSH partition, which changes main's panes.
     this.republish({ force: pane !== null && !alreadyBound })
   }
@@ -303,16 +293,65 @@ export class MainSurfacePublisher {
     this.host.reads()?.invalidateRoutes?.(scope)
     // A binding main made before its terminal connected reaches the held rows now.
     if (!scope) {
-      this.scheduledRefresh.schedule({ force: true, refresh: 'all' })
+      this.schedule({ force: true, refresh: 'all' })
       return
     }
     for (const worktreeId of scope) {
-      this.scheduledRefresh.addAlso(worktreeId)
+      this.refreshAlso.add(worktreeId)
     }
-    this.scheduledRefresh.schedule({ force: true })
+    this.schedule({ force: true })
   }
 
   private isSuppressedForQuit(): boolean {
     return this.host.isQuitting?.() === true
+  }
+
+  private drainPendingRowRefreshes() {
+    const refresh = this.refreshNext
+    const also = this.refreshAlso
+    this.refreshNext = null
+    this.refreshAlso = new Set()
+    let rowsChanged = false
+    if (refresh) {
+      rowsChanged = this.refreshOwnedRows(undefined, refresh === 'changed') || rowsChanged
+    }
+    if (also.size > 0 && refresh !== 'all') {
+      rowsChanged = this.refreshOwnedRows(also) || rowsChanged
+    }
+    return { refresh, alsoCount: also.size, rowsChanged }
+  }
+
+  /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
+   *  `refresh`: 'changed' after a layout write, which re-rows only workspaces whose inputs it changed. */
+  private schedule(opts: { force?: boolean; refresh?: 'all' | 'changed' } = {}): void {
+    this.forceNext ||= opts.force === true
+    this.refreshNext = this.refreshNext === 'all' ? 'all' : (opts.refresh ?? this.refreshNext)
+    if (this.scheduled || this.isSuppressedForQuit()) {
+      return
+    }
+    this.scheduled = true
+    queueMicrotask(() => {
+      if (this.isSuppressedForQuit()) {
+        this.scheduled = false
+        return
+      }
+      const force = this.forceNext
+      this.scheduled = false
+      this.forceNext = false
+      // Rows first: the republished graph's status members and title authority read them.
+      const { refresh, alsoCount, rowsChanged } = this.drainPendingRowRefreshes()
+      this.republish({ force: force || rowsChanged })
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyScheduledMainSurfaces({
+          refresh,
+          alsoCount,
+          force: force || rowsChanged,
+          verifyOwnedRows: (ctx) => this.ownedRows.verifyAll(ctx),
+          readyPublisher: this.host.readyGraphPublisher() !== null,
+          installed: this.installed,
+          freshSurfaces: () => this.index.surfaces()
+        })
+      }
+    })
   }
 }

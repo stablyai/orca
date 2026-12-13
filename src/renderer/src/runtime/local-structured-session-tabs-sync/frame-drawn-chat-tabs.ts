@@ -6,6 +6,7 @@ import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversa
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { syncHostDrawnChatLabelsInWindowLayoutCopy } from '../../lib/workspace/persistence/main-owned-session-saves'
+import { runWithUnifiedTabBaselineUpdate } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { useAppStore } from '../../store'
 
@@ -16,7 +17,9 @@ export function applyHostDrawnChatLabels(labels: readonly DrawnChatLabel[]): voi
   if (labels.length === 0) {
     return
   }
-  useAppStore.getState().setTabLabels(labels)
+  runWithUnifiedTabBaselineUpdate(() => {
+    useAppStore.getState().setTabLabels(labels)
+  })
   windowAcknowledgedSessionEntries.acknowledgeDrawnChatLabels(LOCAL_EXECUTION_HOST_ID, labels)
   syncHostDrawnChatLabelsInWindowLayoutCopy(LOCAL_EXECUTION_HOST_ID, labels)
 }

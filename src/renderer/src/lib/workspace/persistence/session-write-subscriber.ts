@@ -54,14 +54,11 @@ export type SessionWriteSubscriberDeps = {
     flushNow: () => Promise<void>
     resumeAfterHold: () => void
     runHydration: (apply: () => void) => void
+    runUnifiedTabBaselineUpdate: (apply: () => void) => void
   }) => void
   isWriteHeld?: () => boolean
   waitForWriteHold?: () => Promise<void>
   debounceMs?: number
-  interactionQuietMs?: number
-  maxWaitMs?: number
-  getLastInteractionAt?: () => number | null
-  now?: () => number
 }
 
 // Expose the real subscriber for mutation-gate tests; unrelated status/usage/title ticks can otherwise silently breach timer budgets.
@@ -74,11 +71,7 @@ export function createSessionWriteSubscriber({
   onReady,
   isWriteHeld,
   waitForWriteHold,
-  debounceMs = 150,
-  interactionQuietMs,
-  maxWaitMs,
-  getLastInteractionAt,
-  now
+  debounceMs = 150
 }: SessionWriteSubscriberDeps): () => void {
   let hydrating = false
   // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms). Durable tab projections retain identity for display-only frames but refresh on real session changes; null permits the first write.
@@ -266,10 +259,6 @@ export function createSessionWriteSubscriber({
     isWriteHeld,
     waitForWriteHold,
     debounceMs,
-    interactionQuietMs,
-    maxWaitMs,
-    getLastInteractionAt,
-    now,
     evaluateState: evaluateSessionState
   })
 
@@ -288,10 +277,27 @@ export function createSessionWriteSubscriber({
     }
   }
 
+  const runUnifiedTabBaselineUpdate = (apply: () => void): void => {
+    hydrating = true
+    try {
+      apply()
+      if (!runner.isDisposed() && prev !== null) {
+        const fresh = store.getState()
+        const unifiedTabs = unifiedTabsProjection.project(fresh.unifiedTabsByWorktree)
+        prevUnifiedTabsSource = fresh.unifiedTabsByWorktree
+        prevUnifiedTabs = unifiedTabs
+        prev = { ...prev, unifiedTabsByWorktree: unifiedTabs }
+      }
+    } finally {
+      hydrating = false
+    }
+  }
+
   onReady?.({
     flushNow: runner.flushNow,
     resumeAfterHold: runner.resumeAfterHold,
-    runHydration
+    runHydration,
+    runUnifiedTabBaselineUpdate
   })
 
   // Seed the initial full write from current state when the gate is already open; unchanged catalogs no longer guarantee an incidental wake tick.
