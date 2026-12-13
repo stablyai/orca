@@ -15,10 +15,8 @@ import { agentCliProductName } from './agent-cli-product-name'
 import { retryReceipt, setNoticesMuted, useCliInbox } from './cli-inbox'
 
 function working(row: CliReceipt, sending: Set<string>) {
-  return (
-    row.outcome === 'pending' ||
-    (row.outcome === 'failed' && (sending.has(row.key) || row.pendingRetry))
-  )
+  const retry = sending.has(row.key) || row.pendingRetry
+  return row.outcome === 'pending' || (row.outcome === 'failed' && retry)
 }
 
 function Receipt({ row, host, pending }: { row: CliReceipt; host: string; pending: boolean }) {
@@ -26,20 +24,18 @@ function Receipt({ row, host, pending }: { row: CliReceipt; host: string; pendin
   const [open, setOpen] = useState(false)
   const panel = useId()
   const product = agentCliProductName(row.agent, t)
-  const label = `${t('agentCliUpdate.cliOnHost', '{{cli}} on {{host}}', {
-    cli: product,
-    host
-  })} · ${t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}`
-  const reason =
-    row.disabled === 'stale'
+  const target = t('agentCliUpdate.cliOnHost', '{{cli}} on {{host}}', { cli: product, host })
+  const label = `${target} · ${t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}`
+  const unavailable = t('agentCliUpdate.retryUnavailable', 'Retry unavailable')
+  const reason = !row.disabled
+    ? undefined
+    : row.disabled === 'stale'
       ? t('agentCliUpdate.outdated', 'Outdated')
       : row.disabled === 'denied'
         ? t('agentCliUpdate.deniedRetry', 'Retry declined by host')
         : row.disabled === 'offline'
           ? t('agentCliUpdate.offline', 'Offline')
-          : row.disabled
-            ? t('agentCliUpdate.retryUnavailable', 'Retry unavailable')
-            : undefined
+          : unavailable
   const failed = row.outcome === 'failed'
   return (
     <div>
@@ -70,9 +66,11 @@ function Receipt({ row, host, pending }: { row: CliReceipt; host: string; pendin
               disabled={pending || !!reason}
               onClick={() => void retryReceipt(row)}
             >
-              {pending
-                ? t('agentCliUpdate.retrying', 'Retrying…')
-                : t('agentCliUpdate.retry', 'Retry')}
+              {pending && !failed && !row.retryOfRequestId
+                ? t('agentCliUpdate.updating', 'Updating…')
+                : pending
+                  ? t('agentCliUpdate.retrying', 'Retrying…')
+                  : t('agentCliUpdate.retry', 'Retry')}
             </Button>
           </span>
         )}
@@ -136,21 +134,25 @@ function Results({ rows }: { rows: CliReceipt[] }) {
     .sort((a, b) => Number(b.local) - Number(a.local) || a.host.localeCompare(b.host))
   const updated = rows.filter((r) => r.outcome === 'succeeded').length
   const failed = rows.filter((r) => r.outcome === 'failed' && !working(r, sending)).length
-  const title = rows.some((r) => working(r, sending))
+  const active = rows.filter((r) => working(r, sending))
+  const title = active.some((r) => r.retryOfRequestId || r.outcome === 'failed')
     ? t('agentCliUpdate.retryTitle', 'Retrying update')
-    : updated
-      ? t('agentCliUpdate.autoTitle', 'CLI auto-updated')
-      : failed
-        ? t('agentCliUpdate.failTitle', 'CLI updates failed')
-        : t('agentCliUpdate.cardLabel', 'Agent CLI updates')
+    : active.length
+      ? t('agentCliUpdate.initialTitle', 'Updating')
+      : updated
+        ? t('agentCliUpdate.autoTitle', 'CLI auto-updated')
+        : failed
+          ? t('agentCliUpdate.failTitle', 'CLI updates failed')
+          : t('agentCliUpdate.cardLabel', 'Agent CLI updates')
   return (
     <div className="space-y-[11px] px-3.5 pt-[13px] pb-3">
       <div role="status" className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-[13px] leading-[1.3] font-semibold tracking-[-0.01em]">{title}</h3>
         <span className="text-[11.5px] text-(--notice-muted-foreground) tabular-nums">
           {[
-            updated && t('agentCliUpdate.updatedTotal', '{{n}} updated', { n: updated }),
-            failed && t('agentCliUpdate.failedTotal', '{{n}} failed', { n: failed })
+            updated &&
+              t('agentCliUpdate.updatedTotal', '{{n}} updated', { count: updated, n: updated }),
+            failed && t('agentCliUpdate.failedTotal', '{{n}} failed', { count: failed, n: failed })
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -184,6 +186,7 @@ export function CliPill() {
   const rows = useCliInbox((s) => s.rows)
   const muted = useCliInbox((s) => s.muted)
   const busy = useCliInbox((s) => s.rows.some((r) => working(r, s.sending)))
+  const restore = () => void setNoticesMuted(false)
   const failures = rows.filter((r) => r.outcome === 'failed').length
   return (
     <Popover>
@@ -197,6 +200,8 @@ export function CliPill() {
             <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
           ) : failures > 0 ? (
             <CircleAlert className="size-3 text-destructive" />
+          ) : rows.some((r) => r.outcome === 'interrupted') ? (
+            <CircleAlert className="size-3" />
           ) : (
             <Check className="size-3 text-status-success" />
           )}
@@ -207,12 +212,7 @@ export function CliPill() {
       <PopoverContent side="top" align="end" tone="panel" className="w-[332px] max-w-[95vw]">
         <Results rows={rows} />
         {muted && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="mb-2 ml-1.5"
-            onClick={() => void setNoticesMuted(false)}
-          >
+          <Button variant="ghost" size="xs" className="mb-2 ml-1.5" onClick={restore}>
             {t('agentCliUpdate.restore', 'Restore notices')}
           </Button>
         )}
@@ -237,6 +237,7 @@ export function CliNotice() {
     if (node.contains(document.activeElement)) {
       pill?.focus({ preventScroll: true })
     }
+    let flight: Animation | undefined
     if (node.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const to = pill?.getBoundingClientRect()
       const from = node.getBoundingClientRect()
@@ -244,14 +245,16 @@ export function CliNotice() {
         to?.width && to.height
           ? `translate(${to.x + to.width / 2 - from.x - from.width / 2}px,${to.y + to.height / 2 - from.y - from.height / 2}px) scale(.1)`
           : 'none'
-      await node
-        .animate([{ opacity: 1 }, { opacity: 0, transform }], {
-          duration: 340,
-          easing: 'ease-in-out'
-        })
-        .finished.catch(() => {})
+      flight = node.animate([{ opacity: 1 }, { opacity: 0, transform }], {
+        duration: 340,
+        fill: 'forwards',
+        easing: 'ease-in-out'
+      })
+      await flight.finished.catch(() => {})
     }
-    if (quiet && !(await setNoticesMuted(true))) {
+    const saved = !quiet || (await setNoticesMuted(true))
+    flight?.cancel()
+    if (!saved) {
       setClosing(false)
       return
     }

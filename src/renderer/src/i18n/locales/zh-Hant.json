@@ -34684,6 +34684,8 @@
     "pluginsDisabledCount_one": "{{count}} 個社群翻譯需要開啟外掛。"
   },
   "agentCliUpdate": {
+    "sectionHeading": "CLI",
+    "initialTitle": "正在更新",
     "deniedRetry": "主機拒絕了重試要求",
     "notices": "自動更新通知",
     "desktop": "僅此桌面版",
@@ -34691,7 +34693,11 @@
     "failTitle": "CLI 更新失敗",
     "retryTitle": "正在重試更新",
     "retrying": "正在重試…",
+    "updatedTotal_one": "已更新 {{n}} 項",
+    "updatedTotal_other": "已更新 {{n}} 項",
     "updatedTotal": "已更新 {{n}} 項",
+    "failedTotal_one": "失敗 {{n}} 項",
+    "failedTotal_other": "失敗 {{n}} 項",
     "failedTotal": "失敗 {{n}} 項",
     "done": "完成",
     "restore": "恢復通知",

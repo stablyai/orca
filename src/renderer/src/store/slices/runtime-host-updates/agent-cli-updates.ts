@@ -257,7 +257,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     checkAgentCliUpdates: (target, onFresh) =>
       checkPastInterval(target, CHECK_INTERVAL_MS, undefined, onFresh),
 
-    followAgentCliAutoUpdate: createAgentCliAutoUpdateFollower(writeRun, settleRun),
+    followAgentCliAutoUpdate: createAgentCliAutoUpdateFollower(writeRun, settleRun, get),
 
     checkAgentCliUpdatesOnOpen: (target, options) =>
       checkPastInterval(target, OPEN_CHECK_INTERVAL_MS, options),

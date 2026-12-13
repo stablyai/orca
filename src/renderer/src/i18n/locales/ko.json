@@ -34693,6 +34693,8 @@
     "browseOnlineLabel": "orca.dev에서 커뮤니티 번역 둘러보기 (브라우저에서 열림)"
   },
   "agentCliUpdate": {
+    "sectionHeading": "CLI",
+    "initialTitle": "업데이트 중",
     "deniedRetry": "호스트가 재시도를 거절했습니다",
     "notices": "자동 업데이트 알림",
     "desktop": "이 데스크톱에서",
@@ -34700,7 +34702,11 @@
     "failTitle": "CLI 업데이트 실패",
     "retryTitle": "업데이트 재시도 중",
     "retrying": "재시도 중…",
+    "updatedTotal_one": "{{n}}개 업데이트됨",
+    "updatedTotal_other": "{{n}}개 업데이트됨",
     "updatedTotal": "{{n}}개 업데이트됨",
+    "failedTotal_one": "{{n}}개 실패",
+    "failedTotal_other": "{{n}}개 실패",
     "failedTotal": "{{n}}개 실패",
     "done": "완료",
     "restore": "알림 다시 켜기",

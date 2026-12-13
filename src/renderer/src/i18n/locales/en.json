@@ -34727,6 +34727,8 @@
     "browseOnlineLabel": "Browse community translations on orca.dev (opens in your browser)"
   },
   "agentCliUpdate": {
+    "sectionHeading": "CLIs",
+    "initialTitle": "Updating",
     "deniedRetry": "Retry declined by host",
     "notices": "Auto-update notices",
     "desktop": "On this desktop",
@@ -34734,7 +34736,11 @@
     "failTitle": "CLI updates failed",
     "retryTitle": "Retrying update",
     "retrying": "Retrying…",
+    "updatedTotal_one": "{{n}} updated",
+    "updatedTotal_other": "{{n}} updated",
     "updatedTotal": "{{n}} updated",
+    "failedTotal_one": "{{n}} failed",
+    "failedTotal_other": "{{n}} failed",
     "failedTotal": "{{n}} failed",
     "done": "Done",
     "restore": "Restore notices",

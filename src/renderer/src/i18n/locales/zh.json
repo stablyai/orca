@@ -34680,6 +34680,8 @@
     "pluginsDisabledCount_one": "{{count}} 个社区翻译需要启用插件。"
   },
   "agentCliUpdate": {
+    "sectionHeading": "CLI",
+    "initialTitle": "正在更新",
     "deniedRetry": "主机拒绝了重试请求",
     "notices": "自动更新通知",
     "desktop": "仅此桌面端",
@@ -34687,7 +34689,11 @@
     "failTitle": "CLI 更新失败",
     "retryTitle": "正在重试更新",
     "retrying": "正在重试…",
+    "updatedTotal_one": "已更新 {{n}} 项",
+    "updatedTotal_other": "已更新 {{n}} 项",
     "updatedTotal": "已更新 {{n}} 项",
+    "failedTotal_one": "失败 {{n}} 项",
+    "failedTotal_other": "失败 {{n}} 项",
     "failedTotal": "失败 {{n}} 项",
     "done": "完成",
     "restore": "恢复通知",

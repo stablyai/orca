@@ -29,7 +29,7 @@ const success: CliReceipt = {
 }
 const setMuted = vi.fn(async (_value: boolean) => {})
 const retry = vi.fn(async () => {})
-const animate = vi.fn(() => ({ finished: Promise.resolve() }))
+const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel: vi.fn() }))
 function show(rows: CliReceipt[], pill = true) {
   useCliInbox.setState({ rows, announcements: rows })
   return render(
@@ -168,4 +168,17 @@ it('serializes invalidations and retains the open batch through a retry and mute
   expect(useCliInbox.getState().rows).toEqual([success])
   dispose?.()
   expect(stop).toHaveBeenCalledOnce()
+})
+
+it('reserves retry labels for retries and never displays interrupted results as successful', () => {
+  const view = show([{ ...failed, outcome: 'pending' }])
+  expect(screen.getByText('Updating')).toBeTruthy()
+  expect(screen.getByText('Updating…')).toBeTruthy()
+  act(() => useCliInbox.setState({ rows: [{ ...failed, outcome: 'interrupted' }] }))
+  expect(view.container.querySelector('[data-cli-pill] .text-status-success')).toBeNull()
+  expect(view.container.querySelector('[data-cli-pill] svg')).toBeTruthy()
+})
+it('leaves paired web clients out of receipt delivery', () => {
+  vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+  expect(followReceipts()).toBeUndefined()
 })

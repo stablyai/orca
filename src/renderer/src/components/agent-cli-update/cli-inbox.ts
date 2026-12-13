@@ -1,3 +1,4 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -16,25 +17,23 @@ function apply({ rows, muted, announcements }: CliInbox) {
   for (const row of [...useCliInbox.getState().announcements, ...announcements]) {
     const current = latest.get(row.key)
     if (current && !muted) {
-      open.set(
-        row.key,
+      const matches =
         current.requestId === row.requestId || current.retryOfRequestId === row.requestId
-          ? current
-          : { ...row, disabled: 'stale' }
-      )
+      open.set(row.key, matches ? current : { ...row, disabled: 'stale' })
     }
   }
   useCliInbox.setState({ rows, muted, announcements: [...open.values()].slice(-128) })
 }
 
+const warn = (error: unknown) => console.warn('CLI inbox unavailable', error)
 export function followReceipts() {
-  const api = window.api?.agentCliAutoUpdate?.receipts
+  const api = !isPairedWebClientWindow() && window.api?.agentCliAutoUpdate?.receipts
   if (!api) {
     return
   }
   let reading = false
   let dirty = false
-  async function read() {
+  const read = async () => {
     dirty = true
     if (reading) {
       return
@@ -42,10 +41,7 @@ export function followReceipts() {
     reading = true
     while (dirty) {
       dirty = false
-      await api
-        .read()
-        .then(apply)
-        .catch((error) => console.warn('CLI inbox unavailable', error))
+      await api.read().then(apply).catch(warn)
     }
     reading = false
   }

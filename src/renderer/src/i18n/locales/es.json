@@ -35274,6 +35274,8 @@
     "browseOnlineLabel": "Explorar traducciones de la comunidad en orca.dev (se abre en tu navegador)"
   },
   "agentCliUpdate": {
+    "sectionHeading": "CLI",
+    "initialTitle": "Actualizando",
     "deniedRetry": "El servidor rechazó el reintento",
     "notices": "Avisos de actualizaciones automáticas",
     "desktop": "En este escritorio",
@@ -35281,7 +35283,13 @@
     "failTitle": "Error al actualizar las CLI",
     "retryTitle": "Reintentando la actualización",
     "retrying": "Reintentando…",
+    "updatedTotal_one": "{{n}} actualizada",
+    "updatedTotal_other": "{{n}} actualizadas",
+    "updatedTotal_many": "{{n}} actualizadas",
     "updatedTotal": "{{n}} actualizadas",
+    "failedTotal_one": "{{n}} fallida",
+    "failedTotal_other": "{{n}} fallidas",
+    "failedTotal_many": "{{n}} fallidas",
     "failedTotal": "{{n}} fallidas",
     "done": "Listo",
     "restore": "Restaurar avisos",

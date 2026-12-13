@@ -34680,6 +34680,8 @@
     "pluginsDisabledCount_one": "{{count}} 件のコミュニティ翻訳にはプラグインの有効化が必要です。"
   },
   "agentCliUpdate": {
+    "sectionHeading": "CLI",
+    "initialTitle": "更新中",
     "deniedRetry": "ホストが再試行を拒否しました",
     "notices": "自動更新の通知",
     "desktop": "このデスクトップで",
@@ -34687,7 +34689,11 @@
     "failTitle": "CLI の更新に失敗しました",
     "retryTitle": "更新を再試行中",
     "retrying": "再試行中…",
+    "updatedTotal_one": "{{n}} 件更新",
+    "updatedTotal_other": "{{n}} 件更新",
     "updatedTotal": "{{n}} 件更新",
+    "failedTotal_one": "{{n}} 件失敗",
+    "failedTotal_other": "{{n}} 件失敗",
     "failedTotal": "{{n}} 件失敗",
     "done": "完了",
     "restore": "通知を再開",

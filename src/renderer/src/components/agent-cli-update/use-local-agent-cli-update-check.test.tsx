@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentCliAutoUpdateState } from '../../../../shared/updater/agent-cli-update-mode'
 import { useAppStore } from '@/store/index'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import { useCliInbox } from './cli-inbox'
 import { useLocalAgentCliUpdateCheck } from './use-local-agent-cli-update-check'
 
 const initial = useAppStore.getState()
@@ -150,7 +151,7 @@ describe('useLocalAgentCliUpdateCheck', () => {
   })
 
   it.each([false, true])(
-    'shows legacy automatic failures only without receipt delivery (receipts=%s)',
+    'retains the failure until its exact local receipt arrives (receipts=%s)',
     (receipts) => {
       let publish: (state: AgentCliAutoUpdateState) => void = () => {}
       const unsubscribe = vi.fn()
@@ -177,11 +178,29 @@ describe('useLocalAgentCliUpdateCheck', () => {
       expect(run()).toBeUndefined()
       expect(useAppStore.getState().agentCliUpdates.get('')?.updated?.claude).toBeUndefined()
       act(() => publish({ ...release, status: 'running' }))
-      act(() => publish({ ...release, status: 'failed', detail: 'Update failed' }))
+      act(() =>
+        publish({ ...release, status: 'failed', detail: 'Update failed', requestId: 'expected' })
+      )
+      expect(run()).toMatchObject({ phase: 'failed', output: 'Update failed' })
       if (receipts) {
+        const receipt = {
+          ...release,
+          id: 'machine',
+          key: 'claude',
+          requestId: 'expected',
+          aliases: [''],
+          pendingRetry: false,
+          outcome: 'failed',
+          disabled: null
+        } as const
+        const deliver = (requestId: string, alias: string) =>
+          act(() => useCliInbox.setState({ rows: [{ ...receipt, requestId, aliases: [alias] }] }))
+        deliver('older', '')
+        deliver('expected', 'remote')
+        expect(run()?.phase).toBe('failed')
+        deliver('expected', '')
         expect(run()).toBeUndefined()
-      } else {
-        expect(run()).toMatchObject({ phase: 'failed', output: 'Update failed' })
+        act(() => useCliInbox.setState({ rows: [] }))
       }
       act(() => publish({ ...release, status: 'succeeded' }))
       expect(run()).toBeUndefined()
