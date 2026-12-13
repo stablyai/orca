@@ -6,8 +6,10 @@ import {
   makePaneKey,
   parsePaneKey
 } from '../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { warnInvalidMobileTerminalTab } from '../session-lifecycle/projection/mobile-terminal-tab-pane-key'
+import {
+  hasValidMobileTerminalTabIdentity,
+  warnInvalidMobileTerminalTab
+} from '../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncWindowGraph
@@ -124,7 +126,7 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
       if (tab.type !== 'terminal' || !storedIds.has(tab.id) || !isTerminalLeafId(tab.leafId)) {
         continue
       }
-      if (!isValidTerminalTabId(tab.parentTabId)) {
+      if (!hasValidMobileTerminalTabIdentity(tab)) {
         warnInvalidMobileTerminalTab('session-graph', snapshot.worktree, tab)
         continue
       }
@@ -181,7 +183,7 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
         if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
           continue
         }
-        if (!isValidTerminalTabId(tab.parentTabId)) {
+        if (!hasValidMobileTerminalTabIdentity(tab)) {
           warnInvalidMobileTerminalTab('session-graph', worktreeId, tab)
           continue
         }
@@ -206,7 +208,7 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
       stored?.tabs.flatMap((tab) =>
         tab.type === 'terminal' &&
         isTerminalLeafId(tab.leafId) &&
-        isValidTerminalTabId(tab.parentTabId)
+        hasValidMobileTerminalTabIdentity(tab)
           ? [makePaneKey(tab.parentTabId, tab.leafId)]
           : []
       )

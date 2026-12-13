@@ -9,7 +9,8 @@ import type {
   LayoutCommandResult,
   LayoutContext,
   LayoutEffects,
-  LayoutRefusalCode
+  LayoutRefusalCode,
+  LayoutStoppedPty
 } from '../workspace-layout-command-types'
 import {
   paneKeyOf,
@@ -37,7 +38,11 @@ export function applied(
     ok: true,
     model,
     result,
-    effects: { stopPtyIds: effects.stopPtyIds ?? [], startPaneKeys: effects.startPaneKeys ?? [] },
+    effects: {
+      stopPtyIds: effects.stopPtyIds ?? [],
+      ...(effects.stoppedPtys?.length ? { stoppedPtys: effects.stoppedPtys } : {}),
+      startPaneKeys: effects.startPaneKeys ?? []
+    },
     ...(outcomes ? { outcomes } : {})
   }
 }
@@ -79,6 +84,23 @@ export function leafIdsOf(tab: LayoutTerminalTab): string[] {
 export function boundPtyIds(workspace: WorkspaceLayout, tab: LayoutTab): string[] {
   return tab.kind === 'terminal'
     ? leafIdsOf(tab).flatMap((leafId) => workspace.leaves?.[leafId]?.ptyId ?? [])
+    : []
+}
+
+export function boundStoppedPtys(workspace: WorkspaceLayout, tab: LayoutTab): LayoutStoppedPty[] {
+  return tab.kind === 'terminal'
+    ? leafIdsOf(tab).flatMap((leafId) => {
+        const leaf = workspace.leaves?.[leafId]
+        return leaf?.ptyId
+          ? [
+              {
+                ptyId: leaf.ptyId,
+                worktreeId: workspace.worktreeId,
+                ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
+              }
+            ]
+          : []
+      })
     : []
 }
 

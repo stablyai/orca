@@ -15,7 +15,8 @@ import type {
 } from './terminal-tab-types'
 import type { PaneSide } from './terminal-topology/terminal-pane-tree'
 import type { SplitRatioIntent } from './tab-groups/split-ratio-intents'
-import type { PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+import type { LayoutEffects, PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
@@ -327,9 +328,6 @@ export type LayoutRefusalCode =
   | 'page_exists'
   /** A generated title without `replaceExisting` for a tab that has one: main keeps the first. */
   | 'generated_title_kept'
-
-/** What the runtime does after applying: stop or start terminals. The reply never waits on them. */
-export type LayoutEffects = { stopPtyIds: string[]; startPaneKeys: string[] }
 
 export type LayoutCommandResult = {
   tabId?: string

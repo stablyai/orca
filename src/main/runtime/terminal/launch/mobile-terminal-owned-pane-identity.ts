@@ -5,6 +5,7 @@ import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-gr
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { PtyPane } from '../surface/pty-pane-query'
+import { stopUnownedPtyOnce, type OrphanPtyStopHost } from '../recovery/layout-command-pane-starts'
 
 export type OwnedMobileTerminalPaneIdentity = {
   parentTabId: string
@@ -14,18 +15,37 @@ export type OwnedMobileTerminalPaneIdentity = {
 /** Resolve the pane identity for a newly started runtime-owned terminal, refusing closed or unmapped panes under main-owned layout. */
 export function resolveOwnedMobileTerminalPaneIdentity(input: {
   recorded: PtyPane
-  terminal: { tabId?: string | null; paneKey?: string | null }
+  terminal: {
+    tabId?: string | null
+    paneKey?: string | null
+    ptyId?: string | null
+    incarnationId?: string | null
+    isReattach?: true
+    agentSessionDisposition?: 'created' | 'adopted'
+  }
+  worktreeId: string
   hasMainLayoutStore: boolean
   livePty: { ptyId: string; connected: boolean }
-  killOrphanPty: (ptyId: string) => void
+  stopHost: OrphanPtyStopHost
 }): OwnedMobileTerminalPaneIdentity {
-  const { recorded, terminal, hasMainLayoutStore, livePty, killOrphanPty } = input
+  const { recorded, terminal, worktreeId, hasMainLayoutStore, livePty, stopHost } = input
   const recordedTabId =
     recorded.tabId && isValidTerminalTabId(recorded.tabId) ? recorded.tabId : null
   if (!recordedTabId && hasMainLayoutStore) {
-    // Main no longer holds the pane this terminal started for (closed or replaced while spawning).
-    if (livePty.connected) {
-      killOrphanPty(livePty.ptyId)
+    // Only stop the PTY when this fresh start owns the live incarnation (never an adopted or replaced process).
+    if (
+      livePty.connected &&
+      terminal.isReattach !== true &&
+      terminal.agentSessionDisposition !== 'adopted' &&
+      typeof terminal.ptyId === 'string' &&
+      terminal.ptyId === livePty.ptyId
+    ) {
+      stopUnownedPtyOnce(stopHost, {
+        ptyId: livePty.ptyId,
+        worktreeId,
+        incarnationId: terminal.incarnationId ?? null,
+        requireExactIncarnation: true
+      })
     }
     throw new Error('terminal_handle_stale')
   }
@@ -40,6 +60,19 @@ export function resolveOwnedMobileTerminalPaneIdentity(input: {
     parsePaneKey(terminal.paneKey ?? '')?.leafId ??
     randomUUID()
   return { parentTabId, leafId }
+}
+
+/** Evict expired dispatch recipes so retry maps stay bounded. */
+export function pruneExpiredEntries(
+  entries: Map<string, { recordedAt: number }>,
+  ttlMs: number
+): void {
+  const now = Date.now()
+  for (const [key, entry] of entries) {
+    if (now - entry.recordedAt >= ttlMs) {
+      entries.delete(key)
+    }
+  }
 }
 
 /** Re-anchor a newly placed terminal tab right after `afterDesktopTabId` within its tab group. */

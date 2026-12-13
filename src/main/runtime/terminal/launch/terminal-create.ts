@@ -280,6 +280,9 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         const terminal: RuntimeTerminalCreate = {
           ...terminalLaunchPublicFacts(result, launch.adoptedStablePane, pty),
           handle,
+          ...(result.incarnationId || pty?.incarnationId
+            ? { incarnationId: result.incarnationId ?? pty?.incarnationId }
+            : {}),
           savedStartupCwd,
           tabId,
           paneKey,

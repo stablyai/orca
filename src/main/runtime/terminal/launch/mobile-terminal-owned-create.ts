@@ -14,6 +14,7 @@ import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import {
   insertOwnedTabAfterDesktopAnchor,
+  pruneExpiredEntries,
   resolveOwnedMobileTerminalPaneIdentity
 } from './mobile-terminal-owned-pane-identity'
 import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
@@ -48,15 +49,6 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     }
   >()
 
-  private pruneOwnedMobileDispatchRecipes(): void {
-    const now = Date.now()
-    for (const [handle, recipe] of this.ownedMobileDispatchRecipes) {
-      if (now - recipe.recordedAt >= OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS) {
-        this.ownedMobileDispatchRecipes.delete(handle)
-      }
-    }
-  }
-
   /** `worktreeId` is the tab list it joins; a teammate's (`person:`) runs in their agent's Home. */
   protected async createRuntimeOwnedMobileSessionTerminal(
     worktreeId: string,
@@ -64,7 +56,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     afterTabId?: string,
     opts: OwnedMobileTerminalCreateOptions = {}
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
-    this.pruneOwnedMobileDispatchRecipes()
+    pruneExpiredEntries(this.ownedMobileDispatchRecipes, OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS)
     const { home, holder } = holderOfTabList(worktreeId)
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(`id:${home}`, undefined, {
       wslUserAct: opts.wslUserAct === true
@@ -214,9 +206,18 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const { parentTabId, leafId } = resolveOwnedMobileTerminalPaneIdentity({
       recorded: this.paneOfPty(livePty.pty),
       terminal,
+      worktreeId,
       hasMainLayoutStore: Boolean(this.store?.applyLayoutCommand),
       livePty: livePty.pty,
-      killOrphanPty: (ptyId) => this.ptyController?.kill(ptyId)
+      stopHost: {
+        owner: this,
+        ptysById: this.ptysById,
+        ptyController: this.ptyController,
+        getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+        isPtyStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+        markPtyStopRequested: (ptyId) => this.markPtyStopRequested(ptyId),
+        clearPtyStopRequest: (ptyId) => this.clearPtyStopRequest(ptyId)
+      }
     })
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
     const existingSurface =
