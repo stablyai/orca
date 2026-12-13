@@ -588,4 +588,70 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
       expect(await keyChat.turns()).toHaveLength(2)
     })
   })
+
+  it('relaunches a busy Google-account chat on an auth-method change even when a Google-account switch is stuck', async () => {
+    const chat = await openAntigravityRpcHarness({
+      auth: { method: 'oauth-personal' },
+      apiKey: 'sample-key-stuck-auth',
+      selectedAccountId: 'sample-account-a'
+    })
+
+    expect(await chat.sendMessage('Google auth task 1.')).toMatchObject({ ok: true })
+    const firstPrompt = await chat.waitForPrompt(0)
+    await eventually(async () => {
+      expect(await chat.turns()).toMatchObject([{ state: 'running' }])
+    })
+    expect(chat.rig.host.reads.childAccountKey(HOST_TEST_SESSION)).toBe('sample-account-a')
+    expect(chat.spawnedEnvs[0]?.ORCA_TEST_AUTH_METHOD).toBe('oauth-personal')
+
+    // Switch to account B while busy and mark the switch stuck so target() returns null.
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'sample-account-b',
+      accounts: [
+        { id: 'sample-account-a', email: 'alpha@example.invalid' },
+        { id: 'sample-account-b', email: 'beta@example.invalid' }
+      ]
+    })
+    restartIdleAgyChats({ runtime: 'host' })
+    AGY_HOST_SELECTION.prepared({
+      key: 'sample-account-a',
+      target: 'sample-account-b',
+      failure: 'sample keychain locked'
+    })
+    expect(AGY_HOST_SELECTION.target()).toBeNull()
+
+    // Changing the auth method while busy and stuck still retires the running child for next send.
+    await expect(
+      applyChatAuthMethod.handler({ method: 'gemini-api-key' }, chat.rpcContext)
+    ).resolves.toEqual({ method: 'gemini-api-key' })
+    expect(chat.children[0]?.closed).toBe(false)
+    expect(chat.agents[0]?.frames.filter((frame) => frame.method === CANCEL)).toHaveLength(0)
+
+    chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    })
+
+    expect(await chat.sendMessage('Google auth task 2.')).toMatchObject({ ok: true })
+    const secondPrompt = await chat.waitForPrompt(1)
+    expect(chat.children[0]?.closed).toBe(true)
+    expect(chat.spawnedEnvs[1]?.ORCA_TEST_AUTH_METHOD).toBe('gemini-api-key')
+    expect(chat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-stuck-auth')
+    chat.agents[1]!.reply(secondPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.turns()).toMatchObject([
+        { state: 'completed', outcome: 'success' },
+        { state: 'completed', outcome: 'success' }
+      ])
+    })
+
+    // A follow-up send reuses the fresh API-key child instead of relaunching again.
+    expect(await chat.sendMessage('Google auth task 3.')).toMatchObject({ ok: true })
+    const thirdPrompt = await chat.waitForPrompt(1, 1)
+    chat.agents[1]!.reply(thirdPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.turns()).toHaveLength(3)
+    })
+    expect(chat.agents).toHaveLength(2)
+  })
 })
