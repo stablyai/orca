@@ -779,7 +779,7 @@
       "sendMessage": "메시지 보내기",
       "sendQueue": "대기열에 추가",
       "sendSteer": "지금 보내기",
-      "sendSteerQueued": "다음 항목 보내기",
+      "sendSteerQueued": "다음 항목 지금 보내기",
       "sendQueueHint": "현재 턴이 끝난 뒤 실행됩니다",
       "sendSteerHint": "에이전트가 지금 하고 있는 작업에 들어갑니다",
       "promptSuggestionHint": "오른쪽으로 스와이프하여 제안 수락",
@@ -1028,7 +1028,7 @@
       "closed": "Orca가 닫히기 전에 보내지 못했습니다"
     },
     "receipt": {
-      "cancelled": "취소",
+      "cancelled": "취소됨",
       "cancelledBy": "{{device}}에서 취소됨",
       "emptyAnswer": "빈 답변",
       "resolved": "해결됨",
@@ -1173,7 +1173,7 @@
       "failedCallsLabel": "도구 호출 실패: {{value0}}",
       "failedCount": "{{value0}}개 실패",
       "interruptedCallsLabel": "중단된 도구 호출: {{value0}}",
-      "interruptedCount": "{{value0}} 중단됨",
+      "interruptedCount": "{{value0}}개 중단됨",
       "moreCalls": "+{{value0}}개 더",
       "result": "결과",
       "runningCommand": "명령 실행 중",
@@ -1271,7 +1271,7 @@
       "autoContinueCancelFailed": "자동 계속을 취소하지 못했습니다. 다시 시도하세요.",
       "autoContinueCancel": "계속하지 않기",
       "statusResetAt": "{{time}}에 재설정됨",
-      "statusResetsAt": "{{time}}에 재설정",
+      "statusResetsAt": "{{time}}에 재설정 예정",
       "statusContinuesShortly": "Orca가 곧 계속합니다",
       "statusContinuesThen": "그때 Orca가 계속합니다",
       "statusWontContinue": "Orca가 자동으로 계속하지 않습니다"
@@ -1308,7 +1308,7 @@
       "row": {
         "started": "시작됨",
         "forItems": "대상",
-        "reopened": "다시 열었음",
+        "reopened": "다시 열림",
         "followedUp": "후속 메시지 전송 대상",
         "handedOff": "인계 대상",
         "task": "작업 보낸 쪽",
@@ -1355,14 +1355,14 @@
       "placeholder": "목표를 설명하고, 최상의 결과를 위해 측정 가능한 결과를 정의하세요.",
       "pursuing": "목표 추구 중",
       "set": "목표 설정됨",
-      "paused": "일시중지된 목표",
-      "blocked": "목표가 차단되었습니다.",
+      "paused": "일시 중지된 목표",
+      "blocked": "목표 차단됨",
       "limited": "목표 제한됨",
       "clear": "목표 지우기",
       "expand": "전체 목표 표시",
       "collapse": "전체 목표 숨기기",
       "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
-      "pause": "일시정지",
+      "pause": "일시 중지",
       "resume": "재개",
       "checks_one": "확인 {{count}}회",
       "checks_other": "확인 {{count}}회",
@@ -1384,7 +1384,7 @@
       "refused": "Orca가 이 메시지로 돌아갈 수 없었습니다. 계속하기 전에 대화를 확인하세요.",
       "unavailable": "채팅 연결이 완료될 때까지 기다리세요.",
       "outcomeUnknownReturned": "Orca가 대화가 이 메시지로 돌아갔는지 확인하지 못했습니다. 메시지가 입력창으로 돌아왔으며, Orca는 다음 메시지가 전송되기 전에 대화를 확인합니다.",
-      "timeout": "이 메시지로 돌아간 후 채팅이 업데이트되지 않았습니다. 최신 내용을 보려면 다시 열세요.",
+      "timeout": "이 메시지로 돌아간 후 채팅이 업데이트되지 않았습니다. 최신 내용을 보려면 다시 여세요.",
       "pending": "대화가 이전 메시지로 돌아갈 때까지 기다리세요.",
       "checkpointUnavailable": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다. 변경된 사항은 없습니다.",
       "workspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하거나 파일 변경 사항을 유지하세요.",
@@ -2571,9 +2571,9 @@
       "stop": "중지하고 삽입",
       "finishing": "받아쓰기 마무리 중",
       "cancel": "받아쓰기 취소",
-      "meterOnPhone": "녹음 중, {{duration}}, 이 휴대폰에서",
-      "meterOn": "녹음 중, {{duration}}, {{computer}}에서",
-      "meterOnComputer": "녹음 중, {{duration}}, 컴퓨터에서",
+      "meterOnPhone": "이 휴대폰에서 녹음 중, {{duration}}",
+      "meterOn": "{{computer}}에서 녹음 중, {{duration}}",
+      "meterOnComputer": "컴퓨터에서 녹음 중, {{duration}}",
       "meter": "녹음 중, {{duration}}",
       "durationMinutesSeconds": "{{minutes}} {{seconds}}",
       "durationSeconds_one": "{{count}}초",
@@ -4373,7 +4373,7 @@
       "insertFailedCopied": "받아쓰기 내용을 삽입하지 못해 클립보드에 복사했습니다.",
       "inserted": "받아쓰기 내용 삽입됨",
       "stoppedAtCloudLimit": "클라우드 10분 제한에 도달해 받아쓰기가 중지되었습니다.",
-      "stoppedAfterSilenceSeconds": "{{seconds}}초 동안 조용해서 중지했습니다"
+      "stoppedAfterSilenceSeconds": "{{seconds}}초 동안 음성이 없어 중지되었습니다"
     },
     "useNativeChatStop": {
       "stopNotSent": "중지 요청 전송 안 됨",
@@ -6452,7 +6452,7 @@
       "automation": "자동화",
       "inProgress": "진행 중",
       "completed": "완료됨",
-      "skipped": "건너뛰었습니다.",
+      "skipped": "건너뜀",
       "started": "시작됨",
       "trigger": "트리거",
       "output": "출력",
@@ -6779,7 +6779,7 @@
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "f8b8dbed85": "사용량을 확인할 수 없음",
             "e2c6a4f917": "Grok을 실행하여 새로고침",
-            "f90b3d7a16": "새로고침하려면 Kimi를 실행하세요.",
+            "f90b3d7a16": "Kimi를 실행하여 새로고침",
             "0d8d7cfe15": "Claude 세션 대기 중",
             "claude": {
               "waiting": {
@@ -6798,7 +6798,7 @@
             "f8f0f9d8cc": "네트워크 문제",
             "minimax": {
               "expired": {
-                "label": "로그인이 만료되었습니다",
+                "label": "로그인 만료",
                 "apiKey": "MiniMax API 키가 만료되었습니다. 설정에서 교체하세요.",
                 "cookie": "MiniMax 세션 쿠키가 만료되었습니다. 설정에서 교체하세요."
               }
