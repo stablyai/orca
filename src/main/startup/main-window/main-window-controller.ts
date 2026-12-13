@@ -58,10 +58,20 @@ import {
 } from '../../window/activation/foreground-activation-policy'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
+import { isInstalledBundleReplaced } from '../quit/installed-bundle-replacement'
+import { createInstalledBundleRendererRestart } from '../quit/installed-bundle-renderer-restart'
+import { restartApp } from '../quit/app-relaunch'
+import { isNativeUpdateInstallUnderWay } from '../../updater/updater-service-slot'
 import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
+const installedBundleRendererRestart = createInstalledBundleRendererRestart({
+  isInstalledBundleReplaced,
+  isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
+  restart: () => restartApp('installed-bundle-replaced'),
+  recordBreadcrumb: () => recordDurableCrashBreadcrumb('renderer_gone_installed_bundle_replaced')
+})
 
 export async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   logStartupMilestone('open-main-window-start')
@@ -132,8 +142,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
+      void installedBundleRendererRestart.onRendererGone()
     },
     shouldRecoverRenderer: (details, webContentsId) =>
+      !installedBundleRendererRestart.isRestartPending() &&
       shouldRecoverRendererAfterProcessGone({
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
