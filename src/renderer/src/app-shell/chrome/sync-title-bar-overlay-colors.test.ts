@@ -159,7 +159,7 @@ describe('resolveTitleBarOverlayColorsFromStyle', () => {
         }),
         { dark: true, surface: 'tab-strip', hasBackdrop: true }
       )
-    ).toEqual({ color: '#171717', symbolColor: '#f0f0f0' })
+    ).toEqual({ color: '#282c34', symbolColor: '#f0f0f0' })
 
     expect(
       resolveTitleBarOverlayColorsFromStyle(

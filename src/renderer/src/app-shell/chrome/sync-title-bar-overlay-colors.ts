@@ -149,13 +149,6 @@ const TAB_STRIP_SURFACE_TOKENS = [
   '--card',
   '--background'
 ] as const
-const TAB_STRIP_BACKDROP_SURFACE_TOKENS = [
-  '--app-canvas',
-  '--tab-bar',
-  '--card',
-  '--sidebar',
-  '--background'
-] as const
 const CONTENT_SURFACE_TOKENS = ['--background', '--card'] as const
 
 const FRAME_OWNED_SURFACE_TOKENS: ReadonlySet<string> = new Set([
@@ -198,7 +191,7 @@ function surfaceTokensFor(
     return LEFT_TITLEBAR_SURFACE_TOKENS
   }
   if (surface === 'tab-strip') {
-    return hasBackdrop ? TAB_STRIP_BACKDROP_SURFACE_TOKENS : TAB_STRIP_SURFACE_TOKENS
+    return TAB_STRIP_SURFACE_TOKENS
   }
   if (surface === 'content') {
     return hasBackdrop ? FRAME_SURFACE_TOKENS : CONTENT_SURFACE_TOKENS
