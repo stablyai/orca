@@ -12,6 +12,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import {
@@ -57,8 +58,8 @@ function useDefaultHostItsaplanConnection(
 ): ItsaplanCardConnection {
   const itsaplanStatus = useAppStore((s) => s.itsaplanStatus)
   const itsaplanStatusContextKey = useAppStore((s) => s.itsaplanStatusContextKey)
-  const refreshItsaplanStatus = useAppStore((s) => s.refreshItsaplanStatus)
-  const disconnectItsaplan = useAppStore((s) => s.disconnectItsaplan)
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
+  const disconnectItsaplan = appStoreActions.disconnectItsaplan
   const settings = useAppStore((s) => s.settings)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()

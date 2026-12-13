@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowRight, ChevronLeft, ExternalLink, LoaderCircle } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -52,8 +53,8 @@ function ItsaplanIssueWorkspaceIssue({
   const t = useTranslate()
   const detail = useAppStore((s) => s.itsaplanIssueDetails[issue.id])
   const metadata = useAppStore((s) => s.itsaplanProjectMetadata[issue.projectRef])
-  const loadItsaplanIssueDetail = useAppStore((s) => s.loadItsaplanIssueDetail)
-  const loadItsaplanProjectMetadata = useAppStore((s) => s.loadItsaplanProjectMetadata)
+  const loadItsaplanIssueDetail = appStoreActions.loadItsaplanIssueDetail
+  const loadItsaplanProjectMetadata = appStoreActions.loadItsaplanProjectMetadata
   const [detailLoading, setDetailLoading] = useState(true)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [metadataFailed, setMetadataFailed] = useState(false)

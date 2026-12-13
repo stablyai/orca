@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Select,
@@ -19,8 +19,8 @@ export function useItsaplanIssueUpdate(
   issue: Pick<ItsaplanIssue, 'id' | 'projectRef'>
 ): [pending: boolean, update: (updates: ItsaplanIssueUpdate) => void] {
   const t = useTranslate()
-  const updateItsaplanIssue = useAppStore((s) => s.updateItsaplanIssue)
-  const loadItsaplanIssueDetail = useAppStore((s) => s.loadItsaplanIssueDetail)
+  const updateItsaplanIssue = appStoreActions.updateItsaplanIssue
+  const loadItsaplanIssueDetail = appStoreActions.loadItsaplanIssueDetail
   const [pending, setPending] = useState(false)
   const update = (updates: ItsaplanIssueUpdate): void => {
     setPending(true)

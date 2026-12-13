@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -20,8 +20,8 @@ export function ItsaplanIssueComments({
   comments: readonly ItsaplanComment[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const addItsaplanComment = useAppStore((s) => s.addItsaplanComment)
-  const loadItsaplanIssueDetail = useAppStore((s) => s.loadItsaplanIssueDetail)
+  const addItsaplanComment = appStoreActions.addItsaplanComment
+  const loadItsaplanIssueDetail = appStoreActions.loadItsaplanIssueDetail
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const submit = (): void => {

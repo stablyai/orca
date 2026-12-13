@@ -1,6 +1,7 @@
 import type { TaskPageJiraListStateModel } from '../jira/use-task-page-jira-list-state'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { itsaplanIssueListCacheKey } from '@/store/slices/itsaplan/itsaplan-slice-contract'
 import type {
   ItsaplanIssue,
@@ -43,11 +44,11 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
   const itsaplanStatusCurrent = useAppStore(
     (s) => s.itsaplanStatusContextKey === providerRuntimeContextKey
   )
-  const refreshItsaplanStatus = useAppStore((s) => s.refreshItsaplanStatus)
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const itsaplanProjects = useAppStore((s) => s.itsaplanProjects)
-  const loadItsaplanProjects = useAppStore((s) => s.loadItsaplanProjects)
-  const loadItsaplanProjectMetadata = useAppStore((s) => s.loadItsaplanProjectMetadata)
-  const loadItsaplanIssues = useAppStore((s) => s.loadItsaplanIssues)
+  const loadItsaplanProjects = appStoreActions.loadItsaplanProjects
+  const loadItsaplanProjectMetadata = appStoreActions.loadItsaplanProjectMetadata
+  const loadItsaplanIssues = appStoreActions.loadItsaplanIssues
   const itsaplanActive = taskSource === 'itsaplan'
   const [itsaplanStatusFailed, setItsaplanStatusFailed] = useState(false)
   const itsaplanStatusReady = itsaplanStatus !== null || itsaplanStatusFailed

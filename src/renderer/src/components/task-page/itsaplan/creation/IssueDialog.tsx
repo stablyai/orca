@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -45,7 +45,7 @@ function ItsaplanIssueForm({
   onCreated: TaskPageComposerActionsModel['openItsaplanDetailPage']
 }): React.JSX.Element {
   const t = useTranslate()
-  const createItsaplanIssue = useAppStore((s) => s.createItsaplanIssue)
+  const createItsaplanIssue = appStoreActions.createItsaplanIssue
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [columnId, setColumnId] = useState<number | null>(null)

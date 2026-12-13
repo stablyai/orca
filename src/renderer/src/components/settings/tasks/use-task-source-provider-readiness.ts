@@ -14,6 +14,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
@@ -33,7 +34,7 @@ export function useTaskSourceProviderReadiness(
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const itsaplanStatus = useAppStore((s) => s.itsaplanStatus)
-  const refreshItsaplanStatus = useAppStore((s) => s.refreshItsaplanStatus)
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const linearConnected = useLinearProviderConnected()
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)

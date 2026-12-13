@@ -5,7 +5,7 @@ import type {
   ItsaplanConnectArgs,
   ItsaplanConnectResult
 } from '@/runtime/itsaplan/runtime-itsaplan-host-client'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -75,8 +75,8 @@ export function ItsaplanConnectDialog({
   host
 }: ItsaplanConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const connectItsaplan = useAppStore((s) => s.connectItsaplan)
-  const detectItsaplanApiUrl = useAppStore((s) => s.detectItsaplanApiUrl)
+  const connectItsaplan = appStoreActions.connectItsaplan
+  const detectItsaplanApiUrl = appStoreActions.detectItsaplanApiUrl
   const mountedRef = useMountedRef()
   const appUrlId = useId()
   const apiKeyId = useId()
