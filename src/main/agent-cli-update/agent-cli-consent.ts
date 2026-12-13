@@ -25,6 +25,7 @@ const revisions = new WeakMap<
   Store,
   { owner: AgentCliConsentOwner; fence: Fence; key: string; revision: string }
 >()
+const generations = new WeakMap<Store, number>()
 const uncertain = new WeakMap<object, string>()
 const writes = new WeakMap<object, Promise<void>>()
 
@@ -116,10 +117,14 @@ export function prepareAgentCliConsent(
   rpc?: { owner: AgentCliConsentOwner; expectedRevision: string }
 ) {
   const fence = captureAgentCliPolicy()
+  const generation = generations.get(store) ?? 0
   const mode = resolveAgentCliUpdateMode(updates)
   const refusal = () => {
     if (fence !== captureAgentCliPolicy() || getActiveAgentCliPolicy() !== 'member') {
       return 'Agent CLI updates are managed by your team'
+    }
+    if (!rpc && generation !== (generations.get(store) ?? 0)) {
+      return 'Agent CLI consent changed. Refresh and try again.'
     }
     if (rpc) {
       const { owner, expectedRevision } = rpc
@@ -169,6 +174,7 @@ export function prepareAgentCliConsent(
       if (refused) {
         throw new Error(refused)
       }
+      generations.set(store, generation + 1)
       revisions.delete(store)
       return result
     } catch (error) {

@@ -1,5 +1,4 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
-import { DESKTOP_RPC_CALLER } from './rpc-caller-identity'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
@@ -35,15 +34,6 @@ export type BotShareCallerScope = {
 }
 
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }
-
-const desktop = { caller: DESKTOP_RPC_CALLER }
-const scopedDesktop = { ...desktop, callerScope: OWNER_RPC_CALLER_SCOPE }
-
-export function desktopRuntimeCaller(method?: string) {
-  return method === 'agentCliUpdate.consentGet' || method === 'agentCliUpdate.consentSet'
-    ? scopedDesktop
-    : desktop
-}
 
 // Remote UI needs settings/accounts/skills/SSH/updates; workspace already runs host-user commands (rpc-method-permission.ts).
 // Desktop control requires pairing-time grant; pairing admin is never granted.

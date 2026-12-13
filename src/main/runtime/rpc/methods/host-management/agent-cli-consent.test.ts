@@ -1,3 +1,4 @@
+import { prepareAgentCliConsent } from '../../../../agent-cli-update/agent-cli-consent'
 import { desktopRuntimeDispatchOptions } from '../../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../../dispatcher'
 import { ProfileStateSqliteAuthority } from '../../../../persistence/profile-state/profile-state-sqlite-authority'
@@ -117,6 +118,17 @@ it('tracks a Windows owner independently of installer support and fences stale p
   expect(advertised()).toBe(false)
   registerAgentCliConsent(runtime, store)
   expect((await get.handler({}, owner)).revision).not.toBe(last.revision)
+})
+
+it('preserves a paired Off save when a prepared local Auto save resumes', async () => {
+  const { store, runtime, owner, paired } = setup()
+  registerAgentCliConsent(runtime, store)
+  const save = prepareAgentCliConsent(store, { agentCliUpdateMode: 'auto' })
+  const { revision } = await get.handler({}, paired)
+  await set.handler({ mode: 'off', expectedRevision: revision }, paired)
+  await expect(save()).rejects.toThrow('changed')
+  expect((await get.handler({}, owner)).effective).toBe('off')
+  expect(store.getSettings().checkAgentCliUpdates).toBe(false)
 })
 
 it('hides optimistic Auto from reads and admission through an indeterminate flush', async () => {

@@ -10,9 +10,11 @@ import type {
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { ClientHostedBrowserRowsEvent } from '../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handlers'
-import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from './runtime-client/desktop-renderer-runtime-capabilities'
+import {
+  DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+  desktopRuntimeCaller
+} from './runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { desktopRuntimeCaller } from '../runtime/rpc/callers/rpc-caller-scope'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import {
