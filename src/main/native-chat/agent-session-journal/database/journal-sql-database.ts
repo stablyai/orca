@@ -33,6 +33,7 @@ export class JournalSqlDatabase {
   readonly readers: JournalSqlReaderPool
   readonly conversions: JournalSqlConversions
   private readonly activity = new JournalSqlActivity()
+  isSessionActive = (sessionId: string): boolean => this.activity.isSessionActive(sessionId)
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))

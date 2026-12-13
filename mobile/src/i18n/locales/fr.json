@@ -2976,6 +2976,7 @@
       "failedPolicy": "Cette mise à jour n’est pas autorisée par votre politique de mise à jour.",
       "failedServerPolicy": "La stratégie définie par l’administrateur de ce serveur n’autorise pas cette mise à jour.",
       "failedVersionMismatch": "La mise à jour téléchargée a changé avant l’installation. Revérifiez avant de réessayer.",
+      "failedRuntimeChanged": "Orca a redémarré depuis la dernière vérification. Revérifiez avant de réessayer.",
       "failedGone": "L'ordinateur ne propose plus cette mise à jour.",
       "failedDownload": "Le téléchargement a été interrompu.",
       "failedTimeout": "L'ordinateur ne donne plus de nouvelles de la mise à jour.",
@@ -4133,6 +4134,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} images",
+      "automation": "Automatisation",
       "images_one": "{{count}} image",
       "images_other": "{{count}} images",
       "moreActions": "Plus d'actions",
@@ -6752,7 +6754,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Aucun usage depuis {{server}}",
-            "remoteOwnerNotConfigured": "Non configuré sur {{server}}",
+            "remoteOwnerNotConfigured": "Non configuré",
             "claudeUnknownOnHost": "L’usage de Claude n’est pas disponible depuis {{server}}. Il n’y est peut-être pas connecté, ou il utilise peut-être la facturation par clé API.",
             "remoteOwnerSignInSavedHere": "Sa connexion est enregistrée uniquement sur cet ordinateur.",
             "f8b8dbed85": "Utilisation indisponible",
@@ -7065,8 +7067,6 @@
       "folder": "Dossier",
       "copyPath": "Copier le chemin",
       "pathCopied": "Chemin copié",
-      "tidyNightLine": "Chaque nuit après 3 h",
-      "tidyWeekLine": "Une fois par semaine, après 3 h",
       "withAccess": "{{service}} : {{people}} avec accès",
       "requests_one": "{{count}} demande",
       "requests_other": "{{count}} demandes",
@@ -7684,12 +7684,8 @@
       "nowFailed": "Impossible de lancer un rangement. Réessayez.",
       "undoSuperseded": "La mémoire a changé depuis ce rangement, elle a donc été laissée telle quelle.",
       "undoFailed": "Impossible d’annuler le rangement.",
-      "everyNight": "Chaque nuit",
-      "everyWeek": "Une fois par semaine",
       "title": "Entretien de la mémoire",
-      "on": "Ranger la mémoire la nuit",
       "turnedOff": "Désactivé après 10 rangements consécutifs en échec.",
-      "every": "Fréquence",
       "lastTidied": "Dernier rangement",
       "never": "Pas encore",
       "tidying": "Rangement…",
@@ -7715,7 +7711,6 @@
       "summaryTitle": "Dernier rangement",
       "undoStale": "Un rangement plus récent a eu lieu depuis. Examinez-le avant d’annuler.",
       "backToTidyUp": "Retour à l’entretien de la mémoire",
-      "footerShort": "Modifie uniquement les fichiers de mémoire. Utilise le forfait de votre agent.",
       "undoNoteShort": "Remet MEMORY.md tel qu’il était avant ce rangement."
     },
     "items": {
@@ -8914,7 +8909,10 @@
         "off": "Désactivé",
         "suggested": "Suggéré · {{when}}",
         "memoryIndex": "Son index de mémoire, avec les notes partagées",
-        "flagIn": "{{flag}} dans {{where}}"
+        "flagIn": "{{flag}} dans {{where}}",
+        "files_one": "{{count}} fichier",
+        "files_many": "{{count}} fichiers",
+        "files_other": "{{count}} fichiers"
       },
       "lines": "{{count}} lignes",
       "backToSharing": "Retour au partage",

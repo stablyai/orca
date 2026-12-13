@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react'
 import { getWorktreeMetaDialogOwner } from './worktree-meta-dialog-owner'
 import { Plus } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -21,11 +22,7 @@ import {
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import {
-  getWorktreeExecutionHostId,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
@@ -51,8 +48,8 @@ import {
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
   const isOpen = activeModal === 'edit-meta'
@@ -72,20 +69,19 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         ? modalData.currentPR
         : null
   const suggestedReviewProvider = modalData.reviewProvider === 'gitlab' ? 'gitlab' : 'github'
-  const { worktree, isFolderWorkspace } = useWorktreeMetaWorkspace({
+  const { worktree, isFolderWorkspace, workspaceHostId } = useWorktreeMetaWorkspace({
     worktreeId,
     ownerRepoId,
     executionHostId
   })
-  const workspaceHostId = worktree
-    ? worktree.runtimeOwnerEnvironmentId
-      ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
-      : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
-    : undefined
-  const repo = useAppStore((s) =>
-    worktree && workspaceHostId && !isFolderWorkspace
-      ? (findIndexedRepoOwnerForHost(s.repos, worktree.repoId, workspaceHostId) ?? undefined)
-      : undefined
+  const repo = useAppStoreKeyWhen(
+    Boolean(worktree && workspaceHostId && !isFolderWorkspace),
+    'repos',
+    (repos) =>
+      worktree && workspaceHostId && !isFolderWorkspace
+        ? (findIndexedRepoOwnerForHost(repos, worktree.repoId, workspaceHostId) ?? undefined)
+        : undefined,
+    undefined
   )
   const [initial] = useState(() => ({
     displayName:

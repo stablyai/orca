@@ -6,7 +6,11 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -24,6 +28,7 @@ export function useWorktreeMetaWorkspace(args: {
 }): {
   worktree: Worktree | undefined
   isFolderWorkspace: boolean
+  workspaceHostId: ExecutionHostId | undefined
 } {
   const { worktreeId, ownerRepoId, executionHostId } = args
   const workspaceScope = useMemo(() => parseWorkspaceKey(worktreeId), [worktreeId])
@@ -52,8 +57,14 @@ export function useWorktreeMetaWorkspace(args: {
     () => (folderWorkspace ? folderWorkspaceToWorktree(folderWorkspace) : indexedWorktree),
     [folderWorkspace, indexedWorktree]
   )
+  const workspaceHostId = worktree
+    ? worktree.runtimeOwnerEnvironmentId
+      ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+      : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
+    : undefined
   return {
     worktree,
-    isFolderWorkspace: workspaceScope?.type === 'folder'
+    isFolderWorkspace: workspaceScope?.type === 'folder',
+    workspaceHostId
   }
 }

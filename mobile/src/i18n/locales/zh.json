@@ -2921,6 +2921,7 @@
       "updateComputerFirst": "请先更新 {{computer}}",
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
+      "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
       "updateInstructions": "更新说明："
     },
     "updateNotice": {
@@ -4009,6 +4010,7 @@
       "showMoreHint": "显示完整消息"
     },
     "queuedMessageCardRow": {
+      "automation": "自动化",
       "images_one": "{{count}} 张图片",
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",
@@ -6583,7 +6585,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "f8b8dbed85": "用量不可用",
@@ -6827,8 +6829,6 @@
       "folder": "文件夹",
       "copyPath": "复制路径",
       "pathCopied": "路径已复制",
-      "tidyNightLine": "每晚凌晨 3 点之后",
-      "tidyWeekLine": "每周一次，凌晨 3 点之后",
       "withAccess": "{{service}} {{people}} 人有访问权限",
       "requests_one": "{{count}} 个请求",
       "requests_other": "{{count}} 个请求",
@@ -7471,12 +7471,8 @@
       "nowFailed": "无法开始整理。请重试",
       "undoSuperseded": "此次整理之后记忆已有变化，因此保持原样",
       "undoFailed": "无法撤销此次整理",
-      "everyNight": "每晚",
-      "everyWeek": "每周一次",
       "title": "记忆维护",
-      "on": "夜间整理记忆",
       "turnedOff": "连续 10 次整理失败后已关闭",
-      "every": "频率",
       "lastTidied": "上次整理",
       "never": "尚未整理",
       "tidying": "正在整理…",
@@ -7494,7 +7490,6 @@
       "summaryTitle": "上次整理",
       "undoStale": "此后又运行了一次更新的整理。请先查看再撤销",
       "backToTidyUp": "返回记忆维护",
-      "footerShort": "只会更改记忆文件。会消耗你的智能体套餐额度",
       "undoNoteShort": "将 MEMORY.md 恢复到这次整理之前的状态",
       "merged_one": "合并了 {{count}} 行重复内容",
       "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
@@ -8785,7 +8780,9 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "memoryIndex": "它的记忆索引，包含分享的笔记",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",

@@ -36,6 +36,7 @@ function larkShape(current: BotLarkView): string | null {
       app.tenantName,
       app.ownerName,
       app.wsState,
+      app.wsFailureReason,
       app.groupMsgStatus,
       app.ownerOpenId,
       app.pairingCode,
