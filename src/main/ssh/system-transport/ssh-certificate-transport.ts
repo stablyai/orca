@@ -13,7 +13,7 @@ import {
   isOpenSshCertificatePublicKey,
   MAX_SSH_IDENTITY_FILE_BYTES
 } from '../authentication/ssh-security-key-identity'
-import { findSystemSsh } from './system-ssh-binary'
+import { findSystemSshAsync } from './system-ssh-binary'
 
 type CertificateConfig = Pick<
   SshResolvedConfig,
@@ -25,7 +25,7 @@ export async function requiresSystemSshForCertificate(
   target: SshTarget,
   resolved: CertificateConfig | null
 ): Promise<boolean> {
-  const sshPath = findSystemSsh()
+  const sshPath = await findSystemSshAsync()
   if (!sshPath) {
     return false
   }
