@@ -4,8 +4,8 @@ import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
-import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
-import { getOrcaProfileListState, loadOrCreateProfileIndex } from '../profile-index-store'
+import { linkOrcaProfileToCloud, updateAgentCliLock } from '../cloud-auth/profile-cloud-index'
+import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
   clearOrcaCloudSession,
@@ -24,11 +24,13 @@ type SessionOwnerState = {
   generation: number
   // Org changes invalidate old metadata replies, but their rotated tokens must still land.
   linkVersion: number
+  issued: number
+  committed: number
   // Ignore disk after sign-out even if deletion failed.
   signedOut: boolean
 }
 
-export type CloudSessionTicket = { generation: number; linkVersion: number }
+export type CloudSessionTicket = { sequence: number; generation: number; linkVersion: number }
 
 export type CloudSessionServerReply = {
   cloud?: OrcaProfileCloudSummary
@@ -42,7 +44,7 @@ function ownerOf(profileId: string, userDataPath: string): SessionOwnerState {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   let owner = owners.get(key)
   if (!owner) {
-    owner = { generation: 0, linkVersion: 0, signedOut: false }
+    owner = { generation: 0, linkVersion: 0, issued: 0, committed: 0, signedOut: false }
     owners.set(key, owner)
   }
   return owner
@@ -63,10 +65,11 @@ function relink(
   owner: SessionOwnerState,
   profileId: string,
   userDataPath: string,
-  cloud: OrcaProfileCloudSummary
+  cloud: OrcaProfileCloudSummary,
+  capabilities: OrcaCloudCapabilities
 ): OrcaProfileListState {
   const orgChanged = !isSameOrgAsLink(profileId, userDataPath, cloud)
-  const list = linkOrcaProfileToCloud(profileId, cloud, userDataPath)
+  const list = linkOrcaProfileToCloud(profileId, cloud, userDataPath, capabilities)
   if (orgChanged) {
     owner.linkVersion++
   }
@@ -89,7 +92,7 @@ export function takeCloudSessionTicket(
   userDataPath: string
 ): CloudSessionTicket {
   const owner = ownerOf(profileId, userDataPath)
-  return { generation: owner.generation, linkVersion: owner.linkVersion }
+  return { sequence: ++owner.issued, generation: owner.generation, linkVersion: owner.linkVersion }
 }
 
 export function sessionFromExchange(exchange: OrcaCloudSessionExchangeResponse): OrcaCloudSession {
@@ -194,19 +197,27 @@ export function commitCloudSessionRotation(
     // Replaced on every rotation: an older token's object may no longer be this sign-in's.
     wakeToken: rotated.wakeToken
   }
-  const linkUnmoved = owner.linkVersion === ticket.linkVersion
+  const linkUnmoved = owner.linkVersion === ticket.linkVersion && ticket.sequence > owner.committed
+  const hasPolicyReply = rotated.capabilities !== spent.capabilities
+  const capabilities = hasPolicyReply ? rotated.capabilities : current.session.capabilities
   const next = linkUnmoved
     ? {
         ...tokens,
         organizations: rotated.organizations,
-        capabilities: rotated.capabilities,
-        identity: current.session.identity
+        capabilities,
+        identity: current.session.identity ?? {
+          userId: rotated.cloud.userId,
+          cloudProfileId: rotated.cloud.cloudProfileId
+        }
       }
     : { ...current.session, ...tokens }
   saveOrcaCloudSession(profileId, userDataPath, next, { spentOnFailure: true })
   if (linkUnmoved) {
+    if (hasPolicyReply) {
+      owner.committed = ticket.sequence
+    }
     try {
-      relink(owner, profileId, userDataPath, rotated.cloud)
+      relink(owner, profileId, userDataPath, rotated.cloud, capabilities)
     } catch {
       // The tokens are saved; the link is retried by the next refresh or org change.
     }
@@ -235,17 +246,27 @@ function commitServerReply(
   const linkMoved =
     owner.linkVersion !== ticket.linkVersion &&
     !(acceptsSameOrg && reply.cloud && isSameOrgAsLink(profileId, userDataPath, reply.cloud))
-  if (owner.generation !== ticket.generation || current.status !== 'found' || linkMoved) {
+  if (
+    owner.generation !== ticket.generation ||
+    current.status !== 'found' ||
+    linkMoved ||
+    ticket.sequence <= owner.committed
+  ) {
     return null
   }
   saveOrcaCloudSession(profileId, userDataPath, {
     ...current.session,
+    identity:
+      current.session.identity ??
+      (reply.cloud && { userId: reply.cloud.userId, cloudProfileId: reply.cloud.cloudProfileId }),
     organizations: reply.organizations ?? current.session.organizations,
     capabilities: reply.capabilities
   })
-  return reply.cloud
-    ? relink(owner, profileId, userDataPath, reply.cloud)
-    : getOrcaProfileListState(userDataPath)
+  owner.committed = ticket.sequence
+  if (reply.cloud) {
+    return relink(owner, profileId, userDataPath, reply.cloud, reply.capabilities)
+  }
+  return updateAgentCliLock(profileId, userDataPath, reply.capabilities)
 }
 
 /** Leave tokens untouched; an already-selected org still counts as committed. */

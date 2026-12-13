@@ -5,13 +5,16 @@ import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS as flags
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
+  captureAgentCliPolicy,
+  getActiveAgentCliPolicy,
   initializeActiveTeamProfile,
   isActiveCloudFlagOn,
   isTeamFeatureBlocked,
   observeActiveTeamProfile,
   observeActiveTeamSession
 } from './active-team-capabilities'
-import type { OrcaAccountService } from '../orca-account-service'
+import * as refresh from './profile-cloud-capability-refresh'
+import { OrcaAccountService } from '../orca-account-service'
 import { scheduleTeamPolicyRefresh } from './team-policy-refresh'
 
 it('keeps membership policy on the personal account without carrying it across account identities', () => {
@@ -136,4 +139,73 @@ it('reads an account flag as off when the session has no flags', () => {
     capabilities: { refreshedAt: 1 } as never
   })
   expect(isActiveCloudFlagOn('relay.oneLink')).toBe(false)
+})
+
+it('fences a rapid policy reversal synchronously but keeps an unchanged fresh receipt valid', () => {
+  const cloud = { userId: 'u', cloudProfileId: 'c', email: 'u@example.test', linkedAt: 1 }
+  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
+  initializeActiveTeamProfile('/scope', profile)
+  const apply = (agentCliUpdateMode: 'auto' | 'off', receivedAt = Date.now()) =>
+    observeActiveTeamSession('/scope', profile.id, {
+      identity: cloud,
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresAt: Date.now() + 10000,
+      capabilities: {
+        flags: { team_settings: true },
+        refreshedAt: 1,
+        receivedAt,
+        refreshedAtSource: 'server',
+        teamPolicy: { orgIds: ['o'], agentCliUpdateMode }
+      }
+    })
+  apply('auto')
+  const start = captureAgentCliPolicy()
+  apply('auto', Date.now() + 100)
+  expect(captureAgentCliPolicy()).toBe(start)
+  apply('off')
+  apply('auto')
+  expect(captureAgentCliPolicy().policyGeneration).toBe(start.policyGeneration + 2)
+  observeActiveTeamSession('/scope', profile.id, undefined)
+  expect(getActiveAgentCliPolicy()).toBe('pending')
+  observeActiveTeamProfile('/scope', createDefaultLocalOrcaProfile(1))
+  expect(getActiveAgentCliPolicy()).toBe('member')
+})
+
+it('publishes newly trusted CLI authority with unchanged flags and policy', async () => {
+  const onAuthMutation = vi.fn()
+  const account = new OrcaAccountService({
+    openBrowser: async () => {},
+    userDataPath: () => '/scope',
+    hooks: { onAuthMutation }
+  })
+  const auth = {
+    activeProfileId: 'p',
+    configured: true,
+    state: 'connected' as const,
+    persistence: 'encrypted' as const,
+    cloud: { userId: 'u', cloudProfileId: 'c', email: 'u@example.test', linkedAt: 1 },
+    capabilities: {
+      flags: { team_settings: true },
+      refreshedAt: 1,
+      receivedAt: Date.now(),
+      refreshedAtSource: 'server' as const,
+      teamPolicy: { orgIds: ['o'], agentCliUpdateMode: 'auto' as const }
+    }
+  }
+  const read = vi.spyOn(account, 'getAuthStatus').mockReturnValue({
+    ...auth,
+    capabilities: { ...auth.capabilities, refreshedAtSource: 'fallback' }
+  })
+  const request = vi
+    .spyOn(refresh, 'refreshCurrentOrcaProfileAuth')
+    .mockResolvedValue({ status: 'refreshed', auth, activeProfileId: 'p', profiles: [] })
+  try {
+    await account.refreshAuth({ notifyUnchanged: false })
+    read.mockReturnValue(auth)
+    await account.refreshAuth({ notifyUnchanged: false })
+    expect(onAuthMutation).toHaveBeenCalledOnce()
+  } finally {
+    request.mockRestore()
+  }
 })

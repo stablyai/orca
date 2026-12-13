@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import { resolveAgentCliUpdateMode } from '../../../../../shared/updater/agent-cli-update-mode'
+import { selectAgentCliMode } from './select-agent-cli-mode'
 import { createAgentCliAutoUpdateFollower } from './follow-agent-cli-auto-update'
 import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
@@ -82,7 +82,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   get,
   store
 ) => {
-  const disabled = () => resolveAgentCliUpdateMode(get().settings) === 'off'
+  const disabled = () => selectAgentCliMode(get()) === 'off'
   const writeHost = (key: string, write: (host: AgentCliUpdateHost) => AgentCliUpdateHost) =>
     set((state) => {
       // A run result from a removed host must not list it again.

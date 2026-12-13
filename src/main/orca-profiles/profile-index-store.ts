@@ -43,7 +43,27 @@ export type ActiveOrcaProfileState = {
 
 function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
-    return normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+    const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+    for (const profile of index?.profiles ?? []) {
+      const cloud = profile.cloud
+      const lock = cloud?.lastAgentCliLock
+      if (
+        cloud &&
+        lock !== undefined &&
+        (!lock ||
+          lock.profileId !== profile.id ||
+          typeof cloud.userId !== 'string' ||
+          !cloud.userId ||
+          lock.userId !== cloud.userId ||
+          typeof cloud.cloudProfileId !== 'string' ||
+          !cloud.cloudProfileId ||
+          lock.cloudProfileId !== cloud.cloudProfileId ||
+          !['member', 'not_governed', 'unknown', 'off', 'remind', 'auto'].includes(lock.mode))
+      ) {
+        delete cloud.lastAgentCliLock
+      }
+    }
+    return index
   } catch {
     return null
   }

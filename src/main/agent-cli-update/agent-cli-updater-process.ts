@@ -21,9 +21,11 @@ export async function runAgentCliUpdater(spec: {
   cwd: string
   env: Record<string, string>
   /** False for an installer that stays silent while it downloads; the hard limit still applies. */
+  valid: () => boolean
+  onStart: () => void
   idleStop?: boolean
 }): Promise<UpdaterRun> {
-  const { idleStop = true, ...run } = spec
+  const { idleStop = true, valid, onStart, ...run } = spec
   const stop = new AbortController()
   let stoppedBecause: string | null = null
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -53,7 +55,11 @@ export async function runAgentCliUpdater(spec: {
         signal: stop.signal,
         // Spawned here, as runProcess would, so its output and exit can be watched as they happen.
         launch: (launchSpec) => {
+          if (!valid()) {
+            throw new Error('Update deferred')
+          }
           const child = spawnProcess(launchSpec)
+          onStart()
           child.stdout?.on('data', quiet)
           child.stderr?.on('data', quiet)
           child.once('exit', () => {

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import * as active from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { handleSettingsSet } from './settings-set-handler'
 
 vi.mock('electron', () => ({ nativeTheme: {} }))
@@ -56,3 +57,20 @@ it('rolls back the mode and legacy key together on durable write failure', async
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
   expect(store.getSettings().agentCliUpdateMode).toBeUndefined()
 })
+
+it.each(['auto', 'off', 'remind', 'pending'] as const)(
+  'rejects forged and combined CLI writes under %s',
+  async (policy) => {
+    const store = createStore()
+    vi.spyOn(active, 'getActiveAgentCliPolicy').mockReturnValue(policy)
+    const before = store.getSettings()
+    for (const args of [
+      { checkAgentCliUpdates: true },
+      { agentCliUpdateMode: 'auto' as const },
+      { agentCliUpdateMode: 'off' as const, checkAgentCliUpdates: true, theme: 'dark' as const }
+    ]) {
+      await expect(handleSettingsSet(store, undefined, event, args)).rejects.toThrow('managed')
+    }
+    expect(store.getSettings()).toBe(before)
+  }
+)

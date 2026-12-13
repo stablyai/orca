@@ -36,6 +36,9 @@ vi.mock('node:fs/promises', async (original) => {
   }
 })
 let root: string
+let mode: 'member' | 'off' | 'auto' | 'remind' | 'pending'
+let generation = 0
+let invalidate: (() => void) | undefined
 vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath: () => root }))
 vi.mock('./agent-cli-update-service', () => ({ runAgentCliUpdate: run }))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli: find }))
@@ -48,6 +51,14 @@ vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
   claudeUpdateChannel: async () => 'stable'
 }))
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  getActiveAgentCliPolicy: () => mode,
+  captureAgentCliPolicy: () => generation,
+  onTeamCapabilitiesInvalidated: (listener: () => void) => {
+    invalidate = listener
+    return () => {
+      invalidate = undefined
+    }
+  },
   getActivePolicyRefreshState: refresh,
   getActiveTeamCapabilities: policy,
   isActiveManagedAuthBlocked: () => false
@@ -82,6 +93,7 @@ function setup() {
 }
 beforeEach(async () => {
   vi.resetAllMocks()
+  mode = 'member'
   vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'main')
   vi.useFakeTimers({ toFake: ['Date'], now: 1000 })
   root = await mkdtemp(join(tmpdir(), 'auto-cli-'))
@@ -263,6 +275,62 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
   const base = { agent: 'claude', targetVersion, requestId: 'first' } as const
   const retry = { ...base, requestId: 'second', retryOfRequestId: 'first' }
   const receipts = () => join(root, 'agent-cli-auto-update-receipts.json')
+
+  it.each(['off', 'remind', 'pending'] as const)(
+    'enforces host %s for planning, retries and invitations',
+    async (decision) => {
+      const { runner, settings, flush } = setup()
+      delete settings.agentCliUpdateMode
+      mode = decision
+      expect(await runner.claimPrompt()).toEqual({ claimed: false })
+      expect(flush).not.toHaveBeenCalled()
+      expect(await runner.autoPlan()).toBeNull()
+      expect(await runner.autoRun(base)).toMatchObject({ outcome: 'deferred' })
+      expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'deferred' })
+      expect(find).not.toHaveBeenCalled()
+    }
+  )
+
+  it('applies explicit Auto over both personal Off and the app veto without changing settings', async () => {
+    const { runner, settings } = setup()
+    mode = 'auto'
+    policy.mockReturnValue({ teamPolicy: { disableUpdates: true } })
+    settings.checkAgentCliUpdates = false
+    await runner.evaluate()
+    expect(eligible).toHaveBeenCalledWith(
+      expect.objectContaining({
+        settings: expect.objectContaining({
+          checkAgentCliUpdates: true,
+          agentCliUpdateMode: 'auto'
+        })
+      })
+    )
+    expect(run).toHaveBeenCalledOnce()
+    expect(settings.checkAgentCliUpdates).toBe(false)
+  })
+
+  it('drops a reversed policy during offer and releases the reserved remote attempt before spawn', async () => {
+    const { runner } = setup()
+    eligible.mockImplementationOnce(() => {
+      generation += 2
+      return true
+    })
+    expect(await runner.autoPlan()).toBeNull()
+    let admitted, valid, aborted
+    vi.mocked(runAgentCliUpdate).mockImplementationOnce(async (_agent, _settings, auto) => {
+      admitted = await auto?.admit(cli, '1.0.0')
+      generation += 2
+      valid = auto?.valid()
+      invalidate?.()
+      aborted = auto?.signal.aborted
+      return { ok: false, output: 'deferred' }
+    })
+    expect(await runner.autoRun(base)).toMatchObject({ outcome: 'deferred' })
+    expect({ admitted, valid, aborted }).toEqual({ admitted: true, valid: false, aborted: true })
+    expect(await readAgentCliAutoUpdateAttempt(install)).toBeUndefined()
+    runner.dispose()
+    expect(invalidate).toBeUndefined()
+  })
 
   function failNextReceiptRead() {
     receiptRead.mockImplementationOnce(() => {

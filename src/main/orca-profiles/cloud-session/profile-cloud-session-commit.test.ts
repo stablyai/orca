@@ -49,7 +49,17 @@ import {
   supersedeCloudConnectAttempts
 } from '../cloud-auth/profile-cloud-connect-attempts'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
-import { readCloudSession, signInCloudSession } from './profile-cloud-session-owner'
+import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
+import { decodeStoredOrcaCloudSession } from './profile-cloud-session-codec'
+import {
+  readCloudSession,
+  signInCloudSession,
+  takeCloudSessionTicket,
+  commitCloudSessionCapabilities,
+  commitCloudSessionRotation,
+  signOutRevokedCloudSession,
+  sessionFromExchange
+} from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { saveOrcaCloudSession } from './profile-cloud-session-store'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
@@ -130,6 +140,97 @@ describe('commitExchangedCloudSession', () => {
 
   afterEach(() => {
     rmSync(userDataPath, { recursive: true, force: true })
+  })
+
+  it.each(['not_governed', 'member', 'auto', 'off'] as const)(
+    'remembers %s across revoked session cleanup and index reload',
+    (mode) => {
+      const capabilities = {
+        flags: { team_settings: mode !== 'not_governed' },
+        refreshedAt: 1,
+        receivedAt: Date.now(),
+        refreshedAtSource: 'server' as const,
+        teamPolicy:
+          mode === 'not_governed' ? undefined : { orgIds: ['o'], agentCliUpdateMode: mode }
+      }
+      commitCloudSessionCapabilities(
+        profileId,
+        userDataPath,
+        takeCloudSessionTicket(profileId, userDataPath),
+        { capabilities }
+      )
+      signOutRevokedCloudSession(
+        profileId,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      )
+      const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
+      expect(cloud?.lastAgentCliLock?.mode).toBe(mode)
+      expect(agentCliPolicy({ state: 'reconnect-required', cloud })).toBe(
+        mode === 'member' || mode === 'not_governed' ? 'member' : 'pending'
+      )
+    }
+  )
+
+  it('keeps newer policy and spent-token replacements when older replies finish last', () => {
+    const ticket = () => takeCloudSessionTicket(profileId, userDataPath)
+    const rotation = ticket()
+    const slow = ticket()
+    const exchange = exchangeFor('user-a', 'a-token')
+    const caps = (agentCliUpdateMode: 'off' | 'auto') => ({
+      flags: { team_settings: true },
+      refreshedAt: 1,
+      receivedAt: Date.now(),
+      refreshedAtSource: 'server' as const,
+      teamPolicy: { orgIds: ['o'], agentCliUpdateMode }
+    })
+    const off = caps('off')
+    commitCloudSessionCapabilities(profileId, userDataPath, ticket(), { capabilities: off })
+    expect(
+      commitCloudSessionCapabilities(profileId, userDataPath, slow, { capabilities: caps('auto') })
+    ).toBeNull()
+    const next = commitCloudSessionRotation(
+      profileId,
+      userDataPath,
+      rotation,
+      sessionFromExchange(exchange),
+      { ...exchange, refreshToken: 'new', capabilities: caps('auto') }
+    )
+    expect(next).toMatchObject({ refreshToken: 'new', capabilities: off })
+    expect(ensureActiveOrcaProfile(userDataPath).profile.cloud?.lastAgentCliLock?.mode).toBe('off')
+  })
+
+  it('decodes legacy and malformed receipts without trusting the numeric timestamp', () => {
+    for (const metadata of [
+      {},
+      { receivedAt: -1, refreshedAtSource: 'server' },
+      { receivedAt: 2, refreshedAtSource: 'invalid' },
+      { receivedAt: 2, refreshedAtSource: 'server' }
+    ]) {
+      const session = sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      Object.assign(session.capabilities, metadata)
+      const ciphertext = Buffer.from(`sealed:${JSON.stringify(session)}`).toString('base64')
+      const decoded = decodeStoredOrcaCloudSession(
+        JSON.stringify({ version: 1, format: 'electron-safe-storage-v1', ciphertext })
+      )
+      expect(decoded).toMatchObject({
+        status: 'found',
+        session: {
+          refreshToken: 'a-token',
+          capabilities: {
+            refreshedAtSource:
+              metadata.receivedAt === 2 && metadata.refreshedAtSource === 'server'
+                ? 'server'
+                : 'fallback'
+          }
+        }
+      })
+      if (decoded.status === 'found') {
+        expect(decoded.session.capabilities.receivedAt).toBe(
+          metadata.receivedAt === 2 ? 2 : undefined
+        )
+      }
+    }
   })
 
   it('switches accounts, stamps the new identity and revokes the replaced session', async () => {

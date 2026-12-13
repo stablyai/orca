@@ -6,11 +6,16 @@ import { structuredAgentSessionHostRefusal } from '../agent-session/installation
 
 type Runner = ReturnType<typeof createAgentCliAutoUpdate>
 type Service = {
+  dispose: () => void
   ready: Promise<void>
   get: () => Promise<Runner>
   changed?: (state: AgentCliAutoUpdateState) => void
 }
 const services = new WeakMap<OrcaRuntimeService, Service>()
+export function disposeAgentCliAutoUpdate(runtime: OrcaRuntimeService): void {
+  services.get(runtime)?.dispose()
+}
+
 export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
   const existing = services.get(this)
   if (existing) {
@@ -29,7 +34,13 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
     return createAgentCliAutoUpdate(this.requireStore(), busy, (state) => service.changed?.(state))
   }
   let runner: Promise<Runner> | undefined
-  const service: Service = { ready, get: () => (runner ??= load()) }
+  const service: Service = {
+    dispose: () => {
+      void runner?.then((value) => value.dispose())
+    },
+    ready,
+    get: () => (runner ??= load())
+  }
   services.set(this, service)
   return service
 }

@@ -1,6 +1,10 @@
+import {
+  captureAgentCliPolicy,
+  getActiveAgentCliPolicy
+} from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { BrowserWindow, ipcMain } from 'electron'
 import {
-  resolveAgentCliUpdateMode,
+  effectiveAgentCliUpdateMode,
   type AgentCliAutoUpdateState
 } from '../../../shared/updater/agent-cli-update-mode'
 import { readDesktopCoreOwner } from '../../../shared/backend/desktop-core-owner-switch'
@@ -24,17 +28,21 @@ export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeSer
   const evaluate = async () => {
     if (
       readDesktopCoreOwner() === 'main' &&
-      resolveAgentCliUpdateMode(store.getSettings()) === 'auto'
+      effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto'
     ) {
-      await (await get()).evaluate()
+      const fence = captureAgentCliPolicy()
+      await (await get()).evaluate(fence)
     }
   }
   ipcMain.handle('agentCliAutoUpdate:getState', () => state)
   ipcMain.handle('agentCliAutoUpdate:evaluate', evaluate)
-  ipcMain.handle('agentCliAutoUpdate:claimPrompt', async () => (await get()).claimPrompt())
+  ipcMain.handle('agentCliAutoUpdate:claimPrompt', async () => {
+    const fence = captureAgentCliPolicy()
+    return (await get()).claimPrompt(fence)
+  })
   store.onSettingsChanged((updates, settings) => {
     if ('agentCliUpdateMode' in updates || 'checkAgentCliUpdates' in updates) {
-      if (resolveAgentCliUpdateMode(settings) !== 'auto') {
+      if (effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) !== 'auto') {
         void runner?.then((service) => service.cancel())
       } else {
         void evaluate()

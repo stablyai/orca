@@ -1,3 +1,7 @@
+import {
+  getActiveAgentCliPolicy,
+  captureAgentCliPolicy
+} from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -53,7 +57,17 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
-  if ('agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs) {
+  const changesCli =
+    'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
+  const fence = captureAgentCliPolicy()
+  const allowCliWrite = () => {
+    if (fence !== captureAgentCliPolicy() || getActiveAgentCliPolicy() !== 'member') {
+      throw new Error('Agent CLI updates are managed by your team')
+    }
+    return true
+  }
+  if (changesCli) {
+    allowCliWrite()
     Object.assign(
       sanitizedArgs,
       agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
@@ -153,6 +167,7 @@ export async function handleSettingsSet(
   const before = store.getSettings()
   const updateOptions = {
     notifyListeners: true,
+    ...(changesCli ? { shouldUpdate: allowCliWrite } : {}),
     originWebContentsId: event.sender.id
   }
   const result =

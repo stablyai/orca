@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import {
+  agentCliPolicy,
   agentCliUpdateSettingsForMode,
   type AgentCliUpdateMode
 } from '../../../../shared/updater/agent-cli-update-mode'
@@ -33,6 +34,9 @@ export function AgentCliAutoUpdateOptInCard({
     let active = true
     onClaim(offerKey)
     const request = () => {
+      if (agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
+        return
+      }
       if (!document.hasFocus() || document.visibilityState === 'hidden') {
         return
       }
@@ -88,6 +92,9 @@ export function AgentCliAutoUpdateOptInCard({
     return null
   }
   async function save(mode: AgentCliUpdateMode) {
+    if (agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
+      return
+    }
     setSaveState('saving')
     try {
       await appStoreActions.updateSettingsOrThrow(agentCliUpdateSettingsForMode(mode))

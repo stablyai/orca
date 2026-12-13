@@ -1,5 +1,6 @@
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
+import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   AgentCliAutoPlanParams,
   AgentCliAutoRunParams,
@@ -21,15 +22,20 @@ export const AGENT_CLI_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: AgentCliAutoPlanParams,
-    handler: async (_params, { runtime }) => (await runtime.agentCliAutoUpdate().get()).autoPlan()
+    handler: async (_params, { runtime }) => {
+      const fence = captureAgentCliPolicy()
+      return (await runtime.agentCliAutoUpdate().get()).autoPlan(fence)
+    }
   }),
   defineMethod({
     name: 'agentCliUpdate.autoRun',
     permission: 'host-admin',
     share: 'not-shared',
     params: AgentCliAutoRunParams,
-    handler: async (params, { runtime }) =>
-      (await runtime.agentCliAutoUpdate().get()).autoRun(params)
+    handler: async (params, { runtime }) => {
+      const fence = captureAgentCliPolicy()
+      return (await runtime.agentCliAutoUpdate().get()).autoRun(params, fence)
+    }
   }),
   defineMethod({
     name: 'agentCliUpdate.autoResult',
