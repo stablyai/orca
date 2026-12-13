@@ -5154,7 +5154,7 @@
         "reactionCount_one": "{{count}} реакция «{{reaction}}»",
         "reactionCount_other": "{{count}} реакции «{{reaction}}»",
         "reactionCount_few": "{{count}} реакции «{{reaction}}»",
-        "reactionCount_many": "{{count}} реакции «{{reaction}}»",
+        "reactionCount_many": "{{count}} реакций «{{reaction}}»",
         "filesViewed_one": "Просмотрено файлов: {{viewed}} / {{count}}",
         "filesViewed_other": "Просмотрено файлов: {{viewed}} / {{count}}",
         "filesViewed_few": "Просмотрено файлов: {{viewed}} / {{count}}",
@@ -5230,11 +5230,11 @@
         "approvalsRemainingOfRequired_one": "Осталось {{count}} одобрение (требуется {{required}})",
         "approvalsRemainingOfRequired_other": "Осталось {{count}} одобрения (требуется {{required}})",
         "approvalsRemainingOfRequired_few": "Осталось {{count}} одобрения (требуется {{required}})",
-        "approvalsRemainingOfRequired_many": "Осталось {{count}} одобрения (требуется {{required}})",
+        "approvalsRemainingOfRequired_many": "Осталось {{count}} одобрений (требуется {{required}})",
         "approvalsRemaining_one": "Осталось {{count}} одобрение",
         "approvalsRemaining_other": "Осталось {{count}} одобрения",
         "approvalsRemaining_few": "Осталось {{count}} одобрения",
-        "approvalsRemaining_many": "Осталось {{count}} одобрения"
+        "approvalsRemaining_many": "Осталось {{count}} одобрений"
       },
       "JiraIssueWorkspace": {
         "b0b92666c9": "Комментарий",
@@ -5998,8 +5998,8 @@
         "shortcutToSubmit": "{{shortcut}} для отправки.",
         "projectsFailedToLoad_one": "Не удалось загрузить {{failed}} из {{count}} проекта",
         "projectsFailedToLoad_other": "Не удалось загрузить {{failed}} из {{count}} проекта",
-        "projectsFailedToLoad_few": "Не удалось загрузить {{failed}} из {{count}} проекта",
-        "projectsFailedToLoad_many": "Не удалось загрузить {{failed}} из {{count}} проекта",
+        "projectsFailedToLoad_few": "Не удалось загрузить {{failed}} из {{count}} проектов",
+        "projectsFailedToLoad_many": "Не удалось загрузить {{failed}} из {{count}} проектов",
         "draftPullRequestNumber": "Черновик пул-реквеста #{{number}}",
         "pullRequestNumber": "Пул-реквест #{{number}}",
         "issueNumber": "Задача #{{number}}",
@@ -6019,18 +6019,18 @@
         "labelCount_one": "{{count}} метка",
         "labelCount_other": "{{count}} метки",
         "labelCount_few": "{{count}} метки",
-        "labelCount_many": "{{count}} метки",
+        "labelCount_many": "{{count}} меток",
         "memberCount_one": "{{count}} участник",
         "memberCount_other": "{{count}} участника",
         "memberCount_few": "{{count}} участника",
-        "memberCount_many": "{{count}} участника",
+        "memberCount_many": "{{count}} участников",
         "groupUnassigned": "Не назначено",
         "linearProjectContext": "Проект: {{name}}",
         "linearViewContext": "Представление: {{name}}",
         "changedFileCount_one": "{{count}} файл",
         "changedFileCount_other": "{{count}} файла",
         "changedFileCount_few": "{{count}} файла",
-        "changedFileCount_many": "{{count}} файла",
+        "changedFileCount_many": "{{count}} файлов",
         "resumeRestoration": {
           "linearProjectNotFound": "Сохранённый проект Linear не найден.",
           "linearProjectRestoreFailed": "Не удалось восстановить сохранённый проект Linear.",
@@ -6435,11 +6435,11 @@
           "labelCount_one": "{{count}} метка",
           "labelCount_other": "{{count}} метки",
           "labelCount_few": "{{count}} метки",
-          "labelCount_many": "{{count}} метки",
+          "labelCount_many": "{{count}} меток",
           "authorCount_one": "{{count}} автор",
           "authorCount_other": "{{count}} автора",
           "authorCount_few": "{{count}} автора",
-          "authorCount_many": "{{count}} автора",
+          "authorCount_many": "{{count}} авторов",
           "filterPullRequests": "Фильтр пул-реквестов",
           "filterIssues": "Фильтр задач",
           "filterOrTypeLogin": "Отфильтруйте или введите логин...",
@@ -6556,7 +6556,7 @@
               "scopedIssueCount_one": "{{count}} задача в выбранной области",
               "scopedIssueCount_other": "{{count}} задачи в выбранной области",
               "scopedIssueCount_few": "{{count}} задачи в выбранной области",
-              "scopedIssueCount_many": "{{count}} задачи в выбранной области",
+              "scopedIssueCount_many": "{{count}} задач в выбранной области",
               "backlog": "Бэклог"
             }
           }
@@ -6574,7 +6574,7 @@
             "teamCount_one": "{{count}} команда",
             "teamCount_other": "{{count}} команды",
             "teamCount_few": "{{count}} команды",
-            "teamCount_many": "{{count}} команды"
+            "teamCount_many": "{{count}} команд"
           }
         },
         "priority": {
@@ -21581,11 +21581,11 @@
           "graceMinutes_one": "{{count}} минута",
           "graceMinutes_other": "{{count}} минуты",
           "graceMinutes_few": "{{count}} минуты",
-          "graceMinutes_many": "{{count}} минуты",
+          "graceMinutes_many": "{{count}} минут",
           "graceHours_one": "{{count}} час",
           "graceHours_other": "{{count}} часа",
           "graceHours_few": "{{count}} часа",
-          "graceHours_many": "{{count}} часа",
+          "graceHours_many": "{{count}} часов",
           "usageUnavailable": "Недоступно",
           "noRuns": "Нет запусков",
           "projectDefault": "По умолчанию для проекта",
@@ -21603,7 +21603,7 @@
           "usageDetail_one": "Токены: {{tokens}} · {{known}}/{{count}} запуск с данными",
           "usageDetail_other": "Токены: {{tokens}} · {{known}}/{{count}} запуска с данными",
           "usageDetail_few": "Токены: {{tokens}} · {{known}}/{{count}} запуска с данными",
-          "usageDetail_many": "Токены: {{tokens}} · {{known}}/{{count}} запуска с данными",
+          "usageDetail_many": "Токены: {{tokens}} · {{known}}/{{count}} запусков с данными",
           "createdBy": "Кем создано",
           "createdByPluginTitle": "Плагин {{plugin}}",
           "createdByEnded": "Плагин удалён или отключён; перед изменением этой автоматизации он должен запросить разрешение",
@@ -21754,7 +21754,7 @@
           "runUsageSummaryTokens_one": "Примерно {{cost}} · {{tokens}} токен",
           "runUsageSummaryTokens_other": "Примерно {{cost}} · {{tokens}} токена",
           "runUsageSummaryTokens_few": "Примерно {{cost}} · {{tokens}} токена",
-          "runUsageSummaryTokens_many": "Примерно {{cost}} · {{tokens}} токена"
+          "runUsageSummaryTokens_many": "Примерно {{cost}} · {{tokens}} токенов"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Загрузка автоматизаций"
@@ -21787,7 +21787,7 @@
           "automationCount_one": "{{count}} автоматизация",
           "automationCount_other": "{{count}} автоматизации",
           "automationCount_few": "{{count}} автоматизации",
-          "automationCount_many": "{{count}} автоматизации"
+          "automationCount_many": "{{count}} автоматизаций"
         },
         "WorkspaceCombobox": {
           "ee5b280eba": "Рабочие пространства не найдены.",
@@ -21976,7 +21976,7 @@
           "uncheckedHostCount_one": "Не удалось проверить {{count}} сервер",
           "uncheckedHostCount_other": "Не удалось проверить {{count}} сервера",
           "uncheckedHostCount_few": "Не удалось проверить {{count}} сервера",
-          "uncheckedHostCount_many": "Не удалось проверить {{count}} сервера",
+          "uncheckedHostCount_many": "Не удалось проверить {{count}} серверов",
           "retryUncheckedHosts": "Повторить",
           "uncheckedHostActions": "Действия с сервером",
           "removeNamedUncheckedHost": "Удалить {{host}}…",
@@ -22023,8 +22023,8 @@
           "remote": "Удалённо",
           "historyUnavailable_one": "История запусков недоступна для {{count}} автоматизации. В подсчётах учитывается только доступная история.",
           "historyUnavailable_other": "История запусков недоступна для {{count}} автоматизации. В подсчётах учитывается только доступная история.",
-          "historyUnavailable_few": "История запусков недоступна для {{count}} автоматизации. В подсчётах учитывается только доступная история.",
-          "historyUnavailable_many": "История запусков недоступна для {{count}} автоматизации. В подсчётах учитывается только доступная история.",
+          "historyUnavailable_few": "История запусков недоступна для {{count}} автоматизаций. В подсчётах учитывается только доступная история.",
+          "historyUnavailable_many": "История запусков недоступна для {{count}} автоматизаций. В подсчётах учитывается только доступная история.",
           "searchLabel": "Поиск запусков"
         },
         "AutomationsPageBreadcrumb": {
@@ -22044,15 +22044,15 @@
           "runCountSummary_one": "{{count}} запуск · завершено: {{completed}}",
           "runCountSummary_other": "{{count}} запуска · завершено: {{completed}}",
           "runCountSummary_few": "{{count}} запуска · завершено: {{completed}}",
-          "runCountSummary_many": "{{count}} запуска · завершено: {{completed}}",
+          "runCountSummary_many": "{{count}} запусков · завершено: {{completed}}",
           "occurrencesWithLatestCount_one": "{{count}} раз, последний — {{date}}",
           "occurrencesWithLatestCount_other": "{{count}} раза, последний — {{date}}",
           "occurrencesWithLatestCount_few": "{{count}} раза, последний — {{date}}",
-          "occurrencesWithLatestCount_many": "{{count}} раза, последний — {{date}}",
+          "occurrencesWithLatestCount_many": "{{count}} раз, последний — {{date}}",
           "occurrencesCount_one": "{{count}} раз",
           "occurrencesCount_other": "{{count}} раза",
           "occurrencesCount_few": "{{count}} раза",
-          "occurrencesCount_many": "{{count}} раза"
+          "occurrencesCount_many": "{{count}} раз"
         },
         "capabilityProbe": {
           "createIdempotencyUpdateRequired": "Для переноса автоматизаций на этот сервер нужна более новая версия сервера Orca. Обновите HUB и повторите попытку."
@@ -22103,13 +22103,13 @@
           "tokensAndCost_one": "{{tokens}} токен · {{cost}}",
           "tokensAndCost_other": "{{tokens}} токена · {{cost}}",
           "tokensAndCost_few": "{{tokens}} токена · {{cost}}",
-          "tokensAndCost_many": "{{tokens}} токена · {{cost}}",
+          "tokensAndCost_many": "{{tokens}} токенов · {{cost}}",
           "costUnavailable": "—",
           "spent": "Потрачено {{spend}}",
           "tokens_one": "{{tokens}} токен",
           "tokens_other": "{{tokens}} токена",
           "tokens_few": "{{tokens}} токена",
-          "tokens_many": "{{tokens}} токена"
+          "tokens_many": "{{tokens}} токенов"
         },
         "externalDisplay": {
           "sshHost": "SSH-сервер",
@@ -22125,8 +22125,8 @@
         "hostSummary": {
           "partialFailureOfHosts_one": "Не удалось загрузить {{failed}} из {{count}} сервера",
           "partialFailureOfHosts_other": "Не удалось загрузить {{failed}} из {{count}} сервера",
-          "partialFailureOfHosts_few": "Не удалось загрузить {{failed}} из {{count}} сервера",
-          "partialFailureOfHosts_many": "Не удалось загрузить {{failed}} из {{count}} сервера"
+          "partialFailureOfHosts_few": "Не удалось загрузить {{failed}} из {{count}} серверов",
+          "partialFailureOfHosts_many": "Не удалось загрузить {{failed}} из {{count}} серверов"
         },
         "automationTargetAvailability": {
           "hostMismatch": "Сохранённый хост запуска больше не соответствует этой настройке проекта.",
@@ -22489,7 +22489,7 @@
               "hostCount_one": "{{count}} сервер",
               "hostCount_other": "{{count}} сервера",
               "hostCount_few": "{{count}} сервера",
-              "hostCount_many": "{{count}} сервера",
+              "hostCount_many": "{{count}} серверов",
               "hostCount": "Серверов: {{value0}}"
             }
           }
@@ -22535,17 +22535,17 @@
         "sourceHostCount_one": "{{count}} сервер-источник",
         "sourceHostCount_other": "{{count}} сервера-источника",
         "sourceHostCount_few": "{{count}} сервера-источника",
-        "sourceHostCount_many": "{{count}} сервера-источника",
+        "sourceHostCount_many": "{{count}} серверов-источников",
         "noHost": "Нет сервера",
         "projectCount_one": "{{count}} проект",
         "projectCount_other": "{{count}} проекта",
         "projectCount_few": "{{count}} проекта",
-        "projectCount_many": "{{count}} проекта",
+        "projectCount_many": "{{count}} проектов",
         "selectedProject": "Выбранный проект",
         "selectedProjectCount_one": "{{count}} выбранный проект",
         "selectedProjectCount_other": "{{count}} выбранного проекта",
-        "selectedProjectCount_few": "{{count}} выбранного проекта",
-        "selectedProjectCount_many": "{{count}} выбранного проекта",
+        "selectedProjectCount_few": "{{count}} выбранных проекта",
+        "selectedProjectCount_many": "{{count}} выбранных проектов",
         "currentAccount": "Текущая учётная запись",
         "statusCheckingCapabilities": "проверка возможностей сервера",
         "statusServerUpdateForTaskSources": "нужно обновление сервера для источников задач",
@@ -23071,20 +23071,20 @@
         "checksFailing_one": "{{count}} проверка не пройдена",
         "checksFailing_other": "{{count}} проверки не пройдено",
         "checksFailing_few": "{{count}} проверки не пройдено",
-        "checksFailing_many": "{{count}} проверки не пройдено",
+        "checksFailing_many": "{{count}} проверок не пройдено",
         "checksNeedAction_one": "{{count}} проверка требует действий",
         "checksNeedAction_other": "{{count}} проверки требует действий",
-        "checksNeedAction_few": "{{count}} проверки требует действий",
-        "checksNeedAction_many": "{{count}} проверки требует действий",
+        "checksNeedAction_few": "{{count}} проверки требуют действий",
+        "checksNeedAction_many": "{{count}} проверок требуют действий",
         "checksPending_one": "Ожидается {{count}} проверка",
         "checksPending_other": "Ожидается {{count}} проверки",
         "checksPending_few": "Ожидается {{count}} проверки",
-        "checksPending_many": "Ожидается {{count}} проверки",
+        "checksPending_many": "Ожидается {{count}} проверок",
         "allChecksPassing": "Все проверки пройдены",
         "checksPassingOfTotal_one": "Пройдено: {{passing}} из {{count}} проверки",
         "checksPassingOfTotal_other": "Пройдено: {{passing}} из {{count}} проверки",
-        "checksPassingOfTotal_few": "Пройдено: {{passing}} из {{count}} проверки",
-        "checksPassingOfTotal_many": "Пройдено: {{passing}} из {{count}} проверки"
+        "checksPassingOfTotal_few": "Пройдено: {{passing}} из {{count}} проверок",
+        "checksPassingOfTotal_many": "Пройдено: {{passing}} из {{count}} проверок"
       },
       "taskPageJiraBoard": {
         "changeStatusFailed": "Не удалось изменить статус."
@@ -29308,7 +29308,7 @@
       "tooLargeCount_one": "В этом представлении {{count}} элемент — слишком много для отображения в Orca. Сузьте фильтр представления на GitHub.",
       "tooLargeCount_other": "В этом представлении {{count}} элемента — слишком много для отображения в Orca. Сузьте фильтр представления на GitHub.",
       "tooLargeCount_few": "В этом представлении {{count}} элемента — слишком много для отображения в Orca. Сузьте фильтр представления на GitHub.",
-      "tooLargeCount_many": "В этом представлении {{count}} элемента — слишком много для отображения в Orca. Сузьте фильтр представления на GitHub."
+      "tooLargeCount_many": "В этом представлении {{count}} элементов — слишком много для отображения в Orca. Сузьте фильтр представления на GitHub."
     },
     "authHelp": {
       "accessDeniedDetail": "Ваш токен имеет необходимые области доступа, но GitHub всё равно отказал в доступе. Если проект находится в организации с SAML SSO, разрешите использование этого токена в организации в разделе «Настройки → Настройки разработчика → Персональные токены доступа → Настроить SSO».",
@@ -29633,8 +29633,8 @@
       "search": "Поиск связанных задач",
       "linkedCount_one": "{{count}} рабочее пространство связано с {{key}}",
       "linkedCount_other": "{{count}} рабочего пространства связано с {{key}}",
-      "linkedCount_few": "{{count}} рабочего пространства связано с {{key}}",
-      "linkedCount_many": "{{count}} рабочего пространства связано с {{key}}"
+      "linkedCount_few": "{{count}} рабочих пространства связано с {{key}}",
+      "linkedCount_many": "{{count}} рабочих пространств связано с {{key}}"
     },
     "prompt": {
       "dialogTitle": "Скопировать запрос из шаблона",
@@ -30511,23 +30511,23 @@
         "issues_one": "Показана {{count}} задача с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "issues_other": "Показано {{count}} задачи с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "issues_few": "Показано {{count}} задачи с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
-        "issues_many": "Показано {{count}} задачи с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
+        "issues_many": "Показано {{count}} задач с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "projectIssues_one": "Показана {{count}} задача проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "projectIssues_other": "Показано {{count}} задачи проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "projectIssues_few": "Показано {{count}} задачи проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
-        "projectIssues_many": "Показано {{count}} задачи проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
+        "projectIssues_many": "Показано {{count}} задач проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "projects_one": "Показан {{count}} проект с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "projects_other": "Показано {{count}} проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "projects_few": "Показано {{count}} проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
-        "projects_many": "Показано {{count}} проекта с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
+        "projects_many": "Показано {{count}} проектов с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "viewIssues_one": "Показана {{count}} задача представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "viewIssues_other": "Показано {{count}} задачи представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "viewIssues_few": "Показано {{count}} задачи представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
-        "viewIssues_many": "Показано {{count}} задачи представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
+        "viewIssues_many": "Показано {{count}} задач представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "views_one": "Показано {{count}} представление с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "views_other": "Показано {{count}} представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
         "views_few": "Показано {{count}} представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear.",
-        "views_many": "Показано {{count}} представления с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear."
+        "views_many": "Показано {{count}} представлений с начала списка. Для полного списка воспользуйтесь поиском или откройте Linear."
       },
       "updateAccess": "Обновить доступ",
       "updateWorkspaceAccess": "Обновить доступ к Linear для {{workspace}}",
