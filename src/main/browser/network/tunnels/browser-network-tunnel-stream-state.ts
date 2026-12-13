@@ -12,6 +12,10 @@ export type BrowserNetworkTunnelFlowControl = {
   /** Largest window this side grows a stream it receives to, below the `streamWindowBytes` it
    *  still accepts from its peer; unset grows to `streamWindowBytes`. */
   receiveWindowLimitBytes?: number
+  /** Most this side lets its peer have in flight toward it across all streams, below the connection
+   *  window the peer was granted (which can't be revoked): it holds back acknowledgements for the
+   *  rest. The peer's first window is still sent whole. Unset acknowledges everything received. */
+  receiveConnectionLimitBytes?: number
 }
 
 // Per-stream throughput is capped at window / RTT, so 256 KiB is ~2.9 MB/s over a 90 ms link.
@@ -31,12 +35,16 @@ export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL: BrowserNetworkTunnel
 // byte in flight can sit ahead of a terminal's echo. ~0.2 s of queue at 20 Mbps; caps one stream
 // at ~10 MB/s over a 50 ms link.
 export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES = 512 * 1024
+// The same, across every stream of the tunnel: ~1.7 s of queue at 20 Mbps however many are busy.
+export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES = 4 * 1024 * 1024
 
 // A tunnel on a socket other traffic shares (a relayed WSL host's, on its machine's relay). The host
-// may still grant this side the v2 window, so only what this side grants is held smaller.
+// may still grant this side the v2 window, and starts with the v2 connection window, so only what
+// this side grants or acknowledges is held smaller.
 export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL: BrowserNetworkTunnelFlowControl = {
   ...BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
-  receiveWindowLimitBytes: BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES
+  receiveWindowLimitBytes: BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES,
+  receiveConnectionLimitBytes: BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES
 }
 
 // Every relay stream shares one stdio pipe; the connection windows bound what either side queues on it.

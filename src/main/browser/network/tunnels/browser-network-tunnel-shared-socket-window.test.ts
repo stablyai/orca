@@ -13,6 +13,7 @@ import type { BrowserNetworkTunnelDuplex } from './browser-network-tunnel-duplex
 import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from './browser-network-tunnel-outbound-memory-budget'
 import { BrowserNetworkTunnelSession } from './browser-network-tunnel-session'
 import {
+  BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES,
   BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
   BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
@@ -27,6 +28,9 @@ class BulkDestination extends EventEmitter implements BrowserNetworkTunnelSocket
   destroyed = false
   paused = false
   sent = 0
+  constructor(private readonly total: number) {
+    super()
+  }
   setNoDelay(): this {
     return this
   }
@@ -53,7 +57,7 @@ class BulkDestination extends EventEmitter implements BrowserNetworkTunnelSocket
   }
   /** A bulk download: sends until the tunnel pauses it. */
   feed(): void {
-    while (!this.paused && this.sent < TOTAL) {
+    while (!this.paused && this.sent < this.total) {
       this.sent += CHUNK
       this.emit('data', new Uint8Array(CHUNK))
     }
@@ -73,59 +77,85 @@ type TunnelEnds = {
 }
 
 /** A host in the field: the full v2 window, whatever the client grants. */
-function hostSession(link: Uint8Array<ArrayBufferLike>[]): {
-  session: BrowserNetworkTunnelSession
-  destination: () => BulkDestination
-} {
-  let destination: BulkDestination | null = null
+type Download = {
+  /** Concurrent bulk streams, each sending `perStream` bytes. */
+  streams: number
+  perStream: number
+  /** Bytes received before in flight is measured: the host's first connection window is granted
+   *  by the protocol, so a client can only hold it back once that much has arrived. */
+  warmup: number
+}
+const ONE_STREAM: Download = { streams: 1, perStream: TOTAL, warmup: 0 }
+
+function hostSession(
+  link: Uint8Array<ArrayBufferLike>[],
+  perStream: number
+): { session: BrowserNetworkTunnelSession; destinations: BulkDestination[] } {
+  const destinations: BulkDestination[] = []
   const session = new BrowserNetworkTunnelSession({
     tunnelGeneration: 1,
-    connect: () => (destination = new BulkDestination()),
+    connect: () => {
+      const destination = new BulkDestination(perStream)
+      destinations.push(destination)
+      return destination
+    },
     sendBinary: (bytes) => link.push(bytes) > 0,
     flowControl: BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
   })
-  return { session, destination: () => destination! }
+  return { session, destinations }
 }
 
-/** Downloads TOTAL bytes over a slow link and returns the most data the host ever had in flight. */
-async function peakInFlight(ends: TunnelEnds, destination: () => BulkDestination): Promise<number> {
+/** Downloads over a slow link and returns the most data the host had in flight after warmup. */
+async function peakInFlight(
+  ends: TunnelEnds,
+  destinations: BulkDestination[],
+  download: Download
+): Promise<number> {
   const deliver = (): void => {
     for (const frame of ends.link.splice(0)) {
       ends.toClient(frame)
     }
   }
-  const opening = ends.open()
-  await settle()
-  destination().emit('connect')
-  deliver()
-  const duplex = await opening
   let received = 0
-  duplex.on('data', (chunk: Buffer) => {
-    received += chunk.byteLength
-    queueMicrotask(() => duplex.settleRead(chunk.byteLength))
-  })
+  for (let index = 0; index < download.streams; index += 1) {
+    const opening = ends.open()
+    await settle()
+    destinations[index]!.emit('connect')
+    deliver()
+    const duplex = await opening
+    duplex.on('data', (chunk: Buffer) => {
+      received += chunk.byteLength
+      queueMicrotask(() => duplex.settleRead(chunk.byteLength))
+    })
+  }
+  const total = download.streams * download.perStream
   let peak = 0
-  for (let round = 0; received < TOTAL && round < 10_000; round += 1) {
-    destination().feed()
-    const inFlight = ends.link.reduce((total, bytes) => {
+  for (let round = 0; received < total && round < 20_000; round += 1) {
+    destinations.forEach((destination) => destination.feed())
+    const inFlight = ends.link.reduce((sum, bytes) => {
       const frame = decodeBrowserNetworkTunnelFrame(bytes)
       return frame?.opcode === BrowserNetworkTunnelOpcode.Data
-        ? total + frame.payload.byteLength
-        : total
+        ? sum + frame.payload.byteLength
+        : sum
     }, 0)
-    peak = Math.max(peak, inFlight)
+    if (received >= download.warmup) {
+      peak = Math.max(peak, inFlight)
+    }
     deliver()
     await settle()
   }
   expect(ends.closures).toEqual([])
-  expect(received).toBe(TOTAL)
+  expect(received).toBe(total)
   ends.close()
   return peak
 }
 
-function directClient(flowControl: BrowserNetworkTunnelFlowControl): Promise<number> {
+function directClient(
+  flowControl: BrowserNetworkTunnelFlowControl,
+  download: Download = ONE_STREAM
+): Promise<number> {
   const link: Uint8Array<ArrayBufferLike>[] = []
-  const host = hostSession(link)
+  const host = hostSession(link, download.perStream)
   const lease = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry().acquire('test')!
   const closures: Error[] = []
   const client = new BrowserNetworkTunnelClient({
@@ -146,14 +176,14 @@ function directClient(flowControl: BrowserNetworkTunnelFlowControl): Promise<num
       lease.release()
     }
   }
-  return peakInFlight(ends, host.destination)
+  return peakInFlight(ends, host.destinations, download)
 }
 
 /** The forward transport over a fake attach whose host is a real session, as a relayed port
  *  forward rides its machine's relay socket (`sharedSocket`) or its own socket. */
 function transportClient(sharedSocket: boolean): Promise<number> {
   const link: Uint8Array<ArrayBufferLike>[] = []
-  const host = hostSession(link)
+  const host = hostSession(link, TOTAL)
   const lease = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry().acquire('test')!
   let onBinary = (_bytes: Uint8Array<ArrayBufferLike>): void => {}
   const transport = new PairedRuntimeBrowserNetworkTransport({
@@ -201,7 +231,7 @@ function transportClient(sharedSocket: boolean): Promise<number> {
       lease.release()
     }
   }
-  return peakInFlight(ends, host.destination)
+  return peakInFlight(ends, host.destinations, ONE_STREAM)
 }
 
 describe('a tunnel on a shared socket', () => {
@@ -222,6 +252,28 @@ describe('a tunnel on a shared socket', () => {
     )
     expect(await transportClient(false)).toBe(
       BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL.streamWindowBytes
+    )
+  })
+
+  it('keeps at most its connection limit in flight across many busy streams, once warmed up', async () => {
+    // 24 streams at the 512 KiB stream window would put 12 MiB in flight.
+    const download: Download = {
+      streams: 24,
+      perStream: 2 * 1024 * 1024,
+      warmup: BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL.connectionWindow!.toClientBytes
+    }
+    const shared = await directClient(BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL, download)
+    const perStreamOnly = await directClient(
+      {
+        ...BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
+        receiveConnectionLimitBytes: undefined
+      },
+      download
+    )
+
+    expect(shared).toBeLessThanOrEqual(BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES)
+    expect(perStreamOnly).toBeGreaterThan(
+      2 * BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES
     )
   })
 })
