@@ -103,6 +103,7 @@ export function createRuntimeWindowOwnershipCatalog(
       const existingFolderWorkspaces = new Set<WorkspaceIdentity>()
       const knownInstanceIdByWorkspace = new Map<WorkspaceIdentity, string>()
       const archivedWorkspaces = new Set<WorkspaceIdentity>()
+      const migratedLocalWorktreeIds = new Map<string, string>()
 
       if (store) {
         const repoHostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
@@ -122,15 +123,38 @@ export function createRuntimeWindowOwnershipCatalog(
           }
         }
         for (const hostId of repoHostIds) {
-          for (const [worktreeId, meta] of Object.entries(
-            readAllWorktreeMetaForHost(store, hostId)
-          )) {
+          const metaByWorktreeId = readAllWorktreeMetaForHost(store, hostId)
+          for (const [worktreeId, meta] of Object.entries(metaByWorktreeId)) {
             const identity = workspaceIdentityOf(hostId, worktreeId)
             if (meta.isArchived) {
               archivedWorkspaces.add(identity)
             }
             if (meta.instanceId) {
               knownInstanceIdByWorkspace.set(identity, meta.instanceId)
+            }
+            if (hostId === LOCAL_EXECUTION_HOST_ID && meta.priorWorktreeIds?.length) {
+              for (const priorId of meta.priorWorktreeIds) {
+                if (
+                  !priorId ||
+                  priorId === worktreeId ||
+                  Object.hasOwn(metaByWorktreeId, priorId) ||
+                  existingFolderWorkspaces.has(
+                    workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, priorId)
+                  )
+                ) {
+                  continue
+                }
+                const existingTarget = migratedLocalWorktreeIds.get(priorId)
+                if (
+                  existingTarget === undefined ||
+                  (!meta.isArchived &&
+                    archivedWorkspaces.has(
+                      workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, existingTarget)
+                    ))
+                ) {
+                  migratedLocalWorktreeIds.set(priorId, worktreeId)
+                }
+              }
             }
           }
         }
@@ -157,6 +181,7 @@ export function createRuntimeWindowOwnershipCatalog(
           ? new Map()
           : collectLocalBotIdsByHome(store, deps.getLocalBotGroups?.()),
         existingBotGroupHomes: botsDisabled ? undefined : collectLocalBotGroupHomes(store),
+        ...(migratedLocalWorktreeIds.size > 0 ? { migratedLocalWorktreeIds } : {}),
         botsDisabled
       }
     },
