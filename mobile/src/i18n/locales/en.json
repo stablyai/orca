@@ -1488,7 +1488,7 @@
       "clearSentNotes": "Clear Sent Notes",
       "openInSession": "Open in Session",
       "loadingSessions": "Loading agent sessions...",
-      "unsentNotes_one": "{{count}} unsent notes",
+      "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "editNote": "Edit note",
       "fileNote": "File note",
