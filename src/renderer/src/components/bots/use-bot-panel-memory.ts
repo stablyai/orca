@@ -3,6 +3,7 @@
 // lives in the store (and is what persists), so a restart or an unmounted sidebar cannot lose it.
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useBotForWorkspace } from './bot-workspace'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
@@ -107,7 +108,8 @@ export function botTabStep(
 export function useBotPanelMemory(): void {
   const bot = useBotForWorkspace(useAppStore((s) => s.activeWorktreeId))
   useResetOtherBotConnectorPage(bot)
-  const botId = bot?.id ?? null
+  // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
+  const botId = isTabWindow() ? null : (bot?.id ?? null)
   const open = useAppStore((s) => s.rightSidebarOpen)
   const tab = useAppStore((s) => s.rightSidebarTab)
   const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)

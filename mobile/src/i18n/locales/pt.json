@@ -753,6 +753,7 @@
       "noEffortLevels": "Nenhum nível de esforço disponível",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Ultra",
+      "persistent": "Persistente",
       "xhigh": "Extra alto",
       "xhighShort": "Extra alto",
       "ultracode": "Ultracode"

@@ -1,11 +1,11 @@
-import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed-tab-reopen-runtime'
+import { OrcaRuntimeWithWindowOwnership } from '../../window-ownership/orca-runtime-window-ownership'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { sessionTabPaneKey } from '../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export abstract class RuntimeAgentOverviewProjection extends OrcaRuntimeWithClosedTabReopen {
+export abstract class RuntimeAgentOverviewProjection extends OrcaRuntimeWithWindowOwnership {
   projectLocalAgentSessionTabs(frame: RuntimeMobileSessionTabsResult): {
     frame: RuntimeMobileSessionTabsResult
     complete: boolean

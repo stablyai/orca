@@ -33,6 +33,10 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
       if (pending !== current) {
         return { step: 'expired' }
       }
+      if (!alive() || result.invalidated) {
+        pending = undefined
+        return { step: 'expired' }
+      }
       if (!result.matched || !result.chatGuid) {
         if ((result.attempts ?? 0) < 5) {
           return { step: 'waiting' }
@@ -94,7 +98,13 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
     await open({ ...target, chatGuid })
     return { step: 'connected' }
   }
-  return async (action: IMessageAction) => {
+  return async (action: IMessageAction): Promise<IMessageSetupView> => {
+    if (action.action === 'disconnect') {
+      if (pending?.target.botId === action.botId) {
+        pending = undefined
+      }
+      return { step: 'expired' }
+    }
     if (action.action === 'cancel') {
       return run(action)
     }
