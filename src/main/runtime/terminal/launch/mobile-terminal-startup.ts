@@ -2,6 +2,7 @@ import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
@@ -21,6 +22,7 @@ import {
 } from './wsl-host-agent-terminal-launch'
 import {
   agentLaunchQuotingShell,
+  localAgentHostPlatform,
   type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 
@@ -44,6 +46,8 @@ export type ResumableAgentSessionSource = {
   launchConfig?: SleepingAgentLaunchConfig
   /** Pinned Claude account when no launch config was recorded. */
   claudeAccountId?: string
+  /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
+  launchPreferences?: AgentLaunchPreferences
 }
 
 export type MobileTerminalCommand = {
@@ -88,6 +92,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     if (!isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)) {
       return null
     }
+    const sessionOptions = this.toAgentSessionOptions(record.launchPreferences)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
     const claudeAccountId = launchConfig?.claudeAccountId ?? record.claudeAccountId
@@ -98,7 +103,17 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       cmdOverrides: settings.agentCmdOverrides ?? {},
       ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession),
       ...(claudeAccountId ? { claudeAccountId } : {}),
+      ...(sessionOptions
+        ? {
+            sessionOptions,
+            sessionOptionsOverrideAgentArgs: true,
+            sessionOptionsOverrideRecordedCommand: true
+          }
+        : {}),
       platform: launchRuntime.platform,
+      agentHostPlatform: workspace.connectionId
+        ? undefined
+        : localAgentHostPlatform(launchRuntime.platform, launchRuntime.pty.shellOverride),
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path,

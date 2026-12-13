@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   getConnectionExecutionHostId,
   type ExecutionHostId
@@ -51,6 +52,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       claudeAccountId?: string
       /** The caller's complete recipe; without one, the conversation's own pane record supplies it. */
       launchConfig?: SleepingAgentLaunchConfig
+      /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
+      launchPreferences?: AgentLaunchPreferences
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -101,6 +104,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       mutationId: string
       claudeAccountId?: string
       launchConfig?: SleepingAgentLaunchConfig
+      launchPreferences?: AgentLaunchPreferences
       signal?: AbortSignal
     },
     create: {
@@ -157,7 +161,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       resume = this.resolveMobileSessionResumeCommand(workspace, {
         ...session,
         launchConfig: request.launchConfig ?? record?.launchConfig,
-        ...(record?.claudeAccountId ? { claudeAccountId: record.claudeAccountId } : {})
+        ...(record?.claudeAccountId ? { claudeAccountId: record.claudeAccountId } : {}),
+        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {})
       })
     } catch (error) {
       if (error instanceof WslHostWindowsOnlyAgentError) {

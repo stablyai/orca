@@ -97,6 +97,10 @@ const buttonVariants = cva(
         'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // An inline action in a menu row, e.g. an account's Sign in: accent text, underlined while hovered or highlighted.
         'theme-accent-link': `text-theme-accent underline-offset-4 hover:underline focus:underline ${insetFocusRingClasses}`,
+        // A quiet filled action inside a menu, e.g. the account card's Sign in. `!` beats the menu item's
+        // row radius, padding and transparent focus fill; the ring skips :hover as Radix focuses on hover.
+        'soft-fill':
+          'rounded-sm! bg-foreground/10 has-[>svg]:px-2.5! text-foreground hover:bg-foreground/18! focus-visible:bg-foreground/18! focus-visible:ring-0 dark:hover:bg-foreground/20! dark:focus-visible:bg-foreground/20! [&:focus-visible:not(:hover)]:ring-2 [&:focus-visible:not(:hover)]:ring-ring [&:focus-visible:not(:hover)]:ring-inset',
         // A chat notice's quiet icon tool: faint until hovered or open; pressed fills with the theme accent.
         'chat-tool':
           'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent',
@@ -133,6 +137,8 @@ const buttonVariants = cva(
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
+        'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 13px with a 6px radius, for the one action in a 36px browser notice bar.
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
         // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.

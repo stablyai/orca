@@ -113,8 +113,11 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
     expect(isMigratedDeviceToken('raw-bearer-token')).toBe(false)
   })
 
-  it('falls back to iPad, iPhone, or Android model when Expo deviceName is generic', () => {
+  it('caps long names without splitting emoji and falls back when Expo deviceName is generic', () => {
     try {
+      mockExpoConstants.deviceName = `${'a'.repeat(63)}\u{1F600}tail`
+      expect(resolveMobileDeviceLabel()).toBe('a'.repeat(63))
+
       mockExpoConstants.deviceName = 'Unknown'
       mockPlatform.OS = 'ios'
       mockPlatform.constants = { interfaceIdiom: 'pad' }

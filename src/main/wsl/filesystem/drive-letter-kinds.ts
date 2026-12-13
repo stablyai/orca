@@ -117,13 +117,14 @@ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<
 }
 
 /**
- * At most one PowerShell run at a time, only for letters not settled within `maxAgeMs`; C: is
- * never asked.
+ * At most one PowerShell run at a time, only for letters not settled within `maxAgeMs`, or (with
+ * `settledSince`) not settled since then: callers asking together share one run. C: is never asked.
  */
 export async function classifyDriveLetters(
   requested: readonly string[],
   deps: DriveKindDeps = defaultDeps,
-  maxAgeMs = Number.POSITIVE_INFINITY
+  maxAgeMs = Number.POSITIVE_INFINITY,
+  settledSince = Number.NEGATIVE_INFINITY
 ): Promise<DriveLetterKind[]> {
   const letters = [...new Set(requested.map((letter) => letter.toUpperCase()))].filter(
     (letter) => LETTER.test(letter) && letter !== 'C'
@@ -131,7 +132,7 @@ export async function classifyDriveLetters(
   const unsettled = (): string[] =>
     letters.filter((letter) => {
       const answer = answers.get(letter)
-      return !answer || deps.now() - answer.at >= maxAgeMs
+      return !answer || deps.now() - answer.at >= maxAgeMs || answer.at < settledSince
     })
   // Queued behind any run in flight; its answers may already cover these letters.
   while (inFlight) {

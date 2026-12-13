@@ -12,6 +12,11 @@ import {
   providerDisplayName
 } from '../operations/structured-agent-session-provider-handoff'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import {
+  interruptStructuredSessionTurn,
+  structuredSessionSupportsTurnInterrupt
+} from '../operations/structured-agent-session-turn-interrupt'
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
 export function queuedCardPicksOtherAgent(
@@ -110,4 +115,57 @@ export function queuedSendOptions(
     ...(record?.options?.effort ? { effort: record.options.effort } : {})
   }
   return Object.keys(next).length > 0 ? next : undefined
+}
+
+/** The running turn a pick may end: only when the drain would hand this card over next. */
+export async function turnToInterrupt(
+  journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
+  row: QueuedMessageRow,
+  picksOtherAgent: boolean,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): Promise<string | null> {
+  if (!picksOtherAgent || work.queueState().owedEnteredSubmissions.length > 0) {
+    return null
+  }
+  const next = await journal.queuedMessages.nextInputCard()
+  return next?.messageId === row.messageId ? work.activeTurnId() : null
+}
+
+/** A turn-only interrupt writes no Stop, so no pause holds the pick once the turn ends. */
+export function interruptTurnForPick(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  turnId: string | null
+): void {
+  const { store, adapter, logger } = context.deps
+  if (turnId === null || !structuredSessionSupportsTurnInterrupt(store, adapter, sessionId)) {
+    return
+  }
+  void interruptStructuredSessionTurn({
+    sessions: context.sessions,
+    adapter,
+    // The turn is named, so its current work is never read.
+    currentWork: async () => null,
+    sessionId,
+    turnId
+  }).then(
+    // Refused, the card keeps its place and its button, and still goes when the turn ends.
+    (outcome) => {
+      if (!outcome.cancelled && !outcome.refusal?.turnNotRunning) {
+        logger.warn('the agent refused to interrupt its turn for a picked card', {
+          scope: 'queued-send',
+          sessionId,
+          // Flags only: a provider's own words can carry secrets.
+          turnMayOpen: outcome.refusal?.turnMayOpen === true
+        })
+      }
+    },
+    (error: unknown) =>
+      logger.warn('interrupting the turn for a picked card failed', {
+        scope: 'queued-send',
+        sessionId,
+        // The name only: a provider's exit message can carry its output.
+        error: error instanceof Error ? error.name : typeof error
+      })
+  )
 }

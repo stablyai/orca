@@ -59,8 +59,7 @@ export function worktreeStartupClaudeAccountTarget(args: {
     resolveLocalPtyOptions(
       args.settings,
       resolveLocalProjectRuntimeForRepo(args.store, args.repo),
-      undefined,
-      process.env.COMSPEC || 'powershell.exe'
+      undefined
     )
   return getCodexSelectionTargetForPty(
     options.shellOverride,

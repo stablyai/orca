@@ -1,3 +1,9 @@
+import {
+  automaticAccountSwitchAttemptSchema,
+  automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchLimitReachedSchema,
+  automaticAccountSwitchingSettingChangedSchema
+} from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
@@ -53,6 +59,10 @@ import {
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
+  bunAotRuntimeHealthSchema,
+  bunAotRuntimeLifecycleSchema
+} from './schemas/telemetry-bun-aot-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -185,6 +195,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
+  bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -295,6 +307,11 @@ export const eventSchemas = {
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
+
+  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
   ...browserExtensionsEventSchemas
 } as const

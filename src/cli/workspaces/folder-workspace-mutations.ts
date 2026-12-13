@@ -7,7 +7,8 @@ import type {
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
-  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
@@ -26,7 +27,11 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
-import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
+import {
+  callerStopUnsupportedError,
+  findCallerInRemovalTarget
+} from './worktree-removal-caller-in-target'
+import { formatCallerStopAccepted } from './worktree-removal-outcome'
 
 type Flags = Map<string, string | boolean>
 
@@ -147,10 +152,10 @@ export async function removeIfFolderWorkspace(
   }
   const result = await removeFolderWorkspace(client, flags, folderId)
   printHookWarning(result.result, json)
-  printResult(
-    result,
-    json,
-    () => 'removed: true\nOrca no longer lists this folder workspace; the folder stays on disk.'
+  printResult(result, json, (value) =>
+    value.stopsCaller
+      ? formatCallerStopAccepted('then stops listing it; the folder stays on disk.')
+      : 'removed: true\nOrca no longer lists this folder workspace; the folder stays on disk.'
   )
   return true
 }
@@ -178,9 +183,17 @@ async function removeFolderWorkspace(
       )
     }
   }
-  await refuseRemovalFromOwnTerminal(client, { id: folderWorkspaceKey(folderId) })
+  const key = folderWorkspaceKey(folderId)
+  const caller = await findCallerInRemovalTarget(client, { id: key })
+  if (
+    caller &&
+    !status.capabilities?.includes(WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY)
+  ) {
+    throw callerStopUnsupportedError(caller, key)
+  }
   const removal = await client.call<{
     deleted: boolean
+    stopsCaller?: true
     archiveHookOverride?: ArchiveHookOverride
     archiveHookSkipped?: ArchiveHookSkipped
   }>(
@@ -188,17 +201,21 @@ async function removeFolderWorkspace(
     {
       folderWorkspaceId: folderId,
       requireUniqueId: true,
-      ...(runHooks ? { runHooks, allowFailedArchiveHook } : {})
+      ...(runHooks ? { runHooks, allowFailedArchiveHook } : {}),
+      // The host answers once every refusal passed, then stops the caller and forgets the row.
+      ...(caller ? { replyBeforeCallerStop: true } : {})
     },
     { timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks) }
   )
-  if (!removal.result.deleted) {
+  const { stopsCaller } = removal.result
+  if (!removal.result.deleted && !stopsCaller) {
     throw folderGone(folderId)
   }
   return {
     ...removal,
     result: {
-      removed: true,
+      removed: !stopsCaller,
+      ...(stopsCaller ? { removing: true, stopsCaller } : {}),
       ...(removal.result.archiveHookOverride
         ? { archiveHookOverride: removal.result.archiveHookOverride }
         : {}),

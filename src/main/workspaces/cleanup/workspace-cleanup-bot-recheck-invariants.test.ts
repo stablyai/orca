@@ -551,14 +551,14 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       historyDirectory: historyDir
     })
     type PrivateRunner = {
-      track: (p: Promise<unknown>) => Promise<unknown>
+      runGate: { track: (p: Promise<unknown>, trigger: 'startup') => Promise<unknown> }
       execute: (trigger: 'startup') => Promise<unknown>
     }
     runner.start()
     try {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes private scheduler entry for an observed startup pass.
       const privateRunner = runner as unknown as PrivateRunner
-      const runPromise = privateRunner.track(privateRunner.execute('startup'))
+      const runPromise = privateRunner.runGate.track(privateRunner.execute('startup'), 'startup')
       const duringRun = await runner.report()
       expect(duringRun.running).toBe(true)
       releasePs()
@@ -581,7 +581,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       try {
         const execPromise = privateRunner.execute('startup')
         const runningOnExecuteResolve = execPromise.then(() => runner.isRunning())
-        const immediateRun = privateRunner.track(execPromise)
+        const immediateRun = privateRunner.runGate.track(execPromise, 'startup')
         lateReport = runner.report()
         await immediateRun
         expect(await runningOnExecuteResolve).toBe(false)

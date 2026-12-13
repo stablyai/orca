@@ -7,6 +7,7 @@ import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-res
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
+import type { PtyPaneStartup } from '@/components/terminal-pane/pty-connection/startup/pty-pane-startup'
 import { startDeferredSessionReattach } from '@/components/terminal-pane/pty-connection/reattach/deferred-session-reattach-connect'
 
 export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
@@ -140,7 +141,7 @@ export function handleWindowsCodexRestartError(
   claimedReplacedPtyId: string | null,
   session: ConnectPanePtySession,
   onKept: () => void,
-  startup?: Parameters<ConnectPanePtySession['reportError']>[1]
+  startup?: PtyPaneStartup
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {
     onKept()
@@ -153,7 +154,7 @@ export function handleWindowsCodexRestartError(
     session.reportError(refusal)
     return true
   }
-  session.reportError(message, startup)
+  session.reportError(message, startup ? { startup } : undefined)
   return false
 }
 

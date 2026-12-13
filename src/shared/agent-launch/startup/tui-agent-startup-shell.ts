@@ -118,8 +118,8 @@ function tokenizeWindowsStartupCommand(
               quote = null
             }
           }
-        } else if (shell === 'powershell' && quote === "'" && value[index + 1] === "'") {
-          token += "'"
+        } else if (shell === 'powershell' && value[index + 1] === quote) {
+          token += quote
           index += 1
         } else {
           quote = null

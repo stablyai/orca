@@ -22,6 +22,7 @@ import {
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
 import {
   markRuntimeWindowsFallbackSpawn,
   takeRuntimeCodexAccountRestart
@@ -188,7 +189,8 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
       ...args.launchConfig,
-      agentCommand: hostEnv.launchCommand ?? args.launchConfig.agentCommand
+      agentCommand:
+        droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
     }
   }
   ctx.launchCommand = hostEnv.launchCommand

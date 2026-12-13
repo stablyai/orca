@@ -1,3 +1,4 @@
+import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 import { unwrapHostRefusalIpcLines } from './terminal-error-ipc-unwrap'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
@@ -72,9 +73,19 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
 
+export type TerminalPaneErrorCode = 'ssh-connect-failed'
+export type TerminalPaneErrorOptions = {
+  code?: TerminalPaneErrorCode
+  startup?: PtyPaneStartup
+}
+
 /** A single error line the SSH reconnect banner already covers — hide instead of stacking under/over it. */
-export function isSshReconnectOwnedTerminalError(error: string): boolean {
+export function isSshReconnectOwnedTerminalError(
+  error: string,
+  code?: TerminalPaneErrorCode
+): boolean {
   return (
+    code === 'ssh-connect-failed' ||
     error.startsWith(SSH_CONNECT_FAILURE_PREFIX) ||
     error.startsWith(SSH_PREFIX) ||
     error.includes(SSH_RELAY_LOST_MARKER)
@@ -82,7 +93,13 @@ export function isSshReconnectOwnedTerminalError(error: string): boolean {
 }
 
 // Error messages are newline-joined for display, so keep unrelated lines regardless of order.
-export function stripSshReconnectOwnedErrorLines(error: string): string | null {
+export function stripSshReconnectOwnedErrorLines(
+  error: string,
+  code?: TerminalPaneErrorCode
+): string | null {
+  if (code === 'ssh-connect-failed') {
+    return null
+  }
   const kept = error
     .split('\n')
     .filter((line) => !isSshReconnectOwnedTerminalError(line))

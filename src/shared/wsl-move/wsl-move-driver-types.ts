@@ -4,7 +4,11 @@
  * progress. Every call refuses with `wsl_move_unavailable` while the internal WSL hosts gate is off.
  */
 import type { WslMoveBrowserCookieFreshPartitionReason } from './wsl-move-browser-cookie-copy'
-import type { WslMoveCutoverPhase } from './wsl-move-cutover'
+import type {
+  WslMoveCutoverPhase,
+  WslMoveFocusBeforePause,
+  WslMoveInitiator
+} from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
@@ -173,6 +177,13 @@ export type WslMoveProgressEvent = {
    * its progress (it reloaded mid-move, or the move started elsewhere) can show the result too.
    */
   result?: WslMoveResult
+  /**
+   * With a refused or reset `result` of a run that paused: the window focus its pause cleared,
+   * for the window to give back while nothing else is selected.
+   */
+  focusBeforePause?: WslMoveFocusBeforePause
+  /** `auto`: Orca's own move (Stage 2), which never opens the move dialog. */
+  initiator?: WslMoveInitiator
 }
 
 /** A committed move whose host steps are not all confirmed yet, for the sidebar/settings notice. */

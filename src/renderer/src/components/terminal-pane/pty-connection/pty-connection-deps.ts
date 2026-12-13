@@ -1,3 +1,4 @@
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { isGeminiTerminalTitle } from '../../../../../shared/agent-status/title/agent-title-core'
 import type { isClaudeAgent } from '../../../../../shared/agent-status/title/agent-title-identity'
 import type { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
@@ -57,9 +58,8 @@ export type PtyConnectionDeps = {
   isVisibleRef: React.RefObject<boolean>
   onPtyExitRef: React.RefObject<(ptyId: string, exitCode?: number) => void>
   onAgentExitedRef: React.RefObject<(leafId: string) => void>
-  /** `startup` is the spawn the error belongs to, when the error came from a launch. */
   onPtyErrorRef?: React.RefObject<
-    (paneId: number, message: string, startup?: PtyPaneStartup) => void
+    (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void

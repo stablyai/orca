@@ -37,10 +37,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       : providerDisabledUsageSnapshot('antigravity')
   }
 
-  private publishReconciledAccounts(
+  protected publishReconciledAccounts(
     accounts: AntigravityAccountUsage[],
     targetKey: string,
-    nameGeneration: number,
+    nameGeneration = this.displayNames.capture(),
     readGeneration?: number
   ): void {
     const push = readGeneration === undefined

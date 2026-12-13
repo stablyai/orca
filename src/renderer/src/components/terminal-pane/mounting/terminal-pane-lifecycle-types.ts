@@ -1,3 +1,4 @@
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester } from '@/lib/browser/navigation/http-link-destinations'
 import type { WorkspaceAttentionSlice } from '@/store/slices/workspace-attention/workspace-attention-contract'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
@@ -70,9 +71,8 @@ export type UseTerminalPaneLifecycleDeps = {
   isVisibleRef: React.RefObject<boolean>
   onPtyExitRef: React.RefObject<(ptyId: string, exitCode?: number) => void>
   onAgentExitedRef: React.RefObject<(leafId: string) => void>
-  /** `startup` is the spawn the error belongs to, when the error came from a launch. */
   onPtyErrorRef?: React.RefObject<
-    (paneId: number, message: string, startup?: PtyPaneStartup) => void
+    (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
@@ -118,6 +118,7 @@ export type UseTerminalPaneLifecycleDeps = {
   setTabCanExpandPane: (tabId: string, canExpand: boolean) => void
   setExpandedPane: (paneId: number | null) => void
   syncExpandedLayout: () => void
+  restructureWhileUnzoomed: (restructure: () => void) => void
   persistLayoutSnapshot: () => void
   showPaneTitle: (paneId: number, title: string | null) => void
   setPaneTitles: React.Dispatch<React.SetStateAction<Record<number, string>>>

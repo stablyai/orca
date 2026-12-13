@@ -5,6 +5,7 @@ import {
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
+import { hostScopedDragGroupKey } from './groups'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -13,7 +14,7 @@ export type WorktreeDragUnitGroup = WorktreeDragGroup & {
 }
 
 type WorktreeDragUnitRow =
-  | { type: 'host-header' }
+  | { type: 'host-header'; key: string }
   | { type: 'header'; key: string }
   | {
       type: 'item'
@@ -26,22 +27,76 @@ type WorktreeDragUnitRow =
   | { type: 'pending-creation' }
   | { type: 'folder-workspace' }
 
-/** Unit members are host identities, matching getWorktreeDragGroups. */
+/** The dragged card's workspace parent rows, whose children it can reorder among. */
+function getSplitParentIndexes(
+  rows: readonly WorktreeDragUnitRow[],
+  draggingWorktreeId: string | null | undefined
+): Set<number> {
+  const parents = new Set<number>()
+  if (!draggingWorktreeId) {
+    return parents
+  }
+  rows.forEach((row, index) => {
+    if (
+      row.type !== 'item' ||
+      row.depth <= 0 ||
+      composeWorktreeHostIdentity(row.worktree.hostId, row.worktree.id) !== draggingWorktreeId
+    ) {
+      return
+    }
+    for (let parent = index - 1; parent >= 0; parent--) {
+      const candidate = rows[parent]!
+      // A folder workspace parent is not an item row; its children already have their own units.
+      if (candidate.type !== 'item') {
+        return
+      }
+      if (candidate.depth < row.depth) {
+        parents.add(parent)
+        return
+      }
+    }
+  })
+  return parents
+}
+
+/**
+ * Unit members are host identities, matching getWorktreeDragGroups. A workspace parent's subtree
+ * is one unit, except while one of its children is dragged: then its children are units too.
+ */
 export function getWorktreeDragUnitGroups(
-  rows: readonly WorktreeDragUnitRow[]
+  rows: readonly WorktreeDragUnitRow[],
+  draggingWorktreeId?: string | null
 ): WorktreeDragUnitGroup[] {
+  const splitParents = getSplitParentIndexes(rows, draggingWorktreeId)
   const groups: WorktreeDragUnitGroup[] = []
-  let current: { key: string; units: WorktreeDragUnitGroup['units'] } | null = null
+  let hostHeaderKey: string | null = null
+  let current: { key: string; units: WorktreeDragUnitGroup['units']; fromHeader: boolean } | null =
+    null
   const folderLanes = new Map<string, { key: string; units: WorktreeDragUnitGroup['units'] }>()
   // A folder workspace row joins no unit, so the rows nested under it start their own units; within
   // them, a unit is a row plus the deeper rows below it.
   let folderChildUnit: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
+  // The dragged card's parent: while inside its subtree, the parent's children start units.
+  let split: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
   let naturalWorktreeKeys: Set<string> | undefined
 
-  for (const row of rows) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      folderChildUnit = null
+      split = null
+      current = null
+      continue
+    }
     if (row.type === 'header') {
       folderChildUnit = null
-      current = { key: row.key, units: [] }
+      split = null
+      current = {
+        key: hostScopedDragGroupKey(row.key, hostHeaderKey),
+        units: [],
+        fromHeader: true
+      }
       groups.push({
         key: current.key,
         units: current.units,
@@ -50,7 +105,6 @@ export function getWorktreeDragUnitGroups(
       continue
     }
     if (
-      row.type === 'host-header' ||
       row.type === 'imported-worktrees-card' ||
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
@@ -58,6 +112,7 @@ export function getWorktreeDragUnitGroups(
     ) {
       if (row.type === 'folder-workspace') {
         folderChildUnit = { units: [], depth: Number.POSITIVE_INFINITY }
+        split = null
       }
       continue
     }
@@ -68,42 +123,63 @@ export function getWorktreeDragUnitGroups(
         continue
       }
     }
-    let target = current
+    let target: { key: string; units: WorktreeDragUnitGroup['units'] } | null = current
     if (isFolderLaneSectionKey(row.sectionKey)) {
-      target = folderLanes.get(row.sectionKey) ?? null
+      const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
+      target = folderLanes.get(laneKey) ?? null
       if (!target) {
-        target = { key: row.sectionKey, units: [] }
-        folderLanes.set(row.sectionKey, target)
+        target = { key: laneKey, units: [] }
+        folderLanes.set(laneKey, target)
         groups.push({ key: target.key, units: target.units, worktreeIds: [] })
       }
-    } else if (!current) {
-      current = { key: ALL_GROUP_KEY, units: [] }
-      groups.push({
-        key: current.key,
-        units: current.units,
-        worktreeIds: current.units.map((unit) => unit.worktreeId)
-      })
-      target = current
+    } else {
+      const fallbackKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+      if (!current || (!current.fromHeader && current.key !== fallbackKey)) {
+        current = {
+          key: fallbackKey,
+          units: [],
+          fromHeader: false
+        }
+        groups.push({
+          key: current.key,
+          units: current.units,
+          worktreeIds: current.units.map((unit) => unit.worktreeId)
+        })
+        target = current
+      }
     }
     if (!target) {
       continue
     }
+    const last = target.units.at(-1)
+    let joinsLast: boolean
     if (folderChildUnit && row.depth > 0) {
-      const last = target.units.at(-1)
-      if (last && folderChildUnit.units === target.units && row.depth > folderChildUnit.depth) {
-        last.worktreeIds.push(worktreeKey)
-        continue
+      joinsLast = folderChildUnit.units === target.units && row.depth > folderChildUnit.depth
+      if (!joinsLast) {
+        folderChildUnit = { units: target.units, depth: row.depth }
       }
-      folderChildUnit = { units: target.units, depth: row.depth }
+    } else {
+      folderChildUnit = null
+      joinsLast = row.depth > 0
+    }
+    if (split) {
+      // Past the parent's subtree, the rest of its own parent's subtree is one unit, not one per row.
+      const ended = split.units !== target.units || row.depth <= split.depth
+      if (ended || row.depth === split.depth + 1) {
+        joinsLast = false
+      }
+      if (ended) {
+        split = null
+      }
+    }
+    if (joinsLast && last) {
+      last.worktreeIds.push(worktreeKey)
+    } else {
       target.units.push({ worktreeId: worktreeKey, worktreeIds: [worktreeKey] })
-      continue
     }
-    folderChildUnit = null
-    if (row.depth > 0 && target.units.length > 0) {
-      target.units.at(-1)!.worktreeIds.push(worktreeKey)
-      continue
+    if (splitParents.has(index)) {
+      split = { units: target.units, depth: row.depth }
     }
-    target.units.push({ worktreeId: worktreeKey, worktreeIds: [worktreeKey] })
   }
 
   return groups

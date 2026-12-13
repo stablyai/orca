@@ -27,6 +27,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 
 export function TerminalErrorToast({
   error,
+  sshReconnectOwned = false,
   agentId,
   paneOnClient = true,
   onDismiss,
@@ -40,6 +41,7 @@ export function TerminalErrorToast({
   wslBridgeDistro = null
 }: {
   error: string
+  sshReconnectOwned?: boolean
   agentId?: string | null
   /** False for a pane on an SSH or remote host, or one whose host is not yet known. */
   paneOnClient?: boolean
@@ -60,7 +62,9 @@ export function TerminalErrorToast({
   const t = useTranslate()
   // An SSH host state (reconnecting, or waiting for the user to sign in), not a bug to report.
   const sshState =
-    isSshSignInRequiredTerminalError(error) || isSshReconnectOwnedTerminalError(error)
+    sshReconnectOwned ||
+    isSshSignInRequiredTerminalError(error) ||
+    isSshReconnectOwnedTerminalError(error)
   // A host waiting on the user's Connect is a host state too: no issue link, and Connect fixes it.
   const hostState = sshState || onConnectHost !== undefined
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.

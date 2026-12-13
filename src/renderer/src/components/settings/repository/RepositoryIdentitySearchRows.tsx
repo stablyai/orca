@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
@@ -57,7 +58,21 @@ export function RepositoryIdentitySearchRows(
           'auto.components.settings.RepositoryPane.b0a0c14a1c',
           'Project-specific display details for the sidebar and tabs.'
         )}
-        keywords={[repo.displayName, repo.path, 'project name', 'repository name']}
+        keywords={searchKeywords(
+          [
+            repo.displayName,
+            repo.path,
+            {
+              key: 'auto.components.settings.repository.search.92af66c7ce',
+              fallback: 'project name'
+            },
+            {
+              key: 'auto.components.settings.repository.search.cd73b976d7',
+              fallback: 'repository name'
+            }
+          ],
+          t
+        )}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >
@@ -79,16 +94,25 @@ export function RepositoryIdentitySearchRows(
           'auto.components.settings.RepositoryPane.e641c359de',
           'Project icon and color used in the sidebar and tabs.'
         )}
-        keywords={[
-          repo.displayName,
-          repo.path,
-          'project icon',
-          'repository icon',
-          'color',
-          'badge',
-          'emoji',
-          'favicon'
-        ]}
+        keywords={searchKeywords(
+          [
+            repo.displayName,
+            repo.path,
+            {
+              key: 'auto.components.settings.repository.search.6438a94c63',
+              fallback: 'project icon'
+            },
+            {
+              key: 'auto.components.settings.repository.search.b2546efab5',
+              fallback: 'repository icon'
+            },
+            { key: 'auto.components.settings.repository.search.8d045419b1', fallback: 'color' },
+            { key: 'auto.components.settings.repository.search.c1075178cf', fallback: 'badge' },
+            { key: 'auto.components.settings.repository.search.1e73e840ff', fallback: 'emoji' },
+            { key: 'auto.components.settings.repository.search.27733eb6c1', fallback: 'favicon' }
+          ],
+          t
+        )}
         className="space-y-2 py-3"
         id={getRepositoryIconSectionId(repo.id)}
         forceVisible={forceVisible}

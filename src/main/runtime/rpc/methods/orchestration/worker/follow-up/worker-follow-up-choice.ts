@@ -50,6 +50,8 @@ export type WorkerFollowUpPlacement = {
   model?: string
   effort?: string
   account?: string
+  inheritedLaunchPreferences?: true
+  reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
@@ -136,10 +138,19 @@ export async function chooseWorkerFollowUpPlacement(
           delivery: 'reopened',
           worktreeId,
           agent: session.agent,
+          ...inheritedLaunchPreferencesFor(session.agent, options),
           ...(options.account ? { account: options.account } : {}),
+          reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
-          reopen: (dispatchId) =>
-            reopenWorkerTerminal(runtime, worktreeId, session, dispatchId, options.account)
+          reopen: (dispatchId, launchPreferences) =>
+            reopenWorkerTerminal(
+              runtime,
+              worktreeId,
+              session,
+              dispatchId,
+              options.account,
+              launchPreferences
+            )
         }
   }
   if (!options.agent) {
@@ -150,10 +161,23 @@ export async function chooseWorkerFollowUpPlacement(
     delivery: 'started_fresh',
     worktreeId,
     agent: options.agent,
-    ...(options.model ? { model: options.model } : {}),
-    ...(options.effort ? { effort: options.effort } : {}),
+    ...inheritedLaunchPreferencesFor(options.agent, options),
     ...(options.account ? { account: options.account } : {}),
     earlierWork: earlierWork(db, latest)
+  }
+}
+
+function inheritedLaunchPreferencesFor(
+  agent: string,
+  options: ReturnType<typeof parseStartOptions>
+): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
+  if (options.agent !== agent || (!options.model && !options.effort)) {
+    return {}
+  }
+  return {
+    ...(options.model ? { model: options.model } : {}),
+    ...(options.effort ? { effort: options.effort } : {}),
+    inheritedLaunchPreferences: true
   }
 }
 

@@ -18,6 +18,7 @@ import { shouldClearBranchCompareForMissingBase } from '../../../../../../shared
 import { slowTaskRequiredIdleMs } from '../../../../lib/source-control/refresh/coalesced-poll-runner'
 import { useBranchCompareRefreshTriggers } from './use-branch-compare-refresh-triggers'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 // Slow polls idle for their own duration; explicit mutation/base/manual refreshes remain immediate.
 export const BRANCH_REFRESH_INTERVAL_MS = 30_000
@@ -93,7 +94,11 @@ export function useSourceControlBranchCompare({
             ...createLoadingBranchCompareSummary(compareBaseRef),
             compareRef: branchName,
             status: 'error',
-            errorMessage: error instanceof Error ? error.message : 'Branch compare failed'
+            // Without Electron's "Error invoking remote method …: SomeError:" wrapper.
+            errorMessage:
+              error instanceof Error
+                ? (unwrapIpcErrorMessage(error.message) ?? error.message)
+                : 'Branch compare failed'
           },
           entries: []
         })

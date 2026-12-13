@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS,
-  AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
+  AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS,
   parseAgentSessionOperationTimestamp
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
@@ -26,7 +26,7 @@ export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean 
 
 /** The host admits a new id only this young; past it a resend of a never-admitted send renews it. */
 const REUSABLE_OPERATION_AGE_MS =
-  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS - AGENT_SESSION_OPERATION_FUTURE_SKEW_MS
+  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS - AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
 
 /** A mailbox nothing can own again: its Dispatch settled or is gone, or its Run is gone. */
 export function structuredMailboxEnded(
