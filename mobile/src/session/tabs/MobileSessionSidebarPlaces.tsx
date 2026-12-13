@@ -79,14 +79,13 @@ export function MobileSessionSidebarPlaces({
     ...(botItems
       ? [
           {
-            ...panel('items', t('session.header.items', 'Items'), ListChecks),
+            key: 'items',
+            label: t('session.header.items', 'Items'),
+            icon: ListChecks,
             badge: routeBot.needsYou,
-            // Its list, read afresh; a docked one closes again as Files does.
-            onPress: go(() =>
-              canDockPanel && activePanel === 'items'
-                ? handlePanelTap('items')
-                : openBotPanel({ tab: 'items' })
-            )
+            current: false,
+            opensPage: true,
+            onPress: go(() => openBotPanel({ tab: 'items' }))
           }
         ]
       : !isFloatingWorkspaceRoute

@@ -1,5 +1,6 @@
-/** A bot's home has Items in Source control's place. */
-export type ActivePanel = 'sourceControl' | 'files' | 'pr' | 'items' | null
+/** Dockable session side panels; a bot's Items always pushes to the full detail pane. */
+export type ActivePanel = 'sourceControl' | 'files' | 'pr' | null
+export type SessionPanel = Exclude<ActivePanel, null> | 'items'
 
 export function nextActivePanel(
   current: ActivePanel,
@@ -10,7 +11,7 @@ export function nextActivePanel(
 
 export type PanelAction =
   | { kind: 'dock'; next: ActivePanel }
-  | { kind: 'push'; panel: Exclude<ActivePanel, null> }
+  | { kind: 'push'; panel: SessionPanel }
 
 export const SESSION_DOCK_MIN_MAIN_WIDTH = 360
 
@@ -37,17 +38,17 @@ export function canDockSessionPanel(args: {
 
 export function resolvePanelAction(args: {
   canDock: boolean
-  tapped: Exclude<ActivePanel, null>
+  tapped: SessionPanel
   current: ActivePanel
 }): PanelAction {
-  if (args.canDock) {
+  if (args.canDock && args.tapped !== 'items') {
     return { kind: 'dock', next: nextActivePanel(args.current, args.tapped) }
   }
   return { kind: 'push', panel: args.tapped }
 }
 
 // Route PR pushes through the source-control hub’s pr tab; its standalone route only redirects.
-export function panelRouteDescriptor(panel: Exclude<ActivePanel, null>): {
+export function panelRouteDescriptor(panel: SessionPanel): {
   pathname: string
   params?: Record<string, string>
 } {

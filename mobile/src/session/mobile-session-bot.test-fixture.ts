@@ -44,6 +44,7 @@ export function makeBotScope(overrides: {
   handlePanelTap: ReturnType<typeof vi.fn>
   setActivePanel?: ReturnType<typeof vi.fn>
   client?: RpcClient | null
+  canDockPanel?: boolean
   getSendCompletionGeneration?: () => number
   showCreateTabDrawer?: boolean
 }): MobileSessionPanelRouteActionsModel {
@@ -59,7 +60,7 @@ export function makeBotScope(overrides: {
     showToast: vi.fn(),
     getSendCompletionGeneration: overrides.getSendCompletionGeneration ?? (() => 0),
     showCreateTabDrawer: overrides.showCreateTabDrawer ?? false,
-    canDockPanel: false,
+    canDockPanel: overrides.canDockPanel ?? false,
     activePanel: null,
     setActivePanel: overrides.setActivePanel ?? vi.fn(),
     handlePanelTap: overrides.handlePanelTap
