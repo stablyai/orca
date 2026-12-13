@@ -42,11 +42,22 @@ export type StructuredAgentSessionIdleSweepDeps = {
   intervalMs?: number
   /** Read every tick so a settings change applies without a restart; null never stops a chat. */
   idleMs?: () => number | null
+  /** The window for an unviewed chat with no tab (a bot's background run, a worker), read every
+   *  tick; null leaves it to `idleMs`, the shorter of the two applies. */
+  backgroundIdleMs?: (sessionId: string) => number | null
+  /** A chat with no tab that nobody closed. */
+  inBackground?: (sessionId: string) => boolean
   /** A client is subscribed to the chat; an early release leaves it to the window. */
   viewed?: (sessionId: string) => boolean
   /** Optional periodic hook piggybacked on the sweep tick (e.g. daily quiet bot-chat close). */
   onTick?: (now: number) => Promise<void> | void
 }
+
+/** What a host passes to its idle sweep. */
+export type StructuredAgentSessionIdleSweepHostDeps = Pick<
+  StructuredAgentSessionIdleSweepDeps,
+  'intervalMs' | 'idleMs' | 'backgroundIdleMs' | 'onTick'
+>
 
 export type StructuredAgentSessionChildWorkReads = {
   /** Ended-generation turns/prompts cannot retain children; null means no held conversation. */
@@ -100,10 +111,9 @@ export class StructuredAgentSessionIdleSweep {
     }
     this.running = true
     try {
-      const agentIdleMs = this.idleWindow()
       await Promise.allSettled(
         [...this.deps.sessions.keys()].map((sessionId) =>
-          this.sweepSession(sessionId, agentIdleMs).catch((error: unknown) =>
+          this.sweepSession(sessionId, this.idleWindow(sessionId)).catch((error: unknown) =>
             this.deps.logger.warn('an idle sweep step failed', {
               scope: 'idle-sweep',
               sessionId,
@@ -136,12 +146,23 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  private idleWindow(): number | null {
+  private generalWindow(): number | null {
     return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
   }
 
+  private idleWindow(sessionId: string): number | null {
+    const all = this.generalWindow()
+    const background =
+      this.deps.inBackground?.(sessionId) && !this.deps.viewed?.(sessionId)
+        ? (this.deps.backgroundIdleMs?.(sessionId) ?? null)
+        : null
+    return background === null ? all : Math.min(all ?? background, background)
+  }
+
+  // The general window gates an early release: Never there keeps a finished run's agent until the
+  // sweep applies the background window.
   private releaseWindow(sessionId: string): 0 | null {
-    return this.idleWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
+    return this.generalWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
   }
 
   /** Ask outside serialization so a slow provider never delays user actions; recheck before stopping. */
@@ -172,7 +193,7 @@ export class StructuredAgentSessionIdleSweep {
         // The answer can take seconds; a window changed meanwhile (to Never, say) still applies.
         await this.tickUnderSerialize(
           sessionId,
-          release ? release() : this.idleWindow(),
+          release ? release() : this.idleWindow(sessionId),
           unconfirmed,
           !!release,
           onlyAccountKey
@@ -213,7 +234,9 @@ export class StructuredAgentSessionIdleSweep {
       return null
     }
     // Never only keeps agents running; a handle with no agent still retires on the default window.
-    const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
+    // Read again after the owed-work reads: a viewer may have opened the chat meanwhile.
+    const windowMs = releasing ? agentIdleMs : this.idleWindow(sessionId)
+    const idleMs = windowMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
     if (idleMs === null) {
       return null
     }

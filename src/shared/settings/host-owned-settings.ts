@@ -8,7 +8,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import * as idle from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -162,6 +162,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  nativeChatBackgroundIdleStopMinutes: z.number().min(0),
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: z.array(z.string()),
@@ -202,8 +203,9 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoName: true,
   nativeChatAutoContinueAfterUsageLimit: true,
-  nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
+  nativeChatIdleStopMinutes: idle.DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
+  nativeChatBackgroundIdleStopMinutes: idle.DEFAULT_NATIVE_CHAT_BACKGROUND_IDLE_STOP_MINUTES,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',
