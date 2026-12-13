@@ -172,14 +172,15 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
+  const goneUpstreamName = liveUpstream ? undefined : trackedUpstreamName
+  // A gone upstream's push config is a cheap read that capped scans still need for linked-review Push.
   if (
     statusSucceeded &&
-    !didHitLimit &&
+    (!didHitLimit || goneUpstreamName !== undefined) &&
     shouldProbeEffectiveUpstreamStatus(branch, liveUpstream?.name)
   ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
-      const goneUpstreamName = liveUpstream ? undefined : trackedUpstreamName
       const cacheKey = getEffectiveUpstreamStatusCacheKey(
         worktreePath,
         branchName,

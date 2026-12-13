@@ -1,4 +1,4 @@
-// Perf contract: a branch whose tracked origin/<branch> was deleted costs one status read per poll, plus one
+// Perf contract (#66422): a branch whose tracked origin/<branch> was deleted costs one status read per poll, plus one
 // `git config --list -z` after start, after each Fetch/Pull, and after the 5-minute negative cache expires.
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
