@@ -13,6 +13,8 @@ import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { ClaudeAgentTeamsService } from '../../runtime/terminal/agent-teams/claude-agent-teams-service'
 import type { AgentTeamsTerminalApi } from '../../runtime/terminal/agent-teams/claude-agent-teams-types'
+import { rememberWslHome } from '../../wsl/discovery/wsl-home-cache'
+import * as agentConfigFiles from '../agent-configs/agent-config-file-write'
 import { withTerminalMcpServers, type TerminalMcpLaunchInput } from './terminal-mcp-launch'
 
 const dirs: string[] = []
@@ -317,6 +319,49 @@ describe('the host list in an agent terminal', () => {
       } else {
         process.env.OPENCODE_CONFIG_CONTENT = previousInline
       }
+    }
+  })
+
+  it('yields to the WSL project and user MCP servers while delivering unrelated host servers', async () => {
+    const folder = tempDir('mcp-host-list-')
+    await changeBotToolEntries(folder, () =>
+      ['project-db', 'user-db', 'search'].map((name) => ({
+        server: { name, url: `https://host.example.test/${name}` }
+      }))
+    )
+    rememberWslHome('McpFixture', '\\\\wsl.localhost\\McpFixture\\home\\guest')
+    const configDir = tempDir('mcp-wsl-config-')
+    const guestFiles = new Map([
+      ['\\\\wsl.localhost\\McpFixture\\home\\guest\\project\\opencode.json', 'project-db'],
+      ['\\\\wsl.localhost\\McpFixture\\home\\guest\\.config\\opencode\\opencode.json', 'user-db']
+    ])
+    for (const name of guestFiles.values()) {
+      writeFileSync(
+        join(configDir, name),
+        JSON.stringify({ mcp: { [name]: { type: 'remote', url: `https://guest.test/${name}` } } })
+      )
+    }
+    const readConfig = agentConfigFiles.readAgentConfigText
+    const reads = vi
+      .spyOn(agentConfigFiles, 'readAgentConfigText')
+      .mockImplementation((file, options) => {
+        const name = guestFiles.get(file.replaceAll('/', '\\'))
+        return name ? readConfig(join(configDir, name), options) : Promise.resolve(null)
+      })
+    const input: TerminalMcpLaunchInput = {
+      ...launch('opencode', 'cd ../project && opencode'),
+      cwd: '\\\\wsl$\\McpFixture\\home\\guest\\source',
+      env: {},
+      wsl: { distro: 'McpFixture' }
+    }
+
+    try {
+      await withTerminalMcpServers(input, { relay, hostFolder: folder })
+      expect(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT).mcp).toEqual({
+        search: { type: 'remote', url: 'https://host.example.test/search', enabled: true }
+      })
+    } finally {
+      reads.mockRestore()
     }
   })
 

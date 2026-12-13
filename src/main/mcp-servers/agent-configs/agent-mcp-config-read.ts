@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntry,
@@ -145,8 +146,9 @@ function serversInBlocks(
 
 async function readLocationText(location: AgentMcpConfigLocation): Promise<string | null> {
   try {
-    // Orca only publishes user-level configs, never project configs; skip held-file recovery on project paths.
-    return await readAgentConfigText(location.path, { recoverHeld: location.scope === 'user' })
+    // Publication cannot take project configs or WSL UNC files aside.
+    const recoverHeld = location.scope === 'user' && !isWslUncPath(location.path)
+    return await readAgentConfigText(location.path, { recoverHeld })
   } catch (error) {
     console.warn(`[mcp-servers] Couldn't read ${location.path}:`, error)
     return null
@@ -241,7 +243,7 @@ export async function readAgentMcpServers(
  */
 export async function readAgentMcpServerNames(
   agent: McpConfigAgent,
-  context: AgentMcpConfigContext,
+  context: AgentMcpConfigContext | null,
   options: { projectPath?: string; skipProject?: (projectPath: string) => boolean } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
@@ -249,7 +251,12 @@ export async function readAgentMcpServerNames(
   /** Names a read folder's block switches off whatever file defines them (Claude's `/mcp disable`). */
   folderDisabled: ReadonlySet<string>
 }> {
-  const locations = await agentMcpConfigLocations(agent, context, options.projectPath)
+  const { projectPath } = options
+  const locations = context
+    ? await agentMcpConfigLocations(agent, context, projectPath)
+    : projectPath
+      ? agentMcpProjectConfigLocations(agent, projectPath)
+      : []
   const read = await Promise.all(
     locations.map(async (location) => {
       const text = await readLocationText(location)
