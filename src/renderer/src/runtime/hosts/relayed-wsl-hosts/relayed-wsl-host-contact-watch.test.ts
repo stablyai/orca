@@ -22,7 +22,7 @@ const awake: RelayedWslHostView = {
 }
 
 afterEach(() => {
-  noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
+  noteRelayedWslMachinesListed(['win', 'mac'], relayedWslContactEpoch())
   setRelayedWslHosts([])
 })
 
@@ -170,5 +170,13 @@ it('lists only the machine that came back, not one that stayed in contact', () =
   notify()
   expect(relist.mock.calls).toEqual([['win']])
   expect(isFollowableRelayedWslHost(other)).toBe(true)
+
+  // Both come back in one store update: each gets its own read.
+  relist.mockClear()
+  live.set('win', false).set('mac', false)
+  notify()
+  live.set('win', true).set('mac', true)
+  notify()
+  expect(relist.mock.calls).toEqual([['win'], ['mac']])
   stop()
 })
