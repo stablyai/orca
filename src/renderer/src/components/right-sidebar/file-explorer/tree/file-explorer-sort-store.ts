@@ -13,24 +13,31 @@ const SORT_ORDER_STORAGE_KEY = 'orca.fileExplorer.sortOrder'
 
 const listeners = new Set<() => void>()
 let cachedSortOrder: FileExplorerSortOrder | null = null
+let hasUnsavedSortOrder = false
+let lastObservedRawStorage: string | null | undefined
 
-function tryReadStoredSortOrder(): FileExplorerSortOrder | null {
+function tryReadRawStoredSortOrder(): { raw: string | null; value: FileExplorerSortOrder } | null {
   if (typeof window === 'undefined') {
     return null
   }
   try {
     const raw = window.localStorage.getItem(SORT_ORDER_STORAGE_KEY)
     if (!raw) {
-      return DEFAULT_FILE_EXPLORER_SORT_ORDER
+      return { raw, value: DEFAULT_FILE_EXPLORER_SORT_ORDER }
     }
-    return sanitizeFileExplorerSortOrder(JSON.parse(raw))
+    return { raw, value: sanitizeFileExplorerSortOrder(JSON.parse(raw)) }
   } catch {
     return null
   }
 }
 
 function readStoredSortOrder(): FileExplorerSortOrder {
-  return tryReadStoredSortOrder() ?? DEFAULT_FILE_EXPLORER_SORT_ORDER
+  const stored = tryReadRawStoredSortOrder()
+  if (!stored) {
+    return DEFAULT_FILE_EXPLORER_SORT_ORDER
+  }
+  lastObservedRawStorage = stored.raw
+  return stored.value
 }
 
 function getSnapshot(): FileExplorerSortOrder {
@@ -46,23 +53,31 @@ function emitChange(): void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  // Reconcile cross-window changes that occurred while no Explorer subscriber was mounted.
-  const stored = tryReadStoredSortOrder()
-  if (stored !== null && !fileExplorerSortOrdersEqual(getSnapshot(), stored)) {
-    cachedSortOrder = stored
+function syncFromStorageIfChanged(): void {
+  const stored = tryReadRawStoredSortOrder()
+  if (!stored) {
+    return
+  }
+  // Preserve an unsaved in-memory preference unless another window actually changed storage.
+  if (hasUnsavedSortOrder && stored.raw === lastObservedRawStorage) {
+    return
+  }
+  lastObservedRawStorage = stored.raw
+  hasUnsavedSortOrder = false
+  if (!fileExplorerSortOrdersEqual(getSnapshot(), stored.value)) {
+    cachedSortOrder = stored.value
     emitChange()
   }
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  syncFromStorageIfChanged()
   const onStorage = (event: StorageEvent): void => {
     if (event.key !== SORT_ORDER_STORAGE_KEY) {
       return
     }
-    const next = tryReadStoredSortOrder()
-    if (next !== null && !fileExplorerSortOrdersEqual(getSnapshot(), next)) {
-      cachedSortOrder = next
-      emitChange()
-    }
+    syncFromStorageIfChanged()
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', onStorage)
@@ -86,10 +101,14 @@ export function setFileExplorerSortOrder(next: FileExplorerSortOrder): void {
   }
   cachedSortOrder = sanitized
   if (typeof window !== 'undefined') {
+    const serialized = JSON.stringify(sanitized)
     try {
-      window.localStorage.setItem(SORT_ORDER_STORAGE_KEY, JSON.stringify(sanitized))
+      window.localStorage.setItem(SORT_ORDER_STORAGE_KEY, serialized)
+      lastObservedRawStorage = serialized
+      hasUnsavedSortOrder = false
     } catch {
       // Storage quota or restricted contexts still apply the in-memory preference.
+      hasUnsavedSortOrder = true
     }
   }
   emitChange()
@@ -97,6 +116,8 @@ export function setFileExplorerSortOrder(next: FileExplorerSortOrder): void {
 
 export function resetFileExplorerSortOrderCacheForTests(): void {
   cachedSortOrder = null
+  hasUnsavedSortOrder = false
+  lastObservedRawStorage = undefined
 }
 
 export function useFileExplorerSortOrder(): [
@@ -114,6 +135,16 @@ export function useFileExplorerSortOrder(): [
   return [sortOrder, setSortOrder]
 }
 
+function hasEffectiveSortTimestamp(
+  child: { mtimeMs?: number; birthtimeMs?: number },
+  sortBy: FileExplorerSortBy
+): boolean {
+  if (sortBy === 'created') {
+    return (child.birthtimeMs !== undefined && child.birthtimeMs > 0) || child.mtimeMs !== undefined
+  }
+  return child.mtimeMs !== undefined
+}
+
 /** Triggers one quiet refresh if time sort activates while cached directories lack timestamps. */
 export function useFileExplorerSortTimestampRefresh(
   sortBy: FileExplorerSortBy,
@@ -122,11 +153,13 @@ export function useFileExplorerSortTimestampRefresh(
   refreshTree: () => Promise<unknown>
 ): void {
   const attemptedPathsRef = useRef<Set<string>>(new Set())
+  const hadTimestampsRef = useRef<Set<string>>(new Set())
   const lastRootRef = useRef<string | null>(null)
   useEffect(() => {
     if (lastRootRef.current !== displayRootPath) {
       lastRootRef.current = displayRootPath
       attemptedPathsRef.current.clear()
+      hadTimestampsRef.current.clear()
     }
     if (!isTimeSortBy(sortBy) || !displayRootPath) {
       return
@@ -136,7 +169,20 @@ export function useFileExplorerSortTimestampRefresh(
       if (entry.children.length === 0) {
         continue
       }
-      if (entry.children.every((child) => child.mtimeMs !== undefined)) {
+      const anyWithTimestamp = entry.children.some((child) =>
+        hasEffectiveSortTimestamp(child, sortBy)
+      )
+      const allWithTimestamp =
+        anyWithTimestamp &&
+        entry.children.every((child) => hasEffectiveSortTimestamp(child, sortBy))
+      if (anyWithTimestamp) {
+        hadTimestampsRef.current.add(dirPath)
+      } else if (hadTimestampsRef.current.has(dirPath)) {
+        // A metadata-free refresh replaced a timestamped/partial listing; allow backfilling again.
+        hadTimestampsRef.current.delete(dirPath)
+        attemptedPathsRef.current.delete(dirPath)
+      }
+      if (allWithTimestamp) {
         attemptedPathsRef.current.delete(dirPath)
       } else if (!attemptedPathsRef.current.has(dirPath)) {
         attemptedPathsRef.current.add(dirPath)
