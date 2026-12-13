@@ -16,7 +16,7 @@ type ComposerNavigationActionsInput = Pick<
 
 import { useCallback } from 'react'
 import { getTaskSourceRuntimeSettings } from '../../../../../shared/work-items/task-source-context'
-import { openComposerJiraSettings } from './composer-jira-settings-link'
+import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
 
 export function useComposerNavigationActions(input: ComposerNavigationActionsInput) {
   const {
@@ -42,13 +42,14 @@ export function useComposerNavigationActions(input: ComposerNavigationActionsInp
     const runtimeEnvironmentId = getTaskSourceRuntimeSettings(
       smartNameJiraSourceContext
     ).activeRuntimeEnvironmentId
-    void openComposerJiraSettings(runtimeEnvironmentId ?? null, {
-      setActiveRuntimeEnvironmentPreference,
-      openIntegrationsSettings: () => {
-        openSettingsTarget({ pane: 'integrations', repoId: null })
-        openSettingsPage()
-        closeModal()
+    const targetRuntimeEnvironmentId = runtimeEnvironmentId ?? null
+    void setActiveRuntimeEnvironmentPreference(targetRuntimeEnvironmentId).then((selected) => {
+      if (!selected) {
+        return
       }
+      openSettingsTarget({ pane: 'integrations', repoId: null })
+      openSettingsPage()
+      closeModal()
     })
   }, [
     closeModal,
@@ -65,9 +66,13 @@ export function useComposerNavigationActions(input: ComposerNavigationActionsInp
     folderPathStatusBlocksCreate ||
     folderTargetRequiresConnection
 
+  // Why: a relayed WSL host's Jira connection lives on that host, which Settings here cannot show,
+  // and switching servers to it fails. No link; the status says where to connect instead.
+  const jiraSourceIsRelayedWslHost = taskSourceRelayedWslHost(smartNameJiraSourceContext) !== null
+
   return {
     handleOpenAgentSettings,
-    handleOpenJiraSettings,
+    handleOpenJiraSettings: jiraSourceIsRelayedWslHost ? undefined : handleOpenJiraSettings,
     folderCreateDisabled
   }
 }
