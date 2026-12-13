@@ -53,6 +53,11 @@ export type CloudBotNewBotForm = {
   setValues: (patch: Partial<CloudBotNewBotValues>) => void
   pickRepo: (repo: RepoOption) => void
   reload: () => void
+  /**
+   * Re-reads the options in place (no loading state, nothing reset) and picks `environmentId` for
+   * the current repo once it's listed: a project just set up from the form.
+   */
+  refresh: (selectEnvironmentId?: string) => void
   /** Every field a create needs is set and usable. */
   ready: boolean
   reset: () => void
@@ -96,6 +101,8 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
   const [load, setLoad] = useState<CloudBotRepoOptionsLoad>({ state: 'loading' })
   const [values, setValuesState] = useState<CloudBotNewBotValues>(EMPTY)
   const [attempt, setAttempt] = useState(0)
+  // A refresh keeps the form on screen (a setup dialog may be open over it) and may pick a project.
+  const refreshRef = useRef<{ background: boolean; select?: string }>({ background: false })
   const link = useCloudBotClaudeLoginLink(active)
   const linkedIds = useLinkedCloudProjects().ids
   const features = useCloudBotsFeatures()
@@ -116,9 +123,17 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
       return
     }
     let current = true
-    setLoad({ state: 'loading' })
+    const { background, select } = refreshRef.current
+    refreshRef.current = { background: false }
+    if (!background) {
+      setLoad({ state: 'loading' })
+    }
     void cloudBotsCall('listRepoOptions', {}).then((result) => {
       if (!current) {
+        return
+      }
+      if (!result.ok && background) {
+        // Keep the options on screen; the next open or Retry reads them again.
         return
       }
       setLoad(
@@ -131,6 +146,14 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
             }
           : { state: 'error', failure: result.error }
       )
+      if (result.ok && select) {
+        setValuesState((previous) => {
+          const picked = result.value.repos.find((entry) => entry.githubRepoId === previous.repoId)
+          return picked?.environments.some((env) => env.environmentId === select)
+            ? { ...previous, environmentId: select }
+            : previous
+        })
+      }
       // One repo: nothing to pick.
       if (result.ok && result.value.repos.length === 1) {
         const [only] = result.value.repos
@@ -188,6 +211,10 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
     },
     [linkedIds, grantsUsable]
   )
+  const refresh = useCallback((selectEnvironmentId?: string) => {
+    refreshRef.current = { background: true, select: selectEnvironmentId }
+    setAttempt((n) => n + 1)
+  }, [])
   const secrets = newBotSecrets(environment, values.secretGrants, grantsUsable)
   const ready =
     repo !== null &&
@@ -211,6 +238,7 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
     setValues,
     pickRepo,
     reload: () => setAttempt((n) => n + 1),
+    refresh,
     ready,
     reset: () => setValuesState(EMPTY)
   }
