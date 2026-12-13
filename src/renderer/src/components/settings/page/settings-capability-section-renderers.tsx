@@ -32,7 +32,7 @@ export function renderAgentsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('agents')}
     >
       {view.isSectionMounted('agents') ? (
-        <div className="space-y-8">
+        <div className="space-y-10">
           {/* A web page's server is set from a desktop; its caption names "this computer". */}
           {model.showDesktopOnlySettings || model.settingsHostScope.target.kind === 'local' ? (
             <AgentDefaultSurfaceSection
@@ -100,13 +100,13 @@ export function renderAccountsSettingsSection(
   return (
     <SettingsSection
       id="accounts"
+      hideHeader={model.settingsHostScope.available}
       title={t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')}
       description={t(
         'auto.components.settings.Settings.21f09426ea',
         'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
-      hideHeaderDivider
     >
       {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />

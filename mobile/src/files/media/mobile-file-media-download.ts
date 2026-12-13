@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { translate } from '../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
@@ -82,7 +83,13 @@ export class MobileMediaHostOutdatedError extends Error {
 
 // Typed so the shell can name the limit to the page; retrying cannot help.
 export class MobileMediaTooLargeError extends Error {
-  constructor(message = 'Files larger than 256 MB cannot be previewed on mobile') {
+  constructor(
+    message = translate(
+      'files.mediaPreview.tooLarge',
+      'Files larger than {{max}} MB cannot be previewed on mobile',
+      { max: Math.round(MOBILE_MEDIA_MAX_BYTES / (1024 * 1024)) }
+    )
+  ) {
     super(message)
     this.name = 'MobileMediaTooLargeError'
   }
@@ -184,14 +191,21 @@ export async function downloadMobileFileMedia(
     const stat = interpretStat(statReply)
     checkDownloadActive(signal)
     if (stat.isDirectory || (stat.size === 0 && !download.allowEmpty)) {
-      throw new Error(download.emptyMessage ?? 'This file has no playable media')
+      throw new Error(
+        download.emptyMessage ??
+          translate('files.mediaPreview.noPlayableMedia', 'This file has no playable media')
+      )
     }
     const maxBytes = download.maxBytes ?? MOBILE_MEDIA_MAX_BYTES
     if (stat.size > maxBytes) {
       throw new MobileMediaTooLargeError(
         maxBytes === MOBILE_MEDIA_MAX_BYTES
           ? undefined
-          : `Files larger than ${Math.round(maxBytes / (1024 * 1024))} MB cannot be previewed on mobile`
+          : translate(
+              'files.mediaPreview.tooLarge',
+              'Files larger than {{max}} MB cannot be previewed on mobile',
+              { max: Math.round(maxBytes / (1024 * 1024)) }
+            )
       )
     }
     const cachedUri = await download.reuseCached?.({

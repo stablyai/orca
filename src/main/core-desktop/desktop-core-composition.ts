@@ -1,14 +1,10 @@
+import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
-import type { Store } from '../persistence/loading-store/store'
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
@@ -42,50 +38,14 @@ import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
-import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { startCoreObservers } from './desktop-core-observer-startup'
 
-export type DesktopCorePaths = {
-  userData: string
-  home: string
-  isPackaged: boolean
-}
-
-/** What the composing process supplies: native effects and facts the core cannot own. */
-export type DesktopCoreNative = {
-  isQuitting(): boolean
-  isNativeUpdateInstallUnderWay(): boolean
-  isServeMode(): boolean
-  servedOrcaProfileId(): string | undefined
-  openExternal(url: string): Promise<void>
-  /** Power, presence, awake, telemetry and hang observers, started right after removal records load. */
-  startObservers(): void
-  getWorkingAgentCount(): number
-  startUsageBackend(history: UsageWorktreeHistory): {
-    claudeUsage: AutomationUsageClient
-    codexUsage: AutomationUsageClient
-  }
-  getDesktopWindowStatus(): RuntimeDesktopWindowStatus
-  sendTerminalSideEffects(batch: TerminalSideEffectBatch): void
-  attachBrowserHost(runtime: OrcaRuntimeService): void
-  createAgentBrowserBridge(
-    onTabsChanged: (worktreeId?: string) => void
-  ): Promise<AgentBrowserBridge>
-  configureBrowserAutomation(executeRpc: BrowserClientPageAutomationRpc): void
-  afterFirstWindowShown(task: () => void, fallbackMs: number): void
-  /** Speech warmup, theme sync and theme source, at their place after core's deferred maintenance. */
-  startThemeAndSpeech(fallbackMs: number): void
-  /** Child-process crash sampling, registered before the duplicate-pane repair await. */
-  startCrashObservers(): void
-}
-
-export type DesktopCoreComposition = {
-  store: Store
-  paths: DesktopCorePaths
-  native: DesktopCoreNative
-  /** Runs at process quit; the composing process decides when that is. */
-  registerCleanup: (cleanup: () => void) => void
-}
+import type {
+  DesktopCoreComposition,
+  DesktopCoreNative,
+  DesktopCorePaths
+} from './desktop-core-composition-types'
+export type { DesktopCoreComposition, DesktopCoreNative, DesktopCorePaths }
 
 async function sweepOrphanedAgentBrowserSessionsIfPresent(
   userDataPath: string,
@@ -174,9 +134,7 @@ export async function composeDesktopCore(
     userDataPath: paths.userData,
     isPackaged: paths.isPackaged,
     servedOrcaProfileId: native.servedOrcaProfileId(),
-    getDesktopWindowStatus: native.getDesktopWindowStatus,
-    sendTerminalSideEffects: native.sendTerminalSideEffects,
-    attachBrowserHost: native.attachBrowserHost,
+    desktopHost: native.desktopHost,
     registerCleanup: deps.registerCleanup
   })
   if (!native.isServeMode()) {
@@ -235,6 +193,16 @@ export async function composeDesktopCore(
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())
   })
+  if (process.platform === 'linux') {
+    void providerMaintenanceReady
+      .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
+      .then((mod) => {
+        if (mod && !native.isQuitting()) {
+          const { dispose } = mod.startLinuxExternalPaletteWatcher(store, { home: paths.home })
+          deps.registerCleanup(dispose)
+        }
+      })
+  }
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,
@@ -259,5 +227,7 @@ export async function composeDesktopCore(
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     await repairDuplicatePtyPanesOnStart(store, runtime)
   }
+  registerAgentCliConsent(runtime, store)
+  runtime.agentCliAutoUpdate().activate()
   logStartupMilestone('services-initialized')
 }

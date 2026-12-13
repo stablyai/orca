@@ -1,6 +1,6 @@
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import {
   readWslHostChatOfferForLaunch,
@@ -27,7 +27,10 @@ import type { StructuredAgentSessionReadFailureNotice } from './structured-agent
 import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
-import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -94,7 +97,9 @@ export function useNativeChatStructuredPaneNotices({
   }, [demandModelCatalog, launchFailed, retryLaunch])
   // A Google-method Antigravity chat hears agy is signed out before its first send; advisory, as
   // the host's other verdicts: Send isn't held, since a login agy gets elsewhere isn't seen at once.
-  const antigravityHost = install.antigravityAuth?.host ?? null
+  // A pick of Antigravity isn't the chat's own agent, so its sign-in state says nothing here.
+  const antigravityHost =
+    props.agent === 'antigravity' ? (install.antigravityAuth?.host ?? null) : null
   const detection = useAntigravityChatAuthDetection(antigravityHost)
   const antigravitySignIn = useAntigravityChatSignIn(antigravityHost)
   const agySignedOut =
@@ -122,10 +127,19 @@ export function useNativeChatStructuredPaneNotices({
       }),
     [unavailable, details, structureRows, controller.submissions, kickoffSignIn]
   )
+  const latestSubmission = controller.submissions.at(-1)
+  const hasSignInNotice =
+    account !== undefined ||
+    unavailable?.reason === 'notSignedIn' ||
+    details?.reason === 'notSignedIn' ||
+    startFailures.some((fact) => fact.kind === 'notSignedIn') ||
+    (latestSubmission?.dispatchState === 'rejected' &&
+      readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'notSignedIn')
   const setup = useNativeChatHostSetup({
     ...props,
     worktreeId: ownerWorktreeId,
     account,
+    hasSignInNotice,
     failure: provisionalLaunch.failure,
     startFailures,
     journalItems: controller.journalItems,

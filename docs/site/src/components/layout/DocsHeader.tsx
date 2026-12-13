@@ -5,8 +5,11 @@ import { DiscordIcon, GithubIcon, XIcon } from '@/components/icons/BrandIcons'
 import { DocsMobileSiteMenu } from '@/components/layout/DocsMobileSiteMenu'
 import { cn } from '@/lib/class-names'
 import pluginsLinkStyles from './plugins-link.module.css'
+import siteChrome from './site-chrome.json'
 
-const SITE_ORIGIN = 'https://orca.dev'
+// Chrome links are shared via `./site-chrome.json` with
+// `stablyai/orca-marketing-website/src/components/layout/site-chrome.json`.
+const SITE_ORIGIN = siteChrome.brand.siteOrigin
 
 async function getGithubStars(): Promise<number | undefined> {
   try {
@@ -49,31 +52,26 @@ export async function DocsHeader() {
           </a>
 
           <nav className="hidden items-center gap-1 sm:flex" aria-label="Primary">
-            <a
-              href={`${SITE_ORIGIN}/bots`}
-              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white md:inline-flex"
-            >
-              Bots
-            </a>
-            <Link
-              href="/docs"
-              aria-current="page"
-              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white transition-colors sm:inline-flex"
-            >
-              Docs
-            </Link>
-            <a
-              href={`${SITE_ORIGIN}/changelog`}
-              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white sm:inline-flex"
-            >
-              Changelog
-            </a>
-            <a
-              href={`${SITE_ORIGIN}/enterprise`}
-              className="hidden h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white lg:inline-flex"
-            >
-              Enterprise
-            </a>
+            {siteChrome.header.nav.map((item) =>
+              item.path === '/docs' ? (
+                <Link
+                  key={item.path}
+                  href="/docs"
+                  aria-current="page"
+                  className={`${item.responsiveClass} h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white transition-colors`}
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <a
+                  key={item.path}
+                  href={`${SITE_ORIGIN}${item.path}`}
+                  className={`${item.responsiveClass} h-8 items-center px-2.5 text-[13.5px] font-medium tracking-[-0.005em] text-white/65 transition-colors hover:text-white`}
+                >
+                  {item.label}
+                </a>
+              )
+            )}
           </nav>
         </div>
 

@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getIssue, searchIssues } from '../../linear/issues/linear-issue-lookups'
 import { listIssues, type LinearListFilter } from '../../linear/issues/linear-issue-listing'
@@ -12,7 +11,7 @@ import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
-export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'linear:searchIssues',
     async (

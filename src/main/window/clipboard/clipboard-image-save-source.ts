@@ -31,7 +31,7 @@ export async function readClipboardImagePng(): Promise<Buffer | null> {
   return null
 }
 
-/** The paste event's own picture, as PNG: sent when the native clipboard read finds none. Null when it holds no image. */
+/** The paste event's own picture, as PNG. Null when no usable image was sent, so the native clipboard is read instead. */
 export async function pasteEventImagePng(bytes: unknown): Promise<Buffer | null> {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
     return null

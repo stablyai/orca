@@ -1,5 +1,5 @@
-import type { BigIntStats, Dirent } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import type { BigIntStats, Dirent, Stats } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
@@ -9,15 +9,64 @@ export const COMPRESSED_ROLLOUT_SUFFIX = '.zst'
 
 /** The rollout's other form: `X.jsonl` for `X.jsonl.zst` and the reverse. */
 export function rolloutTwinPath(path: string): string {
-  return path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+  return path.toLowerCase().endsWith(COMPRESSED_ROLLOUT_SUFFIX)
     ? path.slice(0, -COMPRESSED_ROLLOUT_SUFFIX.length)
     : `${path}${COMPRESSED_ROLLOUT_SUFFIX}`
 }
 
-/** Codex keeps both forms of a rollout in one folder and reads the plain one first. */
-export async function preferPlainRolloutTwin(path: string): Promise<string> {
-  const twin = path.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ? rolloutTwinPath(path) : null
-  return twin && (await lstatIfPresent(twin)) ? twin : path
+export type RolloutTwinStats =
+  | Pick<BigIntStats, 'size' | 'mtimeNs' | 'isFile'>
+  | Pick<Stats, 'size' | 'mtimeMs' | 'isFile'>
+
+async function statIfPresent(
+  path: string,
+  statFile: (path: string) => Promise<RolloutTwinStats>
+): Promise<RolloutTwinStats | undefined> {
+  try {
+    return await statFile(path)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return undefined
+    }
+    throw error
+  }
+}
+
+function isNonEmptyNewerCompressed(plain: RolloutTwinStats, zst: RolloutTwinStats): boolean {
+  if ('mtimeNs' in plain && 'mtimeNs' in zst) {
+    return zst.size > 0n && plain.mtimeNs < zst.mtimeNs
+  }
+  const plainMs = 'mtimeNs' in plain ? Number(plain.mtimeNs) / 1e6 : plain.mtimeMs
+  const zstMs = 'mtimeNs' in zst ? Number(zst.mtimeNs) / 1e6 : zst.mtimeMs
+  return Number(zst.size) > 0 && plainMs < zstMs
+}
+
+/** Pick whichever twin is current: plain wins unless a non-empty `.zst` is strictly newer. */
+export async function preferPlainRolloutTwin(
+  path: string,
+  statFile: (path: string) => Promise<RolloutTwinStats> = (target) => stat(target, { bigint: true })
+): Promise<string> {
+  const lower = path.toLowerCase()
+  const compressed = lower.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+  if (!compressed && !lower.endsWith('.jsonl')) {
+    return path
+  }
+  const twin = rolloutTwinPath(path)
+  const [selfStats, twinStats] = await Promise.all([
+    statIfPresent(path, statFile),
+    statIfPresent(twin, statFile)
+  ])
+  if (!twinStats?.isFile()) {
+    return path
+  }
+  if (!selfStats?.isFile()) {
+    return twin
+  }
+  const plainStats = compressed ? twinStats : selfStats
+  const zstStats = compressed ? selfStats : twinStats
+  const plainPath = compressed ? twin : path
+  const zstPath = compressed ? path : twin
+  return isNonEmptyNewerCompressed(plainStats, zstStats) ? zstPath : plainPath
 }
 
 // Codex compresses a cold rollout keeping its mtime and appends to the `.jsonl` when both exist,

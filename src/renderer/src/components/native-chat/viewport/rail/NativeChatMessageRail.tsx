@@ -84,11 +84,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     [items, rail.activeId, openerId, focusId, pendingId, rail.previewId, rail.maxTicks]
   )
   const positions = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items])
-  // Picks resolve against committed loaded rows, so a stale row cannot start a jump.
-  const loadedRef = useRef(rail.loadedItems)
+  // Picks resolve against committed rows, so a stale row cannot start a jump.
+  const itemsRef = useRef(items)
   useLayoutEffect(() => {
-    loadedRef.current = rail.loadedItems
-  }, [rail.loadedItems])
+    itemsRef.current = items
+  }, [items])
 
   const { dropOpener } = list
   useEffect(() => {
@@ -134,8 +134,8 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     }
   }
   const pickListed = (id: string): void => {
-    const item = loadedRef.current.find((candidate) => candidate.id === id)
-    if (!item || item.slotIndex === null) {
+    const item = itemsRef.current.find((candidate) => candidate.id === id)
+    if (!item) {
       return
     }
     const restoreTo = list.mode === 'focus' ? openerId : null
@@ -323,7 +323,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
         <NativeChatRailMessagePanel
           panelRef={panelRef}
           panelId={panelId}
-          items={rail.loadedItems}
+          items={items}
           positions={positions}
           activeId={rail.activeId}
           mode={list.mode}

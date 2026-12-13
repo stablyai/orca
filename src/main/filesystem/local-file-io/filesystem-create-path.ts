@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import { link, lstat, mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { NEW_IPYNB_CONTENT } from '../../../shared/editor/notebooks/new-ipynb-content'
+import { initialContentForNewFile } from '../../../shared/editor/notebooks/new-ipynb-content'
 import { isENOENT } from './filesystem-path-containment'
 import { tryLinkInsideWslDistro } from '../../wsl/filesystem/wsl-unc-hard-link'
 import { assertWindowsUsableNewPath } from '../windows-entry-name'
@@ -11,7 +11,7 @@ import { assertWindowsUsableNewPath } from '../windows-entry-name'
 export async function createLocalFile(filePath: string): Promise<void> {
   await assertWindowsUsableNewPath(filePath)
   const name = basename(filePath)
-  const content = name.toLowerCase().endsWith('.ipynb') ? NEW_IPYNB_CONTENT : ''
+  const content = initialContentForNewFile(name)
   await mkdir(dirname(filePath), { recursive: true })
   try {
     await writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' })
