@@ -101,13 +101,15 @@ export class CodexContextUsageTracker {
       return
     }
     const identity = resolveCodexContextTurnIdentity(input)
-    const { threadTotalTokens: reportedTotal, ...context } = usage
-    // A replay without an open turn may refresh the context, but cannot spend tokens on a newer turn.
-    const total = identity
-      ? (reportedTotal ?? this.latestByTurn.get(agentJournalItemKey(identity))?.threadTotalTokens)
-      : undefined
-    const contextUsage = total === undefined ? context : { ...context, threadTotalTokens: total }
-    if (!contextUsage.used && total === undefined) {
+    const { threadTotalTokens, ...context } = usage
+    // A replay without an open turn may refresh the context. Only a matched turn gets its total.
+    const previous = identity ? this.latestByTurn.get(agentJournalItemKey(identity)) : undefined
+    const contextUsage = {
+      ...previous,
+      ...context,
+      ...(identity && threadTotalTokens !== undefined ? { threadTotalTokens } : {})
+    }
+    if (!contextUsage.used && contextUsage.threadTotalTokens === undefined) {
       return
     }
     if (!identity || contextUsage.used?.kind !== 'report') {

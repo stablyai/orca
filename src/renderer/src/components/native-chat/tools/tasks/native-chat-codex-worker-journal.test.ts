@@ -3,6 +3,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { codexDispatchChildren } from './native-chat-codex-dispatch-children'
 import { nativeChatSubagentHandoff } from '../../subagents/native-chat-subagent-handoff'
@@ -12,6 +13,7 @@ import {
 } from './native-chat-codex-worker-subagents'
 import {
   codexWorkerDispatchJournal,
+  codexWorkerOperation,
   codexWorkerTranscriptRows
 } from './native-chat-codex-worker-journal'
 
@@ -90,6 +92,102 @@ it('scopes a reused Codex session to the selected dispatch, including its Stop t
   const unknown = codexWorkerDispatchJournal(journal, 'unknown')
   expect(unknown.turnId).toBeUndefined()
   expect(unknown.rows).toEqual([])
+})
+
+it('keeps legacy root activity in its own dispatch when the host omits turn scope', () => {
+  const turn = (id: string): AgentJournalItemBody => ({
+    kind: 'status',
+    text: 'Worked',
+    turnLifecycle: { turnId: id, state: 'completed', userItemId: `task-${id}` }
+  })
+  const reply: AgentJournalItemBody = {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'Result from the legacy host' }]
+  }
+  const command: AgentJournalItemBody = {
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: 'pwd' },
+    state: 'running'
+  }
+  const olderReplyId = agentJournalItemKey({
+    provider: 'codex',
+    threadId: 'thread',
+    turnId: 'earlier',
+    ordinal: 1
+  })
+  const entries = [
+    ['task-earlier', task('earlier', 'Earlier task')],
+    ['turn-earlier', turn('earlier')],
+    ['other-reply', reply],
+    ['task-selected', task('selected', 'Selected task')],
+    ['turn-selected', turn('selected')],
+    ['selected-tool', command],
+    [olderReplyId, reply],
+    ['selected-reply', reply],
+    ['late-child', reply, { agentId: 'child' }],
+    ['explicitly-other', reply, { turnScope: { kind: 'turn', turnItemId: 'turn-earlier' } }],
+    ['explicitly-thread', reply, { turnScope: { kind: 'thread' } }],
+    ['task-later', task('later', 'Later task')],
+    ['turn-later', turn('later')],
+    ['later-reply', reply]
+  ] satisfies [string, AgentJournalItemBody, Partial<AgentJournalRenderItem>?][]
+  const items = entries.map(([itemId, body, extra], sequence) => ({
+    itemId,
+    body,
+    sequence,
+    observedAt: sequence,
+    revision: 1,
+    ...extra
+  }))
+  const selected = codexWorkerDispatchJournal(items, 'selected')
+  expect(selected.rows.map((row) => row.id)).toEqual(['selected-tool', 'selected-reply'])
+  expect(codexWorkerOperation(selected.rows)?.toolName).toBe('Bash')
+})
+
+it('ignores a completed edit while looking for the worker’s running tool', () => {
+  const records = [
+    { itemId: 'prompt', body: task('selected', 'Edit the document') },
+    {
+      itemId: 'turn',
+      body: { kind: 'turn', turnId: 'provider-turn', userItemId: 'prompt', state: 'running' }
+    },
+    {
+      itemId: 'command',
+      turnScope: { kind: 'turn', turnItemId: 'turn' },
+      body: {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'standing-command' },
+        state: 'running'
+      }
+    },
+    {
+      itemId: 'edit',
+      turnScope: { kind: 'turn', turnItemId: 'turn' },
+      body: {
+        kind: 'diff',
+        path: 'document.txt',
+        patch: {
+          head: '@@ -1 +1 @@\n-before\n+after',
+          byteLength: 24,
+          digest: '',
+          truncated: false
+        }
+      }
+    }
+  ] satisfies Omit<AgentJournalRenderItem, 'sequence' | 'revision' | 'observedAt'>[]
+  const items = records.map((item, sequence) => ({
+    ...item,
+    sequence,
+    revision: 1,
+    observedAt: sequence
+  }))
+  const { rows } = codexWorkerDispatchJournal(items, 'selected')
+  expect(rows.map((row) => row.id)).toEqual(['command', 'edit'])
+  expect(codexWorkerOperation(rows)).toEqual({ toolName: 'Bash', input: 'standing-command' })
+  expect(codexWorkerOperation(rows.slice(1))).toBeUndefined()
 })
 
 it('assigns Codex child rosters and activity to their spawner inside the selected dispatch', () => {

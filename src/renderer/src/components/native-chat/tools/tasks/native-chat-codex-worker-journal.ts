@@ -9,7 +9,10 @@ import { scopeCodexWorkerRoster } from './native-chat-codex-worker-roster'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { compareAgentJournalItems } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
-import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -50,7 +53,7 @@ export function codexWorkerSubagentEntry(
 
 export function useCodexWorkerJournalTarget(
   worker: NativeChatPreviewWorker,
-  coordinator: RuntimeClientTarget
+  coordinator: RuntimeClientTarget | null
 ): RuntimeClientTarget | null {
   const { host, hostEnvironmentId } = worker
   return useMemo(() => {
@@ -58,7 +61,7 @@ export function useCodexWorkerJournalTarget(
       return coordinator
     }
     // A paired coordinator's pairing IDs aren't the desktop's.
-    return coordinator.kind === 'local' && hostEnvironmentId
+    return coordinator?.kind === 'local' && hostEnvironmentId
       ? { kind: 'environment', environmentId: hostEnvironmentId }
       : null
   }, [coordinator, host, hostEnvironmentId])
@@ -99,14 +102,30 @@ export function codexWorkerDispatchJournal(
       ? agentMessageTranscriptText(task.body.blocks, task.body.from, task.shortened)
       : ''
   const scoped = turn
-    ? items.filter((item) =>
-        item.turnScope?.kind === 'turn'
-          ? item.turnScope.turnItemId === turn.itemId
-          : item.body.kind === 'agent-start' &&
-            item.agentId === undefined &&
-            compareAgentJournalItems(item, turn) > 0 &&
-            (!nextTurn || compareAgentJournalItems(item, nextTurn) < 0)
-      )
+    ? items.filter((item) => {
+        if (item.turnScope?.kind === 'turn') {
+          return item.turnScope.turnItemId === turn.itemId
+        }
+        if (
+          item.agentId !== undefined ||
+          compareAgentJournalItems(item, turn) <= 0 ||
+          (nextTurn && compareAgentJournalItems(item, nextTurn) >= 0)
+        ) {
+          return false
+        }
+        if (item.body.kind === 'agent-start') {
+          return true
+        }
+        // Older hosts omitted scope. Trust only root rows between these turn records.
+        if (item.turnScope !== undefined || item.producerKind === 'background') {
+          return false
+        }
+        const key = parseAgentJournalItemKey(item.itemId)
+        return (
+          key?.provider !== 'codex' ||
+          key.turnId === (lifecycle?.providerTurnId ?? lifecycle?.turnId)
+        )
+      })
     : []
   const roster = turn ? scopeCodexWorkerRoster(items, turn, scoped, retained) : undefined
   const rows = scoped.flatMap((item) => {
@@ -134,7 +153,7 @@ export function codexWorkerOperation(
   rows: ReturnType<typeof codexWorkerTranscriptRows>
 ): NativeChatSubagentOperation | undefined {
   for (let i = rows.length - 1; i >= 0; i--) {
-    const call = selectActiveToolCall(rows[i].tools, { activeTurnIsWorking: true })
+    const call = selectActiveToolCall(rows[i].tools, {})
     if (call) {
       const { toolName, preview, isCommand } = describeActiveToolCall(call)
       return { toolName: isCommand ? 'Bash' : toolName, input: preview || undefined }

@@ -28,7 +28,7 @@ function WorkerDetail({
   target
 }: {
   start: NativeChatCodexWorkerStart
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget | null
 }): React.JSX.Element {
   const { worker, report } = start
   const host = useCodexWorkerJournalTarget(worker, target)
@@ -210,14 +210,8 @@ export function NativeChatCodexWorkerRun({
         }}
         renderDetails={(id) => {
           const start = starts.find(({ worker }) => worker.dispatchId === id)
-          if (start?.worker.chatSessionId && target) {
-            return <WorkerDetail start={start} target={target} />
-          }
-          return start?.report ? (
-            <WorkerDetailText
-              report={start.report}
-              entry={codexWorkerSubagentEntry(start.worker)}
-            />
+          return start?.worker.chatSessionId ? (
+            <WorkerDetail start={start} target={target ?? null} />
           ) : undefined
         }}
         renderChildren={(id) => {

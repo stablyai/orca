@@ -394,8 +394,15 @@ describe('mid-turn contextUsage throttling', () => {
     expect(tap.selectedUsage()?.usedTokens).toBe(32_500)
 
     clock = 27_500
-    sendUsage(32_500, 'turn-1', 84_700)
+    translator.handle(
+      notify('thread/tokenUsage/updated', {
+        turnId: 'turn-1',
+        threadId: 'thread-1',
+        tokenUsage: { total: { totalTokens: 84_700 } }
+      })
+    )
     expect(tap.liveUpdates.at(-1)?.threadTotalTokens).toBe(84_700)
+    expect(tap.selectedUsage()?.usedTokens).toBe(32_500)
 
     clock = 28_000
     translator.handle(notify('turn/completed', { turn: { id: 'turn-1', status: 'completed' } }))
