@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const FIRST_FRAME_TIMEOUT_MS = 6_000
 
@@ -112,7 +113,7 @@ export function useEmulatorFrameStream(
         }
         clearFirstFrameTimer()
         setState({
-          error: error instanceof Error ? error.message : 'Stream disconnected',
+          error: readIpcErrorDetail(error) ?? 'Stream disconnected',
           frameUrl: null,
           streamIdentity
         })
