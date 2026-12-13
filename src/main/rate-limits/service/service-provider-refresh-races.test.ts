@@ -373,6 +373,21 @@ describe('RateLimitService provider refresh races', () => {
     unsubscribe()
   })
 
+  it('refreshes saved Antigravity readings after a successful read clears its status', async () => {
+    const service = new RateLimitService()
+    vi.spyOn(service, 'refresh').mockResolvedValue({
+      ...(await service.getState()),
+      antigravityAccounts: [
+        { accountId: 'saved', active: false, email: null, rateLimits: okReading('antigravity') }
+      ],
+      inactiveAntigravityReads: []
+    })
+    const read = vi.spyOn(service, 'fetchInactiveAntigravityAccountsOnOpen').mockResolvedValue()
+
+    await refreshDesktopUsage(service, [])
+    expect(read).toHaveBeenCalledExactlyOnceWith()
+  })
+
   it('does not probe hidden native-chat previews with the Claude TUI and paired stream enabled', async () => {
     const service = new RateLimitService()
     wirePolicy(service, { disabledTuiAgents: [], statusBarVisible: false })

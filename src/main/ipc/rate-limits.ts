@@ -27,7 +27,10 @@ export async function refreshDesktopUsage(
   if (displayedAccounts.includes('codex') && state.inactiveCodexAccounts.length) {
     void rateLimits.fetchInactiveCodexAccountsOnOpen().catch(() => {})
   }
-  if (state.inactiveAntigravityReads?.length) {
+  if (
+    state.inactiveAntigravityReads?.length ||
+    state.antigravityAccounts?.some((account) => !account.active)
+  ) {
     void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
   return state
