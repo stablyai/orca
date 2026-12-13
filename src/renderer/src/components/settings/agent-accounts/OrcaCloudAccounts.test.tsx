@@ -31,7 +31,6 @@ function actions(overrides: Partial<OrcaCloudAccountsActions> = {}): OrcaCloudAc
     setSource: vi.fn(async () => null),
     copyCode: vi.fn(),
     retryLoad: vi.fn(),
-    signIn: vi.fn(),
     ...overrides
   }
 }
@@ -179,8 +178,10 @@ describe('OrcaCloudAccountsView', () => {
         now={0}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(handlers.signIn).toHaveBeenCalled()
+    // Signed out: the shared Orca Cloud sign-in card, not a page-specific inline note.
+    expect(screen.getByText('Sign in to Orca', { selector: 'p' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in to Orca' })).toBeTruthy()
+    expect(screen.queryByText(/use your accounts in cloud workspaces/)).toBeNull()
   })
 
   it('offers signing in inside each workspace as a quiet choice, and switching back starts the setup', async () => {

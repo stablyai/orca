@@ -34,14 +34,21 @@ describe('Run on → Orca Cloud row', () => {
     expect(RUN_ON_SHOWS_HOURS_LEFT).toBe(false)
   })
 
-  it('entitled (plan or trial): reads "Orca Cloud" / "Sandbox", no hours left', () => {
+  it('entitled (plan or trial): reads "Orca Cloud" with specs, no "Sandbox", no hours left', () => {
     const plan = row({ state: 'entitled', remainingSeconds: 41 * 3600 })
     expect(plan.textContent).toContain('Orca Cloud')
-    expect(plan.textContent).toContain('Sandbox')
+    expect(plan.textContent).toMatch(/vCPU/)
+    expect(plan.textContent).not.toContain('Sandbox')
     expect(plan.textContent).not.toMatch(/hours? left/)
     cleanup()
     const trial = row({ state: 'entitled', remainingSeconds: 3 * 3600, trial: true })
     expect(trial.textContent).not.toMatch(/hours? left/)
+  })
+
+  it('unknown (e.g. Orca account needs sign-in again): no "Sandbox" subtitle', () => {
+    const unknown = row({ state: 'unknown' })
+    expect(unknown.textContent).toContain('Orca Cloud')
+    expect(unknown.textContent).not.toContain('Sandbox')
   })
 
   it('loading: no placeholder where the hours were, only the screen-reader status', () => {
