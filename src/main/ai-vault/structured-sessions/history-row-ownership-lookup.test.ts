@@ -143,3 +143,20 @@ describe('parseResumeInvocations CLI command aliases', () => {
     expect(targets(command)).toEqual([{ provider, target }])
   })
 })
+
+// Kilo and MiMo are OpenCode 1.x forks: a chat and a terminal share one session store.
+describe('parseResumeInvocations for Kilo Code and MiMo Code', () => {
+  it.each([
+    ['kilo --session sess-1', [{ provider: 'kilo', target: 'sess-1' }]],
+    ['kilo -s sess-1', [{ provider: 'kilo', target: 'sess-1' }]],
+    ['kilo --session=sess-1', [{ provider: 'kilo', target: 'sess-1' }]],
+    ['kilo --continue', [{ provider: 'kilo', target: null }]],
+    ['kilo -c', [{ provider: 'kilo', target: null }]],
+    ['kilo -s sess-1 --fork', []],
+    ['kilo acp', []],
+    ['mimo -s sess-1', [{ provider: 'mimo-code', target: 'sess-1' }]],
+    ['mimo acp', []]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+})
