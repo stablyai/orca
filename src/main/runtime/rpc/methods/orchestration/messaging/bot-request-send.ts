@@ -44,6 +44,7 @@ import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-deleg
 import { statusNoteInstead } from './bot-status-note'
 import { groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
@@ -168,6 +169,12 @@ async function admitBotRequestMail(
     ...(item ? { item: item.uid } : {}),
     ...botRequestSender(acting.bot, args.pairedSender),
     ...(acting.worker ? { fromWorker: true } : {}),
+    ...(acting.sessionless &&
+    !args.pairedSender &&
+    !args.pairedDevice &&
+    selfNamedSenderName(args.from)
+      ? { fromLocalCommand: true as const }
+      : {}),
     toBotId: target.id,
     toBotName: target.name,
     purpose,
