@@ -33,9 +33,12 @@ export function hostManualUpdateSteps(
       'This server’s administrator policy does not allow this update.'
     )
   }
-  return t(
-    'host.edit.updateStepsServer',
-    'Update {{server}} once by hand to get the Update button here.',
-    { server: hostName || 'this server' }
-  )
+  if (support.reason === 'updater-unavailable' || support.reason === 'pinned-update-unsupported') {
+    return t(
+      'host.edit.updateStepsServerOld',
+      'Update {{server}} once by hand to get the Update button here.',
+      { server: hostName || 'this server' }
+    )
+  }
+  return t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
 }

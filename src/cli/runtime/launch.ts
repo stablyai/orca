@@ -161,10 +161,7 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         force: args.force === true && attempt++ === 0
       })
       const appImageUpdate = supervisedAppImageUpdate(executable, userDataPath, args.force === true)
-      const linuxArch =
-        process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64')
-          ? process.arch
-          : null
+      const linuxArch = process.platform === 'linux' && process.arch === 'x64' ? 'x64' : null
       const orcadUpdate =
         !appImageUpdate && linuxArch && process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON
           ? await import('./serve/updates/serve-orcad-update-controller.js').then((m) =>

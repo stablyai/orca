@@ -118,7 +118,7 @@ export function getRemoteServerManualUpdateHelp(
     // Older orcad servers lacked the remote updater; a headless desktop server reports it only before its updater starts.
     return headless
       ? t(
-          'auto.components.settings.RemoteServerUpdateStatus.nodeServerHelp',
+          'auto.components.settings.RemoteServerUpdateStatus.oldNodeServerHelp',
           'Remote updates are off: this server is too old to update remotely. Update {{name}} once by hand to get the Update button here.',
           { name: entry.name }
         )
@@ -140,7 +140,7 @@ export function getRemoteServerManualUpdateHelp(
   }
   if (support?.reason === 'pinned-update-unsupported') {
     return t(
-      'auto.components.settings.RemoteServerUpdateStatus.pinnedUpdateUnsupportedHelp',
+      'auto.components.settings.RemoteServerUpdateStatus.oldPinnedUpdateUnsupportedHelp',
       'Remote updates are off: this server is too old to enforce your team’s update policy. Update {{name}} once by hand to get the Update button here.',
       { name: entry.name }
     )
@@ -164,7 +164,7 @@ export function getRemoteServerManualUpdateHelp(
     )
   }
   return t(
-    'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',
+    'auto.components.settings.RemoteServerUpdateStatus.oldLegacyHelp',
     'Remote updates are unavailable for this server. Update {{name}} once by hand to get the Update button here.',
     { name: entry.name }
   )

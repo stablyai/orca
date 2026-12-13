@@ -28,7 +28,7 @@ import type {
   gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease
 } from './orcad-remote-updater-staging'
-import { setRemoteServerUpdaterUnavailableReason } from '../../runtime/hosts/management/remote-server-updater'
+import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -177,8 +177,11 @@ export async function configureOrcadRemoteUpdaterForLaunch(
   >
 ): Promise<boolean> {
   const markManualStandalone = (): void => {
-    if (!launch.managed && !launch.appImage) {
-      setRemoteServerUpdaterUnavailableReason('manual-service-update-required')
+    if (!launch.managed) {
+      setRemoteServerUpdaterUnavailable(
+        'manual-service-update-required',
+        launch.supervisorOwned ? 'supervised-headless-serve' : 'unsupported-headless-serve'
+      )
     }
   }
   const arch = orcadRemoteUpdaterLaunchArch(launch)
@@ -186,17 +189,22 @@ export async function configureOrcadRemoteUpdaterForLaunch(
     markManualStandalone()
     return false
   }
-  const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
-  if (
-    (kind !== 'node-tarball' && kind !== 'activated-slot') ||
-    !(await probeOrcadRemoteStoreWritable(options.userDataPath))
-  ) {
+  try {
+    const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
+    if (
+      (kind !== 'node-tarball' && kind !== 'activated-slot') ||
+      !(await probeOrcadRemoteStoreWritable(options.userDataPath))
+    ) {
+      markManualStandalone()
+      return false
+    }
+    const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
+    await configureOrcadRemoteUpdater({ ...options, arch })
+    return true
+  } catch (error) {
     markManualStandalone()
-    return false
+    throw error
   }
-  const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
-  await configureOrcadRemoteUpdater({ ...options, arch })
-  return true
 }
 
 export function defaultOrcadAppVersion(): string {

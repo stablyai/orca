@@ -236,6 +236,13 @@ export function HostUpdatesSection(props: {
   }
   const updateSteps =
     hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, props.hostName) ??
+    // A supervised headless server needs a paired desktop to pin its release tag unless already offered.
+    (support?.installMode === 'supervised-headless-serve' && automatic && !orcaDue
+      ? t(
+          'host.edit.updateStepsHeadlessFromDesktop',
+          'Update this server from a paired Orca desktop, or update it on the server.'
+        )
+      : null) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
     (props.openUpdate &&

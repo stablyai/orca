@@ -54,10 +54,14 @@ let adapter: RemoteServerUpdaterAdapter = {
   }
 }
 
-export function setRemoteServerUpdaterUnavailableReason(
-  reason: Exclude<RemoteServerUpdateSupport['reason'], 'available'>
+export function setRemoteServerUpdaterUnavailable(
+  reason: Exclude<RemoteServerUpdateSupport['reason'], 'available'>,
+  installMode?: RemoteServerUpdateInstallMode
 ): void {
   unavailableReason = reason
+  if (installMode) {
+    configuredInstallMode = installMode
+  }
 }
 
 export function configureRemoteServerUpdater(
