@@ -2,7 +2,6 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
-import { findNamedReexportAtCursor } from './ecmascript-module-exports'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
@@ -20,6 +19,7 @@ import {
   resolveGrammarForFile,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
