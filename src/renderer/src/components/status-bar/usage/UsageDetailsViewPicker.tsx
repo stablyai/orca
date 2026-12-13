@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
@@ -36,7 +37,7 @@ export function formatRefillDuration(ms: number): string {
 export function useUsageDetailsChartState(open: boolean, readingsHostId: string) {
   const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
   const view = useAppStore((s) => s.usageDetailsView)
-  const setView = useAppStore((s) => s.setUsageDetailsView)
+  const setView = appStoreActions.setUsageDetailsView
 
   useEffect(() => {
     if (!open) {
