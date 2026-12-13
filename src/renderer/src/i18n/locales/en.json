@@ -35101,7 +35101,8 @@
     "relayedForwards": {
       "thisComputer": "The computer this WSL host runs on",
       "machineOffline": "{{machine}} is offline. These forwards work again once it reconnects.",
-      "hostStopped": "{{host}} is stopped. Start it on {{machine}} to use these forwards."
+      "hostStopped": "{{host}} is stopped. Start it on {{machine}} to use these forwards.",
+      "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken. Open a terminal or click Forward to wake it."
     }
   }
 }
