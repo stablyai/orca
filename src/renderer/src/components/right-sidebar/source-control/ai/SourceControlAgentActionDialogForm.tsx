@@ -39,7 +39,7 @@ export type SourceControlAgentActionDeliveryPlanState =
 
 type SourceControlAgentActionDialogFormProps = {
   actionId: SourceControlLaunchActionId
-  baseCommandInput: string
+  variablePreviews: Record<string, string>
   agentScopeNote: SourceControlAgentScopeNote | null
   agentOptions: AgentCatalogEntry[]
   selectedAgent: TuiAgent | null
@@ -89,7 +89,7 @@ function sourceControlLaunchSaveTargetFromValue(
 
 export function SourceControlAgentActionDialogForm({
   actionId,
-  baseCommandInput,
+  variablePreviews,
   agentScopeNote,
   selectedAgent,
   hasEnabledAgents,
@@ -273,7 +273,7 @@ export function SourceControlAgentActionDialogForm({
           />
           <SourceControlActionVariableChips
             actionId={actionId}
-            variablePreviews={{ basePrompt: baseCommandInput }}
+            variablePreviews={variablePreviews}
             onInsert={(variable) => {
               const separator =
                 commandTemplate.endsWith('\n') || commandTemplate.length === 0 ? '' : ' '

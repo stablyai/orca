@@ -24,6 +24,8 @@ import {
   type RunSourceControlAgentActionStartArgs
 } from './runSourceControlAgentActionStart'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { SourceControlActionTemplateVariables } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
+import { renderSourceControlActionCommandTemplate } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 
 /** Primary events own saved starts; opening an editor never authorizes execution. */
 type SavedStartArgs = Omit<
@@ -32,6 +34,7 @@ type SavedStartArgs = Omit<
 > & {
   selection: CurrentActionSelection
   basePrompt: string
+  templateVariables?: SourceControlActionTemplateVariables
   connectionId?: string | null
   onFallback: () => void
 }
@@ -78,7 +81,10 @@ export function useSavedSourceControlActionStart() {
           signal?.throwIfAborted()
           const settings = useAppStore.getState().settings
           const projection = projectSelectedSourceControlActionLaunch(recipe, agent, {
-            basePrompt: args.basePrompt,
+            renderedPrompt: renderSourceControlActionCommandTemplate(
+              recipe.commandInputTemplate ?? '{basePrompt}',
+              { ...args.templateVariables, basePrompt: args.basePrompt }
+            ),
             settings: settings
           })
           const route = isTuiAgent(agent)
