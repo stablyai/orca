@@ -50,6 +50,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.download',
     'browser.downloadCopyStream',
     'browser.drag',
+    'browser.copySelection',
     'browser.dropFiles',
     'browser.eval',
     'browser.exec',

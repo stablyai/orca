@@ -13,7 +13,7 @@ import {
   readRemoteClipboardCommandResult,
   type RemoteBrowserClipboardChord,
   type RemoteBrowserClipboardCommand
-} from './remote-browser-clipboard-command'
+} from '#shared/browser/runtime/remote-browser-clipboard-command'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 
 /**

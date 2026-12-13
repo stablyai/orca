@@ -6,6 +6,7 @@ import {
   browserPagePromptAnswerReplySchema,
   browserCertificateProceedReplySchema,
   browserCommandUnreadReplySchema,
+  browserCopySelectionReplySchema,
   browserNavigationSettledSchema
 } from './browser-command-reply-schema'
 
@@ -63,6 +64,12 @@ export const browserDialogAccept = browserPageCommand(
 export const browserDialogDismiss = browserPageCommand(
   'browser.dialog-dismiss',
   'browser.dialogDismiss'
+)
+
+export const browserCopySelection = browserPageCommandReading(
+  'browser.copy-selection',
+  'browser.copySelection',
+  rpcResultVariant('browser-copy-selection', browserCopySelectionReplySchema)
 )
 
 export const browserPagePromptAnswer = browserPageCommandReading(
