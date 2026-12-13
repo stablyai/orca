@@ -55,6 +55,7 @@ export function BotSidebarFolderRow({
   const t = useTranslate()
   const label = t('bots.folders.actions', 'Folder actions for {{name}}', { name: folder.name })
   const FolderIcon = expanded && hasChildren ? FolderOpen : Folder
+  const canDrag = drag?.onPointerDown !== undefined
   const memberCountLabel = summary
     ? t('bots.folders.memberCount', 'Bots: {{members}}', {
         members: summary.memberCount
@@ -91,7 +92,6 @@ export function BotSidebarFolderRow({
         data-bot-folder-drop-target={folder.id}
       >
         <div
-          data-project-group-header-drag-handle={drag ? '' : undefined}
           className={cn(
             'ml-1 flex min-w-0 items-center rounded-md pr-1 hover:bg-sidebar-accent',
             dropTarget && 'bg-sidebar-accent ring-1 ring-sidebar-ring ring-inset'
@@ -99,15 +99,17 @@ export function BotSidebarFolderRow({
         >
           <button
             type="button"
-            disabled={!hasChildren}
+            aria-disabled={!hasChildren || undefined}
             aria-expanded={hasChildren ? expanded : undefined}
             aria-label={rowLabel}
+            tabIndex={hasChildren ? undefined : -1}
             data-bot-folder-row={folder.id}
+            data-project-group-header-drag-handle={canDrag ? '' : undefined}
             className={cn(
               'flex min-h-7 min-w-0 flex-1 items-center gap-1 rounded-md pl-1.25 text-start text-[13px] leading-5 outline-none select-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset',
-              hasChildren && 'cursor-pointer'
+              canDrag ? 'cursor-grab active:cursor-grabbing' : hasChildren && 'cursor-pointer'
             )}
-            onClick={onToggle}
+            onClick={hasChildren ? onToggle : undefined}
           >
             <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
               {hasChildren ? (

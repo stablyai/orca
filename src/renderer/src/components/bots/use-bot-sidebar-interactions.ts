@@ -243,8 +243,12 @@ export function useBotSidebarDragging({
     if (!item) {
       return undefined
     }
+    const bucket = getProjectGroupHeaderDragBucketKey(item)
+    if ((rows.folderIdsByBucket.get(bucket)?.length ?? 0) < 2) {
+      return undefined
+    }
     return {
-      bucket: getProjectGroupHeaderDragBucketKey(item),
+      bucket,
       index: item.tabOrder,
       dragging: folderDrag.state.draggingGroupId === row.id,
       onPointerDown: (event) => folderDrag.onHandlePointerDown(event, row.id)
