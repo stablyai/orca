@@ -11,6 +11,7 @@ import {
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { runningSessionsPolicy } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import {
   answeredClaudeMove,
   buildClaudeHostMoveSummary,
@@ -119,7 +120,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     const settings = this.store?.getSettings()
     const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
-    const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
+    const policy =
+      change.runningSessions ?? runningSessionsPolicy(settings?.claudeAccountSwitchRunningSessions)
     if (!movesHost || policy === 'keep') {
       return undefined
     }

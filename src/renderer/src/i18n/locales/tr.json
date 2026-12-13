@@ -28083,6 +28083,7 @@
       "done": "Bitti",
       "include": "Otomatik geçişe dahil et",
       "keep": "Çalışan oturumlar önceki hesapta kalır.",
+      "choose": "Geçişten sonra Orca, hangi çalışan oturumların yeni hesapta yeniden başlatılacağını sorar.",
       "loadError": "Hesaplar yüklenemedi",
       "loading": "Hesaplar yükleniyor…",
       "more": "Diğer sağlayıcılar",

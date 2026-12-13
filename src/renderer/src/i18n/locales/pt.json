@@ -28597,6 +28597,7 @@
       "done": "Concluído",
       "include": "Incluir na troca automática",
       "keep": "As sessões em execução permanecem na conta anterior.",
+      "choose": "Após uma troca, o Orca pergunta quais sessões em execução reiniciar na nova conta.",
       "loadError": "Não foi possível carregar as contas",
       "loading": "Carregando contas…",
       "more": "Mais provedores",

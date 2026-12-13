@@ -28080,6 +28080,7 @@
       "done": "Fertig",
       "include": "In automatischen Wechsel einbeziehen",
       "keep": "Laufende Sitzungen bleiben beim vorherigen Konto.",
+      "choose": "Nach einem Wechsel fragt Orca, welche laufenden Sitzungen mit dem neuen Konto neu gestartet werden sollen.",
       "loadError": "Konten konnten nicht geladen werden",
       "loading": "Konten werden geladen…",
       "more": "Weitere Anbieter",

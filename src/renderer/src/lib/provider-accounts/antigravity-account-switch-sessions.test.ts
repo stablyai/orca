@@ -5,6 +5,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentAccountRestartResumeStartup } from '../agent-session/accounts/agent-account-restart-startup'
 import {
+  answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
   handleRunningAntigravityTerminalsAfterSwitch
 } from './antigravity-account-switch-sessions'
@@ -174,6 +175,28 @@ it('restarts at once for a switch made elsewhere, since nobody here can click a 
   expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH, true)).toBe('handled')
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
   expect(getAntigravityAccountSwitchPrompt()).toBeNull()
+})
+
+it('opens the Ask picker only for a switch made here, never for one made elsewhere or automatically', () => {
+  withPolicy('choose')
+  const updateSettings = vi.fn(async () => {})
+  useAppStore.setState({ updateSettings })
+  expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH, true)).toBe('handled')
+  expect(getAntigravityAccountSwitchPrompt()).toBeNull()
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
+
+  useAppStore.setState({ pendingPaneAccountRestarts: {} })
+  expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH)).toBe('handled')
+  expect(getAntigravityAccountSwitchPrompt()?.sessions.onAccount).toHaveLength(1)
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
+
+  answerAntigravityAccountSwitchPrompt('restart', { ptyIds: ['pty-1'], dontAskAgain: true })
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
+  expect(updateSettings).toHaveBeenCalledWith({ antigravityAccountSwitchRunningSessions: 'ask' })
+  expect(toast.success).toHaveBeenCalledWith(
+    expect.stringContaining('new@example.com'),
+    expect.anything()
+  )
 })
 
 it('drops a queued restart once a switch back leaves its terminal on the selected account', () => {

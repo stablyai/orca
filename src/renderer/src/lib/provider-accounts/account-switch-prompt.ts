@@ -86,6 +86,37 @@ export function pickedSwitchSessions(
   return chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
 }
 
+/** Answers an open dialog: restarts the ticked sessions and says so; "Don't ask again" returns to the default. */
+export function answerAccountSwitchPrompt(args: {
+  request: AccountSwitchPrompt
+  answer: 'restart' | 'keep'
+  options: Parameters<AccountSwitchPromptAnswer>[1]
+  copy: AccountSwitchCopy
+  queueRestarts: (ptyIds: string[]) => void
+  resetSetting: () => void
+}): void {
+  const { request, options = {} } = args
+  if (args.answer === 'restart') {
+    const picked = pickedSwitchSessions(request.sessions, options.ptyIds)
+    const ptyIds = currentPtyIds(picked)
+    if (ptyIds.length > 0) {
+      args.queueRestarts(ptyIds)
+      const { onAccount, elsewhere, cantMove } = request.sessions
+      announceAccountRestart(
+        args.copy,
+        ptyIds.length,
+        request.nextAccountLabel,
+        onAccount.length + elsewhere.length + cantMove.length - picked.length,
+        undefined,
+        onAccount.filter((session) => session.reason && picked.includes(session)).length
+      )
+    }
+  }
+  if (options.dontAskAgain) {
+    args.resetSetting()
+  }
+}
+
 type SwitchHostAttention = {
   attentionByWorktreeId: Record<string, Record<string, RuntimeTerminalAttention>>
   runtimeLivenessRequiredWorktreeIds: readonly string[]

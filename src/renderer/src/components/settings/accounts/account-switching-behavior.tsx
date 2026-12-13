@@ -169,7 +169,6 @@ export function ProviderSettings({
               copy={antigravityAccountSwitchCopy(t)}
               value={settings.antigravityAccountSwitchRunningSessions}
               onChange={(value) =>
-                value !== 'choose' &&
                 updateSettings({ antigravityAccountSwitchRunningSessions: value })
               }
             />

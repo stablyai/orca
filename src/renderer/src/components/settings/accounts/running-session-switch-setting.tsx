@@ -28,17 +28,22 @@ export function RunningSessionSwitchSetting({
   const description =
     value === 'keep'
       ? t('accounts.directory.keep', 'Running sessions stay on the previous account.')
-      : value === 'restart'
-        ? copy.agent === 'antigravity'
-          ? t(
-              'accounts.directory.restartAgy',
-              'Busy sessions stop their work and restart. Sessions without a saved chat start a new one.'
-            )
-          : t(
-              'accounts.directory.restart',
-              'Eligible sessions restart on the new account, interrupting any work in progress.'
-            )
-        : copy.settingDescription
+      : value === 'choose'
+        ? t(
+            'accounts.directory.choose',
+            'After a switch, Orca asks which running sessions to restart on the new account.'
+          )
+        : value === 'restart'
+          ? copy.agent === 'antigravity'
+            ? t(
+                'accounts.directory.restartAgy',
+                'Busy sessions stop their work and restart. Sessions without a saved chat start a new one.'
+              )
+            : t(
+                'accounts.directory.restart',
+                'Eligible sessions restart on the new account, interrupting any work in progress.'
+              )
+          : copy.settingDescription
   return (
     <SearchableSetting
       forceVisible
@@ -66,11 +71,9 @@ export function RunningSessionSwitchSetting({
           <SelectItem value="ask">
             {t('accounts.claude.switchSessions.settingAsk', 'Restart idle sessions')}
           </SelectItem>
-          {copy.agent === 'claude' && (
-            <SelectItem value="choose">
-              {t('accounts.claude.switchSessions.settingChoose', 'Ask')}
-            </SelectItem>
-          )}
+          <SelectItem value="choose">
+            {t('accounts.claude.switchSessions.settingChoose', 'Ask')}
+          </SelectItem>
           <SelectItem value="restart">
             {t('accounts.claude.switchSessions.settingRestart', 'Always restart')}
           </SelectItem>

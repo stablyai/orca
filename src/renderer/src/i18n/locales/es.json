@@ -27527,6 +27527,7 @@
       "done": "Listo",
       "include": "Incluir en el cambio automático",
       "keep": "Las sesiones en ejecución permanecen en la cuenta anterior.",
+      "choose": "Tras un cambio, Orca pregunta qué sesiones en ejecución reiniciar en la nueva cuenta.",
       "loadError": "No se pudieron cargar las cuentas",
       "loading": "Cargando cuentas…",
       "more": "Más proveedores",

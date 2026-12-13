@@ -9,7 +9,10 @@ import { isShellProcess } from '../../../../shared/agent-status/process/shell-pr
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import {
+  runningSessionsPolicy,
+  type ClaudeAccountSwitchRunningSessions
+} from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type {
   AntigravityAccountSelectResult,
@@ -166,8 +169,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     }
     const policy =
       (change.keepRunning ? 'keep' : change.runningSessions) ??
-      this.store?.getSettings().antigravityAccountSwitchRunningSessions ??
-      'ask'
+      runningSessionsPolicy(this.store?.getSettings().antigravityAccountSwitchRunningSessions)
     const runningSessions = this.moveAgyTerminals(off, { from, to: change.to, policy })
     return runningSessions ? { runningSessions } : {}
   }

@@ -28389,6 +28389,7 @@
       "done": "Terminé",
       "include": "Inclure dans le basculement automatique",
       "keep": "Les sessions en cours restent sur le compte précédent.",
+      "choose": "Après un changement, Orca demande quelles sessions en cours redémarrer sur le nouveau compte.",
       "loadError": "Impossible de charger les comptes",
       "loading": "Chargement des comptes…",
       "more": "Plus de fournisseurs",
