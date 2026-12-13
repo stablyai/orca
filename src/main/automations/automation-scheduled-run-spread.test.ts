@@ -154,8 +154,12 @@ describe('due pass after a missed tick', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => [],
-        getLatestAutomationOccurrence: (entry, now) =>
-          latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now ?? Date.now(), 'UTC'),
+        getLatestAutomationOccurrence: (entry, now) => {
+          if (now === undefined) {
+            throw new Error('the due pass passes its own now')
+          }
+          return latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now, 'UTC')
+        },
         getAutomationScheduleSpreadMs: (entry, occurrence) =>
           automationScheduleSpreadMs(entry, occurrence, 'UTC')
       },
