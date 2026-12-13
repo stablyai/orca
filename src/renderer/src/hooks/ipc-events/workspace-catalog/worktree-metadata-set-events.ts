@@ -1,6 +1,9 @@
 import { applyHostSleptTerminals } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
-import { dropSleptRemoteMirroredPtyIds } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
+import {
+  cancelBufferedSleptRemoteMirroredPtyDrops,
+  dropSleptRemoteMirroredPtyIds
+} from '@/runtime/web-session-tabs-sync/snapshots/slept-remote-pty-drop-batch'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   getRepoExecutionHostId,
@@ -99,7 +102,9 @@ export function applyHostWorkspaceRowEvent(
       )
       applyHostSleptTerminals(environmentId, { ...event, terminalHandles: acceptedHandles })
       if (event.phase === 'committed') {
-        dropSleptRemoteMirroredPtyIds(event.worktreeId, acceptedPtyIds)
+        dropSleptRemoteMirroredPtyIds(environmentId, event.worktreeId, acceptedPtyIds)
+      } else {
+        cancelBufferedSleptRemoteMirroredPtyDrops(environmentId, event.worktreeId, acceptedPtyIds)
       }
     }
 

@@ -240,28 +240,28 @@ export function applyWebSessionTabsStorePatch(
   return settleHostMirror
 }
 
-/** Drop committed-slept remote PTYs from mirrored live-activity state for one workspace. */
-export function dropSleptRemoteMirroredPtyIds(
-  worktreeId: string,
-  committedPtyIds: readonly string[]
+/** Drop committed-slept remote PTYs from mirrored live-activity state in one store write. */
+export function applySleptRemoteMirroredPtyDrops(
+  dropsByWorktree: ReadonlyMap<string, ReadonlySet<string>>
 ): void {
-  if (committedPtyIds.length === 0) {
+  if (dropsByWorktree.size === 0) {
     return
   }
-  const slept = new Set(committedPtyIds)
   useAppStore.setState((current) => {
-    const scopedTabs = current.tabsByWorktree[worktreeId]
-    if (!scopedTabs || scopedTabs.length === 0) {
-      return current
-    }
     const draft = recordDraft(current.ptyIdsByTabId)
-    for (const tab of scopedTabs) {
-      const ptyIds = current.ptyIdsByTabId[tab.id]
-      if (ptyIds?.some((id) => slept.has(id))) {
-        draft.set(
-          tab.id,
-          ptyIds.filter((id) => !slept.has(id))
-        )
+    for (const [worktreeId, slept] of dropsByWorktree) {
+      const scopedTabs = current.tabsByWorktree[worktreeId]
+      if (!scopedTabs || scopedTabs.length === 0 || slept.size === 0) {
+        continue
+      }
+      for (const tab of scopedTabs) {
+        const ptyIds = current.ptyIdsByTabId[tab.id]
+        if (ptyIds?.some((id) => slept.has(id))) {
+          draft.set(
+            tab.id,
+            ptyIds.filter((id) => !slept.has(id))
+          )
+        }
       }
     }
     const next = draft.finish()
