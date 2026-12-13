@@ -9,9 +9,9 @@ describe('activateOrcaTerminalUnicodeProvider', () => {
     terminal.loadAddon(new Unicode11Addon())
     activateOrcaTerminalUnicodeProvider(terminal)
 
-    // U+1FAE8 (Unicode 15), U+1F90C (13) and U+1FAB6 (13) beside U+1F600, which Unicode 11 already measures wide.
+    // U+1FAE8 (Unicode 15) with VS16, U+1F90C (13) and U+1FAB6 (13) beside U+1F600, which Unicode 11 already measures wide.
     await new Promise<void>((resolve) =>
-      terminal.write('X\u{1FAE8}\u{1F90C}\u{1FAB6}\u{1F600}Y', resolve)
+      terminal.write('X\u{1FAE8}\u{FE0F}\u{1F90C}\u{1FAB6}\u{1F600}Y', resolve)
     )
 
     expect(terminal.buffer.active.cursorX).toBe(10)
