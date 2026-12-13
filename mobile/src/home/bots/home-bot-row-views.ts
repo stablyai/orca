@@ -38,6 +38,7 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
+import { mobileBotPlaceKey, mobileBotRowKey } from '../../bots/mobile-bot-favorite-rows'
 
 export type HomeRowBase = {
   /** Unique across computers, and the same whichever computer relays a server's bot. */
@@ -154,9 +155,7 @@ function botDot(agents: readonly HomeAgentEntry[], paused: boolean, now: number)
 
 /** Where a row runs, kept apart from which paired computer reached it. */
 export function placeKey(computer: BotComputerAnswer): string {
-  return computer.executionHost !== LOCAL_EXECUTION_HOST_ID && computer.installationId
-    ? `install:${computer.installationId}`
-    : computer.key
+  return mobileBotPlaceKey(computer.key, computer.executionHost, computer.installationId)
 }
 
 export type Place = Pick<
@@ -205,7 +204,7 @@ export function botRow(
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
   return {
     kind: 'bot',
-    key: `${place.placeKey}\nbot:${bot.id}`,
+    key: mobileBotRowKey(place.placeKey, 'bot', bot.id),
     placeKey: place.placeKey,
     computerKey: place.computerKey,
     pairedHostId: place.pairedHostId,
@@ -257,7 +256,7 @@ export function groupRow(
   const line = mobileBotGroupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
   return {
     kind: 'group',
-    key: `${place.placeKey}\ngroup:${group.id}`,
+    key: mobileBotRowKey(place.placeKey, 'group', group.id),
     placeKey: place.placeKey,
     computerKey: place.computerKey,
     pairedHostId: place.pairedHostId,
@@ -310,7 +309,7 @@ export function keptRows(
   const botsById = groups.length > 0 ? new Map(bots.map((bot) => [bot.id, bot])) : undefined
   return [
     ...bots.map((bot): HomeBotRow => ({
-      ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
+      ...kept(mobileBotRowKey(place.placeKey, 'bot', bot.id), bot.name),
       kind: 'bot',
       bot,
       dot: null,
@@ -318,7 +317,7 @@ export function keptRows(
       asking: false
     })),
     ...groups.map((group): HomeBotRow => ({
-      ...kept(`${place.placeKey}\ngroup:${group.id}`, group.name),
+      ...kept(mobileBotRowKey(place.placeKey, 'group', group.id), group.name),
       kind: 'group',
       group,
       faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({

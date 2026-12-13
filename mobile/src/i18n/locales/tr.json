@@ -6886,6 +6886,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "Favoriler",
+      "mark": "Favori",
+      "add": "{{name}} favorilere ekle",
+      "remove": "{{name}} favorilerden çıkar",
+      "only": "Yalnızca favorileri göster",
+      "all": "Tüm botları göster",
+      "attention": "İlgi bekleyen gizli öğe · {{total}}"
+    },
     "section": {
       "title": "Botlar",
       "summary": "{{title}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",

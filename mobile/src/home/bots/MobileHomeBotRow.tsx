@@ -1,5 +1,11 @@
 import { memo, useMemo } from 'react'
 import { Users } from 'lucide-react-native'
+import { View } from 'react-native'
+import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import { homeListStylesSheet } from '../home-list-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { spacing } from '../../theme/mobile-theme'
+import type { favoriteBotRows } from '../../bots/mobile-bot-favorite-rows'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
@@ -76,6 +82,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
         )
       }
       title={row.title}
+      favorite={row}
       unread={row.unread}
       preview={
         // A shared agent's row names no computer: it runs on its owner's.
@@ -122,6 +129,56 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
 export function spansComputers(rows: readonly HomeBotRow[]): boolean {
   const first = rows[0]?.placeKey
   return rows.some((row) => row.placeKey !== first)
+}
+
+export function MobileHomeBotGroups({
+  grouped,
+  shown,
+  onOpen
+}: {
+  grouped: boolean
+  shown: ReturnType<typeof favoriteBotRows<HomeBotRow>>
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
+}) {
+  const styles = useThemedStyles(homeListStylesSheet)
+  const t = useMobileTranslation()
+  const computers = useMemo(() => homeBotRowsByComputer(shown.rest), [shown.rest])
+  const named = useMemo(() => new Set(shown.pinned.map((row) => row.key)), [shown.pinned])
+  if (!grouped) {
+    return (
+      <View style={[styles.group, { marginTop: spacing.sm }]}>
+        <MobileHomeBotRows rows={shown.rows} grouped onOpen={onOpen} />
+      </View>
+    )
+  }
+  return (
+    <>
+      {shown.pinned.length > 0 ? (
+        <>
+          <MobileHomeSectionHeading
+            title={t('bots.favorites.title', 'Favorites')}
+            count={shown.pinned.length}
+            first
+          />
+          <View style={styles.group}>
+            <MobileHomeBotRows rows={shown.pinned} grouped nameComputer={named} onOpen={onOpen} />
+          </View>
+        </>
+      ) : null}
+      {computers.map((computer, index) => (
+        <View key={computer.placeKey}>
+          <MobileHomeSectionHeading
+            title={computer.label}
+            count={computer.rows.length}
+            first={index === 0 && !shown.pinned.length}
+          />
+          <View style={styles.group}>
+            <MobileHomeBotRows rows={computer.rows} grouped onOpen={onOpen} />
+          </View>
+        </View>
+      ))}
+    </>
+  )
 }
 
 /** The rows' computers, in the order their first rows come. */

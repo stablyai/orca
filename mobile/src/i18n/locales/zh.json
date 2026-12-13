@@ -6882,6 +6882,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "已关注",
+      "mark": "已关注",
+      "add": "关注置顶 {{name}}",
+      "remove": "取消关注 {{name}}",
+      "only": "仅看关注",
+      "all": "显示全部 Bot",
+      "attention": "另有 {{total}} 项待处理"
+    },
     "link": {
       "updateOrca": "更新 Orca",
       "openRequestFailed": "无法打开请求",

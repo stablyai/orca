@@ -1,6 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
-import { ChevronDown, Plus } from 'lucide-react-native'
+import { ChevronDown, Plus, Star } from 'lucide-react-native'
+import { MobileBotFavoritesNotice } from './MobileBotFavoriteControls'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type {
   BotsListEndLine,
@@ -25,12 +26,14 @@ export function MobileBotsSectionHeader({
   collapsed: savedCollapsed,
   pending,
   onToggle,
+  onFavoritesOnly,
   onNew
 }: {
   section: Section
   collapsed: boolean
   pending: boolean
   onToggle: () => void
+  onFavoritesOnly: (only: boolean) => void
   /** Gets the "+" so a menu can drop from it. */
   onNew: ((anchor: RefObject<HostInstance | null>) => void) | null
 }) {
@@ -62,7 +65,7 @@ export function MobileBotsSectionHeader({
       </>
     ) : undefined
   // Outside the header's toggle, so VoiceOver reaches it as its own button.
-  const action = onNew ? (
+  const add = onNew ? (
     <Pressable
       ref={addRef}
       onPress={() => onNew(addRef)}
@@ -73,27 +76,60 @@ export function MobileBotsSectionHeader({
       <Plus size={16} color={colors.textSecondary} />
     </Pressable>
   ) : undefined
-  return (
-    <SectionHeader
-      title={t('bots.section.title', 'Bots')}
-      count={count > 0 ? count : undefined}
-      trailing={trailing}
-      action={action}
-      accessibilityLabel={t(
-        'bots.section.summary',
-        '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-        {
-          title: section.title,
-          total: preview.total,
-          attention: needsYou,
-          unread: preview.unread,
-          working: preview.working
+  const favorites = section.botFavorites
+  const action = favorites ? (
+    <View style={styles.actions}>
+      <Pressable
+        onPress={() => onFavoritesOnly(!favorites.only)}
+        accessibilityRole="button"
+        accessibilityLabel={
+          favorites.only
+            ? t('bots.favorites.all', 'Show all bots')
+            : t('bots.favorites.only', 'Show favorites only')
         }
-      )}
-      // A list with no bot has nothing to fold.
-      expanded={canCollapse ? !collapsed : undefined}
-      onToggle={canCollapse ? onToggle : undefined}
-    />
+        accessibilityState={{ selected: favorites.only }}
+        style={({ pressed }) => [styles.filter, pressed && pressedStyle]}
+      >
+        <Star
+          size={16}
+          color={favorites.only ? colors.accentBlue : colors.textSecondary}
+          fill={favorites.only ? colors.accentBlue : 'none'}
+        />
+      </Pressable>
+      {add}
+    </View>
+  ) : (
+    add
+  )
+  return (
+    <>
+      <SectionHeader
+        title={t('bots.section.title', 'Bots')}
+        count={count > 0 ? count : undefined}
+        trailing={trailing}
+        action={action}
+        accessibilityLabel={t(
+          'bots.section.summary',
+          '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+          {
+            title: section.title,
+            total: preview.total,
+            attention: needsYou,
+            unread: preview.unread,
+            working: preview.working
+          }
+        )}
+        // A list with no bot has nothing to fold.
+        expanded={canCollapse ? !collapsed : undefined}
+        onToggle={canCollapse ? onToggle : undefined}
+      />
+      {!collapsed && favorites && favorites.hiddenAttention > 0 ? (
+        <MobileBotFavoritesNotice
+          total={favorites.hiddenAttention}
+          onPress={() => onFavoritesOnly(false)}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -208,6 +244,14 @@ const ADD_TARGET = 44
 const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  filter: {
+    width: ADD_TARGET,
+    height: ADD_TARGET,
+    marginVertical: ADD_OVERHANG,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   // Pulled in at the sides, so the drawn "+" sits 12 pt from the chevron.
   add: {
     width: ADD_TARGET,

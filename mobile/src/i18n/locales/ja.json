@@ -6962,6 +6962,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "お気に入り",
+      "mark": "お気に入り",
+      "add": "{{name}} をお気に入りに追加",
+      "remove": "{{name}} をお気に入りから削除",
+      "only": "お気に入りのみ表示",
+      "all": "すべてのボットを表示",
+      "attention": "要対応の非表示項目 · {{total}} 件"
+    },
     "link": {
       "updateOrca": "Orca を更新",
       "openRequestFailed": "リクエストを開けませんでした",

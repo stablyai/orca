@@ -6424,6 +6424,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "Favorites",
+      "mark": "Favorite",
+      "add": "Add {{name}} to favorites",
+      "remove": "Remove {{name}} from favorites",
+      "only": "Show favorites only",
+      "all": "Show all bots",
+      "attention": "Needs you · {{total}} hidden"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared.",

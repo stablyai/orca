@@ -17,6 +17,7 @@ import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './use-bot-purposes'
 import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
+import { useMobileBotFavorites } from './mobile-bot-favorites'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
 
@@ -48,6 +49,7 @@ export function useHostBotSections(args: {
     paused = false
   } = args
   const opens = useHostBotListOpens(args.hostId)
+  const { keys, only } = useMobileBotFavorites(args.hostId)
   const pausedOpen = opens.has(HOST_BOTS_PAUSED_OPEN_KEY)
   const searching = search.trim() !== ''
   const folds = useMemo(
@@ -77,6 +79,7 @@ export function useHostBotSections(args: {
   const sections = useMemo(
     () =>
       buildHostBotSections({
+        favorites: { keys, only },
         rows,
         listings,
         collapsedGroups: folds,
@@ -91,6 +94,8 @@ export function useHostBotSections(args: {
         t
       }),
     [
+      keys,
+      only,
       rows,
       listings,
       folds,

@@ -6968,6 +6968,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "즐겨찾기",
+      "mark": "즐겨찾기",
+      "add": "{{name}} 즐겨찾기에 추가",
+      "remove": "{{name}} 즐겨찾기에서 삭제",
+      "only": "즐겨찾기만 표시",
+      "all": "모든 봇 표시",
+      "attention": "확인이 필요한 숨겨진 항목 {{total}}개"
+    },
     "search": {
       "pausedMatches_one": "일치하는 일시 중지된 봇 {{count}}개",
       "pausedMatches_other": "일치하는 일시 중지된 봇 {{count}}개",

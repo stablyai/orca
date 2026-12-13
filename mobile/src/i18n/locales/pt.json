@@ -7136,6 +7136,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "Favoritos",
+      "mark": "Favorito",
+      "add": "Adicionar {{name}} aos favoritos",
+      "remove": "Remover {{name}} dos favoritos",
+      "only": "Mostrar apenas favoritos",
+      "all": "Mostrar todos os bots",
+      "attention": "Precisam de atenção · {{total}} ocultos"
+    },
     "link": {
       "updateOrca": "Atualize o Orca",
       "openRequestFailed": "Não foi possível abrir o pedido",

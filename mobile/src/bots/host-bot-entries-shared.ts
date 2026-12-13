@@ -12,6 +12,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { HostBotListing } from './host-bot-listing'
+import type { MobileBotFavorites } from './mobile-bot-favorites'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import type { HostBotChatTrees } from './bot-chat-tree-reads'
 import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
@@ -22,6 +23,7 @@ import {
 } from '../../../src/shared/quick-open/quick-open-path-search'
 
 export type HostBotSectionInputs = {
+  favorites?: MobileBotFavorites
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]

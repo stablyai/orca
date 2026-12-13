@@ -18,6 +18,7 @@ import {
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
 import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
+import { setHostFavoritesOnly } from './mobile-bot-favorites'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
@@ -105,6 +106,11 @@ export function useMobileBotsListParts(
     return (
       <MobileBotsSectionHeader
         section={section}
+        onFavoritesOnly={(only) => {
+          if (hostId) {
+            setHostFavoritesOnly(hostId, only)
+          }
+        }}
         collapsed={collapsedKeys.has(collapseKey)}
         pending={pendingKeys.has(collapseKey)}
         onToggle={() => {
@@ -165,6 +171,7 @@ export function useMobileBotsListParts(
     return groupFacts ? (
       <MobileBotGroupRow
         item={item}
+        favorite={view.botFavorite}
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
