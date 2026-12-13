@@ -69,6 +69,7 @@ function WorkerTranscript({
   const { dispatchId } = preview.worker
   const host = useContext(NativeChatSubagentSheetHost)
   const childId = preview.childPath?.at(-1)
+  const transcriptKey = `worker-preview:${dispatchId}:${childId ?? ''}`
   const journal = useCodexWorkerDispatchJournal(sessionId, target, dispatchId, isVisible)
   const { prompt, turnItems, working, turnId, read, history } = journal
   const journalOwner = useMemo(() => ({ sessionId, target }), [sessionId, target])
@@ -110,6 +111,7 @@ function WorkerTranscript({
     showJump,
     jumpToLatest
   } = useBotTranscriptFollow({
+    transcriptKey,
     itemCount: rows.length + heads.length,
     isWorking: scopeWorking === true,
     isVisible
@@ -171,7 +173,7 @@ function WorkerTranscript({
         forwardedGesture={forwardedGesture}
         showJump={showJump}
         onJump={jumpToLatest}
-        memoryKey={`worker-preview:${dispatchId}:${childId ?? ''}`}
+        memoryKey={transcriptKey}
       >
         <div className={nativeChatTranscriptOuterClass(true)}>
           <NativeChatTranscriptColumn ref={contentRef}>

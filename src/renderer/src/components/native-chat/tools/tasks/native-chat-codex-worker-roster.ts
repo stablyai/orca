@@ -1,3 +1,8 @@
+import {
+  codexCollabRowAgentIds,
+  isCodexCollabToolRowName
+} from '../../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { parseAgentJournalItemKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
@@ -14,7 +19,8 @@ function turnOf(item: AgentJournalRenderItem | undefined): string | undefined {
 export function scopeCodexWorkerRoster(
   items: readonly AgentJournalRenderItem[],
   turn: AgentJournalRenderItem,
-  scoped: readonly AgentJournalRenderItem[]
+  scoped: readonly AgentJournalRenderItem[],
+  retained?: StructuredAgentSubagentRoster
 ): { items: readonly AgentJournalRenderItem[]; missingRoster: boolean } {
   const turns = items.flatMap((item) => {
     const record = item.agentId === undefined && readAgentJournalTurn(item.body)
@@ -38,6 +44,28 @@ export function scopeCodexWorkerRoster(
         }
         scopedRows.push(item)
       }
+    }
+  }
+  // A resumed helper's first output can lag both its caller and its off-page roster revision.
+  const missing = new Set(scopedChildren.keys())
+  for (const { body, producerKind } of scoped) {
+    if (
+      producerKind !== 'background' &&
+      body.kind === 'tool-call' &&
+      body.state !== 'failed' &&
+      isCodexCollabToolRowName(body.name)
+    ) {
+      for (const id of codexCollabRowAgentIds(body.input)) {
+        missing.add(id)
+      }
+    }
+  }
+  const from = readAgentJournalTurn(turn.body)?.startedAt ?? turn.observedAt
+  const until =
+    turns.find(({ item }) => compareAgentJournalItems(item, turn) > 0)?.startedAt ?? Infinity
+  for (const { entry } of retained?.values() ?? []) {
+    if (entry.startedAt !== undefined && entry.startedAt >= from && entry.startedAt < until) {
+      missing.add(entry.id)
     }
   }
   const roster: AgentJournalRenderItem[] = []
@@ -79,13 +107,13 @@ export function scopeCodexWorkerRoster(
     } else if (turn.itemId === originalId || rowsHere) {
       roster.push(rosterInTurn(item, previousRun(block, rowsHere), turn, rowsHere?.[0]))
     }
-    scopedChildren.delete(block.id)
+    missing.delete(block.id)
   }
   return {
     items: [...scoped.filter((item) => !rosterItems.has(item.itemId)), ...roster].sort(
       compareAgentJournalItems
     ),
-    missingRoster: scopedChildren.size > 0
+    missingRoster: missing.size > 0
   }
 }
 

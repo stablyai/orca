@@ -30,6 +30,7 @@ export function useBotTranscriptFollow({
   preserveReaderOnViewportResize = false,
   ...input
 }: {
+  transcriptKey?: string
   itemCount: number
   isWorking: boolean
   isVisible: boolean

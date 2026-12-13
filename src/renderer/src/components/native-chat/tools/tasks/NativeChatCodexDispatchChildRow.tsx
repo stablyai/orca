@@ -1,5 +1,6 @@
 import { useContext } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { NativeChatCodexWorkerScope } from './NativeChatCodexWorkerScope'
 import {
   openNativeChatWorkerPreview,
   type NativeChatWorkerPreview
@@ -34,19 +35,26 @@ export function NativeChatCodexDispatchChildRow({
   const current = codexDispatchChildActivity(worker, journal)
   return (
     <div data-native-chat-row={rowId}>
-      <NativeChatSubagentRun
-        disclosureId={rowId}
-        block={{
-          type: 'subagent-group',
-          groupId: rowId,
-          agents: [codexWorkerSubagentEntry(current, journal.options)]
-        }}
-        onOpenSubagent={
-          host
-            ? () => openNativeChatWorkerPreview(host.paneKey, { ...preview, worker: current })
-            : undefined
-        }
-      />
+      <NativeChatCodexWorkerScope
+        sessionId={worker.chatSessionId!}
+        worktreeId={worker.worktreeId}
+        target={target}
+        isVisible={isVisible}
+      >
+        <NativeChatSubagentRun
+          disclosureId={rowId}
+          block={{
+            type: 'subagent-group',
+            groupId: rowId,
+            agents: [codexWorkerSubagentEntry(current, journal.options)]
+          }}
+          onOpenSubagent={
+            host
+              ? () => openNativeChatWorkerPreview(host.paneKey, { ...preview, worker: current })
+              : undefined
+          }
+        />
+      </NativeChatCodexWorkerScope>
     </div>
   )
 }

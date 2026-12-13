@@ -1,4 +1,5 @@
 import { useContext, useMemo } from 'react'
+import { NativeChatCodexWorkerScope } from './NativeChatCodexWorkerScope'
 import {
   openNativeChatWorkerPreview,
   type NativeChatWorkerPreview
@@ -68,15 +69,22 @@ function InlineChildren({
     return null
   }
   return (
-    <div className="ml-5 flex flex-col gap-1 border-l border-border/60 pl-2">
-      <NativeChatCodexWorkerChildRows
-        rows={rows}
-        heads={heads}
-        dispatches={dispatches}
-        target={target}
-        isVisible={isVisible}
-        openChild={open}
-      />
-    </div>
+    <NativeChatCodexWorkerScope
+      sessionId={sessionId}
+      worktreeId={preview.worker.worktreeId}
+      target={target}
+      isVisible={isVisible}
+    >
+      <div className="ml-5 flex flex-col gap-1 border-l border-border/60 pl-2">
+        <NativeChatCodexWorkerChildRows
+          rows={rows}
+          heads={heads}
+          dispatches={dispatches}
+          target={target}
+          isVisible={isVisible}
+          openChild={open}
+        />
+      </div>
+    </NativeChatCodexWorkerScope>
   )
 }

@@ -1,3 +1,4 @@
+import { foldStructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import { expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
@@ -95,4 +96,28 @@ it('shows a resumed child in its new dispatch without replacing the previous res
   ).toBe(true)
   items.splice(6, 1) // A resumed run's roster can arrive before its first transcript row.
   expect(read('second')?.label).toBe('Story helper')
+  const retained = foldStructuredAgentSubagentRoster(new Map(), items)
+  const beforeOutput = items.slice(4)
+  expect(codexWorkerDispatchJournal(beforeOutput, 'second', [], retained).missingRoster).toBe(true)
+  expect(codexWorkerDispatchJournal(beforeOutput, 'third', [], retained).missingRoster).toBe(false)
+  const resume: AgentJournalRenderItem = {
+    itemId: 'resume',
+    sequence: 7,
+    observedAt: 7,
+    revision: 1,
+    turnScope: scope('second'),
+    body: {
+      kind: 'tool-call',
+      name: 'followup_task',
+      state: 'completed',
+      input: { agents: ['child'] }
+    }
+  }
+  items.splice(6, 0, resume)
+  const tail = items.slice(4)
+  expect(codexWorkerDispatchJournal(tail, 'second').missingRoster).toBe(true)
+  expect(codexWorkerDispatchJournal(tail, 'third').missingRoster).toBe(false)
+  expect(codexWorkerDispatchJournal(items, 'second').missingRoster).toBe(false)
+  expect(read('second')?.label).toBe('Story helper')
+  expect(read('third')).toBeUndefined()
 })

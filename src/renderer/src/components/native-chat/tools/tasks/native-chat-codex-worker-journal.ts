@@ -1,4 +1,9 @@
 import { useMemo } from 'react'
+import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
+import {
+  describeLatestToolCall,
+  selectActiveToolCall
+} from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { useCodexWorkerPreviewHistory } from './use-codex-worker-preview-history'
 import { scopeCodexWorkerRoster } from './native-chat-codex-worker-roster'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
@@ -59,7 +64,8 @@ export function useCodexWorkerJournalTarget(
 export function codexWorkerDispatchJournal(
   items: readonly AgentJournalRenderItem[],
   dispatchId: string,
-  submissions: readonly AgentJournalSubmission[] = []
+  submissions: readonly AgentJournalSubmission[] = [],
+  retained?: StructuredAgentSubagentRoster
 ) {
   const task = items.find(
     (item) =>
@@ -94,7 +100,7 @@ export function codexWorkerDispatchJournal(
             (!nextTurn || compareAgentJournalItems(item, nextTurn) < 0)
       )
     : []
-  const roster = turn ? scopeCodexWorkerRoster(items, turn, scoped) : undefined
+  const roster = turn ? scopeCodexWorkerRoster(items, turn, scoped, retained) : undefined
   const rows = scoped.flatMap((item) => {
     const message = item.agentId === undefined && projectStructuredItemToNativeChat(item)
     return message ? codexWorkerTranscriptRow(message) : []
@@ -114,6 +120,21 @@ export function codexWorkerDispatchJournal(
     turnItems: roster?.items ?? scoped,
     missingRoster: roster?.missingRoster ?? false
   }
+}
+
+export function codexWorkerActivity(
+  rows: ReturnType<typeof codexWorkerTranscriptRows>,
+  working: boolean
+): string | undefined {
+  if (working) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const call = selectActiveToolCall(rows[i].tools, {})
+      if (call) {
+        return describeLatestToolCall(call)
+      }
+    }
+  }
+  return rows.findLast((row) => row.text)?.text
 }
 
 export function codexWorkerTranscriptRows(messages: readonly NativeChatMessage[]) {
@@ -147,8 +168,14 @@ export function useCodexWorkerDispatchJournal(
     showsPromptSuggestions: false
   })
   const journal = useMemo(
-    () => codexWorkerDispatchJournal(read.state.items, dispatchId, read.state.submissions),
-    [read.state.items, dispatchId, read.state.submissions]
+    () =>
+      codexWorkerDispatchJournal(
+        read.state.items,
+        dispatchId,
+        read.state.submissions,
+        read.state.subagentRoster
+      ),
+    [read.state.items, dispatchId, read.state.submissions, read.state.subagentRoster]
   )
   const working =
     read.state.working === true &&

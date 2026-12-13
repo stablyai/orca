@@ -5,7 +5,10 @@ import type {
   NativeChatPreviewWorker,
   NativeChatWorkerPreview
 } from '../../subagents/native-chat-open-subagent'
-import type { useCodexWorkerDispatchJournal } from './native-chat-codex-worker-journal'
+import {
+  codexWorkerActivity,
+  type useCodexWorkerDispatchJournal
+} from './native-chat-codex-worker-journal'
 
 /** The host records workers launched through Orchestration as agent-start facts, not provider subagents. */
 export function codexDispatchChildren(
@@ -68,6 +71,7 @@ export function codexDispatchChildActivity(
     ...worker,
     state,
     settledAt: lifecycle?.completedAt ?? null,
+    progressNote: working ? codexWorkerActivity(rows, working) : undefined,
     summary: state === 'completed' ? rows.findLast((row) => row.text)?.text : undefined
   }
 }
