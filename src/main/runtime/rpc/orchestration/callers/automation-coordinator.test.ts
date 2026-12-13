@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createSessionCallerHarness,
   idOf,
+  WORKER_HANDLE,
   orchestrationRequest,
   resultOf,
   type SessionCallerHarness
@@ -17,6 +18,8 @@ vi.mock(
 )
 
 const NIGHTLY = 'automation:nightly'
+// A valid automation id, and a valid stable pane leaf.
+const UUID_LEAF_PANE = 'tab_worker:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 describe('headless automation coordinator', () => {
   let h: SessionCallerHarness
@@ -26,6 +29,11 @@ describe('headless automation coordinator', () => {
     // The runtime's own lookups, not the fixture's stubs, must bind an automation caller by its address.
     vi.mocked(h.runtime.getTerminalPaneKey).mockRestore()
     vi.mocked(h.runtime.getLiveTerminalPaneKey).mockRestore()
+    const paneKey = h.runtime.getTerminalPaneKey.bind(h.runtime)
+    const terminalPane = (handle: string) =>
+      handle === WORKER_HANDLE ? UUID_LEAF_PANE : paneKey(handle)
+    vi.spyOn(h.runtime, 'getTerminalPaneKey').mockImplementation(terminalPane)
+    vi.spyOn(h.runtime, 'getLiveTerminalPaneKey').mockImplementation(terminalPane)
   })
 
   afterEach(() => {
@@ -76,6 +84,18 @@ describe('headless automation coordinator', () => {
       ok: false,
       error: { code: 'consumer_fenced' }
     })
+  })
+
+  it('keeps a UUID-shaped automation id apart from the terminal pane with that leaf', async () => {
+    // The terminal's pane leaf is this UUID; matching by parsed leaf would hand the terminal this Run.
+    const leaf = UUID_LEAF_PANE.slice(UUID_LEAF_PANE.indexOf(':') + 1)
+    const run = idOf(
+      resultOf(
+        await call('orchestration.runCreate', { objective: 'u', from: `automation:${leaf}` })
+      ).run
+    )
+    const terminal = await call('orchestration.check', { terminal: WORKER_HANDLE })
+    expect(terminal).not.toMatchObject({ ok: true, result: { runId: run } })
   })
 
   it('refuses a malformed automation address before any effect', async () => {

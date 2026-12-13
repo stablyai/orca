@@ -33,7 +33,7 @@ import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
-import { workerStartNext } from './start/automation-coordinator-start'
+import { withAutomationWait, workerStartNext } from './start/automation-coordinator-start'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -114,7 +114,7 @@ export async function startWorker(
       callerScope: ctx.callerScope
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
-    const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
+    const placed = withAutomationWait(params, ctx, receipt, { mode })
     return withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
   }
   const receipt = await startLocalWorker({
