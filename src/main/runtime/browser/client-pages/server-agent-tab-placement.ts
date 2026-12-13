@@ -1,12 +1,14 @@
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
-  agentHasWorkspace,
-  type AgentWorkspaceSet
-} from '../../workspaces/process-listing/agent-workspace-set'
+  folderWorkspaceKey,
+  workspaceKeyOfRow
+} from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
+import { botOwnerOf, type BotWorkspacePlaceStore } from '../../../bots/bot-workspace-place'
+import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
+import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import {
   assertClientOpenableUrl,
   canPlacePairedPage,
@@ -16,29 +18,46 @@ import {
 } from './browser-client-page-opening'
 
 import { activeBrowserDesktopDeviceIdsForRegistry } from '../../browser-host/leases/browser-host-lease-controllers'
-import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+import type {
+  ReadBrowserWorkspace,
+  RuntimeBrowserCommandHost
+} from '../commands/browser-command-contracts'
 
-/** True when `worktreeId` belongs to a bot shared with at least one teammate account. */
+type SharedBotStore = Omit<BotWorkspacePlaceStore, 'getBots'> & {
+  getBots?: () => readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
+}
+
+/** True when the workspace is, or nests under, a teammate-shared bot's Home; read only if one exists. */
 export async function isSharedBotWorkspace(
-  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[],
-  readAgentWorkspaceSet: (botId: string) => Promise<AgentWorkspaceSet | null>,
-  worktreeId: string
+  store: SharedBotStore | null,
+  readWorkspace: ReadBrowserWorkspace
 ): Promise<boolean> {
-  const sharedBots = bots.filter((bot) =>
+  const sharedBots = (store?.getBots?.() ?? []).filter((bot) =>
     bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share))
   )
-  for (const bot of sharedBots) {
-    if (folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId) {
-      return true
-    }
+  if (sharedBots.length === 0) {
+    return false
   }
-  for (const bot of sharedBots) {
-    const workspaces = await readAgentWorkspaceSet(bot.id)
-    if (workspaces && agentHasWorkspace(workspaces, worktreeId)) {
-      return true
-    }
+  const workspace = await readWorkspace()
+  if (!workspace) {
+    return false
   }
-  return false
+  const key = workspaceKeyOfRow(workspace.id)
+  // A shared bot's Home counts even when bots are disabled or another live stamp wins.
+  if (sharedBots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === key)) {
+    return true
+  }
+  const ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
+  const owner = botOwnerOf(
+    store,
+    { workspaceId: key, executionHostId: workspace.hostId },
+    { ownInstallationId }
+  )
+  return (
+    owner?.kind === 'bot' &&
+    sharedBots.some((bot) => bot.id === owner.botId) &&
+    (!ownInstallationId || !owner.installationId || owner.installationId === ownInstallationId)
+  )
 }
 
 /** True when placing an agent tab on a single paired desktop would hide it from other members or desktops. */
@@ -47,7 +66,7 @@ export async function hasSharedBrowserAudience(
     RuntimeBrowserCommandHost,
     'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry' | 'isSharedBrowserWorkspace'
   >,
-  worktreeId: string | undefined,
+  readWorkspace: ReadBrowserWorkspace,
   signal?: AbortSignal
 ): Promise<boolean> {
   const leases = host.getBrowserHostLeaseRegistry()
@@ -57,9 +76,7 @@ export async function hasSharedBrowserAudience(
     deviceIds.add(deviceId)
   }
   signal?.throwIfAborted()
-  const shared =
-    deviceIds.size > 1 ||
-    (worktreeId !== undefined && Boolean(await host.isSharedBrowserWorkspace?.(worktreeId)))
+  const shared = deviceIds.size > 1 || Boolean(await host.isSharedBrowserWorkspace?.(readWorkspace))
   signal?.throwIfAborted()
   return shared
 }

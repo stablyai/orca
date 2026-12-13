@@ -131,6 +131,7 @@ describe('createRoutedWebSocketAgentSelector', () => {
     const secure = selectAgent('wss://open.larksuite.com/ws')
     const plain = selectAgent('ws://127.0.0.1:8080/ws')
     expect(secure.protocol).toBe('https:')
+    expect(selectAgent('WSS://wake.test/socket')).toBe(secure)
     expect(plain.protocol).toBe('http:')
 
     const forgetSecure = vi.spyOn(secure, 'forgetFailedProxies')

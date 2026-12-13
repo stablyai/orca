@@ -77,6 +77,7 @@ export function normalizeKimiEvent(
     agentType: 'kimi',
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
+    interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     // Why: Kimi ends a cancelled turn with Interrupt and never sends Stop for it.

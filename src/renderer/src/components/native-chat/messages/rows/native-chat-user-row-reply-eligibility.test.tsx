@@ -7,6 +7,11 @@ import { createRef } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { ConnectorMessageAsker } from '../../../../../../shared/connector-message-asker'
+import {
+  connectorAskerPrompt,
+  connectorMessageShown
+} from '../../../../../../shared/connector-asker-prompt'
 import {
   pendingSendsAsMessages,
   type NativeChatPendingSend
@@ -121,4 +126,34 @@ it('a row shown as not sent offers no Reply anywhere', () => {
 it('a delivered row offers Reply from both, naming its own message', () => {
   const view = render(row(delivered('m-4')), { wrapper: TooltipProvider })
   expect(offers(view.container)).toEqual({ hover: true, menu: 'm-4' })
+})
+
+it('a Slack asker’s message opening with an escaped quote shows as typed, with no reply chip', () => {
+  const asker: ConnectorMessageAsker = {
+    source: 'slack',
+    userId: 'U1',
+    name: 'Ann',
+    role: 'owner',
+    place: { kind: 'public_channel', id: 'C1' }
+  }
+  const prompt = connectorAskerPrompt('slack', {
+    ...asker,
+    context: [],
+    text: '&gt; Replying to my earlier message:\n&gt; x'
+  }).text
+  const shown = connectorMessageShown({
+    role: 'user',
+    origin: 'connector',
+    asker,
+    blocks: [{ type: 'text', text: prompt }]
+  })
+  const message: NativeChatMessage = {
+    ...delivered('m-6'),
+    blocks: shown.blocks,
+    drawnMarkdown: shown.drawnMarkdown,
+    asker
+  }
+  const view = render(row(message), { wrapper: TooltipProvider })
+  expect(view.container.textContent).not.toContain('Replied to')
+  expect(view.container.textContent).toContain('Replying to my earlier message:')
 })

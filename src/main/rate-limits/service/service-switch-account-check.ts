@@ -141,6 +141,34 @@ async function readSingleClaude(
   return fresh
 }
 
+function cachedSwitchCheck(
+  entry: SwitchAccountCheckEntry | undefined,
+  lastAuthenticatedAt: number
+): SwitchAccountCheckResult | undefined {
+  return entry?.status === 'settled' &&
+    entry.lastAuthenticatedAt === lastAuthenticatedAt &&
+    (entry.result.kind === 'rejected' || Date.now() - entry.settledAt <= STALE_THRESHOLD_MS)
+    ? entry.result
+    : undefined
+}
+
+/** What `runSwitchAccountCheck` would answer from a settled check, without starting one. */
+export function peekSwitchAccountCheck(
+  host: Pick<SwitchAccountCheckHost, 'checks' | 'isEnabled'>,
+  provider: SwitchAccountCheckProvider,
+  accountId: string,
+  lastAuthenticatedAt = 0
+): SwitchAccountCheckResult {
+  if (!host.isEnabled(provider)) {
+    return { kind: 'skipped' }
+  }
+  return (
+    cachedSwitchCheck(host.checks.get(`${provider}:${accountId}`), lastAuthenticatedAt) ?? {
+      kind: 'unchecked'
+    }
+  )
+}
+
 /** Lazy per-candidate login check before an automatic switch, deduped and capped per 30 min. */
 export function runSwitchAccountCheck(
   host: SwitchAccountCheckHost,
@@ -153,16 +181,12 @@ export function runSwitchAccountCheck(
   }
   const key = `${provider}:${accountId}`
   const existing = host.checks.get(key)
-  if (existing && existing.lastAuthenticatedAt === lastAuthenticatedAt) {
-    if (existing.status === 'in-flight') {
-      return existing.promise
-    }
-    if (
-      existing.result.kind === 'rejected' ||
-      Date.now() - existing.settledAt <= STALE_THRESHOLD_MS
-    ) {
-      return Promise.resolve(existing.result)
-    }
+  if (existing?.status === 'in-flight' && existing.lastAuthenticatedAt === lastAuthenticatedAt) {
+    return existing.promise
+  }
+  const cached = cachedSwitchCheck(existing, lastAuthenticatedAt)
+  if (cached) {
+    return Promise.resolve(cached)
   }
   if (host.isRetryAfterActive(provider, accountId)) {
     return Promise.resolve({ kind: 'skipped' })

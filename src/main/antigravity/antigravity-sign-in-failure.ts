@@ -4,6 +4,10 @@ import {
 } from '../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
 import { redactString } from '../../shared/observability/redactor'
 import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../shared/text/surrogate-safe-text-slice'
+import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -51,7 +55,7 @@ export function agyLoginLogSummary(output: string, options?: { truncated?: boole
   if (collapsed.length <= MAX_LOG_SUMMARY_CHARS) {
     return collapsed
   }
-  return `…${collapsed.slice(-(MAX_LOG_SUMMARY_CHARS - 1)).trimStart()}`
+  return `…${sliceTailAtCodeUnitLimit(collapsed, MAX_LOG_SUMMARY_CHARS - 1).trimStart()}`
 }
 
 function sanitizedLines(output: string, truncated: boolean): string[] {
@@ -80,7 +84,7 @@ function safeFailureDetail(raw: string): string | null {
     return null
   }
   return candidate.length > MAX_USER_DETAIL_CHARS
-    ? `${candidate.slice(0, MAX_USER_DETAIL_CHARS - 1).trimEnd()}…`
+    ? `${sliceAtCodeUnitLimit(candidate, MAX_USER_DETAIL_CHARS - 1).trimEnd()}…`
     : candidate
 }
 
