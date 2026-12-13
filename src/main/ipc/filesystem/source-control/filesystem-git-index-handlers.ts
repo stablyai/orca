@@ -12,6 +12,8 @@ import {
   discardChanges,
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
+import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
+import type { DiscardStagedReceipt } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
@@ -120,17 +122,36 @@ export function registerFilesystemGitIndexHandlers(
     'git:bulkDiscard',
     async (
       _event,
-      args: { worktreePath: string; filePaths: string[]; connectionId?: string }
-    ): Promise<void> => {
+      args: {
+        worktreePath: string
+        filePaths: string[]
+        connectionId?: string
+        stagedPaths?: string[]
+      }
+    ): Promise<void | DiscardStagedReceipt> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
-      await bulkDiscardChanges(worktreePath, filePaths, {
+      const { stagedPaths } = args
+      const requestedPaths = stagedPaths ?? args.filePaths
+      const validatedPaths = requestedPaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
+      if (stagedPaths) {
+        const { keptWorktreePaths } = await discardStagedChanges(worktreePath, validatedPaths, {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        })
+        // Validated paths use native separators; report the renderer's own paths back.
+        const kept = new Set(keptWorktreePaths)
+        return {
+          keptWorktreePaths: stagedPaths.filter((_, index) => kept.has(validatedPaths[index])),
+          discardedStaged: true
+        }
+      }
+      await bulkDiscardChanges(worktreePath, validatedPaths, {
         ...gitOptions,
         admissionTier: 'interactive'
       })

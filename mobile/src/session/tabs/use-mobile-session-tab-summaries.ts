@@ -4,15 +4,23 @@ import {
   buildMobileSessionTabSummary,
   type MobileSessionTabSummary
 } from './mobile-session-tab-rows'
+import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { isOwnBotHome } from '../../../../src/shared/bots/bot-home-of'
 
+type HomeTabBot = Pick<
+  Bot,
+  'name' | 'avatar' | 'avatarColor' | 'avatarOutfit' | 'chatSessionId'
+> & {
+  id?: string
+}
+
 /** Every tab as the top bar and the sidebar draw it; the open tab never reads unread. */
 export function useMobileSessionTabSummaries(
   controller: Pick<MobileSessionController, 'visibleTabs' | 'terminals' | 'activeSessionTabId'>,
-  /** The route's agent, whose own Home tab is titled Home (`isOwnBotHome`). */
-  homeBot: Pick<Bot, 'chatSessionId' | 'shares'> | null,
+  /** The route's agent, whose own Home tab is titled Home (`isOwnBotHome`) and marked with its avatar. */
+  homeBot: HomeTabBot | null,
   /** The caller's one minute clock, so each owner wakes once a minute. */
   now: number
 ): MobileSessionTabSummary[] {
@@ -24,8 +32,12 @@ export function useMobileSessionTabSummaries(
         const built = buildMobileSessionTabSummary(tab, terminals, now, t)
         // A teammate's Home comes titled from the host's records; only the viewer's own is "Home".
         const summary =
-          tab.type === 'agent-session' && isOwnBotHome(homeBot, tab.sessionId)
-            ? { ...built, title: t('bots.tabs.homeTitle', 'Home') }
+          homeBot && tab.type === 'agent-session' && isOwnBotHome(homeBot, tab.sessionId)
+            ? {
+                ...built,
+                title: t('bots.tabs.homeTitle', 'Home'),
+                botAvatar: mobileBotAvatarSource(homeBot)
+              }
             : built
         // The tab on screen is being read (useMarkViewedAgentRead), so it never rings.
         return summary.unread && tab.id === activeSessionTabId

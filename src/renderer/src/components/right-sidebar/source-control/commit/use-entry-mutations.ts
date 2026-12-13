@@ -29,6 +29,7 @@ import {
   showSourceControlEntryFailureToast
 } from './source-control-entry-failure-toast'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
 
 export function useSourceControlEntryMutations({
   activeRepoTarget,
@@ -207,34 +208,12 @@ export function useSourceControlEntryMutations({
       if (!worktreePath || !activeWorktreeId) {
         return
       }
-      const runtimeEnvironmentId =
-        activeRepoTarget?.kind === 'environment' ? activeRepoTarget.environmentId : null
-      // Quiesce matching editors so delayed autosaves cannot recreate edits after Git mutates files.
-      const quiesced = await Promise.allSettled(
-        filePaths.map((relativePath) =>
-          requestEditorSaveQuiesce({
-            worktreeId: activeWorktreeId,
-            worktreePath,
-            relativePath,
-            runtimeEnvironmentId
-          })
-        )
-      )
-      const releases = quiesced.flatMap((result) =>
-        result.status === 'fulfilled' ? [result.value] : []
-      )
-      const failed = quiesced.find((result) => result.status === 'rejected')
-      // If any path cannot quiesce, stop the whole discard and release all holds already acquired.
-      if (failed) {
-        for (const release of releases) {
-          release()
-        }
-        throw failed.reason
-      }
-      await runWithFinally(
-        async () => {
-          const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
-          await bulkDiscardRuntimeGitPaths(
+      const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
+      await runGitPathMutationWithEditorsHeld(
+        { worktreeId: activeWorktreeId, worktreePath, repoTarget: activeRepoTarget },
+        filePaths,
+        () =>
+          bulkDiscardRuntimeGitPaths(
             {
               // Route discard through workspace ownership rather than focused runtime.
               target: requireGitOwnerTarget(activeRepoTarget),
@@ -244,20 +223,6 @@ export function useSourceControlEntryMutations({
             },
             filePaths
           )
-          for (const relativePath of filePaths) {
-            notifyEditorExternalFileChange({
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              relativePath,
-              runtimeEnvironmentId
-            })
-          }
-        },
-        () => {
-          for (const release of releases) {
-            release()
-          }
-        }
       )
     },
     [activeRepoTarget, activeWorktreeId, scope, worktreePath]

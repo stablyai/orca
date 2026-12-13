@@ -160,13 +160,15 @@ function MobileNativeChatVisualFullscreen({
             <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
           </Pressable>
         </View>
-        <MobileNativeChatVisualFrame
-          html={html}
-          hasLocalImages={hasLocalImages}
-          title={title}
-          mode="fullscreen"
-          onFailed={onFailed}
-        />
+        <View style={styles.sheetBody}>
+          <MobileNativeChatVisualFrame
+            html={html}
+            hasLocalImages={hasLocalImages}
+            title={title}
+            mode="fullscreen"
+            onFailed={onFailed}
+          />
+        </View>
       </View>
     </Modal>
   )
@@ -178,7 +180,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderColor: colors.borderSubtle,
     borderRadius: radii.surface,
     marginBottom: spacing.sm,
-    overflow: 'hidden'
+    overflow: 'hidden',
+    // The page sets body{margin:0}; this inset keeps its content off the border, in the page's own colour.
+    padding: spacing.md,
+    backgroundColor: colors.bgBase
   },
   placeholder: {
     height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
@@ -201,6 +206,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderColor: colors.borderSubtle
   },
   sheet: { flex: 1, backgroundColor: colors.bgBase },
+  sheetBody: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',

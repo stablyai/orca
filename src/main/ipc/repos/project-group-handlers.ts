@@ -15,6 +15,7 @@ import type {
   NestedRepoScanResult,
   ProjectGroup
 } from '../../../shared/project/groups/project-group-types'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   ProjectGroupCancelNestedScanArgs,
@@ -65,7 +66,12 @@ export function registerProjectGroupHandlers(
     | 'rekeyMigratedWorkspaceSessions'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
-  >
+  > & {
+    readonly windowOwnership?: Pick<
+      OrcaRuntimeService['windowOwnership'],
+      'migrateLocalWorktreeIds'
+    >
+  }
 ): void {
   ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
@@ -184,6 +190,8 @@ export function registerProjectGroupHandlers(
           runtime.invalidateWorktreeScanCacheForRepo(result.repoId)
         }
         if (result.migratedWorktreeIds?.length) {
+          // Remap main-owned window claims and views synchronously before layout flushes or catalog refreshes publish.
+          runtime.windowOwnership?.migrateLocalWorktreeIds(result.migratedWorktreeIds)
           runtime.migrateClientSessionTabSelections(result.migratedWorktreeIds)
           try {
             await store.flushPendingOrThrowAsync({
@@ -203,6 +211,11 @@ export function registerProjectGroupHandlers(
         }
       } finally {
         notifyReposChanged(mainWindow)
+        if (result.repoId) {
+          broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', {
+            repoId: result.repoId
+          })
+        }
       }
       return sessionRekeyFailed ? { ...result, sessionRekeyFailed: true } : result
     }
