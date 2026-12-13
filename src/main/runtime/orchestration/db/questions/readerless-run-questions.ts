@@ -27,7 +27,8 @@ export function dropReaderlessRunQuestions(
     ? db.db
         .prepare(
           `SELECT 1 FROM shared_run_coordinators WHERE run_id = ?
-           AND (orca_session_id IS NULL OR orca_session_id != ?) LIMIT 1`
+           AND (orca_session_id IS NULL OR orca_session_id != ?
+             OR terminal_handle IS NOT NULL OR pane_key IS NOT NULL) LIMIT 1`
         )
         .get(runId, retiredChat ?? '')
     : !readerless(run, retiredChat)
