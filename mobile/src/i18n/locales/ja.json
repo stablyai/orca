@@ -4695,11 +4695,11 @@
       "voice": "音声"
     },
     "defaultAgentView": {
-      "title": "エージェントの既定の表示",
+      "title": "Agent の既定の表示",
       "chat": "チャット UI",
       "tui": "TUI",
       "chatDescription": "整形されたメッセージやコードを読む。",
-      "tuiDescription": "ターミナルでエージェントを操作する。"
+      "tuiDescription": "ターミナルで Agent を操作する。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",
