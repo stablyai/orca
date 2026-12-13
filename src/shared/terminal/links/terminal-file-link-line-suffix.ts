@@ -4,12 +4,13 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
+// VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
 // Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s))/y
+  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -17,19 +18,21 @@ function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | und
   return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
 }
 
-// Apache httpd prints `Syntax error on line 12 of path`, naming the line before the config file.
+// Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
+// naming the line before the path.
 // Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
-const HTTPD_CONFIG_LINE_PREFIX_REGEX = /(?<=Syntax error on line (\d+) of )/y
+const LINE_BEFORE_PATH_PREFIX_REGEX = /(?<=Syntax error on line (\d+) of |At line (\d+) of file )/y
 
-function withHttpdConfigLine(
+function withLineBeforePath(
   link: ParsedTerminalFileLink,
   lineText: string
 ): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  HTTPD_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
-  const location = parseLineColumn(HTTPD_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
+  LINE_BEFORE_PATH_PREFIX_REGEX.lastIndex = link.startIndex
+  const match = LINE_BEFORE_PATH_PREFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1] ?? match?.[2], undefined)
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -46,7 +49,7 @@ function withQuotedLineSuffix(
     return link
   }
   const location = parseLineColumn(
-    match[1] ?? match[5] ?? match[7],
+    match[1] ?? match[5] ?? match[7] ?? match[9],
     match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6] ?? match[8]
   )
   if (location.line === null) {
@@ -153,9 +156,10 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 // MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
 // `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
 // scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+// Cadence Xcelium prints `(path,l|c):`.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))|,(\d+)\|(\d+)\):/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -169,7 +173,7 @@ function withEnclosedLineSuffix(
   const swallowed = swallowedRegex.exec(link.pathText)?.[0].length ?? 0
   suffixRegex.lastIndex = link.endIndex - swallowed
   const match = suffixRegex.exec(lineText)
-  const location = parseLineColumn(match?.[1], match?.[2])
+  const location = parseLineColumn(match?.[1] ?? match?.[3], match?.[2] ?? match?.[4])
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
@@ -321,7 +325,7 @@ export function createTerminalLineSuffixReader(
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
     let resolved = withOdinLocationSuffix(link, lineText)
-    resolved = withHttpdConfigLine(resolved, lineText)
+    resolved = withLineBeforePath(resolved, lineText)
     resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
       resolved,
