@@ -5,8 +5,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { Project } from '../../../../../shared/project/project-types'
 import { ProjectWindowsRuntimeSetting } from '../repository/runtime/ProjectWindowsRuntimeSetting'
-import type { SettingsStoreModel } from './use-settings-store-model'
-import type { SettingsNavigationModel } from '../navigation/use-settings-navigation-model'
 import { useSettingsTerminalModel } from './use-settings-terminal-model'
 
 const caps = (hostPlatform: NodeJS.Platform | null, wslDistros: string[]) => ({
@@ -30,7 +28,7 @@ vi.mock('@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey', () 
 afterEach(cleanup)
 
 it('gives a local project the desktop WSL distros while Settings is scoped to a WSL host', () => {
-  const model = {
+  const model: Parameters<typeof useSettingsTerminalModel>[0] = {
     settingsHostScope: {
       target: { kind: 'environment', environmentId: 'wsl-ubuntu' },
       available: true
@@ -45,14 +43,7 @@ it('gives a local project the desktop WSL distros while Settings is scoped to a 
     setMountedSectionIds: () => {}
   }
   const navigation = { neededSectionIds: new Set(['repo-downloads']) }
-  const { result } = renderHook(() =>
-    useSettingsTerminalModel(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the fields set above.
-      model as unknown as SettingsStoreModel,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only neededSectionIds.
-      navigation as unknown as SettingsNavigationModel
-    )
-  )
+  const { result } = renderHook(() => useSettingsTerminalModel(model, navigation))
   const desktop = result.current.localWindowsRuntimeCapabilities
   expect(desktop.wslDistros).toEqual(['Ubuntu'])
 
