@@ -98,6 +98,59 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
   })
 
+  it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
+    const parsed = parseTsconfigPathsJson(`{
+      "compilerOptions": {
+        "baseUrl": "\${configDir}/app",
+        "paths": {
+          "@/*": ["\${configDir}/src/*"],
+          "@escape/*": ["\${configDir}/../../../etc/*"],
+          "@bare/*": ["\${configDir}lib/*"]
+        }
+      }
+    }`)
+    expect(buildTsconfigAliasCandidates('@/utils/id', parsed.config)[0]).toBe('src/utils/id.ts')
+    expect(buildTsconfigAliasCandidates('features/home', parsed.config)[0]).toBe(
+      'app/features/home.ts'
+    )
+    expect(buildTsconfigAliasCandidates('@escape/passwd', parsed.config)).toEqual([])
+    expect(buildTsconfigAliasCandidates('@bare/x', parsed.config)[0]).toBe('lib/x.ts')
+    const catchAll = parseTsconfigPathsJson(
+      `{ "compilerOptions": { "paths": { "*": ["*"] } } }`,
+      'a/b'
+    )
+    expect(buildTsconfigAliasCandidates('${configDir}/../../etc', catchAll.config)[0]).toBe(
+      'a/etc.ts'
+    )
+
+    clearTsconfigPathsCache()
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{
+        "extends": "./config/tsconfig.base.json",
+        "references": [{ "path": "./packages/web" }]
+      }`,
+      '/repo/config/tsconfig.base.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@shared/*": ["\${configDir}/src/shared/*"]
+          }
+        }
+      }`,
+      '/repo/packages/web/tsconfig.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@web/*": ["\${configDir}/src/*"]
+          }
+        }
+      }`
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (filePath) =>
+      files[filePath] ? { content: files[filePath] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@shared/env', config)[0]).toBe('src/shared/env.ts')
+    expect(buildTsconfigAliasCandidates('@web/app', config)[0]).toBe('packages/web/src/app.ts')
+  })
+
   it('resolves tsconfig aliased imports and direct alias clicks without workspace search', async () => {
     const files: Record<string, string> = {
       '/repo/tsconfig.json': `{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }`,
