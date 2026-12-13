@@ -50,6 +50,7 @@ export type RuntimeConstructionDependencies = {
     paneKey: string,
     terminalHandle?: string | null
   ) => AgentStatusIpcPayload[]
+  getAgentStatusReadVersion?: () => string
   structuredAgentStatusSink?: StructuredAgentSessionStatusSink
   readObservedAgentStatusPaneIdentity?: (paneKey: string) => ObservedAgentStatusPaneIdentity
   getAgentProviderSessionSnapshot?: (tabId?: string) => AgentStatusIpcPayload[]

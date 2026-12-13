@@ -57,12 +57,13 @@ const LAUNCH_STATUS: PaneFact<TerminalPaneLaunchStatus> = {
 function factsOf<T>(
   layout: PublishedWorkspaceLayout | undefined,
   fact: PaneFact<T>
-): Map<string, T> {
-  const facts = new Map<string, T>()
+): Map<string, T> | null {
+  let facts: Map<string, T> | null = null
   for (const tab of layout?.tabs ?? []) {
     for (const pane of tab.terminal?.panes ?? []) {
       const found = fact.of(pane)
       if (found) {
+        facts ??= new Map()
         facts.set(paneKeyOf(tab.entityId, pane.leafId), found)
       }
     }
@@ -81,19 +82,25 @@ function paneFactsWithFrames<T>(
   const write = (): Record<string, T> => (next === current ? { ...current } : next)
   for (const key of keys) {
     const now = factsOf(frames[key], fact)
-    for (const paneKey of shownByKey.get(key) ?? []) {
-      if (!now.has(paneKey) && paneKey in next) {
-        next = write()
-        delete next[paneKey]
+    const prev = shownByKey.get(key)
+    if (now === null && prev === undefined) {
+      continue
+    }
+    if (prev) {
+      for (const paneKey of prev) {
+        if (!now?.has(paneKey) && paneKey in next) {
+          next = write()
+          delete next[paneKey]
+        }
       }
     }
-    for (const [paneKey, found] of now) {
-      if (!fact.same(next[paneKey], found)) {
-        next = write()
-        next[paneKey] = found
+    if (now) {
+      for (const [paneKey, found] of now) {
+        if (!fact.same(next[paneKey], found)) {
+          next = write()
+          next[paneKey] = found
+        }
       }
-    }
-    if (now.size > 0) {
       shownByKey.set(key, new Set(now.keys()))
     } else {
       shownByKey.delete(key)

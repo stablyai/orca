@@ -49,6 +49,7 @@ export class AgentSessionStoreTransactions {
   readonly heldChangeListeners = new Set<() => void>()
   readonly recordsChanged = new AgentSessionRecordsChanged()
   private published: AgentSessionStoreState
+  stateVersion = 0
   /** Moves only when a commit changes what chat sender identity reads. */
   senderIdentityRevision = 0
   /** Lineage survives admission and lease writes; membership and committed clear invalidate it. */
@@ -301,6 +302,7 @@ export class AgentSessionStoreTransactions {
       } else {
         this.published = draft
       }
+      this.stateVersion += 1
       this.leaseHolders.applyCommitted(this.published, writes.records)
       this.keyIndexes.applyCommitted(
         published,

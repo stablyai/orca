@@ -34,6 +34,9 @@ export abstract class AgentSessionRecordPublication {
     this.transactions.state.records.size +
     [...this.transactions.state.unreadableRecords.values()].filter((row) => row.conversation).length
 
+  /** Monotonic version bumped on every committed record-store write. */
+  stateRevision = (): number => this.transactions.stateVersion
+
   /** The record's frozen row: a commit that writes it replaces it, so identity says it changed. */
   recordStamp = (sessionId: string): object | undefined =>
     this.transactions.state.records.get(sessionId) ??

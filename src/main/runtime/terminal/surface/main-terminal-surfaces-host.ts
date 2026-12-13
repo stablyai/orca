@@ -41,6 +41,8 @@ export type MainTerminalSurfacesHost = {
   paneStartFact: PaneStartFactOf
   /** The graph authority now, when its graph is ready; null otherwise. */
   readyGraphPublisher: () => number | null
+  /** True while a host desktop window is attached and awaiting its first authoritative graph sync. */
+  awaitingAuthoritativeWindowSync?: () => boolean
   /** Installs a graph under the publisher's authority, as the window's own publication does. */
   publish: (windowId: number, graph: RuntimeSyncWindowGraph) => void
   /** The session.tabs rows the runtime holds, by workspace. */

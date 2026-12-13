@@ -1,4 +1,5 @@
 import { AgentHookServerStateContract } from './server-state-contract'
+import { ProgramStatusFacetStore } from './program-status/facet-store'
 import { createCanonicalAgentStatusStore } from '../../native-chat/agent-session-wire/command-details/structured-command-detail-slots'
 
 import type { createServer } from 'node:http'
@@ -177,10 +178,28 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
   private statusListingOrder = 0
   protected nextStatusListingOrder = (): number => ++this.statusListingOrder
 
+  protected statusChangeNotificationVersion = 0
+  protected legacyStatusMutationVersion = 0
+  protected readonly programStatusFacets = new ProgramStatusFacetStore()
+
+  protected readCanonicalStatusRevision(): number {
+    return this.canonicalStatusStoreInstance?.getRevision().revision ?? 0
+  }
+
+  /** Composite read version bumped on every legacy, canonical, exit, facet, or alias status mutation. */
+  getStatusReadVersion(): string {
+    return `${this.legacyStatusMutationVersion}:${this.readCanonicalStatusRevision()}:${this.statusChangeNotificationVersion}:${this.agentExitedAtByPaneKey.revision}:${this.programStatusFacets.version}:${this.legacyPaneKeyAliases.size}`
+  }
+
+  protected hasStatusRowForPane(paneKey: string): boolean {
+    return this.state.lastStatusByPaneKey.has(paneKey) || this.canonicalSubjectsByPane.has(paneKey)
+  }
+
   protected resetCanonicalStatus(): void {
     this.canonicalStatusStoreInstance = null
     this.canonicalListingOrder.clear()
     this.canonicalSubjectsByPane.clear()
+    this.legacyStatusMutationVersion += 1
   }
   protected server: ReturnType<typeof createServer> | null = null
   protected port = 0
@@ -215,6 +234,7 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     isCanonicalPaneKey: (paneKey) => this.canonicalSubjectsByPane.has(paneKey),
     ...this.legacyRowHooks,
     onMutation: (key, before, after) => {
+      this.legacyStatusMutationVersion += 1
       if (this.tracksStatusPersistence()) {
         this.statusPersistDirtyKeys.add(key)
         if (!after) {

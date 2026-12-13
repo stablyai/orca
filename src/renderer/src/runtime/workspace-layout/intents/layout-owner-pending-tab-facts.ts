@@ -64,6 +64,18 @@ export function withPendingTabFacts(
   return { ...facts, tabLabels, browserTabs, browserPagesByWorkspace }
 }
 
+export function hasPendingTabFactsForWorktree(worktreeId: string): boolean {
+  if (pending.size === 0) {
+    return false
+  }
+  for (const entry of pending.values()) {
+    if (entry.worktreeId === worktreeId) {
+      return true
+    }
+  }
+  return false
+}
+
 export function _resetPendingTabFactsForTests(): void {
   pending.clear()
 }

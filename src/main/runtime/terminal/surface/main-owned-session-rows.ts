@@ -11,15 +11,14 @@ import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
 import {
   createMainRowExternalChangeReader,
+  emptyMainSessionRows,
   hasLiveBrowserGuest,
+  sameRowInputs,
+  sameRowPublicationEpoch,
   type ExternalRowChangeDeps
 } from './main-owned-session-row-external-changes'
 
 export { createMainRowExternalChangeReader, type ExternalRowChangeDeps }
-
-function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
-  return left.length === right.length && left.every((input, index) => input === right[index])
-}
 
 export class MainOwnedSessionRows {
   /** Per workspace: what its held rows were last projected from, the rows stored then, and
@@ -31,6 +30,7 @@ export class MainOwnedSessionRows {
       view: unknown
       fromWindow: boolean | undefined
       instanceId: string | undefined
+      publicationEpoch: string
       held: RuntimeMobileSessionTabsSnapshot | undefined
       unreported: boolean
       hasBrowserRows: boolean
@@ -48,11 +48,40 @@ export class MainOwnedSessionRows {
     private readonly host: MainTerminalSurfacesHost
   ) {}
 
+  isSeeded(): boolean {
+    return this.allSeeded
+  }
+
+  /** Capture the current index revision before any unseeded incremental refresh runs. */
+  noteInitialRevision(): void {
+    if (this.checkedRevision < 0) {
+      this.checkedRevision = this.index.revisionNow()
+    }
+  }
+
+  /** Refresh only workspaces changed since the last revision when awaiting the primary window's initial seed. */
+  refreshPendingChangedBeforeSeed(): boolean {
+    if (this.allSeeded || this.checkedRevision < 0) {
+      return false
+    }
+    this.index.surfaces()
+    const changed = this.index.changedWorktreesSince(this.checkedRevision)
+    this.checkedRevision = this.index.revisionNow()
+    if (!changed) {
+      return this.refresh(undefined, true)
+    }
+    return changed.size > 0 ? this.refresh(changed, false) : false
+  }
+
   /** Main's rows for its workspaces (all, or those named): its layout under the winning client
    *  view, stamped in the held publication's epoch with the next version. `changedOnly`: skip a
    *  workspace whose inputs and held rows are what its rows were last made from.
    *  Returns true when any held snapshot changed. */
-  refresh(only?: Iterable<string>, changedOnly = false): boolean {
+  refresh(
+    only?: Iterable<string>,
+    changedOnly = false,
+    extraTargets?: ReadonlySet<string>
+  ): boolean {
     let anyChanged = false
     const surfaces = this.index.surfaces()
     const held = this.host.heldRows()
@@ -75,7 +104,7 @@ export class MainOwnedSessionRows {
           if (!surfaces.worktreeIds.has(gone)) {
             this.rowsFrom.delete(gone)
             this.browserWorktrees.delete(gone)
-            if (this.write(gone, held.get(gone), emptyRows(gone))) {
+            if (this.write(gone, held.get(gone), emptyMainSessionRows(gone))) {
               anyChanged = true
             }
           }
@@ -87,7 +116,7 @@ export class MainOwnedSessionRows {
             this.rowsFrom.delete(gone)
             this.browserWorktrees.delete(gone)
             // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
-            if (this.write(gone, held.get(gone), emptyRows(gone))) {
+            if (this.write(gone, held.get(gone), emptyMainSessionRows(gone))) {
               anyChanged = true
             }
           }
@@ -109,12 +138,18 @@ export class MainOwnedSessionRows {
     if (!targetOnly && !canIncremental) {
       recordLayoutFallback('session_rows.full_refresh')
     }
+    const hasExtraTargets = Boolean(extraTargets && extraTargets.size > 0)
     const candidates: Iterable<string> =
       targetOnly ??
       (canIncremental
-        ? externalDirty.size === 0 && this.browserWorktrees.size === 0
+        ? externalDirty.size === 0 && this.browserWorktrees.size === 0 && !hasExtraTargets
           ? incrementalWorktrees
-          : new Set([...incrementalWorktrees, ...externalDirty, ...this.browserWorktrees])
+          : new Set([
+              ...incrementalWorktrees,
+              ...externalDirty,
+              ...this.browserWorktrees,
+              ...(extraTargets ?? [])
+            ])
         : surfaces.worktreeIds)
     for (const worktreeId of candidates) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
@@ -123,6 +158,7 @@ export class MainOwnedSessionRows {
       const report = this.host.viewOf(worktreeId)
       const previous = held.get(worktreeId)
       const instanceId = this.host.worktreeInstanceId(worktreeId)
+      const epoch = this.host.publicationEpoch(previous?.publicationEpoch)
       const last = this.rowsFrom.get(worktreeId)
       // Live browser guests update title/loading outside layout writes, so never skip workspaces holding browser rows.
       if (
@@ -132,13 +168,14 @@ export class MainOwnedSessionRows {
         last.held === previous &&
         last.view === report?.view &&
         last.fromWindow === report?.fromWindow &&
-        last.instanceId === instanceId
+        last.instanceId === instanceId &&
+        sameRowPublicationEpoch(last.publicationEpoch, epoch)
       ) {
         if (incrementalWorktrees !== null && !incrementalWorktrees.has(worktreeId)) {
           continue
         }
         const rowInputs = this.index.rowInputsOf(worktreeId) ?? []
-        if (sameInputs(last.rowInputs, rowInputs)) {
+        if (sameRowInputs(last.rowInputs, rowInputs)) {
           continue
         }
       }
@@ -172,6 +209,7 @@ export class MainOwnedSessionRows {
         view: report?.view,
         fromWindow: report?.fromWindow,
         instanceId,
+        publicationEpoch: nextHeld?.publicationEpoch ?? epoch,
         held: nextHeld,
         unreported,
         hasBrowserRows
@@ -273,19 +311,5 @@ export class MainOwnedSessionRows {
       return this.host.replaceHeldRows(worktreeId, next, projectedOrder) !== false
     }
     return false
-  }
-}
-
-/** A workspace main holds no layout for: only runtime pages it never listed keep a row. */
-function emptyRows(
-  worktreeId: string
-): NonNullable<ReturnType<TerminalSurfaceIndex['lastSessionTabsOf']>> {
-  return {
-    worktree: worktreeId,
-    activeGroupId: null,
-    activeTabId: null,
-    activeTabType: null,
-    tabGroups: [],
-    tabs: []
   }
 }

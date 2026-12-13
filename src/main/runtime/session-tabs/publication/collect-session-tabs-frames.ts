@@ -3,22 +3,32 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  matchCachedSessionTabsFrame,
+  pruneStaleSessionTabsCacheEntries,
+  readFreshnessResult,
+  type CachedSessionTabsFrame,
+  type FreshnessReadResult
+} from './session-tabs-frame-collector-context'
+
+export type { CachedSessionTabsFrame, FreshnessReadResult }
 
 const FRAME_SLICE_BUDGET_MS = 8
 /** Bound synchronous re-projection inside `withSyncTail` so bulk mutations catch up in sliced passes instead of blocking the event loop. */
 export const MAX_SYNC_TAIL_REPROJECTS = 16
 const MAX_SLICED_REDO_PASSES = 3
 
-export type CachedSessionTabsFrame = {
-  snapshot: RuntimeMobileSessionTabsSnapshot
-  token: unknown
-  frame: RuntimeMobileSessionTabsResult
-}
-
 export type SlicedFrameCollectionDeps = {
   readSnapshots: () => Iterable<RuntimeMobileSessionTabsSnapshot>
   readCurrentSnapshot: (worktreeId: string) => RuntimeMobileSessionTabsSnapshot | undefined
   readFreshnessToken: (worktreeId: string) => unknown
+  /** Optional combined token + slice-reuse metadata reader used when slice-level reuse is enabled. */
+  readFreshnessEntry?: (worktreeId: string) => FreshnessReadResult | undefined
+  /** Optional O(1) slice-level reuse predicate checked before computing a per-workspace freshness token. */
+  canReuseCachedFrame?: (
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    cached: CachedSessionTabsFrame
+  ) => boolean
   readChangeSequence: () => number
   projectFrame: (snapshot: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsResult
   /** Invoked at the start of each synchronous projection slice and sync tail so batch caches stay fresh across yields. */
@@ -70,38 +80,6 @@ export function waitUnlessAborted<T>(pending: Promise<T>, signal?: AbortSignal):
   })
 }
 
-function matchesCachedEntry(
-  cached: CachedSessionTabsFrame | undefined,
-  snapshot: RuntimeMobileSessionTabsSnapshot,
-  token: unknown,
-  tokensEqual: (left: unknown, right: unknown) => boolean
-): cached is CachedSessionTabsFrame {
-  return (
-    cached !== undefined &&
-    cached.snapshot === snapshot &&
-    token !== undefined &&
-    tokensEqual(cached.token, token)
-  )
-}
-
-function pruneStaleCacheEntries(
-  frameCache: Map<string, CachedSessionTabsFrame>,
-  snapshotList: readonly RuntimeMobileSessionTabsSnapshot[]
-): void {
-  if (frameCache.size <= snapshotList.length) {
-    return
-  }
-  const present = new Set<string>()
-  for (const snapshot of snapshotList) {
-    present.add(snapshot.worktree)
-  }
-  for (const key of frameCache.keys()) {
-    if (!present.has(key)) {
-      frameCache.delete(key)
-    }
-  }
-}
-
 export type SlicedBasePassResult = {
   projected: RuntimeMobileSessionTabsResult[]
   changeSequence: number
@@ -113,6 +91,8 @@ export async function runSlicedProjectionPass(
     | 'readSnapshots'
     | 'readCurrentSnapshot'
     | 'readFreshnessToken'
+    | 'readFreshnessEntry'
+    | 'canReuseCachedFrame'
     | 'readChangeSequence'
     | 'projectFrame'
     | 'beginSlice'
@@ -138,15 +118,11 @@ export async function runSlicedProjectionPass(
     const localCached = projectedByWorktree.get(snapshot.worktree)
     const sharedCached = !localCached ? sharedCache?.get(snapshot.worktree) : undefined
     const cached = localCached ?? sharedCached
-    const token = cached !== undefined ? deps.readFreshnessToken(snapshot.worktree) : undefined
-    if (matchesCachedEntry(cached, snapshot, token, tokensEqual)) {
-      if (sharedCached && !localCached) {
-        deps.verifyCachedFrame?.(snapshot, cached.frame)
-        if (shouldStoreLocal) {
-          projectedByWorktree.set(snapshot.worktree, cached)
-        }
+    if (matchCachedSessionTabsFrame(deps, snapshot, cached, tokensEqual)) {
+      if (sharedCached && !localCached && shouldStoreLocal) {
+        projectedByWorktree.set(snapshot.worktree, cached!)
       }
-      projected.push(cached.frame)
+      projected.push(cached!.frame)
     } else {
       const wasCurrent =
         (shouldStoreLocal || sharedCache !== undefined) &&
@@ -155,12 +131,13 @@ export async function runSlicedProjectionPass(
       projected.push(frame)
       if (wasCurrent) {
         const settled = deps.readCurrentSnapshot(snapshot.worktree)
-        const settledToken = deps.readFreshnessToken(snapshot.worktree)
-        if (settled && settledToken !== undefined) {
+        const settledFresh = settled ? readFreshnessResult(deps, snapshot.worktree) : undefined
+        if (settled && settledFresh && settledFresh.token !== undefined) {
           const entry: CachedSessionTabsFrame = {
             snapshot: settled,
-            token: settledToken,
-            frame
+            token: settledFresh.token,
+            frame,
+            ...(settledFresh.meta !== undefined ? { meta: settledFresh.meta } : {})
           }
           if (shouldStoreLocal) {
             projectedByWorktree.set(snapshot.worktree, entry)
@@ -182,7 +159,7 @@ export async function runSlicedProjectionPass(
     }
   }
   if (sharedCache && deps.pruneFrameCache) {
-    pruneStaleCacheEntries(sharedCache, snapshotList)
+    pruneStaleSessionTabsCacheEntries(sharedCache, snapshotList)
   }
   return { projected, changeSequence: passSequence }
 }
@@ -250,13 +227,8 @@ export async function finishWithBoundedSyncTail(
           const localCached = projectedByWorktree.get(snapshot.worktree)
           const sharedCached = !localCached ? deps.frameCache?.get(snapshot.worktree) : undefined
           const cached = localCached ?? sharedCached
-          const token =
-            cached !== undefined ? deps.readFreshnessToken(snapshot.worktree) : undefined
-          if (matchesCachedEntry(cached, snapshot, token, tokensEqual)) {
-            if (sharedCached && !localCached) {
-              deps.verifyCachedFrame?.(snapshot, cached.frame)
-            }
-            baseFrames[i] = cached.frame
+          if (matchCachedSessionTabsFrame(deps, snapshot, cached, tokensEqual)) {
+            baseFrames[i] = cached!.frame
           } else {
             missIndices.push(i)
           }
@@ -278,19 +250,20 @@ export async function finishWithBoundedSyncTail(
           const frame = deps.projectFrame(snapshot)
           baseFrames[missIndex] = frame
           const settled = deps.readCurrentSnapshot(snapshot.worktree)
-          const settledToken = deps.readFreshnessToken(snapshot.worktree)
-          if (settled && settledToken !== undefined) {
+          const settledFresh = settled ? readFreshnessResult(deps, snapshot.worktree) : undefined
+          if (settled && settledFresh && settledFresh.token !== undefined) {
             deps.frameCache?.set(snapshot.worktree, {
               snapshot: settled,
-              token: settledToken,
-              frame
+              token: settledFresh.token,
+              frame,
+              ...(settledFresh.meta !== undefined ? { meta: settledFresh.meta } : {})
             })
           } else {
             deps.frameCache?.delete(snapshot.worktree)
           }
         }
         if (deps.frameCache && deps.pruneFrameCache) {
-          pruneStaleCacheEntries(deps.frameCache, currentSnapshots)
+          pruneStaleSessionTabsCacheEntries(deps.frameCache, currentSnapshots)
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every slot is filled from cache or missIndices.
         return finish(baseFrames as RuntimeMobileSessionTabsResult[], deps.readChangeSequence())

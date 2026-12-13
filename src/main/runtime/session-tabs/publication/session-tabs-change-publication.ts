@@ -145,6 +145,11 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
         readAuthoritativeWindowId: () => this.authoritativeWindowId,
         readRendererGeneration: () => this.rendererGeneration,
         readStore: () => this.store,
+        readTerminalIdentityRevision: () => this.terminalIdentity.revision,
+        readAgentStatusVersion: this.getAgentStatusReadVersionFn
+          ? () => this.getAgentStatusReadVersionFn?.()
+          : undefined,
+        hasCustomPaneAgentIdentity: this.getPaneAgentIdentityFn !== null,
         tabs: this.tabs,
         leaves: this.leaves,
         ptysById: this.ptysById,

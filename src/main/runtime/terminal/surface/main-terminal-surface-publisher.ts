@@ -16,14 +16,17 @@ import type {
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
 import type { MainTerminalSurfaces, TerminalSurfaceIndex } from './terminal-surface-index'
-import { findAssembledLeaf } from './terminal-surface-assembled'
 import { IncrementalMainSurfaceComposer } from './incremental-main-surface-composer'
 import { filterOwnedMobileSessionTabs } from './main-terminal-surface-compose'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { mergeDeferredSurfaceRefresh } from './deferred-surface-refresh'
+import {
+  PendingRowRefreshQueue,
+  planGraphInstallRowRefresh,
+  resolveMainPaneBinding
+} from './deferred-surface-refresh'
 import { createMainTerminalSurfaceIndex } from './main-terminal-surface-index-factory'
 import { DirtyPtyTracker } from './dirty-pty-tracker'
 
@@ -38,9 +41,7 @@ export class MainSurfacePublisher {
   private installed: MainTerminalSurfaces | null = null
   private scheduled = false
   private forceNext = false
-  private refreshNext: 'all' | 'changed' | null = null
-  /** Workspaces to re-row in full whatever else the next refresh skips. */
-  private refreshAlso = new Set<string>()
+  private readonly pendingRows = new PendingRowRefreshQueue()
   private readonly ownedRows: MainOwnedSessionRows
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
@@ -54,9 +55,10 @@ export class MainSurfacePublisher {
   withMainSurfaces(
     windowId: number,
     graph: RuntimeSyncWindowGraph,
-    republishedByMain = false
+    republishedByMain = false,
+    options?: { coalesceRows?: boolean }
   ): RuntimeSyncWindowGraph {
-    this.index.start()
+    this.index.start({ notifyInitial: options?.coalesceRows !== true })
     this.hasPublishedGraph = true
     if (!republishedByMain) {
       if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
@@ -66,8 +68,16 @@ export class MainSurfacePublisher {
       }
     }
     this.installed = this.index.surfaces()
+    this.ownedRows.noteInitialRevision()
     // Installing now composes every current terminal registration/exit fact, satisfying prior forceNext.
     this.forceNext = false
+    if (
+      options?.coalesceRows === true &&
+      !republishedByMain &&
+      windowId === HEADLESS_RUNTIME_WINDOW_ID
+    ) {
+      this.refreshOwnedRowsForGraphInstall({ scope: 'all' })
+    }
     // Main writes the rows of what it owns; filter before compose so incremental graph deltas keep identity.
     const mergedInput = filterOwnedMobileSessionTabs(
       graph,
@@ -126,28 +136,44 @@ export class MainSurfacePublisher {
   /** Main's rows for its workspaces (all, or those named); `changedOnly` after a layout write. */
   refreshOwnedRows(only?: Iterable<string>, changedOnly = false): boolean {
     if (this.isSuppressedForQuit()) {
-      this.refreshNext = mergeDeferredSurfaceRefresh(
-        this.refreshNext,
-        this.refreshAlso,
-        only,
-        changedOnly
-      )
+      this.pendingRows.defer(only, changedOnly)
       return false
     }
     if (only === undefined && !changedOnly) {
-      // An unconditional full refresh supersedes any already-queued row refresh.
-      this.refreshNext = null
-      this.refreshAlso.clear()
+      this.pendingRows.clear()
     }
     return this.ownedRows.refresh(only, changedOnly)
   }
 
+  /** Coalesce pending microtask row refreshes into a graph installation, refreshing only changed workspaces after the initial build. */
+  refreshOwnedRowsForGraphInstall(opts: {
+    scope: 'all' | readonly string[]
+    changedOnly?: boolean
+  }): boolean {
+    const seeded = this.ownedRows.isSeeded()
+    if (this.isSuppressedForQuit()) {
+      this.pendingRows.defer(
+        opts.scope === 'all' ? undefined : opts.scope,
+        opts.changedOnly ?? seeded
+      )
+      return false
+    }
+    const { refresh: pendingRefresh, also: pendingAlso } = this.pendingRows.take()
+    const plan = planGraphInstallRowRefresh({
+      scope: opts.scope,
+      changedOnly: opts.changedOnly,
+      pendingRefresh,
+      pendingAlso,
+      seeded
+    })
+    return plan.kind === 'refresh'
+      ? this.ownedRows.refresh(plan.only, plan.changedOnly, plan.extraTargets)
+      : false
+  }
+
   /** Re-arm one reconcile if row or surface refreshes were suppressed during an aborted quit. */
   resumeAfterQuitAborted(): void {
-    if (
-      !this.isSuppressedForQuit() &&
-      (this.forceNext || this.refreshNext !== null || this.refreshAlso.size > 0)
-    ) {
+    if (!this.isSuppressedForQuit() && (this.forceNext || this.pendingRows.hasPending)) {
       this.schedule()
     }
   }
@@ -170,26 +196,7 @@ export class MainSurfacePublisher {
 
   /** Return the main-owned binding; start/failure/sleep status prevents treating its stored terminal as live. */
   paneOf(tabId: string, leafId: string): MainPaneBinding | null {
-    const surfaces = this.index.surfaces()
-    const facts = surfaces.paneFacts.get(`${tabId}::${leafId}`)
-    if (!facts) {
-      return null
-    }
-    const fastLeaf = findAssembledLeaf(surfaces, tabId, leafId)
-    const pane =
-      fastLeaf !== undefined
-        ? fastLeaf
-        : surfaces.leaves.find((leaf) => leaf.tabId === tabId && leaf.leafId === leafId)
-    if (!pane) {
-      return null
-    }
-    const started = this.host.paneStartFact(`${tabId}:${leafId}`, facts.binding)
-    const status = started?.status ?? (facts.sleeping ? 'sleeping' : null)
-    return {
-      ptyId: pane.ptyId,
-      hasStatus: status !== null,
-      starting: status === 'starting' || status === 'resuming'
-    }
+    return resolveMainPaneBinding(this.index.surfaces(), this.host.paneStartFact, tabId, leafId)
   }
 
   /** Main's panes with the terminals its layout binds, registered or not. */
@@ -296,9 +303,7 @@ export class MainSurfacePublisher {
       this.schedule({ force: true, refresh: 'all' })
       return
     }
-    for (const worktreeId of scope) {
-      this.refreshAlso.add(worktreeId)
-    }
+    this.pendingRows.addWorktrees(scope)
     this.schedule({ force: true })
   }
 
@@ -307,25 +312,23 @@ export class MainSurfacePublisher {
   }
 
   private drainPendingRowRefreshes() {
-    const refresh = this.refreshNext
-    const also = this.refreshAlso
-    this.refreshNext = null
-    this.refreshAlso = new Set()
-    let rowsChanged = false
-    if (refresh) {
-      rowsChanged = this.refreshOwnedRows(undefined, refresh === 'changed') || rowsChanged
-    }
-    if (also.size > 0 && refresh !== 'all') {
-      rowsChanged = this.refreshOwnedRows(also) || rowsChanged
-    }
-    return { refresh, alsoCount: also.size, rowsChanged }
+    const unseededPending =
+      !this.ownedRows.isSeeded() &&
+      (this.host.readyGraphPublisher() === null ||
+        this.host.awaitingAuthoritativeWindowSync?.() === true)
+        ? () => this.ownedRows.refreshPendingChangedBeforeSeed()
+        : undefined
+    return this.pendingRows.drain(
+      (only, changedOnly) => this.refreshOwnedRows(only, changedOnly),
+      unseededPending
+    )
   }
 
   /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
    *  `refresh`: 'changed' after a layout write, which re-rows only workspaces whose inputs it changed. */
   private schedule(opts: { force?: boolean; refresh?: 'all' | 'changed' } = {}): void {
     this.forceNext ||= opts.force === true
-    this.refreshNext = this.refreshNext === 'all' ? 'all' : (opts.refresh ?? this.refreshNext)
+    this.pendingRows.queue(opts.refresh)
     if (this.scheduled || this.isSuppressedForQuit()) {
       return
     }

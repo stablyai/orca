@@ -42,7 +42,7 @@ import {
 } from './workspace-layout-frame-pending'
 import {
   isLayoutFrameApplyObserved,
-  notifyLayoutFrameApplied
+  notifyFlushApplied
 } from '../testing/workspace-layout-frame-apply-observer'
 import { liveTitlesAcrossFlush } from '../testing/frame-apply-live-titles'
 import { createRendererLayoutCacheOracle } from '../testing/renderer-open-files-oracle-harness'
@@ -146,14 +146,13 @@ export function openWorkspaceLayoutFrameSync(
     )
     const titleLayer = shownLiveTitleStore(store)
     const titles = frameTitleChanges(titleLayer)
-    const patch = layoutFrameFlushPatch(
+    const { patch, actualFullBuilt } = layoutFrameFlushPatch(
       base,
       cache,
       { fullBuilt, workspaceBuilt, rebound, titles },
       holds
     )
-    const titleUpdates = titles.updates
-    const builtKeys = [...fullBuilt, ...workspaceBuilt]
+    const rebuiltKeys = [...actualFullBuilt, ...workspaceBuilt]
     const paneStarts = framePaneStartsPatch(base, changed, cache, paneStartsShown)
     // Before the flush writes any title: the oracle's full build reads the layer as it stood.
     const liveTitles =
@@ -161,7 +160,14 @@ export function openWorkspaceLayoutFrameSync(
       isLayoutFrameApplyObserved()
         ? liveTitlesAcrossFlush(store)
         : null
-    markWorkspacesShown(cache, shown, unshown, paneTreeKeys, builtKeys)
+    markWorkspacesShown(
+      cache,
+      shown,
+      unshown,
+      paneTreeKeys,
+      [...fullBuilt, ...workspaceBuilt],
+      rebuiltKeys
+    )
     // Pane trees fold into the same store write when the stream is open.
     const trees = streamOpen
       ? framePaneTreesPatch(
@@ -172,48 +178,42 @@ export function openWorkspaceLayoutFrameSync(
         )
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
-    const treePatch = trees.patch
     const layoutsBeforeFlush = base.terminalLayoutsByTabId
     applyFlushWithHeldDragEnds(heldDrags, () => {
-      show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
+      show(
+        { ...rekeyed, ...restoredDrag, ...patch, ...trees.patch, ...paneStarts },
+        rebuiltKeys,
+        base
+      )
     })
     const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
-    if (titleUpdates.length > 0) {
-      store.getState().updateTabTitles(titleUpdates)
+    if (titles.updates.length > 0) {
+      store.getState().updateTabTitles(titles.updates)
     }
     forgetDroppedLiveTitles(titleLayer, titles)
     // Run after the apply check: the focus is the user's selection, not the frame's.
-    const followHeldTabs = heldTabGroupFocus(base, store, builtKeys, holds.held)
+    const followHeldTabs = heldTabGroupFocus(base, store, rebuiltKeys, holds.held)
     // Closed-stream cache is frozen: draw local command answers now; other changes wait for reopened snapshot.
     if (!streamOpen) {
       followHeldTabs()
       reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
       return
     }
-    if (
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isLayoutFrameApplyObserved()
-    ) {
-      const selectTakenMovedTabs = (nextState: AppState) =>
-        withFramePatchSelections(nextState, selectionsTaken)
-      notifyLayoutFrameApplied({
-        before: base,
-        after: store.getState(),
-        ...(titleUpdates.length === 0 && titles.dropped.length === 0
-          ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
-          : {}),
-        cache,
-        changed,
-        fullBuilt,
-        workspaceBuilt,
-        rowFieldsTaken,
-        held: holds.held,
-        hidesHosted: holds.hidesHosted,
-        bindsRows: holds.bindsRows,
-        selectTakenMovedTabs,
-        ...(liveTitles ? { liveTitles } : {})
-      })
-    }
+    notifyFlushApplied({
+      base,
+      after: store.getState(),
+      patch,
+      treePatch: trees.patch,
+      titles,
+      cache,
+      changed,
+      fullBuilt: actualFullBuilt,
+      workspaceBuilt,
+      rowFieldsTaken,
+      holds,
+      selectTakenMovedTabs: (nextState) => withFramePatchSelections(nextState, selectionsTaken),
+      liveTitles
+    })
     followHeldTabs()
     reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
   }
