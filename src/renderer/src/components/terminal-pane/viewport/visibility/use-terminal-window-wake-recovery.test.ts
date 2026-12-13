@@ -13,9 +13,7 @@ it('retains one wake timing when cleanup cancels its settled frame', () => {
     const { unmount } = renderHook(() =>
       useTerminalWindowWakeRecovery({
         isVisible: true,
-        isChatViewMode: false,
         managerRef: { current: manager },
-        isActiveRef: { current: false },
         isVisibleRef: { current: true }
       })
     )
