@@ -10,13 +10,18 @@ export type SeriesPoint = readonly [tMs: number, used: number, resetMs: number |
 export function expandResets(points: readonly SeriesPoint[]): [number, number][] {
   const out: [number, number][] = []
   for (let i = 0; i < points.length; i += 1) {
-    const [tMs, used] = points[i]
+    const [tMs, used, resetMs] = points[i]
     const prev = points[i - 1]
     if (prev) {
       const [prevMs, prevUsed, prevResetMs] = prev
-      const reset = prevResetMs !== null ? tMs >= prevResetMs : used < prevUsed - RESET_DROP_POINTS
-      if (reset) {
-        const boundaryMs = prevResetMs !== null ? Math.max(prevMs, Math.min(tMs, prevResetMs)) : tMs
+      // Why: a reset time already past when read, or repeated by the next reading, proves nothing.
+      const storedReset =
+        prevResetMs !== null &&
+        prevResetMs > prevMs &&
+        tMs >= prevResetMs &&
+        resetMs !== prevResetMs
+      if (storedReset || used < prevUsed - RESET_DROP_POINTS) {
+        const boundaryMs = storedReset ? prevResetMs : tMs
         out.push([boundaryMs, prevUsed], [boundaryMs, 0])
       }
     }
@@ -57,7 +62,11 @@ export function computeBucketBurn(
     return 0
   }
   // Why >= from: a reset exactly on the bucket start belongs to this bucket, not the one before.
-  const interior = points.filter(([t]) => t >= fromMs && t < toMs)
+  // Why: the bucket ending at the newest reading must see a reset that lands on that reading.
+  const lastMs = points.at(-1)?.[0] ?? toMs
+  const interior = points.filter(
+    ([t]) => t >= fromMs && (t < toMs || (t === toMs && toMs >= lastMs))
+  )
   const samples: number[] = [
     interpolateUsedAt(points, fromMs),
     ...interior.map(([, u]) => u),

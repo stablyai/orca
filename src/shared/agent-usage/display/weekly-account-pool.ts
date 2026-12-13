@@ -74,7 +74,11 @@ export function computeAccountWindowPool(
 
     if (member.resetsAt !== null && Number.isFinite(member.resetsAt)) {
       resets.push(member.resetsAt)
-      if (member.windowMinutes > 0) {
+      if (
+        member.windowMinutes > 0 &&
+        Number.isFinite(member.windowMinutes) &&
+        Number.isFinite(now)
+      ) {
         const elapsed = Math.max(
           0,
           Math.min(1, 1 - (member.resetsAt - now) / MINUTE_MS / member.windowMinutes)

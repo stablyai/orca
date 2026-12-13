@@ -294,4 +294,24 @@ describe('buildUsageWindowTrend', () => {
     // Elapsed shares 0 and 0.8 average 0.4, so 35% used lasts until reset.
     expect(trend.runOutAtMs).toBeNull()
   })
+
+  it('counts a reset that the live reading at now is the first to show', () => {
+    const trend = oneAccountTrend([[NOW_MS - 2 * HOUR_MS, 60, null]], 10)
+    // The bucket ending at now holds the drop to 10%: the 10% used since the reset counts.
+    expect(trend.paceBuckets[3]?.endMs).toBe(NOW_MS)
+    expect(trend.paceBuckets[3]?.pooledBurn).toBe(10)
+  })
+
+  it('ignores a stored reset time that had already passed when it was read', () => {
+    const startMs = NOW_MS + 3 * DAY_MS - 7 * DAY_MS
+    const staleReset = startMs
+    const trend = oneAccountTrend(
+      [
+        [startMs + HOUR_MS, 40, staleReset],
+        [startMs + 5 * HOUR_MS, 45, staleReset]
+      ],
+      45
+    )
+    expect(trend.paceBuckets[0]?.pooledBurn).toBe(5)
+  })
 })

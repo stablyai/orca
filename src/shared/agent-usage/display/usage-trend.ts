@@ -79,7 +79,7 @@ function meanAccountElapsedShare(
   windowMs: number,
   nowMs: number
 ): number | null {
-  if (accounts.length === 0 || accounts.some((a) => a.resetsAt === null)) {
+  if (accounts.length === 0 || accounts.some((a) => !Number.isFinite(a.resetsAt ?? Number.NaN))) {
     return null
   }
   const shares = accounts.map((a) => Math.max(0, Math.min(1, 1 - (a.resetsAt! - nowMs) / windowMs)))
@@ -100,10 +100,13 @@ export function buildUsageWindowTrend(input: {
 }): UsageWindowTrend {
   const { hostId, provider, readingWindowKey, windowMinutes, display, nowMs, accounts, readings } =
     input
-  const windowMs = Math.max(1, windowMinutes) * MIN_MS
-  const validResets = accounts
+  const windowMs = Math.max(1, Number.isFinite(windowMinutes) ? windowMinutes : 1) * MIN_MS
+  const activeAccounts = accounts.filter(
+    (a) => a.usedPercent !== null && Number.isFinite(a.usedPercent)
+  )
+  const validResets = activeAccounts
     .map((a) => a.resetsAt)
-    .filter((v): v is number => v !== null && v > nowMs)
+    .filter((v): v is number => v !== null && Number.isFinite(v) && v > nowMs)
     .sort((a, b) => a - b)
   // Mean reset anchors the window so projection and caption agree.
   const endMs =
@@ -112,7 +115,6 @@ export function buildUsageWindowTrend(input: {
       : nowMs + windowMs * 0.25
   const startMs = endMs - windowMs
 
-  const activeAccounts = accounts.filter((a) => a.usedPercent !== null)
   const accountSeries = activeAccounts.map((account) => ({
     account,
     ...resolveAccountSeries(account, hostId, provider, readingWindowKey, startMs, nowMs, readings)

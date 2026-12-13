@@ -25,7 +25,7 @@ export type UsageRunOutInput = {
 /** Average-rate run-out estimate for the current window using resetsAt + windowMinutes only. */
 export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstimate {
   if (
-    input.memberCount <= 0 ||
+    !(input.memberCount > 0) ||
     !Number.isFinite(input.pooledUsedPercent) ||
     !Number.isFinite(input.now)
   ) {
