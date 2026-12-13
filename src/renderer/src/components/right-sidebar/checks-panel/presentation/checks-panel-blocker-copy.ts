@@ -214,7 +214,7 @@ export function branchBlockerState(
       ),
       description: t(
         'auto.components.right.sidebar.checks.panel.review.needs_force_push.body',
-        'Force push your rebased branch before creating a {{reviewLabel}}.',
+        'Review the diverged branches, then force push before creating a {{reviewLabel}}.',
         { reviewLabel }
       ),
       detail,

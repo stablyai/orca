@@ -16757,7 +16757,7 @@
                 },
                 "needs_force_push": {
                   "title": "La rama requiere force push",
-                  "body": "Haz force push de tu rama rebased antes de crear {{reviewLabel}}."
+                  "body": "Revisa las ramas divergentes y luego haz force push antes de crear {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Conecta {{provider}}",

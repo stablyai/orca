@@ -17552,7 +17552,7 @@
                 },
                 "needs_force_push": {
                   "title": "Branch needs force push",
-                  "body": "Force push your rebased branch before creating a {{reviewLabel}}."
+                  "body": "Review the diverged branches, then force push before creating a {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Connect {{provider}}",

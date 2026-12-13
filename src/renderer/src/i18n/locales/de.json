@@ -17526,7 +17526,7 @@
                 },
                 "needs_force_push": {
                   "title": "Branch erfordert Force Push",
-                  "body": "Führe vor dem Erstellen von {{reviewLabel}} einen Force Push für deinen rebased Branch aus."
+                  "body": "Prüfe die auseinandergelaufenen Branches und führe dann vor dem Erstellen von {{reviewLabel}} einen Force Push aus."
                 },
                 "auth_required": {
                   "title": "{{provider}} verbinden",

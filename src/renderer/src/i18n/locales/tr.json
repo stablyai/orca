@@ -17529,7 +17529,7 @@
                 },
                 "needs_force_push": {
                   "title": "Dal için force push gerekiyor",
-                  "body": "{{reviewLabel}} oluşturmadan önce rebase edilmiş dalınızı force push ile gönderin."
+                  "body": "Ayrışan dalları inceleyin, ardından {{reviewLabel}} oluşturmadan önce force push yapın."
                 },
                 "auth_required": {
                   "title": "{{provider}} bağlantısı kur",

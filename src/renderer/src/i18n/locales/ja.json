@@ -16489,7 +16489,7 @@
                 },
                 "needs_force_push": {
                   "title": "ブランチの強制プッシュが必要です",
-                  "body": "{{reviewLabel}} を作成する前に、リベースしたブランチを強制プッシュしてください。"
+                  "body": "分岐したブランチの内容を確認してから、{{reviewLabel}} を作成する前に強制プッシュしてください。"
                 },
                 "auth_required": {
                   "title": "{{provider}} に接続",

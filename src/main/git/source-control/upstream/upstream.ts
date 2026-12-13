@@ -2,7 +2,7 @@ import * as path from 'node:path'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { rightOnlyCommitsHaveExactLeftTwins } from '../../../../shared/git/branches/git-branch-exact-commit-diffs'
+import { analyzeExactDiffTwins } from '../../../../shared/git/branches/git-branch-exact-commit-diffs'
 import type { DivergedUpstreamProbe } from '../../../../shared/git/remotes/git-upstream-status'
 import {
   isNoUpstreamError,
@@ -153,23 +153,36 @@ async function walkDivergedUpstream(
   options: GitExecOptions
 ): Promise<DivergedUpstreamProbe> {
   const baseExecOptions = gitExecOptions(worktreePath, options)
+  let ranExactDiffRead = false
   try {
-    const behindCommitsArePatchEquivalent = await rightOnlyCommitsHaveExactLeftTwins(
-      (argv, execOptions) =>
-        gitExecFileAsync(argv, {
+    const { rightCommitsHaveExactLeftTwins, leftHasPatchIdCollision } = await analyzeExactDiffTwins(
+      (argv, execOptions) => {
+        if (argv[0] === 'log') {
+          ranExactDiffRead = true
+        }
+        return gitExecFileAsync(argv, {
           ...baseExecOptions,
           ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
           ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {})
-        }),
+        })
+      },
       headOid,
       upstreamOid,
-      { skipMerges: false, swallowErrors: false }
+      { skipMerges: false, swallowErrors: false, checkLeftCollision: true }
     )
-    return { behindCommitsArePatchEquivalent, upstreamOid }
+    return {
+      behindCommitsArePatchEquivalent: rightCommitsHaveExactLeftTwins,
+      ...(leftHasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+      upstreamOid
+    }
   } catch (error) {
     // Overflow is deterministic for this commit pair; memoize false instead of re-overflowing every poll.
     if (isMaxBufferOverflowError(error)) {
-      return { behindCommitsArePatchEquivalent: false, upstreamOid }
+      return {
+        behindCommitsArePatchEquivalent: false,
+        ...(ranExactDiffRead ? { hasPatchIdCollision: true } : {}),
+        upstreamOid
+      }
     }
     throw error
   }

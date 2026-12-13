@@ -17376,7 +17376,7 @@
                 },
                 "needs_force_push": {
                   "title": "La branche nécessite un force push",
-                  "body": "Effectuez un force push de votre branche rebasée avant de créer {{reviewLabel}}."
+                  "body": "Vérifiez les branches qui ont divergé, puis effectuez un force push avant de créer {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Connecter {{provider}}",

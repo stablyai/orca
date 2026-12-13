@@ -2,6 +2,7 @@ import type { GitUpstreamStatus } from '../status/git-status-types'
 
 export type DivergedUpstreamProbe = {
   behindCommitsArePatchEquivalent: boolean
+  hasPatchIdCollision?: boolean
   // The upstream tip, so a marker set at rebase time notices any later fetch that moves it.
   upstreamOid?: string
 }

@@ -13681,7 +13681,7 @@
                 },
                 "needs_force_push": {
                   "title": "A branch precisa de force push",
-                  "body": "Faça force push da sua branch após o rebase antes de criar {{reviewLabel}}."
+                  "body": "Revise as branches divergentes e faça force push antes de criar {{reviewLabel}}."
                 },
                 "auth_required": {
                   "title": "Conectar {{provider}}",

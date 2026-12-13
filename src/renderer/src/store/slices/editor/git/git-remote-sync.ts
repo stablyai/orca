@@ -33,7 +33,10 @@ export function createGitRemoteSync(
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
         await fetchRuntimeGit(context, pushTarget)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull)) {
+        if (
+          shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) ||
+          upstreamStatusBeforePull.hasPatchIdCollision === true
+        ) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)

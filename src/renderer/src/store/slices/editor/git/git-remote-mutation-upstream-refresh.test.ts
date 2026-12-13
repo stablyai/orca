@@ -79,31 +79,36 @@ describe('upstream refresh after a remote mutation', () => {
     expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1))
   })
 
-  it('stops sync before pulling or force-pushing and keeps the diverged comparison when an older poll lands last', async () => {
-    const store = createEditorStore()
-    const worktreeId = 'wt-diverged'
-    const previous = { ...upstream(0), behind: 1 }
-    store.getState().setUpstreamStatus(worktreeId, previous)
-    const { poll, finishStatus, setGitStatus } = startStatusPoll(store, worktreeId)
-    const diverged = { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: true }
-    getUpstream.mockResolvedValueOnce(diverged)
-    push.mockClear()
-    pull.mockClear()
+  it.each([
+    { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: true },
+    { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: false, hasPatchIdCollision: true }
+  ])(
+    'stops sync before pulling or pushing and keeps the comparison when an older poll lands last (%o)',
+    async (diverged) => {
+      const store = createEditorStore()
+      const worktreeId = 'wt-diverged'
+      const previous = { ...upstream(0), behind: 1 }
+      store.getState().setUpstreamStatus(worktreeId, previous)
+      const { poll, finishStatus, setGitStatus } = startStatusPoll(store, worktreeId)
+      getUpstream.mockResolvedValueOnce(diverged)
+      push.mockClear()
+      pull.mockClear()
 
-    const sync = store.getState().syncBranch(worktreeId, '/repo', undefined, undefined, {
-      runtimeTarget: target
-    })
-    await expect(sync).rejects.toBeInstanceOf(SyncRequiresReviewError)
+      const sync = store.getState().syncBranch(worktreeId, '/repo', undefined, undefined, {
+        runtimeTarget: target
+      })
+      await expect(sync).rejects.toBeInstanceOf(SyncRequiresReviewError)
 
-    expect(pull).not.toHaveBeenCalled()
-    expect(push).not.toHaveBeenCalled()
-    expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
-    expect(store.getState().isRemoteOperationActive).toBe(false)
+      expect(pull).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalled()
+      expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
+      expect(store.getState().isRemoteOperationActive).toBe(false)
 
-    const stale = { ...statusWithAhead(0), upstreamStatus: previous }
-    finishStatus(stale)
-    await poll
-    expect(setGitStatus).toHaveBeenCalledWith(worktreeId, stale)
-    expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
-  })
+      const stale = { ...statusWithAhead(0), upstreamStatus: previous }
+      finishStatus(stale)
+      await poll
+      expect(setGitStatus).toHaveBeenCalledWith(worktreeId, stale)
+      expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
+    }
+  )
 })

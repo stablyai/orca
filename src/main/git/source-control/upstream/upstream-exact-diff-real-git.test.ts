@@ -21,7 +21,7 @@ async function commitFile(
   cwd: string,
   name: string,
   content: string,
-  message: string
+  message = name
 ): Promise<void> {
   await writeFile(join(cwd, name), content)
   git(cwd, ['add', name])
@@ -48,59 +48,59 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
+function cloneTopic(): string {
+  const other = join(root, 'other')
+  git(root, ['clone', '-q', remote, 'other'])
+  git(other, ['config', 'user.name', 'Other'])
+  git(other, ['config', 'user.email', 'other@example.invalid'])
+  git(other, ['checkout', '-q', 'topic'])
+  return other
+}
+
 describe('getUpstreamStatus exact twin-diff proof', () => {
-  it('rejects whitespace-only divergence inside string literals ("A B" vs "AB")', async () => {
-    const other = join(root, 'other')
-    git(root, ['clone', '-q', remote, 'other'])
-    git(other, ['config', 'user.name', 'Other'])
-    git(other, ['config', 'user.email', 'other@example.invalid'])
-    git(other, ['checkout', '-q', 'topic'])
+  it('rejects whitespace divergence ("A B" vs "AB") and flags patch-id collision even with extra upstream commits', async () => {
+    const other = cloneTopic()
     await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
     git(other, ['push', '-q', 'origin', 'topic'])
     const remoteTip = git(other, ['rev-parse', 'HEAD'])
 
     git(work, ['fetch', '-q', '--prune'])
     await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-
     expect(await getUpstreamStatus(work)).toEqual({
       hasUpstream: true,
       upstreamName: 'origin/topic',
       ahead: 1,
       behind: 1,
       behindCommitsArePatchEquivalent: false,
+      hasPatchIdCollision: true,
       upstreamOid: remoteTip
+    })
+
+    await commitFile(other, 'extra.txt', 'extra\n', 'remote extra')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    git(work, ['fetch', '-q', '--prune'])
+    expect(await getUpstreamStatus(work)).toMatchObject({
+      behindCommitsArePatchEquivalent: false,
+      hasPatchIdCollision: true
     })
   })
 
   it('does not let a bare CR followed by a fake commit header hide a whitespace diff', async () => {
     const fakeHeader = `x\rcommit ${'0123456789'.repeat(4)}\n`
-    const other = join(root, 'other')
-    git(root, ['clone', '-q', remote, 'other'])
-    git(other, ['config', 'user.name', 'Other'])
-    git(other, ['config', 'user.email', 'other@example.invalid'])
-    git(other, ['checkout', '-q', 'topic'])
+    const other = cloneTopic()
     await commitFile(other, 'file.txt', `${fakeHeader}name = "A B"\n`, 'remote')
     git(other, ['push', '-q', 'origin', 'topic'])
-
     git(work, ['fetch', '-q', '--prune'])
     await commitFile(work, 'file.txt', `${fakeHeader}name = "AB"\n`, 'local')
-
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
   })
 
   it('rejects unmatched duplicate upstream commits (multiset)', async () => {
-    const other = join(root, 'other')
-    git(root, ['clone', '-q', remote, 'other'])
-    git(other, ['config', 'user.name', 'Other'])
-    git(other, ['config', 'user.email', 'other@example.invalid'])
-    git(other, ['checkout', '-q', 'topic'])
-
-    // Remote adds X, reverts X, reapplies X (3 commits); local only has X and Revert.
+    const other = cloneTopic()
     await commitFile(other, 'dup.txt', 'x\n', 'add x')
     git(other, ['revert', '--no-edit', 'HEAD'])
     await commitFile(other, 'dup.txt', 'x\n', 'reapply x')
     git(other, ['push', '-q', 'origin', 'topic'])
-
     git(work, ['fetch', '-q', '--prune'])
     await commitFile(work, 'dup.txt', 'x\n', 'local add x')
     git(work, ['revert', '--no-edit', 'HEAD'])
@@ -108,67 +108,28 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
   })
 
   it('rejects upstream merge commits even when local has equivalent flat commits', async () => {
-    const other = join(root, 'other')
-    git(root, ['clone', '-q', remote, 'other'])
-    git(other, ['config', 'user.name', 'Other'])
-    git(other, ['config', 'user.email', 'other@example.invalid'])
-    git(other, ['checkout', '-q', 'topic'])
+    const other = cloneTopic()
     git(other, ['checkout', '-q', '-b', 'side'])
     await commitFile(other, 'side.txt', 'side\n', 'side')
     git(other, ['checkout', '-q', 'topic'])
     git(other, ['merge', '-q', '--no-ff', 'side', '-m', 'merge side'])
     git(other, ['push', '-q', 'origin', 'topic'])
-
     git(work, ['fetch', '-q', '--prune'])
     await commitFile(work, 'side.txt', 'side\n', 'flat side')
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
   })
 
-  it('rejects CRLF vs LF differences on changed lines while accepting exact CRLF rebased twins', async () => {
-    await commitFile(
-      work,
-      'crlf.txt',
-      'one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n',
-      'seed crlf'
-    )
+  it('accepts exact CRLF rebased twins while rejecting CRLF vs LF differences on changed lines', async () => {
+    const seed = 'one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n'
+    await commitFile(work, 'crlf.txt', seed)
     git(work, ['branch', 'base'])
-    await commitFile(
-      work,
-      'crlf.txt',
-      'one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nname = "A B"\r\n',
-      'crlf change'
-    )
-    git(work, ['push', '-q', 'origin', 'topic'])
-
-    git(work, ['checkout', '-q', 'base'])
-    await commitFile(
-      work,
-      'crlf.txt',
-      'ONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n',
-      'base edit'
-    )
-    git(work, ['checkout', '-q', 'topic'])
-    git(work, ['rebase', '-q', 'base'])
-    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(true)
-
-    await writeFile(join(work, 'crlf.txt'), 'ONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nname = "A B"\n')
-    git(work, ['add', 'crlf.txt'])
-    git(work, ['commit', '-q', '--amend', '--no-edit'])
-    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
-  })
-
-  it('still recognizes genuinely rebased commits with identical diffs', async () => {
-    await commitFile(work, 'doc.txt', 'top\n1\n2\n3\n4\n5\nbottom\n', 'seed doc')
-    git(work, ['branch', 'base'])
-    await commitFile(work, 'doc.txt', 'top\n1\n2\n3\n4\n5\nbottom-feature\n', 'feature')
+    await commitFile(work, 'crlf.txt', seed.replace('six', 'name = "A B"'))
     git(work, ['push', '-q', 'origin', 'topic'])
     const pushedTip = git(work, ['rev-parse', 'HEAD'])
-
     git(work, ['checkout', '-q', 'base'])
-    await commitFile(work, 'doc.txt', 'top-rebased\n1\n2\n3\n4\n5\nbottom\n', 'base move')
+    await commitFile(work, 'crlf.txt', seed.replace('one', 'ONE'))
     git(work, ['checkout', '-q', 'topic'])
     git(work, ['rebase', '-q', 'base'])
-
     expect(await getUpstreamStatus(work)).toEqual({
       hasUpstream: true,
       upstreamName: 'origin/topic',
@@ -177,5 +138,9 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       behindCommitsArePatchEquivalent: true,
       upstreamOid: pushedTip
     })
+    await writeFile(join(work, 'crlf.txt'), 'ONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nname = "A B"\n')
+    git(work, ['add', 'crlf.txt'])
+    git(work, ['commit', '-q', '--amend', '--no-edit'])
+    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
   })
 })

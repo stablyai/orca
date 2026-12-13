@@ -16489,7 +16489,7 @@
                 },
                 "needs_force_push": {
                   "title": "分支需要强制推送",
-                  "body": "在创建 {{reviewLabel}} 之前，请先强制推送您变基后的分支。"
+                  "body": "请先检查已分叉的分支，再于创建 {{reviewLabel}} 前执行强制推送。"
                 },
                 "auth_required": {
                   "title": "连接 {{provider}}",

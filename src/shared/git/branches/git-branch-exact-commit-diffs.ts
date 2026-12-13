@@ -140,18 +140,23 @@ async function readNormalizedCommitDiffs(
   return diffs
 }
 
+export type ExactDiffTwinAnalysis = {
+  rightCommitsHaveExactLeftTwins: boolean
+  leftHasPatchIdCollision: boolean
+}
+
 /**
  * Why: patch-ids ignore all whitespace, even inside string literals, so a patch-id match alone can
  * hide a real change. Every right-only commit needs its own left twin whose diff is identical,
  * with whitespace on +/- lines kept as is.
  */
-export async function rightOnlyCommitsHaveExactLeftTwins(
+export async function analyzeExactDiffTwins(
   runGit: ExactCommitDiffExec,
   leftOid: string,
   rightOid: string,
-  options: { skipMerges: boolean; swallowErrors: boolean }
-): Promise<boolean> {
-  const { skipMerges, swallowErrors } = options
+  options: { skipMerges: boolean; swallowErrors: boolean; checkLeftCollision: boolean }
+): Promise<ExactDiffTwinAnalysis> {
+  const { skipMerges, swallowErrors, checkLeftCollision } = options
   const mergeArgs = skipMerges ? ['--no-merges'] : []
   const marked = (
     await readGitTrimmedStdout(
@@ -160,12 +165,16 @@ export async function rightOnlyCommitsHaveExactLeftTwins(
       swallowErrors
     )
   )?.split(/\r?\n/)
-  if (!marked || marked.some((line) => line.startsWith('>'))) {
-    return false
+  if (!marked) {
+    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
+  }
+  const hasUnmatchedRight = marked.some((line) => line.startsWith('>'))
+  if (hasUnmatchedRight && !checkLeftCollision) {
+    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
   }
   const equivalent = marked.filter((line) => line.startsWith('=')).map((line) => line.slice(1))
   if (equivalent.length === 0) {
-    return false
+    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
   }
   const [rightOnly, diffs] = await Promise.all([
     // `--left-right` prints `=` in place of the side for matched commits; this walk computes no patch-ids.
@@ -177,38 +186,69 @@ export async function rightOnlyCommitsHaveExactLeftTwins(
     readNormalizedCommitDiffs(runGit, equivalent, swallowErrors)
   ])
   if (!rightOnly || !diffs) {
-    return false
+    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
   }
   const rightCommits = rightOnly.split(/\r?\n/)
   const rightCommitSet = new Set(rightCommits)
   // Why: git pairs twins by patch-id lookup, so one left commit can vouch for several right commits.
   const unclaimedLeftDiffs = new Map<string, number>()
+  const rightEquivalentDiffs = new Set<string>()
+  const leftEquivalent: string[] = []
   for (const [at, oid] of equivalent.entries()) {
     const diff = diffs.get(oid)
-    if (!rightCommitSet.has(oid) && diff !== undefined) {
-      unclaimedLeftDiffs.set(diff, (unclaimedLeftDiffs.get(diff) ?? 0) + 1)
+    if (rightCommitSet.has(oid)) {
+      if (diff !== undefined) {
+        rightEquivalentDiffs.add(diff)
+      }
+    } else {
+      leftEquivalent.push(oid)
+      if (diff !== undefined) {
+        unclaimedLeftDiffs.set(diff, (unclaimedLeftDiffs.get(diff) ?? 0) + 1)
+      }
     }
     await yieldAfterEachSliceOfCommits(at)
   }
-  for (const [at, oid] of rightCommits.entries()) {
-    const diff = diffs.get(oid)
-    const unclaimed = diff === undefined ? 0 : (unclaimedLeftDiffs.get(diff) ?? 0)
-    if (diff === undefined || unclaimed === 0) {
-      return false
+  let leftHasPatchIdCollision = false
+  if (checkLeftCollision) {
+    for (const [at, oid] of leftEquivalent.entries()) {
+      const diff = diffs.get(oid)
+      if (diff === undefined || !rightEquivalentDiffs.has(diff)) {
+        leftHasPatchIdCollision = true
+        break
+      }
+      await yieldAfterEachSliceOfCommits(at)
     }
-    unclaimedLeftDiffs.set(diff, unclaimed - 1)
-    await yieldAfterEachSliceOfCommits(at)
   }
-  return true
+  let rightCommitsHaveExactLeftTwins = !hasUnmatchedRight
+  if (rightCommitsHaveExactLeftTwins) {
+    for (const [at, oid] of rightCommits.entries()) {
+      const diff = diffs.get(oid)
+      const unclaimed = diff === undefined ? 0 : (unclaimedLeftDiffs.get(diff) ?? 0)
+      if (diff === undefined || unclaimed === 0) {
+        rightCommitsHaveExactLeftTwins = false
+        break
+      }
+      unclaimedLeftDiffs.set(diff, unclaimed - 1)
+      await yieldAfterEachSliceOfCommits(at)
+    }
+  }
+  return { rightCommitsHaveExactLeftTwins, leftHasPatchIdCollision }
 }
 
-export function branchOnlyCommitsLandExactly(
+export async function branchOnlyCommitsLandExactly(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchOid: string
 ): Promise<boolean> {
-  return rightOnlyCommitsHaveExactLeftTwins(runGit, targetOid, branchOid, {
-    skipMerges: true,
-    swallowErrors: true
-  })
+  const { rightCommitsHaveExactLeftTwins } = await analyzeExactDiffTwins(
+    runGit,
+    targetOid,
+    branchOid,
+    {
+      skipMerges: true,
+      swallowErrors: true,
+      checkLeftCollision: false
+    }
+  )
+  return rightCommitsHaveExactLeftTwins
 }

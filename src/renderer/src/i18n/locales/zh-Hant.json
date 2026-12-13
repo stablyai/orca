@@ -17529,7 +17529,7 @@
                 },
                 "needs_force_push": {
                   "title": "分支需要強制推送",
-                  "body": "在建立 {{reviewLabel}} 之前，請先強制推送您變基後的分支。"
+                  "body": "請先檢查已分歧的分支，再於建立 {{reviewLabel}} 前執行強制推送。"
                 },
                 "auth_required": {
                   "title": "連線 {{provider}}",

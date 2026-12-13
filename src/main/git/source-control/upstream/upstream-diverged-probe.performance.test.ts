@@ -137,18 +137,24 @@ describe('diverged upstream probe memo', () => {
     expect(spawned.map((args) => args[0])).toEqual(['symbolic-ref', 'rev-parse', 'rev-list'])
   })
 
-  it('invalidates the cached probe when .gitattributes changes diff hashing', async () => {
-    await commitFile('ws.txt', 'top\n1\n2\n3\n4\n5\nbottom\n')
+  async function seedRebasedAttrFile(file: string): Promise<void> {
     git(work, ['checkout', '-q', 'main'])
-    await commitFile('ws.txt', 'top\n1\n2\n3\n4\n5\nbottom\n')
+    if (file.includes('/')) {
+      await mkdir(join(work, file.slice(0, file.lastIndexOf('/'))), { recursive: true })
+    }
+    await commitFile(file, 'top\n1\n2\n3\n4\n5\nbottom\n')
     git(work, ['checkout', '-q', 'feature'])
     git(work, ['rebase', '-q', 'main'])
-    await commitFile('ws.txt', 'top\n1\n2\n3\n4\n5\nbottom-feature\n')
+    await commitFile(file, 'top\n1\n2\n3\n4\n5\nbottom-feature\n')
     git(work, ['push', '-q', '--force-with-lease', 'origin', 'feature'])
     git(work, ['checkout', '-q', 'main'])
-    await commitFile('ws.txt', 'top-main\n1\n2\n3\n4\n5\nbottom\n')
+    await commitFile(file, 'top-main\n1\n2\n3\n4\n5\nbottom\n')
     git(work, ['checkout', '-q', 'feature'])
     git(work, ['rebase', '-q', 'main'])
+  }
+
+  it('invalidates the cached probe when .gitattributes changes diff hashing', async () => {
+    await seedRebasedAttrFile('ws.txt')
     await writeFile(join(work, '.gitattributes'), 'ws.txt -diff\n')
     settle()
     const spawned = recordGit()
@@ -163,18 +169,7 @@ describe('diverged upstream probe memo', () => {
   })
 
   it('re-walks after gitFetch so Sync never sees a stale nested .gitattributes cache', async () => {
-    await mkdir(join(work, 'sub'), { recursive: true })
-    git(work, ['checkout', '-q', 'main'])
-    await mkdir(join(work, 'sub'), { recursive: true })
-    await commitFile('sub/ws.txt', 'top\n1\n2\n3\n4\n5\nbottom\n')
-    git(work, ['checkout', '-q', 'feature'])
-    git(work, ['rebase', '-q', 'main'])
-    await commitFile('sub/ws.txt', 'top\n1\n2\n3\n4\n5\nbottom-feature\n')
-    git(work, ['push', '-q', '--force-with-lease', 'origin', 'feature'])
-    git(work, ['checkout', '-q', 'main'])
-    await commitFile('sub/ws.txt', 'top-main\n1\n2\n3\n4\n5\nbottom\n')
-    git(work, ['checkout', '-q', 'feature'])
-    git(work, ['rebase', '-q', 'main'])
+    await seedRebasedAttrFile('sub/ws.txt')
     settle()
     const spawned = recordGit()
 

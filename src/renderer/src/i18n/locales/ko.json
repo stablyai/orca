@@ -16489,7 +16489,7 @@
                 },
                 "needs_force_push": {
                   "title": "브랜치에 강제 푸시가 필요합니다",
-                  "body": "{{reviewLabel}}을(를) 만들기 전에 리베이스한 브랜치를 강제 푸시하세요."
+                  "body": "갈라진 브랜치를 확인한 다음 {{reviewLabel}}을(를) 만들기 전에 강제 푸시하세요."
                 },
                 "auth_required": {
                   "title": "{{provider}} 연결",
