@@ -66,11 +66,13 @@ export function reduceDingTalkSetupStep(
     case 'paired':
       return { kind: 'connected', app: event.app, error: null }
     case 'pair_updated':
+      // The host's code replaces the shown one, including none once this hour's codes are used up.
       return state.kind === 'pair'
         ? {
-            ...state,
+            kind: 'pair',
             app: event.app,
-            ...(event.app.pairingCode ? { pairingCode: event.app.pairingCode } : {})
+            ...(event.app.pairingCode ? { pairingCode: event.app.pairingCode } : {}),
+            error: state.error
           }
         : state
     case 'open_manual':

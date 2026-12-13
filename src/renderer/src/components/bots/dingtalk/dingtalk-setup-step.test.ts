@@ -21,6 +21,10 @@ describe('DingTalk setup steps', () => {
     ).toMatchObject({
       kind: 'connected'
     })
+    // A burned code is not kept on screen once the host has none to offer this hour.
+    const capped = reduceDingTalkSetupStep(linked, { type: 'pair_updated', app })
+    expect(capped).toMatchObject({ kind: 'pair' })
+    expect(capped.kind === 'pair' && capped.pairingCode).toBeFalsy()
     // Updating the secret of an already paired robot goes straight back to connected.
     expect(
       reduceDingTalkSetupStep(
