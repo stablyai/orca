@@ -512,7 +512,7 @@ describe('Orca signing in to a bot’s app', () => {
     )
   })
 
-  it('refuses a home move while a rotating OAuth refresh is in flight', async () => {
+  it('blocks a move during token rotation and refreshes with the rotated token after retry', async () => {
     await signIn()
     const begun = Promise.withResolvers<void>()
     const held = Promise.withResolvers<void>()
@@ -537,6 +537,25 @@ describe('Orca signing in to a bot’s app', () => {
     await (await prepareBotToolCredentialsMove(key.folder, second)).commit()
     expect(readBotToolOAuth(second, key.credentialId)?.record.tokens?.refresh_token).toBe(
       'late-refresh'
+    )
+    const moved = { ...key, folder: second }
+    app.tokenAnswer = async (params) => {
+      if (
+        params.get('grant_type') !== 'refresh_token' ||
+        params.get('refresh_token') !== 'late-refresh'
+      ) {
+        return [400, { error: 'invalid_grant' }]
+      }
+      return [
+        200,
+        { access_token: 'moved-access', token_type: 'Bearer', refresh_token: 'moved-refresh' }
+      ]
+    }
+    await expect(refreshBotToolAccessToken(moved, 'late-access')).resolves.toMatchObject({
+      token: 'moved-access'
+    })
+    expect(readBotToolOAuth(second, key.credentialId)?.record.tokens?.refresh_token).toBe(
+      'moved-refresh'
     )
   })
 
