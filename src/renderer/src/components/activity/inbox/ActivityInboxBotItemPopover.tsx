@@ -5,6 +5,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -17,6 +18,7 @@ import {
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
 import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
+import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -113,10 +115,10 @@ export function ActivityInboxBotItemPopoverFrame({
     [headerHeight]
   )
 
-  const closeFromInside = (): void => {
+  const closeFromInside = useLatestHandler((): void => {
     dismissedFromInsideRef.current = true
     onOpenChange(false)
-  }
+  })
 
   const openInBot = (): void => {
     dismissedFromInsideRef.current = false
@@ -264,8 +266,12 @@ function ActivityInboxBotItemPopoverPane({
         </Button>
       </div>
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* An answer sent closes the popover and hands focus back to its row, as the X does. */}
-        <BotItemAnswerSentContext value={onClose}>{children(commentRef)}</BotItemAnswerSentContext>
+        {/* Sending an answer or opening a link closes the popover and returns focus to its row when idle. */}
+        <BotItemAnswerSentContext value={onClose}>
+          <BotItemLinkOpenedContext value={onClose}>
+            {children(commentRef)}
+          </BotItemLinkOpenedContext>
+        </BotItemAnswerSentContext>
       </fieldset>
     </div>
   )
