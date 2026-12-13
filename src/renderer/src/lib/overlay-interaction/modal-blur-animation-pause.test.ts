@@ -13,6 +13,13 @@ type StubAnimation = {
   }
   pause: () => void
   play: () => void
+  cancelListeners: Set<() => void>
+  addEventListener: (
+    type: string,
+    listener: () => void,
+    options?: { once?: boolean; signal?: AbortSignal }
+  ) => void
+  fireCancel: () => void
 }
 
 function createStubAnimation(options: {
@@ -22,6 +29,7 @@ function createStubAnimation(options: {
   animationName?: string
   pseudoElement?: string | null
 }): StubAnimation {
+  const cancelListeners = new Set<() => void>()
   const animation: StubAnimation = {
     ...(options.animationName !== undefined ? { animationName: options.animationName } : {}),
     playState: options.playState ?? 'running',
@@ -36,6 +44,27 @@ function createStubAnimation(options: {
     },
     play: () => {
       animation.playState = 'running'
+    },
+    cancelListeners,
+    addEventListener: (type, listener, listenerOptions) => {
+      if (type !== 'cancel' || listenerOptions?.signal?.aborted) {
+        return
+      }
+      cancelListeners.add(listener)
+      listenerOptions?.signal?.addEventListener(
+        'abort',
+        () => {
+          cancelListeners.delete(listener)
+        },
+        { once: true }
+      )
+    },
+    fireCancel: () => {
+      animation.playState = 'idle'
+      for (const listener of [...cancelListeners]) {
+        cancelListeners.delete(listener)
+        listener()
+      }
     }
   }
   return animation
@@ -163,11 +192,16 @@ describe('createModalBlurAnimationPause', () => {
     vi.runAllTimers()
     expect(d1Spinner.playState).toBe('running')
 
+    // Cancelled animations drop their cancel listener and ownership immediately; unblur cleans up remaining listeners.
+    latePseudo.fireCancel()
+    expect(latePseudo.cancelListeners.size).toBe(0)
+
     document.documentElement.setAttribute('data-reduce-effects', '')
     controller.sync()
     vi.runAllTimers()
     expect(bgInfinite.playState).toBe('running')
-    expect(latePseudo.playState).toBe('running')
+    expect(bgInfinite.cancelListeners.size).toBe(0)
+    expect(latePseudo.playState).toBe('idle')
     expect(bgPrePaused.playState).toBe('paused')
 
     controller.dispose()

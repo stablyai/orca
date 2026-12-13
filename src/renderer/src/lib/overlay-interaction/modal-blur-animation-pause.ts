@@ -18,6 +18,7 @@ type RegionState = {
   settleTimer: ReturnType<typeof setTimeout> | null
   resumeHandle: number | null
   pausedAnimations: Set<Animation>
+  cancelController: AbortController | null
   onAnimationStart: ((event: Event) => void) | null
 }
 
@@ -78,14 +79,26 @@ function collectBlurredRegions(doc: Document): Set<Element> {
 }
 
 function pauseAnimation(animation: Animation, state: RegionState): void {
-  if (!isInfiniteRunningAnimation(animation)) {
+  if (!isInfiniteRunningAnimation(animation) || state.pausedAnimations.has(animation)) {
     return
   }
   animation.pause()
   state.pausedAnimations.add(animation)
+  if (typeof animation.addEventListener === 'function') {
+    state.cancelController ??= new AbortController()
+    animation.addEventListener(
+      'cancel',
+      () => {
+        state.pausedAnimations.delete(animation)
+      },
+      { once: true, signal: state.cancelController.signal }
+    )
+  }
 }
 
 function resumeAnimations(state: RegionState): void {
+  state.cancelController?.abort()
+  state.cancelController = null
   for (const animation of state.pausedAnimations) {
     const target = getTargetElement(animation)
     if (animation.playState === 'paused' && (target === null || target.isConnected)) {
@@ -168,6 +181,7 @@ export function createModalBlurAnimationPause(doc: Document): {
       settleTimer: null,
       resumeHandle: null,
       pausedAnimations: new Set(),
+      cancelController: null,
       onAnimationStart: null
     }
     state.settleTimer = setTimeout(

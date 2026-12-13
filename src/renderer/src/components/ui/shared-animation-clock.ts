@@ -103,6 +103,7 @@ export function handleDotWaveAnimationStart(event: React.AnimationEvent<HTMLElem
     if (
       'animationName' in animation &&
       animation.animationName === DOT_WAVE_ANIMATION_NAME &&
+      animation.playState !== 'paused' &&
       animation.startTime !== 0
     ) {
       animation.startTime = 0
