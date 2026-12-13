@@ -3,6 +3,7 @@ import type { HookDefinition } from '../../../agent-hooks/installation/configura
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isCrashBlankedFileContent } from '../../../../shared/file-content/blank-file-content'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import {
   assertHooksJsonGeneration,
@@ -213,7 +214,8 @@ function reconcilePass(
   )
   const findStale = (states: ReadonlyMap<string, CodexHookTrustState>): string[] =>
     findStaleOrcaApprovals(states, events, sourcePaths, knownOrcaHashes, plan)
-  const changed = plan.changedLabels.size > 0
+  // A crash-blanked hooks.json was rebuilt from its .bak, so it differs from the disk even when nothing changed.
+  const changed = plan.changedLabels.size > 0 || isCrashBlankedFileContent(previousRaw)
   if (
     !changed &&
     findMissingCodexHookApprovals(approvals, trustSnapshot).length === 0 &&

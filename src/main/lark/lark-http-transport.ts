@@ -51,9 +51,11 @@ export class LarkApiError extends Error {
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
+export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)
+
 export const isLarkAuthError = (error: unknown): boolean =>
   error instanceof LarkApiError &&
-  (error.httpStatus === 401 || (error.code !== null && AUTH_ERROR_CODES.has(error.code)))
+  (error.httpStatus === 401 || (error.code !== null && isLarkAuthErrorCode(error.code)))
 
 export function isLarkPermissionPendingError(error: unknown): boolean {
   if (!(error instanceof LarkApiError)) {

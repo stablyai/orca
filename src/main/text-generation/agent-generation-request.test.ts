@@ -5,7 +5,7 @@ import { runGenerationRequest } from './agent-generation-request'
 import type { CommitMessageGenerationTarget } from './source-control-text-generation-types'
 
 // Mirrors the published CLIs' commander errors (2.0.42 checks choices before unknown options).
-function preEffortClaude(options: { hasDontAsk: boolean }) {
+function preEffortClaude(options: { hasDontAsk: boolean; rejectsSessionFlag?: boolean }) {
   const calls: string[][] = []
   const target: CommitMessageGenerationTarget = {
     kind: 'remote',
@@ -16,9 +16,11 @@ function preEffortClaude(options: { hasDontAsk: boolean }) {
       const refusal =
         !options.hasDontAsk && plan.args.includes('dontAsk')
           ? "error: option '--permission-mode <mode>' argument 'dontAsk' is invalid. Allowed choices are acceptEdits, bypassPermissions, default, plan."
-          : plan.args.includes('--effort')
-            ? "error: unknown option '--effort'"
-            : null
+          : options.rejectsSessionFlag && plan.args[1] === '--no-session-persistence'
+            ? "error: unknown option '--no-session-persistence'"
+            : plan.args.includes('--effort')
+              ? "error: unknown option '--effort'"
+              : null
       return refusal
         ? { stdout: '', stderr: refusal, exitCode: 1, timedOut: false }
         : { stdout: 'Add probe.txt', stderr: '', exitCode: 0, timedOut: false }
@@ -43,21 +45,32 @@ function generate(
 }
 
 describe('runGenerationRequest on Claude CLIs before --effort', () => {
-  it('retries once without --effort on 2.0.43-2.1.37', async () => {
+  it('retries once without --effort on 2.0.63-2.1.37', async () => {
     const cli = preEffortClaude({ hasDontAsk: true })
     const result = await generate(cli.target)
     expect(result).toMatchObject({ success: true, rawOutput: 'Add probe.txt' })
     expect(cli.calls.map((args) => args.includes('--effort'))).toEqual([true, false])
   })
 
-  it('steps down for dontAsk and then --effort on 1.0.69-2.0.42', async () => {
-    const cli = preEffortClaude({ hasDontAsk: false })
-    const result = await generate(cli.target)
+  it('steps down for dontAsk, the session flag and then --effort on 1.0.69-2.0.42, keeping a literal user value', async () => {
+    const cli = preEffortClaude({ hasDontAsk: false, rejectsSessionFlag: true })
+    const result = await generate(cli.target, {
+      thinkingLevel: 'low',
+      agentArgs: '--append-system-prompt "--no-session-persistence"'
+    })
     expect(result).toMatchObject({ success: true, rawOutput: 'Add probe.txt' })
-    expect(cli.calls.map((args) => [args.includes('dontAsk'), args.includes('--effort')])).toEqual([
-      [true, true],
-      [false, true],
-      [false, false]
+    expect(
+      cli.calls.map((args) => [
+        args.includes('dontAsk'),
+        args[1] === '--no-session-persistence',
+        args.includes('--effort'),
+        args[args.indexOf('--append-system-prompt') + 1]
+      ])
+    ).toEqual([
+      [true, true, true, '--no-session-persistence'],
+      [false, true, true, '--no-session-persistence'],
+      [false, false, true, '--no-session-persistence'],
+      [false, false, false, '--no-session-persistence']
     ])
   })
 

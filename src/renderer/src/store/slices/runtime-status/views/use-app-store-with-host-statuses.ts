@@ -50,6 +50,20 @@ export function useAppStoreWithHostStatuses<T>(
   return useViewWithHostStatuses(liveAppStore(), true, selector, equality)
 }
 
+/** Conditional variant: registers zero store or host-status listeners while `enabled` is false. */
+export function useAppStoreWithHostStatusesWhen<T>(
+  enabled: boolean,
+  selector: HostStatusesSelector<T>,
+  fallback: T,
+  equality: (a: T, b: T) => boolean = Object.is
+): T {
+  const gatedSelector = useCallback<HostStatusesSelector<T>>(
+    (state, statuses) => (enabled ? selector(state, statuses) : fallback),
+    [enabled, fallback, selector]
+  )
+  return useViewWithHostStatuses(liveAppStore(), enabled, gatedSelector, equality)
+}
+
 /** useAppStateValue for that selector: a retained view reads the statuses frozen with it. */
 export function useAppStateValueWithHostStatuses<T>(
   selector: HostStatusesSelector<T>,

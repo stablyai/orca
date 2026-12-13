@@ -21,6 +21,13 @@ describe('formatBytesOneDecimal', () => {
     expect(formatBytesOneDecimal(1048575)).toBe('1.0 MB')
     expect(formatBytesOneDecimal(1048576)).toBe('1.0 MB')
   })
+
+  it('carries into GB and TB once the printed value would read 1024.0', () => {
+    expect(formatBytesOneDecimal(1_073_689_395)).toBe('1023.9 MB')
+    expect(formatBytesOneDecimal(1024 ** 3 - 1)).toBe('1.0 GB')
+    expect(formatBytesOneDecimal(1.5 * 1024 ** 3)).toBe('1.5 GB')
+    expect(formatBytesOneDecimal(1024 ** 4 - 1)).toBe('1.0 TB')
+  })
 })
 
 describe('formatFileSize', () => {

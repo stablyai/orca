@@ -176,16 +176,15 @@ export function SidebarBackgroundImageSetting({
       void save(updates)
       return
     }
-    const center = images?.center ?? settings.sidebarBackgroundImage
-    const anyImage =
-      images?.left || images?.right || images?.center || settings.sidebarBackgroundImage
+    const shared = settings.sidebarBackgroundImage
+    const nextImages =
+      images === undefined
+        ? { left: shared, right: shared, center: shared }
+        : { left: images.left, right: images.right, center: images.center }
+    const anyImage = nextImages.left || nextImages.right || nextImages.center
     const updates: Partial<GlobalSettings> = {
       backgroundImageMode: 'separate',
-      backgroundImages: {
-        left: images?.left ?? settings.sidebarBackgroundImage,
-        right: images?.right ?? settings.sidebarBackgroundImage,
-        center
-      }
+      backgroundImages: nextImages
     }
     if (anyImage && (settings.terminalBackgroundOpacity ?? 1) >= 1) {
       updates.terminalBackgroundOpacity = AUTO_BACKGROUND_IMAGE_OPACITY

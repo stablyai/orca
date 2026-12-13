@@ -233,7 +233,7 @@ export async function generateBranchName(input: {
   }
   const slug = sanitizeBranchSlug(result.rawOutput)
   return slug
-    ? { success: true, slug, agentLabel: result.agentLabel }
+    ? { success: true, slug, rawOutput: result.rawOutput, agentLabel: result.agentLabel }
     : {
         success: false,
         error: 'Generated branch name was empty after sanitization.',

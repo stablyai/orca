@@ -54,11 +54,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 
 /** Every agent on every paired computer, grouped the way the user picked. */
 export function MobileHomeAgentsTab(props: {
@@ -247,8 +243,7 @@ export function MobileHomeAgentsTab(props: {
     [clearSection, handlers, hostById, nameDesktops, now, styles.content, toggleDisclosureKey]
   )
 
-  // Pull to refresh needs the fold settled after the scroll, not snapped.
-  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.agents', 'Agents')
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
@@ -295,9 +290,6 @@ export function MobileHomeAgentsTab(props: {
           extraData={colorScheme}
           keyExtractor={itemKey}
           renderItem={renderItem}
-          ListHeaderComponent={
-            <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={shownComputer} />
-          }
           ListEmptyComponent={
             data.hostCatalogLoaded && items.length === 0 ? (
               <View style={styles.content}>{emptyState()}</View>
