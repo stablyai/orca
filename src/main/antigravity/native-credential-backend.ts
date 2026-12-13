@@ -124,8 +124,14 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
     return {
       automaticSelection: async () => true,
       read,
-      write: (contents, expected, beforeWrite) =>
-        writeSlottedAntigravityCredential({
+      write: (contents, expected, beforeWrite) => {
+        let sourceSlot: AntigravityCredentialSlot | undefined
+        const verifySource = async () => {
+          if (sourceSlot && ((await files[sourceSlot].read())?.contents ?? null) !== expected) {
+            throw new Error(CONFLICT)
+          }
+        }
+        return writeSlottedAntigravityCredential({
           ...slotted,
           contents,
           expected,
@@ -133,13 +139,14 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
           readActive: read,
           writeSameSlot: (slot, next, current, publish) =>
             files[slot].write(next, current, publish),
+          prepareCrossSlot: async (source) => {
+            sourceSlot = source
+          },
           targetMedium: async (target) => fileSlotMedium(files[target]),
-          verifyBeforeFlip: async () => {
-            if (((await read())?.contents ?? null) !== expected) {
-              throw new Error(CONFLICT)
-            }
-          }
+          verifyBeforeFlip: verifySource,
+          verifyAfterFlip: verifySource
         })
+      }
     }
   }
   const keyrings = { legacy: hostKeyring('legacy'), unified: hostKeyring('unified') }
@@ -226,6 +233,29 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       let sourceFingerprint: string | null | undefined
       let sourceSettled = false
       let sourceSlot: AntigravityCredentialSlot | undefined
+      const verifySource = async () => {
+        if (await markerPresent(marker)) {
+          throw new Error(CONFLICT)
+        }
+        if (!sourceSlot) {
+          return
+        }
+        const revision = keyrings[sourceSlot].revision
+        if (revision && sourceSettled) {
+          const currentFingerprint = (await revision())?.fingerprint ?? null
+          if (currentFingerprint !== sourceFingerprint) {
+            throw new Error(CONFLICT)
+          }
+          if (
+            currentFingerprint === null &&
+            ((await files[sourceSlot].read())?.contents ?? null) !== expected
+          ) {
+            throw new Error(CONFLICT)
+          }
+        } else if (((await readSlot(sourceSlot))?.contents ?? null) !== expected) {
+          throw new Error(CONFLICT)
+        }
+      }
       await writeSlottedAntigravityCredential({
         ...slotted,
         contents,
@@ -261,29 +291,8 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
             keyring: { write: (next) => keyrings[target].write(next) },
             file: fileSlotMedium(files[target])
           }),
-        verifyBeforeFlip: async () => {
-          if (await markerPresent(marker)) {
-            throw new Error(CONFLICT)
-          }
-          if (!sourceSlot) {
-            return
-          }
-          const revision = keyrings[sourceSlot].revision
-          if (revision && sourceSettled) {
-            const currentFingerprint = (await revision())?.fingerprint ?? null
-            if (currentFingerprint !== sourceFingerprint) {
-              throw new Error(CONFLICT)
-            }
-            if (
-              currentFingerprint === null &&
-              ((await files[sourceSlot].read())?.contents ?? null) !== expected
-            ) {
-              throw new Error(CONFLICT)
-            }
-          } else if (((await readSlot(sourceSlot))?.contents ?? null) !== expected) {
-            throw new Error(CONFLICT)
-          }
-        }
+        verifyBeforeFlip: verifySource,
+        verifyAfterFlip: verifySource
       })
     }
   }
