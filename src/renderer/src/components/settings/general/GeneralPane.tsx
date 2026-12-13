@@ -121,7 +121,7 @@ function GeneralPaneView({
     title: t('auto.components.settings.Settings.7807c11c4d', 'General')
   })
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <GeneralRootSettings {...props} query={query} showNavigation={showNavigation} />
       {query.trim() && !showNavigation ? (
         <GeneralSearchResults query={query} onSelect={props.onSelectSubPage} />
