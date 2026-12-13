@@ -8,6 +8,7 @@ import { refreshBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { Bot } from '../../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { ConnectorSetupHeader, connectorSetupFor } from '../connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
@@ -134,11 +135,22 @@ export function BotDingTalkSetupDialog({
         if (!pairing) {
           return
         }
-        const res = await botDingTalkCalls(bot.hostId).completePairing({ clientId: pairing })
-        if (attemptRef.current === attempt && res.ok && res.value.paired && res.value.app) {
+        const calls = botDingTalkCalls(bot.hostId)
+        const res = await calls.completePairing({ clientId: pairing })
+        if (attemptRef.current !== attempt || !res.ok) {
+          return
+        }
+        if (res.value.paired && res.value.app) {
           void refreshBotHost(bot.hostId)
           void refreshBotDingTalk(bot.hostId)
           dispatch({ type: 'paired', app: res.value.app })
+          return
+        }
+        // Not yet: keep the shown code and connection current, since a code expires or rotates.
+        const state = await calls.state()
+        const live = state.ok ? state.value.apps.find((app) => app.clientId === pairing) : undefined
+        if (attemptRef.current === attempt && live) {
+          dispatch({ type: 'pair_updated', app: live })
         }
       }
     })
@@ -158,7 +170,8 @@ export function BotDingTalkSetupDialog({
       }
       if (!res.ok) {
         if (poll.failures + 1 >= MAX_POLL_FAILURES) {
-          sessionIdRef.current = null
+          // Given up here: the host must stop too, so a late scan can't save credentials.
+          cancelActiveQr()
           return dispatch({ type: 'qr_failed', error: DINGTALK_SETUP_ERR.generic })
         }
         return nextPoll(Math.min(30_000, poll.delayMs * 2), poll.failures + 1)
@@ -190,7 +203,7 @@ export function BotDingTalkSetupDialog({
       alive = false
       clearTimeout(timer)
     }
-  }, [bot.hostId, poll, qrActive, qrSessionId])
+  }, [bot.hostId, cancelActiveQr, poll, qrActive, qrSessionId])
 
   const onManualConnect = async (clientId: string, clientSecret: string) => {
     const res = await withBusy(setBusy, () =>
@@ -252,7 +265,14 @@ export function BotDingTalkSetupDialog({
         done={step.kind === 'connected'}
         line={
           step.kind === 'pair'
-            ? t('bots.dingtalk.pair.connectedLine', 'Connected · Stream connection is live')
+            ? step.app.streamState === 'connected'
+              ? t('bots.dingtalk.pair.connectedLine', 'Connected · Stream connection is live')
+              : step.app.streamState === 'failed'
+                ? t(
+                    'bots.dingtalk.pair.failedLine',
+                    'Not connected · DingTalk refused the connection'
+                  )
+                : t('bots.dingtalk.pair.connectingLine', 'Connecting to DingTalk…')
             : undefined
         }
       />
@@ -285,7 +305,11 @@ export function BotDingTalkSetupDialog({
       ) : step.kind === 'pair' ? (
         <DingTalkPairStep {...common} step={step} />
       ) : (
-        <DingTalkConnectedStep {...common} step={step} />
+        <DingTalkConnectedStep
+          {...common}
+          step={step}
+          isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}
+        />
       )}
     </ConnectorSetupDialog>
   )

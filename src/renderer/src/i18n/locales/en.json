@@ -34409,7 +34409,8 @@
         "listens": "Listens while {{host}} is awake.",
         "listensServer": "Listens while {{host}} is running.",
         "pairedWith": "paired with {{name}}",
-        "retrying": "Disconnected, retrying"
+        "retrying": "Disconnected, retrying",
+        "howToAskUnnamed": "Send the robot a direct message in DingTalk, or mention it with @ in a group where it was added."
       },
       "pair": {
         "cardLead": "Send this message to {{name}} in a DingTalk direct chat so Orca knows you own the robot.",
@@ -34418,7 +34419,9 @@
         "connectedLine": "Connected · Stream connection is live",
         "lead": "Find the robot in DingTalk and send it this message in a direct chat, so Orca knows you own it. Only you and people you invite can ask {{name}}.",
         "noCode": "Too many codes this hour. Try again later.",
-        "waiting": "Waiting for your message in DingTalk…"
+        "waiting": "Waiting for your message in DingTalk…",
+        "failedLine": "Not connected · DingTalk refused the connection",
+        "connectingLine": "Connecting to DingTalk…"
       },
       "setup": {
         "isIn": "{{name}} is in DingTalk",

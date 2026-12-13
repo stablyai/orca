@@ -22,6 +22,8 @@ export type DingTalkSetupEvent =
   | { type: 'qr_failed'; error: string }
   | { type: 'linked'; app: ConnectorDingTalkAppStatus; pairingCode?: string }
   | { type: 'paired'; app: ConnectorDingTalkAppStatus }
+  /** The host's latest view of the robot while the pair step waits: its connection and current code. */
+  | { type: 'pair_updated'; app: ConnectorDingTalkAppStatus }
   | { type: 'open_manual' }
   | { type: 'open_start' }
   | { type: 'reset' }
@@ -63,6 +65,14 @@ export function reduceDingTalkSetupStep(
           }
     case 'paired':
       return { kind: 'connected', app: event.app, error: null }
+    case 'pair_updated':
+      return state.kind === 'pair'
+        ? {
+            ...state,
+            app: event.app,
+            ...(event.app.pairingCode ? { pairingCode: event.app.pairingCode } : {})
+          }
+        : state
     case 'open_manual':
       return { kind: 'manual', error: null }
     case 'open_start':

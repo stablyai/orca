@@ -34381,7 +34381,8 @@
         "listens": "{{host}} 唤醒时保持监听。",
         "listensServer": "{{host}} 运行时保持监听。",
         "pairedWith": "已与 {{name}} 绑定",
-        "retrying": "已断开，正在重试"
+        "retrying": "已断开，正在重试",
+        "howToAskUnnamed": "在钉钉中私聊这个机器人，或在已添加它的群里 @ 它。"
       },
       "pair": {
         "cardLead": "在钉钉中私聊 {{name}} 并发送这条消息，让 Orca 确认你是机器人的所有者。",
@@ -34390,7 +34391,9 @@
         "connectedLine": "已连接 · Stream 长连接已建立",
         "lead": "在钉钉中找到这个机器人，私聊发送下面的消息，让 Orca 确认你是所有者。只有你和你邀请的人可以向 {{name}} 提问。",
         "noCode": "本小时生成的绑定码过多，请稍后再试。",
-        "waiting": "正在等待你在钉钉中发送消息…"
+        "waiting": "正在等待你在钉钉中发送消息…",
+        "failedLine": "未连接 · 钉钉拒绝了连接",
+        "connectingLine": "正在连接钉钉…"
       },
       "setup": {
         "isIn": "{{name}} 已接入钉钉",

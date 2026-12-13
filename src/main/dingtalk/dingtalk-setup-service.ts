@@ -137,6 +137,7 @@ async function pollOnce(
       signal
     )
     if (res.status === 'auth_error') {
+      qrSessions.delete(sessionId)
       return { ok: true, value: { status: 'error', error: res.error } }
     }
     qrSessions.delete(sessionId)

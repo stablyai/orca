@@ -16,13 +16,14 @@ import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotConnectorRow } from '../BotConnectorRow'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { BotHowToAsk } from '../BotHowToAsk'
 import { botErrorMessage } from '../bot-presentation'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { CopyFieldRow } from '../lark/BotLarkSetupSteps'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { dingtalkCardFace } from './bot-dingtalk-card-face'
+import { useDingTalkHowToAsk } from './BotDingTalkSetupSteps'
 import { formatDingTalkPairingCommand } from './dingtalk-setup-step'
 
 const BotDingTalkSetupDialog = lazyWithRetry(() =>
@@ -65,7 +66,8 @@ export function BotDingTalkCard({
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const hostLabel = useBotComputerLabel(bot.hostId) ?? t('bots.host.thisComputer', 'this computer')
   const service = t('bots.dingtalk.serviceName', 'DingTalk')
-  const robot = face.live?.robotName ?? app.robotName ?? bot.name
+  const robotName = face.live?.robotName ?? app.robotName
+  const robot = robotName ?? bot.name
 
   const people = useMemo((): BotWhoCanAskService => {
     return {
@@ -110,7 +112,7 @@ export function BotDingTalkCard({
       ownerName: face.live?.ownerName ?? app.ownerName ?? null,
       kind: 'dingtalk',
       connector: service,
-      workspace: service,
+      workspace: robotName ?? null,
       outsiders: t(
         'bots.dingtalk.whoCanAsk.outsiders',
         'Everyone else is told that only the owner or invited people can ask.'
@@ -118,7 +120,17 @@ export function BotDingTalkCard({
       notYet: t('bots.dingtalk.whoCanAsk.notYet', 'Reconnect DingTalk to add people.'),
       accessRequests: null
     }
-  }, [app.clientId, app.ownerName, app.ownerStaffId, bot.hostId, face.live, robot, service, t])
+  }, [
+    app.clientId,
+    app.ownerName,
+    app.ownerStaffId,
+    bot.hostId,
+    face.live,
+    robot,
+    robotName,
+    service,
+    t
+  ])
 
   const remove = async (): Promise<void> => {
     const ok = await confirm({
@@ -154,17 +166,13 @@ export function BotDingTalkCard({
     }
   }
 
-  const howToAsk = t(
-    'bots.dingtalk.connection.howToAsk',
-    'Send a direct message to <code>{{name}}</code> in DingTalk, or mention <code>@{{name}}</code> in a group.',
-    { name: robot, ...HOW_TO_ASK_ESCAPED }
-  )
+  const howToAsk = useDingTalkHowToAsk(robotName)
   const updateAction = (
     <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
       {t('bots.dingtalk.connection.updateCredentials', 'Update credentials')}
     </Button>
   )
-  const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
+  const pairingCode = face.live?.pairingCode
   const lead =
     face.kind === 'credentials-unreadable' ? (
       <Callout
@@ -201,7 +209,7 @@ export function BotDingTalkCard({
           )}
         </p>
       </Callout>
-    ) : pairingCode ? (
+    ) : face.kind === 'pairing-needed' ? (
       <Callout
         title={t('bots.dingtalk.connection.pairingNeeded', 'Pairing needed')}
         action={
@@ -217,10 +225,16 @@ export function BotDingTalkCard({
             { name: robot }
           )}
         </p>
-        <CopyFieldRow
-          text={formatDingTalkPairingCommand(pairingCode)}
-          label={t('bots.dingtalk.pair.copy', 'Copy pairing message')}
-        />
+        {pairingCode ? (
+          <CopyFieldRow
+            text={formatDingTalkPairingCommand(pairingCode)}
+            label={t('bots.dingtalk.pair.copy', 'Copy pairing message')}
+          />
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {t('bots.dingtalk.pair.noCode', 'Too many codes this hour. Try again later.')}
+          </p>
+        )}
       </Callout>
     ) : null
 

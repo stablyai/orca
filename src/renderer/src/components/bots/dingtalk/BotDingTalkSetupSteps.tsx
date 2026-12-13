@@ -284,14 +284,13 @@ export function DingTalkPairStep(
 ): React.JSX.Element {
   const t = useTranslate()
   const code = p.step.pairingCode ?? p.step.app.pairingCode
-  const robot = p.step.app.robotName ?? p.botName
   return (
     <div className="space-y-4">
       <p className="text-[13px] leading-relaxed text-muted-foreground">
         {t(
           'bots.dingtalk.pair.lead',
           'Find the robot in DingTalk and send it this message in a direct chat, so Orca knows you own it. Only you and people you invite can ask {{name}}.',
-          { name: robot }
+          { name: p.botName }
         )}
       </p>
       {code ? (
@@ -318,26 +317,42 @@ export function DingTalkPairStep(
   )
 }
 
+/** How to reach the robot: by its DingTalk name when Orca knows it, else without a name. */
+export function useDingTalkHowToAsk(robotName: string | undefined): string {
+  const t = useTranslate()
+  return robotName
+    ? t(
+        'bots.dingtalk.connection.howToAsk',
+        'Send a direct message to <code>{{name}}</code> in DingTalk, or mention <code>@{{name}}</code> in a group.',
+        { name: robotName, ...HOW_TO_ASK_ESCAPED }
+      )
+    : t(
+        'bots.dingtalk.connection.howToAskUnnamed',
+        'Send the robot a direct message in DingTalk, or mention it with @ in a group where it was added.'
+      )
+}
+
 export function DingTalkConnectedStep(
-  p: DingTalkStepCommon & { step: Extract<DingTalkSetupStep, { kind: 'connected' }> }
+  p: DingTalkStepCommon & {
+    step: Extract<DingTalkSetupStep, { kind: 'connected' }>
+    isLocal: boolean
+  }
 ): React.JSX.Element {
   const t = useTranslate()
-  const robot = p.step.app.robotName ?? p.botName
+  const howToAsk = useDingTalkHowToAsk(p.step.app.robotName)
   return (
     <div className="space-y-4">
       <p className="text-[13px] leading-relaxed text-muted-foreground">
-        <BotHowToAsk
-          text={t(
-            'bots.dingtalk.connection.howToAsk',
-            'Send a direct message to <code>{{name}}</code> in DingTalk, or mention <code>@{{name}}</code> in a group.',
-            { name: robot, ...HOW_TO_ASK_ESCAPED }
-          )}
-        />
+        <BotHowToAsk text={howToAsk} />
       </p>
       <p className="text-xs text-muted-foreground">
-        {t('bots.dingtalk.connection.listens', 'Listens while {{host}} is awake.', {
-          host: p.hostLabel
-        })}
+        {p.isLocal
+          ? t('bots.dingtalk.connection.listens', 'Listens while {{host}} is awake.', {
+              host: p.hostLabel
+            })
+          : t('bots.dingtalk.connection.listensServer', 'Listens while {{host}} is running.', {
+              host: p.hostLabel
+            })}
       </p>
       <DialogFooter>
         <Button autoFocus onClick={p.onClose}>
