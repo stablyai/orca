@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { getRepoExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentJournalSkillRef } from '../../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { getNativeChatAgentProfile } from '../../../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { isNativeChatSkillForAgent } from '../../../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { getClaudeProfileRouter } from '../../../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -40,10 +39,10 @@ export async function resolveWorkerStartResources(args: {
   if (!agent) {
     throw new OrchestrationError('invalid_argument', '--skill and --account require --agent.')
   }
-  if (params.skill && (args.mode !== 'structured' || !getNativeChatAgentProfile(agent))) {
+  if (params.skill && (args.mode !== 'structured' || agent !== 'codex')) {
     throw new OrchestrationError(
       'capability_unsupported',
-      `Agent ${agent} cannot attach --skill in this launch mode. Choose an agent with skills in Chat mode.`
+      `Agent ${agent} cannot attach --skill in this launch mode. Use Codex in Chat mode for structured skill attachments.`
     )
   }
   const repo = args.repo ? await runtime.showRepo(args.repo) : undefined
