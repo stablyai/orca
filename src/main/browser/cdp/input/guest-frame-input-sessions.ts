@@ -29,6 +29,11 @@ type FrameSessions = {
 export type CrossSiteFrameTargets = ReadonlyMap<string, string | null>
 
 const frameSessionsByGuest = new WeakMap<FrameSessionOwner, FrameSessions>()
+const forgetGuestSessionListeners = new Set<(webContents: WebContents) => void>()
+
+export function onForgetGuestFrameSessions(listener: (webContents: WebContents) => void): void {
+  forgetGuestSessionListeners.add(listener)
+}
 
 function frameSessionsFor(owner: FrameSessionOwner): FrameSessions {
   let sessions = frameSessionsByGuest.get(owner)
@@ -125,6 +130,9 @@ export function forgetFrameSession(owner: FrameSessionOwner, sessionId: string):
 /** After a debugger detach, which ends every session it opened. */
 export function forgetGuestFrameSessions(webContents: WebContents): void {
   frameSessionsByGuest.delete(webContents)
+  for (const listener of forgetGuestSessionListeners) {
+    listener(webContents)
+  }
 }
 
 /** Share concurrent attaches and retain sessions that answer after the caller times out. */

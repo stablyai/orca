@@ -7,19 +7,26 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** The bot run's token, the chat it runs from and the account named; every Google command sends them. */
 export function googleCallParams(flags: HandlerContext['flags']) {
   const botToken = readInjectedBotToken()
   const callerSessionId = readInjectedAgentSessionId()
-  const account = getOptionalStringFlag(flags, 'account')
+  // A named account must not silently become the default one: an empty --account is an error.
+  const account = getPresentStringFlag(flags, 'account')
   return {
     ...(botToken ? { botToken } : {}),
     ...(callerSessionId ? { callerSessionId } : {}),
     ...(account ? { account } : {})
   }
+}
+
+/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
+export function calendarTarget(flags: HandlerContext['flags']): { calendar?: string } {
+  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
+  return calendar === undefined ? {} : { calendar }
 }
 
 export async function callGoogle<T>(

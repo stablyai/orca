@@ -14,6 +14,10 @@ import { profileStateAccessMachineIdentity } from '../../persistence/profile-sta
 import { isSafeOwnedDirectory } from '../../../shared/secure-storage/owned-private-directory'
 import { awaitDaemonValueWithinCallerDeadline } from '../launch/daemon-request-deadline'
 import { DEFAULT_MAX_HOST_TERMINALS, resolveMaxHostTerminals } from './host-terminal-ledger'
+import {
+  watchHostTerminalPolicy,
+  type HostTerminalPolicyWatcher
+} from './host-terminal-policy-watch'
 import { SystemPtyLimit } from './system-pty-limit'
 
 export function hostTerminalPolicyPath(home: string, machine: string | null): string | null {
@@ -98,8 +102,9 @@ export class HostTerminalPolicy {
   private revision = 0
   private disposed = false
   private reading = false
+  private refreshPending = false
   private initialization?: Promise<void>
-  private timer?: ReturnType<typeof setInterval>
+  private watcher?: HostTerminalPolicyWatcher
   private log: (event: string, details: Record<string, unknown>) => void = () => {}
   private readonly environment: number | null
 
@@ -131,8 +136,7 @@ export class HostTerminalPolicy {
           : Math.min(Math.ceil(systemPtyLimit / 2), MAX_CONFIGURED_TERMINALS)
       await awaitDaemonValueWithinCallerDeadline(this.refresh(), Date.now() + 250)
       if (!this.disposed && this.path && this.environment === null) {
-        this.timer = setInterval(() => void this.refresh(), 3_000)
-        this.timer.unref?.()
+        this.watcher = watchHostTerminalPolicy(this.path, () => void this.refresh())
       }
     }))
   }
@@ -140,23 +144,32 @@ export class HostTerminalPolicy {
   dispose(): void {
     this.disposed = true
     this.revision += 1
-    clearInterval(this.timer)
+    this.watcher?.dispose()
+    this.watcher = undefined
   }
 
   private async refresh(): Promise<void> {
-    if (this.disposed || this.reading || !this.path || this.environment !== null) {
+    if (this.disposed || !this.path || this.environment !== null) {
+      return
+    }
+    if (this.reading) {
+      this.refreshPending = true
       return
     }
     const path = this.path
     const revision = this.revision
     this.reading = true
+    this.refreshPending = false
     try {
       const maximum = await this.readSaved(path)
       if (this.disposed || revision !== this.revision) {
         return
       }
-      if (maximum === null && this.savedMaximum !== null) {
-        throw new Error('Saved terminal limit unavailable')
+      if (maximum === null) {
+        this.watcher?.reverifyWatch()
+        if (this.savedMaximum !== null) {
+          throw new Error('Saved terminal limit unavailable')
+        }
       }
       this.savedMaximum = maximum
       this.setReadHealth(false)
@@ -166,7 +179,9 @@ export class HostTerminalPolicy {
       }
     } finally {
       this.reading = false
-      if (!this.disposed && revision !== this.revision) {
+      const shouldRerun = !this.disposed && (revision !== this.revision || this.refreshPending)
+      this.refreshPending = false
+      if (shouldRerun) {
         void this.refresh()
       }
     }
@@ -212,7 +227,10 @@ export class HostTerminalPolicy {
     deadline = Date.now() + 2_000
   ): Promise<TerminalLimitStatus> {
     return withPolicyOperation(isCurrent, deadline, async (operation) => {
-      const systemPtyLimit = await operation.wait(() => this.system.read())
+      const [systemPtyLimit] = await Promise.all([
+        operation.wait(() => this.system.read()),
+        operation.wait(() => this.refresh())
+      ])
       return this.observedStatus(systemPtyLimit, daemonNonce)
     })
   }
@@ -239,6 +257,7 @@ export class HostTerminalPolicy {
       }
       const directory = dirname(path)
       await operation.wait(() => mkdir(directory, { recursive: true, mode: 0o700 }))
+      this.watcher?.ensureDirectWatch()
       if (!isSafeOwnedDirectory(await operation.wait(() => lstat(directory)))) {
         throw new Error('Terminal policy directory is not private')
       }

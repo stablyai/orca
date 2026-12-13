@@ -21,7 +21,14 @@ import type { ConnectorCloud } from './connector-cloud'
 
 type SyncedBot = Pick<
   Bot,
-  'id' | 'folderWorkspaceId' | 'avatar' | 'avatarColor' | 'avatarOutfit' | 'slack' | 'github'
+  | 'id'
+  | 'folderWorkspaceId'
+  | 'avatar'
+  | 'avatarColor'
+  | 'avatarOutfit'
+  | 'slack'
+  | 'github'
+  | 'discordServers'
 >
 
 // A failed send tries again after this, unless a bot write retries it first.
@@ -122,7 +129,7 @@ export class BotAvatarSync {
       return
     }
     const bot = this.lookup.byId(botId)
-    if (bot && (bot.slack || bot.github) && bot.avatar) {
+    if (bot && (bot.slack || bot.github || bot.discordServers?.length) && bot.avatar) {
       this.queued.set(bot.id, bot)
       this.pump()
     }
@@ -146,10 +153,11 @@ export class BotAvatarSync {
       present.add(bot.id)
       // A bot that no longer needs its drawn icon (unlinked, or another kind of picture) lets its bytes go;
       // only a bot write changes that, so the retry timer's passes skip it.
-      if (!fromTimer && (!(bot.slack || bot.github) || !bot.avatar || !lookOf(bot))) {
+      const linked = Boolean(bot.slack || bot.github || bot.discordServers?.length)
+      if (!fromTimer && (!linked || !bot.avatar || !lookOf(bot))) {
         this.prepared.delete(bot.id)
       }
-      if (!(bot.slack || bot.github) || !bot.avatar || (fromTimer && this.owed.has(bot.id))) {
+      if (!linked || !bot.avatar || (fromTimer && this.owed.has(bot.id))) {
         this.queued.delete(bot.id)
         continue
       }

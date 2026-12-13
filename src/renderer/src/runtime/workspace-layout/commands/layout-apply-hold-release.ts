@@ -57,6 +57,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'openRoomTab':
     case 'openEditorTab':
     case 'promotePreviewTab':
+    case 'clearEditorFileUntitled':
     case 'moveTabToWorkspace':
     case 'renameEditorFiles':
     case 'splitPane':

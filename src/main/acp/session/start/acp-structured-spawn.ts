@@ -71,6 +71,7 @@ export async function spawnAcpStructuredConnection(input: {
   sharedServers?: AcpSharedServerPool
 }): Promise<{
   connection: AcpStructuredConnection
+  launch: AcpStructuredLaunch
   relayed: AcpRelayedProcess | null
   sharedTools: ReturnType<ReturnType<typeof acpSharedToolLaunch>['take']>
   launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
@@ -134,7 +135,7 @@ export async function spawnAcpStructuredConnection(input: {
           clientInfo: acpClientInfo(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-          retryBusyPrompts: spec.agent === 'omp',
+          promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
@@ -170,11 +171,13 @@ export async function spawnAcpStructuredConnection(input: {
             input.onExit(session)
           }
         }
+        let spawnedLaunch = launch
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
             // The last wait before the spawn.
             let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
+            spawnedLaunch = spawning
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
               let accountKey = sharedLaunchAccountKey(spawning)
@@ -194,7 +197,7 @@ export async function spawnAcpStructuredConnection(input: {
               }
               try {
                 opened = await input.sharedServers.open({
-                  launch: { ...processLaunch, cwd },
+                  launch: { ...processLaunch, args: spawning.args, cwd },
                   sessionId,
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
@@ -209,6 +212,7 @@ export async function spawnAcpStructuredConnection(input: {
                       force: true
                     }).then((next) => {
                       spawning = next
+                      spawnedLaunch = next
                       accountKey = sharedLaunchAccountKey(next)
                       return accountKey
                     })
@@ -258,8 +262,11 @@ export async function spawnAcpStructuredConnection(input: {
               }
             } else {
               const connect =
-                preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
-              opened = shared.connecting(connect)({ ...processLaunch, cwd }, connectionOptions)
+                preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
+              opened = shared.connecting(connect)(
+                { ...processLaunch, args: spawning.args, cwd },
+                connectionOptions
+              )
             }
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
@@ -281,6 +288,7 @@ export async function spawnAcpStructuredConnection(input: {
         )
         return {
           connection,
+          launch: spawnedLaunch,
           relayed,
           sharedTools,
           launchPermission,

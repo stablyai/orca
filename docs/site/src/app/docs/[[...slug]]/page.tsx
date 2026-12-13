@@ -68,10 +68,13 @@ export async function generateMetadata({
   }
 }
 
-function getSectionName(url: string): string | undefined {
+function getSectionInfo(url: string): { name: string; indexUrl?: string } | undefined {
   const parent = findParent(source.pageTree, url)
   if (parent?.type === 'folder' && parent.name) {
-    return String(parent.name)
+    return {
+      name: String(parent.name),
+      indexUrl: parent.index?.url
+    }
   }
   return undefined
 }
@@ -126,7 +129,8 @@ export default async function DocsPage({ params }: { params: Promise<{ slug?: st
 
   const MdxBody = page.data.body
   const { previous, next } = findNeighbour(source.pageTree, page.url)
-  const sectionName = getSectionName(page.url)
+  const section = getSectionInfo(page.url)
+  const sectionName = section?.name
   const headings = extractTocHeadings(page.data.toc)
   const githubEditUrl = getDocGithubEditUrl(page.path)
   const rawMarkdownPath = getDocRawMarkdownPath(slug)
@@ -134,10 +138,14 @@ export default async function DocsPage({ params }: { params: Promise<{ slug?: st
   const ogImagePath = slug && slug.length > 0 ? `/docs/og/${slug.join('/')}` : '/docs/og'
   const isIndexPage = page.url === '/docs'
 
+  // Only include folder crumbs that have a real URL so every non-final BreadcrumbList item has `item`.
+  const hasLinkedSection = Boolean(section?.indexUrl && section.indexUrl !== page.url)
   const breadcrumbs: BreadcrumbItem[] = [
     { name: 'Orca', url: siteUrl },
     { name: 'Docs', url: `${siteUrl}/docs` },
-    ...(sectionName && !isIndexPage ? [{ name: sectionName }] : []),
+    ...(hasLinkedSection && section?.indexUrl
+      ? [{ name: section.name, url: `${siteUrl}${section.indexUrl}` }]
+      : []),
     ...(!isIndexPage ? [{ name: page.data.title, url: `${siteUrl}${page.url}` }] : [])
   ]
 
@@ -175,7 +183,16 @@ export default async function DocsPage({ params }: { params: Promise<{ slug?: st
                 {sectionName && (
                   <>
                     <ChevronRight className="size-3 text-muted-foreground/60" aria-hidden="true" />
-                    <span>{sectionName}</span>
+                    {hasLinkedSection && section?.indexUrl ? (
+                      <Link
+                        href={section.indexUrl}
+                        className="transition-colors hover:text-foreground"
+                      >
+                        {sectionName}
+                      </Link>
+                    ) : (
+                      <span>{sectionName}</span>
+                    )}
                   </>
                 )}
               </nav>

@@ -135,13 +135,14 @@ export class ScannedSessionCollection {
     return this.sessions.values()
   }
 
-  add(session: AiVaultSession): void {
+  add(session: AiVaultSession): boolean {
     const key = sessionAliasKey(session)
     const index = this.nextIndex++
     if (key && !this.admit(session, key, index)) {
-      return
+      return false
     }
     this.sessions.set(index, session)
+    return true
   }
 
   private admit(session: AiVaultSession, key: string, index: number): boolean {

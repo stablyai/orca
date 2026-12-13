@@ -38,12 +38,13 @@ export async function readCommandBody(
   return body
 }
 
-/** Reads `--<flag> <text>` or `--<flag>-file <path|->`, refusing both. */
+/** Reads `--<flag> <text>` or `--<flag>-file <path|->`, refusing both and a blank file or stdin. */
 export async function readTextOrFileFlag(
   flags: Map<string, string | boolean>,
   cwd: string,
   flag: string,
-  required: boolean
+  required: boolean,
+  readFileInput = readBodyFile
 ): Promise<string | undefined> {
   const fileFlag = `${flag}-file`
   const hasText = flags.has(flag)
@@ -60,9 +61,17 @@ export async function readTextOrFileFlag(
     }
     return undefined
   }
-  return hasText
-    ? getRequiredStringFlagAllowingEmpty(flags, flag)
-    : readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd)
+  if (hasText) {
+    return getRequiredStringFlagAllowingEmpty(flags, flag)
+  }
+  const path = getRequiredStringFlag(flags, fileFlag)
+  const text = await readFileInput(path, cwd)
+  // A failed pipe or a wrong file must not send an empty message; inline `--<flag> ""` stays deliberate.
+  if (!text.trim()) {
+    const source = path === '-' ? 'stdin' : path
+    throw new RuntimeClientError('invalid_argument', `Missing --${flag}: ${source} is empty`)
+  }
+  return text
 }
 
 async function readBodyFile(path: string, cwd: string): Promise<string> {

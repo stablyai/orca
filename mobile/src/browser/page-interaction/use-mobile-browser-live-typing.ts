@@ -2,6 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { TextInputInstance, TextInputKeyPressEvent } from 'react-native'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { reportedLiveInputComposing } from '../../platform/text-input/live-input-composing-range'
+import {
+  clearTerminalLiveInputFocusTimer,
+  focusTerminalLiveInputTarget,
+  scheduleTerminalLiveInputFocus
+} from '../../terminal/live-input/terminal-live-input'
 import { useTerminalTextFieldSubmitBinding } from '../../terminal/live-input/use-terminal-text-field-submit-binding'
 import type { MobileBrowserPageInput, PageInputStep } from './use-mobile-browser-page-input-queue'
 
@@ -68,6 +73,8 @@ type LiveTypingArgs = {
   pageId: string | null
   url: string
   onClipboardError: () => void
+  getKeyboardHeight: () => number
+  reopenFocusedInputWhenKeyboardHidden: boolean
   pageInput: MobileBrowserPageInput
 }
 
@@ -76,6 +83,8 @@ type LiveTypingChange = { nativeEvent: { text: string; isComposing?: boolean } }
 /** A hidden field that types straight into the page: every change is sent as it happens. */
 export function useMobileBrowserLiveTyping({
   disabled,
+  getKeyboardHeight,
+  reopenFocusedInputWhenKeyboardHidden,
   pageInput,
   pageId,
   url,
@@ -223,14 +232,36 @@ export function useMobileBrowserLiveTyping({
     ])
     resetMirror()
   }, [clipboard, disabled, focused, onClipboardError, pageInput, resetMirror, send])
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const focusContextRef = useRef({
+    disabled,
+    getKeyboardHeight,
+    reopenFocusedInputWhenKeyboardHidden
+  })
+  useLayoutEffect(() => {
+    focusContextRef.current = { disabled, getKeyboardHeight, reopenFocusedInputWhenKeyboardHidden }
+    if (disabled) {
+      clearTerminalLiveInputFocusTimer(focusTimerRef)
+    }
+  }, [disabled, getKeyboardHeight, reopenFocusedInputWhenKeyboardHidden])
+  useEffect(() => () => clearTerminalLiveInputFocusTimer(focusTimerRef), [])
 
   // Must run inside the tap: iOS raises the keyboard only for a focus the gesture made.
   const focus = useCallback(() => {
-    if (!disabled) {
-      inputRef.current?.focus()
+    const context = focusContextRef.current
+    if (context.disabled) {
+      return
     }
-  }, [disabled])
-  const blur = useCallback(() => inputRef.current?.blur(), [])
+    focusTerminalLiveInputTarget(inputRef.current, {
+      keyboardHeight: context.getKeyboardHeight(),
+      reopenFocusedInputWhenKeyboardHidden: context.reopenFocusedInputWhenKeyboardHidden,
+      refocus: () => scheduleTerminalLiveInputFocus(focusTimerRef, focus)
+    })
+  }, [])
+  const blur = useCallback(() => {
+    clearTerminalLiveInputFocusTimer(focusTimerRef)
+    inputRef.current?.blur()
+  }, [])
 
   const onFocus = useCallback(() => {
     resetMirror()

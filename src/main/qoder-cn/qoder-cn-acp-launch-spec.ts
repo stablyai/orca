@@ -1,6 +1,6 @@
 import { join, posix, win32 } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
-import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
+import { QODER_CN_ACP_DIALECT } from '../acp/acp-dialects/qoder-cn-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -101,7 +101,7 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'qoderclicn',
   args: () => ['--acp'],
   env: {},
-  dialect: GENERIC_ACP_DIALECT,
+  dialect: QODER_CN_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
   account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath) => join(homePath, '.qoder-cn')),
   installDirectories: ({ homePath }) => qoderCnInstallDirectories(homePath),

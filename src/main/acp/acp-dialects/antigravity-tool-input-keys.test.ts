@@ -15,6 +15,18 @@ describe('Antigravity tool input keys', () => {
     expect(describeToolInput(input)).toBe('/p/README.md')
   })
 
+  it('maps the search and listing arguments so their rows name the query and directory', () => {
+    expect(
+      normalizedInput({ SearchPath: '/p/src', Query: 'TODO', MatchPerLine: true, Includes: [] })
+    ).toEqual({ SearchPath: '/p/src', query: 'TODO', MatchPerLine: true, Includes: [] })
+    expect(normalizedInput({ SearchDirectory: '/p', Pattern: '*.ts', Type: 'file' })).toEqual({
+      directory: '/p',
+      pattern: '*.ts',
+      Type: 'file'
+    })
+    expect(normalizedInput({ DirectoryPath: '/p/src' })).toEqual({ directory: '/p/src' })
+  })
+
   it('keeps a file_path or path the call already sends', () => {
     const withFilePath = { file_path: '/p/b.cc', Path: '/p/c.cc' }
     const withPath = { path: '/p/a.cc', Path: '/p/c.cc' }

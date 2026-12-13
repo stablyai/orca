@@ -15,11 +15,14 @@ export function connectorBrowserChoices(
   if (returnKind === 'host-session') {
     return ['paired']
   }
+  if (googleBacked) {
+    return ['regular']
+  }
   if (hostId === 'local') {
-    return googleBacked ? ['regular'] : ['regular', 'local']
+    return ['regular', 'local']
   }
   if (returnKind === 'loopback') {
-    return pairedFallback ? ['paired', 'regular'] : ['paired']
+    return pairedFallback ? ['regular', 'paired'] : ['paired']
   }
   return ['regular', 'local', 'paired']
 }

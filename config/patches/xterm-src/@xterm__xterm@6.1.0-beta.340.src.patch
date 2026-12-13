@@ -194,10 +194,10 @@ index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f5
      if (diff !== 0) {
        this._latestYDisp = newRow;
 diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
-index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df48dbf293c 100644
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471b0eff613 100644
 --- a/src/browser/input/CompositionHelper.ts
 +++ b/src/browser/input/CompositionHelper.ts
-@@ -1,17 +1,65 @@
+@@ -1,17 +1,67 @@
 +/// <reference lib="es2022.intl" />
  /**
   * Copyright (c) 2016 The xterm.js authors. All rights reserved.
@@ -233,6 +233,8 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +/** Bounds the elements a tail repaint lays out; the cells past it join one unstyled run. */
 +const MAX_TAIL_RUNS = 64;
 +const MAX_TAIL_WIDTH_CACHE_LOOKUPS = 256;
++const VERTICAL_BORDER_CHARS = new Set(['│', '┃', '║', '┆', '┇', '┊', '┋']);
++const WIDE_WHITESPACE_GAP = 4;
 +
 +const UNDERLINE_STYLES: { [style: number]: string } = {
 +  [UnderlineStyle.DOUBLE]: 'double',
@@ -265,7 +267,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
  /**
   * Encapsulates the logic for handling compositionstart, compositionupdate and compositionend
   * events, displaying the in-progress composition to the UI and forwarding the final composition
-@@ -24,6 +72,15 @@ export class CompositionHelper {
+@@ -24,6 +74,15 @@ export class CompositionHelper {
     */
    private _isComposing: boolean;
    public get isComposing(): boolean { return this._isComposing; }
@@ -281,7 +283,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
  
    /**
     * The position within the input textarea's value of the current composition.
-@@ -36,52 +93,202 @@ export class CompositionHelper {
+@@ -36,52 +95,202 @@ export class CompositionHelper {
     */
    private _compositionSuffix: string;
  
@@ -494,7 +496,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
    }
  
    /**
-@@ -89,22 +296,98 @@ export class CompositionHelper {
+@@ -89,22 +298,98 @@ export class CompositionHelper {
     * @param ev The event.
     */
    public compositionupdate(ev: Pick<CompositionEvent, 'data'>): void {
@@ -602,7 +604,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
    }
  
    /**
-@@ -113,10 +396,33 @@ export class CompositionHelper {
+@@ -113,10 +398,33 @@ export class CompositionHelper {
     * @returns Whether the Terminal should continue processing the keydown event.
     */
    public keydown(ev: KeyboardEvent): boolean {
@@ -637,7 +639,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
          return false;
        }
        if (ev.keyCode === 16 || ev.keyCode === 17 || ev.keyCode === 18) {
-@@ -128,6 +434,10 @@ export class CompositionHelper {
+@@ -128,6 +436,10 @@ export class CompositionHelper {
        this._finalizeComposition(false);
      }
  
@@ -648,7 +650,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
      if (ev.keyCode === 229) {
        // If the "composition character" is used but gets to this point it means a non-composition
        // character (eg. numbers and punctuation) was pressed when the IME was active.
-@@ -138,6 +448,135 @@ export class CompositionHelper {
+@@ -138,6 +450,135 @@ export class CompositionHelper {
      return true;
    }
  
@@ -784,7 +786,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
    /**
     * Finalizes the composition, resuming regular input actions. This is called when a composition
     * is ending.
-@@ -146,23 +585,52 @@ export class CompositionHelper {
+@@ -146,23 +587,52 @@ export class CompositionHelper {
     *   compositionend event is triggered, such as enter, so that the composition is sent before
     *   the command is executed.
     */
@@ -848,7 +850,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
  
        // Since composition* events happen before the changes take place in the textarea on most
        // browsers, use a setTimeout with 0ms time to allow the native compositionend event to
-@@ -172,37 +640,315 @@ export class CompositionHelper {
+@@ -172,35 +642,313 @@ export class CompositionHelper {
        // - The last compositionupdate event's data property does not always accurately describe
        //   the character, a counter example being Korean where an ending consonsant can move to
        //   the following character if the following input is a vowel.
@@ -885,7 +887,8 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +        }
 +        if (this._pendingComposition === pending) {
 +          this._sendPendingComposition(pending, true);
-+        }
+         }
+-      }, 0);
 +      });
 +    }
 +  }
@@ -897,7 +900,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +    this._cancelPendingFinalizer(pending);
 +    if (this._pendingComposition === pending) {
 +      this._pendingComposition = undefined;
-+    }
+     }
 +    const textareaInput = this._getPendingTextareaInput(pending, includeFollowingInput);
 +    const observedInput = this._removeAlreadySentData(
 +      pending.inputData || pending.keypressData,
@@ -1077,8 +1080,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +          id: pending.transactionId,
 +          data: input,
 +          dataPendingReconciliation: true
-         }
--      }, 0);
++        }
 +      }
 +    ));
 +  }
@@ -1086,9 +1088,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +  private _dispatchCompositionSessionEvent(event: CustomEvent): void {
 +    if (typeof this._textarea.dispatchEvent === 'function') {
 +      this._textarea.dispatchEvent(event);
-     }
-   }
- 
++    }
++  }
++
 +  private _dispatchCompositionTransactionSettled(): void {
 +    this._dispatchCompositionSessionEvent(new CustomEvent(
 +      'xterm-composition-transaction-settled',
@@ -1186,12 +1188,10 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +    }
 +    clearTimeout(timer);
 +    this._compositionTimers.delete(timer);
-+  }
-+
+   }
+ 
    /**
-    * Apply any changes made to the textarea after the current event chain is allowed to complete.
-    * This should be called when not currently composing but a keydown event with the "composition
-@@ -222,6 +968,9 @@ export class CompositionHelper {
+@@ -222,6 +970,9 @@ export class CompositionHelper {
  
          const diff = newValue.replace(oldValue, '');
  
@@ -1201,7 +1201,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
          this._dataAlreadySent = diff;
  
          if (newValue.length > oldValue.length) {
-@@ -236,6 +985,360 @@ export class CompositionHelper {
+@@ -236,6 +987,406 @@ export class CompositionHelper {
      }, 0);
    }
  
@@ -1244,7 +1244,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +    const start = Math.min(buffer.x, this._bufferService.cols - 1);
 +    // Reading cells, not translateToString, keeps this off the line string cache, whose
 +    // self-renewing idle-clear timer the composition path must not arm.
-+    const end = line && buffer.isCursorInViewport ? line.getTrimmedLength() : 0;
++    // Full-screen TUIs run in the alternate buffer with fixed-column layouts that must not shift.
++    const isAltBuffer = buffer === this._bufferService.buffers.alt;
++    const end = !isAltBuffer && line && buffer.isCursorInViewport ? line.getTrimmedLength() : 0;
 +    const cellWidth = this._renderService.dimensions.css.cell.width;
 +    if (!this._compositionCellsChanged(line, start, end, cellWidth)) {
 +      return;
@@ -1365,10 +1367,54 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +  }
 +
 +  /**
++   * Stops the remainder before vertical box-drawing borders or a right-aligned suffix (RPROMPT)
++   * separated by a wide whitespace gap, while preserving editable spaces inside mid-line text.
++   */
++  private _findRemainderEnd(line: IBufferLine, start: number, end: number): number {
++    const cell = this._tailCell;
++    const buffer = this._bufferService.buffer;
++    const nextLine = buffer.lines.get(buffer.ybase + buffer.y + 1);
++    const isRightAligned = end >= this._bufferService.cols - 1 && !nextLine?.isWrapped;
++    let spaceRunStart = -1;
++    let spaceCount = 0;
++    let lastWideGapStart = -1;
++    for (let x = start; x < end;) {
++      if (x === start) {
++        this._loadCursorCell(line, x);
++      } else {
++        line.loadCell(x, cell);
++      }
++      const columns = cell.getWidth() || 1;
++      const chars = cell.getChars() || WHITESPACE_CELL_CHAR;
++      if (VERTICAL_BORDER_CHARS.has(chars)) {
++        return spaceRunStart >= 0 ? spaceRunStart : x;
++      }
++      if (chars === WHITESPACE_CELL_CHAR) {
++        if (spaceRunStart < 0) {
++          spaceRunStart = x;
++        }
++        spaceCount += columns;
++        if (isRightAligned && spaceCount >= WIDE_WHITESPACE_GAP) {
++          lastWideGapStart = spaceRunStart;
++        }
++      } else {
++        spaceRunStart = -1;
++        spaceCount = 0;
++      }
++      x += columns;
++    }
++    return lastWideGapStart >= 0 ? lastWideGapStart : end;
++  }
++
++  /**
 +   * The committed row from the cursor rightwards — what a mid-line preedit would cover — as runs
 +   * styled like their cells, each glyph spaced to the cells it spans so the tail stays on the grid.
 +   */
 +  private _getRowRemainder(line: IBufferLine, start: number, end: number, cellWidth: number, background: IColor | undefined): ITailRun[] {
++    const remainderEnd = this._findRemainderEnd(line, start, end);
++    if (remainderEnd <= start) {
++      return [];
++    }
 +    const options = this._optionsService.rawOptions;
 +    const widths = this._tailWidthCache ??= new WidthCache();
 +    widths.setFont(options.fontFamily, options.fontSize, options.fontWeight, options.fontWeightBold);
@@ -1382,7 +1428,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +    let style = '';
 +    // The view takes the cursor cell's background, so only cells that differ paint their own.
 +    const viewBackground = background?.css;
-+    for (let x = start; x < end;) {
++    for (let x = start; x < remainderEnd;) {
 +      if (x === start) {
 +        this._loadCursorCell(line, x);
 +      } else {
@@ -1562,7 +1608,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
    /**
     * Positions the composition view on top of the cursor and the textarea just below it (so the
     * IME helper dialog is positioned correctly).
-@@ -243,10 +1346,26 @@ export class CompositionHelper {
+@@ -243,10 +1394,26 @@ export class CompositionHelper {
     *   necessary as the IME events across browsers are not consistently triggered.
     */
    public updateCompositionElements(dontRecurse?: boolean): void {
@@ -1590,7 +1636,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
      if (this._bufferService.buffer.isCursorInViewport) {
        const cursorX = Math.min(this._bufferService.buffer.x, this._bufferService.cols - 1);
  
-@@ -254,31 +1373,244 @@ export class CompositionHelper {
+@@ -254,31 +1421,244 @@ export class CompositionHelper {
        const cursorTop = this._bufferService.buffer.y * this._renderService.dimensions.css.cell.height;
        const cursorLeft = cursorX * this._renderService.dimensions.css.cell.width;
  
@@ -1694,8 +1740,8 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +          refresh();
 +        }
 +      }));
-+    }
-+  }
+     }
+   }
 +
 +  public clear(): void {
 +    this._preedit = undefined;
@@ -1822,9 +1868,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..c5fb9747231c3984060f834db16b6df4
 +        }
 +      }
 +      remaining = Math.max(0, remaining - text.length);
-     }
++    }
 +    return false;
-   }
++  }
 +
 +  /** Takes the caret out of the preedit, rejoining the text node that placing it split. */
 +  public removeCaret(preedit: HTMLElement, caret: HTMLElement): void {

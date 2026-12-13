@@ -130,10 +130,14 @@ export function isIgnoredNestedRepoDirectory(
     if (segments.length <= rule.baseSegments.length) {
       continue
     }
-    const relativeSegments = matchSegments.slice(rule.baseSegments.length)
+    // A rule without a slash tests only this folder's name: the scan never walks ignored folders.
     const matches = rule.basenameOnly
-      ? relativeSegments.some((segment) => globSegmentMatches(rule.segmentPatterns[0], segment))
-      : pathSegmentsMatch(rule.segmentPatterns, relativeSegments, rule.memoizePathWalk)
+      ? globSegmentMatches(rule.segmentPatterns[0], matchSegments.at(-1) ?? '')
+      : pathSegmentsMatch(
+          rule.segmentPatterns,
+          matchSegments.slice(rule.baseSegments.length),
+          rule.memoizePathWalk
+        )
     if (matches) {
       ignored = !rule.negate
     }

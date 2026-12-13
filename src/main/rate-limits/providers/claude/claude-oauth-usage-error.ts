@@ -33,16 +33,32 @@ export async function createOAuthUsageError(res: Response): Promise<OAuthUsageEr
 }
 
 async function describeOAuthUsageError(res: Response): Promise<string> {
-  if (res.status === 429) {
-    return 'Claude usage is rate limited right now.'
-  }
   try {
-    const data = (await res.json()) as { error?: { message?: string } }
-    if (typeof data.error?.message === 'string' && data.error.message.trim()) {
-      return data.error.message
+    const data: unknown = await res.json()
+    const errorObj =
+      data &&
+      typeof data === 'object' &&
+      'error' in data &&
+      data.error &&
+      typeof data.error === 'object'
+        ? data.error
+        : null
+    const rawMessage = errorObj && 'message' in errorObj ? errorObj.message : null
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : ''
+    if (res.status === 429) {
+      // Keep specific account hold/suspension messages while using the localized fallback for generic throttles.
+      if (message && !/\brate[- ]?limit|too many requests/i.test(message)) {
+        return message
+      }
+      return 'Claude usage is rate limited right now.'
+    }
+    if (message) {
+      return message
     }
   } catch {
-    // Ignore malformed error bodies and use the status fallback below.
+    if (res.status === 429) {
+      return 'Claude usage is rate limited right now.'
+    }
   }
   return `OAuth API returned ${res.status}`
 }

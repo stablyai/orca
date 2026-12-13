@@ -1,7 +1,7 @@
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { AgentStatusHooksSettings } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { hermesArgumentsProfileNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
+import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
@@ -23,5 +23,5 @@ export function settingsUpdateHookReconcile(
     return 'all'
   }
   // Older clients still save Arguments here.
-  return hermesArgumentsProfileNeedsPlugin(before, after) ? 'hermes' : null
+  return hermesLaunchNeedsPlugin(before, after) ? 'hermes' : null
 }

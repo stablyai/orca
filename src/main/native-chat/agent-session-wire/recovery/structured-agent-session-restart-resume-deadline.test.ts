@@ -167,7 +167,7 @@ async function createRestartHarness(input: {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'queued next' }] },
         deliveryMode: 'queue'
       })
-      await journal.markQueueReopen(fence)
+      await journal.markQueueReopen(fence, 'restart')
     }
 
     const entry: StructuredAgentSessionRestartOfferSession = {
@@ -224,7 +224,6 @@ async function createRestartHarness(input: {
   openSettlements.push(settlement)
 
   let activeSettlementWaits = 0
-  let peakSettlementWaits = 0
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: candidate eligibility checks only provider support via supportsRecord/supports.
   const adapter = {
@@ -335,7 +334,6 @@ async function createRestartHarness(input: {
       },
       waitForSendSettlement: (sessionId, clientMessageId, options) => {
         activeSettlementWaits += 1
-        peakSettlementWaits = Math.max(peakSettlementWaits, activeSettlementWaits)
         if ((options.until ?? 'answered') === 'answered') {
           answeredSettlementWaits.set(sessionId, (answeredSettlementWaits.get(sessionId) ?? 0) + 1)
         }
@@ -391,8 +389,7 @@ async function createRestartHarness(input: {
     publishedPhases,
     handedOverSessions,
     answeredSettlementWaits,
-    activeSettlementWaits: () => activeSettlementWaits,
-    peakSettlementWaits: () => peakSettlementWaits
+    activeSettlementWaits: () => activeSettlementWaits
   }
 }
 
@@ -634,7 +631,9 @@ describe('restart resume bounded post-handover deadline invariants', () => {
 
     await stuckHarness.restartResume.continueAfterRestart(undefined, 'owner-stuck')
 
-    expect(stuckHarness.peakSettlementWaits()).toBeGreaterThanOrEqual(2)
+    for (const sessionId of ['chat-stuck-a', 'chat-stuck-b']) {
+      expect(stuckHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(1)
+    }
     expect(stuckHarness.activeSettlementWaits()).toBe(0)
     const probeReads = vi.fn()
     const probeJournal: SendSettlementJournal = {
@@ -724,7 +723,12 @@ describe('restart resume bounded post-handover deadline invariants', () => {
   })
 
   it('keeps pending waits open until the answer budget when the shared settlement pool is full, while completing terminal verdicts immediately', async () => {
-    const fillPool = (settlement: StructuredAgentSessionSendSettlement): void => {
+    const prepareFullPool = async ({
+      byId,
+      settlement
+    }: Awaited<ReturnType<typeof createRestartHarness>>) => {
+      // A cold SQL reader for the second chat can outlast the first chat's answer budget.
+      await Promise.all([...byId.values()].map(({ journal }) => journal.reads.cursor()))
       for (let s = 0; s < 16; s += 1) {
         for (let w = 0; w < 64; w += 1) {
           void settlement
@@ -742,7 +746,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       ],
       answerWaitMs: 5_000
     })
-    fillPool(terminalHarness.settlement)
+    await prepareFullPool(terminalHarness)
 
     const terminalStart = performance.now()
     const terminalResult = await terminalHarness.restartResume.continueAfterRestart(
@@ -753,13 +757,14 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(terminalBySession.get('chat-pool-immediate-accept')).toBe('continued')
     expect(terminalBySession.get('chat-pool-immediate-reject')).toBe('refused')
     expect(performance.now() - terminalStart).toBeLessThan(1_000)
+    expect(terminalHarness.activeSettlementWaits()).toBe(0)
 
     const pendingIds = ['chat-pool-delayed-accept', 'chat-pool-hang'] as const
     const pendingHarness = await createRestartHarness({
       sessions: pendingIds.map((sessionId) => ({ sessionId, behavior: 'hang', queuedPause: true })),
       answerWaitMs: 400
     })
-    fillPool(pendingHarness.settlement)
+    await prepareFullPool(pendingHarness)
 
     const pendingStart = performance.now()
     const runPromise = pendingHarness.restartResume.continueAfterRestart(
@@ -768,23 +773,19 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     )
     try {
       await vi.waitFor(
-        async () => {
+        () => {
           for (const sessionId of pendingIds) {
             expect(pendingHarness.handedOverSessions.has(sessionId)).toBe(true)
-            const item = pendingHarness.byId.get(sessionId)!
-            const state = (await item.journal.reads.submission(item.clientMessageId!))
-              ?.dispatchState
             expect(
-              (pendingHarness.answeredSettlementWaits.get(sessionId) ?? 0) >= 2 ||
-                state !== 'pending'
-            ).toBe(true)
+              pendingHarness.answeredSettlementWaits.get(sessionId) ?? 0
+            ).toBeGreaterThanOrEqual(2)
           }
+          expect(pendingHarness.activeSettlementWaits()).toBe(0)
         },
         { interval: 10 }
       )
       for (const sessionId of pendingIds) {
         const item = pendingHarness.byId.get(sessionId)!
-        expect(pendingHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(2)
         expect((await item.journal.reads.submission(item.clientMessageId!))?.dispatchState).toBe(
           'pending'
         )
@@ -815,6 +816,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       expect(pendingBySession.get('chat-pool-delayed-accept')).toBe('continued')
       expect(pendingBySession.get('chat-pool-hang')).toBe('unknown')
       expect(performance.now() - pendingStart).toBeGreaterThanOrEqual(300)
+      expect(pendingHarness.activeSettlementWaits()).toBe(0)
       expect(
         (await delayedItem.journal.reads.submission(delayedItem.clientMessageId!))?.dispatchState
       ).toBe('accepted')

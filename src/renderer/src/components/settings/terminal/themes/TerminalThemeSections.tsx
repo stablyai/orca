@@ -23,6 +23,7 @@ import {
 } from '../../form-controls/SettingsFormControls'
 import { ThemePicker } from './TerminalThemePicker'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { TERMINAL_THEME_MODE_SETTING_ID } from './terminal-theme-search'
 import { TerminalSettingsPreview } from '../appearance/TerminalSettingsPreview'
@@ -188,7 +189,15 @@ export function TerminalThemeCatalogSection({
       <SearchableSetting
         id={TERMINAL_THEME_MODE_SETTING_ID}
         title={t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
-        keywords={['terminal', 'theme', 'dark', 'light']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' },
+            { key: 'auto.components.settings.terminal.search.f785374072', fallback: 'dark' },
+            { key: 'auto.components.settings.terminal.search.411229c636', fallback: 'light' }
+          ],
+          t
+        )}
         forceVisible
       >
         <div className="space-y-2">
@@ -223,7 +232,22 @@ export function TerminalThemeCatalogSection({
             'auto.components.settings.TerminalThemeSections.match_dark_mode',
             'Match dark mode'
           )}
-          keywords={['terminal', 'light mode', 'theme', 'match dark']}
+          keywords={searchKeywords(
+            [
+              { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+              {
+                key: 'auto.components.settings.terminal.search.da864e6cec',
+                fallback: 'light mode'
+              },
+              { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' },
+              {
+                key: 'auto.components.settings.terminal.search.match_dark_mode_title',
+                fallback: 'Match dark mode',
+                aliases: ['match dark']
+              }
+            ],
+            t
+          )}
           forceVisible
         >
           <SettingsSwitchRow
@@ -265,7 +289,19 @@ export function TerminalThemeCatalogSection({
           <SearchableSetting
             title={pickerTitle}
             description={pickerDescription}
-            keywords={['terminal', 'theme', 'dark', 'light', 'preview']}
+            keywords={searchKeywords(
+              [
+                {
+                  key: 'auto.components.settings.terminal.search.f66a7cf715',
+                  fallback: 'terminal'
+                },
+                { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' },
+                { key: 'auto.components.settings.terminal.search.f785374072', fallback: 'dark' },
+                { key: 'auto.components.settings.terminal.search.411229c636', fallback: 'light' },
+                { key: 'auto.components.settings.terminal.search.7718d70356', fallback: 'preview' }
+              ],
+              t
+            )}
             forceVisible
           >
             <ThemePicker
@@ -297,7 +333,19 @@ export function TerminalThemeCatalogSection({
           <SearchableSetting
             title={dividerTitle}
             description={dividerDescription}
-            keywords={['terminal', 'divider', 'dark', 'light', 'color']}
+            keywords={searchKeywords(
+              [
+                {
+                  key: 'auto.components.settings.terminal.search.f66a7cf715',
+                  fallback: 'terminal'
+                },
+                { key: 'auto.components.settings.terminal.search.781f49d942', fallback: 'divider' },
+                { key: 'auto.components.settings.terminal.search.f785374072', fallback: 'dark' },
+                { key: 'auto.components.settings.terminal.search.411229c636', fallback: 'light' },
+                { key: 'auto.components.settings.terminal.search.674b7c8436', fallback: 'color' }
+              ],
+              t
+            )}
             forceVisible
           >
             <ColorField

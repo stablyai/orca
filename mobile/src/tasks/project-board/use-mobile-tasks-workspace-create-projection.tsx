@@ -105,7 +105,9 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
       workspaceCreateDraft?.item.provider === 'jira') &&
     workspaceRepos.length > 1
   const workspaceSparseCheckoutAvailable =
-    workspaceCreateTargetRepo != null && !workspaceCreateTargetRepo.connectionId
+    workspaceCreateTargetRepo != null &&
+    workspaceCreateTargetRepo.kind !== 'folder' &&
+    !workspaceCreateTargetRepo.connectionId
   const workspaceSparseDraftParsed = useMemo(
     () =>
       workspaceSparseDraft
