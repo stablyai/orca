@@ -183,3 +183,62 @@ it('aligns a failed retry before deciding which steers the provider omitted, pre
   ).toEqual(['following-check'])
   expect(reopened.journal.cursor()).toEqual(before)
 })
+
+it('preserves a later native reply when repeated steers only align after another steer is omitted', async () => {
+  const sessionId = 'agy-failed-retry-repeated-steers'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedExecutorFailure(live, sessionId)
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt: 'Inspect the build',
+    reply: 'The build passes.',
+    turnIndex: 2
+  })
+  const stopped = await seedCancelledNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'stopped',
+    prompt: 'Inspect the docs',
+    turnIndex: 3
+  })
+  for (const [clientMessageId, text] of [
+    ['steer-a', 'Inspect the tests'],
+    ['steer-b', 'Inspect the tests'],
+    ['steer-c', 'Inspect the docs']
+  ]) {
+    await live.appendItem(
+      { provider: 'orca', clientMessageId: clientMessageId! },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: text! }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: stopped.turnItem.itemId } }
+    )
+  }
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'following',
+    prompt: 'Inspect the tests',
+    reply: 'The tests pass.',
+    toolCall: { id: 'following-check', name: 'run_command' },
+    turnIndex: 4
+  })
+  const before = live.cursor()
+  await live.close()
+  await harness.writeTranscript(
+    [
+      transcriptLine(0, 'user', 'Inspect the build'),
+      transcriptLine(1, 'assistant', 'The build passes.'),
+      transcriptLine(2, 'user', 'Inspect the docs'),
+      transcriptLine(3, 'user', 'Inspect the tests'),
+      transcriptLine(4, 'user', 'Inspect the tests'),
+      transcriptLine(5, 'assistant', 'The tests pass.')
+    ],
+    10
+  )
+  const reopened = await harness.openAtRest()
+  expect(
+    (await harness.readItems(reopened.journal)).flatMap((item) =>
+      item.body.kind === 'tool-call' ? [item.body.callId] : []
+    )
+  ).toEqual(['following-check'])
+  expect(reopened.journal.cursor()).toEqual(before)
+})

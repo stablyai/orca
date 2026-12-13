@@ -1,75 +1,119 @@
 import {
   antigravityAssistantsMatch,
   antigravityUserPromptsMatch,
-  findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
 
-/** Judge missing steers after aligning failures, or a recorded steer can look like an extra turn. */
+const MAX_ALIGNMENT_STATES = 32_768
+
+type KeptTurn = { index: number; previous: KeptTurn | null }
+type Alignment = {
+  path: KeptTurn | null
+  importedDrift: { index: number; transcriptIndex: number } | null
+  transcriptIndex: number
+}
+
+/** Missing steers must be considered together; a locally worse omission can preserve a later reply. */
 export function alignAntigravityJournalAttempts(
   turns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[]
-): readonly AntigravityJournalTurn[] {
-  let kept = turns
-  let aligned = withoutUnrecordedFailedAttempts(kept, transcriptTurns)
-  const steers = turns.filter((turn) => turn.unansweredSteer)
-  const rewound = (candidate: readonly AntigravityJournalTurn[]): number =>
-    candidate.length - findAntigravityReconcileMatchedPrefix(candidate, transcriptTurns)
-  let keptRewound = steers.length > 0 ? rewound(aligned) : 0
-  for (const steer of steers) {
-    if (keptRewound === 0) {
-      break
+): readonly AntigravityJournalTurn[] | null {
+  if (!turns.some((turn) => turn.unansweredSteer || turn.unansweredFailedAttempt)) {
+    return turns
+  }
+  const pending: (Map<string, Alignment> | undefined)[] = []
+  const retryAfter: number[] = []
+  for (let index = turns.length - 1; index >= 0; index--) {
+    const turn = turns[index]!
+    retryAfter[index] =
+      turn.unansweredSteer || turn.unansweredFailedAttempt
+        ? (retryAfter[index + 1] ?? turns.length)
+        : index
+  }
+  let stateCount = 0
+  const add = (index: number, state: Alignment): boolean => {
+    const states = (pending[index] ??= new Map())
+    const key = `${state.transcriptIndex}:${state.importedDrift?.index ?? -1}:${state.importedDrift?.transcriptIndex ?? -1}`
+    if (!states.has(key)) {
+      if (++stateCount > MAX_ALIGNMENT_STATES) {
+        return false
+      }
+      states.set(key, state)
     }
-    const without = kept.filter((turn) => turn !== steer)
-    // A missing steer can itself separate the failed attempt from its successful retry.
-    const withoutAligned = withoutUnrecordedFailedAttempts(without, transcriptTurns)
-    const withoutRewound = rewound(withoutAligned)
-    if (withoutRewound < keptRewound) {
-      kept = without
-      aligned = withoutAligned
-      keptRewound = withoutRewound
+    return true
+  }
+  add(0, { path: null, importedDrift: null, transcriptIndex: 0 })
+  let best: { path: KeptTurn | null; index: number; transcriptIndex: number; rewound: number } = {
+    path: null,
+    index: 0,
+    transcriptIndex: 0,
+    rewound: turns.length
+  }
+  for (let index = 0; index <= turns.length; index++) {
+    const states = pending[index]
+    if (!states) {
+      continue
+    }
+    pending[index] = undefined
+    for (const state of states.values()) {
+      const { transcriptIndex } = state
+      const turn = turns[index]
+      const transcriptTurn = transcriptTurns[transcriptIndex]
+      const keep = (keptIndex: number): boolean => {
+        const kept = turns[keptIndex]!
+        return add(keptIndex + 1, {
+          transcriptIndex: transcriptIndex + 1,
+          path: { index: keptIndex, previous: state.path },
+          importedDrift: kept.importedOnly
+            ? (state.importedDrift ??
+              (antigravityAssistantsMatch(kept, transcriptTurn!)
+                ? null
+                : { index: keptIndex, transcriptIndex }))
+            : null
+        })
+      }
+      if (turn && transcriptTurn && antigravityUserPromptsMatch(turn, transcriptTurn)) {
+        if (!keep(index)) {
+          return null
+        }
+      } else {
+        const rewound =
+          turns.length -
+          index +
+          transcriptIndex -
+          (state.importedDrift?.transcriptIndex ?? transcriptIndex)
+        if (
+          rewound < best.rewound ||
+          (rewound === best.rewound && transcriptIndex > best.transcriptIndex)
+        ) {
+          best = { path: state.path, index, transcriptIndex, rewound }
+        }
+      }
+      if (turn?.unansweredSteer && !add(index + 1, state)) {
+        return null
+      }
+      if (turn?.unansweredFailedAttempt && transcriptTurn) {
+        const retryIndex = retryAfter[index]!
+        const retry = turns[retryIndex]
+        // Skip failures and intervening missing steers only with the following native reply's proof.
+        if (
+          retry &&
+          !retry.importedOnly &&
+          retry.hasAssistText &&
+          antigravityUserPromptsMatch(retry, transcriptTurn) &&
+          antigravityAssistantsMatch(retry, transcriptTurn) &&
+          !keep(retryIndex)
+        ) {
+          return null
+        }
+      }
     }
   }
-  return aligned
-}
-
-/** Keep failed attempts in the journal, but do not let an unrecorded attempt consume a retry. */
-function withoutUnrecordedFailedAttempts(
-  journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
-): readonly AntigravityJournalTurn[] {
-  let kept: AntigravityJournalTurn[] | undefined
-  let failureEnd = 0
-  let transcriptIndex = 0
-  for (let index = 0; index < journalTurns.length; index++) {
-    const transcriptTurn = transcriptTurns[transcriptIndex]
-    if (journalTurns[index]!.unansweredFailedAttempt && transcriptTurn) {
-      failureEnd = Math.max(failureEnd, index)
-      while (journalTurns[failureEnd]?.unansweredFailedAttempt) {
-        failureEnd++
-      }
-      const retry = journalTurns[failureEnd]
-      // A failure alone cannot prove missing delivery. Require the following native reply to
-      // match both the provider prompt and its full/bounded assistant digest at this position.
-      if (
-        retry &&
-        !retry.importedOnly &&
-        retry.hasAssistText &&
-        antigravityUserPromptsMatch(retry, transcriptTurn) &&
-        antigravityAssistantsMatch(retry, transcriptTurn)
-      ) {
-        kept ??= journalTurns.slice(0, index)
-        index = failureEnd
-      }
-    }
-    const turn = journalTurns[index]!
-    kept?.push(turn)
-    if (!transcriptTurn || !antigravityUserPromptsMatch(turn, transcriptTurn)) {
-      kept?.push(...journalTurns.slice(index + 1))
-      break
-    }
-    transcriptIndex++
+  const prefix: AntigravityJournalTurn[] = []
+  for (let node = best.path; node; node = node.previous) {
+    prefix.push(turns[node.index]!)
   }
-  return kept ?? journalTurns
+  prefix.reverse()
+  return [...prefix, ...turns.slice(best.index)]
 }

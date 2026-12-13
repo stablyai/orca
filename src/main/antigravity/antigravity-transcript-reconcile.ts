@@ -170,7 +170,6 @@ async function runReconcile(
 
     let cacheOutcome: 'ok' | 'cooldown' | null = null
     let comparedCursor: string | null = null
-    const remainingMs = Math.max(1, deadline - Date.now())
     const outcome = await runHistoryCatchUp({
       agentName: 'Antigravity',
       scope: 'antigravity-transcript-reconcile',
@@ -180,7 +179,7 @@ async function runReconcile(
       ),
       signal: controller.signal,
       ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
-      timeoutMs: remainingMs,
+      timeoutMs: Math.max(1, deadline - Date.now()),
       logger: input.logger,
       readView: (history, signal) =>
         readAntigravityJournalView({
@@ -215,6 +214,11 @@ async function runReconcile(
           return null
         }
         const journalTurns = alignAntigravityJournalAttempts(baseline.journalTurns, read.turns)
+        if (!journalTurns) {
+          cacheOutcome = 'cooldown'
+          warn('attempt-alignment-too-large')
+          return null
+        }
         const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {
