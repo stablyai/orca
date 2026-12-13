@@ -1,11 +1,12 @@
 import { verifyChat } from './verified-chat'
-import { isTransientReadError } from './imessage-retry'
+import { readProblem, isTransientReadError } from './imessage-retry'
 import { createHmac } from 'node:crypto'
-import { identity, withMessagesSnapshot, type Source } from './messages-snapshot'
+import { withMessagesSnapshot, type Source } from './messages-snapshot'
 import type { DatabaseSync } from 'node:sqlite'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 import {
-  resumeCheckpoint,
+  reconcileCursor,
+  isAccessPause,
   connectionKey,
   createConnection,
   transaction,
@@ -15,7 +16,7 @@ import { requireIMessageHost } from './imessage-switch'
 import { canonicalEmail, decodeBody, MAX_BODY_BYTES } from './text-codec'
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1)
-const RECOVERY_MS = 120_000
+const RECOVERY_MS = 60 * 60_000
 const RETENTION_MS = 7 * 86400_000
 const PAGE_SIZE = 100
 const OVERLAP = 64
@@ -45,10 +46,19 @@ export function connect(
   resuming?: IMessageConnection
 ): IMessageConnection {
   return transaction(state, () =>
-    snapshot(path, target, ({ db, high, file }) => {
+    snapshot(path, target, ({ high, file }) => {
       if (resuming) {
         connectionKey(state, resuming, target)
-        resumeCheckpoint(state, resuming.generation, { db, high, file }, now)
+        const saved = state
+          .prepare('SELECT paused FROM checkpoint WHERE generation=?')
+          .get(resuming.generation)
+        if (!isAccessPause(saved?.paused)) {
+          state.exec('DELETE FROM missing_join; DELETE FROM pending')
+          state
+            .prepare('UPDATE checkpoint SET file=?,baseline=?,cursor=?,connected=?')
+            .run(file, high, high, now)
+        }
+        state.exec('UPDATE checkpoint SET paused=0')
         return resuming
       }
       const connection = createConnection(state, target)
@@ -68,7 +78,8 @@ export function loadRows(
   since: number,
   now: number,
   secret: Uint8Array,
-  state?: DatabaseSync
+  state?: DatabaseSync,
+  cursor = after
 ) {
   const { address } = target
   const login = target.dedicatedAccount ?? address
@@ -88,7 +99,7 @@ export function loadRows(
     CASE WHEN text IS NULL OR text = '' THEN attributedBody END AS rich
     FROM message WHERE ROWID = ? AND
       CASE WHEN text IS NULL OR text = '' THEN length(attributedBody) ELSE length(cast(text AS BLOB)) END <= ?`)
-  const known = state?.prepare('SELECT 1 FROM observed WHERE key = ? OR source_id = ?')
+  const known = state?.prepare('SELECT 1 FROM observed WHERE key = ?')
   const rows: SelfRow[] = []
   let invalid = 0
   for (const row of envelopes.all(after, through, chat)) {
@@ -114,7 +125,13 @@ export function loadRows(
     const created = Number(row.date / 1000000n) + APPLE_EPOCH_MS
     const id = Number(row.id)
     const key = createHmac('sha256', secret).update(row.guid).digest('hex')
-    if (created < since || created > now + 1000 || known?.get(key, id)) {
+    if (created > now + 1000 || known?.get(key)) {
+      continue
+    }
+    if (created < since) {
+      if (id > cursor && created < now - RECOVERY_MS) {
+        console.warn('[imessage] skipping message older than one hour')
+      }
       continue
     }
     const data = body.get(id, MAX_BODY_BYTES)
@@ -133,6 +150,7 @@ export type Reader = {
   path: string
   target: SelfChat
   connection: IMessageConnection
+  firstScan?: boolean
 }
 
 export function scan(
@@ -156,13 +174,13 @@ export function scan(
       ) {
         throw new Error('IMESSAGE_PAUSED')
       }
-      const { cursor, connected, baseline } = saved
-      if (identity(path) !== saved.file) {
-        throw new Error('IMESSAGE_DATABASE_CHANGED')
-      }
+      const { connected, cursor: previous, baseline: initial, file } = saved
       return snapshot(path, target, (source) => {
-        if (source.file !== saved.file || source.high < cursor) {
-          throw new Error('IMESSAGE_DATABASE_CHANGED')
+        const prior = { cursor: previous, baseline: initial, file }
+        const { cursor, baseline } = reconcileCursor(state, source, prior)
+        const since = Math.max(connected, now - (reader.firstScan ? 120_000 : RECOVERY_MS))
+        if (reader.firstScan && since > connected) {
+          state.prepare('UPDATE checkpoint SET connected=?').run(since)
         }
         const page = source.db
           .prepare('SELECT ROWID AS id FROM message WHERE ROWID > ? ORDER BY ROWID LIMIT ?')
@@ -180,7 +198,7 @@ export function scan(
         const remember = state.prepare('INSERT OR IGNORE INTO missing_join VALUES (?,?)')
         for (const { id } of page) {
           if (!linked.get(id)) {
-            remember.run(id, now + RECOVERY_MS)
+            remember.run(id, now + 120_000)
           }
         }
         const late: SelfRow[] = []
@@ -190,33 +208,16 @@ export function scan(
           }
           state.prepare('DELETE FROM missing_join WHERE source_id = ?').run(id)
           if (typeof id === 'number' && id > baseline && id <= after) {
-            late.push(
-              ...loadRows(
-                source,
-                target,
-                id - 1,
-                id,
-                Math.max(connected, now - RECOVERY_MS),
-                now,
-                secret,
-                state
-              ).rows
-            )
+            late.push(...loadRows(source, target, id - 1, id, since, now, secret, state).rows)
           }
         }
-        const { rows, invalid } = loadRows(
-          source,
-          target,
-          after,
-          through,
-          Math.max(connected, now - RECOVERY_MS),
-          now,
-          secret,
-          state
-        )
+        const batch = loadRows(source, target, after, through, since, now, secret, state, cursor)
+        const release = state.prepare('UPDATE observed SET source_id=-rowid WHERE source_id=?')
         const insert = state.prepare('INSERT OR IGNORE INTO observed VALUES (?,?,?,?)')
         let accepted = 0
-        for (const row of [...late, ...rows]) {
+        for (const row of [...late, ...batch.rows]) {
+          // Preserve reply history when Messages reuses a deleted row ID.
+          release.run(row.id)
           if (insert.run(row.key, generation, row.id, row.created).changes) {
             consume(row, secret)
             accepted++
@@ -231,13 +232,14 @@ export function scan(
             .run(through, generation)
           state.prepare('DELETE FROM observed WHERE created < ?').run(now - RETENTION_MS)
         }
-        return { accepted, invalid, more: through < source.high }
+        return { accepted, invalid: batch.invalid, more: through < source.high }
       })
     })
   } catch (error) {
     if (
       isTransientReadError(error) ||
-      (error instanceof Error && error.message === 'IMESSAGE_CONNECTION_CHANGED')
+      (error instanceof Error && error.message === 'IMESSAGE_CONNECTION_CHANGED') ||
+      ['chat', 'database'].includes(readProblem(error) ?? '')
     ) {
       throw error
     }

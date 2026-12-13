@@ -112,7 +112,13 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
         answer: async () => {
           throw new Error('unexpected answer')
         },
-        send: async (_, key, _id, msg) => {
+        send: async (_, key, deliveryId, msg) => {
+          admit(rig.db, `m${turns.length + 1}`, {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: msg.text }],
+            connectorDelivery: { conversation: key, deliveryId, account: msg.reply!.account }
+          })
           expect(key.externalId).toBe(conversations[0])
           turns.push(msg.text)
           return { outcome: 'accepted' }
@@ -154,8 +160,21 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
     advance(ms: number) {
       now += ms
     },
-    async complete() {
-      rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])
+    async complete(count = 1) {
+      rig.show(
+        Array.from({ length: count }, (_, index) => {
+          const id = `m${index + 1}`
+          return [
+            rig.message(id),
+            ...rig.turn(
+              `item:t${index + 1}`,
+              id,
+              'completed',
+              count === 1 ? 'Done' : `Answer ${index + 1}`
+            )
+          ]
+        }).flat()
+      )
       await rig.recovery.boot()
     },
     reboot,
@@ -197,7 +216,7 @@ it.each([false, true])(
   }
 )
 
-it('requires Automation and disk access before resuming from a new checkpoint', async () => {
+it('requires Automation and disk access before recovering an interrupted connection', async () => {
   const h = await harness()
   h.access.automation = 'ask'
   h.access.readable = false
@@ -211,7 +230,7 @@ it('requires Automation and disk access before resuming from a new checkpoint', 
   expect(h.state().status).toBe('connected')
   h.access.automation = 'allowed'
   await h.poll()
-  expect(h.turns).toEqual([])
+  expect(h.turns).toEqual(['without permission'])
 })
 
 it('blocks admission on sign-out and opens Messages without a recipient to sign back in', async () => {
@@ -329,8 +348,7 @@ it('resumes after deletion and answers a new message with a reused row ID once',
   h.writer.exec(
     'DELETE FROM chat_message_join WHERE message_id=2; DELETE FROM message WHERE ROWID=2'
   )
-  await h.manage('pause')
-  await h.manage('resume')
+  await h.poll()
   h.add('new question', 0)
   await h.poll()
   await h.complete()
@@ -341,11 +359,13 @@ it('resumes after deletion and answers a new message with a reused row ID once',
 })
 
 it.each([
-  ['(-1743)', 'permission'],
-  ['(1001)', 'signed-out']
+  ['(-1743)', 'permission', undefined],
+  ['(1001)', 'paused', 'chat'],
+  ['(1004)', 'paused', 'account'],
+  ['(-600)', 'paused', 'not-ready']
 ])(
   'backs off and keeps the owed reply when a pre-send check fails with %s',
-  async (error, status) => {
+  async (error, status, problem) => {
     const h = await harness()
     h.add('question', 0)
     await h.poll()
@@ -360,10 +380,87 @@ it.each([
     expect(h.state().status).toBe('connected')
     h.advance(2000)
     await h.poll()
-    expect(h.state()).toMatchObject({ status, deliveryUnknown: false })
-    await h.manage('refresh')
+    expect(h.state()).toMatchObject({ status, problem, deliveryUnknown: false })
+    h.advance(60000)
     await h.poll()
     await h.poll()
     expect(h.replies).toEqual(['[Scout] Done'])
   }
 )
+
+it('recovers an owed answer after sign-out without any card action', async () => {
+  const h = await harness()
+  h.add('question', 0)
+  await h.poll()
+  await h.complete()
+  h.access.signedIn = false
+  await h.poll()
+  expect(h.state().status).toBe('signed-out')
+  h.advance(120000)
+  await h.poll()
+  expect(h.replies).toEqual([])
+  h.access.signedIn = true
+  h.advance(60000)
+  await h.poll()
+  await h.poll()
+  expect(h.replies).toEqual(['[Scout] Done'])
+})
+
+it('answers every request once after a three-minute sign-out', async () => {
+  const h = await harness(true)
+  await h.poll()
+  h.access.signedIn = false
+  for (let i = 0; i < 3; i++) {
+    h.add(`question ${i + 1}`, 0, start + i * 60000)
+    await h.poll()
+    h.advance(60000)
+  }
+  h.access.signedIn = true
+  await h.poll()
+  expect(h.turns).toEqual(['question 1', 'question 2', 'question 3'])
+  await h.complete(3)
+  for (let i = 0; i < 5; i++) {
+    await h.poll()
+    h.advance(2000)
+  }
+  expect(h.replies.sort()).toEqual(['Answer 1', 'Answer 2', 'Answer 3'])
+})
+
+it('expires old pending and unread requests after an hour while retaining the boundary', async () => {
+  const h = await harness(true)
+  await h.poll()
+  h.access.signedIn = false
+  h.add('pending', 0)
+  await h.poll()
+  h.add('expired', 0, start + 1000)
+  h.add('fresh', 0, start + 2000)
+  h.advance(3602000)
+  h.access.signedIn = true
+  await h.manage('open')
+  expect(h.state().status).toBe('connected')
+  await h.poll()
+  expect(h.turns).toEqual(['fresh'])
+})
+
+it('rechecks a changed chat automatically and does not admit a different recipient', async () => {
+  const h = await harness()
+  await h.poll()
+  h.writer.exec("UPDATE handle SET id='other@example.test' WHERE ROWID=1")
+  await h.poll()
+  expect(h.state()).toMatchObject({ status: 'paused', problem: 'chat' })
+  h.writer.exec("UPDATE handle SET id='self@example.test' WHERE ROWID=1")
+  h.add('restored', 0)
+  h.advance(60000)
+  await h.poll()
+  expect(h.turns).toEqual(['restored'])
+})
+
+it('keeps the first connect cutoff when scanning the overlap a second time', async () => {
+  const h = await harness()
+  h.add('older', 0)
+  h.add('recent', 0, start + 60000)
+  h.advance(180000)
+  await h.poll()
+  await h.poll()
+  expect(h.turns).toEqual(['recent'])
+})

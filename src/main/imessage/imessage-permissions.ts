@@ -47,6 +47,7 @@ export function verifiedAccounts(data: unknown): Account[] {
 export async function messagesAccounts(allow: boolean): Promise<{
   automation: IMessageAccess['automation']
   accounts: Account[]
+  unverified?: boolean
 }> {
   const run = (args: string[]) =>
     runProcess({
@@ -80,5 +81,8 @@ export async function messagesAccounts(allow: boolean): Promise<{
     }
     throw new Error('IMESSAGE_CHECK_FAILED')
   }
-  return { automation: 'allowed', accounts: verifiedAccounts(JSON.parse(result.stdout)) }
+  const rows: unknown = JSON.parse(result.stdout)
+  const accounts = verifiedAccounts(rows)
+  const unverified = !accounts.length && (!Array.isArray(rows) || rows.length > 0)
+  return { automation: 'allowed', accounts, unverified }
 }

@@ -23,6 +23,27 @@ import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { WhoCanAskInset } from '../BotWhoCanAskInsetList'
 
 type Operation = IMessageManagement['operation']
+function pauseDetail(t: Translate, card: IMessageCard, name: string) {
+  switch (card.problem) {
+    case 'account':
+      return t('bots.imessage.problemAccount', 'Messages is using a different account.')
+    case 'chat':
+      return t('bots.imessage.problemChat', 'The Messages chat no longer matches.')
+    case 'database':
+      return t('bots.imessage.problemDatabase', 'The Messages database changed.')
+    case 'not-ready':
+      return t('bots.imessage.problemNotReady', 'Messages isn’t ready yet.')
+    case undefined:
+      return card.deliveryUnknown
+        ? t(
+            'bots.imessage.uncertain',
+            'A reply may not have been delivered. Check Messages before resuming.'
+          )
+        : t('bots.imessage.pauseHint', '{{name}} won’t answer messages sent while paused.', {
+            name
+          })
+  }
+}
 function noticeFor(t: Translate, card: IMessageCard, host: string, name: string) {
   switch (card.status) {
     case 'connected':
@@ -30,14 +51,7 @@ function noticeFor(t: Translate, card: IMessageCard, host: string, name: string)
     case 'paused':
       return {
         status: { label: t('bots.imessage.paused', 'Paused'), tone: 'neutral' },
-        detail: card.deliveryUnknown
-          ? t(
-              'bots.imessage.uncertain',
-              'A reply may not have been delivered. Check Messages before resuming.'
-            )
-          : t('bots.imessage.pauseHint', '{{name}} won’t answer messages sent while paused.', {
-              name
-            }),
+        detail: pauseDetail(t, card, name),
         action: t('bots.imessage.resume', 'Resume'),
         operation: 'resume'
       } as const

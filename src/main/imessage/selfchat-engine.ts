@@ -1,8 +1,9 @@
+import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
 import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
-import { retryRead } from './imessage-retry'
+import { readProblem, retryRead } from './imessage-retry'
 import { requireIMessageHost } from './imessage-switch'
 
 const ECHO_TTL_MS = 3 * 60_000
@@ -117,7 +118,10 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
 }
 
 export type Reply = { request: string; id: string; text: string }
-export type Send = (target: SelfChat, text: string) => Promise<void | 'signed-out' | 'permission'>
+export type Send = (
+  target: SelfChat,
+  text: string
+) => Promise<void | IMessageProblem | 'permission'>
 
 export async function attemptReply(
   reader: Reader,
@@ -179,11 +183,7 @@ export async function attemptReply(
       if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
         return 'deferred'
       }
-      return error instanceof Error &&
-        'code' in error &&
-        ['EPERM', 'EACCES'].includes(String(error.code))
-        ? 'permission'
-        : 'signed-out'
+      return readProblem(error) ?? 'database'
     }
     state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, request, hash, now)
     state

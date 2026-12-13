@@ -1,4 +1,3 @@
-import { copyFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { retryRead } from './imessage-retry'
 import { disconnect } from './imessage-state'
@@ -38,15 +37,6 @@ it('only reads fresh verified text and recovers a late WAL join once across rest
   expect(messages).toEqual(['“hi”\n🍏', 'late'])
 })
 
-it('pauses durably on replacement', () => {
-  const { reader, writer } = fixture()
-  writer.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-  const path = `${reader.path}.copy`
-  copyFileSync(reader.path, path)
-  expect(() => scan({ ...reader, path }, start, () => {})).toThrow('IMESSAGE_PAUSED')
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
-})
-
 it('rejects malformed rich text without extracting partial commands', () => {
   const frame = rich('run this')
   expect(decodeBody(null, frame.subarray(0, -9))).toBeNull()
@@ -72,7 +62,7 @@ it('rolls back extended SQLite busy and locked errors without losing the deliver
   expect(scan(reader, start, () => {}).accepted).toBe(0)
 })
 
-it('resumes after a missing file and allows an explicit fresh connection after a durable pause', () => {
+it('resumes after a missing file and handles deletion before a fresh connection', () => {
   const { reader, add, writer } = fixture()
   add('pending')
   expect(() =>
@@ -80,7 +70,7 @@ it('resumes after a missing file and allows an explicit fresh connection after a
   ).toThrow('IMESSAGE_BUSY')
   expect(scan(reader, start, () => {}).accepted).toBe(1)
   writer.exec('DELETE FROM message WHERE ROWID=2')
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
+  expect(scan(reader, start, () => {}).accepted).toBe(0)
   disconnect(reader.state, reader.connection, reader.target)
   const next = connect(reader.state, reader.path, reader.target, start)
   expect(scan({ ...reader, connection: next }, start, () => {}).accepted).toBe(0)
@@ -109,8 +99,6 @@ it('revalidates a replacement database and retains unread rows after the previou
   replacement.add('unread')
   const { path } = replacement.reader
   const restored = { ...reader, path }
-  expect(() => scan(restored, start, () => {})).toThrow('IMESSAGE_PAUSED')
-  connect(reader.state, path, reader.target, start, reader.connection)
   const seen: string[] = []
   scan(restored, start, (row) => seen.push(row.text))
   scan(restored, start, (row) => seen.push(row.text))
@@ -122,8 +110,7 @@ it('keeps request keys but releases deleted row IDs for new messages on resume',
   add('original')
   expect(scan(reader, start, () => {}).accepted).toBe(1)
   writer.exec('DELETE FROM message WHERE ROWID=2; DELETE FROM chat_message_join WHERE message_id=2')
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
-  connect(reader.state, reader.path, reader.target, start, reader.connection)
+  expect(scan(reader, start, () => {}).accepted).toBe(0)
   add('new')
   expect(scan(reader, start, () => {}).accepted).toBe(1)
   expect(scan(reader, start, () => {}).accepted).toBe(0)

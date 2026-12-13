@@ -48,5 +48,11 @@ export const sendSelfChat: Send = async ({ address, accountId, chatGuid }, text)
   if (result.stderrTruncated || result.stderr.includes('ORCA_SEND_STARTED')) {
     throw new Error('IMESSAGE_DELIVERY_UNKNOWN')
   }
-  return /-174[34]/.test(result.stderr) ? 'permission' : 'signed-out'
+  if (/-174[34]/.test(result.stderr)) {
+    return 'permission'
+  }
+  if (/\(100[156]\)/.test(result.stderr)) {
+    return 'chat'
+  }
+  return /\(100[234]\)/.test(result.stderr) ? 'account' : 'not-ready'
 }
