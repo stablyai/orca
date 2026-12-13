@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { BunAotDownloadError, downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
+import {
+  BunAotDownloadError,
+  downloadAndVerifyBunAotBinary,
+  resolveBunAotTarget
+} from './bun-aot-runtime-download'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho ok\n')
 const PAYLOAD_SHA256 = createHash('sha256').update(PAYLOAD).digest('hex')
@@ -168,5 +172,22 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(installed.byteLength).toBe(PAYLOAD.byteLength)
     expect(installed.equals(PAYLOAD)).toBe(true)
     expect(mainFetch.mock.calls.map((call) => call[0])).toEqual([url, `${url}.sha256`])
+  })
+})
+
+describe('resolveBunAotTarget published-asset availability', () => {
+  it('only admits targets whose runtime asset is actually published', () => {
+    // Recent releases (v1.4.305–v1.4.309) ship only orca-runtime-darwin-arm64; other targets 404.
+    expect(resolveBunAotTarget('darwin', 'arm64')).toEqual({ platform: 'darwin', arch: 'arm64' })
+    expect(resolveBunAotTarget('win32', 'x64')).toBeNull()
+    expect(resolveBunAotTarget('win32', 'arm64')).toBeNull()
+    expect(resolveBunAotTarget('darwin', 'x64')).toBeNull()
+    expect(resolveBunAotTarget('linux', 'x64')).toBeNull()
+    expect(resolveBunAotTarget('linux', 'arm64')).toBeNull()
+  })
+
+  it('still rejects non-desktop platforms and unknown architectures', () => {
+    expect(resolveBunAotTarget('sunos', 'arm64')).toBeNull()
+    expect(resolveBunAotTarget('darwin', 'ppc64')).toBeNull()
   })
 })

@@ -48,6 +48,12 @@ export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
 export type SupportedBunAotPlatform = 'darwin' | 'linux' | 'win32'
 export type SupportedBunAotArch = 'arm64' | 'x64'
 
+// Only targets with published orca-runtime-* release assets; others would 404 (issue #66906).
+const PUBLISHED_BUN_AOT_TARGETS: readonly {
+  platform: SupportedBunAotPlatform
+  arch: SupportedBunAotArch
+}[] = [{ platform: 'darwin', arch: 'arm64' }]
+
 export function resolveBunAotTarget(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch
@@ -58,7 +64,11 @@ export function resolveBunAotTarget(
   if (arch !== 'arm64' && arch !== 'x64') {
     return null
   }
-  return { platform, arch }
+  return (
+    PUBLISHED_BUN_AOT_TARGETS.find(
+      (target) => target.platform === platform && target.arch === arch
+    ) ?? null
+  )
 }
 
 export function bunAotRuntimeInstallPath(
