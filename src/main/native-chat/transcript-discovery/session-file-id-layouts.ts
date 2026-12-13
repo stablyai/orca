@@ -7,6 +7,7 @@ import { isOmpConversationDirectory } from '../../ai-vault/scanners/omp/session-
 export type SessionIdLookupAgent =
   | 'claude'
   | 'codex'
+  | 'trae'
   | 'copilot'
   | 'grok'
   | 'grok-agent-host'
@@ -23,17 +24,20 @@ function stem(path: string): string {
   return win32.basename(path, win32.extname(path))
 }
 
+const ROLLOUT_LAYOUT: SessionFileIdLayout = {
+  fileMatchesId: (path, id) => {
+    const name = stem(path)
+    return name === id || name.endsWith(`-${id}`)
+  }
+}
+
 export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileIdLayout> = {
   claude: {
     fileMatchesId: (path, id) => win32.basename(path) === `${id}.jsonl`,
     directoryPredicate: isClaudeProjectBucketDirectory
   },
-  codex: {
-    fileMatchesId: (path, id) => {
-      const name = stem(path)
-      return name === id || name.endsWith(`-${id}`)
-    }
-  },
+  codex: ROLLOUT_LAYOUT,
+  trae: ROLLOUT_LAYOUT,
   copilot: {
     fileMatchesId: (path, id) =>
       win32.basename(path) === 'events.jsonl' && win32.basename(win32.dirname(path)) === id,

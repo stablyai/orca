@@ -19,6 +19,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpThreadGoalControl } from './acp-thread-goal-control'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
@@ -146,7 +147,7 @@ export type AcpThreadGoalReport = {
     | ({ id: string } & Pick<
         AgentJournalThreadGoal,
         'objective' | 'status' | 'tokenBudget' | 'tokensUsed' | 'timeUsedSeconds'
-      >)
+      > & { createdAt?: number })
     | null
 }
 
@@ -219,6 +220,7 @@ export type AcpListedChatModel = {
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
+  threadGoalControl?: AcpThreadGoalControl
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
@@ -317,6 +319,8 @@ export type AcpDialect = {
   ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
+  /** The legacy model state names variants omitted from config selectors. */
+  modelStateControls?: true
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   switchedEffort?: StructuredAgentSwitchedEffort
@@ -424,6 +428,8 @@ export type AcpDialect = {
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  /** Collaboration selector when permissions use the standard mode category. */
+  interactionModeCategory?: string
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
 }

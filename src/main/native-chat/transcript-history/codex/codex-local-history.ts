@@ -38,10 +38,11 @@ export type CodexHistoryRecord = {
 export async function readCodexLocalHistory(input: {
   filePath: string
   roots?: readonly string[]
+  rootPolicy?: 'exact' | 'codex-siblings'
   visitRecord?: (record: CodexHistoryRecord) => void
   visit: (line: string, fallbackId: string, selected: boolean, recordId?: string) => void
 }): Promise<number> {
-  const sources = await codexHistorySources(input.filePath, input.roots)
+  const sources = await codexHistorySources(input.filePath, input.roots, input.rootPolicy)
   const seen = new Set<string>()
   const segments: HistorySegment[] = []
   let path = sources.path

@@ -1,10 +1,7 @@
 import type { CodexHistoryRecord } from '../../transcript-history/codex/codex-local-history'
 import { readRecord, readString } from '../../../codex/app-server/codex-item-field-readers'
 import { codexRolloutItem } from '../../../codex/history/rollouts/codex-rollout-item-projection'
-import {
-  projectCodexHistoryItem,
-  projectCodexHistoryTurn
-} from '../../../codex/history/journal-views/codex-history-projection'
+import { projectCodexHistoryItem } from '../../../codex/history/journal-views/codex-history-projection'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -22,14 +19,12 @@ import {
   endedJournalReasoning,
   withJournalReasoningLifecycle
 } from '../item-lifecycle/journal-reasoning-row'
+import {
+  codexHistoryForkTip,
+  codexHistoryTurnRow,
+  type CodexHistoryTurn as Turn
+} from './journal-codex-history-turn'
 
-type Turn = {
-  id: string
-  root?: CodexHistoryRoot
-  complete: boolean
-  source: Record<string, unknown>
-  userItemId?: string
-}
 type Fact = {
   bytes: number
   turn?: Turn
@@ -41,8 +36,13 @@ type Fact = {
 export function createCodexHistoryCollector(
   sessionId: string,
   limits: JournalPayloadLimits,
-  maxBytes: number
+  maxBytes: number,
+  agent: 'codex' | 'trae' = 'codex'
 ) {
+  const turnIdentity = (turnId: string) => ({
+    ...codexTurnLifecycleIdentity(sessionId, turnId),
+    agent
+  })
   const window = createNewestItemWindow(maxBytes)
   const facts = new Map<string, Fact>()
   const placement = createCodexHistoryPlacement()
@@ -88,18 +88,11 @@ export function createCodexHistoryCollector(
     window.upsert(key, row, 128 + (turnGroup ? Buffer.byteLength(JSON.stringify(turnGroup)) : 0))
   }
   const turnRow = (turn: Turn) => {
-    const identity = codexTurnLifecycleIdentity(sessionId, turn.id)
+    const identity = turnIdentity(turn.id)
     const key = agentJournalItemKey(identity)
-    const retained = window.get(key)?.body
-    const opener = retained?.kind === 'turn' ? retained.userItemId : undefined
-    if (!turn.root && !retained) {
+    const row = codexHistoryTurnRow(turn, segment, identity, window.get(key))
+    if (!row) {
       return
-    }
-    const row: JournalReplacementItem = {
-      identity,
-      body: projectCodexHistoryTurn(segment, turn.source, turn.userItemId ?? opener),
-      ownerFence: 0,
-      turnScope: { kind: 'thread' }
     }
     store(key, row, turn.root, -Infinity, false, 'root')
   }
@@ -135,7 +128,7 @@ export function createCodexHistoryCollector(
       }
       let turn = facts.get(turnKey)?.turn
       const retainedTurn = turnId
-        ? window.get(agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId)))
+        ? window.get(agentJournalItemKey(turnIdentity(turnId)))
         : undefined
       const root = turn?.root ?? placement.turnGroup(retainedTurn)
       if (['task_started', 'task_complete', 'turn_aborted'].includes(String(payload.type))) {
@@ -258,7 +251,7 @@ export function createCodexHistoryCollector(
       const row: JournalReplacementItem = {
         identity: {
           provider: 'legacy',
-          agent: 'codex',
+          agent,
           sessionId,
           recordId: descriptor.recordId
         },
@@ -271,7 +264,7 @@ export function createCodexHistoryCollector(
         turnScope: turnId
           ? {
               kind: 'turn',
-              turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
+              turnItemId: agentJournalItemKey(turnIdentity(turnId))
             }
           : { kind: 'thread' }
       }
@@ -295,6 +288,14 @@ export function createCodexHistoryCollector(
         item.type === 'userMessage' ? 'opener' : 'item'
       )
     },
-    items: () => placement.items(window.items())
+    items: () => placement.items(window.items()),
+    forkTipItemIds: () => {
+      const turn = lastTurnId ? facts.get(`turn:${segment}:${lastTurnId}`)?.turn : undefined
+      return codexHistoryForkTip(
+        turn,
+        window.items(),
+        turn ? agentJournalItemKey(turnIdentity(turn.id)) : undefined
+      )
+    }
   }
 }

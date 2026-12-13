@@ -216,11 +216,14 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         'launchFolderMissing'
       )
     const providerSessionId = head && metadata?.sessionHistory.rowSessionId(head)
+    const selectedIdentity = parseAgentJournalItemKey(selected.checkpoint.selectedItemId)
+    const importedTrae =
+      selectedIdentity?.provider === 'legacy' && selectedIdentity.agent === 'trae'
     if (
       capability === 'tip' &&
       providerSessionId &&
       selected.latest &&
-      !selected.checkpoint.settled
+      (!selected.checkpoint.settled || importedTrae)
     ) {
       const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
       selected.checkpoint.settled = await importedAgentSessionForkTipSettled({

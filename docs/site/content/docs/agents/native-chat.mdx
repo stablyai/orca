@@ -59,6 +59,24 @@ Use `/fork` to fork from the latest response. In supported chats, use `/btw` or 
 
 In a Claude or Codex structured chat, choose `/plan` from the slash menu to enter **Plan** mode. The choice applies to the next fresh turn and stays with the chat when you reopen it. Use the Plan pill's exit action to return to Build; Codex also offers `/default`. Plan mode and permissions are separate, so choose the permission level appropriate for the work. See [Settings → Chat UI](/docs/settings#chat) for chat preferences.
 
+## Trae chat
+
+The current development checkout supports structured Trae chat through TRAE CN CLI's ACP interface (`traecli acp serve`). It requires `traecli` **0.219.0 or later** on the execution host. Sign in there with `traecli login`; chat reuses that login and does not require a separate API key. The process needs read/write access to the account directory (`TRAE_HOME`, or `~/.trae` by default).
+
+In **Settings → Agents → Installed → Trae**, choose **Chat**, then open a new tab with **+ → Trae**. If the CLI is not detected, expand the row and set **Command** to its full executable path. Existing CLI tabs keep their original form.
+
+The model picker uses the CLI's model catalog and the live session's advertised options. Reasoning choices depend on the selected model. A **Max** model variant and a reasoning level named **max** are separate options; Orca only offers combinations advertised by the agent. Plan mode and permissions are session options. Trae chat maps **Ask**, **Auto**, and **Full access** to the agent's corresponding permission modes, subject to what the session supports.
+
+Terminal launch arguments do not silently override these chat options. Chat accepts `--disallowed-tool`; unsupported arguments such as `--config` or `--yolo` produce an argument error. Set chat permissions through the session controls.
+
+Trae conversations can use the continuation actions below when the execution host supports Trae resume and the conversation is available for copying. See [Agent session history](/docs/agents/session-history#trae-history) for storage and resume details.
+
+<Callout title="Development validation">
+  Trae ACP protocol checks have passed, but complete desktop, mobile, and paired-host UI acceptance
+  remains pending. Hidden Electron startup is currently blocked by persistence initialization, so
+  this documentation does not establish released availability or completed UI validation.
+</Callout>
+
 ## Continue a conversation in chat or the terminal
 
 To open a saved conversation in another form:

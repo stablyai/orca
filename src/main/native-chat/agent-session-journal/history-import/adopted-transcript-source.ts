@@ -119,10 +119,17 @@ export function adoptedTranscriptSourceObserver(input: {
     if (input.agent === 'claude') {
       sessionId = extractString(record.sessionId) ?? sessionId
       cwd ??= extractString(record.cwd)
-    } else if (input.agent === 'codex' && record.type === 'session_meta' && !sawCodexMetadata) {
+    } else if (
+      (input.agent === 'codex' || input.agent === 'trae') &&
+      record.type === 'session_meta' &&
+      !sawCodexMetadata
+    ) {
       sawCodexMetadata = true
       const payload = asRecord(record.payload)
       sessionId = extractString(payload?.id) ?? sessionId
+      if (input.agent === 'trae') {
+        cwd = extractString(payload?.cwd)
+      }
     } else if (
       ((input.agent === 'omp' || input.agent === 'pi' || input.agent === 'dsh') &&
         record.type === 'session') ||
@@ -203,7 +210,7 @@ const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
   // Droid, Kimi, and DSH load a session only in the folder it was saved in.
-  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
+  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh' || agent === 'trae') {
     return agent
   }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)

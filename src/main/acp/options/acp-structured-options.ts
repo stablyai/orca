@@ -238,6 +238,10 @@ export class AcpStructuredOptions {
   adoptModel(modelId: string): void {
     if (this.models) {
       this.models = { ...this.models, currentModelId: modelId }
+      if (this.dialect.modelStateControls) {
+        this.unobservedCurrent.delete('model')
+        this.unobservedCurrent.delete('effort')
+      }
     }
   }
 
@@ -276,7 +280,7 @@ export class AcpStructuredOptions {
     const write = this.write('interactionMode', value)
     return write?.method === 'config'
       ? this.appliedInput.get('interactionMode') !== value ||
-          this.select('mode')?.currentValue !== write.value
+          this.idSelect(write.configId)?.currentValue !== write.value
       : value === 'plan'
   }
 
@@ -303,7 +307,8 @@ export class AcpStructuredOptions {
     const { current } = this.read()
     return {
       ...(current.model ? { model: current.model } : {}),
-      ...(current.effort ? { effort: current.effort } : {})
+      ...(current.effort ? { effort: current.effort } : {}),
+      ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})
     }
   }
 

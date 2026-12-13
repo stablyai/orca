@@ -1,9 +1,8 @@
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
-import { startAcpStructuredSession } from './start/acp-structured-start'
+import { startAcpAttempt } from './start/acp-start-attempt'
 
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 
 import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
@@ -28,9 +27,9 @@ import { AcpStructuredChildren } from './children/acp-structured-child-lifecycle
 import { AcpConversationCopies } from '../conversation-copy/acp-conversation-copies'
 import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
-import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { changeAcpThreadGoal } from './acp-thread-goal-control'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -67,34 +66,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return supportsAcpStructuredLocation(spec, location, isWindowsProcessStartTimeAvailable)
   }
 
-  async acquire(input: Parameters<SessionAdapter['acquire']>[0]) {
-    const sessionId = input.identity.sessionId
-    const gate = this.deps.spec.launchGate?.enter(input.signal)
-    const attempt = this.children.starts.begin(gate?.signal ?? input.signal)
-    try {
-      if (!(await this.children.stop(sessionId))) {
-        throw new AgentSessionAcquisitionExitUnprovenError(
-          new Error(
-            `the previous ${this.deps.spec.agent} child for ${sessionId} could not be stopped`
-          )
-        )
-      }
-      return await startAcpStructuredSession(
-        this.deps,
-        this.children,
-        { ...input, signal: attempt.signal },
-        attempt,
-        this.now,
-        this.graceMs,
-        this.sharedServers
-      )
-    } catch (error) {
-      throw acpAcquireFailure(error)
-    } finally {
-      this.children.starts.end(attempt)
-      gate?.leave()
-    }
-  }
+  acquire: NonNullable<SessionAdapter['acquire']> = async (input) =>
+    startAcpAttempt(this.deps, this.children, input, this.now, this.graceMs, this.sharedServers)
 
   open: NonNullable<SessionAdapter['open']> = (input) => openAcpStart(this.children, input)
 
@@ -189,6 +162,18 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   compact: NonNullable<SessionAdapter['compact']> = async (input) =>
     compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
+
+  changeThreadGoal: NonNullable<SessionAdapter['changeThreadGoal']> = (input) => {
+    const session = this.live(input.sessionId)
+    return changeAcpThreadGoal(
+      session,
+      input,
+      this.writeBound(session, input.signal),
+      (key, value) => this.setOption({ ...input, key, value }),
+      () =>
+        this.children.sessions.get(input.sessionId) === session && session.journalClosed === null
+    )
+  }
 
   cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
     const session = this.live(input.sessionId)

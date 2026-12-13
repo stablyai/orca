@@ -32,11 +32,7 @@ import type {
   SessionAccumulator
 } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
-import {
-  addCodexUsage,
-  normalizeCodexUsage,
-  subtractCodexUsage
-} from '../../parsing/session-scanner-token-values'
+import { accumulateCodexUsage } from '../../parsing/session-scanner-token-values'
 import { asRecord, extractGitBranch, extractModel } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -51,7 +47,8 @@ export async function parseCodexSessionFile(
   platform: NodeJS.Platform = process.platform,
   codexHome: string | null = null,
   executionHostId?: ExecutionHostId,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'codex' | 'trae' = 'codex'
 ): Promise<AiVaultSession | null> {
   // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
   const raw = openTranscriptReadStream(file.path, {}, 'scan')
@@ -65,7 +62,11 @@ export async function parseCodexSessionFile(
       codexHome,
       executionHostId,
       messages,
-      titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
+      agent,
+      titleReader:
+        agent === 'codex'
+          ? (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
+          : undefined
     })
   } finally {
     // readline.close() leaves its input open; an abandoned zstd decoder would keep inflating.
@@ -85,11 +86,12 @@ export type CodexSessionParseState = {
 }
 export function createCodexParseState(
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'codex' | 'trae' = 'codex'
 ): CodexSessionParseState {
   return {
     accumulator: createAccumulator({
-      agent: 'codex',
+      agent,
       file,
       sessionId: sessionIdFromFileName(file.path),
       messages
@@ -191,18 +193,8 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   if (!info) {
     return
   }
-  const totalUsage = normalizeCodexUsage(info.total_token_usage)
-  const lastUsage = normalizeCodexUsage(info.last_token_usage)
-  let delta: CodexUsageSnapshot | null = null
-  if (totalUsage) {
-    delta = subtractCodexUsage(totalUsage, state.previousTotals)
-    state.previousTotals = totalUsage
-  } else if (lastUsage) {
-    delta = lastUsage
-    state.previousTotals = state.previousTotals
-      ? addCodexUsage(state.previousTotals, lastUsage)
-      : lastUsage
-  }
+  const { totals, delta } = accumulateCodexUsage(info, state.previousTotals)
+  state.previousTotals = totals
   if (delta) {
     accumulator.totalTokens += delta.totalTokens
   }
@@ -288,8 +280,9 @@ async function parseCodexSessionLines(args: {
   executionHostPlatform?: NodeJS.Platform | null
   titleReader?: (sessionId: string) => Promise<string | null>
   messages?: TranscriptMessageSink
+  agent?: 'codex' | 'trae'
 }): Promise<AiVaultSession | null> {
-  const state = createCodexParseState(args.file, args.messages)
+  const state = createCodexParseState(args.file, args.messages, args.agent)
   for await (const line of args.lines) {
     consumeCodexRecordLine(state, line)
     if (state.nonUserOrigin) {
