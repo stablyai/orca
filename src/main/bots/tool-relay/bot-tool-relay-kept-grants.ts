@@ -49,7 +49,7 @@ export class KeptRelayGrants {
   private serving: Promise<boolean> | null = null
   /** What each daemon start last handed back, by relay, with how many of its relays hold each token. */
   private readonly adopted = new Map<DaemonClient, AdoptedRelays>()
-  /** Owners revoked this run (deleted bots): a serve before the config drops them adopts none. */
+  /** Bots deleted this run: a serve before the config drops them adopts none. */
   private readonly revoked = new BoundedMap<string, true>({ maxEntries: 256 })
 
   /** `server`: the relay's HTTP server, listening; a front's connection is served as one made to it. */
@@ -204,11 +204,13 @@ export class KeptRelayGrants {
 
   /**
    * The owner's token stops working here at once, then every daemon start drops the owner's grants
-   * and callers. A start that doesn't answer can't bring them back: this run's adoption skips a
-   * revoked owner, and a restarted app's skips a bot that no longer exists.
+   * and callers. A start that doesn't answer can't bring them back once the bot is `deleted`: this
+   * run's adoption skips it, and a restarted app's skips a bot that no longer exists.
    */
   async revoke(owner: string, deleted = false): Promise<void> {
-    this.revoked.set(owner, true)
+    if (deleted) {
+      this.revoked.set(owner, true)
+    }
     this.grants[deleted ? 'deleted' : 'revoke'](owner)
     forgetKeptSharedToolCallers(owner)
     for (const adopted of this.adopted.values()) {
@@ -308,12 +310,9 @@ export class KeptRelayGrants {
   }
 
   private forgetUnheld(token: string): void {
-    for (const adopted of this.adopted.values()) {
-      if (adopted.holders.has(token)) {
-        return
-      }
+    if (![...this.adopted.values()].some((adopted) => adopted.holders.has(token))) {
+      this.grants.forget(token)
     }
-    this.grants.forget(token)
   }
 
   /**

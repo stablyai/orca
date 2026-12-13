@@ -142,14 +142,21 @@ export async function deleteBotHandler(
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
-  const deleted = await runtime.bots.delete(params)
+  let deleted: { deleted: boolean }
+  try {
+    deleted = await runtime.bots.delete(params)
+  } finally {
+    // Once its record is gone, even if cleanup after that failed; a deletion that failed before
+    // leaves the bot able to launch.
+    if (bot && !runtime.bots.list().some((entry) => entry.id === bot.id)) {
+      await botToolRelay
+        .deleted(bot.id)
+        .catch((error: unknown) =>
+          console.warn("[bots] a deleted bot's keys could not be ended:", error)
+        )
+    }
+  }
   if (bot) {
-    // Only now: a deletion that failed above leaves the bot able to launch.
-    await botToolRelay
-      .deleted(bot.id)
-      .catch((error: unknown) =>
-        console.warn("[bots] a deleted bot's keys could not be ended:", error)
-      )
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
   }
