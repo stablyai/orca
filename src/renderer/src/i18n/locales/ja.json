@@ -2154,6 +2154,15 @@
       "worktrees": {
         "defaultsTitle": "ワークツリーのデフォルト",
         "defaultsDesc": "新しいワークツリーのデフォルトブランチ、ディレクトリ、表示設定。"
+      },
+      "search": {
+        "connector": "コネクタ",
+        "secretsManager": "シークレットマネージャー",
+        "variables": "変数",
+        "multiRepo": "マルチリポジトリ",
+        "members": "メンバー",
+        "repositories": "リポジトリ",
+        "folders": "フォルダー"
       }
     },
     "projectGroup": {

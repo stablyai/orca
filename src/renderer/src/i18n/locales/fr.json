@@ -2826,6 +2826,15 @@
       "worktrees": {
         "defaultsTitle": "Valeurs par défaut des worktrees",
         "defaultsDesc": "Branche, répertoire et visibilité par défaut pour les nouveaux worktrees."
+      },
+      "search": {
+        "connector": "connecteur",
+        "secretsManager": "gestionnaire de secrets",
+        "variables": "variables",
+        "multiRepo": "multi-dépôts",
+        "members": "membres",
+        "repositories": "dépôts",
+        "folders": "dossiers"
       }
     },
     "projectGroup": {

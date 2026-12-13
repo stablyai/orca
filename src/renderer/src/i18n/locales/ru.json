@@ -3319,6 +3319,15 @@
       "worktrees": {
         "defaultsTitle": "Рабочие деревья по умолчанию",
         "defaultsDesc": "Ветка, каталог и видимость новых рабочих деревьев по умолчанию."
+      },
+      "search": {
+        "connector": "коннектор",
+        "secretsManager": "менеджер секретов",
+        "variables": "переменные",
+        "multiRepo": "мультирепозиторий",
+        "members": "участники",
+        "repositories": "репозитории",
+        "folders": "папки"
       }
     },
     "projectGroup": {

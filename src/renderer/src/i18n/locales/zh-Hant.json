@@ -3137,6 +3137,15 @@
       "worktrees": {
         "defaultsTitle": "工作樹預設值",
         "defaultsDesc": "新工作樹的預設分支、目錄與顯示狀態。"
+      },
+      "search": {
+        "connector": "連接器",
+        "secretsManager": "機密管理員",
+        "variables": "變數",
+        "multiRepo": "多存放庫",
+        "members": "成員",
+        "repositories": "存放庫",
+        "folders": "資料夾"
       }
     },
     "projectGroup": {

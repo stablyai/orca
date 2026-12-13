@@ -3163,6 +3163,15 @@
       "worktrees": {
         "defaultsTitle": "Worktree defaults",
         "defaultsDesc": "Default branch, directory, and visibility for new worktrees."
+      },
+      "search": {
+        "connector": "connector",
+        "secretsManager": "secrets manager",
+        "variables": "variables",
+        "multiRepo": "multi-repo",
+        "members": "members",
+        "repositories": "repositories",
+        "folders": "folders"
       }
     },
     "projectGroup": {
