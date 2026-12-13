@@ -15,6 +15,7 @@ type SweepActivityInputs = Pick<
   VisibleWorktreeOptions,
   | 'tabsByWorktree'
   | 'ptyIdsByTabId'
+  | 'worktreeIdsWithLivePty'
   | 'browserTabsByWorktree'
   | 'worktreeIdsWithLiveAgent'
   | 'worktreeIdsWithStructuredChat'
@@ -49,6 +50,7 @@ export function useSleepingSweepRetention(
     restoringWorktreeIds,
     tabsByWorktree,
     ptyIdsByTabId,
+    worktreeIdsWithLivePty,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat
@@ -72,7 +74,8 @@ export function useSleepingSweepRetention(
           ptyIdsByTabId,
           browserTabsByWorktree,
           worktreeIdsWithLiveAgent,
-          worktreeIdsWithStructuredChat
+          worktreeIdsWithStructuredChat,
+          worktreeIdsWithLivePty
         ),
       // Why: an empty binding on a still-open tab is unverifiable; a deliberate sleep or a closed last tab is not.
       isUnverifiableGap: (worktreeId) =>
@@ -93,6 +96,7 @@ export function useSleepingSweepRetention(
     worktreesByRepo,
     tabsByWorktree,
     ptyIdsByTabId,
+    worktreeIdsWithLivePty,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat

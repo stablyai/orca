@@ -18,6 +18,7 @@ import { browserSessionRegistry } from '../../sessions/profiles/browser-session-
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
 
 type ClientRouteCookieImportTarget = {
@@ -32,6 +33,7 @@ type ClientRouteCookieImportTarget = {
 export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
   browserFamily: string
   browserProfile?: string
+  cookieImportOptions?: CookieImportOptions
 }
 
 /** Main derives the destination partition; null delegates to the server-side import RPC. */

@@ -15,6 +15,7 @@ import {
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
 import { useToasterModalLayer } from './toaster-modal-layer'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Why: a short outcome reads best with its action beside it; the toaster's default wraps actions below.
 export const INLINE_ACTION_CLASS_NAMES = {
@@ -61,7 +62,8 @@ const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--width': 'min(26rem, calc(100vw - 2rem))'
 }
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
+  const t = useTranslate()
   const theme = useAppStore((s) => s.settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
@@ -111,7 +113,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           loading: <Loader2Icon className="size-4 animate-spin" />
         }}
         style={TOASTER_STYLE}
+        containerAriaLabel={t('auto.components.ui.sonner.notifications', 'Notifications')}
         {...props}
+        toastOptions={{
+          closeButtonAriaLabel: t('auto.components.ui.sonner.closeToast', 'Close toast'),
+          ...toastOptions
+        }}
       />
     </div>
   )

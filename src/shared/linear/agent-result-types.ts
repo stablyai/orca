@@ -21,6 +21,7 @@ export type LinearIssueSummary = {
   project?: LinearNamedEntity | null
   cycle?: LinearNamedEntity | null
   assignee?: LinearUserSummary | null
+  creator?: LinearUserSummary | null
   labels: LinearNamedEntity[]
   priority?: number | null
   priorityLabel?: LinearPriorityLabel

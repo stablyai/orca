@@ -28,7 +28,9 @@ export const openTelegramClaim = (
 
 export function TelegramSetupMount(): React.JSX.Element | null {
   const current = telegramSetup.useRequest()
-  const liveBot = useBots().find((entry) => current && isSameBot(entry, current.bot))
+  const liveBot = useBots(Boolean(current)).find(
+    (entry) => current && isSameBot(entry, current.bot)
+  )
   if (!current) {
     return null
   }

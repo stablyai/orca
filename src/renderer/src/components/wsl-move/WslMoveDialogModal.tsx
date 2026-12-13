@@ -1,5 +1,5 @@
 import React from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
@@ -170,6 +170,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
     >
       <DialogContent
         className="sm:max-w-lg"
+        scrollable
         showCloseButton={!locked}
         data-testid="wsl-move-dialog"
         // A stray click must not hide a running move, nor Esc skip a pending reload.

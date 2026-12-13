@@ -262,8 +262,21 @@ export function undoExactBotMemoryChange(
       live.occurrence === line.exact.occurrence
     )
   }
+  const occurrenceKey = (line: BotMemoryLine, occurrence: number): string =>
+    JSON.stringify([line.line, line.ending, line.after, occurrence])
+  // The cache can have different physical rows; removals address its raw occurrence ordinals.
+  const cachedOccurrences =
+    recordRows === null
+      ? null
+      : new Set(
+          recordRows.filter(({ fact }) => fact).map((line) => occurrenceKey(line, line.occurrence))
+        )
   for (const line of row.change.added) {
-    if (!sameOccurrence(fileRows, line) || (recordRows && !sameOccurrence(recordRows, line))) {
+    const cacheMismatch =
+      line.exact !== undefined &&
+      cachedOccurrences !== null &&
+      !cachedOccurrences.has(occurrenceKey(line, line.exact.occurrence))
+    if (!sameOccurrence(fileRows, line) || cacheMismatch) {
       extra.add(line.line)
     }
   }

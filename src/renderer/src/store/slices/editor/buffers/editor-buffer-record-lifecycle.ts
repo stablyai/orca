@@ -9,6 +9,7 @@ import {
 import {
   editorBufferIdForFile,
   editorBufferRouteInputsChanged,
+  mergeEditorBufferRouteState,
   type EditorBufferRouteState
 } from './editor-buffer-identity-cache'
 import { reconcileEditorBufferRecords } from './editor-buffer-reconcile'
@@ -83,8 +84,26 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
   if (canSkipEditorBufferReconcile(state, write)) {
     // Why only drafts: this runs per keystroke, and nothing else about the views changed.
     if (checkInvariant && drafts !== state.editorDrafts) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
-      assertEditorBufferDraftsAgree(replace ? (write as TState) : { ...state, ...write }, drafts)
+      assertEditorBufferDraftsAgree(
+        replace
+          ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
+            (write as TState)
+          : {
+              editorBufferIdOf: Object.prototype.propertyIsEnumerable.call(
+                write,
+                'editorBufferIdOf'
+              )
+                ? write.editorBufferIdOf!
+                : state.editorBufferIdOf,
+              editorBufferViews: Object.prototype.propertyIsEnumerable.call(
+                write,
+                'editorBufferViews'
+              )
+                ? write.editorBufferViews!
+                : state.editorBufferViews
+            },
+        drafts
+      )
     }
     // Why: clearing a draft can make a detached side clean, which rejoins it.
     if (
@@ -104,8 +123,10 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
     }
     return write
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
-  const routeState: EditorBufferRouteState = replace ? (write as TState) : { ...state, ...write }
+  const routeState: EditorBufferRouteState = replace
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
+      (write as TState)
+    : mergeEditorBufferRouteState(state, write)
   const input = {
     openFiles,
     editorBuffers: records,

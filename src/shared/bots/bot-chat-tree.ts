@@ -223,7 +223,9 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  drops, and its workers move under Home Chat, where anything without a chat goes; every worker that
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
-export function botOwnChatTree<T extends BotChatTreeRead>(tree: T): T {
+export function botOwnChatTree<
+  T extends { chats: BotChatTreeChat[]; workspaceChats: Readonly<Record<string, string>> }
+>(tree: T): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
   const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
   if (rooms.length === 0 || !home) {

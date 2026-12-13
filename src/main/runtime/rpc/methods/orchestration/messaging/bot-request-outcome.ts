@@ -28,6 +28,7 @@ import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
 
 export {
   botAnswerOf,
@@ -36,8 +37,6 @@ export {
   isBotAnswerTo,
   noteBotRequestPost
 } from './bot-request-answer'
-
-const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
 /** A turn on a request ended: with no answer and no work still running for it, the sender is told.
  *  A failed turn is told by `settleBotRequestFailure`, which knows why. */
@@ -48,7 +47,7 @@ export async function settleBotRequestTurn(
   ended?: TurnEndedVerdict
 ): Promise<void> {
   if (ended?.outcome !== 'failure') {
-    await settleBotRequests(runtime, sessionId, turnId, { why: 'ended' })
+    await settleBotRequests(runtime, sessionId, turnId, { why: 'ended', ended })
   }
 }
 
@@ -156,8 +155,14 @@ async function settleBotRequests(
   {
     why,
     reason,
-    refusedSend = false
-  }: { why: 'ended' | 'failed' | 'failed-continues'; reason?: string; refusedSend?: boolean }
+    refusedSend = false,
+    ended
+  }: {
+    why: 'ended' | 'failed' | 'failed-continues'
+    reason?: string
+    refusedSend?: boolean
+    ended?: TurnEndedVerdict
+  }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
   const bot = botOfSession(runtime.bots, sessionId)
@@ -166,13 +171,16 @@ async function settleBotRequests(
   }
   const db = runtime.getOrchestrationDb()
   const wokenParentIds = new Set<string>()
+  const turnMailIds = new Set<string>()
+  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const requestIds = await botRequestsTurnAnswered(
-    await (await requireStructuredHost(runtime)).journalReads(sessionId),
+    reads,
     turnId,
     (messageId) => db.getBotRequest(messageId) !== undefined,
     {
       reportFallback: !refusedSend,
       parentRequestOf: (messageId) => {
+        turnMailIds.add(messageId)
         // Select only reply_to and thread_id by PK — avoids hydrating message bodies.
         const row = db.db
           .prepare('SELECT reply_to, thread_id FROM messages WHERE id = ?')
@@ -192,6 +200,11 @@ async function settleBotRequests(
       }
     }
   )
+  // Before the open-only return: a later turn on an already answered handoff may end its work.
+  // A turn waiting on its person, or with no success verdict, hasn't finished the work.
+  if (ended?.outcome === 'success' && ended.awaitingUser !== true) {
+    await closeEndedHandoffs(db, bot.id, { sessionId, turnId, reads, requestIds, turnMailIds })
+  }
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.flatMap((id) => {
     const request = db.getBotRequest(id)
@@ -202,11 +215,7 @@ async function settleBotRequests(
   if (open.length === 0) {
     return
   }
-  // Its workers' reports wake it again, still on these requests.
-  const working = db
-    .listDispatchIdsCreatedBySession(sessionId, 50)
-    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
-  if (working) {
+  if (botChatWorking(db, sessionId)) {
     return
   }
   const handles = why === 'ended' ? chatHandles(sessionId) : []

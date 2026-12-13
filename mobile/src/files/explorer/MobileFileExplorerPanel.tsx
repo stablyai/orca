@@ -7,7 +7,7 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import { FlatList, View } from 'react-native'
+import { Animated as ScrollAnimated, FlatList, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, FolderOpen, X } from 'lucide-react-native'
 import {
@@ -48,7 +48,7 @@ import {
   MobileStateView
 } from '../../components/feedback/MobileStateView'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
-import { NavBar } from '../../components/nav-bar/NavBar'
+import { NavBar, type NavBarScrollProps } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { recomputeOn } from '../../hooks/recompute-on'
@@ -151,10 +151,12 @@ export function MobileFileExplorerPanel(props: {
   /** Inside a panel that names it already (a bot's Files tab): no bar of its own. */
   headerless?: boolean
   onRequestClose?: () => void
+  /** Drives an enclosing header's scroll hairline when embedded headerless. */
+  scrollProps?: NavBarScrollProps
 }) {
   const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
-  const { hostId, worktreeId, name, embedded, headerless, onRequestClose } = props
+  const { hostId, worktreeId, name, embedded, headerless, onRequestClose, scrollProps } = props
   const router = useWorkspaceRouteHandoff()
   const executionHost = useWorkspaceExecutionHost()
   const { client, state: connState } = useWorkspaceClient(hostId)
@@ -362,6 +364,21 @@ export function MobileFileExplorerPanel(props: {
         )
       : 'empty-connecting'
   const treeReady = rootScreen === 'data' && (rows.length > 0 || filtering)
+  const listProps = {
+    data: rows,
+    renderItem,
+    keyExtractor: (item: (typeof rows)[number]) => item.id,
+    windowSize: 7,
+    initialNumToRender: 20,
+    maxToRenderPerBatch: 16,
+    contentContainerStyle: [
+      styles.listContent,
+      treeReady && { paddingBottom: spacing.sm + filterBarHeight }
+    ],
+    style: styles.list,
+    keyboardShouldPersistTaps: 'handled' as const,
+    keyboardDismissMode: 'on-drag' as const
+  }
   const body =
     rootScreen !== 'data' && connState !== 'connected' ? (
       <MobileOfflineState onReconnect={rootRetry} />
@@ -385,22 +402,10 @@ export function MobileFileExplorerPanel(props: {
         title={t('files.fileExplorerPanel.emptyState', 'No files found')}
         action={newEntry.stateAction}
       />
+    ) : scrollProps ? (
+      <ScrollAnimated.FlatList {...scrollProps} {...listProps} />
     ) : (
-      <FlatList
-        data={rows}
-        renderItem={renderItem}
-        keyExtractor={(item) => item.id}
-        windowSize={7}
-        initialNumToRender={20}
-        maxToRenderPerBatch={16}
-        contentContainerStyle={[
-          styles.listContent,
-          treeReady && { paddingBottom: spacing.sm + filterBarHeight }
-        ]}
-        style={styles.list}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      />
+      <FlatList {...listProps} />
     )
 
   // The embedded dock owns insets and layout; only the full-screen variant needs SafeAreaView and header chrome.

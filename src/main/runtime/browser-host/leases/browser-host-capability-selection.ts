@@ -98,3 +98,17 @@ export function selectActiveBrowserHostLease(
   }
   return capable[0]
 }
+
+/** Distinct owner desktop devices holding active or reconnecting browser-host leases. */
+export function activeBrowserDesktopDeviceIds(
+  leasesByClientId: ReadonlyMap<string, BrowserHostLeaseState>
+): Set<string> {
+  const deviceIds = new Set<string>()
+  for (const state of leasesByClientId.values()) {
+    if ((state.status !== 'active' && state.status !== 'reconnecting') || state.lease.teammate) {
+      continue
+    }
+    deviceIds.add(state.lease.pairedDeviceId)
+  }
+  return deviceIds
+}

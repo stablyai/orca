@@ -43,6 +43,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import {
   mobileAgentMessageKind,
@@ -63,8 +64,8 @@ type AgentMessageCardProps = {
 }
 
 /** A message between agents (a start, a task, a worker's update) as one status row: the sender's agent
- *  mark with its live state, a kind word for a start or a task, the name, the message's first line, the
- *  open icon, and the whole message opening below. */
+ *  mark with its live state, a kind word for a start or a task, the name and the message's first line;
+ *  it opens to the sender's link and the whole message. */
 export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAgentMessageCard(
   props: AgentMessageCardProps
 ) {
@@ -124,8 +125,10 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const items = message.agentStartItems ?? []
   const merged = message.mergedEvents ?? []
   const canCopy = agentMessageCanCopy(text)
-  // Mail from several senders opens each from its details.
   const several = shown.length > 1
+  const openChat = useContext(MobileAgentMessageOpenContext)
+  const opensSender =
+    !isItemMail && openChat !== undefined && shown.some((each) => agentMessageSenderCanOpen(each))
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const badge = useMobileAgentMessageBadge(
@@ -138,12 +141,9 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     waiting ||
     canCopy ||
     several ||
+    opensSender ||
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
-  const openSender =
-    !isItemMail && sender && !several ? (
-      <OpenSender from={from} sender={sender} unnamed={unnamed} dispatchId={senderDispatchId} />
-    ) : null
   const spokenHead = isItemMail
     ? itemOwnerName
       ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: itemOwnerName })
@@ -156,8 +156,6 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const row = (
     <MobileNativeChatEventRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
-      // The first line wraps once beside the open button, chevron and time.
-      wordsLines={2}
       icon={
         isItemMail ? (
           <ListTodo size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
@@ -175,7 +173,10 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
-      action={openSender}
+      preview={(open) =>
+        // The open message shows its first line itself.
+        open ? null : preview
+      }
       timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
@@ -183,7 +184,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       details={
         expandable ? (
           <>
-            {several ? (
+            {several || opensSender ? (
               <View style={styles.senders}>
                 {shown.map((each) => (
                   <OpenSender
@@ -191,19 +192,22 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                     from={from}
                     sender={each}
                     unnamed={unnamed}
-                    named
+                    fontScale={fontScale}
+                    dispatchId={senderDispatchId}
                     recipient={agentMessageHeadingNamesRecipient(heading)}
                   />
                 ))}
               </View>
             ) : null}
             {attachments}
-            <MobileNativeChatMarkdown
-              content={text}
-              rangeSelectable
-              {...prose}
-              onLongPress={onLongPress}
-            />
+            {text.trim() ? (
+              <MobileNativeChatMarkdown
+                content={text}
+                rangeSelectable
+                {...prose}
+                onLongPress={onLongPress}
+              />
+            ) : null}
             {status}
             {merged.map((earlier) => {
               const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
@@ -242,6 +246,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
             {canCopy ? (
               <View style={styles.copy}>
                 <MobileSourceCopyButton
+                  chatAction
                   text={text}
                   accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
                 />
@@ -251,22 +256,19 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         ) : null
       }
     >
-      {(open) =>
-        isItemMail ? (
-          <>
-            {itemOwnerName ? (
-              <>
-                {`${t('bots.items.chat.forBotLead', 'For')} `}
-                <MobileNativeChatEventName>{itemOwnerName}</MobileNativeChatEventName>
-              </>
-            ) : (
-              <MobileNativeChatEventName>{itemUpdateLabel}</MobileNativeChatEventName>
-            )}
-            {/* The open message shows its first line itself. */}
-            {preview && !open ? ` ${preview}` : null}
-          </>
-        ) : (
-          <>
+      {isItemMail ? (
+        <>
+          {itemOwnerName ? (
+            <MobileNativeChatEventName>
+              {`${t('bots.items.chat.forBotLead', 'For')} ${itemOwnerName}`}
+            </MobileNativeChatEventName>
+          ) : (
+            <MobileNativeChatEventName>{itemUpdateLabel}</MobileNativeChatEventName>
+          )}
+        </>
+      ) : (
+        <>
+          <MobileNativeChatEventName>
             {kind ? `${kind} ` : null}
             {shown.length === 0
               ? unnamed
@@ -281,19 +283,15 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                   </Fragment>
                 ))}
             {more > 0 ? ` +${more}` : null}
-            {items.length > 0 ? (
-              <>
-                {` ${t('chat.agentMessage.row.forItems', 'for')} `}
-                <MobileNativeChatEventName>
-                  {items.map((item) => item.title).join(', ')}
-                </MobileNativeChatEventName>
-              </>
-            ) : null}
-            {/* The open message shows its first line itself. */}
-            {preview && !open ? ` ${preview}` : null}
-          </>
-        )
-      }
+          </MobileNativeChatEventName>
+          {items.length > 0 ? (
+            <>
+              {` ${t('chat.agentMessage.row.forItems', 'for')} `}
+              {items.map((item) => item.title).join(', ')}
+            </>
+          ) : null}
+        </>
+      )}
     </MobileNativeChatEventRow>
   )
   return waiting ? <View style={styles.waiting}>{row}</View> : row
@@ -301,11 +299,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
 
 type SenderNameProps = { sender: Sender; unnamed: string; dispatchId?: string }
 function SenderName({ sender, unnamed, dispatchId }: SenderNameProps) {
-  return (
-    <MobileNativeChatEventName>
-      {useMobileAgentMessageName(sender, dispatchId) ?? unnamed}
-    </MobileNativeChatEventName>
-  )
+  return <>{useMobileAgentMessageName(sender, dispatchId) ?? unnamed}</>
 }
 
 /** Opens the sender's chat or terminal, where this phone can open one. */
@@ -313,16 +307,15 @@ function OpenSender({
   from,
   sender,
   unnamed,
+  fontScale,
   dispatchId,
-  named = false,
   recipient = false
 }: {
   from: AgentMessageSource
   sender: Sender
   unnamed: string
+  fontScale: number
   dispatchId?: string
-  /** Its name beside the icon, for mail from several senders. */
-  named?: boolean
   /** The name stands alone for who received it; German says "an Eule". */
   recipient?: boolean
 }): React.JSX.Element | null {
@@ -340,29 +333,40 @@ function OpenSender({
       accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', {
         name: name ?? t('session.agentMessageAttribution.unnamedSender', 'an agent')
       })}
-      hitSlop={named ? 8 : 12}
       onPress={() => open(from, sender)}
-      style={({ pressed }) => [named && styles.named, pressed && pressedStyle]}
+      style={({ pressed }) => [styles.named, pressed && pressedStyle]}
     >
-      {named ? (
-        <Text numberOfLines={1} style={styles.namedText}>
-          {recipient
-            ? t('chat.agentMessage.recipientName', '{{name}}', { name: name ?? unnamed })
-            : (name ?? unnamed)}
-        </Text>
-      ) : null}
-      <ArrowUpRight size={14} color={named ? colors.textPrimary : colors.textMuted} />
+      <Text numberOfLines={1} style={[styles.namedText, chatMetaType(fontScale)]}>
+        {recipient
+          ? t('chat.agentMessage.recipientName', '{{name}}', { name: name ?? unnamed })
+          : (name ?? unnamed)}
+      </Text>
+      <ArrowUpRight size={14 * fontScale} color={colors.textPrimary} />
     </Pressable>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  copy: { alignSelf: 'flex-start' },
+  copy: { alignSelf: 'flex-start', marginTop: spacing.xs },
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
-  senders: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  named: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, maxWidth: '100%' },
-  namedText: { flexShrink: 1, color: colors.textPrimary, fontSize: typography.metaSize }
+  // Its 44 pt links reach up to the row, so they add little height and cover no text.
+  senders: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    marginTop: -spacing.sm,
+    marginBottom: -spacing.sm
+  },
+  named: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    minWidth: 44,
+    minHeight: 44,
+    maxWidth: '100%'
+  },
+  namedText: { flexShrink: 1, color: colors.textPrimary }
 }))

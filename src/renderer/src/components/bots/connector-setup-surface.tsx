@@ -123,6 +123,7 @@ export function ConnectorSetupDialog({
   pillResumeLabel,
   pillAboveWorkspace = false,
   contentClassName,
+  onOpenAutoFocus,
   children
 }: {
   open: boolean
@@ -137,6 +138,7 @@ export function ConnectorSetupDialog({
   pillResumeLabel?: string
   pillAboveWorkspace?: boolean
   contentClassName?: string
+  onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>['onOpenAutoFocus']
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -168,6 +170,7 @@ export function ConnectorSetupDialog({
       <DialogContent
         surface="security"
         className={cn('sm:max-w-lg', contentClassName, aside.away && 'hidden')}
+        onOpenAutoFocus={onOpenAutoFocus}
       >
         {open ? children : null}
       </DialogContent>

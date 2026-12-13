@@ -241,3 +241,28 @@ it('undoes retention using written locations when tagging neighbors a restored r
     expect(await readFile(path, 'utf8')).toBe('# A\n- hi · from: A\n- hi · from: A\n# B\n')
   })
 })
+
+it('undoes an exact restoration when the unchanged cache has different physical row positions', async () => {
+  const before = '# Memory\n- hello\n'
+  await withMemory(before, async ({ path, folder, record }) => {
+    await writeFile(path, `# New\n${before}`)
+    expect(
+      await record.forget('bot', folder, '- hello', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    const [forgot] = await record.history('bot')
+    expect(await record.undo('bot', folder, forgot.id)).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe(`# New\n${before}`)
+    await record.after('bot', async (text) => {
+      expect(text).toBe(before)
+      return undefined
+    })
+
+    const [restored] = await record.history('bot')
+    expect(await record.undo('bot', folder, restored.id)).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe('# New\n# Memory\n')
+    await record.after('bot', async (text) => {
+      expect(text).toBe('# Memory\n')
+      return undefined
+    })
+  })
+})

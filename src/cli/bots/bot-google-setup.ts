@@ -5,6 +5,7 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   currentGoogleSetupStep,
+  googleSetupAwaitsPath,
   GOOGLE_SETUP_STEPS,
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
@@ -53,6 +54,12 @@ function ownerLines(run: GoogleSetupRun, blocker: GoogleSetupBlocker | null): st
     return [
       'Waiting on your owner: sign in on the Connect Google card.',
       "Your owner's card shows: Sign in to Google"
+    ]
+  }
+  // The bot may be in another of its chats, where the card isn't.
+  if (googleSetupAwaitsPath(run)) {
+    return [
+      "Waiting on your owner: pick a path on the Google setup card in the Home Chat where the setup's cards are. Only they can pick Do it for me."
     ]
   }
   return []
