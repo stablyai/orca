@@ -9,10 +9,9 @@ function box(type: string, ...parts: Uint8Array[]): Uint8Array {
   }
   const out = new Uint8Array(8 + payloadBytes)
   new DataView(out.buffer).setUint32(0, out.byteLength, false)
-  out[4] = type.charCodeAt(0)
-  out[5] = type.charCodeAt(1)
-  out[6] = type.charCodeAt(2)
-  out[7] = type.charCodeAt(3)
+  for (let i = 0; i < 4; i += 1) {
+    out[4 + i] = type.charCodeAt(i)
+  }
   let offset = 8
   for (const part of parts) {
     out.set(part, offset)
@@ -36,15 +35,13 @@ function writeU64(view: DataView, offset: number, value: number): void {
 }
 
 function buildFtyp(): Uint8Array {
-  const body = new Uint8Array(20)
-  body.set(
-    [
+  return box(
+    'ftyp',
+    new Uint8Array([
       0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x35, 0x6d,
       0x70, 0x34, 0x31
-    ],
-    0
+    ])
   )
-  return box('ftyp', body)
 }
 
 function buildMvhd(movie: Mp4Movie): Uint8Array {
@@ -86,7 +83,11 @@ function buildTrak(track: Mp4Track): Uint8Array {
     'dinf',
     fullBox('dref', 0, 0, new Uint8Array([0, 0, 0, 1]), fullBox('url ', 0, 1))
   )
-  const stsd = fullBox('stsd', 0, 0, new Uint8Array([0, 0, 0, 1]), track.sampleEntry)
+  const sampleEntry = track.sampleEntry.slice()
+  if (sampleEntry.byteLength >= 16) {
+    new DataView(sampleEntry.buffer).setUint16(14, 1, false)
+  }
+  const stsd = fullBox('stsd', 0, 0, new Uint8Array([0, 0, 0, 1]), sampleEntry)
   const zero4 = new Uint8Array(4)
   const stbl = box(
     'stbl',
@@ -100,9 +101,12 @@ function buildTrak(track: Mp4Track): Uint8Array {
     track.kind === 'video'
       ? fullBox('vmhd', 0, 1, new Uint8Array(8))
       : fullBox('smhd', 0, 0, new Uint8Array(4))
+  const edts =
+    track.kind === 'audio' && track.editMediaTime > 0 ? [buildAudioEdts(track.editMediaTime)] : []
   return box(
     'trak',
     fullBox('tkhd', 0, 3, tkhdBody),
+    ...edts,
     box(
       'mdia',
       fullBox('mdhd', 0, 0, mdhdBody),
@@ -110,6 +114,15 @@ function buildTrak(track: Mp4Track): Uint8Array {
       box('minf', mediaHeader, dinf, stbl)
     )
   )
+}
+
+function buildAudioEdts(editMediaTime: number): Uint8Array {
+  const elst = new Uint8Array(16)
+  const ev = new DataView(elst.buffer)
+  ev.setUint32(0, 1, false)
+  ev.setInt32(8, editMediaTime, false)
+  ev.setUint32(12, 0x00010000, false)
+  return box('edts', fullBox('elst', 0, 0, elst))
 }
 
 function buildMvex(movie: Mp4Movie): Uint8Array {
@@ -171,9 +184,7 @@ export function segmentByteSpans(
   for (let i = 1; i < raw.length; i += 1) {
     const item = raw[i]!
     if (item.start <= curEnd + mergeGapBytes) {
-      if (item.end > curEnd) {
-        curEnd = item.end
-      }
+      curEnd = Math.max(curEnd, item.end)
     } else {
       merged.push({ offset: curStart, length: curEnd - curStart })
       curStart = item.start
@@ -252,11 +263,7 @@ function buildTraf(fragment: TrackFragment, dataOffset: number): Uint8Array {
     }
     if (hasCtts) {
       const ctts = track.sampleCtts![i]!
-      if (track.cttsSigned) {
-        view.setInt32(pos, ctts, false)
-      } else {
-        view.setUint32(pos, ctts >>> 0, false)
-      }
+      view.setInt32(pos, ctts, false)
       pos += 4
     }
   }
