@@ -24,6 +24,7 @@ export type AutomaticPaneMoveDeps = {
       agent: TuiAgent
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
+      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
       alreadyAtRest?: boolean
       useSelectedAccount?: true
     },
@@ -207,11 +208,7 @@ export class AutomaticPaneMover {
       if (
         account === undefined ||
         account === targetAccount ||
-        (!pending.allowAny && !pending.accounts.has(account))
-      ) {
-        continue
-      }
-      if (
+        (!pending.allowAny && !pending.accounts.has(account)) ||
         !terminal.resumes ||
         pane.cannotFollow ||
         (pane.session && (holders.get(pane.session.id) ?? 0) > 1) ||
@@ -265,7 +262,12 @@ export class AutomaticPaneMover {
           providerSession: pane.session,
           alreadyAtRest: true,
           useSelectedAccount: true,
-          ...(followupPrompt && { followupPrompt })
+          ...(followupPrompt && {
+            followupPrompt,
+            ...(terminal.continueBeforePaste && {
+              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
+            })
+          })
         },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),
         canMoveNow

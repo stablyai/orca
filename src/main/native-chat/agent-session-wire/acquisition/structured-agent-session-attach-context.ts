@@ -30,7 +30,7 @@ export type StructuredAgentSessionAttachContext = {
     AgentSessionSubscribers,
     'publishLiveText' | 'promptSuggestions' | 'contextUsage' | 'liveTextReaders'
   > & {
-    snapshot: (sessionId: string, journal: AgentSessionJournal, fence: number) => void
+    rebaseFence: (sessionId: string, journal: AgentSessionJournal, fence: number) => void
     publish: (
       sessionId: string,
       journal: AgentSessionJournal,

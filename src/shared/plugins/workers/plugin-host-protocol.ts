@@ -8,6 +8,7 @@ import {
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /**
  * The worker fork channel, on the shared envelope (plugin-protocol.ts). Validate both sides:
@@ -104,11 +105,11 @@ export function readPluginWorkerEvent(
 }
 
 export function pluginWorkerLog(level: 'info' | 'warn' | 'error', message: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.log, { level, message: message.slice(0, 8192) })
+  return pluginEvent(WORKER_EVENTS.log, { level, message: sliceAtCodeUnitLimit(message, 8192) })
 }
 
 export function pluginWorkerFatal(error: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.fatal, { error: error.slice(0, 8192) })
+  return pluginEvent(WORKER_EVENTS.fatal, { error: sliceAtCodeUnitLimit(error, 8192) })
 }
 
 export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000

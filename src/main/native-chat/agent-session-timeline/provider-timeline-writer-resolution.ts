@@ -24,6 +24,7 @@ import {
   resolveAgentJournalTurnRowWrite
 } from './agent-journal-turn-row-revision'
 import { createLegacyProviderTimelineIdentityScheme } from './provider-timeline-identity'
+import type { ProviderTimelineWithdrawalCause } from './provider-timeline-event'
 import {
   providerTimelineSettlement,
   runningProviderTimelineTurns,
@@ -61,7 +62,11 @@ export type ProviderTimelineSettlementResolution =
       /** Live requests that outlive the turn end only by their own answer or withdrawal. */
       keep: readonly ProviderTimelineRequest[]
     }
-  | { kind: 'request-withdrawn'; request: ProviderTimelineRequest }
+  | {
+      kind: 'request-withdrawn'
+      request: ProviderTimelineRequest
+      cause?: ProviderTimelineWithdrawalCause
+    }
   | {
       kind: 'request-subject'
       request: ProviderTimelineRequest
@@ -199,7 +204,7 @@ export function resolveProviderTimelineSettlement(
     if (!held || !item || !pendingPrompt(item.body)) {
       return []
     }
-    const cancelled = cancelledJournalPromptBody(item.body)
+    const cancelled = cancelledJournalPromptBody(item.body, resolution.cause ?? 'aborted')
     return cancelled
       ? [
           {

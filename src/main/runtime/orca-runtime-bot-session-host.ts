@@ -2,10 +2,12 @@ import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-acce
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import { ownerMessagedItemWorker } from '../bots/bot-item-worker-owner-message'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -87,6 +89,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      onPermissionPicked: (sessionId: string, callerKey: string) =>
+        noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
@@ -127,6 +131,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotWorkspacePlace: (scope: Muted[1]) =>
         this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
+      isBotHome: (workspaceId: string) =>
+        this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
   }

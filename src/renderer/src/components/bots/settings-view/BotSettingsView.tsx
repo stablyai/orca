@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -211,7 +212,7 @@ export function BotSettingsView({
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
       if (hasVisibleOverlay()) {
@@ -257,7 +258,7 @@ export function BotSettingsView({
           if (
             host !== 'panel' ||
             event.key !== 'Escape' ||
-            event.nativeEvent.isComposing ||
+            isImeOwnedKeyboardEvent(event) ||
             event.defaultPrevented ||
             !(event.target instanceof Node && event.currentTarget.contains(event.target))
           ) {

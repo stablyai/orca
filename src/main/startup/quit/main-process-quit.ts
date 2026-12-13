@@ -9,21 +9,38 @@ import {
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
-import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
+import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
-import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
+import {
+  applyTeamPolicyBeforeQuit,
+  isNativeUpdateInstallUnderWay,
+  isQuittingForUpdate
+} from '../../updater/updater-service-slot'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
+import { clearExpectedRendererReload } from '../main-window/main-window-lifecycle-flags'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
-import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
+
+export function abortMainProcessQuit(): void {
+  state.isQuitting = false
+  quitAttemptCoordinator.abortAttempt()
+  clearExpectedRendererReload()
+  appWindowList.resumeAfterQuitAborted()
+  state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
+  state.store?.resumeAfterQuitAborted?.()
+}
 
 function installBeforeQuitHandler(): void {
   app.on('before-quit', (event: Event) => {
@@ -37,6 +54,14 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
+    if (isNativeUpdateInstallUnderWay() || isSystemSessionEnding()) {
+      quitAttemptCoordinator.clearActiveAttempt()
+    } else {
+      quitAttemptCoordinator.beginAttempt()
+    }
+    appWindowList.freezeAndFlushForQuit()
+    state.core.runtime?.windowOwnership?.freezeForQuit()
+    state.store?.markQuitPending?.()
     fenceDesktopCore(state.core)
   })
 }
@@ -60,6 +85,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
   setUnreadDockBadgeCount(0)
+  disposeUnreadDockBadge()
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {

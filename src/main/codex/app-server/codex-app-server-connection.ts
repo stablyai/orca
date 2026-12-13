@@ -69,8 +69,7 @@ async function connectCodexAppServer(
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised
       })
-  const reattached = relayed?.reattached === true
-  const keptInitialize = reattached ? keptInitializeResult(relayed.child) : null
+  const keptInitialize = relayed?.reattached === true ? keptInitializeResult(relayed.child) : null
   requestFloor = relayed?.child.attachResult?.maxClientRequestId ?? 0
 
   // A reattached agent already saw the last app's requests; new ids start above them.
@@ -114,7 +113,7 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, codexAppServerExitFacts(child, closing, endedBy))
+      handlers.onExit?.(terminalError, codexAppServerExitFacts(managed, closing, endedBy))
     }
   }
 
@@ -214,19 +213,16 @@ async function connectCodexAppServer(
     })
   }
 
-  function writeResponse(payload: Record<string, unknown>): void {
-    if (
-      managed.rootVerdict === 'exited' ||
-      terminalError ||
-      child.stdin.destroyed ||
-      !child.stdin.writable
-    ) {
-      return
-    }
+  /** False when the turn that asked is already gone with the child. */
+  function writeResponse(payload: Record<string, unknown>): boolean {
+    const open = managed.rootVerdict !== 'exited' && !terminalError && child.stdin.writable
     try {
-      sendLine(payload)
+      if (open) {
+        sendLine(payload)
+      }
+      return open
     } catch {
-      // The turn that asked is already gone with the child.
+      return false
     }
   }
 
@@ -241,7 +237,7 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          const exit = codexAppServerExitFacts(child, closing, endedBy)
+          const exit = codexAppServerExitFacts(managed, closing, endedBy)
           handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
@@ -287,10 +283,12 @@ async function connectCodexAppServer(
 
   let handshaking = false
   try {
-    // A spawn that failed has no pid; the handshake below reports why.
+    // A spawn that failed has no pid; its error is already recorded.
     await awaitProviderChildSpawn(child)
     if (child.pid !== undefined) {
       await handlers.onSpawned?.(child.pid)
+    } else if (terminalError) {
+      throw terminalError
     }
     if (initialize) {
       handshaking = true

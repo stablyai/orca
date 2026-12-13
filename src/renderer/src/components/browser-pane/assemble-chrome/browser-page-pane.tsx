@@ -45,6 +45,7 @@ import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
 import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useBrowserPageViewportSizeFeedback } from '../host-guest/viewport/use-browser-page-viewport-size-feedback'
+import { useHasFixedPageViewport } from '../host-guest/viewport/browser-page-agent-viewport'
 
 export function BrowserPagePane({
   browserTab,
@@ -133,10 +134,11 @@ export function BrowserPagePane({
   const slotViewport = useBrowserPageSlotViewport(workspaceId)
 
   const zoom = useBrowserPageZoomFeedback()
-  // Why: presets and remote viewers override the guest's metrics, so the box no longer is its viewport.
+  // Why: presets, agent viewports and remote viewers override the guest's metrics, so the box no longer is its viewport.
+  const hasFixedViewport = useHasFixedPageViewport(browserTab.id, browserTab.viewportPresetId)
   useBrowserPageViewportSizeFeedback(
     pageViewport?.content ?? null,
-    isActive && !browserTab.viewportPresetId && !isMobileDriven && !isRemotelyViewed,
+    isActive && !hasFixedViewport && !isMobileDriven && !isRemotelyViewed,
     webviewRef,
     zoom
   )
@@ -397,10 +399,8 @@ export function BrowserPagePane({
               isBlankTab={isBlankTab}
               containerRef={containerRef}
               markupPortalContainer={pageViewport?.content ?? null}
-              // Why: a preset page box keeps its size, so a footer below it can take pane height without relayout.
-              markupControlsContainer={
-                browserTab.viewportPresetId ? (pageViewport?.shell ?? null) : null
-              }
+              // Why: a fixed-size page box keeps its size, so a footer below it can take pane height without relayout.
+              markupControlsContainer={hasFixedViewport ? (pageViewport?.shell ?? null) : null}
               browserOverlayViewport={browserOverlayViewport}
               worktreeId={worktreeId}
               importProfileId={sessionProfileId}

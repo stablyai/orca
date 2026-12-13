@@ -2,7 +2,11 @@ import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contrac
 import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
@@ -74,7 +78,12 @@ export function createTabsMoveActions(
               activeTabId: opts?.activate ? tabId : group.activeTabId,
               tabOrder: targetOrder,
               recentTabIds: opts?.activate
-                ? pushRecentTabId(sanitizedTargetRecent, tabId)
+                ? recordRecentTabActivation(
+                    group.recentTabIds,
+                    targetOrder,
+                    group.activeTabId,
+                    tabId
+                  )
                 : sanitizedTargetRecent
             }
           }
