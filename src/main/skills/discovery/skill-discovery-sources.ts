@@ -109,7 +109,7 @@ function providerRepoSources(
 const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
   ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
   ['droid', 'Droid home', ['.factory', 'skills']],
-  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
+  // OpenCode's own config dir follows XDG_CONFIG_HOME, so its root is added below from the env.
   ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
@@ -157,6 +157,14 @@ export function buildSkillDiscoverySources(
   const dshSkillsRoot = args.pathApi
     ? pathApi.join(home, '.dsh', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
+  // Reuse OpenCode's own resolver so forks overriding `app` keep working later; a custom path
+  // adapter describes another host, whose env we cannot read, so it keeps the default root only.
+  const openCodeXdgSkillsRoot = args.pathApi
+    ? null
+    : (() => {
+        const xdg = process.env.XDG_CONFIG_HOME?.trim()
+        return xdg ? join(xdg, 'opencode', 'skills') : null
+      })()
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -197,6 +205,20 @@ export function buildSkillDiscoverySources(
         owner
       )
     ),
+    // OpenCode resolves its global config as `$XDG_CONFIG_HOME/opencode` when set (skill.ts L126
+    // in its core), else `~/.config/opencode`; the static entry above covers only the default.
+    ...(openCodeXdgSkillsRoot
+      ? [
+          source(
+            'home-opencode-xdg',
+            'OpenCode home',
+            openCodeXdgSkillsRoot,
+            'home',
+            ['agent-skills'],
+            'opencode'
+          )
+        ]
+      : []),
     source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
