@@ -11,7 +11,9 @@ export function isDiffComment(comment: Pick<DiffComment, 'source'>): boolean {
   return getDiffCommentSource(comment) === 'diff'
 }
 
-export function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
+export function isMarkdownComment<T extends Pick<DiffComment, 'source'>>(
+  comment: T
+): comment is T & { source: 'markdown' } {
   return getDiffCommentSource(comment) === 'markdown'
 }
 

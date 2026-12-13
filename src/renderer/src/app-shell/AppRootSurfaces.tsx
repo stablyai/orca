@@ -25,27 +25,22 @@ import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/A
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
+import {
+  isSecondaryAppWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import {
-  usePreloadWorktreeJumpPalette,
-  WorktreeJumpPalette
-} from '../components/worktree-jump/worktree-jump-palette-preload'
-import {
-  NewWorkspaceComposerModal,
-  usePreloadNewWorkspaceComposerModal
-} from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { usePreloadAfterInputQuiet } from './startup/use-preload-after-input-quiet'
+import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
+import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
-import {
-  selectAppRootSurfacePetEnabled,
-  selectAppRootSurfaceTelemetryOptedIn,
-  selectAppRootSurfaceVoiceEnabled
-} from './root-surfaces/app-root-surface-settings'
+import * as surfaceSettings from './root-surfaces/app-root-surface-settings'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
@@ -81,32 +76,39 @@ const WorkspaceCleanupSetupDialog = lazyWithRetry(
   { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
 
+function preloadWorkspaceShortcuts(): void {
+  WorktreeJumpPalette.preload()
+  NewWorkspaceComposerModal.preload()
+}
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
-export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
+export const AppRootSurfaces = memo(function AppRootSurfaces({
+  floatingWorkspace,
+  onboardingGate
+}: {
   floatingWorkspace: FloatingWorkspacePanelState
   onboardingGate: OnboardingGate
 }): React.JSX.Element {
   const t = useTranslate()
-  const { floatingWorkspace, onboardingGate } = props
   // Memoized: subscribe so a language change still repaints its labels.
   useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  usePreloadWorktreeJumpPalette()
-  usePreloadNewWorkspaceComposerModal()
+  usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
-  const voiceEnabled = useAppStore(selectAppRootSurfaceVoiceEnabled)
-  const petEnabled = useAppStore(selectAppRootSurfacePetEnabled)
-  const telemetryOptedIn = useAppStore(selectAppRootSurfaceTelemetryOptedIn)
+  const shouldMountDictation = useAppStore(
+    (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
+  )
+  const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
+  const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const petVisible = useAppStore((s) => s.petVisible)
-  const dictationState = useAppStore((s) => s.dictationState)
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const shouldMountUpdateCard = useAppStore((s) => shouldMountUpdateCardForStatus(s.updateStatus))
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
@@ -132,7 +134,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible ? (
+      {statusBarVisible && !isSingleWorkspaceWindow() ? (
         <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
@@ -215,8 +217,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorkspaceCleanupSetupDialog />
           </ModalBoundary>
         ) : null}
-      </Suspense>
-      <Suspense fallback={null}>
         {mountedLazyModalIds.has('quick-open') ? (
           <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
             <QuickOpen />
@@ -246,7 +246,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </ModalBoundary>
         ) : null}
       </Suspense>
-      {persistedUIReady && (
+      {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />
         </Suspense>
@@ -267,7 +267,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <MacosUpdateRequirementHost />
       <AppNotificationCards
         activeView={activeView}
-        shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
+        shouldMountUpdateCard={shouldMountUpdateCard}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
       />
@@ -360,7 +360,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             document.body
           )
         : null}
-      {(voiceEnabled || dictationState !== 'idle') && (
+      {shouldMountDictation && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />

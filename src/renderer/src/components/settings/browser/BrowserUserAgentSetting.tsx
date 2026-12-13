@@ -9,7 +9,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { getBrowserUserAgentDescription } from './browser-user-agent-search'
+import {
+  getBrowserUserAgentDescription,
+  getBrowserUserAgentSearchEntry
+} from './browser-user-agent-search'
 
 export function BrowserUserAgentSetting(): React.JSX.Element {
   const t = useTranslate()
@@ -149,7 +152,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
       id={BROWSER_USER_AGENT_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={['browser', 'identity', 'user agent', 'native', 'cleaned', 'restart']}
+      keywords={getBrowserUserAgentSearchEntry().keywords}
     >
       <SettingsRow label={title} description={description} control={control} />
     </SearchableSetting>

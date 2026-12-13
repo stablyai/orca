@@ -6,6 +6,10 @@ import { hostedReviewProviderSupportsDraft } from '../../../../../src/shared/sou
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { hostedReviewCopy } from './hosted-review-copy'
 import {
+  hostedReviewCreateFailureDetail,
+  hostedReviewCreateFailureText
+} from './hosted-review-create-failure-text'
+import {
   hostedReviewCreateRun,
   hostedReviewEligibilityRead,
   sendMobileHostedReviewCreate,
@@ -188,7 +192,7 @@ function formatMobileHostedReviewCreateError(
     return ''
   }
   if (!pushed) {
-    return result.error
+    return hostedReviewCreateFailureText(result, provider, translate)
   }
   const prefix = provider === 'gitlab' ? /^Create MR failed:\s*/i : /^Create PR failed:\s*/i
   return translate(
@@ -196,7 +200,7 @@ function formatMobileHostedReviewCreateError(
     'Push succeeded, but {{shortLabel}} creation failed: {{error}}',
     {
       shortLabel: hostedReviewCopy(provider, translate).shortLabel,
-      error: result.error.replace(prefix, '')
+      error: hostedReviewCreateFailureDetail(result, translate) ?? result.error.replace(prefix, '')
     }
   )
 }

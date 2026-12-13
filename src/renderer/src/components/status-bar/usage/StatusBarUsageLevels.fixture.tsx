@@ -48,11 +48,56 @@ function providersAt(level: number): ProviderRateLimits[] {
 
 const FABLE_ONLY = provider('claude', { fableWeekly: win(100, 10_080, 4 * DAY) })
 
+function pool(group: string, usedPercent: number, windowMinutes: number, resetsInMs: number) {
+  return {
+    ...win(usedPercent, windowMinutes, resetsInMs),
+    name: `${group} ${windowMinutes}`,
+    group
+  }
+}
+
+// A fresh 5h window has not started, so it has no reset yet.
+const FRESH_SESSION: RateLimitWindow = { ...win(0, 300, 0), resetsAt: null }
+
+// A spent window blocks the windows it stacks with, so readings that lapse before it frees are moot.
+const WEEKLY_SPENT: ProviderRateLimits[] = [
+  provider('claude', {
+    session: FRESH_SESSION,
+    weekly: win(100, 10_080, 2 * DAY + 4 * HOUR),
+    fableWeekly: win(30, 10_080, 2 * DAY + 4 * HOUR)
+  }),
+  provider('codex', { session: win(15, 300, 3 * HOUR), weekly: win(100, 10_080, 3 * DAY) }),
+  provider('opencode-go', {
+    session: win(10, 300, 2 * HOUR),
+    weekly: win(40, 10_080, 5 * DAY),
+    monthly: win(100, 43_200, 12 * DAY)
+  })
+]
+
+// A spent 5h window frees first, so the longer readings still say what is left afterwards.
+const SESSION_SPENT: ProviderRateLimits[] = [
+  provider('claude', {
+    session: win(100, 300, 3 * HOUR),
+    weekly: win(78, 10_080, 4 * DAY),
+    fableWeekly: win(98, 10_080, 4 * DAY)
+  }),
+  provider('antigravity', {
+    buckets: [
+      pool('Gemini models', 100, 300, 3 * HOUR),
+      pool('Gemini models', 65, 10_080, 4 * DAY),
+      pool('Claude and GPT models', 0, 300, 5 * HOUR),
+      pool('Claude and GPT models', 100, 10_080, 2 * DAY)
+    ]
+  })
+]
+
 const ROWS: { label: string; providers: ProviderRateLimits[] }[] = [
   { label: '39%', providers: providersAt(39) },
   { label: '86%', providers: providersAt(86) },
   { label: '98%', providers: providersAt(98) },
-  { label: 'Fable only', providers: [FABLE_ONLY] }
+  { label: 'Fable only', providers: [FABLE_ONLY] },
+  { label: 'Weekly spent', providers: WEEKLY_SPENT },
+  { label: '5h spent', providers: SESSION_SPENT }
 ]
 
 function levelsFixture(mode: StatusBarUsageMode) {

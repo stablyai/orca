@@ -8,12 +8,25 @@ import {
   applyViewportPresetSizeStyles,
   BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME,
   disconnectScreencastFitObserver,
+  readBrowserPageViewportScrollState,
+  subscribeBrowserPageViewportScroll,
   syncBrowserPageBoxSizeStyles,
   updateBrowserPageBoxSizeMap,
-  type BrowserPageBoxSize
+  type BrowserPageBoxSize,
+  type BrowserPageViewportScrollState
 } from './browser-page-viewport-box-sizing'
+import {
+  getBrowserPageAgentViewport,
+  subscribeBrowserPageAgentViewports
+} from './browser-page-agent-viewport'
 
-export { applyViewportPresetSizeStyles, BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME }
+export {
+  applyViewportPresetSizeStyles,
+  BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME,
+  readBrowserPageViewportScrollState,
+  subscribeBrowserPageViewportScroll,
+  type BrowserPageViewportScrollState
+}
 
 // Keep guests in stable overlay-slot parents across chrome unmounts; Electron destroys them on DOM removal/reparenting.
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
@@ -34,18 +47,9 @@ type BrowserPageViewport = {
   content: HTMLDivElement
 }
 
-export type BrowserPageViewportScrollState = {
-  scrollLeft: number
-  scrollTop: number
-  maxScrollLeft: number
-  maxScrollTop: number
-}
-
 const browserPageViewports = new Map<string, BrowserPageViewport>()
 
 const browserPageViewportPresetSizes = new Map<string, BrowserPageBoxSize>()
-// An agent's size outlives pane remounts until the page's next load or a user preset clears it.
-const browserPageAgentViewportSizes = new Map<string, BrowserPageBoxSize>()
 // An active screencast's size outlives dom-ready navigations until the stream releases or stops.
 const browserPageScreencastViewportSizes = new Map<string, BrowserPageBoxSize>()
 
@@ -89,6 +93,21 @@ export function registerBrowserOverlaySlotViewport(
 
 export function getBrowserOverlaySlotViewport(workspaceTabId: string): HTMLDivElement | null {
   return slotViewportRoots.get(workspaceTabId) ?? null
+}
+
+/** Return every page id whose viewport shell is currently mounted inside this overlay slot. */
+export function listBrowserPageViewportIdsInSlot(workspaceTabId: string): string[] {
+  const root = slotViewportRoots.get(workspaceTabId)
+  if (!root) {
+    return []
+  }
+  const pageIds: string[] = []
+  for (const [pageId, viewport] of browserPageViewports) {
+    if (viewport.shell.parentElement === root) {
+      pageIds.push(pageId)
+    }
+  }
+  return pageIds
 }
 
 export function subscribeBrowserOverlaySlotViewport(
@@ -184,8 +203,9 @@ function syncBrowserPageBoxStyles(
   viewport: Pick<BrowserPageViewport, 'content' | 'scroller'>,
   flushLayout = false
 ): void {
+  // An agent's size outranks the preset; main holds it until the user picks one.
   const fallbackSize =
-    browserPageAgentViewportSizes.get(browserPageId) ??
+    getBrowserPageAgentViewport(browserPageId) ??
     browserPageViewportPresetSizes.get(browserPageId) ??
     null
   syncBrowserPageBoxSizeStyles(
@@ -201,6 +221,11 @@ function syncBrowserPageBoxStyles(
     }
   )
 }
+
+subscribeBrowserPageAgentViewports((browserPageId) => {
+  const viewport = browserPageViewports.get(browserPageId)
+  return viewport && syncBrowserPageBoxStyles(browserPageId, viewport)
+})
 
 function rememberSize(
   sizes: Map<string, BrowserPageBoxSize>,
@@ -224,14 +249,6 @@ export function setBrowserPageViewportPresetSize(
   rememberSize(browserPageViewportPresetSizes, browserPageId, size)
 }
 
-/** An agent's viewport sizes the box ahead of the user's preset until cleared. */
-export function setBrowserPageAgentViewportSize(
-  browserPageId: string,
-  size: { width: number; height: number } | null
-): void {
-  rememberSize(browserPageAgentViewportSizes, browserPageId, size)
-}
-
 /** A remote screencast's viewport sizes the webview box ahead of agent/user presets until cleared. */
 export function setBrowserPageScreencastViewportSize(
   browserPageId: string,
@@ -241,9 +258,8 @@ export function setBrowserPageScreencastViewportSize(
 }
 
 export function clearBrowserPageViewportPresetSize(browserPageId: string): void {
-  const hadAgent = updateBrowserPageBoxSizeMap(browserPageAgentViewportSizes, browserPageId, null)
   const hadPreset = updateBrowserPageBoxSizeMap(browserPageViewportPresetSizes, browserPageId, null)
-  const viewport = hadAgent || hadPreset ? browserPageViewports.get(browserPageId) : undefined
+  const viewport = hadPreset ? browserPageViewports.get(browserPageId) : undefined
   if (viewport) {
     syncBrowserPageBoxStyles(browserPageId, viewport)
   }
@@ -260,28 +276,6 @@ export function scrollBrowserPageViewport(
   }
   scroller.scrollLeft += deltaX
   scroller.scrollTop += deltaY
-}
-
-export function readBrowserPageViewportScrollState(
-  scroller: HTMLElement
-): BrowserPageViewportScrollState {
-  return {
-    scrollLeft: Math.max(0, scroller.scrollLeft),
-    scrollTop: Math.max(0, scroller.scrollTop),
-    maxScrollLeft: Math.max(0, scroller.scrollWidth - scroller.clientWidth),
-    maxScrollTop: Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-  }
-}
-
-export function subscribeBrowserPageViewportScroll(
-  scroller: HTMLDivElement | null,
-  listener: () => void
-): () => void {
-  if (!scroller) {
-    return () => {}
-  }
-  scroller.addEventListener('scroll', listener, { passive: true })
-  return () => scroller.removeEventListener('scroll', listener)
 }
 
 export function removeBrowserPageViewport(browserPageId: string): void {
