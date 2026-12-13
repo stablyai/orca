@@ -440,14 +440,17 @@ function summarize(values) {
   }
 }
 
-function summarizeArm(name, samples) {
+// An unparked cold sample was a warm reveal, so `onlyParked` keeps it out of the timings.
+function summarizeArm(name, samples, { onlyParked = false } = {}) {
+  const timed = onlyParked ? samples.filter((s) => s.parkedConfirmed) : samples
   const fields = {}
   for (const key of ['activationMs', 'ptyBindMs', 'paintSettleMs']) {
-    fields[key] = summarize(samples.map((s) => s[key]))
+    fields[key] = summarize(timed.map((s) => s[key]))
   }
   return {
     name,
     samples: samples.length,
+    timedSamples: timed.length,
     parkedConfirmed: samples.filter((s) => s.parkedConfirmed).length,
     fields
   }
@@ -521,7 +524,6 @@ async function main() {
     await waitForBoundTerminal(page, primary.id)
     // Why: the sidebar keeps the active workspace's keyboard neighbors warm, and a warm worktree never
     // parks, so the cold target must not be one step up or down from the primary.
-    // The warm arm reuses this first pick; cold cycles re-pick below.
     const { target } = await pickColdTarget(page, worktrees, primary.id)
     report.coldTargetIsNeighbor = target.isNeighbor
 
@@ -552,9 +554,7 @@ async function main() {
       // A recency-sorted sidebar reorders as cycles run, so re-pick a non-neighbor target each time.
       await activateWorktreeTerminal(page, primary.id)
       const pick = await pickColdTarget(page, worktrees, primary.id)
-      if (pick.target.isNeighbor) {
-        report.coldTargetIsNeighbor = true
-      }
+      report.coldTargetIsNeighbor ||= pick.target.isNeighbor
       const coldResult = await runWithTimeout(
         `cold cycle ${i}`,
         () =>
@@ -582,7 +582,7 @@ async function main() {
     }
     report.arms.cold = cold
     report.arms.warm = warm
-    report.summaries.push(summarizeArm('cold', cold))
+    report.summaries.push(summarizeArm('cold', cold, { onlyParked: true }))
     report.summaries.push(summarizeArm('warm', warm))
     report.finalDiagnostics = await collectRendererDiagnostics(page)
   } finally {
@@ -632,12 +632,12 @@ async function main() {
     const coldArm = report.summaries.find((s) => s.name === 'cold')
     if (coldArm && coldArm.parkedConfirmed < coldArm.samples) {
       console.log(
-        `[cold-park] WARNING: only ${coldArm.parkedConfirmed}/${coldArm.samples} cold reveals were confirmed parked — treat unconfirmed samples with caution`
+        `[cold-park] WARNING: only ${coldArm.parkedConfirmed}/${coldArm.samples} cold reveals were confirmed parked — only those are in the cold timings`
       )
     }
     for (const summary of report.summaries) {
       console.log(
-        `[cold-park] ${summary.name}: samples=${summary.samples} parkedConfirmed=${summary.parkedConfirmed}/${summary.samples}`
+        `[cold-park] ${summary.name}: samples=${summary.samples} parkedConfirmed=${summary.parkedConfirmed}/${summary.samples} timed=${summary.timedSamples}`
       )
       for (const [field, stats] of Object.entries(summary.fields)) {
         if (stats) {
