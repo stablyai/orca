@@ -227,12 +227,8 @@ describe('pollRemoteServerUpdater', () => {
 })
 
 describe('inspectRemoteServerUpdate bounded idle polling', () => {
-  it('reports nothing with zero polls when check returns a standing non-checking reply', async () => {
-    for (const standing of [
-      { state: 'idle' } as const,
-      { state: 'downloaded', version: '2.1.0' } as const,
-      { state: 'downloading', version: '2.1.0', percent: 50 } as const
-    ]) {
+  it('reports nothing with zero polls when check returns a standing idle or not-available reply', async () => {
+    for (const standing of [{ state: 'idle' } as const, { state: 'not-available' } as const]) {
       const { transport, wait, getUpdaterStatus } = createClockedTransport({
         check: vi.fn(async () => snapshot(standing))
       })
@@ -248,6 +244,48 @@ describe('inspectRemoteServerUpdate bounded idle polling', () => {
       expect(entry).toMatchObject({ phase: 'current', targetVersion: '2.0.0', error: null })
       expect(getUpdaterStatus).not.toHaveBeenCalled()
       expect(wait).not.toHaveBeenCalled()
+    }
+  })
+
+  it('offers the target version instead of current when check returns or settles to downloading or downloaded', async () => {
+    const offers = [
+      { state: 'downloading', version: '2.1.0', percent: 50 } as const,
+      { state: 'downloaded', version: '2.1.0' } as const
+    ]
+    for (const offer of offers) {
+      const standing = createClockedTransport({ check: vi.fn(async () => snapshot(offer)) })
+      const standingEntry = await inspectRemoteServerUpdate(
+        ENVIRONMENT,
+        '2.1.0',
+        standing.transport,
+        { includePrerelease: false },
+        FULL_BUDGET
+      )
+      expect(standingEntry).toMatchObject({
+        phase: 'available',
+        targetVersion: '2.1.0',
+        error: null
+      })
+      expect(standing.getUpdaterStatus).not.toHaveBeenCalled()
+
+      const polledStatus = vi
+        .fn()
+        .mockResolvedValueOnce(snapshot({ state: 'checking' }))
+        .mockResolvedValue(snapshot(offer))
+      const polled = createClockedTransport({
+        check: vi.fn(async () => snapshot({ state: 'checking', userInitiated: true })),
+        getUpdaterStatus: polledStatus
+      })
+      const polledEntry = await inspectRemoteServerUpdate(
+        ENVIRONMENT,
+        '2.1.0',
+        polled.transport,
+        { includePrerelease: false },
+        FULL_BUDGET
+      )
+      expect(polledEntry).toMatchObject({ phase: 'available', targetVersion: '2.1.0', error: null })
+      expect(polledStatus).toHaveBeenCalledTimes(2)
+      expect(polled.wait).toHaveBeenCalledTimes(1)
     }
   })
 

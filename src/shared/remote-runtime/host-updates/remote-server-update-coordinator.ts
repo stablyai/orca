@@ -119,7 +119,11 @@ export async function inspectRemoteServerUpdate(
               () => undefined
             )
           : first
-      if (checked.status.state === 'available') {
+      if (
+        checked.status.state === 'available' ||
+        checked.status.state === 'downloading' ||
+        checked.status.state === 'downloaded'
+      ) {
         return {
           ...base,
           ...statusFields,
