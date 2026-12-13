@@ -61,17 +61,11 @@ export function explorerBrowseWorktreeSameHost(
   return hostIdOf(worktree) === hostIdOf(activeWorktree)
 }
 
-/** The picker's rows: the bot's own worktree first, then the repo's others, same host first. */
-export function collectExplorerBrowseChoices(args: {
-  activeWorktree: WorktreeRowLike | null
-  repoWorktrees: readonly WorktreeRowLike[] | undefined
-  /** Resolves whether a candidate row serves files through the panel's own file owner. */
+function buildBrowseChoices(
+  activeWorktree: WorktreeRowLike,
+  others: readonly WorktreeRowLike[],
   isSameOwner?: (row: WorktreeRowLike) => boolean
-}): ExplorerBrowseWorktreeChoice[] {
-  const { activeWorktree, repoWorktrees, isSameOwner } = args
-  if (!activeWorktree) {
-    return []
-  }
+): ExplorerBrowseWorktreeChoice[] {
   const activePath = activeWorktree.path ?? activeWorktree.taskFolderRoot
   const choices: ExplorerBrowseWorktreeChoice[] = [
     {
@@ -82,8 +76,8 @@ export function collectExplorerBrowseChoices(args: {
       home: true
     }
   ]
-  const others = (repoWorktrees ?? []).filter((row) => row.id !== activeWorktree.id)
   const rows = others
+    .filter((row) => row.id !== activeWorktree.id)
     .map((row) => ({
       row,
       sameHost: isSameOwner ? isSameOwner(row) : explorerBrowseWorktreeSameHost(row, activeWorktree)
@@ -99,6 +93,60 @@ export function collectExplorerBrowseChoices(args: {
     })
   }
   return choices
+}
+
+/** The picker's rows: the bot's own worktree first, then the repo's others, same host first. */
+export function collectExplorerBrowseChoices(args: {
+  activeWorktree: WorktreeRowLike | null
+  repoWorktrees: readonly WorktreeRowLike[] | undefined
+  /** Resolves whether a candidate row serves files through the panel's own file owner. */
+  isSameOwner?: (row: WorktreeRowLike) => boolean
+}): ExplorerBrowseWorktreeChoice[] {
+  const { activeWorktree, repoWorktrees, isSameOwner } = args
+  if (!activeWorktree) {
+    return []
+  }
+  return buildBrowseChoices(activeWorktree, repoWorktrees ?? [], isSameOwner)
+}
+
+/** Catalog rows behind the bot's chat-linked worktree ids, in chat order. An id the catalog no
+ *  longer holds — a workspace the host cleaned — leaves no row, so the picker stays provable. */
+export function collectExplorerBotChatCandidateRows(args: {
+  activeWorktreeId: string | null
+  chatWorktreeIds: ReadonlySet<string>
+  /** Resolves a chat-linked worktree id against the host's catalog; null when it is gone. */
+  findRow: (id: string) => WorktreeRowLike | null
+}): WorktreeRowLike[] {
+  const { activeWorktreeId, chatWorktreeIds, findRow } = args
+  const rows: WorktreeRowLike[] = []
+  const seen = new Set<string>(activeWorktreeId ? [activeWorktreeId] : [])
+  for (const id of chatWorktreeIds) {
+    if (seen.has(id)) {
+      continue
+    }
+    const row = findRow(id)
+    if (!row) {
+      continue
+    }
+    seen.add(row.id)
+    rows.push(row)
+  }
+  return rows
+}
+
+/** The picker's rows for a bot's home panel: its own worktree first, then the worktrees its
+ *  chats created, same owner first. Nothing a chat of another bot offered appears here. */
+export function collectExplorerBotChatBrowseChoices(args: {
+  activeWorktree: WorktreeRowLike | null
+  /** Catalog rows behind the bot's chats, already excluding the panel's own worktree. */
+  candidates: readonly WorktreeRowLike[]
+  isSameOwner?: (row: WorktreeRowLike) => boolean
+}): ExplorerBrowseWorktreeChoice[] {
+  const { activeWorktree, candidates, isSameOwner } = args
+  if (!activeWorktree) {
+    return []
+  }
+  return buildBrowseChoices(activeWorktree, candidates, isSameOwner)
 }
 
 /** The catalog row behind a remembered pick; null restores the bot's own worktree. */

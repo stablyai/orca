@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   HOME_BROWSE_WORKTREE_ID,
+  collectExplorerBotChatBrowseChoices,
+  collectExplorerBotChatCandidateRows,
   collectExplorerBrowseChoices,
   explorerBrowseWorktreeLabel,
   explorerBrowseWorktreePath,
@@ -114,5 +116,45 @@ describe('explorerBrowseWorktreePath', () => {
     expect(explorerBrowseWorktreePath({ path: '/p' })).toBe('/p')
     expect(explorerBrowseWorktreePath({ taskFolderRoot: undefined, path: undefined })).toBeNull()
     expect(explorerBrowseWorktreePath(null)).toBeNull()
+  })
+})
+
+describe('collectExplorerBotChatCandidateRows', () => {
+  it('maps chat ids to catalog rows in order, skipping the panel id and dropped workspaces', () => {
+    const rows = collectExplorerBotChatCandidateRows({
+      activeWorktreeId: 'wt-active',
+      chatWorktreeIds: new Set(['wt-active', 'wt-missing', 'wt-b', 'wt-a', 'wt-b']),
+      findRow: (id) => (id === 'wt-a' || id === 'wt-b' ? row(id) : null)
+    })
+    expect(rows.map((entry) => entry.id)).toEqual(['wt-b', 'wt-a'])
+  })
+
+  it('returns no rows without an active worktree id', () => {
+    const rows = collectExplorerBotChatCandidateRows({
+      activeWorktreeId: null,
+      chatWorktreeIds: new Set(['wt-a']),
+      findRow: () => row('wt-a')
+    })
+    expect(rows.map((entry) => entry.id)).toEqual(['wt-a'])
+  })
+})
+
+describe('collectExplorerBotChatBrowseChoices', () => {
+  it('lists the bot home first, excludes its row, and orders chat worktrees by owner', () => {
+    const active = row('wt-active', { displayName: '', branch: 'main' })
+    const choices = collectExplorerBotChatBrowseChoices({
+      activeWorktree: active,
+      candidates: [active, row('wt-a', { displayName: 'A' }), row('wt-b', { displayName: 'B' })],
+      isSameOwner: (candidate) => candidate.id !== 'wt-b'
+    })
+    expect(choices.map((choice) => choice.id)).toEqual([HOME_BROWSE_WORKTREE_ID, 'wt-a', 'wt-b'])
+    expect(choices.map((choice) => choice.sameHost)).toEqual([true, true, false])
+    expect(choices[0]).toMatchObject({ home: true, label: 'main' })
+  })
+
+  it('returns no choices without an active worktree', () => {
+    expect(
+      collectExplorerBotChatBrowseChoices({ activeWorktree: null, candidates: [row('wt-a')] })
+    ).toEqual([])
   })
 })
