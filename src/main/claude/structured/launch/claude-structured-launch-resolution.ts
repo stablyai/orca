@@ -249,9 +249,15 @@ export function claudeStructuredLaunchPart(
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
-      claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
+    const deliveredHere = await deliverHostMcpServers(
+      record.sessionId,
+      'Claude Code',
+      offered,
+      () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    // Headers on argv are readable by every local user, so there the bot's relay key stays in env.
+    const delivered =
+      flags.mcpServersDelivery === 'argv' ? deliveredHere.namingRelayKeyInEnv() : deliveredHere
     void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     return {
       launch: {

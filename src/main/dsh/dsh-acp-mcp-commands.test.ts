@@ -20,7 +20,9 @@ function tempDir(prefix: string): string {
   return dir
 }
 
-const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }
+const relay = {
+  grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token', identity: 'identity-key' })
+}
 
 const STORED_SERVERS = [
   { name: 'fake', command: 'fake-mcp', args: ['serve'] },

@@ -12,7 +12,9 @@ import {
 import { codexBotToolsThreadConfig, codexToolProblems } from './bot-tools-codex'
 import { addBotTool, botToolProblems, type BotToolsHome } from './bot-tools-host'
 
-const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }
+const relay = {
+  grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token', identity: 'identity-key' })
+}
 const launch = { bot: { botId: 'bot', folder: '/bot' }, agent: 'codex' }
 
 const dirs: string[] = []

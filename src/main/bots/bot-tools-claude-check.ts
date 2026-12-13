@@ -7,7 +7,7 @@ import type { BotToolProblem } from '../../shared/bot-tools'
 import { claudeLaunchServers } from './bot-tools-claude'
 import type { BotToolsCli } from './bot-tools-host'
 import { noteClaudeMcpConfigRefused } from '../mcp-servers/mcp-agent-problems'
-import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import { withSessionMcpToolsEnv, type SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import {
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport,
@@ -24,10 +24,10 @@ const REFUSED_BY_MANAGED_SETTINGS =
 
 export async function claudeBotToolProblems(
   cli: BotToolsCli,
-  tools: SessionMcpTools,
+  launchTools: SessionMcpTools,
   signal?: AbortSignal
 ): Promise<Map<string, BotToolProblem>> {
-  const servers = tools.servers
+  const servers = launchTools.servers
   const cliLaunch = {
     command: cli.command,
     prefixArgs: cli.prefixArgs,
@@ -37,11 +37,13 @@ export async function claudeBotToolProblems(
   const mcpServersDelivery = await claudeMcpServersDelivery((flag, ...budget) =>
     claudeCliFlagSupport.check(flag, cliLaunch, ...budget)
   )
+  // Headers on argv are readable by every local user, so there the bot's relay key stays in env.
+  const tools = mcpServersDelivery === 'argv' ? launchTools.namingRelayKeyInEnv() : launchTools
   const launch: ClaudeStreamJsonLaunch = {
     pathToClaudeCodeExecutable: cli.command,
     prefixArgs: cli.prefixArgs,
     cwd: cli.folder,
-    env: cli.env,
+    env: withSessionMcpToolsEnv(cli.env, tools),
     options: {
       settingSources: ['user', 'project', 'local'],
       settings: { disableAllHooks: true },

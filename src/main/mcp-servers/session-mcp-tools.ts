@@ -1,7 +1,8 @@
 // A session's MCP servers as its agent CLI gets them: a bot's own tools and the host list's servers.
 // A server with saved headers or Orca's own sign-in becomes Orca's relay address plus a token, so no
 // saved value reaches the CLI's argv, env or config, and so does a command server Orca runs once for
-// every session. A bot's token also names the bot to the runtime.
+// every session. A bot's commands get only its identity key, which names the bot to the runtime and
+// opens no tool; its relay key reaches only the agent's MCP config.
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
@@ -35,7 +36,7 @@ const relayed = (server: BotToolServer): server is BotToolServer & { credential:
 
 /** A session's servers ready for its CLI; only `SessionMcpTools.for` (or the empty singletons) makes one, so no saved value slips through. */
 export class SessionMcpTools {
-  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null, false)
+  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null, false, null)
   /** Non-bot launch whose host MCP config file and `.orca` directory are absent (`ENOENT`). */
   static readonly noneWithAbsentHostConfig = new SessionMcpTools(
     [],
@@ -45,7 +46,8 @@ export class SessionMcpTools {
     new Set(),
     null,
     null,
-    true
+    true,
+    null
   )
   // A private member makes the type nominal: a plain object with the same fields isn't one.
   declare private readonly nominal: true
@@ -69,15 +71,18 @@ export class SessionMcpTools {
     /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
     readonly botId: string | null,
     /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
-    readonly hostMcpConfigAbsent: boolean = false
+    readonly hostMcpConfigAbsent: boolean = false,
+    /** A bot launch's relay key, which `servers` carry outright and the environment never does. */
+    private readonly relayKey: string | null = null
   ) {}
 
   /**
-   * A bot's launch always gets its token, whichever agent runs it: its tools present it to the
-   * relay, and the `orca` calls the session makes name the bot by it. Any other session gets the
-   * host's token, which names no bot, and only when one of its servers goes through the relay. On
-   * a shared name the bot's own server wins over the host list's. A terminal's launch (`terminal`)
-   * always names the token by its variable and carries it in env: its argv lands in shell history.
+   * A bot's launch always gets its keys, whichever agent runs it: its servers carry its relay key,
+   * and its environment its identity key, by which the `orca` calls the session makes name the bot.
+   * Any other session gets the host's token, which names no bot, and only when one of its servers
+   * goes through the relay. On a shared name the bot's own server wins over the host list's. A
+   * terminal's launch (`terminal`) always names the token by its variable and carries it in env:
+   * its argv lands in shell history.
    */
   static async for(
     relay: Pick<BotToolRelay, 'grant'>,
@@ -120,7 +125,7 @@ export class SessionMcpTools {
       ...(launch.bot ? { bot: launch.bot.folder } : {}),
       ...(sources.host ? { host: sources.host.folder } : {})
     }
-    const { origin, token, front } = await relay.grant(
+    const { origin, token, identity, front } = await relay.grant(
       launch.bot?.botId ?? MCP_HOST_LIST_RELAY_OWNER,
       folders,
       {
@@ -131,11 +136,17 @@ export class SessionMcpTools {
       }
     )
     const tokenName = launch.bot ? BOT_TOOLS_TOKEN_ENV : MCP_TOKEN_ENV
-    // Claude and Pi expand `${VAR}` in a server's headers, so their config names only the variable.
-    const referencesEnv = launch.terminal === true || ENV_REFERENCING_AGENTS.has(launch.agent)
-    // A bot's token also names it to the runtime; the host's only opens servers, so an agent whose
-    // config carries it outright never gets it in env, where every command it runs would see it.
-    const tokenEnv = launch.bot || referencesEnv ? { [tokenName]: token } : {}
+    // Claude and Pi expand `${VAR}` in a server's headers, so a non-bot config names only the variable.
+    const referencesEnv =
+      launch.terminal === true || (!launch.bot && ENV_REFERENCING_AGENTS.has(launch.agent))
+    // A bot's identity key names it to the runtime and opens nothing; the host's token only opens
+    // servers, so an agent whose config carries it outright never gets it in env, where every
+    // command it runs would see it.
+    const tokenEnv = referencesEnv
+      ? { [tokenName]: token }
+      : launch.bot
+        ? { [tokenName]: identity }
+        : {}
     const authorization = referencesEnv ? `Bearer \${${tokenName}}` : `Bearer ${token}`
     const viaRelay = (server: BotToolServer, url: string): BotToolServer => ({
       name: server.name,
@@ -166,7 +177,36 @@ export class SessionMcpTools {
       own.some(relayed) || hostRelayed,
       new Set(host.map((server) => server.name)),
       front ?? null,
-      launch.bot?.botId ?? null
+      launch.bot?.botId ?? null,
+      false,
+      launch.bot && !referencesEnv ? token : null
+    )
+  }
+
+  /**
+   * For servers sent on argv, where every local user can read their headers: each names the relay
+   * key's variable and the environment carries the relay key in place of the identity key, as before
+   * the keys were split. Only a bot's launch changes.
+   */
+  namingRelayKeyInEnv(): SessionMcpTools {
+    if (this.relayKey === null || !this.servers.some(isRelayedServer)) {
+      return this
+    }
+    const authorization = `Bearer \${${BOT_TOOLS_TOKEN_ENV}}`
+    const key = { [BOT_TOOLS_TOKEN_ENV]: this.relayKey }
+    const inCommands = BOT_TOOLS_TOKEN_ENV in this.commandEnv
+    return new SessionMcpTools(
+      this.servers.map((server) =>
+        isRelayedServer(server) ? { ...server, headers: { authorization } } : server
+      ),
+      inCommands ? this.env : { ...this.env, ...key },
+      inCommands ? { ...this.commandEnv, ...key } : this.commandEnv,
+      this.relayed,
+      this.hostNames,
+      this.front,
+      this.botId,
+      this.hostMcpConfigAbsent,
+      null
     )
   }
 
@@ -218,7 +258,9 @@ export class SessionMcpTools {
         nextRelayed,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front,
-        this.botId
+        this.botId,
+        false,
+        this.relayKey
       ),
       skipped: [...skipped]
     }

@@ -29,8 +29,8 @@ const REVOKE_TIMEOUT_MS = 5_000
 export const FRONT_STREAM_BUDGET = TOOL_RELAY_FRONT_MAX_PIPES - 32
 export const FRONT_OPEN_BUDGET = TOOL_RELAY_FRONT_MAX_PIPES - 8
 
-/** A grant's address and token; `front` names the daemon start whose front the origin is. */
-export type RelayGrantAnswer = { origin: string; token: string; front?: string }
+/** A grant's address and keys; `front` names the daemon start whose front the origin is. */
+export type RelayGrantAnswer = { origin: string; token: string; identity: string; front?: string }
 
 type AdoptedRelay = {
   chatKey: string
@@ -79,31 +79,32 @@ export class KeptRelayGrants {
   /**
    * The owner's token at `appOrigin`, or, for a chat's launch (`keepFor`) whose daemon start holds a
    * front, at that front: the grant goes with the agent's spawn to that start, which holds it for as
-   * long as the agent runs, so the agent may outlive the app.
+   * long as the agent runs, so the agent may outlive the app. `hostOnly`: see `RelayGrants.grant`.
    */
   async grant(
     owner: string,
     folders: RelayFolders,
     appOrigin: () => Promise<string>,
     keepFor: ToolRelayKeep | undefined,
-    hostRevocationGeneration?: number
+    hostRevocationGeneration?: number,
+    hostOnly = false
   ): Promise<RelayGrantAnswer> {
     const origin = await appOrigin()
-    const token = this.grants.grant(owner, folders, hostRevocationGeneration)
-    const front = keepFor === undefined ? null : await this.fronts.current(keepFor)
+    const keys = this.grants.grant(owner, folders, hostRevocationGeneration, hostOnly)
+    const front = keepFor === undefined || hostOnly ? null : await this.fronts.current(keepFor)
     if (this.fronts.watchedCount > 1) {
       void this.retireGone()
     }
-    const granted = this.grants.of(token)
+    const granted = this.grants.of(keys.token)
     if (!front || !granted || keepFor === undefined) {
-      return { origin, token }
+      return { origin, ...keys }
     }
     stageProviderRelayFrontGrant(keepFor, front.daemonInstance, {
       owner,
-      token,
+      ...keys,
       folders: granted.folders
     })
-    return { origin: front.origin, token, front: front.daemonInstance }
+    return { origin: front.origin, ...keys, front: front.daemonInstance }
   }
 
   hostRevocationGeneration(owner: string): number {
@@ -133,6 +134,10 @@ export class KeptRelayGrants {
 
   of(token: string): RelayGrant | undefined {
     return this.grants.of(token)
+  }
+
+  ownerOf(token: string): string | undefined {
+    return this.grants.ownerOf(token)
   }
 
   /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */
@@ -251,7 +256,7 @@ export class KeptRelayGrants {
         }
         held.grants.push({ owner: grant.owner, token: grant.token })
         now.holders.set(grant.token, (now.holders.get(grant.token) ?? 0) + 1)
-        this.grants.adopt(grant.owner, grant.token, folders ?? grant.folders)
+        this.grants.adopt(grant.owner, grant.token, folders ?? grant.folders, grant.identity)
       }
       const caller = relay.caller
       if (caller && ownerFolders(caller.owner) !== null) {

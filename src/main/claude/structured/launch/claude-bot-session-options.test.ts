@@ -17,7 +17,13 @@ async function launchOptions(version: string | null) {
     env: {}
   })
   const tools = await SessionMcpTools.for(
-    { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture-token' }) },
+    {
+      grant: async () => ({
+        origin: 'http://127.0.0.1:1',
+        token: 'fixture-token',
+        identity: 'identity-key'
+      })
+    },
     { bot: null, agent: 'claude' },
     {
       host: {

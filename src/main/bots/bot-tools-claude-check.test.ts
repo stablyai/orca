@@ -56,7 +56,13 @@ const cli: BotToolsCli = {
 
 async function docsTools(): Promise<SessionMcpTools> {
   return SessionMcpTools.for(
-    { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture-token' }) },
+    {
+      grant: async () => ({
+        origin: 'http://127.0.0.1:1',
+        token: 'fixture-token',
+        identity: 'identity-key'
+      })
+    },
     { bot: null, agent: 'claude' },
     {
       host: {

@@ -61,14 +61,18 @@ export class BotToolRelay {
   }
 
   /**
-   * The relay's address and the owner's token for this run of Orca; starts listening on first use.
-   * The token reaches only `folders`, as the owner's latest launch named them.
+   * The relay's address and the owner's keys for this run of Orca; starts listening on first use.
+   * The relay key reaches only `folders`, as the owner's latest launch named them; the identity key
+   * reaches nothing and only names the owner.
    */
   grant(
     owner: string,
     folders: grants.RelayFolders,
-    /** A chat's launch, whose agent may outlive this app: it gets a daemon-held front when it can. */
-    options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number } = {}
+    /**
+     * `keepFor`: a chat's launch, whose agent may outlive this app: it gets a daemon-held front when
+     * it can. `hostOnly`: a key that reaches only the host list, for `orca mcp connect`.
+     */
+    options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number; hostOnly?: boolean } = {}
   ): Promise<RelayGrantAnswer> {
     const origin = async () => `http://127.0.0.1:${await this.listen()}`
     return this.kept.grant(
@@ -76,13 +80,14 @@ export class BotToolRelay {
       folders,
       origin,
       options.keepFor,
-      options.hostRevocationGeneration
+      options.hostRevocationGeneration,
+      options.hostOnly === true
     )
   }
 
-  /** The bot a token was granted to; null once revoked, or for one no kept agent carries. */
+  /** The bot a relay or identity key names; null once revoked, or for one no kept agent carries. */
   botOf(token: string): string | null {
-    const owner = this.kept.of(token)?.owner ?? null
+    const owner = this.kept.ownerOf(token) ?? null
     return owner === grants.MCP_HOST_LIST_RELAY_OWNER ? null : owner
   }
 

@@ -24,7 +24,9 @@ const tempDir = (prefix: string): string => {
 
 const TOKEN = 'relay-token-4f1c'
 const SECRET = 'postgres://app:hunter2@db/prod'
-const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: TOKEN }) }
+const relay = {
+  grant: async () => ({ origin: 'http://127.0.0.1:4100', token: TOKEN, identity: 'identity-key' })
+}
 let launcher = ''
 let isolatedClaudeDir = ''
 

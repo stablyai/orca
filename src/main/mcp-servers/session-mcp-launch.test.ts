@@ -38,7 +38,13 @@ const tempDir = (prefix: string): string => {
   dirs.push(dir)
   return dir
 }
-const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'the-token' }) }
+const relay = {
+  grant: async () => ({
+    origin: 'http://127.0.0.1:4100',
+    token: 'the-token',
+    identity: 'identity-key'
+  })
+}
 
 beforeEach(() => {
   useBotToolCredentialsRoot(tempDir('mcp-credentials-'))
@@ -138,7 +144,7 @@ describe('the MCP servers a chat launches with', () => {
     // The bot's folder is named nowhere, so it follows `later`: repo-1-only postgres is excluded; its own notion wins.
     expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
-    expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
+    expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'identity-key' })
   })
 
   it('scopes host servers to each bot’s home folder and ignores spoofed workspace claims', async () => {
