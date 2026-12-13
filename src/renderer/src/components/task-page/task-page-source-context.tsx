@@ -64,15 +64,12 @@ export function getGitLabWorkItemWorkspaceSeed(item: GitLabWorkItem): string {
   }).seedName
 }
 export function getGiteaWorkItemWorkspaceSeed(item: GiteaWorkItem): string {
-  const type = item.type === 'pull' ? 'pr' : 'issue'
-  return (
-    getLinkedWorkItemWorkspaceName({
-      type,
-      provider: 'gitea',
-      number: item.number,
-      title: item.title
-    })?.seedName ?? getLinkedWorkItemSuggestedName(item)
-  )
+  return getLinkedWorkItemWorkspaceName({
+    type: item.type === 'pull' ? 'pr' : 'issue',
+    provider: 'gitea',
+    number: item.number,
+    title: item.title
+  }).seedName
 }
 export function getJiraIssueWorkspaceSeed(issue: JiraIssue): string {
   return getLinkedWorkItemWorkspaceName(
