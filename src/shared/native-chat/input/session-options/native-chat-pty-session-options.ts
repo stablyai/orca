@@ -86,7 +86,8 @@ export function createNativeChatPtySessionOptions(
     record = createNativeChatSessionOptionRecord(args.agent)
   }
 
-  const activeModels = (): CatalogModel[] => withTrackedNativeChatModel(catalog, models, record)
+  const activeModels = (): readonly CatalogModel[] =>
+    withTrackedNativeChatModel(catalog, models, record)
   let snapshot = buildNativeChatSessionOptionSnapshot({
     catalog,
     models: activeModels(),

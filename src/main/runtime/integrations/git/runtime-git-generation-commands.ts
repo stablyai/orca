@@ -12,6 +12,8 @@ import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-ser
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
+import { assertWslDistroRunningForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
+import { discoverClaudeModelsFromHostCatalog } from './runtime-git-claude-host-catalog'
 import {
   cancelGenerateCommitMessageLocal,
   cancelGeneratePullRequestFieldsLocal,
@@ -41,6 +43,7 @@ import {
   linkedIssueMetaForTarget,
   localAgentRuntimeTargetForTarget,
   localTextGenerationTargetForTarget,
+  localWslDistroForModelDiscovery,
   pullRequestDraftGitExec,
   type RuntimeCommitMessageSettingsOverride
 } from './runtime-git-generation-context'
@@ -266,15 +269,38 @@ export class RuntimeGitGenerationCommands {
         error: `No git provider for connection "${route.connectionId}"`
       }
     }
+    const wslDistro = localWslDistroForModelDiscovery(target)
+    // Native local Claude reuses the host's persistent model catalog (agent-model-catalog.db) without per-visit CLI probes.
+    if (
+      typedAgentId === 'claude' &&
+      !wslDistro &&
+      !agentCommandOverride?.trim() &&
+      this.host.getStructuredAgentModelCatalog
+    ) {
+      const getCatalog = this.host.getStructuredAgentModelCatalog
+      const fromCatalog = await discoverClaudeModelsFromHostCatalog(
+        () => getCatalog.call(this.host),
+        target.worktree.path
+      )
+      if (fromCatalog) {
+        return fromCatalog
+      }
+    }
+    if (wslDistro) {
+      try {
+        await assertWslDistroRunningForExec(wslDistro)
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
     const localEnv = await prepareLocalCommitMessageAgentEnv(
       typedAgentId,
       this.host.getCommitMessageAgentEnvironment?.(),
-      localAgentRuntimeTargetForTarget(target)
+      wslDistro ? { runtime: 'wsl', wslDistro } : { runtime: 'host' }
     )
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
     }
-    const { wslDistro } = localGitOptionsForTarget(target)
     return discoverCommitMessageModelsLocal(
       typedAgentId,
       localEnv.env,

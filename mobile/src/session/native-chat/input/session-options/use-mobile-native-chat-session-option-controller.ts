@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useCallback, useMemo } from 'react'
@@ -18,8 +19,15 @@ import {
   type MobileNativeChatSessionOptionsController
 } from './use-mobile-native-chat-session-options'
 
-function isAuthoritativeListing(catalog: AgentSessionOptionCatalog | null): boolean {
-  return catalog?.listModels !== undefined && catalog.discoveredModelsAreAuthoritative === true
+function supportsMobileModelDiscovery(
+  agent: string | null,
+  catalog: AgentSessionOptionCatalog | null
+): boolean {
+  return (
+    catalog?.listModels !== undefined &&
+    (catalog.discoveredModelsAreAuthoritative === true ||
+      (agent !== null && optionCatalogAgent(agent) === 'claude'))
+  )
 }
 
 export function useMobileNativeChatSessionOptionController(args: {
@@ -83,12 +91,12 @@ export function useMobileNativeChatSessionOptionController(args: {
     agent,
     hostId,
     worktreeId,
-    // Phone-only limit: only lists that can retire a model are fetched; desktop also enriches seed lists, without per-visit CLI probes.
+    // Fetch host models for authoritative catalogs and Claude (host caches Claude via agent-model-catalog.db / host cache).
     enabled:
       !activeChatStructured &&
       activeSessionTabId !== null &&
       agent !== null &&
-      isAuthoritativeListing(getAgentSessionOptionCatalog(agent))
+      supportsMobileModelDiscovery(agent, getAgentSessionOptionCatalog(agent))
   })
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,

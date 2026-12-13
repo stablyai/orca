@@ -3,12 +3,22 @@ import type {
   AgentSessionOptionCatalog,
   CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { SessionOptionValue } from '../native-chat-session-options'
 import { matchNativeChatCatalogModelId } from './native-chat-session-option-state'
 
 /** The model and effort facts a chip last applied, per terminal or tab. */
-export type NativeChatStatusReportMemory = Map<string, { model: string; effort: string }>
+export type NativeChatStatusReportMemory = Map<
+  string,
+  {
+    agent: string
+    rawModel: string
+    resolvedModel: string
+    effort: string
+    sessionId: string | null
+  }
+>
 
 /** Fresh facts to report, plus known ones that only describe a model the chip switches to. */
 export type NativeChatStatusReport = {
@@ -32,35 +42,66 @@ export function takeNativeChatStatusReport(
   agent: string,
   catalog: AgentSessionOptionCatalog,
   models: readonly CatalogModel[],
-  status: ReportedStatus | undefined
+  status: ReportedStatus | undefined,
+  selectedModelId?: string | null
 ): NativeChatStatusReport | null {
   const reportedModel = status?.model
   if (!reportedModel) {
     return null
   }
+  const sessionId = status.providerSession?.id ?? null
+  const applied = memory.get(scopeKey)
+  const sameSession =
+    applied === undefined ||
+    (applied.agent === agent &&
+      (applied.sessionId === sessionId || (applied.sessionId === null && sessionId !== null)))
+  const rawModel = JSON.stringify([agent, sessionId, reportedModel.trim()])
+  const catalogAgent = optionCatalogAgent(agent)
+  const matchOptions = {
+    allowUnlisted: agent === 'codex',
+    allowUnlistedRoute: catalogAgent === 'claude'
+  }
+  const matchCatalog = { ...catalog, models: [...models] }
   // OMP reports exact selectors, including models absent from cached discovery.
   const model =
     agent === 'omp'
       ? reportedModel.trim()
-      : matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, reportedModel, {
-          allowUnlisted: agent === 'codex'
+      : matchNativeChatCatalogModelId(matchCatalog, reportedModel, {
+          ...matchOptions,
+          selectedId: sameSession ? selectedModelId : null
         })
   if (!model) {
     return null
   }
+  // A respelled report of the same session's last applied model (e.g. dated vs undated) is not a switch.
+  const sameUnderlyingModel =
+    applied !== undefined &&
+    sameSession &&
+    (applied.rawModel === rawModel ||
+      (agent === 'omp'
+        ? reportedModel.trim() === applied.resolvedModel
+        : matchNativeChatCatalogModelId(matchCatalog, reportedModel, {
+            ...matchOptions,
+            selectedId: applied.resolvedModel
+          }) === applied.resolvedModel))
   const effort = status.providerSession?.effort
-  const sessionId = status.providerSession?.id ?? null
-  const facts = {
-    model: JSON.stringify([agent, sessionId, model]),
-    effort: JSON.stringify([agent, sessionId, effort ?? null])
-  }
-  const applied = memory.get(scopeKey)
-  const modelIsNew = applied?.model !== facts.model
-  const effortIsNew = applied?.effort !== facts.effort
+  const effortFact = JSON.stringify([agent, sessionId, effort ?? null])
+  // Re-resolve an unchanged report (e.g. once discovery loads) only while the chip still holds what it applied.
+  const modelIsNew =
+    !sameUnderlyingModel ||
+    (applied.resolvedModel !== model &&
+      (selectedModelId === undefined || selectedModelId === applied.resolvedModel))
+  const effortIsNew = applied?.effort !== effortFact
   if (!modelIsNew && !effortIsNew) {
     return null
   }
-  setBoundedScopeCacheEntry(memory, scopeKey, facts)
+  setBoundedScopeCacheEntry(memory, scopeKey, {
+    agent,
+    rawModel,
+    resolvedModel: modelIsNew ? model : applied.resolvedModel,
+    effort: effortFact,
+    sessionId
+  })
   const known = effort !== undefined ? { effort } : undefined
   const fresh = effortIsNew ? known : undefined
   if (modelIsNew) {

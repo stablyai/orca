@@ -49,6 +49,24 @@ describe('modelPickerSections', () => {
     ])
   })
 
+  it('never folds provider-routed Claude models as legacy aliases', () => {
+    const sections = modelPickerSections({
+      agent: 'claude',
+      models: [
+        { id: 'claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5' },
+        { id: 'provider-a/claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5' },
+        { id: 'provider-b/claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5' }
+      ],
+      expanded: false
+    })
+    expect(sections.rows.map((row) => row.id)).toEqual([
+      'claude-sonnet-5-5',
+      'provider-a/claude-sonnet-5-5',
+      'provider-b/claude-sonnet-5-5'
+    ])
+    expect(sections.legacy).toBeNull()
+  })
+
   it('orders legacy rows last with legacy: true and drops the fold when searching', () => {
     const searched = modelPickerSections({
       agent: 'codex',
