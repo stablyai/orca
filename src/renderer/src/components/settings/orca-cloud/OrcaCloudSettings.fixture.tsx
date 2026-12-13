@@ -193,11 +193,11 @@ export const signedOut = defineFixture({
   store: { orcaProfileAuthStatus: SIGNED_OUT },
   render: () => (
     <Page
-      id="cloud-mcp"
-      title="MCP servers"
-      description="MCP servers from Claude and Codex on this computer, synced to your cloud workspaces."
+      id="cloud-skills"
+      title="Skills, agents & memory"
+      description="Skills, slash commands, subagents, output styles and memory from Claude and Codex on this computer, synced to your cloud workspaces."
     >
-      <OrcaCloudSignedOutNotice scope="mcp" />
+      <OrcaCloudSignedOutNotice scope="skills" />
     </Page>
   )
 })

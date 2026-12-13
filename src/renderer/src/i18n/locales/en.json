@@ -2554,8 +2554,7 @@
         "keywordMcp": "mcp",
         "keywordSync": "sync",
         "keywordCloud": "cloud",
-        "openFor": "MCP servers for {{name}}",
-        "description": "MCP servers from Claude and Codex on this computer, synced to your cloud workspaces."
+        "openFor": "MCP servers for {{name}}"
       },
       "environments": {
         "title": "Cloud environments",
@@ -2575,7 +2574,6 @@
           "secrets": "Your team’s and your own secrets for cloud work show here once you’re signed in.",
           "skills": "Skill sync to your cloud workspaces turns on here once you’re signed in.",
           "environments": "Your team’s install scripts and builds show here once you’re signed in.",
-          "mcp": "Team and personal MCP servers for cloud work show here once you’re signed in.",
           "localCommands": "Commands your cloud workspaces ask to run show here once you’re signed in.",
           "agentSignIns": "Claude and Codex logins for every cloud workspace show here once you’re signed in.",
           "default": "Orca Cloud settings belong to your Orca account."
@@ -2627,7 +2625,6 @@
         "cancel": "Cancel",
         "oneProject": "One project",
         "title": "Servers on Orca Cloud",
-        "description": "Cloud workspaces, routines and bots get these. Add one from a server’s page in MCP servers.",
         "empty": "No servers on Orca Cloud yet.",
         "remove": "Remove",
         "signedIn": "Signed in",
@@ -2635,7 +2632,8 @@
         "signOut": "Sign out",
         "signInDone": "Orca Cloud is signed in. You can close this tab.",
         "signInFailed": "Orca Cloud couldn’t finish the sign-in.",
-        "signIn": "Sign in"
+        "signIn": "Sign in",
+        "descriptionOnePage": "Cloud workspaces, routines and bots get these. Add one from a server’s page above."
       }
     },
     "groups": {
@@ -2984,6 +2982,22 @@
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
+      },
+      "cloudSync": {
+        "title": "Synced to running cloud workspaces",
+        "description": "Servers from Claude and Codex on this computer, copied into each cloud workspace while it runs."
+      },
+      "project": {
+        "off": "Off in this project",
+        "on": "On in this project",
+        "needs": "Needs {{names}}",
+        "title": "Set in the project",
+        "description": "The project’s own settings. Where they name a server, they win over the switches above in its cloud workspaces.",
+        "cloudTitle": "On Orca Cloud",
+        "cloudDescription": "This project’s cloud workspaces, routines and bots get these too.",
+        "cloudManage": "Manage",
+        "cloudEmpty": "No Orca Cloud servers for this project.",
+        "cloudThisProject": "This project only"
       }
     },
     "cloudAgentSignIns": {
@@ -3481,6 +3495,11 @@
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
       }
+    },
+    "scope": {
+      "project": "Project",
+      "cloudTeam": "Orca Cloud · Team",
+      "cloudYou": "Orca Cloud · You"
     }
   },
   "menu": {

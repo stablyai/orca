@@ -49,7 +49,6 @@ describe('Orca Cloud settings group', () => {
       'cloud-secrets',
       'cloud-skills',
       'cloud-environments',
-      'cloud-mcp',
       'cloud-local-commands',
       'cloud-api-keys'
     ])
@@ -248,6 +247,21 @@ describe('one Orca Cloud group', () => {
     expect(page?.title).toBe('Cloud agent sign-ins')
     expect(page?.searchEntries.flatMap((entry) => entry.keywords ?? [])).toEqual(
       expect.arrayContaining(['subscription', 'chatgpt', 'setup-token', 'renew', 'agent accounts'])
+    )
+  })
+
+  it('finds Orca Cloud MCP servers on Settings › MCP servers, which has no Orca Cloud twin', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-mcp'
+    )
+    const out = gatherOrcaCloudSettingsGroup(
+      [...all, nav('mcp-servers', 'capabilities')],
+      options({})
+    )
+    const mcp = out.find((section) => section.id === 'mcp-servers')
+    expect(mcp?.group).toBe('capabilities')
+    expect(mcp?.searchEntries.flatMap((entry) => entry.keywords ?? [])).toEqual(
+      expect.arrayContaining(['mcp', 'cloud'])
     )
   })
 

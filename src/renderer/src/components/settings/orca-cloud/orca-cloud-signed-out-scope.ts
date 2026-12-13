@@ -8,7 +8,6 @@ export type OrcaCloudSignedOutScope =
   | 'secrets'
   | 'skills'
   | 'environments'
-  | 'mcp'
   | 'local-commands'
   | 'agent-sign-ins'
 
@@ -36,11 +35,6 @@ export function orcaCloudSignedOutLine(
       return t(
         'settings.orcaCloud.signedOut.scope.environments',
         'Your team’s install scripts and builds show here once you’re signed in.'
-      )
-    case 'mcp':
-      return t(
-        'settings.orcaCloud.signedOut.scope.mcp',
-        'Team and personal MCP servers for cloud work show here once you’re signed in.'
       )
     case 'local-commands':
       return t(

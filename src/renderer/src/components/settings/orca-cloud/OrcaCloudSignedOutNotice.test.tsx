@@ -12,11 +12,11 @@ import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/
 vi.mock('@/components/orca-profiles/use-orca-profile-auth-status-refresh', () => ({
   useOrcaProfileAuthStatusRefresh: () => {}
 }))
-vi.mock('./OrcaCloudMcpServersPane', () => ({
-  OrcaCloudMcpServersPane: () => <div data-testid="mcp-page">MCP page</div>
+vi.mock('./cloud-skills/OrcaCloudSkillsPane', () => ({
+  OrcaCloudSkillsPane: () => <div data-testid="skills-page">Skills page</div>
 }))
 
-const { OrcaCloudMcpPane } = await import('./OrcaCloudSettingsPanes')
+const { OrcaCloudSkillsSyncPane } = await import('./OrcaCloudSettingsPanes')
 const { OrcaCloudSignedOutNotice } = await import('./OrcaCloudSignedOutNotice')
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
@@ -62,18 +62,18 @@ describe('OrcaCloudSignedOutNotice', () => {
 
   it('says the session expired and offers to sign in again', () => {
     useAppStore.setState({ orcaProfileAuthStatus: { ...SIGNED_OUT, state: 'reconnect-required' } })
-    render(<OrcaCloudSignedOutNotice scope="mcp" />)
+    render(<OrcaCloudSignedOutNotice scope="environments" />)
     expect(host.textContent).toContain('Your Orca session expired.')
-    expect(host.textContent).toContain('MCP servers')
+    expect(host.textContent).toContain('install scripts and builds')
     expect(signInButtons().map((button) => button.textContent)).toEqual(['Sign in again'])
   })
 
   it('shows the same page once signed in', () => {
     useAppStore.setState({ orcaProfileAuthStatus: SIGNED_OUT })
-    render(<OrcaCloudMcpPane />)
+    render(<OrcaCloudSkillsSyncPane />)
     const notice = host.querySelector('[data-testid="orca-cloud-signed-out"]')
-    expect(notice?.getAttribute('data-scope')).toBe('mcp')
-    expect(host.querySelector('[data-testid="mcp-page"]')).toBeNull()
+    expect(notice?.getAttribute('data-scope')).toBe('skills')
+    expect(host.querySelector('[data-testid="skills-page"]')).toBeNull()
     act(() =>
       useAppStore.setState({
         orcaProfileAuthStatus: {
@@ -84,6 +84,6 @@ describe('OrcaCloudSignedOutNotice', () => {
       })
     )
     expect(host.querySelector('[data-testid="orca-cloud-signed-out"]')).toBeNull()
-    expect(host.querySelector('[data-testid="mcp-page"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="skills-page"]')).not.toBeNull()
   })
 })
