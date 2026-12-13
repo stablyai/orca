@@ -13,6 +13,7 @@ import {
   rebaseRuntimeGitFromBase
 } from '@/runtime/source-control/git/runtime-git-sync-client'
 import {
+  SyncRequiresReviewError,
   markSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
@@ -27,65 +28,41 @@ export function createGitRemoteSync(
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       // Why: like pushBranch — fire-and-forget the post-op upstream refresh so the primary button label rotates immediately.
       const endRemoteOperation = get().beginRemoteOperation('sync', worktreeId)
-      // Why: the inner push stage toasts as Sync and marks the error so the outer catch skips toasting, avoiding a double-toast.
-      let pushStageToastShown = false
-      let pushed = false
+      const refreshUpstream = () =>
+        refreshUpstreamAfterRemoteMutation(get, {
+          runtimeTarget,
+          worktreeId,
+          worktreePath,
+          connectionId,
+          pushTarget
+        })
+      let inPushStage = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
         await fetchRuntimeGit(context, pushTarget)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull)) {
-          try {
-            await pushRuntimeGit(context, { pushTarget, forceWithLease: true })
-            pushed = true
-          } catch (error) {
-            toast.error(
-              resolveRemoteOperationErrorMessage(error, {
-                isSync: true,
-                isSyncPushStage: true
-              })
-            )
-            pushStageToastShown = true
-            throw markSyncPushStageError(error)
-          }
-        } else {
-          await pullRuntimeGit(context, pushTarget)
-          // Why: push only if the pull left local commits ahead of the remote; skip the no-op push after a pure fast-forward.
-          const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget)
-          if (upstreamStatus.ahead > 0) {
-            try {
-              await pushRuntimeGit(context, { pushTarget })
-              pushed = true
-            } catch (error) {
-              // Why: frame as Sync, not the inner push — the user clicked Sync and didn't directly invoke this push.
-              toast.error(
-                resolveRemoteOperationErrorMessage(error, {
-                  isSync: true,
-                  isSyncPushStage: true
-                })
-              )
-              pushStageToastShown = true
-              throw markSyncPushStageError(error)
-            }
-          }
+          // Commit or fetch can invalidate the menu decision. Only an explicit Force Push may rewrite history.
+          void refreshUpstream()
+          throw new SyncRequiresReviewError()
+        }
+        await pullRuntimeGit(context, pushTarget)
+        // Skip a no-op push after a pure fast-forward.
+        const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget)
+        if (upstreamStatus.ahead > 0) {
+          inPushStage = true
+          await pushRuntimeGit(context, { pushTarget })
         }
       } catch (error) {
-        if (!pushStageToastShown) {
-          // Why: frame fetch/pull/upstream failures as "Sync failed..." since the user invoked Sync, not the inner step.
-          toast.error(resolveRemoteOperationErrorMessage(error, { isSync: true }))
-        }
-        throw error
+        toast.error(
+          resolveRemoteOperationErrorMessage(error, { isSync: true, isSyncPushStage: inPushStage })
+        )
+        throw inPushStage ? markSyncPushStageError(error) : error
       } finally {
         endRemoteOperation()
       }
-      void refreshUpstreamAfterRemoteMutation(get, {
-        runtimeTarget,
-        worktreeId,
-        worktreePath,
-        connectionId,
-        pushTarget
-      })
-      if (pushed) {
+      void refreshUpstream()
+      if (inPushStage) {
         const refreshGitHubForWorktree = get().refreshGitHubForWorktree
         if (typeof refreshGitHubForWorktree === 'function') {
           refreshGitHubForWorktree(

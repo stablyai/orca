@@ -334,6 +334,7 @@
         "sync": "A sincronização foi interrompida por conflitos de merge. Resolva-os no Controle de versão e depois faça commit do merge.",
         "pull": "O pull foi interrompido por conflitos de merge. Resolva-os no Controle de versão e depois faça commit do merge."
       },
+      "syncRequiresReview": "Sincronização interrompida. Revise as branches divergentes antes de fazer push.",
       "syncRemoteMoved": "A sincronização falhou — o remoto mudou durante a sincronização. Tente novamente.",
       "forcePushRejected": "Force push rejeitado — o remoto mudou desde o último fetch. Faça fetch primeiro e tente novamente.",
       "pushRejected": "Push rejeitado — o remoto tem alterações. Faça pull primeiro e tente novamente.",

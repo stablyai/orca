@@ -4,11 +4,13 @@ import type {
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
 import { refreshGitStatusForWorktree } from '@/components/right-sidebar/source-control/sync/git-status-refresh'
+import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-control-remote-error'
 import { createEditorStore, flushAsyncRemoteRefresh } from '../editor-slice-test-harness'
 
 const getStatus = vi.fn()
 const getUpstream = vi.fn()
 const push = vi.fn()
+const pull = vi.fn()
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getRuntimeGitStatus: (...args: unknown[]) => getStatus(...args)
@@ -16,6 +18,8 @@ vi.mock('@/runtime/source-control/git/runtime-git-status-client', async (importO
 vi.mock('@/runtime/source-control/git/runtime-git-sync-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getRuntimeGitUpstreamStatus: (...args: unknown[]) => getUpstream(...args),
+  fetchRuntimeGit: async () => {},
+  pullRuntimeGit: (...args: unknown[]) => pull(...args),
   pushRuntimeGit: (...args: unknown[]) => push(...args)
 }))
 
@@ -68,5 +72,26 @@ describe('upstream refresh after a remote mutation', () => {
     expect(store.getState().remoteStatusesByWorktree['wt-1']).toEqual(upstream(0))
     // The push moved no files, so the poll's file status still lands.
     expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1))
+  })
+
+  it('stops ordinary sync when a fetch reveals patch-equivalent diverged histories', async () => {
+    const store = createEditorStore()
+    const worktreeId = 'wt-diverged'
+    store.getState().setUpstreamStatus(worktreeId, { ...upstream(0), behind: 1 })
+    const diverged = { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: true }
+    getUpstream.mockResolvedValue(diverged)
+    push.mockClear()
+    pull.mockClear()
+
+    const sync = store.getState().syncBranch(worktreeId, '/repo', undefined, undefined, {
+      runtimeTarget: target
+    })
+    await expect(sync).rejects.toBeInstanceOf(SyncRequiresReviewError)
+    await flushAsyncRemoteRefresh()
+
+    expect(pull).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
+    expect(store.getState().isRemoteOperationActive).toBe(false)
   })
 })
