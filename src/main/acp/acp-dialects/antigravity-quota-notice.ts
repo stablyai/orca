@@ -2,6 +2,7 @@ import { ANTIGRAVITY_QUOTA_WORDS } from '../../../shared/agent-accounts/antigrav
 import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpTurnEnding } from './acp-dialect'
 import { providerResetWaitMs } from './provider-reset-wait'
+import { providerUsageLimitEnding } from './provider-usage-limit-ending'
 
 // agy's notice lines, e.g. "<warning sign> Individual quota reached. Please upgrade your
 // subscription to increase your limits. Resets in 2h30m0s." or "<warning sign> 5-hour third-party
@@ -32,8 +33,5 @@ export function antigravityQuotaFailure(
   }
   const wait = providerResetWaitMs(words)
   const resetsAt = wait === undefined ? undefined : usageLimitResetsAt(Math.round(at + wait), at)
-  return {
-    stopReason: 'rate_limit',
-    ...(resetsAt === undefined ? {} : { usageLimit: { resetsAt } })
-  }
+  return providerUsageLimitEnding(false, resetsAt)
 }

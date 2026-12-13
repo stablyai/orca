@@ -77,21 +77,26 @@ export class AcpTurnFailures {
   }
 
   commitPending(turn: string): ProviderTimelineEvent[] {
-    return this.provisional
-      .take(turn)
-      .flatMap((entry) =>
-        this.notification(entry.turn, entry.extension, { skipSessionLoss: entry.lossTaken })
-      )
+    return this.provisional.take(turn).flatMap(this.commit)
   }
+
+  private commit = (entry: PendingAcpFailureNotice): ProviderTimelineEvent[] =>
+    this.notification(entry.turn, entry.extension, { skipSessionLoss: entry.lossTaken })
 
   settlePending(
     turn: string,
     stopReason: string,
     emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[]
   ): ProviderTimelineEvent[] {
-    return stopReason === 'cancelled' && !this.provisional.hasTakenLoss(turn)
-      ? this.provisional.take(turn).flatMap(emit)
-      : this.commitPending(turn)
+    if (stopReason === 'cancelled' && !this.provisional.hasTakenLoss(turn)) {
+      return this.provisional.take(turn).flatMap(emit)
+    }
+    const failed = acpStopReasonFailed(stopReason)
+    return this.provisional
+      .take(turn)
+      .flatMap((entry) =>
+        entry.extension.commitOnlyOnFailure && !failed ? emit(entry) : this.commit(entry)
+      )
   }
 
   notification(
