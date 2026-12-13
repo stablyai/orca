@@ -13,6 +13,7 @@ import {
 import { refreshTerminalProviderSnapshotCapabilities } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { collectTerminalProviderSnapshotPtyIds } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
 import { probeTerminalProviderGoneSessions } from '../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { relaunchFromStartupNotice } from './startup-relaunch'
 
 type DegradedStartupRecoveryArgs = {
   error: unknown
@@ -49,9 +50,7 @@ function announceDegradedStartup(): void {
     dismissible: true,
     action: {
       label: translate('auto.App.caea5b51b9', 'Restart now'),
-      onClick: () => {
-        void window.api.app.relaunch()
-      }
+      onClick: relaunchFromStartupNotice
     }
   })
 }

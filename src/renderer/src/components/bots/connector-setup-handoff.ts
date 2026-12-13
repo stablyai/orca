@@ -21,7 +21,7 @@ function subscribe(listener: () => void): () => void {
 export function handOffConnectorSetup(bot: Bot, connector: BotConnectorId): boolean {
   if (
     bot.hostId === LOCAL_EXECUTION_HOST_ID ||
-    (connector !== 'slack' && connector !== 'linear') ||
+    (connector !== 'slack' && connector !== 'linear' && connector !== 'discord') ||
     useAppStore.getState().activeView !== 'settings' ||
     !openBotConnectorsTab(bot)
   ) {

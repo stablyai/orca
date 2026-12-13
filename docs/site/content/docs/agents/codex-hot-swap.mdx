@@ -22,7 +22,9 @@ Accounts are optional: without any, Orca uses your normal Codex login (**System 
 
 ## Swap accounts
 
-Click the Codex chip in the status bar to open the account switcher, or pick an account in Settings. Any new Codex session launched after that uses it, and open Codex chats move to it before their next message (a reply already running finishes first). Terminal sessions already running keep their original account until restarted.
+Click the Codex chip in the status bar to open the account switcher, or pick an account in Settings. Any new Codex session launched after that uses it, and open Codex chats move to it before their next message (a reply already running finishes first). A manual switch leaves already-running terminal sessions on their original account until they restart.
+
+To let Orca switch for you when an account reaches a confirmed usage limit, turn on **Switch accounts automatically** under **Settings → AI Provider Accounts**. Orca can restart eligible Codex terminals and workers on the next saved account after the current turn ends. The active chat shows the account switch while it happens.
 
 ## Running accounts side by side
 
@@ -39,7 +41,7 @@ For managed Codex accounts, Orca mirrors settings from your real `~/.codex/confi
 ## Rules & gotchas
 
 - Swapping does not re-authenticate; Orca launches new sessions in the selected account's home.
-- Existing Codex terminal processes keep their current account until restart. Chats switch on their next message.
+- Manual account changes leave existing Codex terminal processes on their current account until restart. Chats switch on their next message; automatic limit switching can restart eligible terminals and workers for you.
 - Usage readouts in the status bar follow the currently-active account.
 - The restart chip preserves the active account at the time of restart.
 - Accounts belong to the machine that runs the agent. On a [Remote Orca Server](/docs/remote-servers), add them on that server.

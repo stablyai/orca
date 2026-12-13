@@ -262,7 +262,11 @@ export async function openRelayedCodexAppServer(
 /** What a Codex connection exposes of its relayed app-server. */
 export function codexConnectionRelay(
   relayed: {
-    child: Pick<RelayedProviderChild, 'releaseOutput' | 'attachResult' | 'handedOff'> & {
+    child: Pick<
+      RelayedProviderChild,
+      'releaseOutput' | 'attachResult' | 'handedOff' | 'outcomeLost'
+    > & {
+      relayId?: string
       stdout?: Partial<Pick<RelayedProviderChild['stdout'], 'relayRecords'>>
     }
     reattached: boolean
@@ -273,12 +277,14 @@ export function codexConnectionRelay(
 ): NonNullable<CodexAppServerConnection['relay']> {
   const { child, reattached, keep } = relayed
   return {
+    ...(child.relayId ? { relayId: child.relayId } : {}),
     reattached,
     ownServer,
     ...(keep ? { keep } : {}),
     ...(launchOutgrown ? { launchOutgrown } : {}),
     releaseOutput: () => child.releaseOutput(),
     handedOff: () => child.handedOff,
+    outcomeLost: () => child.outcomeLost === true,
     endedWork: () => child.attachResult?.endedWork,
     openWork: () => child.attachResult?.openWork,
     recordSeq: () => child.stdout?.relayRecords?.seq?.() ?? null,

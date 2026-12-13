@@ -147,6 +147,7 @@ export async function executeWorktreeCreation(
     }
     return
   }
+  request.onWorktreeCreated?.(creationId)
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
@@ -296,8 +297,8 @@ export async function executeWorktreeCreation(
     }
   }
 
-  if (!shouldActivateOnCompletion && useAppStore.getState().pendingWorktreeCreations[creationId]) {
-    showWorktreeCreationReadyToast(worktree, creationHostId)
+  if (!shouldActivateOnCompletion) {
+    showWorktreeCreationReadyToast(worktree, creationHostId, creationId, preparedRequest)
   }
 
   await completeWorktreeCreation({

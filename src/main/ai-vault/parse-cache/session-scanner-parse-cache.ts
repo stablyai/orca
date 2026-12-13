@@ -5,11 +5,15 @@ import {
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { inSessionParseFileLane } from './session-parse-file-lane'
-import { activeAntigravityWorkspaceResolver } from '../scanners/antigravity/antigravity-workspace-scan'
+import {
+  activeAntigravityScanTitle,
+  activeAntigravityWorkspaceResolver
+} from '../scanners/antigravity/antigravity-workspace-scan'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { countOmpSubagentTranscripts } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import { fileVersionStamp, type SessionFileCandidate } from '../session-scanner-types'
 import { resumableStateFactoryFor } from './session-resume-state-factories'
+import { persistResumePoint, restoreResumePoint } from './session-resume-points'
 import { refreshCachedCodexTitle } from '../scanners/codex/session-scanner-codex-cached-title'
 import {
   getSessionParseCacheEntry,
@@ -35,6 +39,7 @@ import {
   requestWholeTranscriptRead,
   type TranscriptReadStats
 } from '../transcripts/session-transcript-reader'
+import { readOrcaJournalTranscript } from '../scanners/orca-journal/session-scanner-orca-journal-reader'
 
 export type SessionParseStats = TranscriptReadStats & {
   reused: number
@@ -155,7 +160,15 @@ async function parseCachedInLane(
       return enriched.session
     }
     try {
-      return await resolver.enrich(enriched.session, candidate.antigravityHistoryPath)
+      let resolved = await resolver.enrich(enriched.session, candidate.antigravityHistoryPath)
+      const title = await activeAntigravityScanTitle()?.(
+        resolved.sessionId,
+        candidate.antigravityHistoryPath
+      )
+      if (title) {
+        resolved = { ...resolved, title, titleKind: 'named' }
+      }
+      return resolved
     } catch (error) {
       throwIfAiVaultScanCancelled(signal)
       if (error instanceof Error && error.name === 'AbortError') {
@@ -167,10 +180,14 @@ async function parseCachedInLane(
   }
   const stateFactory = resumableStateFactoryFor(candidate)
   if (stateFactory) {
+    const cachedResume = entry?.platform === platform ? entry.resume : null
     const read = await readResumableTranscript({
       candidate,
       platform,
-      resume: entry?.platform === platform ? entry.resume : null,
+      // A restarted scanner has no in-memory fold; a forced whole read must not resume one.
+      resume:
+        cachedResume ??
+        (forceWholeRead ? null : await restoreResumePoint(candidate, key, entry, signal)),
       stateFactory,
       stats,
       signal,
@@ -188,21 +205,32 @@ async function parseCachedInLane(
       foldSession: read.session,
       resume: read.resume
     })
+    await persistResumePoint(candidate, key, read.resume, signal)
     return enriched.session
   }
 
   let skippedRecords: SkippedTranscriptRecord[] = []
-  const session = await readWholeTranscript({
-    candidate,
-    platform,
-    stats,
-    signal,
-    sessionForConsumers,
-    indexing,
-    onSkippedRecords: (records) => {
-      skippedRecords = mergeSkippedTranscriptRecords([], records)
-    }
-  })
+  const session = isOrcaJournalSessionPath(file.path)
+    ? await readOrcaJournalTranscript({
+        candidate,
+        platform,
+        allowResume: requireRead !== 'whole',
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing
+      })
+    : await readWholeTranscript({
+        candidate,
+        platform,
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing,
+        onSkippedRecords: (records) => {
+          skippedRecords = mergeSkippedTranscriptRecords([], records)
+        }
+      })
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
     mtimeMs: file.mtimeMs,
@@ -249,6 +277,9 @@ async function reuseCachedSession(
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)
-  storeSessionParseCacheEntry(key, { ...entry, session })
+  // An unchanged row needs no store: a row the hot tier evicted meanwhile would look new and be rewritten.
+  if (session !== entry.session) {
+    storeSessionParseCacheEntry(key, { ...entry, session })
+  }
   return session
 }

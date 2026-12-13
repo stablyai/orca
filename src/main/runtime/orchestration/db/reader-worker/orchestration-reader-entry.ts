@@ -11,6 +11,7 @@ import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
 import {
   readDispatchWorkerListing,
   readWorkerLineageRows
@@ -81,11 +82,18 @@ function runRead(
       return listWorkerCreatedWorktrees(connection, request.args.worktreeIds)
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
+    case 'dispatchesCreatedByAny':
+      return listDispatchesCreatedByAny.call(
+        connection,
+        request.args.creators,
+        request.args.recentLimit
+      )
     case 'dispatchWorkerListing':
-      return readDispatchWorkerListing(connection, request.args.dispatchIds)
+      return readDispatchWorkerListing(connection, request.args.dispatchIds, request.args.now)
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
-        structuredHandlesToFetch: request.args.structuredHandles
+        structuredHandlesToFetch: request.args.structuredHandles,
+        compactTasks: true
       })
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)

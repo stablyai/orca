@@ -305,9 +305,11 @@ describe('shared Codex app-servers', () => {
     const connA = await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
     await pool.open(launch(), chat().handlers, { sessionId: 'b', skillRoots: [] })
     const threadA = await startThread(connA)
-    await expect(
-      connA.request('turn/start', { threadId: threadA, timesOut: true })
-    ).rejects.toThrow()
+    const timedOut = connA
+      .request('turn/start', { threadId: threadA, hang: true })
+      .catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await timedOut).toBeInstanceOf(Error)
     const firstClose = connA.close()
     await vi.advanceTimersByTimeAsync(20_000)
     await expect(firstClose).resolves.toBe(false)

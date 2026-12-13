@@ -3,7 +3,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { structuredSessionMailReach } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../../../bots/bot-background-run-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -74,6 +77,41 @@ export async function botChatTakingMail(
 ): Promise<{ title: string | null; sessionId: string } | null> {
   const reach = await botChatMailReach(runtime, bot, id)
   return reach.kind === 'reachable' ? { title: reach.title, sessionId: reach.sessionId } : null
+}
+
+/** Resolves one of a bot's chats for `bots.chats.open`, including closed chats so they can be reopened. */
+export async function botChatForOpen(
+  runtime: Pick<
+    OrcaRuntimeService,
+    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
+  >,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  id: string
+): Promise<{ title: string | null; sessionId: string } | null> {
+  const reach = await botChatMailReach(runtime, bot, id)
+  if (reach.kind === 'reachable') {
+    return { title: reach.title, sessionId: reach.sessionId }
+  }
+  if (reach.kind !== 'closed') {
+    return null
+  }
+  const store = readAgentSessionRecordStore()
+  if (!store || !isOrcaSessionId(id)) {
+    return null
+  }
+  const resolved = resolveLineageRunningSession(store, id)
+  if (resolved.kind !== 'here') {
+    return null
+  }
+  const live = resolved.record
+  if (
+    !isOrcaSessionId(live.sessionId) ||
+    !botOfHomeWorkspace([bot], live.location.workspaceId) ||
+    isBotBackgroundRun(runtime.lookAround, live)
+  ) {
+    return null
+  }
+  return { title: live.conversationName ?? null, sessionId: live.sessionId }
 }
 
 /** Recheck the named chat after an awaited attachment claim, before committing its mail. */

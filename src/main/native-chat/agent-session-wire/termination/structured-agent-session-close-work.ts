@@ -1,3 +1,4 @@
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/journal-sql-work-answer'
@@ -67,15 +68,23 @@ export async function admitClosingStructuredAgentSession(
         journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer)
       ) {
         const work = answer.result
-        if (
+        const busy =
           work.working ||
           work.actionablePrompt ||
           ownedWork() ||
           authority.handingOver.length > 0 ||
           (authority.child?.heldSends?.length ?? 0) > 0
+        if (busy) {
+          state = 'busy'
+        } else if (
+          (await reads.input({ kind: 'recoverable-submissions' })).submissions.some(
+            isQueuedAgentJournalSubmission
+          )
         ) {
           state = 'busy'
         } else if (
+          current() &&
+          !ownedWork() &&
           !runtimeState.hasPendingIngress(sessionId) &&
           authority.record &&
           authority.record.ownerObservation.claimStatus !== 'conflicted' &&

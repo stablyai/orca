@@ -116,7 +116,8 @@ export function useNativeChatInterruptedContinuation(input: {
     auto: usageLimitAutoContinue,
     unavailable: usageLimitAutoContinueUnavailable,
     continueAt: usageLimitContinueAt,
-    limitedAccount: usageLimitLimitedAccount
+    limitedAccount: usageLimitLimitedAccount,
+    switchHold
   } = useNativeChatUsageLimitAutoContinue(target, sessionId, unresolvedUsageLimitCut)
   // Kept with the chat tab: a view released while Continue is being asked returns without offering it again.
   const [attempt, setAttempt] = useNativeChatViewGuard(
@@ -215,9 +216,11 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offeredTurnItemId: offered,
       continueNow,
-      usageLimitCut: unresolvedUsageLimitCut,
-      usageLimitTurnItemId,
-      currentTurnItemId,
+      // While another account may take the turn over, the turn line says so in place of the limit.
+      usageLimitCut: input.isWorking || switchHold ? null : unresolvedUsageLimitCut,
+      usageLimitTurnItemId: switchHold ? null : usageLimitTurnItemId,
+      currentTurnItemId: input.isWorking || switchHold ? null : currentTurnItemId,
+      usageLimitSwitchHold: switchHold ? unresolvedUsageLimitCut : null,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
@@ -234,9 +237,11 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offered,
       continueNow,
+      input.isWorking,
       unresolvedUsageLimitCut,
       usageLimitTurnItemId,
       currentTurnItemId,
+      switchHold,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,

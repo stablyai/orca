@@ -17,6 +17,7 @@ import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/bot-item-error'
+import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/bot-items-edits'
 import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import {
@@ -30,6 +31,7 @@ import type { Automation } from '../../../../shared/automations/automation-defin
 import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
 import {
@@ -92,6 +94,14 @@ const SET = defineMethod({
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
         : {}
+    // The chat's open async question rides this ask, so the owner's answer here settles it there.
+    const chat = ask
+      ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
+      : undefined
+    const awaited = chat?.awaitsAnswer && chat.awaitsQuestion?.itemId
+    const chatQuestion = awaited
+      ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
+      : {}
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -106,13 +116,19 @@ const SET = defineMethod({
       comment,
       ask,
       images,
-      ...asked
+      ...asked,
+      ...chatQuestion
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
     const result = await writeResult(context, outcome, writer)
+    if (closing && !outcome.unchanged) {
+      void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
+        (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+      )
+    }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const advice =
       status === 'needs_you' && result.eventId !== null ? botItemAskAdvice({ comment, ask }) : null
@@ -181,7 +197,13 @@ async function closeBotItem(
     Date.now(),
     options
   )
-  return writeResult(context, outcome, writer)
+  const result = await writeResult(context, outcome, writer)
+  if (!outcome.unchanged) {
+    void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
+      (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+    )
+  }
+  return result
 }
 
 const DONE = defineMethod({

@@ -46,6 +46,26 @@ export function configureOpenCodeWslReaders(entries: readonly OpenCodeWslRuntime
   }
 }
 
+/** Add or upgrade WSL readers for title lookups without evicting other distros or downgrading ready clients. */
+export function mergeOpenCodeWslReaders(entries: readonly OpenCodeWslRuntime[]): void {
+  for (const entry of entries) {
+    const key = entry.distro.toLowerCase()
+    const prev = runtimes.get(key)
+    if (prev?.executable && !entry.executable) {
+      continue
+    }
+    if (
+      prev?.executable !== entry.executable ||
+      prev?.readerPath !== entry.readerPath ||
+      prev?.error !== entry.error
+    ) {
+      clients.get(key)?.dispose()
+      clients.delete(key)
+      runtimes.set(key, entry)
+    }
+  }
+}
+
 export function openCodeWslPath(path: string): ReturnType<typeof parseWslUncPath> {
   return process.platform === 'win32' ? parseWslUncPath(path) : null
 }

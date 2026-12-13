@@ -6,7 +6,6 @@ import type {
   BotSidebarGroupRow
 } from '../../../../shared/bots/bot-sidebar-group-rows'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotGroupRow } from './BotGroupRow'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { toggleBotGroupOpen } from './bot-sidebar-open-group'
@@ -21,7 +20,7 @@ export function BotSidebarGroupBlock({
   faces,
   signals,
   isActive,
-  activeWorkspaceId,
+  isActiveHome,
   drag,
   join,
   renameKey,
@@ -35,7 +34,7 @@ export function BotSidebarGroupBlock({
   faces: readonly Bot[]
   signals: BotGroupMemberSignals
   isActive: boolean
-  activeWorkspaceId: string | null
+  isActiveHome: (bot: Bot, homeId: string) => boolean
   drag: BotSidebarEntryDrag | undefined
   /** Set while rows can drag: a bot dropped on this row joins the group. */
   join: BotGroupJoinDrag | null
@@ -91,7 +90,7 @@ export function BotSidebarGroupBlock({
               key={member.id}
               bot={member.bot}
               home={member.home}
-              isActive={activeWorkspaceId === folderWorkspaceKey(member.home.id)}
+              isActive={isActiveHome(member.bot, member.home.id)}
               onOpen={onOpen}
               drag={memberDrag(member, index)}
               beginRename={renameKey === member.id}

@@ -128,11 +128,6 @@ export class ExternalConversationSeam {
     )
   }
 
-  /** Whether a chat's current or next turn is a connector's delivery, not its owner's. */
-  deliveredTurn(sessionId: string): boolean {
-    return this.chatDeliveries.pending(sessionId)
-  }
-
   /** Whether the chat's running turn is its conversation's, so workers it starts report there too: a
    *  turn the owner typed that the Slack mirror posted to the thread is the thread's ask as well. */
   conversationTurn(chats: ConversationChatHost | undefined, sessionId: string): boolean {
@@ -174,7 +169,7 @@ export class ExternalConversationSeam {
       chatTurnDelivery: (sessionId, turnAt) => this.chatDeliveries.started(sessionId, turnAt),
       chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
-      workerActivities: (links) => conversationWorkerActivities(host, links),
+      workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
       promptsAudience: () => this.deps.promptsAudience?.() === true,
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,
@@ -210,10 +205,9 @@ export class ExternalConversationSeam {
           if (!isBotAgent(agent)) {
             return refused('unsupported_agent')
           }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target, message)
-          return 'outcome' in chat
-            ? chat
-            : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
+          const delivered = { ...message, text: prompt, deliveryId }
+          const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
+          return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
         })
     )
     return { conversation: key, initial }
@@ -292,7 +286,9 @@ export class ExternalConversationSeam {
 
   /** Which side began the chat's latest turn, as its host admitted the message. */
   messageAdmitted(message: AdmittedMessage): void {
-    recordAdmittedTurn(this.deps, message)
+    if (recordAdmittedTurn(this.deps, message)) {
+      this.deps.slackMirror?.()?.admitted(message)
+    }
   }
 
   private unlinked(dropped: LinkedConversation): void {
@@ -338,7 +334,7 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message)
+      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
       : linkedChat(workspace.worktreeId, link)
     return 'outcome' in chat
       ? chat

@@ -10,15 +10,20 @@ import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-cop
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
-import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
-import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import {
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  waitingAskOf,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
+import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
   /** The current write's first event, while one runs. */
   private action: number | null = null
-  /** A write is running: reads in it don't keep waiting asks, so a keep can never fail or slow it. */
-  private writing = false
+  /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
+  private pendingAsks: PendingWaitingAsk[] | null = null
   private keeps: boolean | null = null
 
   constructor(
@@ -27,6 +32,10 @@ export class BotItemsTables {
     readonly readOnly: boolean,
     protected readonly canMutateSchema: boolean = !readOnly
   ) {}
+
+  protected get columns() {
+    return itemColumns(this.canMutateSchema)
+  }
 
   dispose(): void {
     this.db.close()
@@ -39,24 +48,27 @@ export class BotItemsTables {
         botFailure: failure
       })
     }
+    const pending: PendingWaitingAsk[] = []
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
-    this.writing = true
+    this.pendingAsks = pending
     try {
       const result = write()
       this.db.exec('COMMIT')
+      this.pendingAsks = null
+      keepWaitingAsksQuietly(this.db, pending)
       return result
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
     } finally {
       this.action = null
-      this.writing = false
+      this.pendingAsks = null
     }
   }
 
   get(uid: string): BotItemRecord | null {
-    const row = this.db.prepare('SELECT * FROM items WHERE uid = ?').get(uid)
+    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
     return row ? itemRecordOf(row) : null
   }
 
@@ -66,7 +78,9 @@ export class BotItemsTables {
   }
 
   byNumber(number: number): BotItemRecord | null {
-    const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
+      .get(number)
     return row ? itemRecordOf(row) : null
   }
 
@@ -76,28 +90,22 @@ export class BotItemsTables {
   }
 
   links(uid: string): BotItemLinkRecord[] {
+    const sql = `SELECT ${this.columns.link} FROM item_links WHERE item_uid = ? ORDER BY added_event, ref`
     return this.db
-      .prepare('SELECT * FROM item_links WHERE item_uid = ? ORDER BY added_event, ref')
+      .prepare(sql)
       .all(uid)
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
   events(uid: string, afterId: number, limit: number): BotItemEventRecord[] {
-    return this.db
-      .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
-      .all(uid, afterId, limit)
-      .map(eventRecordOf)
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?`
+    return this.db.prepare(sql).all(uid, afterId, limit).map(eventRecordOf)
   }
 
   /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
-    return this.db
-      .prepare(
-        'SELECT * FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?'
-      )
-      .all(uid, beforeId, beforeId, limit)
-      .map(eventRecordOf)
-      .toReversed()
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`
+    return this.db.prepare(sql).all(uid, beforeId, beforeId, limit).map(eventRecordOf).toReversed()
   }
 
   protected appendEvent(
@@ -130,12 +138,21 @@ export class BotItemsTables {
     }
     this.db
       .prepare(
-        `UPDATE items SET version = version + 1, last_event_id = ?, last_activity_at = ?,
+        `UPDATE items SET version = version + 1, last_event_id = ?,
+           last_activity_at = CASE WHEN ? THEN ? ELSE last_activity_at END,
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
          WHERE uid = ?`
       )
-      // The owner's unseen mark, kept on the row: any event the owner didn't make.
-      .run(id, now, now, Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER), id, uid)
+      // Automated Orca events and snooze/unsnooze never reset the stale clock; unseen tracks any non-owner event.
+      .run(
+        id,
+        Number(actor.kind !== 'orca' && kind !== 'snoozed' && kind !== 'unsnoozed'),
+        now,
+        now,
+        Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER),
+        id,
+        uid
+      )
     return id
   }
 
@@ -143,7 +160,7 @@ export class BotItemsTables {
    *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
    *  changed it, else worked out from all its events. */
   protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
-    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), !this.writing)
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
   }
 
   /** This file keeps each item's waiting ask, and this build may write it. */
@@ -180,11 +197,8 @@ export class BotItemsTables {
   }
 
   private canceledByOwner(uid: string): boolean {
-    const row = this.db
-      .prepare(
-        `SELECT * FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
-      )
-      .get(uid)
+    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND kind = 'status' ORDER BY id DESC LIMIT 1`
+    const row = this.db.prepare(sql).get(uid)
     return row !== undefined && eventRecordOf(row).actor.kind === 'owner'
   }
 
@@ -237,7 +251,9 @@ export class BotItemsTables {
     if (item.status !== 'waiting' || item.waitEvent === null) {
       return null
     }
-    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(item.waitEvent)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+      .get(item.waitEvent)
     const note = row === undefined ? null : eventRecordOf(row).data.note
     return typeof note === 'string' ? note : null
   }

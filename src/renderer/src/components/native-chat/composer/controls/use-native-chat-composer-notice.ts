@@ -119,20 +119,32 @@ export function useNativeChatComposerError(
   const line = lineState.sessionKey === sessionKey ? lineState.line : null
   const reportComposerError = useCallback<NativeChatStructuredComposerTransport['onError']>(
     (text, detail) =>
-      setLineState({
-        sessionKey,
-        line:
-          text === null
-            ? null
-            : {
-                text,
-                ...(detail?.errorText ? { errorText: detail.errorText } : {}),
-                ...(detail?.refusedWhile ? { refusedWhile: detail.refusedWhile } : {})
-              }
+      setLineState((previous) => {
+        if (text === null && detail?.refusedWhile) {
+          return previous.sessionKey === sessionKey &&
+            previous.line?.refusedWhile === detail.refusedWhile
+            ? { sessionKey, line: null }
+            : previous
+        }
+        return {
+          sessionKey,
+          line:
+            text === null
+              ? null
+              : {
+                  text,
+                  ...(detail?.errorText ? { errorText: detail.errorText } : {}),
+                  ...(detail?.refusedWhile ? { refusedWhile: detail.refusedWhile } : {})
+                }
+        }
       }),
     [sessionKey]
   )
-  const shown = line !== null && (!line.refusedWhile || causes[line.refusedWhile]) ? line : null
+  const shown =
+    line !== null &&
+    (!line.refusedWhile || line.refusedWhile === 'mentionHold' || causes[line.refusedWhile])
+      ? line
+      : null
   // Dropped, not hidden: the cause coming back later is not what this refusal was about.
   if (line !== null && shown === null) {
     setLineState({ sessionKey, line: null })

@@ -81,13 +81,18 @@ async function saveClipboardImageBufferForTarget(
 ): Promise<string> {
   assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
   const runtimeEnvironmentId = args?.runtimeEnvironmentId?.trim()
+  // A named PNG (a marked notes image) keeps its name wherever it is stored, so the file the agent
+  // reads has the name its notes text gives it.
+  const named =
+    typeof args?.fileName === 'string' && /\.png$/i.test(args.fileName) ? args.fileName : undefined
   // A structured chat on a paired server keeps its pasted images in that server's store.
   if (runtimeEnvironmentId && args?.agentSessionAttachment) {
     return uploadPasteToAgentSessionAttachments(
       args.agentSessionAttachment,
       runtimeEnvironmentId,
       app.getPath('userData'),
-      buffer
+      buffer,
+      named
     )
   }
   // #17679: connectionId belongs to the owning runtime's SSH registry (Remote Server → SSH); only that runtime can save it.
@@ -96,14 +101,16 @@ async function saveClipboardImageBufferForTarget(
       app.getPath('userData'),
       runtimeEnvironmentId,
       buffer,
-      args?.connectionId ?? null
+      args?.connectionId ?? null,
+      named
     )
   }
   // Local structured-chat sends claim store-owned pastes; only unclaimed images are swept. Other composers keep the paste folder.
   if (args?.forNativeChatDraft === true && args.forStructuredChat === true && !args.connectionId) {
     const store = await options.localChatAttachmentStore?.().catch(() => null)
     if (store) {
-      return store.storeFile(agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
+      // Each stored file has its own folder, so a kept name never collides.
+      return store.storeFile(named ?? agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
     }
   }
   return saveClipboardImageBufferAsTempFile(buffer, args)

@@ -4,6 +4,7 @@ import { terminalFontPxForScale } from '../../preferences/terminal-text-scales'
 import type { TerminalDocumentScope } from '../document-scope'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from './fit-scale'
+import { resetDocumentPredictiveEcho } from '../engine/predictive-echo'
 import { fitDimensionsFromCell } from '../../viewport/terminal-grid-fit'
 import {
   DEFAULT_TERMINAL_FONT_STYLE,
@@ -38,6 +39,7 @@ export function applyTextScale(scope: TerminalDocumentScope, scale: number) {
     return
   }
   scope.term.options.fontSize = px
+  resetDocumentPredictiveEcho(scope)
   // Fence by generation; scope.term can already refer to a replacement engine.
   const gen = scope.terminalGeneration
   scheduleDocumentFrame(scope, function () {
@@ -134,6 +136,7 @@ function commitTerminalFont(scope: TerminalDocumentScope, family: string) {
   options.fontWeight = next.fontWeight
   options.fontWeightBold = next.fontWeightBold
   options.lineHeight = next.lineHeight
+  resetDocumentPredictiveEcho(scope)
   applyFitScale(scope, 'font-style')
 }
 

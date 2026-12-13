@@ -44,12 +44,23 @@ import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from '../push/notifications/terminal-agent-phone-push'
+import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 
 /** All hosts/builds own transition detection and windowless phone pushes. */
 export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTerminalWorkerRestartResume {
   readonly agentTransitions = new AgentTransitionDetector({
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
+    now: Date.now
+  })
+  protected readonly terminalUsageLimit = new TerminalUsageLimit({
+    isSwitchingEnabled: () => this.store?.getSettings().automaticAccountSwitching === true,
+    adapters: () => this.getAutomaticSwitchRuntime().adapters,
+    paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
+    hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
+    readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
+    readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
     now: Date.now
   })
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
@@ -64,7 +75,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     isWorkspaceMuted: (worktreeId) => this.isWorkspaceNotificationMuted(worktreeId),
     readBotWorkspacePlace: (id, host) => this.readBotWorkspacePlace(id, host),
     readOrchestration: (paneKey) => this.getAgentStatusOrchestrationContextForPaneKey(paneKey),
-    readTerminalTitle: (paneKey) => this.getPtyRecordForPaneKey(paneKey)?.lastOscTitle ?? null,
+    readTerminalTitle: (paneKey) => {
+      const pty = this.getPtyRecordForPaneKey(paneKey)
+      return pty?.titleDisplayClear?.title ?? pty?.lastOscTitle ?? null
+    },
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     translate: (key, fallback) =>
       getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
@@ -94,6 +108,9 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     ...this.workerTurnStopReportDeps,
     ...this.terminalWorkerResolution,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    awaitLimitSwitch: (paneKey, stateStartedAt) =>
+      this.terminalUsageLimit.awaitLimitSwitch(paneKey, stateStartedAt),
+    classifyLimit: (row, now) => this.terminalUsageLimit.classifyLimit(row, now),
     setTimer: unrefTimer,
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
     takeOpenApproval: (paneKey, dispatchId) =>
@@ -146,7 +163,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
     this.externalConversations.current()?.messageAdmitted(message)
-    this.externalConversations.slackMirror()?.admitted(message)
   }
 
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; null without a store. */
@@ -195,6 +211,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     super(...args)
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
+    // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
+    this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )

@@ -203,6 +203,8 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       Promise.reject(new Error('SSH port forwarding is unavailable in the web client.')),
     updatePortForward: () =>
       Promise.reject(new Error('SSH port forwarding is unavailable in the web client.')),
+    // Explicit undefined keeps the web fallback proxy from claiming a browser can forward ports.
+    ensurePortForward: undefined,
     removePortForward: () => Promise.resolve(null),
     listPortForwards: () => Promise.resolve([]),
     listUnrestoredPortForwards: () => Promise.resolve([]),

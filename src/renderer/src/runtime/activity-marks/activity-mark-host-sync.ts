@@ -25,7 +25,7 @@ import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remo
 import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
 import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { provideQueuedWebReadCheck } from '@/store/slices/ui/activity-mark-write-rebase'
-import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 
@@ -290,7 +290,7 @@ function applyExact(marks: ActivityMarks, patch: ActivityMarkPatch): ActivityMar
 /** Starts sending this window's mark changes for hosted panes to their hosts; returns the stop. */
 export function startActivityMarkHostSync(onSent: (environmentId: string) => void): () => void {
   provideQueuedWebReadCheck((paneKey) => {
-    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const environmentId = getActiveWebEnvironmentOrNull()?.id
     return (
       environmentId !== undefined &&
       hasQueuedActivityMark(environmentId, 'acknowledgedAgentsByPaneKey', paneKey)
@@ -324,6 +324,8 @@ export function startActivityMarkHostSync(onSent: (environmentId: string) => voi
     generation += 1
     pendingByHost.clear()
     inFlightByHost.clear()
+    // A seed whose send was cut off by this stop never lands; the next session seeds the host again.
+    seedingHosts.clear()
     retries.clear()
     sendTimers.forEach((timer) => clearTimeout(timer))
     sendTimers.clear()

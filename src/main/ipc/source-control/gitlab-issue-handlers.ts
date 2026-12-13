@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitLabIssueUpdate, GitLabWorkItem } from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
@@ -27,7 +26,7 @@ import {
   repoConnectionId
 } from './gitlab-repo-access'
 
-export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle('gitlab:issue', async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
     const repo = assertRegisteredRepo(args, store)
     return getIssue(

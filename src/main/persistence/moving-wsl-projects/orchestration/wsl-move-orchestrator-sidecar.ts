@@ -6,9 +6,9 @@ import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { readWslMoveFinishedMove } from './wsl-move-orchestrator-step'
 import {
   newWslMoveOrchestratorRecord,
-  sameWslMoveOrchestratorRecord,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
+import { sameWslMoveOrchestratorRecord } from './wsl-move-orchestrator-record-compare'
 
 /** Waits before re-trying a save a sharing violation refused (another process held the file). */
 export const WSL_MOVE_SIDECAR_SAVE_RETRY_MS = [50, 250, 1_000] as const

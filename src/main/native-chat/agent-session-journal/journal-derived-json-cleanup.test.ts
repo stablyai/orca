@@ -46,7 +46,7 @@ const SMALL_OUTPUT = 'ok\n'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
     cleanup()
   }
   setJournalStoredOutputWrites(true)
@@ -737,18 +737,21 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const filename = join(dir, 'agent-session-domain.db')
     const { db, readOnly } = openJournalDomainDatabase(filename)
-    expect(readOnly).toBe(false)
-    db.prepare(
-      `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-      VALUES(?,?,?,100,1)`
-    ).run(TARGET.sessionId, 'workspace-1', TARGET.epoch)
-    const items = buildConversationItems()
-    writeItems(db, items)
-    seedLegacyDerivedColumns(db, items)
-    while (cleanupJournalDerivedJsonPage(db).more) {
-      // Drain full backfill.
+    try {
+      expect(readOnly).toBe(false)
+      db.prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES(?,?,?,100,1)`
+      ).run(TARGET.sessionId, 'workspace-1', TARGET.epoch)
+      const items = buildConversationItems()
+      writeItems(db, items)
+      seedLegacyDerivedColumns(db, items)
+      while (cleanupJournalDerivedJsonPage(db).more) {
+        // Drain full backfill.
+      }
+    } finally {
+      db.close()
     }
-    db.close()
 
     // Simulate v1.4.265 opening the store read-write: schema version <= 2, additive wire_blob ignored.
     const reopened = new Database(filename)

@@ -226,11 +226,26 @@ export type WorktreeCreateBaseFallback = {
 export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
+  /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
+   *  absent: an existing branch Git refused to delete. Additive, older hosts omit it. */
+  reason?: 'detached-commits'
 }
+
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
 
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether Orca deleted the worktree's local branch. Additive, older hosts and unsettled removals omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: PreservedWorktreeBranch
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
@@ -241,6 +256,9 @@ export type RemoveWorktreeResult = {
   archiveHookSkipped?: ArchiveHookSkipped
   /** Non-fatal host warning returned on removal. */
   warning?: string
+  /** The detached HEAD whose unpushed commits Orca could not save on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
   /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */

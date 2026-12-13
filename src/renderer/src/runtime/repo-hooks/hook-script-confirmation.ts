@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -18,16 +19,30 @@ export function showHookSkippedWarningToast(args: {
   message: string
   description?: string
   action?: { label: string; onClick: () => void }
+  secondaryAction?: { label: string; onClick: () => void }
 }): void {
   toast.warning(args.message, {
     duration: HOOK_SKIPPED_WARNING_TOAST_MS,
     ...(args.description ? { description: args.description } : {}),
-    ...(args.action ? { action: args.action } : {})
+    ...(args.action ? { action: args.action } : {}),
+    ...(args.secondaryAction ? { cancel: args.secondaryAction } : {})
   })
 }
 
+export function showOrcaYamlReviewInspectionError(): void {
+  toast.error(
+    translate('worktree.archiveTrust.inspectionFailed', "Couldn't load orca.yaml for approval."),
+    {
+      description: translate(
+        'worktree.archiveTrust.inspectionFailedDescription',
+        'Check that the repository host is reachable and orca.yaml is valid, then try again.'
+      )
+    }
+  )
+}
+
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
-export type SkippedSetupReview = 'created-branch' | 'automation'
+export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-archive' | 'settings'
 
 export function usesVersionedHookTrust(
   state: AppState,
@@ -39,7 +54,7 @@ export function usesVersionedHookTrust(
 
 /** The folder every workspace shares, where a folder owner's archive runs. */
 function sharedArchiveFolder(
-  state: AppState,
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
   repoId: string,
   scriptKind: OrcaHookTrustKind | undefined,
   hostId: ExecutionHostId | undefined
@@ -52,7 +67,7 @@ function sharedArchiveFolder(
 }
 
 export function isDesktopHookRepoTrusted(
-  state: AppState,
+  state: Pick<AppState, 'repos' | 'projectGroups' | 'trustedOrcaHooks'>,
   repoId: string,
   context: HookTrustContext,
   scriptKind?: OrcaHookTrustKind,
@@ -92,6 +107,34 @@ export function skipHookApproval(
   }
 }
 
+export const HOOK_TRUST_ABORTED = Symbol('hook-trust-aborted')
+
+export function raceHookTrustAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<T | typeof HOOK_TRUST_ABORTED> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(HOOK_TRUST_ABORTED)
+  }
+  return new Promise<T | typeof HOOK_TRUST_ABORTED>((resolve, reject) => {
+    const onAbort = (): void => resolve(HOOK_TRUST_ABORTED)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      }
+    )
+  })
+}
+
 export async function confirmScriptContent(
   state: AppState,
   repoId: string,
@@ -106,7 +149,9 @@ export async function confirmScriptContent(
   if (isCancelled() || signal?.aborted) {
     return skipHookApproval('cancelled')
   }
-  if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
+  const trustCheckKind: OrcaHookTrustKind =
+    skippedSetupReview === 'settings' ? 'archive' : scriptKind
+  if (isDesktopHookRepoTrusted(state, repoId, context, trustCheckKind, hostId)) {
     return RUN_ANY
   }
 
@@ -121,7 +166,8 @@ export async function confirmScriptContent(
   // A folder archive's own approval of this content still counts, as on the phone.
   if (
     !scriptContent ||
-    ((versionOnly || sharedFolder !== null) &&
+    (skippedSetupReview !== 'settings' &&
+      (versionOnly || sharedFolder !== null) &&
       isOrcaHookContentApproved(state.trustedOrcaHooks, repoId, scriptKind, contentHash))
   ) {
     return approved

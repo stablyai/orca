@@ -65,7 +65,7 @@ describe('session delete CLI argument safety', () => {
 
   it('quotes WSL env paths and args safely and selects opencode2 before opencode', () => {
     const uuid = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51'
-    expect(deleteArgs('codex', uuid, false)).toEqual(['delete', '--force', uuid])
+    expect(deleteArgs('codex', uuid, false)).toEqual(['--no-daemon', 'delete', '--force', uuid])
     expect(deleteArgs('opencode', 'ses_1', false)).toEqual(['session', 'delete', 'ses_1'])
     expect(deleteArgs('opencode', 'ses_1', true)).toEqual([
       'session',
@@ -76,7 +76,7 @@ describe('session delete CLI argument safety', () => {
 
     const codexWsl = buildWslDeleteShellCommand('codex', "/home/o'neil/.codex", uuid)
     expect(codexWsl).toContain("CODEX_HOME='/home/o'\\''neil/.codex'")
-    expect(codexWsl).toContain(`codex 'delete' '--force' '${uuid}'`)
+    expect(codexWsl).toContain(`codex '--no-daemon' 'delete' '--force' '${uuid}'`)
 
     const opencodeWsl = buildWslDeleteShellCommand(
       'opencode',

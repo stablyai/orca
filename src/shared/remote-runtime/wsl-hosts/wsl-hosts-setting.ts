@@ -9,7 +9,17 @@ export type WslHostsSetting = {
 
 /** Pre-rollout WSL-drive repos kept on stable's Git split (wsl-drive-legacy-git-projects.ts). */
 export type WslDriveLegacyGitSetting = {
-  wslDriveLegacyGitRepoIds?: string[]
+  wslDriveLegacyGitRepoIds?: readonly string[]
+}
+
+/** Dismissed heads-ups that a future update removes the `\\wsl.localhost` bridge, per distro and cohort (`distro:<key>:<cohort>`). */
+export type WslBridgeRemovalNoticeSetting = {
+  wslBridgeRemovalNoticesDismissed?: readonly string[]
+}
+
+/** Repos main added on Windows under a WSL default; the desktop tells the user once, then drops the id. */
+export type WslRuntimeRetiredNoticeSetting = {
+  wslRuntimeRetiredNoticeRepoIds?: readonly string[]
 }
 
 export function isWslDriveLegacyGitRepo(

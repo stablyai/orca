@@ -2,6 +2,7 @@
 
 import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentJournalMessageItem } from '../journal/agent-session-journal-types'
+import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
 import type { BotItemOwner } from '../../bots/bot-item-owner'
 
 /** The draft could not be converted into a send; an explicit Send retries it. */
@@ -9,8 +10,8 @@ export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
 
 export type AgentSessionQueuedMessagePausedReason = typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
 
-/** Stop/failure pause automatic sends until Resume or a new turn starts; other agents' mail still runs, except after a usage limit. Send-now delivers one card; others wait for that turn. /clear/reopen holds are unpublished because nothing runs then. Unknown reasons render a plain pause. */
-export type AgentSessionQueuePause = { reason: 'stopped' | 'failed' }
+/** Stop/failure pause automatic sends until Resume or a new turn starts; other agents' mail still runs, except after a usage limit. A restart holds the person's earlier cards until Resume or their next send, while other agents' mail runs. Send-now delivers one card; others wait for that turn. /clear holds are unpublished. Unknown reasons render a plain pause. */
+export type AgentSessionQueuePause = { reason: 'stopped' | 'failed' | 'restarted' }
 
 /** What rides beside a frame's `queuedMessages`, published together with the list. */
 export type AgentSessionQueuePublicationFields = {
@@ -94,6 +95,8 @@ export type AgentSessionQueuedMessage = {
   steers?: true
   /** Owning bot preserved on an edited item-mail card; lifted beside `body` so older clients hash `body` identically. */
   itemOwner?: BotItemOwner
+  /** The agent this card was sent to, when its sender picked one. The pick's options stay host-only. */
+  targetAgent?: StructuredAgentId
 }
 
 /** Removal from the published list is the outcome; no reply body/text or re-ask after a lost answer. */

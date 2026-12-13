@@ -23,6 +23,7 @@ export type UsageLimitAccountHold = {
 
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
+const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 
 export function accountHoldVerdict({
   cut,
@@ -142,4 +143,45 @@ export function accountHoldVerdict({
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom
   }
+}
+
+export function isAccountHoldReady({
+  hold,
+  record,
+  scope,
+  now,
+  notBefore,
+  movedFree
+}: {
+  hold: UsageLimitAccountVerdict
+  record: UsageLimitAccountHold | undefined
+  scope: UsageLimitAccountScope | undefined
+  now: number
+  notBefore: number
+  movedFree: boolean
+}): boolean {
+  if (hold.awaitingRoom || hold.unknownReset) {
+    if (hold.unknownReset) {
+      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
+    }
+    return false
+  }
+  const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
+  if (now < Math.max(waitUntil, notBefore)) {
+    return false
+  }
+  if (movedFree) {
+    return true
+  }
+  const refresh = scope?.account?.refresh ?? scope?.bootstrap
+  if (
+    hold.awaitingReading &&
+    record &&
+    refresh &&
+    record.refreshedFor !== hold.resetsAt &&
+    refresh()
+  ) {
+    record.refreshedFor = hold.resetsAt
+  }
+  return !hold.awaitingReading
 }

@@ -3,6 +3,7 @@ import { Loader2, Search, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SortableAccountRows, type SavedAccountReorder } from './sortable-account-rows'
@@ -14,7 +15,6 @@ export function AccountRowActionButton({
   disabled = false,
   pending = false,
   destructive = false,
-  pressed,
   className
 }: {
   icon: React.ReactNode
@@ -23,7 +23,6 @@ export function AccountRowActionButton({
   disabled?: boolean
   pending?: boolean
   destructive?: boolean
-  pressed?: boolean
   className?: string
 }): React.JSX.Element {
   const isDisabled = disabled || pending
@@ -44,7 +43,6 @@ export function AccountRowActionButton({
           }}
           aria-disabled={isDisabled || undefined}
           aria-label={label}
-          aria-pressed={pressed}
           className={cn('size-[26px] aria-disabled:cursor-default', className)}
         >
           {pending ? <Loader2 className="size-3.5 animate-spin" /> : icon}
@@ -196,7 +194,7 @@ function SavedAccountListBody<T extends { id: string }>({
     <div className={cn('@container space-y-2', className)}>
       <div className="flex h-[34px] w-full items-center gap-2 rounded-md border border-border/70 bg-muted/20 pl-3 pr-2 transition-colors focus-within:border-foreground/50">
         <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <input
+        <ImeInput
           ref={inputRef}
           type="text"
           value={query}

@@ -34,15 +34,17 @@ function DialogDraft(): React.JSX.Element {
 
 async function openGenerate(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole('button', { name: 'Change picture' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Previous picture' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Generate', pressed: false }))
   return screen.findByRole('textbox', { name: 'Picture description' })
 }
 
+// Esc closes the description field, then the popover.
 async function closePopover(): Promise<void> {
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Picture description' }), { key: 'Escape' })
-  await waitFor(() =>
-    expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
-  )
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Generate', pressed: false }), {
+    key: 'Escape'
+  })
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Upload' })).toBeNull())
 }
 
 it.each(['Close', 'Create'])(

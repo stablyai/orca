@@ -131,7 +131,8 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
-export async function ensureSimulatorBooted(udid: string): Promise<void> {
+/** False only when the simulator was already Booted; any other state counts as booted by Orca. */
+export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
@@ -144,7 +145,7 @@ export async function ensureSimulatorBooted(udid: string): Promise<void> {
     )
   }
   if (device.state === 'Booted') {
-    return
+    return false
   }
 
   try {
@@ -172,12 +173,13 @@ export async function ensureSimulatorBooted(udid: string): Promise<void> {
     try {
       const fresh = await listSimulatorDevices()
       if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return
+        return true
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
+  return true
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {

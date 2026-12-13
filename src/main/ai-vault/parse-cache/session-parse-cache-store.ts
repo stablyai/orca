@@ -1,4 +1,4 @@
-import type { Hash } from 'node:crypto'
+import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import type {
   AiVaultAgent,
   AiVaultSession
@@ -41,7 +41,7 @@ export type SessionParseResumePoint = {
   // Accumulate budget skips across resumes; full reparsing starts a new list.
   skippedRecords: SkippedTranscriptRecord[]
   // Hash of bytes before byteOffset; null when the read that set this point did not hash.
-  prefixHash: Hash | null
+  prefixHash: PrefixHasher | null
   /** Present for multi-file chunked Antigravity transcripts. */
   chunkSeries?: ChunkSeriesResumePoint
 }
@@ -106,8 +106,11 @@ export function setSessionParseCacheColdTier(next: SessionParseCacheColdTier | n
   readScopeCwds.clear()
 }
 
-export function clearSessionScopeCwdKnowledge(): void {
+export function clearSessionScopeCwdKnowledge(options?: { clearReadCache?: boolean }): void {
   scopeKnowledge.clear()
+  if (options?.clearReadCache && coldTier !== null) {
+    readScopeCwds.clear()
+  }
 }
 
 /**
@@ -156,9 +159,13 @@ export function sessionParseCacheTranscriptPath(key: string): string {
   return SHARED_TRANSCRIPT_AGENTS.has(agent) ? key.slice(0, -agent.length - 1) : key
 }
 
+/** Each sees a key just before invalidation removes it, while its last row is still readable. */
+export const sessionParseCacheInvalidationListeners = new Set<(key: string) => void>()
+
 // Invalidate both tiers so later lookups cannot resurrect deleted or forcibly reparsed rows.
 export function invalidateSessionParseCacheEntry(path: string): void {
   for (const key of [path, ...[...SHARED_TRANSCRIPT_AGENTS].map((agent) => `${path}#${agent}`)]) {
+    sessionParseCacheInvalidationListeners.forEach((listener) => listener(key))
     unlistedPaths.delete(key)
     resumePaths.delete(key)
     cache.delete(key)

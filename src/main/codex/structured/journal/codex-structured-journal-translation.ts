@@ -279,6 +279,7 @@ function createCodexTranslation(
     forgetCommand: (turnId) => commands.forget(turnId),
     commandProviderTurnId: (turnId) => commands.providerTurnId(turnId),
     cancelPrompt: (journalItemId) => prompts.cancel(journalItemId),
+    tombstonePrompts: (settlementId, identities) => prompts.tombstone(settlementId, identities),
     resolvePrompt: (journalItemId) => prompts.resolve(journalItemId),
     flush: () => {
       items.streams.flush()

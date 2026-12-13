@@ -5,6 +5,7 @@ import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-rev
 import type { VisibleHostedReviewRefreshTarget } from '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-scheduler'
 import { reviewRefreshIntervalMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { getPRRefreshOwnerRuntimeEnvironmentId } from '@/store/github/repositories/repository-routing'
+import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 import { hostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
@@ -178,6 +179,7 @@ function referenceRefreshTargets(
         fetchedAt: entry?.fetchedAt ?? null,
         cadence,
         cadenceHost,
+        bridge: isBridgeReviewRepo(repo),
         intervalMs: reviewRefreshIntervalMs(intervalInput, cadence),
         foregroundIntervalMs: reviewRefreshIntervalMs(intervalInput, 'default'),
         refresh: (_force, signal, intent) =>

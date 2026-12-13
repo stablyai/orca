@@ -11,6 +11,7 @@ import type {
   DispatchWorkerListing,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
+import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
 import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
 import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 
@@ -36,8 +37,15 @@ export type OrchestrationReads = {
     args: { worktreeIds: readonly string[] }
     value: BotOrchestrationRawRows | null
   }
+  dispatchesCreatedByAny: {
+    args: {
+      creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+      recentLimit: number
+    }
+    value: CreatedDispatch[]
+  }
   dispatchWorkerListing: {
-    args: { dispatchIds: readonly string[] }
+    args: { dispatchIds: readonly string[]; now: number }
     value: DispatchWorkerListing
   }
   dispatchWorkerRows: {

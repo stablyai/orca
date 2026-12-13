@@ -18,13 +18,13 @@ import { summarizeBotGroupMembers } from '../../../../shared/bots/bot-sidebar-gr
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotSidebarGroupBlock } from './BotSidebarGroupBlock'
-import { useBotSidebarRows, type BotSidebarRow } from './use-bot-sidebar-rows'
+import { useBotSidebarRows } from './use-bot-sidebar-rows'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 
@@ -38,7 +38,7 @@ import {
   botPreviewSignal,
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
-import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
+import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
@@ -46,11 +46,12 @@ import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
-import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
-
-// An open group draws its members inside its own entry; a reveal or seek by a member's key lands there.
-const openMemberIds = (row: BotSidebarRow): readonly string[] =>
-  row.kind === 'group' && row.open ? row.members.map((member) => member.id) : []
+import { botSidebarVirtualScrollers, openMemberIds } from './bot-sidebar-virtual-scroll'
+import { appStoreActions } from '@/store/actions'
+import {
+  useBotsActiveHome,
+  useBotsKeyboardCyclePublication
+} from './bots-keyboard-cycle-publication'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -64,7 +65,7 @@ export function SidebarBotsSection({
   const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||
@@ -117,6 +118,10 @@ export function SidebarBotsSection({
     [savedEntries]
   )
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
+  const sortSignals = useMemo(
+    () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
+    [savedFacts]
+  )
   // Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace.
   const asleepIds = useMemo(
     () =>
@@ -134,7 +139,7 @@ export function SidebarBotsSection({
       ),
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
   const listRef = useRef<HTMLDivElement>(null)
   const {
     rows: listRows,
@@ -175,6 +180,8 @@ export function SidebarBotsSection({
     search.endForReveal()
     unfoldGroupFor(entryKey)
   })
+  useBotsKeyboardCyclePublication({ entries: listRows, listRef, listShown, onOpenBot })
+  const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeWorkspaceId)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
       setPendingRenameKey(entryKey)
@@ -250,13 +257,13 @@ export function SidebarBotsSection({
           collapsed ? null : (
             <>
               {hasEntries ? (
-                <BotSidebarSearchButton
-                  open={searchOpen}
-                  buttonRef={search.buttonRef}
-                  onToggle={search.toggleOpen}
+                <BotSidebarHeaderTools
+                  entries={savedEntries}
+                  searchOpen={searchOpen}
+                  searchButtonRef={search.buttonRef}
+                  onToggleSearch={search.toggleOpen}
                 />
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}
@@ -310,6 +317,7 @@ export function SidebarBotsSection({
                   entries={listRows}
                   draggingId={drag.state.draggingGroupId ?? joinDrag.draggingId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
+                  previewId={keyboardPreview?.botEntryKey}
                   nestedIds={openMemberIds}
                   renderEntry={(row) => {
                     const place = dragBuckets.placeById.get(row.id)
@@ -342,8 +350,8 @@ export function SidebarBotsSection({
                         signals={summarizeBotGroupMembers(
                           row.members.flatMap((member) => factsByKey.get(member.id) ?? [])
                         )}
-                        isActive={activeGroupId === row.group.id}
-                        activeWorkspaceId={activeWorkspaceId}
+                        isActive={!keyboardPreview && activeGroupId === row.group.id}
+                        isActiveHome={isActiveHome}
                         drag={entryDrag}
                         join={draggable ? joinDrag : null}
                         renameKey={pendingRenameKey}
@@ -356,7 +364,7 @@ export function SidebarBotsSection({
                       <BotSidebarEntry
                         bot={row.bot}
                         home={row.home}
-                        isActive={activeWorkspaceId === folderWorkspaceKey(row.home.id)}
+                        isActive={isActiveHome(row.bot, row.home.id)}
                         onOpen={onOpenBot}
                         drag={entryDrag}
                         beginRename={pendingRenameKey === row.id}

@@ -118,7 +118,7 @@ export async function publishAttachedChild(
     )
   }
   if (input.fenceBefore !== null && fence !== input.fenceBefore) {
-    context.subscribers.snapshot(sessionId, attached.journal, fence)
+    context.subscribers.rebaseFence(sessionId, attached.journal, fence)
   } else {
     context.subscribers.publish(sessionId, attached.journal)
   }
@@ -130,6 +130,9 @@ export async function publishAttachedChild(
   }
   context.runtimeState.adoptEventSink(sessionId, candidate.sink)
   attempt.committed = candidate.sink === input.attemptSink
+  if (context.runtimeState.startFlights.takeLost(sessionId, candidate.child)) {
+    candidate.child.outcomeLost = true
+  }
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)
   if (attempt.startup) {

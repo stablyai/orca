@@ -5,7 +5,7 @@ import { printResult } from '../output/command-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import {
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -126,13 +126,12 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     printResult(res, json, formatEmulatorDevices)
   },
   'emulator attach': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const device = getOptionalStringFlag(flags, 'device')
+    const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
     const focus = flags.get('focus') === true
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree: target.worktree, focus },
+      { device, worktree, focus },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {
@@ -255,11 +254,13 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     printResult(res, json, () => `Installed ${apkPath}`)
   },
   'emulator launch': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
     const packageName = getRequiredStringFlag(flags, 'package')
+    // A blank --activity must fail: dropped, it launches the app's default activity instead.
+    const activity = getPresentNonBlankStringFlag(flags, 'activity')
+    const target = await getEmulatorCommandTarget(flags, cwd, client)
     const res = await client.call('emulator.launch', {
       package: packageName,
-      activity: getOptionalStringFlag(flags, 'activity'),
+      activity,
       device: target.device,
       emulator: target.emulator,
       worktree: target.worktree

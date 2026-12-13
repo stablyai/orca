@@ -162,45 +162,31 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      rustTerminalHost: {
-        title: translate(
-          'auto.components.settings.experimental.search.rustTerminalHost.title',
-          'Rust terminal host'
-        ),
+      appRail: getAppRailSearchEntry(),
+      activityCenter: getActivityCenterSearchEntry(),
+      ephemeralVms: getEphemeralVmsSearchEntry(),
+      bunAotRuntime: {
+        title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
         description: translate(
-          'auto.components.settings.experimental.search.rustTerminalHost.description',
-          'Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.'
+          'settings.experimental.bunAotRuntime.description',
+          'Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.'
         ),
         keywords: [
           ...translateSearchKeyword(
             'auto.components.settings.experimental.search.0d24759f14',
             'experimental'
           ),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.bun', 'bun'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.aot', 'aot'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.runtime', 'runtime'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.memory', 'memory'),
           ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.rust',
-            'rust'
+            'settings.experimental.bunAotRuntime.kw.performance',
+            'performance'
           ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.terminal',
-            'terminal'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.pty',
-            'pty'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.host',
-            'host'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.shell',
-            'shell'
-          )
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
         ]
-      },
-      appRail: getAppRailSearchEntry(),
-      activityCenter: getActivityCenterSearchEntry(),
-      ephemeralVms: getEphemeralVmsSearchEntry()
+      }
     }) satisfies Record<string, SettingsSearchEntry>
 )
 

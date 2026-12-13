@@ -80,7 +80,7 @@ export function useSetupScriptPromptRevalidation(input: {
     previousRepoHostIdentityRef.current = activeRepoHostIdentity
     previousConnectionGenerationRef.current = repoConnectionGeneration
     if (hostChanged) {
-      // A repo/host switch re-runs the card's own inspection, so no extra pass is owed.
+      // A repo/host switch runs the card's own inspection (or serves its fresh cache), so no extra pass is owed.
       pendingRevalidationRef.current = false
     } else if (reconnected) {
       pendingRevalidationRef.current = true

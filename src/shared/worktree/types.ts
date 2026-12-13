@@ -195,6 +195,8 @@ export type WorkspaceBotOwner = {
   installationId: string
   botId: string
   how: 'created' | 'handed-over'
+  /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
+  released?: true
 }
 
 export type AutomationWorkspaceProvenance = {

@@ -6,6 +6,7 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -14,12 +15,15 @@ import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picke
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { demandAgentPickerModelEfforts } from './agent-launch-picker-acquisition'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   agentPickerEntryOptions,
   agentPickerModels
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+import type { AgentDedicatedChoices } from '../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   agentPickerEffectiveChoices,
   type AgentPickerDraft,
@@ -36,19 +40,39 @@ import {
 export function useAgentLaunchSetupState(
   ...args: Parameters<typeof agentLaunchSetupState>
 ): ReturnType<typeof agentLaunchSetupState> {
-  const [entry, draft, disabled] = args
+  const [entry, draft, disabled, effortDefault] = args
   // Its labels are translated, so a language change refreshes it too.
   const language = useUiLanguageRevision()
   return useMemo(
-    () => ({ language, state: agentLaunchSetupState(entry, draft, disabled) }),
-    [language, entry, draft, disabled]
+    () => ({ language, state: agentLaunchSetupState(entry, draft, disabled, effortDefault) }),
+    [language, entry, draft, disabled, effortDefault]
   ).state
+}
+
+/** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
+export function useDemandSetupModelEfforts(
+  entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
+  model: string | undefined
+): void {
+  const needs = Boolean(
+    entry.ownerKey &&
+    model &&
+    usesModelSpecificAcpEfforts(entry.agent) &&
+    entry.catalog.origin !== 'unknown' &&
+    entry.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
+  )
+  useEffect(() => {
+    if (needs && entry.ownerKey && model) {
+      demandAgentPickerModelEfforts(entry.ownerKey, entry.agent, model)
+    }
+  }, [needs, entry.ownerKey, entry.agent, entry.catalog, model])
 }
 
 export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
-  disabled?: boolean
+  disabled?: boolean,
+  effortDefault?: boolean
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)
@@ -85,8 +109,36 @@ export function agentLaunchSetupState(
       argumentsView,
       defaultsPending,
       disabled,
-      argumentsKnown
+      argumentsKnown,
+      effortDefault
     })
+  }
+}
+
+/** Effective choices plus the checked model and known option values the setup pane shows. */
+export function agentLaunchSetupShownChoices(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft
+): AgentDedicatedChoices {
+  const effective = agentPickerEffectiveChoices(entry, draft)
+  const state = agentLaunchSetupState(entry, draft)
+  const options: Record<string, string> = { ...effective.options }
+  for (const row of state.optionRows) {
+    if (row.valueSource === 'unknown') {
+      continue
+    }
+    const value =
+      row.kind.type === 'boolean' ? String(row.kind.currentValue) : row.kind.currentValue
+    if (value !== undefined && value !== 'arguments' && value !== TEXT_ACTION_DEFAULT_MODEL) {
+      options[row.id] = value
+    }
+  }
+  return {
+    ...effective,
+    ...(state.currentModel !== undefined && state.currentModel !== TEXT_ACTION_DEFAULT_MODEL
+      ? { model: state.currentModel }
+      : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {})
   }
 }
 
@@ -201,9 +253,10 @@ export function agentLaunchSetupSummary(
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */
 function agentLaunchModelLabel(entry: AgentPickerEntry, modelId: string): string {
+  const catalogAgent = optionCatalogAgent(entry.agent)
   const target = structuredAgentSessionTargetForHost(entry.rows[0]?.executionHostId ?? 'local')
   const cached = target
-    ? readHostModelCatalogSnapshot(target, entry.agent, { newLaunch: true, seedsModel: true })
+    ? readHostModelCatalogSnapshot(target, catalogAgent, { newLaunch: true, seedsModel: true })
     : undefined
   const listed =
     cached && cached.origin !== 'unknown'
@@ -214,6 +267,6 @@ function agentLaunchModelLabel(entry: AgentPickerEntry, modelId: string): string
     listed ??
     (seed ? findCatalogModel(seed, modelId)?.label : undefined) ??
     // Claude's listing names a row by the model id it runs; reuse that naming.
-    (entry.agent === 'claude' ? claudeListedModelLabel(modelId) : modelId)
+    (catalogAgent === 'claude' ? claudeListedModelLabel(modelId) : modelId)
   )
 }

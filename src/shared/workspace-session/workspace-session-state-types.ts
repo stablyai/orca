@@ -40,6 +40,10 @@ export type PersistedOpenFile = {
   readOnly?: boolean
   /** Opt-in streaming append for a read-only local log tab. */
   liveTail?: boolean
+  /** A New Markdown note that has not been named yet: Save asks for a name. */
+  isUntitled?: boolean
+  /** False when the untitled note was created with content, so closing it never deletes it. */
+  deleteUntouchedOnClose?: boolean
 }
 
 /** A saved page carries its unsent notes; the store keeps them in browserAnnotationsByPageId. */

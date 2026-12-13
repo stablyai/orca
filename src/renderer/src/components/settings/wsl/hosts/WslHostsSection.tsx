@@ -84,6 +84,8 @@ export function WslHostsSection({
       // Update retries a deferred or skipped update behind the terminal check; Force passes it.
       await api.connect({
         environmentId,
+        // The row's Connect is the user's click; a replaced distro's new server may pair here.
+        acceptReplacedDistro: true,
         ...(intent ? { intent } : {}),
         ...(pastLiveTerminals ? { pastLiveTerminals } : {})
       })

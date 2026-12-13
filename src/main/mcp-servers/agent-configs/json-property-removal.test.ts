@@ -18,6 +18,9 @@ describe('removeJsonProperty', () => {
       '{\n\t"o": {\n\t}\n}'
     )
     expect(removeJsonProperty('{ "a": 1 }', ['missing'])).toBe('{ "a": 1 }')
+    expect(removeJsonProperty('{\n  "a": 1 /* one */,\n  "b": 2\n}', ['a'])).toBe(
+      '{\n  /* one */\n  "b": 2\n}'
+    )
   })
 })
 

@@ -9,6 +9,10 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionFailureRowWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  claudeUncheckedActionsFailureWords,
+  isClaudeUncheckedActionsResult
+} from '../../../../shared/native-chat/transcript/notices/claude-unchecked-actions-result'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { PROVIDER_FRAME_PAYLOAD_LIMITS } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { CLAUDE_STREAM_JSON_FRAME_KINDS } from '../../../native-chat/agent-session-wire/providers/claude-stream-json-frame-schema'
@@ -71,17 +75,23 @@ export function isSettledClaudeResultKind(kind: string): boolean {
   return SETTLED_RESULT_KINDS.has(kind)
 }
 
+/** How a failed result's row reads: text in place of the frame's, a typed failure with its
+ *  sentence, or null to keep the frame's own text. */
+export type ClaudeResultFailureDisplay =
+  | string
+  | null
+  | (AgentSessionFailureRowWords & { tone: 'error' })
+
 /** API errors may use the success subtype; classify the outcome before suppressing a failure row. */
 export function claudeResultFailure(
   message: Record<string, unknown>,
   leftToStop = false
-): { text: string | null } | null {
+): { display: ClaudeResultFailureDisplay } | null {
   if (claudeResultOutcome(message, leftToStop) !== 'failure') {
     return null
   }
-  const result = claudeText(message.result)?.trim()
-  if (result) {
-    return { text: result }
+  if (isClaudeUncheckedActionsResult(message)) {
+    return { display: { ...claudeUncheckedActionsFailureWords(), tone: 'error' } }
   }
   const errors = Array.isArray(message.errors)
     ? message.errors.flatMap((entry) => {
@@ -89,8 +99,11 @@ export function claudeResultFailure(
         return text ? [text] : []
       })
     : []
+  if (errors.length > 0) {
+    return { display: errors.join('\n') }
+  }
   // Report failures even when the frame provides no readable explanation.
-  return { text: errors.length > 0 ? errors.join('\n') : null }
+  return { display: claudeText(message.result)?.trim() || null }
 }
 
 /** Keep unknown wire kinds in disclosure, with readable placeholder text on the row. */

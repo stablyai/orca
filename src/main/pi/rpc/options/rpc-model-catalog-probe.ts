@@ -28,7 +28,11 @@ import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-
 import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
-import { buildPiRpcLaunch, piRpcSessionlessEnvironment } from '../launch/rpc-launch'
+import {
+  buildPiRpcLaunch,
+  piRpcSessionlessEnvironment,
+  piSessionlessToolLimit
+} from '../launch/rpc-launch'
 import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-resolution'
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
@@ -148,7 +152,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
           prefixArgs,
           cwd,
           ...piRpcSessionlessEnvironment(env),
-          fullAccess: true
+          fullAccess: true,
+          tools: piSessionlessToolLimit(release, prefixArgs)
         })
         const success = await runAgentModelCatalogSession(
           () =>

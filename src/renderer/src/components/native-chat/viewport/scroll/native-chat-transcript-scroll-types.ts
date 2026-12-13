@@ -15,6 +15,7 @@ export type NativeChatTranscriptScrollOptions = {
   scrollToEnd: () => void
   restoreScrollOffset: (offset: number) => void
   consumeProgrammaticScroll: (event: Event, previousGeometry: ScrollGeometry | null) => boolean
+  takePendingApplicationGeometry?: () => ScrollGeometry | null
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void

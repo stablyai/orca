@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -7,7 +6,11 @@ import type { StructuredAgentSessionRequestFailure } from '../../../../native-ch
 import { AgentSessionJournalError } from '../../../../native-chat/agent-session-journal/writing/journal-write-guards'
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
-import { isSenderOwnRejection } from './chat-worker-error-words'
+import {
+  buildChatWorkerRequestError,
+  chatWorkerErrorEscalationId,
+  isSenderOwnRejection
+} from './chat-worker-error-words'
 import { readChatRequestError, unrecordedChatRequestError } from './chat-request-error-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -17,14 +20,21 @@ import { redactFailure } from './worker-turn-stop-wording'
 import {
   presenceReportId,
   sendWorkerReport,
+  type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+import {
+  chatWorkerRemoteAttachment,
+  endsWorkerAttempt,
+  settleCurrentChatWorkerTurn,
+  settleRemoteChatWorkerTurnFailure
+} from './worker-turn-failure-settlement'
 import {
   autoContinueReportId,
   isAntigravityNotFoundTurn,
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
-import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -51,14 +61,6 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   return found
 }
 
-/** The id builds before the presence table gave a failed request's report. */
-function escalationId(dispatchId: string, request: StructuredAgentSessionRequestFailure): string {
-  return `msg_chaterr_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, request.sessionId, request.kind, request.id]))
-    .digest('hex')
-    .slice(0, 24)}`
-}
-
 const REQUEST_FENCE = 'request:'
 
 /** Its worker began another turn, or rested after one, since the failure: other failed requests'
@@ -68,12 +70,16 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
-/** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
- *  was sent nothing since: no new work met the limit. A stall reminder is no new cutoff. */
-function lastReportWasUsageLimit(
+// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
+const REPEATABLE_START_FAILURES = new Set(['providerStartFailed', 'startFailed', 'restartFailed'])
+
+/** This Dispatch's latest mail to its coordinator is its escalation of this same failure kind, and the
+ *  worker was sent nothing since: no new work met it. A stall reminder is no new cutoff. */
+function lastReportWasSameFailure(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
-  from: string
+  from: string,
+  failureKind: string
 ): boolean {
   const row = db.db
     .prepare(
@@ -83,20 +89,17 @@ function lastReportWasUsageLimit(
          FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
     )
     .get(dispatchReportMailbox(db, dispatch), from)
-  if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {
-    return false
-  }
-  const cutoff = escalationSequence(db, dispatch.id, row)
-  if (cutoff === undefined) {
-    return false
-  }
-  const sentSince = db.db
-    .prepare(
-      'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
-    )
-    // A background task's wake is no new work.
-    .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
-  return sentSince === undefined
+  const cutoff =
+    row?.kind === failureKind && row.dispatch === dispatch.id
+      ? escalationSequence(db, dispatch.id, row)
+      : undefined
+  // A background task's wake is no new work.
+  const mailSql =
+    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
+  return (
+    cutoff !== undefined &&
+    !db.db.prepare(mailSql).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
+  )
 }
 
 /** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
@@ -142,7 +145,9 @@ export async function escalateChatWorkerError(
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
-    if (!db || targets.length === 0) {
+    const remote =
+      db && targets.length === 0 ? chatWorkerRemoteAttachment(request.sessionId, db) : null
+    if (!db || (targets.length === 0 && !remote)) {
       return
     }
     // What the worker did next is the newer fact: a retry it started meanwhile is not stopped.
@@ -168,8 +173,24 @@ export async function escalateChatWorkerError(
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     const limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
-        ? await readChatWorkerUsageLimit(request.sessionId, request.id)
+        ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
+    if (limit === 'moved') {
+      return
+    }
+    const baseRequestError = buildChatWorkerRequestError(request, { text, detail, kind }, limit)
+    const turnFailure =
+      request.kind === 'turn' &&
+      request.outcome === 'failure' &&
+      endsWorkerAttempt(baseRequestError)
+        ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
+        : null
+    if (remote) {
+      if (turnFailure) {
+        await settleRemoteChatWorkerTurnFailure(db, request, remote, turnFailure, deps)
+      }
+      return
+    }
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
     // mail would only fail the same restart again, so the Dispatch fails once and its Task can start
     // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
@@ -185,6 +206,7 @@ export async function escalateChatWorkerError(
       targets.every(({ dispatch }) => startedEarlier(dispatch.id))
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
+    const settlements: Promise<void>[] = []
     for (const { dispatch, from } of targets) {
       const dispatchOpen = () => {
         const current = db.getDispatchContextById(dispatch.id)
@@ -196,7 +218,10 @@ export async function escalateChatWorkerError(
       const dispatchCurrent = () =>
         dispatchOpen() && !movedOnSince(db, dispatch.id, seen.get(dispatch.id))
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
-      if (!dispatchCurrent()) {
+      if (
+        !dispatchOpen() ||
+        (!turnFailure && movedOnSince(db, dispatch.id, seen.get(dispatch.id)))
+      ) {
         continue
       }
       if (
@@ -227,7 +252,7 @@ export async function escalateChatWorkerError(
         )
         continue
       }
-      let autoContinueExhausted = false
+      let requestError = baseRequestError
       if (notFoundCandidate && !db.isWorkerStopRequested(dispatch.id)) {
         const outcome = await runAntigravityNotFoundContinue({
           db,
@@ -244,83 +269,65 @@ export async function escalateChatWorkerError(
                 reason: 'errored',
                 lastOutput: undefined,
                 requestError: {
-                  text,
+                  ...baseRequestError,
                   autoContinued: true,
-                  facts: {
-                    sessionId: request.sessionId,
-                    agent: request.agent,
-                    turnOutcome: request.outcome,
-                    requestId: request.id,
-                    error: text,
-                    autoContinued: true
-                  }
+                  facts: { ...baseRequestError.facts, autoContinued: true }
                 }
               },
               autoContinueReportId(dispatch.id),
               deps
             )
         })
-        if (
-          outcome === 'continued' ||
-          outcome === 'already-continued-this-turn' ||
-          outcome === 'superseded'
-        ) {
+        if (['continued', 'already-continued-this-turn', 'superseded'].includes(outcome)) {
           continue
         }
-        autoContinueExhausted = outcome === 'budget-spent'
+        if (outcome === 'budget-spent') {
+          requestError = {
+            ...baseRequestError,
+            autoContinueExhausted: true,
+            facts: { ...baseRequestError.facts, autoContinueExhausted: true }
+          }
+        }
         if (!dispatchCurrent()) {
           continue
         }
       }
-      observeWorker(
-        db,
-        { kind: 'local', dispatch },
-        {
-          presence: 'at-rest',
-          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
-          legacyStopKey: `request:${request.kind}:${request.id}`,
-          legacyReportId: escalationId(dispatch.id, request),
-          // The limit was the worker's last news and Orca still continues it: no news. Safe for any
-          // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
-          ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
-            ? { unreported: true as const }
-            : {}),
-          rest: {
-            from,
-            reason: 'errored',
-            lastOutput: undefined,
-            requestError: {
-              text,
-              ...(detail ? { detail } : {}),
-              ...(kind ? { kind } : {}),
-              ...(limit ? { usageLimit: limit } : {}),
-              ...(autoContinueExhausted ? { autoContinueExhausted: true as const } : {}),
-              facts: {
-                sessionId: request.sessionId,
-                agent: request.agent,
-                turnOutcome: request.outcome,
-                requestId: request.id,
-                ...(kind ? { failureKind: kind } : {}),
-                error: text,
-                ...(detail ? { detail } : {}),
-                ...(limit?.resetsAt !== undefined
-                  ? { resetsAt: new Date(limit.resetsAt).toISOString() }
-                  : {}),
-                ...(limit?.continuesAt !== undefined
-                  ? { continuesAt: new Date(limit.continuesAt).toISOString() }
-                  : {}),
-                ...(limit?.continues ? { orcaContinues: true } : {}),
-                ...(autoContinueExhausted ? { autoContinueExhausted: true } : {})
-              }
-            }
-          }
-        },
-        deps
-      )
+      const repeatKind =
+        kind && (limit?.continues || REPEATABLE_START_FAILURES.has(kind)) ? kind : undefined
+      const report = (target: WorkerTurnStopDispatch) =>
+        observeWorker(
+          db,
+          target,
+          {
+            presence: 'at-rest',
+            fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+            legacyStopKey: `request:${request.kind}:${request.id}`,
+            legacyReportId: chatWorkerErrorEscalationId(dispatch.id, request),
+            ...(repeatKind && lastReportWasSameFailure(db, dispatch, from, repeatKind)
+              ? { unreported: true as const }
+              : {}),
+            rest: { from, reason: 'errored', lastOutput: undefined, requestError }
+          },
+          deps
+        )
+      if (turnFailure) {
+        const current = () => {
+          const hit = chatWorkerDispatches(request.sessionId, db).find(
+            (c) => c.dispatch.id === dispatch.id && c.from === from
+          )
+          return hit && { kind: 'local' as const, dispatch: hit.dispatch }
+        }
+        settlements.push(
+          settleCurrentChatWorkerTurn(db, request, { ...turnFailure, from }, deps, current, report)
+        )
+        continue
+      }
+      report({ kind: 'local', dispatch })
       if (limit?.continues) {
         deps.usageLimitStall?.arm(dispatch.id)
       }
     }
+    await Promise.all(settlements)
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)
   }

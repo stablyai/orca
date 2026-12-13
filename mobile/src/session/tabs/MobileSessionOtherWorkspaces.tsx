@@ -20,6 +20,7 @@ import {
   stringParams,
   type StackNavigation
 } from '../agent-launch/launched-agent-opener'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
@@ -121,7 +122,7 @@ export function MobileSessionOtherWorkspaces({
             const pane = row.paneKey ? `&paneKey=${encodeURIComponent(row.paneKey)}` : ''
             // Pushed so Back returns here.
             router.push(
-              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}`
+              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
             )
           }}
         >

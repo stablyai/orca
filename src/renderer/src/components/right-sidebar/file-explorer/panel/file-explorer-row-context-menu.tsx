@@ -49,6 +49,7 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import { appStoreActions } from '@/store/actions'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -101,7 +102,7 @@ export function FileExplorerRowContextMenu({
   onFindInFolder
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')

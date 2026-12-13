@@ -17,15 +17,25 @@ import {
   nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  isMissingPrunableWorktreeRegistration,
+  isPrunableGitFileWorktree
+} from '../../../workspaces/removal/worktree-prunable-git-file'
+import {
+  isCheckoutMarkerAbsentForArchiveHook,
+  readCheckoutRootState
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupStoredWorktreeCompanions
+} from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, runHook } from '../../../workspace-hooks/hooks'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
@@ -40,7 +50,10 @@ import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 import { rememberPreservedBranchCleanupTarget } from './preserved-branch-cleanup'
-import { removeDeletedCheckoutMetadataAndTransientState } from './worktree-removal-ownership'
+import {
+  removeDeletedCheckoutMetadataAndTransientState,
+  stopPtysForDestructiveWorktreeRemoval
+} from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
@@ -65,9 +78,15 @@ export async function executeWorktreeRemoval(
   }
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-  const registeredWorktrees = hasLocalWorktreeGitOptions
-    ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
-    : await listGitWorktreesStrict(repo.path)
+  // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
+  const [hooks, preloadedLinkedPaths] = await Promise.all([
+    getEffectiveHooksAsync(repo),
+    getWorktreeSharedLinkPathsAsync(repo)
+  ])
+  const registeredWorktrees = await listGitWorktreesStrict(
+    repo.path,
+    hasLocalWorktreeGitOptions ? localWorktreeGitOptions : undefined
+  )
   const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
   const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
@@ -81,6 +100,12 @@ export async function executeWorktreeRemoval(
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
     ])
+  }
+  if (
+    args.requireMissingCheckout === true &&
+    (await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind !== 'absent'
+  ) {
+    return { replacementCheckoutAtPath: true }
   }
   if (
     await retryFailedRemovalUnlessRegistered(
@@ -126,23 +151,62 @@ export async function executeWorktreeRemoval(
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
   }
 
+  const missingPrunableRegistration =
+    args.requireMissingCheckout === true &&
+    (await isMissingPrunableWorktreeRegistration(registeredWorktree, localWorktreeGitOptions))
+  if (args.requireMissingCheckout === true && !missingPrunableRegistration) {
+    return { replacementCheckoutAtPath: true }
+  }
+
   // Stale registrations have no checkout to archive; missing cwd must not block metadata cleanup.
   if (
-    !usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions) &&
-    ((await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-      (args.force === true &&
-        process.platform === 'win32' &&
-        (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
-        removedMeta &&
-        (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions))))
+    missingPrunableRegistration ||
+    (!usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions) &&
+      ((await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
+        (args.force === true &&
+          process.platform === 'win32' &&
+          (isWindowsAbsolutePathLike(canonicalWorktreePath) ||
+            !!localWorktreeGitOptions.wslDistro) &&
+          removedMeta &&
+          (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))))
   ) {
-    const removalResult = await removeStaleLocalWorktreeRegistration({
+    await assertStoredWorktreeCompanionsClean(
+      store,
+      args.worktreeId,
       canonicalWorktreePath,
-      repoPath: repo.path,
-      localWorktreeGitOptions,
-      registeredWorktree,
-      deleteBranch
-    })
+      args.force,
+      removalHostId
+    )
+    const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
+    let removalCompleted = false
+    let removalResult: RemoveWorktreeResult
+    const stopSessions = () =>
+      stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+        allowUnverifiedStop: args.allowUnverifiedPtyStop
+      })
+    try {
+      if (!args.requireMissingCheckout) {
+        await stopSessions()
+      }
+      removalResult = await removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath,
+        repoPath: repo.path,
+        localWorktreeGitOptions,
+        registeredWorktree,
+        deleteBranch,
+        force: args.force === true,
+        requireMissingCheckout: args.requireMissingCheckout === true
+      })
+      if (removalResult.replacementCheckoutAtPath) {
+        return removalResult
+      }
+      removalCompleted = true
+    } finally {
+      await removalGate.finish(removalCompleted)
+    }
+    if (args.requireMissingCheckout) {
+      await stopSessions()
+    }
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -182,10 +246,7 @@ export async function executeWorktreeRemoval(
     }
   }
 
-  const hooks = getEffectiveHooks(repo)
-
   const archiveScript = hooks?.scripts.archive
-
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   const willCheckOrRunArchiveHook = Boolean(archiveScript && !args.skipArchive)
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -214,9 +275,7 @@ export async function executeWorktreeRemoval(
           result,
           allowFailure: args.allowFailedArchiveHook === true
         })
-        if (!archiveHookOverride) {
-          archiveHookRan = true
-        }
+        archiveHookRan = !archiveHookOverride
       })
     }
   }
@@ -227,14 +286,12 @@ export async function executeWorktreeRemoval(
     ...(archiveHookSkipped ? { archiveHookSkipped } : {})
   }
   // Reuse the initial listing only when zero async I/O or Git mutations ran since it returned.
-  const staleCheckMayDoIo =
-    registeredWorktree.prunable === true || (args.force === true && process.platform === 'win32')
-  const companionCheckMayDoIo = !args.force && Boolean(removedMeta?.taskFolderMembers)
   const canReusePrelisted =
     registeredWorktrees.includes(registeredWorktree) &&
-    !staleCheckMayDoIo &&
+    registeredWorktree.prunable !== true &&
+    !(args.force === true && process.platform === 'win32') &&
     !willCheckOrRunArchiveHook &&
-    !companionCheckMayDoIo &&
+    !(!args.force && Boolean(removedMeta?.taskFolderMembers)) &&
     !args.expectedCheckout
   return removeRegisteredLocalWorktree(
     context,
@@ -248,6 +305,7 @@ export async function executeWorktreeRemoval(
     hasLocalWorktreeGitOptions,
     deleteBranch,
     canReusePrelisted ? registeredWorktrees : undefined,
-    archiveHookOutcome
+    archiveHookOutcome,
+    preloadedLinkedPaths
   )
 }

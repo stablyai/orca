@@ -1,8 +1,11 @@
 // The Bots section with two bot groups: each group one row of faces, its members under it while
 // open, then the bots in no group.
+import { useEffect } from 'react'
+import { setSidebarKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -147,6 +150,60 @@ export const folded = groupsFixture(261, null)
 
 /** Research team open: its four bots one step in under it; Release crew stays one row. */
 export const groupOpen = groupsFixture(261, 'local/group-research')
+
+const roomHome = 'folder:fw-group-research'
+
+function PreviewMember(): React.ReactNode {
+  useEffect(() => {
+    setSidebarKeyboardPreview({
+      from: { worktreeId: roomHome, executionHostId: 'local' },
+      worktreeId: 'folder:fw-web-scout',
+      executionHostId: 'local',
+      botEntryKey: 'local/web-scout'
+    })
+    return () => setSidebarKeyboardPreview(null)
+  }, [])
+  return groupOpen.render()
+}
+
+/** Holding Next from the open room highlights Web scout alone. */
+export const memberPreview = defineFixture({
+  ...groupOpen,
+  store: {
+    ...groupOpen.store,
+    activeView: 'terminal',
+    activeWorkspaceKey: roomHome,
+    activeWorkspaceExecutionHostId: 'local',
+    activeGroupIdByWorktree: { [roomHome]: 'tabs' },
+    groupsByWorktree: {
+      [roomHome]: [
+        makeTabGroup({ id: 'tabs', worktreeId: roomHome, activeTabId: 'room', tabOrder: ['room'] })
+      ]
+    },
+    unifiedTabsByWorktree: {
+      [roomHome]: [
+        makeUnifiedTab({
+          id: 'room',
+          worktreeId: roomHome,
+          groupId: 'tabs',
+          contentType: 'room',
+          entityId: 'group-research'
+        })
+      ]
+    }
+  },
+  render: () => <PreviewMember />,
+  interact: async (frame) => {
+    await waitFor(() => {
+      const active = frame.querySelectorAll('[data-worktree-card-active="primary"]')
+      return active.length === 1 &&
+        active[0]?.closest('[data-bot-sidebar-entry]')?.getAttribute('data-bot-sidebar-entry') ===
+          'local/web-scout'
+        ? active[0]
+        : null
+    })
+  }
+})
 
 /** The sidebar's narrowest width with a group open: the strips slim down. */
 export const narrow = groupsFixture(220, 'local/group-research')

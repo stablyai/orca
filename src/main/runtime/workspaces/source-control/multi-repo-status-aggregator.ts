@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import type {
   DiscoveredGitRepoRoot,
   MultiRepoFileChange,
@@ -104,7 +105,14 @@ async function queryRepoStatus(
   try {
     const result = await runProcess({
       program: 'git',
-      args: ['status', '--porcelain=v2', '--branch', '-uall', '-z'],
+      args: [
+        ...windowsLongPathGitArgs(root.rootPath),
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '-uall',
+        '-z'
+      ],
       cwd: root.rootPath,
       ...(ceilingDir ? { env: { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } } : {})
     })

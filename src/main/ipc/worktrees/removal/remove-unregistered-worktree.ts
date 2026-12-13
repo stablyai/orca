@@ -24,6 +24,7 @@ import {
   captureAcceptedCheckoutGuard,
   proveOrphanedCheckoutGuard,
   readCheckoutMarkerState,
+  readCheckoutRootState,
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
@@ -55,6 +56,7 @@ export async function removeUnregisteredWorktree(
   const removalHome = resolveWorktreeRemovalHomeForHost(removalHostId)
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (
+    !args.requireMissingCheckout &&
     canCleanupUnregisteredOrcaWorktreeDirectory({
       meta: removedMeta
     })
@@ -68,9 +70,13 @@ export async function removeUnregisteredWorktree(
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
   const markerAbsent =
+    !args.requireMissingCheckout &&
     !canCleanOrphanedDirectory &&
     (await readCheckoutMarkerState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
-  if (canCleanOrphanedDirectory || (native && removedMeta && !markerAbsent)) {
+  if (
+    !args.requireMissingCheckout &&
+    (canCleanOrphanedDirectory || (native && removedMeta && !markerAbsent))
+  ) {
     assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
@@ -126,10 +132,24 @@ export async function removeUnregisteredWorktree(
       ? { archiveHookSkipped: { reason: 'not-attempted' } }
       : {}
   }
-  if (await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)) {
+  const pathMissing = args.requireMissingCheckout
+    ? (await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind === 'absent'
+    : await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)
+  if (args.requireMissingCheckout && !pathMissing) {
+    return { replacementCheckoutAtPath: true }
+  }
+  if (pathMissing) {
     if (!args.force && !removedMeta) {
       // Without persisted ownership, require renderer recovery approval before deleting unregistered state.
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
+    }
+    if (args.requireMissingCheckout) {
+      await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
+        allowUnverifiedStop: args.allowUnverifiedPtyStop
+      })
+      if ((await readCheckoutRootState(worktreePath, localWorktreeGitOptions)).kind !== 'absent') {
+        return { replacementCheckoutAtPath: true }
+      }
     }
     // Persisted metadata proves an already-missing path was Orca-owned; cleanup needs no force.
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, worktreePath, {

@@ -122,6 +122,8 @@ type RetiredGlobalSettings = {
   botsOnboardingCardHidden?: unknown
   // Experimental terminal-pane attention highlight was removed.
   experimentalTerminalAttention?: unknown
+  // Rust terminal host graduated out of Experimental and is now enabled by default.
+  experimentalRustTerminalHost?: unknown
 }
 
 // Orca's own agy and its retired ACP server lived here; users install agy themselves now.
@@ -172,6 +174,7 @@ export function stripRetiredGlobalSettings(
     experimentalAccountSwitching: retiredAccountSwitchingExperiment,
     botsOnboardingCardHidden: _retiredBotsOnboardingCardHidden,
     experimentalTerminalAttention: _retiredTerminalAttentionExperiment,
+    experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
   void _retiredChatPermissionCopies
@@ -192,6 +195,7 @@ export function stripRetiredGlobalSettings(
   void _retiredAntigravityUsageOptIn
   void _retiredBotsOnboardingCardHidden
   void _retiredTerminalAttentionExperiment
+  void _retiredRustTerminalHostExperiment
   // Keep auto-switching off for profiles where the retired experiment had been turned back off,
   // and migrate legacy { acceptedAt } / null records to booleans.
   if (

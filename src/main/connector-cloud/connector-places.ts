@@ -9,15 +9,22 @@ import {
   type ConnectorBotWorkspace
 } from '../../shared/connectors/connector-cloud-contract'
 import {
+  botDiscordServers,
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  discordMembersOf,
   gitHubMembersOf,
   linearMembersOf,
   slackMembersOf,
   type Bot,
   type BotMember
 } from '../../shared/bot-types'
+import {
+  DISCORD_MEMBER_PATTERN,
+  DISCORD_SNOWFLAKE_PATTERN,
+  DISCORD_WORKSPACE
+} from '../../shared/connector-bot-discord-contract'
 import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
 import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
 import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '../../shared/bots/bot-team-shares'
@@ -95,11 +102,11 @@ function cardField(bot: Bot, google: boolean): { agentCard?: AgentCard } {
   return agentCard ? { agentCard } : {}
 }
 
-/** A bot's GitHub people go on each installation, so a bot over its share drops installations from the end. */
+/** Drops trailing Discord and GitHub rows when an entry exceeds its hello byte budget. */
 function withinBotBudget(bot: ConnectorBot): ConnectorBot {
   const workspaces = [...(bot.sharedAppWorkspaces ?? [])]
   while (
-    workspaces.at(-1)?.source === 'github' &&
+    (workspaces.at(-1)?.source === 'discord' || workspaces.at(-1)?.source === 'github') &&
     Buffer.byteLength(JSON.stringify({ ...bot, sharedAppWorkspaces: workspaces })) >
       BOT_HELLO_BUDGET_BYTES
   ) {
@@ -165,6 +172,36 @@ export function connectorBots(
         members: people(workspaceId)
       }))
   }
+  // Put the DM row first among Discord rows (after Linear and GitHub in the 8-row cap); roles (&<roleId>) bypass PLAIN_ID.
+  const discordWorkspaces = (bot: Bot): ConnectorBotWorkspace[] => {
+    const seen = new Set<string>()
+    const servers = botDiscordServers(bot).filter((server) => {
+      if (!DISCORD_SNOWFLAKE_PATTERN.test(server.guildId) || seen.has(server.guildId)) {
+        return false
+      }
+      seen.add(server.guildId)
+      return true
+    })
+    if (servers.length === 0) {
+      return []
+    }
+    return [
+      { source: 'discord' as const, workspaceId: DISCORD_WORKSPACE, members: [] },
+      ...servers.map((server) => ({
+        source: 'discord' as const,
+        workspaceId: server.guildId,
+        members: discordMembersOf(bot.members, server.guildId)
+          .map((member) => member.id)
+          .filter(
+            (id) =>
+              id.length <= maxBotWorkspaceMemberIdLength &&
+              DISCORD_MEMBER_PATTERN.test(id) &&
+              id !== `&${server.guildId}`
+          )
+          .slice(0, maxBotWorkspaceMembers)
+      }))
+    ]
+  }
   // First and never dropped: a cloud with rows reads a workspace without one as the owner's alone.
   const slackWorkspaces = (bot: Bot): ConnectorBotWorkspace[] => {
     if (!sendSlack) {
@@ -228,7 +265,8 @@ export function connectorBots(
                 (id) => !bot.github?.removedInstallationIds?.includes(id)
               )
             )
-          : [])
+          : []),
+        ...discordWorkspaces(bot)
       ]),
       ...sharedWith(bot.shares),
       ...purposeField(purposeOf(bot.id)),

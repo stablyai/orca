@@ -42,6 +42,14 @@ export function isActiveCloudFlagOn(flag: string): boolean {
   return flags !== undefined && flags !== null && Object.hasOwn(flags, flag) && flags[flag] === true
 }
 
+/** True only while the signed-in account's own session sends the flag as false. */
+export function isActiveCloudFlagOff(flag: string): boolean {
+  const flags = getActiveCloudSession()?.capabilities?.flags
+  return (
+    flags !== undefined && flags !== null && Object.hasOwn(flags, flag) && flags[flag] === false
+  )
+}
+
 export function getActivePolicyRefreshState(): 'governed' | 'member' | 'personal' | undefined {
   const session = getActiveCloudSession()
   if (!session) {

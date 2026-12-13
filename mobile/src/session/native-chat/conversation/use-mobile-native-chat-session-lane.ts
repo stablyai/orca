@@ -55,7 +55,11 @@ export function useMobileNativeChatSessionLane({
   /** What the chat's controller shows from this lane as is. */
   controllerFields: Pick<
     MobileNativeChatController,
-    'nativeChatSessionCommands' | 'nativeChatWorkerApprovals' | 'nativeChatWorkerDock'
+    | 'nativeChatSessionCommands'
+    | 'nativeChatWorkerApprovals'
+    | 'nativeChatWorkerDock'
+    | 'nativeChatPromptSuggestion'
+    | 'nativeChatRewindUnavailable'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -99,6 +103,7 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
+    showsPromptSuggestions: true,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
@@ -130,7 +135,9 @@ export function useMobileNativeChatSessionLane({
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
-      nativeChatWorkerDock: workerDock
+      nativeChatWorkerDock: workerDock,
+      nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
+      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null
     }
   }
 }

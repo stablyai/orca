@@ -1,6 +1,10 @@
 import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
 import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
 import { compareFileNames } from '../../../../src/shared/file-listing/file-name-sort'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {
@@ -187,7 +191,7 @@ export function listedPathMatches(
   /** Paths already shown, which take none of the limit. */
   skip: ReadonlySet<string>
 ): string[] {
-  const needle = query.trim().toLowerCase()
+  const composedQuery = toComposedSearchQuery(query.trim())
   const found: string[] = []
   const visit = (relativePath: string): void => {
     const entries = getDirectoryCacheState(cache, relativePath)?.entries ?? []
@@ -197,7 +201,7 @@ export function listedPathMatches(
       }
       const childPath = joinRelativePath(relativePath, entry.name)
       const path = entry.isDirectory ? `${childPath}/` : childPath
-      if (entry.name.toLowerCase().includes(needle) && !skip.has(path)) {
+      if (includesComposedSearchText(entry.name.toLowerCase(), composedQuery) && !skip.has(path)) {
         found.push(path)
       }
       if (entry.isDirectory) {
@@ -205,7 +209,7 @@ export function listedPathMatches(
       }
     }
   }
-  if (needle !== '') {
+  if (composedQuery.lower !== '') {
     visit('')
   }
   return found

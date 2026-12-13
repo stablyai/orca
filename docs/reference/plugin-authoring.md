@@ -120,11 +120,10 @@ warning. It is a hint, not a promise: Orca keeps only a few hidden pages and sti
 room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or
 its page crashes.
 
-A closed page gets no notice. In an isolated frame (the desktop default) a hidden page is expected to
-see `document.visibilityState` `hidden` and slower timers, so save what matters and pause polling and
-animation on `visibilitychange` to `hidden`. This has not yet been confirmed inside a plugin frame,
-so do not rely on it alone. With isolated frames turned off, or in a browser client, the page gets no
-such signal, so save as you go. A kept page holds its memory the whole time it is hidden.
+A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`,
+`visibilitychange` or slowed timers to learn that your panel is hidden: a kept page may see none of
+them and keep running at full speed. Keep its polling, animation and other background work light. It
+also holds its memory the whole time it is hidden.
 
 #### Files and assets
 

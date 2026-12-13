@@ -369,6 +369,7 @@ it('does not fall back to seeding a B-stamped reading when outgoingAccountId is 
       login: {
         kind: 'keychain',
         fingerprint: 'fp-bob',
+        rewrites: 0,
         accountId: 'acc-bob',
         email: 'bob@example.com'
       }

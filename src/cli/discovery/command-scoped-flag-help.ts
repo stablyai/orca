@@ -6,6 +6,9 @@ const FILE_OPEN_FOCUS_HELP =
 
 const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
 
+const BOT_ITEM_FORCE_HELP =
+  '--force                Close the item even if an open or draft PR, live worker or active wait is linked'
+
 const AGENT_ID_FLAG_HELP =
   "--id <id>              The agent's orca_session_id: ID; also accepted positionally"
 
@@ -20,9 +23,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item set': {
     title: BOT_ITEM_TITLE_HELP,
     comment: '--comment <text>       Add a comment with this change',
-    'expected-version': '--expected-version <n> Only write if the item is still at this version'
+    'expected-version': '--expected-version <n> Only write if the item is still at this version',
+    force:
+      '--force                Close the item even if open work is linked (with --status done or canceled)'
   },
   'bot item comment': { text: "--text <text>          The comment's text" },
+  'bot item done': { force: BOT_ITEM_FORCE_HELP },
+  'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'agent list': {
@@ -43,6 +50,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent wait': {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
+  },
+  'emulator gesture': {
+    points: '--points <json>        Touch points JSON (see Notes); also accepted positionally'
   },
   'extension reload': {
     'extension-id':
@@ -112,6 +122,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'environment stop': {
     yes: '--yes                  Confirm stopping the server and unlinking it from this machine'
   },
+  serve: {
+    force:
+      '--force                Try to start anyway when serve refuses because an earlier start failed (see Notes)'
+  },
+  'project setup-delete': {
+    force:
+      '--force                Remove the setup even if the project has open terminals or saved workspace details'
+  },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
     column: '--column <n>           Cursor column (1-based; requires --line)',
@@ -151,14 +169,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',
     for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
     file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',
-    on: '--on <server>          Mail a terminal or chat agent on a paired Orca server (do not use --environment)',
+    on: '--on <server>          Mail a terminal, chat agent or bot:<name> on a paired Orca server (do not use --environment)',
     'on-client': '--on-client <computer> Mail a bot on a paired computer',
     run: '--run <run_id>         Run ID when not inferred from caller or recipient',
     subject: '--subject <text>       Message subject (required)',
     body: '--body <text>          Message body text',
     'body-file':
       '--body-file <path|->   Read message body from a file or stdin (avoids shell quoting)',
-    type: '--type <type>          status (default), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question',
+    type: '--type <type>          status (default, except --to bot:<name> without --on or --on-client, which needs an explicit --type handoff, question or status), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question',
     priority: '--priority <level>     Message priority: normal, high, or urgent',
     delivery:
       '--delivery <queue|immediate> Default: queue; immediate refuses busy, held, or settled local workers',

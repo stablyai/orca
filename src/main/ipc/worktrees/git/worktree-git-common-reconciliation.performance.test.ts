@@ -208,8 +208,8 @@ it('leaves the fleet alone between five-minute sweeps while the watcher is prima
   const { unsubscribe: stop } = await startReconciliation()
   fs.stats = 0
   await vi.advanceTimersByTimeAsync(10 * 60_000)
-  // Two timed sweeps: 7 stats per entry plus the worktrees directory; the 30 s cadence spent ~129k stats here.
-  expect(fs.stats).toBeLessThanOrEqual(2 * (FLEET * 7 + 1))
+  // Two sliced 5-minute sweeps: 7 stats per entry plus 1 worktrees-dir stat per 256-entry slice.
+  expect(fs.stats).toBeLessThanOrEqual(2 * (FLEET * 7 + Math.ceil(FLEET / 256)))
   await stop()
 })
 
@@ -248,7 +248,7 @@ it('reconciles on focus again after a polling-fallback restart', async () => {
   const reconciliation = await startReconciliation()
   await reconciliation.unsubscribe()
   await reconciliation.ensureStarted()
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(30_000)
   const added = addWorktreeEntry('after-restart')
   focus?.()
   await vi.advanceTimersByTimeAsync(0)

@@ -23,6 +23,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { useAppStore } from '../../../store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
+import { appStoreActions } from '@/store/actions'
 
 // Permissions in prompt order, then apps by scheme; apps can't be blocked, only asked again.
 function sitePermissionRows(
@@ -97,7 +98,7 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   const t = useTranslate()
   const profiles =
     useAppStore((s) => s.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]) ?? NO_PROFILES
-  const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
+  const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
   const [selectedProfileId, setSelectedProfileId] = useState('default')
   const profileId = profiles.some((profile) => profile.id === selectedProfileId)
     ? selectedProfileId

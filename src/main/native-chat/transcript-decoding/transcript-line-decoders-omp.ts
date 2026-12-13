@@ -16,12 +16,36 @@ import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
 import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
+import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+
+const OMP_TODO_REMINDER_PREFIX =
+  /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
 
 export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
+  return decodeOmpRecord(parseJsonObject(line), fallbackId)
+}
+
+/** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
+export function decodeOmpChatTranscriptLine(
+  line: string,
+  fallbackId: string
+): NativeChatMessage | null {
   const record = parseJsonObject(line)
+  const row = decodeOmpRecord(record, fallbackId)
+  return row &&
+    asRecord(record?.message)?.role === 'developer' &&
+    isOmpTodoReminderBlocks(row.blocks)
+    ? { ...row, blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }] }
+    : row
+}
+
+function decodeOmpRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
@@ -43,8 +67,7 @@ export function decodeOmpTranscriptLine(
   }
 
   if (record.type === 'custom_message') {
-    // Match OMP visibility: undisplayed custom messages are hidden extension state.
-    const customBlocks = record.display === true ? ompCustomMessageBlocks(record) : []
+    const customBlocks = displayedCustomMessageBlocks(record)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -127,6 +150,10 @@ export function decodeOmpTranscriptLine(
   return { id, role: role === 'user' ? 'user' : 'system', blocks, timestamp, source: 'transcript' }
 }
 
+function isOmpTodoReminderBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.some((block) => block.type === 'text' && OMP_TODO_REMINDER_PREFIX.test(block.text))
+}
+
 function ompServing(
   message: Record<string, unknown>
 ): Pick<NativeChatMessage, 'model' | 'provider' | 'usage'> {
@@ -198,6 +225,11 @@ function ompFileMentionPaths(files: unknown): string[] {
     }
   }
   return paths
+}
+
+/** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
+export function displayedCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  return record.display === true ? ompCustomMessageBlocks(record) : []
 }
 
 function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {

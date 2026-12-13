@@ -7,6 +7,7 @@ import type {
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
 
@@ -54,10 +55,17 @@ export async function acpProcessCwd(launch: {
 /** Resolves user launch overrides (filtered user args and fullAccess under `own`), gated off for read-only/tool-free runs. */
 export async function resolveAcpLaunchUserOverrides(
   invocation: Pick<AcpLaunchInvocation, 'spec' | 'env' | 'kept'>,
-  basis: Pick<StructuredAgentLaunchBasis, 'permissionMode' | 'readOnly' | 'toolFree' | 'record'>,
+  basis: Pick<StructuredAgentLaunchBasis, 'permissionMode' | 'readOnly' | 'toolFree'> & {
+    record: Pick<StructuredAgentLaunchBasis['record'], 'launchArgs'>
+  },
   resolveLaunchArgs?: () => Promise<string[]> | string[],
   cwd?: string
-): Promise<{ userArgs: string[]; kept: AcpKeptLaunch | undefined; fullAccess: boolean }> {
+): Promise<{
+  userArgs: string[]
+  kept: AcpKeptLaunch | undefined
+  fullAccess: boolean
+  allowUserOverrides: boolean
+}> {
   const { spec, env } = invocation
   const allowUserOverrides = !basis.readOnly && !basis.toolFree
   let { kept } = invocation
@@ -78,5 +86,16 @@ export async function resolveAcpLaunchUserOverrides(
     (basis.permissionMode === 'full-access' ||
       (basis.permissionMode === 'own' &&
         (await spec.ownPermissionGrantsFullAccess?.(env)) === true))
-  return { userArgs, kept, fullAccess }
+  return { userArgs, kept, fullAccess, allowUserOverrides }
+}
+
+/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
+export function acpProcessEnvironment(launch: {
+  spec: AcpLaunchSpec
+  env: Record<string, string>
+  envToDelete: string[]
+}): { env: Record<string, string>; envToDelete: string[] } {
+  return launch.spec.sharedToolProcess
+    ? withoutCallerIdentity(launch.env, launch.envToDelete)
+    : { env: launch.env, envToDelete: launch.envToDelete }
 }

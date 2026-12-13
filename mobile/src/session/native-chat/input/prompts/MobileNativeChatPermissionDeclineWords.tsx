@@ -8,6 +8,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../../../platform/text-input/text-input-fit-height'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -86,16 +87,15 @@ export function useMobileNativeChatPermissionDeclineWords(
               ? t('chat.permission.declineWordsPlan', 'Or tell {{agent}} what to change…', agent)
               : t('chat.permission.declineWords', 'Or tell {{agent}} what to do instead…', agent)
           }
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.textSecondary}
           selectionColor={colors.accentBlue}
           multiline
           textAlignVertical="top"
           style={[
             styles.input,
             { maxHeight },
-            contentHeight !== undefined && {
-              height: Math.min(maxHeight, Math.max(COMPOSER_LINE_HEIGHT, contentHeight))
-            },
+            contentHeight !== undefined &&
+              fitTextInputHeight(Math.max(COMPOSER_LINE_HEIGHT, contentHeight), maxHeight),
             pending !== null && styles.disabled
           ]}
         />

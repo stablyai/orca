@@ -264,3 +264,45 @@ describe('ACP form answers with files', () => {
     ).toBe(false)
   })
 })
+
+function defaultQuestions(properties: Record<string, unknown>) {
+  const { body } = acpFormElicitationPresentation({
+    mode: 'form',
+    message: 'Configure',
+    requestedSchema: { properties }
+  })
+  return body.kind === 'question' ? (body.questions ?? []) : []
+}
+
+describe('ACP form defaults', () => {
+  it('marks every choice a boolean or array default names, and ignores one not offered', () => {
+    const questions = defaultQuestions({
+      notify: { type: 'boolean', title: 'Notify', default: false },
+      colors: {
+        type: 'array',
+        title: 'Colors',
+        items: { anyOf: [...options, { const: 'option_2', title: 'Red' }] },
+        default: ['option_0', 'option_2', 'missing']
+      },
+      size: { type: 'string', title: 'Size', enum: ['S', 'M'], default: 'XL' }
+    })
+    expect(questions.map((question) => question.options.map((option) => option.label))).toEqual([
+      ['Yes', 'No (Recommended)'],
+      ['Blue (Recommended)', 'Green', 'Red (Recommended)'],
+      ['S', 'M']
+    ])
+  })
+
+  it('seeds a number field with its default as written, unless it does not fit the field', () => {
+    const questions = defaultQuestions({
+      replicas: { type: 'integer', title: 'Replicas', default: 1000000 },
+      cpu: { type: 'number', title: 'CPU cores', default: 0.1 },
+      shards: { type: 'integer', title: 'Shards', default: 2.5 }
+    })
+    expect(questions.map((question) => question.freeTextInput)).toEqual([
+      { initialValue: '1000000', typedValue: true },
+      { initialValue: '0.1', typedValue: true },
+      { typedValue: true }
+    ])
+  })
+})

@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
 import {
@@ -11,6 +12,11 @@ import {
   publishDaemonPidFile
 } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
+
+vi.mock('../endpoint/identity/daemon-pid-identity', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  inspectDaemonProcessIdentity: vi.fn()
+}))
 
 // A daemon creates its pid file before writing it, so an empty record may belong to a live daemon.
 describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid record', () => {
@@ -57,6 +63,111 @@ describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid
         liveOwnerSurvived: true
       })
       expect(existsSync(pidPath())).toBe(true)
+    }
+  )
+})
+
+const errno = (code: string): Error => Object.assign(new Error(code), { code })
+
+// Windows libuv reports a missing or exited process as ESRCH and ERROR_ACCESS_DENIED as EPERM.
+describe('killStaleDaemon signal errors', () => {
+  const daemonPid = 4_242_424
+  let dir = ''
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-stale-kill-'))
+    publishDaemonPidFile(getDaemonPidPath(dir), { pid: daemonPid, startedAtMs: 1 })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  // A failed signal-0 check reads 'unknown' to the real inspector unless it is ESRCH.
+  const run = async (
+    signalError: { at: 'SIGTERM-wait' | 'SIGKILL' | 'SIGKILL-wait'; error: Error },
+    recheck: 'match' | 'unknown'
+  ) => {
+    let sigkillSent = false
+    const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      expect(pid).toBe(daemonPid)
+      if (signal === 'SIGKILL') {
+        if (signalError.at === 'SIGKILL') {
+          throw signalError.error
+        }
+        sigkillSent = true
+      } else if (signal === 0) {
+        const phase = sigkillSent ? 'SIGKILL-wait' : 'SIGTERM-wait'
+        if (signalError.at === phase) {
+          throw signalError.error
+        }
+      }
+      return true
+    })
+    vi.mocked(inspectDaemonProcessIdentity)
+      .mockReset()
+      .mockResolvedValueOnce('match')
+      .mockResolvedValueOnce(recheck)
+    let settled = false
+    const outcome = killStaleDaemon(
+      dir,
+      getDaemonSocketPath(dir),
+      getDaemonTokenPath(dir),
+      undefined,
+      {
+        // A wedged daemon's endpoint times out, which proves nothing.
+        probeEndpoint: async () => 'unknown'
+      }
+    ).finally(() => {
+      settled = true
+    })
+    while (!settled) {
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    return {
+      outcome: await outcome,
+      recordKept: existsSync(getDaemonPidPath(dir)),
+      sentSigkill: kill.mock.calls.some(([, signal]) => signal === 'SIGKILL')
+    }
+  }
+
+  const unconfirmed = [errno('EPERM'), errno('EACCES'), new Error('unexpected')]
+
+  it.each(['SIGTERM-wait', 'SIGKILL', 'SIGKILL-wait'] as const)(
+    'treats ESRCH at %s as a confirmed exit',
+    async (at) => {
+      const result = await run({ at, error: errno('ESRCH') }, 'match')
+      expect(result.outcome).toEqual({ killed: true, liveOwnerSurvived: false })
+      expect(result.recordKept).toBe(false)
+    }
+  )
+
+  it.each(unconfirmed)(
+    'keeps the owner and its record when signal 0 fails with %s after SIGTERM',
+    async (error) => {
+      const result = await run({ at: 'SIGTERM-wait', error }, 'unknown')
+      expect(result.outcome).toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(result.recordKept).toBe(true)
+      expect(result.sentSigkill).toBe(false)
+    }
+  )
+
+  it.each(unconfirmed)(
+    'keeps the owner and its record when SIGKILL fails with %s',
+    async (error) => {
+      const result = await run({ at: 'SIGKILL', error }, 'match')
+      expect(result.outcome).toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(result.recordKept).toBe(true)
+    }
+  )
+
+  it.each(unconfirmed)(
+    'keeps the owner and its record when signal 0 fails with %s after SIGKILL',
+    async (error) => {
+      const result = await run({ at: 'SIGKILL-wait', error }, 'match')
+      expect(result.outcome).toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(result.recordKept).toBe(true)
     }
   )
 })

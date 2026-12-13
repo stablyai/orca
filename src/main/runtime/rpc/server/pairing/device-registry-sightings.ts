@@ -9,6 +9,8 @@ import {
   pendingPairingOffers
 } from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
+import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import { mobileDeviceLabelSpecificity } from '../../../../../shared/remote-runtime/pairing/mobile-device-label'
 
 // Coalesce reconnect bookkeeping: each Windows save otherwise spawns synchronous ACL PowerShell twice.
 const LAST_SEEN_FLUSH_DELAY_MS = 250
@@ -20,7 +22,6 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** First sightings this session, kept even when their persist failed. */
   protected readonly seenDeviceIds = new Set<string>()
   private readonly pendingFirstPairingNotifications = new Set<string>()
-  private firstSightingRetryPending = false
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
   listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {
@@ -70,7 +71,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     } catch (error) {
       // Keep the sighting in memory so any later save writes it, and retry until one lands.
       this.devices = this.devices.map((d) => (d.deviceId === deviceId ? sight(d) : d))
-      this.firstSightingRetryPending = true
+      this.deferredRetryPending = true
       this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
       throw error
     }
@@ -109,6 +110,22 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     return this.pendingFirstPairingNotifications.delete(deviceId) ? existing : null
   }
 
+  /** Upgrade a generic/date-based mobile label in memory and coalesce disk persistence with deferred sightings. */
+  refreshMobileDeviceLabel(deviceId: string, label: unknown): boolean {
+    const current = this.getDevice(deviceId)
+    const nextName = current ? upgradedMobileDeviceLabel(current, label) : null
+    if (!nextName) {
+      return false
+    }
+    this.devices = this.devices.map((device) =>
+      device.deviceId === deviceId ? { ...device, name: nextName } : device
+    )
+    this.deferredRetryPending = true
+    this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS)
+    this.publishPairedDevicesChange(this.devices)
+    return true
+  }
+
   private scheduleLastSeenFlush(delayMs: number): void {
     if (!this.pendingLastSeenFlush) {
       this.pendingLastSeenFlush = setTimeout(() => this.flushPendingLastSeen(), delayMs)
@@ -124,14 +141,29 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     // Failed bookkeeping must not terminate the runtime.
     try {
       this.devices = this.save(this.devices)
-      this.firstSightingRetryPending = false
     } catch (error) {
       console.error('[runtime] Failed to persist device lastSeen:', error)
-      if (this.firstSightingRetryPending) {
+      if (this.deferredRetryPending) {
         this.scheduleLastSeenFlush(FIRST_SIGHTING_RETRY_MS)
       }
     }
   }
+}
+
+function upgradedMobileDeviceLabel(device: DeviceEntry, label: unknown): string | null {
+  if (
+    device.scope !== 'mobile' ||
+    device.credentialKind !== 'device-key' ||
+    device.parentDeviceId !== undefined ||
+    device.ephemeral === true
+  ) {
+    return null
+  }
+  const name = sanitizeDeviceLabel(label, device.name)
+  return name !== device.name &&
+    mobileDeviceLabelSpecificity(name) > mobileDeviceLabelSpecificity(device.name)
+    ? name
+    : null
 }
 
 function seen(device: DeviceEntry, seenAt: number, sourceClass?: NetworkSourceClass): DeviceEntry {

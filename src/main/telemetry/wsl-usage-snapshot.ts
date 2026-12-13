@@ -6,7 +6,15 @@ import type {
 } from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
-import { isDrvfsLinuxPath, parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import {
+  isDrvfsLinuxPath,
+  parseWslUncPath,
+  wslHostMovableDistroOfPath
+} from '../../shared/file-access/wsl-paths'
+import { wslMoveHostDistro } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
+import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -19,9 +27,13 @@ export type WslUsageProject = {
   kind: 'git' | 'folder'
   /** Distro name, or null for "the default distro"; only ever counted. */
   distro: string | null
+  /** A movable `\\wsl$` project run from Windows; `moved` once a move took it to the host. */
+  bridge?: 'unmoved' | 'moved'
 }
 
 export type WslUsageDistro = {
+  /** Only joins bridge projects to their WSL version; never sent. */
+  distro?: string
   version: 1 | 2 | null
   state: 'running' | 'stopped'
 }
@@ -44,6 +56,9 @@ export type WslUsageSnapshotInput = {
   wslHostsPolicy?: WslHostsPolicyState | null
   /** What an applied block asks for moved projects; absent when nothing blocks. */
   wslHostsMovedProjects?: WslHostsMovedProjects | null
+  /** The move orchestrator's records; null or absent while it isn't running. */
+  moveRecords?: readonly WslMoveOrchestratorRecord[] | null
+  autoMoveState?: WslMoveAutoMoveState
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -70,13 +85,20 @@ function runtimeWslDistro(resolution: ProjectExecutionRuntimeResolution | undefi
 
 /** A project on this machine: in a distro when its path is a `\\wsl$` share, else a Windows drive run through WSL. */
 export function classifyLocalWslProject(
-  repo: Pick<Repo, 'path' | 'kind'>,
+  repo: Pick<Repo, 'id' | 'path' | 'kind' | 'orcadRetained'>,
   resolution: ProjectExecutionRuntimeResolution | undefined
 ): WslUsageProject | null {
   const kind = repo.kind === 'folder' ? 'folder' : 'git'
   const unc = parseWslUncPath(repo.path)
   if (unc) {
-    return { location: 'distro_fs', kind, distro: unc.distro }
+    // A `\\wsl$\<d>\mnt\c` path is a Windows drive the mover refuses, so it is no bridge project.
+    if (!wslHostMovableDistroOfPath(repo.path)) {
+      return { location: 'distro_fs', kind, distro: unc.distro }
+    }
+    // Moved per the journal (as the orchestrator's in-use check reads it), or its retained source row.
+    const moved =
+      repo.orcadRetained !== undefined || wslMoveHostDistro({ repoId: repo.id }) !== null
+    return { location: 'distro_fs', kind, distro: unc.distro, bridge: moved ? 'moved' : 'unmoved' }
   }
   const runtime = runtimeWslDistro(resolution)
   return runtime.wsl ? { location: 'windows_drive', kind, distro: runtime.distro } : null
@@ -134,6 +156,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.wslHostsPolicy ? { wsl_hosts_policy: input.wslHostsPolicy } : {}),
     ...(input.wslHostsMovedProjects
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }
-      : {})
+      : {}),
+    ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
+    ...countWslBridgeProjects(
+      projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
+      new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
+      input.moveRecords ?? null
+    )
   }
 }

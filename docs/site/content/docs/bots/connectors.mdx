@@ -92,6 +92,13 @@ GitHub events can start automations:
 
 Things you do yourself on GitHub, such as comments, reviews or pushes, don't start the bot, since it works as you there. A rule for pull requests you open, such as "review my new PRs", is the exception. Changes GitHub reports, such as CI results, merge conflicts, merges, closed pull requests, deploys, security alerts and finished workflow runs, start a matching rule that's on, even when you caused them.
 
+### GitHub IP allow list
+
+If your GitHub organization uses an IP allow list, add these two addresses so Orca can reach GitHub:
+
+- `35.255.205.119`
+- `136.115.103.177`
+
 ## Linear
 
 1. Sign in to Orca. Then, in the bot's **Connectors**, pick Linear and select **Connect Linear**. Sign in to Linear in your browser and pick the workspace.

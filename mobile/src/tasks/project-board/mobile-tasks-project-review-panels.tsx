@@ -54,14 +54,16 @@ export function renderMobileTasksProjectReviewPanels(model: ConnectionPresentati
           <Text style={styles.detailSectionTitle}>
             {t('tasks.projectReviewPanels.reviewers', 'Reviewers')}
           </Text>
-          <Text style={styles.detailSectionMeta}>{getGitHubReviewSummary(projectRowDetail)}</Text>
+          <Text style={styles.detailSectionMeta}>
+            {getGitHubReviewSummary(projectRowDetail, t)}
+          </Text>
         </View>
-        {getGitHubReviewerRows(projectRowDetail).length === 0 ? (
+        {getGitHubReviewerRows(projectRowDetail, t).length === 0 ? (
           <Text style={styles.detailMuted}>
             {t('tasks.projectReviewPanels.noReviewers', 'No reviewers requested.')}
           </Text>
         ) : (
-          getGitHubReviewerRows(projectRowDetail).map((reviewer) => (
+          getGitHubReviewerRows(projectRowDetail, t).map((reviewer) => (
             <View key={reviewer.login} style={styles.reviewerRow}>
               <View style={styles.reviewerAvatar}>
                 <Text style={styles.reviewerAvatarText}>

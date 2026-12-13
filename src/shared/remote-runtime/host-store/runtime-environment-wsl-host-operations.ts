@@ -241,6 +241,21 @@ export function setWslHostConnectOnLaunch(
   )
 }
 
+/** R38: a replaced distro's host takes the new registration GUID, so later moves journal it. */
+export function setWslHostDistroId(
+  userDataPath: string,
+  environmentId: string,
+  distroId: string
+): void {
+  const record = findWslHostDeployment(userDataPath, environmentId)
+  if (!record) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', 'This server is not a WSL host.')
+  }
+  if (record.distroId !== distroId) {
+    writeWslHostDeployment(userDataPath, environmentId, { ...record, distroId })
+  }
+}
+
 /** Environment first: a crash between the writes leaves an ownerless record, never a bare server. */
 export function removeWslHostEnvironment(userDataPath: string, environmentId: string): void {
   const store = readPersistedEnvironmentStore(userDataPath)
