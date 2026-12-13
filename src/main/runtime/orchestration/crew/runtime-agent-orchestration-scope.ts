@@ -2,6 +2,10 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
 import { createCanonicalSessionPaneResolver } from '../addressing/session-lineage/structured-session-lineage'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import {
+  visibleSessionDispatchLineage,
+  type SessionPresentationDispatch
+} from './visible-session-dispatch-lineage'
 
 export function createOrchestrationProjectionScope(
   db: OrchestrationDb | null,
@@ -18,13 +22,10 @@ export function createOrchestrationProjectionScope(
     records,
     resolve,
     sessionDispatches: (sessions?: readonly string[]) => {
-      const destinations = new Map<
-        string,
-        ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
-      >()
-      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
+      const destinations = new Map<string, SessionPresentationDispatch>()
+      const select = (candidate: SessionPresentationDispatch) => {
         if (!candidate.dispatch.assignee_orca_session_id) {
-          continue
+          return
         }
         const paneKey = resolve(candidate.dispatch.assignee_orca_session_id)
         const previous = destinations.get(paneKey)
@@ -39,6 +40,18 @@ export function createOrchestrationProjectionScope(
         ) {
           destinations.set(paneKey, candidate)
         }
+      }
+      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
+        select(candidate)
+      }
+      for (const candidate of visibleSessionDispatchLineage(
+        db,
+        records,
+        resolve,
+        destinations,
+        sessions
+      )) {
+        select(candidate)
       }
       return destinations
     },
