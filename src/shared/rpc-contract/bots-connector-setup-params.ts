@@ -84,7 +84,9 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
     botId: Id,
     region: LarkRegionSchema,
     appId: z.string().trim().min(1).max(128),
-    appSecret: z.string().trim().min(1).max(256)
+    appSecret: z.string().trim().min(1).max(256),
+    /** Update an existing app's secret in place; must match appId and its saved region. */
+    replaceAppId: z.string().trim().min(1).max(128).optional()
   })
 )
 export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))

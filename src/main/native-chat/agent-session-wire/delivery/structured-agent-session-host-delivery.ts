@@ -222,7 +222,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         { deps, sessions, now: () => deps.now?.() ?? Date.now() },
         sessionId,
         fence,
-        submission
+        submission,
+        deps.bindWorkerRuntime?.(sessionId)
       )
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({

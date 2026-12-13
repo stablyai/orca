@@ -326,7 +326,7 @@ export function RemoteFileBrowser({
         <p
           id="remote-file-browser-path-error"
           role="alert"
-          className="text-[11px] text-destructive px-0.5 -mt-1"
+          className="text-[11px] text-destructive px-0.5 -mt-1 [overflow-wrap:anywhere]"
         >
           {preview.error}
         </p>

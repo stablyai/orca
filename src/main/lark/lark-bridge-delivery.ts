@@ -1,6 +1,6 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { buildStatusCard, prepareAnswerDelivery } from './lark-cards'
+import { buildNoteCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -187,8 +187,23 @@ export function notifyLarkDispatchFailed(
   client: LarkRestClient | null | undefined,
   messageId: string
 ): Promise<void> {
-  const text = 'Something went wrong and I could not start on this. Please send it again.'
-  return replyLarkText(client, messageId, text)
+  return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
+}
+
+/** Best effort: posts a grey Card 2.0 system note; a notice that cannot be posted is dropped. */
+export async function replyLarkNote(
+  client: LarkRestClient | null | undefined,
+  messageId: string,
+  text: string
+): Promise<void> {
+  await client
+    ?.replyMessage({
+      messageId,
+      msgType: 'interactive',
+      content: buildNoteCard(text),
+      replyInThread: false
+    })
+    .catch(() => undefined)
 }
 
 /** Best effort: a notice that cannot be posted is dropped. */
