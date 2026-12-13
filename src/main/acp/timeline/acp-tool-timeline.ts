@@ -63,13 +63,18 @@ export class AcpToolTimeline {
   private readonly whole = new Map<string, { input?: unknown; output?: string }>()
   /** Running calls whose start a cut replay lost; their saved rows keep what updates omit. */
   private readonly unseen = new Set<string>()
-  readonly backgrounded = new AcpToolBackgroundHandoff()
+  readonly backgrounded: AcpToolBackgroundHandoff
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
 
   private storeImages = true
 
-  constructor(private readonly owners: AcpItemOwnership) {}
+  constructor(
+    private readonly owners: AcpItemOwnership,
+    describe?: AcpDialect['backgroundCallTask']
+  ) {
+    this.backgrounded = new AcpToolBackgroundHandoff(describe)
+  }
 
   skipImageStore(): void {
     this.storeImages = false
@@ -86,11 +91,11 @@ export class AcpToolTimeline {
     const events: ProviderTimelineEvent[] = []
     const tasks: AcpBackgroundTaskUpdate[] = []
     for (const [callId, snapshot] of this.tools) {
+      const call = { name: snapshot.body.name, execute: snapshot.execute === true }
       if (
         snapshot.turn !== turn ||
         snapshot.pending ||
-        (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name })) ||
+        (options?.include && !options.include(call)) ||
         options?.excludeCallId === callId
       ) {
         continue
@@ -98,8 +103,7 @@ export class AcpToolTimeline {
       const input = this.whole.get(callId)?.input ?? snapshot.body.input
       this.tools.delete(callId)
       this.whole.delete(callId)
-      const liveInTurn =
-        options?.liveInTurn === true && (!options.liveExecuteOnly || snapshot.execute === true)
+      const liveInTurn = options?.liveInTurn?.(call) === true
       const handoff = this.backgrounded.handoff(callId, snapshot.body, input, join, {
         turn: options?.ownerTurn ?? turn,
         liveInTurn,

@@ -124,13 +124,11 @@ export class AcpAgentTurns {
       return []
     }
     const wakeSettled = wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []
-    const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
+    const liveInTurn = nextTurn === undefined ? undefined : this.dialect.inTurnBackgroundCall
     const { events, tasks } = this.tools.background(
       turn,
       join,
-      liveInTurn
-        ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
-        : undefined
+      liveInTurn ? { liveInTurn, ownerTurn: nextTurn, at: ending.at } : undefined
     )
     return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tasks, join)]
   }

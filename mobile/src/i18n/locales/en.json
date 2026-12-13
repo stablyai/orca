@@ -4006,6 +4006,8 @@
       "toggleDetails": "Toggle turn details",
       "responding": "Agent is responding",
       "compacting": "Compacting context…",
+      "waitingForBackgroundTasks_one": "Waiting for {{count}} background task…",
+      "waitingForBackgroundTasks_other": "Waiting for {{count}} background tasks…",
       "rateLimitedRetryingInAttempts": "Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
       "rateLimitedRetryingIn": "Rate limited · retrying in {{duration}}",
       "rateLimitedRetryingAttempts": "Rate limited · retrying ({{attempt}}/{{maxAttempts}})",

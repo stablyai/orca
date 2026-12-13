@@ -2820,6 +2820,8 @@
         "responding": "Agent is responding",
         "sendAfterStop": "Send a message to run after the stop",
         "toggleDetails": "Toggle turn details",
+        "waitingForBackgroundTasks_one": "Waiting for {{count}} background task…",
+        "waitingForBackgroundTasks_other": "Waiting for {{count}} background tasks…",
         "workedFor": "Worked for {{value0}}",
         "workingFor": "Working for {{value0}}"
       },

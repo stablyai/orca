@@ -109,6 +109,16 @@ export function formatMobileNativeChatActiveTurnLabel(
   if (label.source === 'compacting') {
     return t('chat.turnStatus.compacting', 'Compacting context…')
   }
+  if (label.source === 'backgroundWait') {
+    return t(
+      'chat.turnStatus.waitingForBackgroundTasks',
+      'Waiting for {{count}} background tasks…',
+      {
+        defaultValue_one: 'Waiting for {{count}} background task…',
+        count: label.count
+      }
+    )
+  }
   return label.source === 'activity' ? label.text : nativeChatTurnStatusCopy(t)[label.key]
 }
 

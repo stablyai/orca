@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { nativeChatLiveTurnAnswered, nativeChatUnansweredPrompt } from './native-chat-live-line'
-import { describeNativeChatActiveTurnLabel } from '../turns/native-chat-turn-status'
+import {
+  describeNativeChatActiveTurnLabel,
+  nativeChatBackgroundWaitActivity
+} from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 function row(id: string, role: NativeChatMessage['role'], extra: Partial<NativeChatMessage> = {}) {
@@ -64,4 +67,30 @@ it('names the awaited agent only when nothing else describes the turn', () => {
     source: 'status',
     key: 'stopping'
   })
+})
+
+it('reads the host background-wait activity back as its task count, below Stop and retry', () => {
+  for (const count of [1, 2, 12]) {
+    expect(
+      describeNativeChatActiveTurnLabel({
+        thinking: true,
+        activityText: nativeChatBackgroundWaitActivity(count)
+      })
+    ).toEqual({ source: 'backgroundWait', count })
+  }
+  expect(nativeChatBackgroundWaitActivity(1)).toBe('Waiting for 1 background task\u2026')
+  expect(nativeChatBackgroundWaitActivity(3)).toBe('Waiting for 3 background tasks\u2026')
+  expect(
+    describeNativeChatActiveTurnLabel({
+      thinking: false,
+      activityText: 'Waiting for some background tasks\u2026'
+    }).source
+  ).toBe('activity')
+  expect(
+    describeNativeChatActiveTurnLabel({
+      thinking: false,
+      stopping: true,
+      activityText: nativeChatBackgroundWaitActivity(2)
+    })
+  ).toEqual({ source: 'status', key: 'stopping' })
 })

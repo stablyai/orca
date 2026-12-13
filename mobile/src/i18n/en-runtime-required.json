@@ -690,7 +690,9 @@
     },
     "turnStatus": {
       "seconds_one": "{{count}}s",
-      "seconds_other": "{{count}}s"
+      "seconds_other": "{{count}}s",
+      "waitingForBackgroundTasks_one": "Waiting for {{count}} background task…",
+      "waitingForBackgroundTasks_other": "Waiting for {{count}} background tasks…"
     }
   },
   "components": {

@@ -35,11 +35,10 @@ type SettledBackgroundedCall = {
 }
 
 export type AcpToolBackgroundOptions = {
-  executeOnly?: boolean
-  include?: (call: { name: string }) => boolean
+  include?: AcpDialect['inTurnBackgroundCall']
   excludeCallId?: string
-  liveInTurn?: boolean
-  liveExecuteOnly?: boolean
+  /** Calls whose tasks own a live row in the turn they continue in. */
+  liveInTurn?: AcpDialect['inTurnBackgroundCall']
   unverifiable?: boolean
   ownerTurn?: string
   at?: number
@@ -54,6 +53,8 @@ export class AcpToolBackgroundHandoff {
   /** Maps external background ids (e.g. OpenCode shellID) to handed-off call ids; active never evict. */
   private readonly aliases = new Map<string, string>()
   private readonly settledAliases = new BoundedMap<string, string>({ maxEntries: 128 })
+
+  constructor(private readonly describe?: AcpDialect['backgroundCallTask']) {}
 
   /** Close a running call as launched and record its matching background task. */
   handoff(
@@ -70,12 +71,12 @@ export class AcpToolBackgroundHandoff {
     }
   ): { event: ProviderTimelineEvent; task: AcpBackgroundTaskUpdate } {
     const command = commandInputSchema.safeParse(input).data?.command
-    const fallbackKind: 'command' | 'unknown' = command ? 'command' : 'unknown'
+    const described = command ? undefined : this.describe?.({ name: body.name, input })
     const baseTask = {
       taskId: callId,
       parentToolUseId: callId,
-      fallbackLabel: command ?? body.name,
-      fallbackKind,
+      fallbackLabel: command ?? described?.label ?? body.name,
+      fallbackKind: command ? ('command' as const) : (described?.kind ?? 'unknown'),
       ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
     }
     const event: ProviderTimelineEvent = {
@@ -274,10 +275,7 @@ export class AcpToolBackgroundHandoff {
       this.pruneExpiredUnverified(at)
     }
     const updates: AcpBackgroundTaskUpdate[] = []
-    for (const [taskId, entry] of this.active) {
-      if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {
-        continue
-      }
+    for (const taskId of this.liveIn(turn)) {
       const update: AcpBackgroundTaskUpdate = {
         taskId,
         state,
@@ -300,12 +298,22 @@ export class AcpToolBackgroundHandoff {
     return updates
   }
 
+  /** Tasks still running that own a live row in the turn. */
+  liveInTurnCount(turn: string): number {
+    return [...this.liveIn(turn)].length
+  }
+
+  private *liveIn(turn: string): Generator<string> {
+    for (const [taskId, entry] of this.active) {
+      if (entry.state === 'running' && entry.liveInTurn && entry.turn === turn) {
+        yield taskId
+      }
+    }
+  }
+
   /** Keep live-dock ownership across a concurrent steer when the next turn opens immediately. */
   transferInTurn(fromTurn: string, toTurn: string): void {
-    for (const [taskId, entry] of this.active) {
-      if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== fromTurn) {
-        continue
-      }
+    for (const taskId of this.liveIn(fromTurn)) {
       this.active.set(taskId, { state: 'running', turn: toTurn, liveInTurn: true })
     }
   }
@@ -314,10 +322,7 @@ export class AcpToolBackgroundHandoff {
   demoteInTurn(turn: string, at = Date.now()): string[] {
     this.pruneExpiredUnverified(at)
     const demoted: string[] = []
-    for (const [taskId, entry] of this.active) {
-      if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {
-        continue
-      }
+    for (const taskId of this.liveIn(turn)) {
       this.active.set(taskId, { state: 'running', liveInTurn: false })
       demoted.push(taskId)
     }

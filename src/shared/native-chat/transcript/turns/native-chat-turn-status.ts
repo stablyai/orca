@@ -10,6 +10,21 @@ export { formatNativeChatDuration }
 /** The host's turn activity while an agent compacts; clients draw it as the compaction row running. */
 export const NATIVE_CHAT_COMPACTING_ACTIVITY = 'Compacting the conversation'
 
+// Escaped: the orcad server bundle must stay ASCII.
+const BACKGROUND_WAIT_ACTIVITY = /^Waiting for (\d+) background tasks?\u2026$/
+
+/** The host's turn activity while the agent's turn stays open only for its background tasks;
+ *  clients that do not recognize it show it as written. */
+export function nativeChatBackgroundWaitActivity(count: number): string {
+  return `Waiting for ${count} background ${count === 1 ? 'task' : 'tasks'}\u2026`
+}
+
+/** The task count a background-wait activity names; null for any other activity. */
+export function readNativeChatBackgroundWaitActivity(text: string): number | null {
+  const count = BACKGROUND_WAIT_ACTIVITY.exec(text)?.[1]
+  return count === undefined ? null : Number(count)
+}
+
 export const NATIVE_CHAT_TURN_STATUS_COPY = {
   thinking: 'Thinking',
   working: 'Working…',
@@ -93,6 +108,8 @@ export type NativeChatActiveTurnLabel =
   | { source: 'waiting'; agentName: string; delivering?: true }
   /** The agent is compacting its context: the line is drawn as the compaction row, running. */
   | { source: 'compacting' }
+  /** The agent's turn stays open only for its background tasks. */
+  | { source: 'backgroundWait'; count: number }
 
 /** Label priority: Stop, provider retry, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
@@ -122,7 +139,8 @@ export function describeNativeChatActiveTurnLabel({
     return { source: 'compacting' }
   }
   if (text) {
-    return { source: 'activity', text }
+    const count = readNativeChatBackgroundWaitActivity(text)
+    return count === null ? { source: 'activity', text } : { source: 'backgroundWait', count }
   }
   if (thinking) {
     return { source: 'status', key: 'thinking' }
@@ -141,14 +159,16 @@ export function formatNativeChatActiveTurnLabel(
     ? formatNativeChatRetryLabel(label.retry)
     : label.source === 'activity'
       ? label.text
-      : label.source === 'waiting'
-        ? NATIVE_CHAT_TURN_STATUS_COPY[label.delivering ? 'sendingTo' : 'waitingFor'].replaceAll(
-            '{{agent}}',
-            label.agentName
-          )
-        : label.source === 'compacting'
-          ? NATIVE_CHAT_TURN_STATUS_COPY.compacting
-          : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
+      : label.source === 'backgroundWait'
+        ? nativeChatBackgroundWaitActivity(label.count)
+        : label.source === 'waiting'
+          ? NATIVE_CHAT_TURN_STATUS_COPY[label.delivering ? 'sendingTo' : 'waitingFor'].replaceAll(
+              '{{agent}}',
+              label.agentName
+            )
+          : label.source === 'compacting'
+            ? NATIVE_CHAT_TURN_STATUS_COPY.compacting
+            : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
 }
 
 /** Resolve the turn bar's label in English. For platforms without i18n (mobile). */

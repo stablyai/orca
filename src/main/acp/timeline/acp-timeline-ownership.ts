@@ -5,6 +5,7 @@ import type {
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { AcpBackgroundWait } from './acp-background-wait'
 import { AcpItemOwnership } from './acp-item-ownership'
 import { AcpToolTimeline } from './acp-tool-timeline'
 import { AcpTurnMessages } from './acp-turn-messages'
@@ -15,6 +16,8 @@ export class AcpTimelineOwnership {
   readonly tools: AcpToolTimeline
   readonly messages: AcpTurnMessages
   readonly stepBoundaries: AcpTurnStepBoundaries
+  /** Only where a step's end and an in-turn handoff are both visible on the wire. */
+  readonly backgroundWait?: AcpBackgroundWait
   private readonly dialect: AcpDialect
   private readonly asyncBackground = new BoundedMap<string, true>({ maxEntries: 512 })
   private readonly openForeground = new Map<string, string>()
@@ -23,9 +26,12 @@ export class AcpTimelineOwnership {
 
   constructor(dialect: AcpDialect) {
     this.dialect = dialect
-    this.tools = new AcpToolTimeline(this.items)
+    this.tools = new AcpToolTimeline(this.items, dialect.backgroundCallTask)
     this.messages = new AcpTurnMessages(this.items, dialect.structuredPlanTasks === true)
     this.stepBoundaries = new AcpTurnStepBoundaries(dialect)
+    if (dialect.usageEndsModelStep && dialect.inTurnBackgroundCall) {
+      this.backgroundWait = new AcpBackgroundWait(this.tools)
+    }
   }
 
   operation(): { settled: (turn: string) => boolean; open: (turn: string) => void } {
@@ -158,6 +164,7 @@ export class AcpTimelineOwnership {
     this.tools.end(turn)
     this.messages.end(turn)
     this.stepBoundaries.end(turn)
+    this.backgroundWait?.end(turn)
     this.items.end(turn)
   }
 
@@ -173,6 +180,7 @@ export class AcpTimelineOwnership {
     this.tools.dispose()
     this.messages.dispose()
     this.stepBoundaries.dispose()
+    this.backgroundWait?.dispose()
     this.items.dispose()
   }
 }

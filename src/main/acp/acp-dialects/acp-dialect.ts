@@ -95,6 +95,15 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     wakePinned?: true
   }
 
+/** A running call a turn may hand off to a background task. */
+export type AcpBackgroundCandidate = { name: string; execute: boolean }
+
+/** How a handed-off call reads as a task when it carries no shell command. */
+export type AcpBackgroundCallTask = {
+  label: string
+  kind: NativeChatBackgroundTaskBlock['kind']
+}
+
 export type AcpIdleWorkChange = {
   open?: readonly string[]
   settled?: readonly string[]
@@ -267,9 +276,11 @@ export type AcpDialect = {
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true
-  /** An `in_progress` execute call still open when later planner output arrives in the same turn
-   *  was handed off to a background task while `session/prompt` remains open. */
-  inTurnBackgroundExecute?: true
+  /** Running calls it names, still open when later planner output arrives in the same turn, were
+   *  handed off to background tasks while `session/prompt` remains open. */
+  inTurnBackgroundCall?: (call: AcpBackgroundCandidate) => boolean
+  /** How a backgrounded call that carries no shell command reads as a task. */
+  backgroundCallTask?: (call: { name: string; input: unknown }) => AcpBackgroundCallTask | undefined
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
   canOutliveFailedTurn?: (call: { name: string }) => boolean
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */

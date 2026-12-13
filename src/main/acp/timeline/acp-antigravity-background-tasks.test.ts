@@ -7,6 +7,7 @@ import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialec
 import { AcpLiveChildWork } from '../journal/acp-live-child-work'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
+import { acpPromptTurnId } from './acp-prompt-turns'
 
 const SESSION = 'agy-session-1'
 
@@ -457,5 +458,229 @@ describe('Antigravity in-turn background command handoff', () => {
       expect.objectContaining({ taskId: 'call_wakeup_sched', state: 'done', settledAt: 500 })
     ])
     expect(h.translator.backgroundTasks.runningIds).toEqual([])
+  })
+})
+
+describe('Antigravity in-turn schedule handoff', () => {
+  const schedule = (toolCallId: string, rawInput: Record<string, unknown>) => ({
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    name: 'schedule',
+    title: 'Run schedule',
+    kind: 'other',
+    status: 'in_progress',
+    rawInput
+  })
+  const say = (text: string) => ({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text }
+  })
+
+  it('surfaces a running schedule mid-turn as a monitor task and settles it on completion', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(
+      schedule('call_timer', { DurationSeconds: 1200, Prompt: 'Check CI\nthen report' }),
+      100
+    )
+
+    const midTurn = h.update(say('Timer set.'), 200)
+    expect(h.blocks(midTurn)).toEqual([
+      expect.objectContaining({
+        taskId: 'call_timer',
+        kind: 'monitor',
+        label: 'schedule 20m 0s: Check CI',
+        state: 'working',
+        startedAt: 100
+      })
+    ])
+    expect(h.evidence).toEqual([
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          kind: 'monitor',
+          description: 'schedule 20m 0s: Check CI'
+        })
+      })
+    ])
+
+    const fired = h.update(
+      { sessionUpdate: 'tool_call_update', toolCallId: 'call_timer', status: 'completed' },
+      1_200_100
+    )
+    expect(h.blocks(fired)).toEqual([
+      expect.objectContaining({ taskId: 'call_timer', state: 'done', settledAt: 1_200_100 })
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+    expect(h.childWork.restated(1_200_200)).toEqual([])
+  })
+
+  it('labels a cron schedule and falls back to the tool name without schedule input', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(schedule('call_cron', { CronExpression: '*/5 * * * *', Prompt: 'Poll' }), 100)
+    const second = h.update(schedule('call_bare', {}), 110)
+    const spoken = h.update(say('Scheduled.'), 200)
+    expect([...h.blocks(second), ...h.blocks(spoken)]).toEqual([
+      expect.objectContaining({ taskId: 'call_cron', label: 'schedule */5 * * * *: Poll' }),
+      expect.objectContaining({ taskId: 'call_bare', label: 'schedule' })
+    ])
+  })
+
+  it('settles a schedule on cancel and turn error, and demotes a cron schedule at end_turn', () => {
+    const cancelled = createHarness()
+    cancelled.translator.openPrompt('msg-1', 10)
+    cancelled.update(schedule('call_s', { DurationSeconds: 60 }), 100)
+    cancelled.update(say('Waiting.'), 200)
+    const cancelEvents = cancelled.apply(
+      cancelled.translator.promptResult('msg-1', { stopReason: 'cancelled' }, 1_000, 'stop'),
+      1_000
+    )
+    expect(cancelled.blocks(cancelEvents)).toEqual([
+      expect.objectContaining({ taskId: 'call_s', state: 'idle', settledAt: 1_000 })
+    ])
+    expect(cancelled.childWork.restated(1_100)).toEqual([])
+
+    const errored = createHarness()
+    errored.translator.openPrompt('msg-1', 10)
+    errored.update(schedule('call_s', { DurationSeconds: 60 }), 100)
+    errored.update(say('Waiting.'), 200)
+    const errEvents = errored.apply(
+      errored.translator.promptFailed('msg-1', new Error('stream failed'), 1_000),
+      1_000
+    )
+    expect(errored.blocks(errEvents)).toEqual([
+      expect.objectContaining({ taskId: 'call_s', state: 'unverifiable', settledAt: 1_000 })
+    ])
+    expect(errored.childWork.restated(1_100)).toEqual([])
+
+    const cron = createHarness()
+    cron.translator.openPrompt('msg-1', 10)
+    cron.update(schedule('call_cron', { CronExpression: '*/5 * * * *', IsDaemon: true }), 100)
+    cron.update(say('Polling every 5 minutes.'), 200)
+    expect(cron.childWork.restated(250)).toHaveLength(1)
+    cron.apply(cron.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 1_000), 1_000)
+    expect(cron.childWork.restated(1_100)).toEqual([])
+    expect(cron.translator.backgroundTasks.runningIds).toEqual(['call_cron'])
+    expect(cron.translator.backgroundTasks.hidesFromChildWork('call_cron')).toBe(true)
+  })
+
+  it('keeps a schedule live across a concurrent steer', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(schedule('call_s', { DurationSeconds: 60 }), 100)
+    h.apply(
+      h.translator.promptResult(
+        'msg-1',
+        { stopReason: 'end_turn' },
+        200,
+        undefined,
+        acpPromptTurnId('msg-2')
+      ),
+      200
+    )
+    h.apply(h.translator.openPrompt('msg-2', 210).events, 210)
+    expect(h.translator.backgroundTasks.hidesFromChildWork('call_s')).toBe(false)
+    expect(h.childWork.restated(300)).toHaveLength(1)
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 400), 400)
+    expect(h.translator.backgroundTasks.hidesFromChildWork('call_s')).toBe(true)
+    expect(h.childWork.restated(500)).toEqual([])
+  })
+})
+
+describe('Antigravity background-wait activity', () => {
+  const run = (toolCallId: string, command: string) => ({
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    name: 'run_command',
+    kind: 'execute',
+    status: 'in_progress',
+    title: command,
+    rawInput: { CommandLine: command, WaitMsBeforeAsync: 500 }
+  })
+  const say = (text: string) => ({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text }
+  })
+  const usage = { sessionUpdate: 'usage_update', used: 1_000, size: 200_000 }
+  const done = (toolCallId: string) => ({
+    sessionUpdate: 'tool_call_update',
+    toolCallId,
+    kind: 'execute',
+    status: 'completed',
+    rawOutput: { exit_code: 0 }
+  })
+  const activity = (events: ProviderTimelineEvent[]) =>
+    events.flatMap((event) => (event.type === 'activity' ? [event.text] : []))
+
+  it('shows the wait after a reply step and follows the live task count until the last settles', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(run('call_a', 'sleep 5'), 100)
+    h.update(run('call_b', 'sleep 9'), 110)
+    expect(activity(h.update(say('Both started.'), 700))).toEqual([])
+    expect(activity(h.update(usage, 800))).toEqual(['Waiting for 2 background tasks…'])
+    expect(activity(h.update(done('call_a'), 5_100))).toEqual(['Waiting for 1 background task…'])
+    expect(activity(h.update(done('call_b'), 9_100))).toEqual([null])
+    expect(activity(h.update(usage, 9_200))).toEqual([])
+  })
+
+  it('clears when a new model step begins', () => {
+    for (const next of [
+      say('Checking.'),
+      { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Hmm' } },
+      run('call_next', 'ls'),
+      { sessionUpdate: 'plan', entries: [{ content: 'x', status: 'pending', priority: 'low' }] }
+    ]) {
+      const h = createHarness()
+      h.translator.openPrompt('msg-1', 10)
+      h.update(run('call_a', 'sleep 60'), 100)
+      h.update(say('Started.'), 700)
+      expect(activity(h.update(usage, 800))).toEqual(['Waiting for 1 background task…'])
+      expect(activity(h.update(next, 900))).toEqual([null])
+    }
+  })
+
+  it('stays silent while a foreground call runs or no background task remains', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    expect(activity(h.update(say('Hello.'), 100))).toEqual([])
+    expect(activity(h.update(usage, 200))).toEqual([])
+    h.update(run('call_a', 'sleep 60'), 300)
+    h.update(say('Started.'), 900)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_read',
+        name: 'view_file',
+        title: 'Read x',
+        kind: 'read',
+        status: 'in_progress',
+        rawInput: { AbsolutePath: '/tmp/x' }
+      },
+      950
+    )
+    expect(activity(h.update(usage, 1_000))).toEqual([])
+  })
+
+  it('waits on a task that a concurrent steer carried into the next turn', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(run('call_a', 'sleep 60'), 100)
+    h.update(say('Started.'), 700)
+    h.apply(
+      h.translator.promptResult(
+        'msg-1',
+        { stopReason: 'end_turn' },
+        800,
+        undefined,
+        acpPromptTurnId('msg-2')
+      ),
+      800
+    )
+    h.apply(h.translator.openPrompt('msg-2', 810).events, 810)
+    h.update(say('Still on it.'), 900)
+    expect(activity(h.update(usage, 1_000))).toEqual(['Waiting for 1 background task…'])
+    expect(activity(h.update(done('call_a'), 60_100))).toEqual([null])
   })
 })

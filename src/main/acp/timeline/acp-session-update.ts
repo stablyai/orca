@@ -17,8 +17,8 @@ import type { SessionNotification, SessionUpdate } from '../generated/acp-protoc
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
-/** Updates that prove the planner advanced past a still-running execute call in the same turn. */
-function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
+/** Updates that prove the planner advanced past a still-running call in the same turn. */
+function advancesPastRunningCall(update: SessionUpdate, dialect: AcpDialect): boolean {
   if (
     update.sessionUpdate === 'agent_message_chunk' ||
     update.sessionUpdate === 'agent_thought_chunk'
@@ -102,6 +102,9 @@ export function translatePreparedAcpSessionUpdate(
   context: AcpPreparedSessionUpdateContext
 ): ProviderTimelineEvent[] {
   const { standard, turn, at, join } = input
+  const update = standard.update
+  const wait = context.ownership.backgroundWait
+  const resumed = wait && advancesPastRunningCall(update, context.dialect) ? wait.resumed() : []
   const running = context.running()
   const prepared = context.ownership.prepareUpdate({
     turn,
@@ -129,7 +132,7 @@ export function translatePreparedAcpSessionUpdate(
     standard.update,
     emitted.some((event) => event.type === 'text.delta')
   )
-  return [...prepared.events, ...emitted]
+  return [...resumed, ...prepared.events, ...emitted, ...(wait?.observe(update, turn) ?? [])]
 }
 
 export function acpSessionUpdate(
@@ -161,14 +164,13 @@ export function acpSessionUpdate(
   if (retry) {
     return retry
   }
+  const inTurn = context.dialect.inTurnBackgroundCall
   const handedOff =
-    turn !== undefined &&
-    context.dialect.inTurnBackgroundExecute &&
-    advancesPastRunningExecute(update, context.dialect)
+    turn !== undefined && inTurn && advancesPastRunningCall(update, context.dialect)
       ? context.tools.background(turn, join.join, {
-          executeOnly: true,
+          include: inTurn,
           excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
-          liveInTurn: true,
+          liveInTurn: inTurn,
           at
         })
       : null

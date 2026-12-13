@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
+import { nativeChatBackgroundWaitActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { NativeChatTurnActivityLine } from './NativeChatTurnActivityLine'
 
 const awaited: NativeChatLiveLine = {
@@ -18,4 +19,17 @@ export const sending = defineFixture({
 export const waiting = defineFixture({
   width: 360,
   render: () => <NativeChatTurnActivityLine line={awaited} />
+})
+
+export const backgroundWait = defineFixture({
+  width: 360,
+  render: () => (
+    <NativeChatTurnActivityLine
+      line={{
+        ...awaited,
+        waitingFor: 'Antigravity',
+        activityText: nativeChatBackgroundWaitActivity(2)
+      }}
+    />
+  )
 })

@@ -6,7 +6,7 @@ import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 const QUIET_MS = 20_000
 // Running calls may be slow commands; past this they continue as background tasks.
 const CALL_QUIET_MS = 120_000
-const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
+const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'activity', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
   readonly translator: AcpTimelineTranslator
