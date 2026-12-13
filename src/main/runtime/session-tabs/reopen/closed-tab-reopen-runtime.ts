@@ -47,7 +47,10 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           ptysById: this.ptysById,
           ptyController: this.ptyController,
           getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
-          forgetRestoredPaneStart: (ptyId) => this.forgetRestoredPaneStart(ptyId)
+          forgetRestoredPaneStart: (ptyId) => this.forgetRestoredPaneStart(ptyId),
+          isPtyStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
+          markPtyStopRequested: (ptyId) => this.markPtyStopRequested(ptyId),
+          clearPtyStopRequest: (ptyId) => this.clearPtyStopRequest(ptyId)
         },
         command,
         run

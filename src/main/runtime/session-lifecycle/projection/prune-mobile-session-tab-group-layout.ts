@@ -32,7 +32,7 @@ import {
   type MobileTerminalPtyLookup
 } from './mobile-terminal-pty-lookup'
 import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
 import {
@@ -292,9 +292,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   }
 
   protected getMobileTerminalPaneKey(tab: RuntimeMobileSessionTerminalTab): string {
-    return isTerminalLeafId(tab.leafId)
-      ? makePaneKey(tab.parentTabId, tab.leafId)
-      : `${tab.parentTabId}:${/^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? tab.leafId}`
+    return mobileTerminalTabPaneKey(tab)
   }
 
   // Group resolution probes status; stale handles must return null instead of throwing.

@@ -246,6 +246,8 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           recordPtySurface(id, pty)
         }
         const handle = pty ? this.issuePtyHandle(pty) : preAllocatedHandle
+        const executionHostMetadata = this.getPtyExecutionHostMetadata(result.id)
+        const launchIncarnationId = result.incarnationId ?? executionHostMetadata.incarnationId
         if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {
           this.publishPtyBackedMobileSessionTerminal(list, pty, {
             tabId,
@@ -279,14 +281,15 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         })
         const terminal: RuntimeTerminalCreate = {
           ...terminalLaunchPublicFacts(result, launch.adoptedStablePane, pty),
+          ...executionHostMetadata,
           handle,
+          ...(launchIncarnationId ? { incarnationId: launchIncarnationId } : {}),
           savedStartupCwd,
           tabId,
           paneKey,
           ptyId: result.id,
           worktreeId: workspace.id,
           title: launch.effectiveTitle?.trim() || pty?.title || null,
-          ...this.getPtyExecutionHostMetadata(result.id),
           surface,
           ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
           ...(warning ? { warning } : {})

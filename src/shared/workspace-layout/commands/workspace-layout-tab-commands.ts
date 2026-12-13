@@ -6,6 +6,7 @@ import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab
 import {
   applied,
   boundPtyIds,
+  boundStoppedPtys,
   workspaceOrEmpty,
   findTab,
   findTerminal,
@@ -19,7 +20,8 @@ import {
 import type {
   CommandOf,
   LayoutCommandResult,
-  LayoutContext
+  LayoutContext,
+  LayoutStoppedPty
 } from '../workspace-layout-command-types'
 import {
   paneKeyOf,
@@ -130,6 +132,7 @@ export function closeTabs(
   const recorded: string[] = []
   const refused: RefusedClose[] = []
   const stopPtyIds: string[] = []
+  const stoppedPtys: LayoutStoppedPty[] = []
   for (const tabId of command.tabIds) {
     const tab = findTab(next.workspaces[command.workspace]!, tabId)
     if (!tab) {
@@ -145,7 +148,9 @@ export function closeTabs(
       refused.push({ tabId, code: 'editor_tab_has_unsaved_draft' })
       continue
     }
-    stopPtyIds.push(...boundPtyIds(next.workspaces[command.workspace]!, tab))
+    const workspace = next.workspaces[command.workspace]!
+    stopPtyIds.push(...boundPtyIds(workspace, tab))
+    stoppedPtys.push(...boundStoppedPtys(workspace, tab))
     next = closeTab(next, command.workspace, tabId)
     closed.push(tabId)
     if (tab.kind === 'terminal') {
@@ -158,7 +163,11 @@ export function closeTabs(
       closedAt: context.now()
     })
   }
-  return applied(next, { closed, refused }, { stopPtyIds })
+  return applied(
+    next,
+    { closed, refused },
+    { stopPtyIds, ...(stoppedPtys.length ? { stoppedPtys } : {}) }
+  )
 }
 
 function recordClosedTerminalTabs(
