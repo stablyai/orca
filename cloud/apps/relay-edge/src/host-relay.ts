@@ -231,11 +231,12 @@ export class HostRelay extends HostRelayDirector {
             continue
           }
           // Its latest refresh went unjudged (no relay keys): an outage, not a bad credential, so
-          // an open socket is held once per token, up to KEYS_UNAVAILABLE_AUTH_GRACE_MS (less
-          // jitter) past exp + grace, and runs on as before (lease, pings, silence). A verified
-          // refresh ends the hold; an invalid one closes the socket.
+          // an open socket is held at most once per token (authHeld.exp, kept when a verified
+          // refresh ends the hold), up to KEYS_UNAVAILABLE_AUTH_GRACE_MS (less jitter) past
+          // exp + grace, and runs on as before (lease, pings, silence). A verified refresh ends
+          // the hold; an invalid one closes the socket.
           const hold = this.authHold(a)
-          if (!hold && this.keysUnjudged(a) && socketOpen(ws)) {
+          if (a.authHeld?.exp !== a.claims.exp && this.keysUnjudged(a) && socketOpen(ws)) {
             const until = this.authCloseAt(a) + KEYS_UNAVAILABLE_AUTH_GRACE_MS - Math.round(Math.random() * KEYS_UNAVAILABLE_AUTH_JITTER_MS)
             a.authHeld = { exp: a.claims.exp, until }
             this.attach(ws, a)

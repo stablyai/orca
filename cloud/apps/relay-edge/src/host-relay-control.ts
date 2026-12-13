@@ -150,7 +150,10 @@ export abstract class HostRelayControl extends HostRelayHandshake {
       current.lastRefreshAt = Date.now()
     }
     delete current.keysUnavailableAt
-    delete current.authHeld
+    // An unextended token keeps its spent hold (marked ended), so a later unjudged refresh cannot
+    // hold the same exp again.
+    if (extended) { delete current.authHeld }
+    else if (current.authHeld) { current.authHeld.ended = true }
     metric(this.env, 'auth_refresh', 1, extended ? 'extended' : 'unchanged', [], '', current.place)
     this.attach(ws, current)
     await this.reschedule()

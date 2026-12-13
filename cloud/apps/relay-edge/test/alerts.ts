@@ -1,6 +1,7 @@
 // Unit checks for src/alerts.ts rules and edge-triggering, with a stubbed Analytics Engine.
 //   npx tsx test/alerts.ts
 import { evaluate } from '../src/alerts'
+import { SQL } from '../src/alerts-rules'
 
 let pass = 0
 let fail = 0
@@ -45,8 +46,13 @@ r = await run({ refuse_busy: 120 }, {})
 check('4429/4503 at 6% fires', r.fired.some((f) => f.includes('busy-refusals')), r.fired.join())
 r = await run({ control_close: 4000 }, {})
 check('mass drop fires', r.fired.some((f) => f.includes('mass-drop')), r.fired.join())
-r = await run({ auth_held: 40, refresh_keys_unavailable: 300 }, {})
-check('controls held for unavailable relay keys fire', r.fired.length === 1 && r.fired[0].includes('auth-keys-unavailable'), r.fired.join())
+check('held count reads only hold grants', SQL('d', 15, 0).includes("blob1 = 'auth_expired_held' AND blob2 = 'held'"))
+r = await run({ auth_held: 150, refresh_keys_unavailable: 1200 }, {})
+check('baseline unjudged refreshes and a few holds stay quiet', r.fired.length === 0, r.fired.join())
+r = await run({ auth_held: 250, refresh_keys_unavailable: 300 }, {})
+check('controls held for unavailable relay keys fire', r.fired.length === 1 && r.fired[0].includes('auth-keys-unavailable') && r.fired[0].includes('250') && r.fired[0].includes('300'), r.fired.join())
+r = await run({ auth_held: 0, refresh_keys_unavailable: 2600 }, {})
+check('unjudged refreshes alone fire', r.fired.length === 1 && r.fired[0].includes('auth-keys-unavailable'), r.fired.join())
 r = await run({ events: 0, phone_open: 0, control_active: 0, control_close: 0, db_ops: 0 }, {})
 check('silence after traffic fires', r.fired.some((f) => f.includes('silent')), r.fired.join())
 r = await run({ events: 0, phone_open: 0, control_active: 0, control_close: 0, db_ops: 0 }, { events: 0, phone_open: 0, control_active: 0, control_close: 0, db_ops: 0 })

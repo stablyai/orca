@@ -47,7 +47,11 @@ export const WINDOW_MIN = 15
 // Per window, whatever the volume.
 const ADMIN_FAILURES_MIN = 3
 const LOW_VOLUME_4401_MIN = 5
-const AUTH_HELD_MIN = 5
+// Unjudged refreshes are routine at a low level (cold isolates, brief auth blips): in production,
+// many 15 min windows have some and several reach hundreds to about 1,200 with no mass close,
+// while a real outage window reached about 2,600. These floors sit above that baseline.
+const AUTH_HELD_MIN = 200
+const KEYS_UNAVAILABLE_REFRESH_MIN = 1500
 // Admin labels that are an answer the director expects ('<op>:<outcome>'); anything else (a status
 // such as assign:401, or stale / conflict / error) is a failure.
 export const ADMIN_SUCCESS_LABELS = [
@@ -139,9 +143,10 @@ export const RULES: Rule[] = [
   },
   {
     // Controls kept past their token's expiry because relay keys are unavailable (host-relay.ts):
-    // the hold hides the outage from the 4401 rules until it runs out.
+    // the hold hides the outage from the 4401 rules until it runs out. Unjudged refreshes keep it
+    // firing for the whole outage once new holds stop (each token is held once).
     id: 'auth-keys-unavailable',
-    breach: (c) => (c.auth_held ?? 0) >= AUTH_HELD_MIN,
+    breach: (c) => (c.auth_held ?? 0) >= AUTH_HELD_MIN || (c.refresh_keys_unavailable ?? 0) >= KEYS_UNAVAILABLE_REFRESH_MIN,
     describe: (c) => `${c.auth_held ?? 0} controls held past expiry for unavailable relay keys, ${c.refresh_keys_unavailable ?? 0} unjudged refreshes in ${WINDOW_MIN} min`
   },
   {

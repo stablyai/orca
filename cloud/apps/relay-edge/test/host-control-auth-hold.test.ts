@@ -2,6 +2,7 @@
 // refusing) is held past exp + grace for a bounded time instead of being closed 4401, since its
 // credential was never found bad; a verified refresh ends the hold, an invalid one still closes.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Jwt from '../src/jwt'
 import { EDGE_URL, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -15,7 +16,7 @@ vi.mock('cloudflare:workers', () => ({
 // The refresh verdict each test wants, in place of a real key lookup.
 const verdict = vi.hoisted(() => ({ next: null as unknown }))
 vi.mock('../src/jwt', async (original) => ({
-  ...(await original<typeof import('../src/jwt')>()),
+  ...(await original<typeof Jwt>()),
   verifyRelayJwt: async () => verdict.next
 }))
 const { USER, setup } = await import('./host-control-fixture')
@@ -193,6 +194,18 @@ describe('host control auth hold while relay keys are unavailable', () => {
     await d.at(d.exp + GRACE_MS + 2)
     expect(d.ws.closed).toEqual({ code: 4401, reason: 'relay authorization expired' })
     expect(d.events('auth_expired_close').map((p) => p.blobs[1])).toEqual(['never'])
+  })
+
+  it('a token is held at most once: an unjudged refresh after an ended hold does not hold it again', async () => {
+    const c = await seated()
+    await c.refresh(KEYS_UNAVAILABLE)
+    await c.at(c.exp + GRACE_MS + 1)
+    await c.refresh({ ok: true, claims: c.h.claims })
+    await c.refresh(KEYS_UNAVAILABLE)
+    await c.at(c.exp + GRACE_MS + 2)
+    expect(c.ws.closed).toEqual({ code: 4401, reason: 'relay authorization expired' })
+    expect(c.events('auth_expired_held').map((p) => p.blobs[1])).toEqual(['held', 'ended'])
+    expect(c.events('auth_expired_close').map((p) => p.blobs[1])).toEqual(['never'])
   })
 
   it('a hold left behind by an older deploy across an extension never closes the control early', async () => {

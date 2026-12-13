@@ -47,8 +47,9 @@ export type ControlAttachment = {
   keysUnavailableAt?: number
   // The alarm's keys-outage hold past exp + grace: closed 4401 at `until`. Honoured only while
   // `exp` is still the control's claims.exp (authHold), so a hold an older deploy kept across an
-  // extension can never close the control before its new expiry.
-  authHeld?: { exp: number; until: number }
+  // extension can never close the control before its new expiry. `ended`: a verified refresh that
+  // did not extend the token ended it; kept so the same exp is never held again.
+  authHeld?: { exp: number; until: number; ended?: true }
   // Client ingress '<continent>/<colo>', for metrics.
   place?: string
   // The host took the keepalive offer: it sends the keepalive frame, which the runtime answers
@@ -156,9 +157,9 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     return a.phase === 'active' && now <= a.claims.exp
   }
 
-  // The keys-outage hold granted for the control's current token, if any.
+  // The keys-outage hold in force for the control's current token, if any.
   protected authHold(a: ControlAttachment): { exp: number; until: number } | undefined {
-    return a.authHeld?.exp === a.claims.exp ? a.authHeld : undefined
+    return a.authHeld?.exp === a.claims.exp && !a.authHeld.ended ? a.authHeld : undefined
   }
 
   // The latest refresh went unjudged (no relay keys) and none has extended the token since.
