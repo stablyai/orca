@@ -121,6 +121,8 @@ const FILES_REPAIR_SQL =
   filesRepairSql('copilot_subagent_files_version', 'copilot') +
   // Droid transcripts indexed before user_only/llm_only messages were skipped.
   filesRepairSql('droid_visibility_files_version', 'droid') +
+  // Antigravity transcripts indexed before leading Orca context blocks were stripped.
+  filesRepairSql('antigravity_orca_context_files_version', 'antigravity') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
