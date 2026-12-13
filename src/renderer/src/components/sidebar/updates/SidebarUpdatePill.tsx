@@ -246,7 +246,7 @@ export function SidebarUpdatePill({ rev = 0, session, onSessionChange, onDismiss
           {v.canDismiss && (
             <div className="flex shrink-0 items-center justify-end bg-muted/30 px-2 py-1.5">
               <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
-                {t('agentCliUpdate.cardLater', 'Later')}
+                {t('updates.installOnQuit.later', 'Later')}
               </Button>
             </div>
           )}
