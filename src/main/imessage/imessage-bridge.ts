@@ -103,10 +103,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
-    const text = clip(dedicated ? body : `${signature()} ${body}`)
+    const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
+    const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow) {
+  async function deliver(row: SelfRow): Promise<'retry' | void> {
     const bot = current()
     if (!bot) {
       return
@@ -130,8 +131,18 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         p.expires > now() &&
         row.created >= p.expires - 300_000
       ) {
-        pending = null
-        await seam.answer(host, key, p.prompt.promptId, p.prompt.options[Number(control[1]) - 1].id)
+        const result = await seam.answer(
+          host,
+          key,
+          p.prompt.promptId,
+          p.prompt.options[Number(control[1]) - 1].id
+        )
+        if (result.outcome === 'refused') {
+          return 'retry'
+        }
+        if (pending === p) {
+          pending = null
+        }
       }
     } else if (/^stop$/i.test(text.trim())) {
       if (seam.linkedChat(key, botId)) {
@@ -195,7 +206,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
       const id = row.fill.answerDeliveryId
       const result = await post(id, `answer:${id}`, text)
-      return result === 'submitted' || result === 'already-attempted' || result === 'invalid'
+      return result === 'submitted' || result === 'already-attempted'
     })
   }
   function stop() {
@@ -218,7 +229,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         return
       }
       for (const row of rows) {
-        await deliver(row)
+        // A later answer in this batch must not overtake a refused one.
+        if ((await deliver(row)) === 'retry') {
+          break
+        }
       }
       await drain()
     }
