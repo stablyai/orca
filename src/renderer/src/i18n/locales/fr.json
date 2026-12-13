@@ -1454,7 +1454,11 @@
       "remoteJsonSchemasKeywordSchema": "schéma",
       "remoteJsonSchemasKeywordValidation": "validation",
       "remoteJsonSchemasKeywordOffline": "hors ligne",
-      "remoteJsonSchemasKeywordPrivacy": "confidentialité"
+      "remoteJsonSchemasKeywordPrivacy": "confidentialité",
+      "search": {
+        "family": "famille",
+        "horizontalScroll": "défilement horizontal"
+      }
     },
     "editorFormatOnSave": {
       "description": "Formate le texte avant les enregistrements manuels et automatiques. Configurez une commande de formatage dans Paramètres > Projets. Désactivé par défaut.",

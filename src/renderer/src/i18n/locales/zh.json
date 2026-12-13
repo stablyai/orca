@@ -826,7 +826,11 @@
       "remoteJsonSchemasKeywordSchema": "架构",
       "remoteJsonSchemasKeywordValidation": "校验",
       "remoteJsonSchemasKeywordOffline": "离线",
-      "remoteJsonSchemasKeywordPrivacy": "隐私"
+      "remoteJsonSchemasKeywordPrivacy": "隐私",
+      "search": {
+        "family": "字体族",
+        "horizontalScroll": "水平滚动"
+      }
     },
     "editorFormatOnSave": {
       "description": "在手动保存和自动保存前格式化文本。在设置 > 项目中配置格式化程序命令。默认关闭",

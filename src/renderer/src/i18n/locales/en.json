@@ -1976,7 +1976,11 @@
       "remoteJsonSchemasKeywordSchema": "schema",
       "remoteJsonSchemasKeywordValidation": "validation",
       "remoteJsonSchemasKeywordOffline": "offline",
-      "remoteJsonSchemasKeywordPrivacy": "privacy"
+      "remoteJsonSchemasKeywordPrivacy": "privacy",
+      "search": {
+        "family": "family",
+        "horizontalScroll": "horizontal scroll"
+      }
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",

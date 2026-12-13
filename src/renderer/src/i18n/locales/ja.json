@@ -978,7 +978,11 @@
       "remoteJsonSchemasKeywordSchema": "スキーマ",
       "remoteJsonSchemasKeywordValidation": "検証",
       "remoteJsonSchemasKeywordOffline": "オフライン",
-      "remoteJsonSchemasKeywordPrivacy": "プライバシー"
+      "remoteJsonSchemasKeywordPrivacy": "プライバシー",
+      "search": {
+        "family": "フォントファミリー",
+        "horizontalScroll": "水平スクロール"
+      }
     },
     "windowMaterial": {
       "description": "半透明のターミナルの背後に表示されるものです。再起動が必要です。",

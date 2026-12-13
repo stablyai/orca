@@ -826,7 +826,11 @@
       "remoteJsonSchemasKeywordSchema": "스키마",
       "remoteJsonSchemasKeywordValidation": "검증",
       "remoteJsonSchemasKeywordOffline": "오프라인",
-      "remoteJsonSchemasKeywordPrivacy": "개인정보"
+      "remoteJsonSchemasKeywordPrivacy": "개인정보",
+      "search": {
+        "family": "글꼴 패밀리",
+        "horizontalScroll": "가로 스크롤"
+      }
     },
     "editorFormatOnSave": {
       "description": "수동 저장 및 자동 저장 전에 텍스트를 포맷합니다. 설정 > 프로젝트에서 포맷터 명령을 설정하세요. 기본적으로 꺼져 있습니다.",

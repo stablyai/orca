@@ -13,25 +13,13 @@ import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-form
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeEntries,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 
-export const getThemeEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.71e06350b4', 'Theme'),
-    description: translate(
-      'auto.components.settings.appearance.search.0709c794f7',
-      'Choose how Orca looks in the app window.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.262fe1d24f', 'dark'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.44d873fd18', 'light'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.3a9b69d734', 'system'),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.matchTerminal',
-        'match terminal'
-      )
-    ]
-  }
-])
+export { getThemeEntries }
 
 export const APPEARANCE_EDITOR_THEME_SETTING_ID = 'appearance-editor-theme'
 
@@ -296,6 +284,8 @@ export function getAppearancePaneSearchEntries(
   return [
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
+    ...Object.values(getThemeSlotSearchEntries()),
+    getPluginIconThemeSearchEntry(),
     ...getCodeEditorThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
