@@ -36,7 +36,7 @@ import {
   removeDirWithRetrySync
 } from './win-install-utils.mjs'
 
-export const FINISHING_WINDOW_TITLE = 'Finishing update…'
+export const FINISHING_WINDOW_TITLE = 'Orca Setup'
 export const ONEHOP_STATE_FILE = 'windows-bridge-onehop-state.json'
 const ORIGIN_FILE_REL = path.join('resources', 'windows-update-origin.txt')
 
@@ -243,7 +243,7 @@ public static class OrcaE2EWin32 {
 $orca = @(Get-Process -Name Orca -ErrorAction SilentlyContinue)
 $orcaPids = @($orca | ForEach-Object { [uint32]$_.Id })
 $wins = @([OrcaE2EWin32]::List() | Where-Object { $orcaPids -contains [uint32]$_[1] -and $_[3] -ne '' })
-$hit = $wins | Where-Object { $_[3] -like 'Finishing update*' } | Select-Object -First 1
+$hit = $wins | Where-Object { $_[3] -eq 'Orca Setup' -or $_[3] -like 'Finishing update*' } | Select-Object -First 1
 $closed = $false
 if ($hit) {
   $closed = [OrcaE2EWin32]::PostMessageW([IntPtr][int64]$hit[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)

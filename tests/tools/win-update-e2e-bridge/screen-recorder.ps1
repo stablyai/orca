@@ -74,7 +74,7 @@ function Get-OrcaWindows {
 for ($frame = 1; $frame -le $MaxFrames; $frame++) {
   $stop = Test-Path -LiteralPath $StopFile
   $wins = Get-OrcaWindows
-  $finishing = $wins | Where-Object { $_[3] -like 'Finishing update*' } | Select-Object -First 1
+  $finishing = $wins | Where-Object { $_[3] -eq 'Orca Setup' -or $_[3] -like 'Finishing update*' } | Select-Object -First 1
   $tag = if ($finishing) { '-finishing' } else { '' }
   try {
     [OrcaShot]::SaveScreen((Join-Path $OutDir ('rec-{0:D4}{1}.png' -f $frame, $tag)), $bounds.Width, $bounds.Height)
@@ -84,7 +84,7 @@ for ($frame = 1; $frame -le $MaxFrames; $frame++) {
     try { [void][OrcaShot]::SaveWindow([IntPtr][int64]$finishing[0], (Join-Path $OutDir ('finishing-window-{0:D2}.png' -f $finishingShots))) } catch { $lastError = $_.Exception.Message }
   }
   if ($stop) {
-    $main = $wins | Where-Object { $_[2] -eq '1' -and $_[3] -notlike 'Finishing update*' -and $_[3] -notlike '*IME*' } |
+    $main = $wins | Where-Object { $_[2] -eq '1' -and $_[3] -ne 'Orca Setup' -and $_[3] -notlike 'Finishing update*' -and $_[3] -notlike '*IME*' } |
       Sort-Object { [int]$_[4] * [int]$_[5] } -Descending | Select-Object -First 1
     if ($main) {
       try { [void][OrcaShot]::SaveWindow([IntPtr][int64]$main[0], (Join-Path $OutDir 'newest-app-window.png')) } catch { $lastError = $_.Exception.Message }
