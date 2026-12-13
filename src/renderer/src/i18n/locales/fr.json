@@ -24207,7 +24207,11 @@
         "handedTo_one": "Confié à {{count}} bot",
         "handedTo_many": "Confié à {{count}} bots",
         "handedTo_other": "Confié à {{count}} bots",
-        "progress": "{{done}}/{{total}} terminés"
+        "progress": "{{done}}/{{total}} terminés",
+        "working": "{{bot}} travaille",
+        "permission": "{{bot}} a besoin d’une autorisation",
+        "interrupted": "{{bot}} n’a pas terminé",
+        "done": "{{bot}} a terminé"
       },
       "settings": "Paramètres du chat",
       "textAttachmentPreview": {

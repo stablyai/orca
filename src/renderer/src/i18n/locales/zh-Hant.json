@@ -24917,7 +24917,11 @@
         "asked_other": "已詢問 {{count}} 個 bot",
         "handedTo_one": "已交給 {{count}} 個 bot",
         "handedTo_other": "已交給 {{count}} 個 bot",
-        "progress": "已完成 {{done}}/{{total}}"
+        "progress": "已完成 {{done}}/{{total}}",
+        "working": "{{bot}} 執行中",
+        "permission": "{{bot}} 需要權限",
+        "interrupted": "{{bot}} 未完成",
+        "done": "{{bot}} 已完成"
       },
       "mcp": {
         "status": {

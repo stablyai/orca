@@ -8,6 +8,7 @@ import { nativeChatBotFoldCount, nativeChatBotFoldKey } from './native-chat-bot-
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
+import { nativeChatSlotJournalPosition } from '../../viewport/new-rows/native-chat-new-rows-marker'
 
 let clock = 0
 const row = (
@@ -514,7 +515,10 @@ it("draws one turn's requests to bots as one tracker and leaves every other row 
     ['t2', row('again', 'user', 'One more.')],
     [undefined, request('lone', 'forge')]
   ]
-  const messages = turns.map(([, message]) => message)
+  const messages = turns.map(([, message], index) => ({
+    ...message,
+    journalPosition: { sequence: index + 1, index: 0 }
+  }))
   const slots = buildNativeChatTranscriptSlots({
     ...slotInput(messages, { botChat: false }),
     turnKeys: turns.map(([turn]) => turn)
@@ -528,4 +532,6 @@ it("draws one turn's requests to bots as one tracker and leaves every other row 
     'again',
     'lone'
   ])
+  // A request joining the tracker while the reader is away is marked new.
+  expect(nativeChatSlotJournalPosition(slots[2]!)).toEqual({ sequence: 7, index: 0 })
 })

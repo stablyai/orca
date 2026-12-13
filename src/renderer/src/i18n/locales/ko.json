@@ -23320,7 +23320,11 @@
         "asked_other": "봇 {{count}}개에 질문함",
         "handedTo_one": "봇 {{count}}개에 인계함",
         "handedTo_other": "봇 {{count}}개에 인계함",
-        "progress": "{{done}}/{{total}} 완료"
+        "progress": "{{done}}/{{total}} 완료",
+        "working": "{{bot}} 작업 중",
+        "permission": "{{bot}} 권한 필요",
+        "interrupted": "{{bot}} 완료하지 못함",
+        "done": "{{bot}} 완료"
       },
       "settings": "채팅 설정",
       "textAttachmentPreview": {

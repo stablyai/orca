@@ -23320,7 +23320,11 @@
         "asked_other": "{{count}} 個のボットに質問",
         "handedTo_one": "{{count}} 個のボットに引き継ぎ",
         "handedTo_other": "{{count}} 個のボットに引き継ぎ",
-        "progress": "{{done}}/{{total}} 完了"
+        "progress": "{{done}}/{{total}} 完了",
+        "working": "{{bot}} は作業中",
+        "permission": "{{bot}} に許可が必要",
+        "interrupted": "{{bot}} は完了しませんでした",
+        "done": "{{bot}} は完了"
       },
       "settings": "チャット設定",
       "textAttachmentPreview": {

@@ -23588,7 +23588,11 @@
         "handedTo_one": "Se pasó a {{count}} bot",
         "handedTo_many": "Se pasó a {{count}} bots",
         "handedTo_other": "Se pasó a {{count}} bots",
-        "progress": "{{done}}/{{total}} listos"
+        "progress": "{{done}}/{{total}} listos",
+        "working": "{{bot}} está trabajando",
+        "permission": "{{bot}} necesita permiso",
+        "interrupted": "{{bot}} no terminó",
+        "done": "{{bot}} terminó"
       },
       "settings": "Configuración del chat",
       "textAttachmentPreview": {

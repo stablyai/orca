@@ -11,7 +11,7 @@ import { nativeChatTrackedBotRequest } from '../../../../../../shared/native-cha
 import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { BotAvatar, CarriedBotAvatar } from '../../../bots/BotAvatar'
 import { NativeChatBotRequestCard } from '../../NativeChatBotRequestCard'
-import { TRACKED_BADGE, useBotRequestView } from '../../use-bot-request-view'
+import { TRACKED_BADGE, trackedRequestState, useBotRequestView } from '../../use-bot-request-view'
 import {
   NativeChatEventIcon,
   NativeChatEventRow,
@@ -44,7 +44,11 @@ function KnownMemberMark({
   const { view } = useBotRequestView(bot, member.card, member.message.timestamp)
   const { dot } = view
   const id = member.message.id
-  useEffect(() => onDot(id, dot), [onDot, id, dot])
+  useEffect(() => {
+    onDot(id, dot)
+    // A bot deleted meanwhile draws the fallback mark, which reports nothing.
+    return () => onDot(id, null)
+  }, [onDot, id, dot])
   return (
     <NativeChatEventIcon badge={dot ? TRACKED_BADGE[dot] : null}>
       <BotAvatar bot={bot} className="size-3.5 rounded-[4px]" />
@@ -133,12 +137,18 @@ export const NativeChatBotHandoffTracker = memo(function NativeChatBotHandoffTra
     done,
     total
   })
+  // Each bot by name with how its part stands, for screen readers, which hear none of the marks.
+  const standings = members.map(({ card }, index) => {
+    const name = bots.find((entry) => entry.id === card.toBotId)?.name ?? card.toBotName
+    const dot = memberDots[index]
+    return dot ? trackedRequestState(dot, name) : name
+  })
   const more = Math.max(0, total - MAX_AVATARS)
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
       badge={summaryBadge(memberDots)}
-      label={`${headline}, ${progress}`}
+      label={[headline, progress, ...standings].join(', ')}
       disclosureKey={`bot-handoffs:${handoffs[0]!.id}`}
       detailsAreRows
       chevronInline

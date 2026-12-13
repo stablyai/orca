@@ -14,7 +14,7 @@ import {
   NativeChatRequestSubject,
   REQUEST_ICON
 } from './messages/events/NativeChatSentSessionRequest'
-import { TRACKED_BADGE, useBotRequestView } from './use-bot-request-view'
+import { TRACKED_BADGE, trackedRequestState, useBotRequestView } from './use-bot-request-view'
 
 export function NativeChatBotRequestCard({
   card,
@@ -86,11 +86,16 @@ function KnownBotRequestCard({
   const openChat = () =>
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
   const subject = view.sent ? card.subject : ''
+  // The row voices a running or failed mark itself, not a wait for permission or done.
+  const state =
+    tracked && (view.dot === 'permission' || view.dot === 'done')
+      ? trackedRequestState(view.dot, bot.name)
+      : null
   return (
     <NativeChatEventRow
       icon={tracked ? <BotAvatar bot={bot} className="size-3.5 rounded-[4px]" /> : REQUEST_ICON}
       badge={tracked && view.dot ? TRACKED_BADGE[view.dot] : view.badge}
-      label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
+      label={[`${view.heading} ${bot.name}`, subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       details={

@@ -25790,7 +25790,11 @@
         "handedTo_few": "Передано {{count}} ботам",
         "handedTo_many": "Передано {{count}} ботам",
         "handedTo_other": "Передано {{count}} ботам",
-        "progress": "Готово: {{done}}/{{total}}"
+        "progress": "Готово: {{done}}/{{total}}",
+        "working": "{{bot}}: в работе",
+        "permission": "{{bot}}: требуется разрешение",
+        "interrupted": "{{bot}}: не завершено",
+        "done": "{{bot}}: готово"
       },
       "mcp": {
         "status": {

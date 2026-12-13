@@ -24148,7 +24148,11 @@
         "asked_other": "{{count}} bota soruldu",
         "handedTo_one": "{{count}} bota devredildi",
         "handedTo_other": "{{count}} bota devredildi",
-        "progress": "{{done}}/{{total}} tamamlandı"
+        "progress": "{{done}}/{{total}} tamamlandı",
+        "working": "{{bot}} çalışıyor",
+        "permission": "{{bot}} için izin gerekiyor",
+        "interrupted": "{{bot}} bitiremedi",
+        "done": "{{bot}} tamamladı"
       },
       "creationChatNotOpened": "Worktree'niz hazır ancak sohbet açılamadı. Sohbeti mesajınızla birlikte açmak için yeniden deneyin.",
       "slashCommandDescriptions": {

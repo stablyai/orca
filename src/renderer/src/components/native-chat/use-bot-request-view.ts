@@ -39,6 +39,26 @@ export const TRACKED_BADGE: Record<BotRequestCardDot, NativeChatEventBadge> = {
   done: 'done'
 }
 
+/** The mark of a tracked request in words, as screen readers hear no mark. */
+export function trackedRequestState(dot: BotRequestCardDot, bot: string): string {
+  switch (dot) {
+    case 'working':
+      return translate('components.native-chat.botHandoffs.working', '{{bot}} is working', { bot })
+    case 'permission':
+      return translate(
+        'components.native-chat.botHandoffs.permission',
+        '{{bot}} needs permission',
+        { bot }
+      )
+    case 'interrupted':
+      return translate('components.native-chat.botHandoffs.interrupted', '{{bot}} didn’t finish', {
+        bot
+      })
+    case 'done':
+      return translate('components.native-chat.botHandoffs.done', '{{bot}} is done', { bot })
+  }
+}
+
 export function useBotRequestView(
   bot: Bot,
   card: BotRequestCard,

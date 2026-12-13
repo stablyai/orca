@@ -24914,7 +24914,11 @@
         "asked_other": "{{count}} Bots gefragt",
         "handedTo_one": "An {{count}} Bot übergeben",
         "handedTo_other": "An {{count}} Bots übergeben",
-        "progress": "{{done}}/{{total}} erledigt"
+        "progress": "{{done}}/{{total}} erledigt",
+        "working": "{{bot}} arbeitet",
+        "permission": "{{bot}} benötigt eine Genehmigung",
+        "interrupted": "{{bot}} wurde nicht fertig",
+        "done": "{{bot}} ist fertig"
       },
       "mcp": {
         "status": {
