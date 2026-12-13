@@ -165,6 +165,13 @@ test('editing a bare desktop address preserves the saved port and WebSocket rout
     resolveDesktopEndpoint('wss://alpha.example.invalid:7443/orca', 'other.example.invalid:0').kind,
     'invalid'
   )
+  // An explicit port is a change to an address saved without one, which Save must then accept.
+  const explicitPort = resolveDesktopEndpoint(
+    'ws://alpha.example.invalid',
+    'alpha.example.invalid:6768'
+  )
+  assert.equal(explicitPort.kind, 'changed')
+  assert.equal(explicitPort.endpoint, 'ws://alpha.example.invalid:6768')
 })
 
 test('leaving diagnostics closes a late desktop socket and cannot settle a new run', async () => {
