@@ -36,6 +36,8 @@ import { openAntigravitySignInSettings } from '@/components/provider-accounts/op
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { antigravityChatAuthMethodLabel } from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
+import { antigravityAuthSwitchAsksFirst } from './antigravity-chat-auth-choices'
+import { antigravitySwitchConfirmBody } from './antigravity-auth-words'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -190,7 +192,7 @@ export function NativeChatAntigravityAuthProvider({
       if (current?.method === action) {
         return
       }
-      if (!current || current.liveChats > 0) {
+      if (antigravityAuthSwitchAsksFirst(action, current)) {
         setConfirming(action)
         return
       }
@@ -258,12 +260,7 @@ export function NativeChatAntigravityAuthProvider({
           <DialogContent className="sm:max-w-[420px]">
             <DialogHeader>
               <DialogTitle>{confirmTitle}</DialogTitle>
-              <DialogDescription>
-                {t(
-                  'components.native-chat.antigravityAuth.confirmBody',
-                  'Antigravity chats running on this host restart. A reply in progress stops; your conversations stay.'
-                )}
-              </DialogDescription>
+              <DialogDescription>{antigravitySwitchConfirmBody(confirming, t)}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>

@@ -95,10 +95,12 @@ function makeSummary(account: SampleAccount): AntigravityAccountSummary {
 
 function buildFixture({
   accounts,
-  asSubmenu = false
+  asSubmenu = false,
+  chatBilledMethod
 }: {
   accounts: SampleAccount[]
   asSubmenu?: boolean
+  chatBilledMethod?: AntigravityAccountState['chatBilledMethod']
 }) {
   const active = accounts[0]
   const activeLimits = antigravityLimits(
@@ -135,7 +137,8 @@ function buildFixture({
       subject: active ? `${active.id}-sub` : 'unsaved-sub',
       authMethod: 'oauth-personal',
       identityKnown: true
-    }
+    },
+    ...(chatBilledMethod ? { chatBilledMethod } : {})
   }
   const ownerUsage: OwnerUsageRateLimits = {
     owner: { target: { kind: 'local' }, wslHostDistro: null },
@@ -227,4 +230,8 @@ export const multipleAccounts = buildFixture({ accounts: MULTI_ACCOUNTS })
 export const namedAccounts = buildFixture({ accounts: NAMED_ACCOUNTS })
 export const singleAccount = buildFixture({ accounts: MULTI_ACCOUNTS.slice(0, 1) })
 export const noSavedAccounts = buildFixture({ accounts: [] })
+export const chatsBilledToApiKey = buildFixture({
+  accounts: MULTI_ACCOUNTS.slice(0, 2),
+  chatBilledMethod: 'gemini-api-key'
+})
 export const submenu = buildFixture({ accounts: MULTI_ACCOUNTS, asSubmenu: true })

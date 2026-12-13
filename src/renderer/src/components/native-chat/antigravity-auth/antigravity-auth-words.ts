@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type {
   AntigravityAuthFailureReason,
   AntigravityChatAuthAlternative
@@ -90,6 +91,30 @@ export function antigravityAlternativeQuestion(
             'Use the configured Antigravity gateway instead?'
           )
         : t('components.native-chat.antigravityAuth.askGoogle', 'Use your Google sign-in instead?')
+  }
+}
+
+/** What a switch changes: a pay-per-use method says who pays, since Orca's usage meters won't. */
+export function antigravitySwitchConfirmBody(
+  method: AntigravityChatAuthConfig['method'] | null,
+  t: Translate = translate
+): string {
+  switch (method) {
+    case 'gemini-api-key':
+      return t(
+        'components.native-chat.antigravityAuth.confirmBodyApiKey',
+        'Every Antigravity chat on this host, including bots and automations, is then billed to your Gemini API key instead of your Google plan, until you switch back. Chats running now restart; a reply in progress stops.'
+      )
+    case 'agent-platform':
+      return t(
+        'components.native-chat.antigravityAuth.confirmBodyGcloud',
+        'Every Antigravity chat on this host, including bots and automations, is then billed to your Google Cloud project instead of your Google plan, until you switch back. Chats running now restart; a reply in progress stops.'
+      )
+    default:
+      return t(
+        'components.native-chat.antigravityAuth.confirmBody',
+        'Antigravity chats running on this host restart. A reply in progress stops; your conversations stay.'
+      )
   }
 }
 

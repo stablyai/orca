@@ -298,6 +298,20 @@ function AntigravitySwitcherForOwner({
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />
   }
 
+  // These meters are the Google accounts'; chats on a key or gcloud spend none of them.
+  const chatBilledNote =
+    state?.chatBilledMethod === 'gemini-api-key'
+      ? t(
+          'accounts.antigravity.chatsBilledToApiKey',
+          'Chats on this host are billed to your Gemini API key, not to these accounts.'
+        )
+      : state?.chatBilledMethod === 'agent-platform'
+        ? t(
+            'accounts.antigravity.chatsBilledToGcloud',
+            'Chats on this host are billed to your Google Cloud project, not to these accounts.'
+          )
+        : null
+
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0
   const resetCreditsFooter =
     resetCreditCount > 0 ? (
@@ -327,9 +341,12 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        changed || resetCreditsFooter ? (
+        changed || resetCreditsFooter || chatBilledNote ? (
           <div className="space-y-2">
             {resetCreditsFooter}
+            {chatBilledNote ? (
+              <p className="text-[11px] text-muted-foreground">{chatBilledNote}</p>
+            ) : null}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">
                 {t(

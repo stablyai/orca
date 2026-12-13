@@ -21,6 +21,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   antigravityAgySignIn,
   savedChatAuthIsPersonal,
+  savedChatAuthOverridesAgyHost,
   savedChatAuthUsesAgyLogin
 } from '../../../../antigravity/antigravity-chat-route'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
@@ -142,7 +143,12 @@ export async function withAntigravityChatBackend(
       false
     )
   ])
-  const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
+  const chatAuth = runtime.requireStore().getSettings().antigravityChatAuth
+  const withAdc: AntigravityAccountState = {
+    ...state,
+    ...(adc ? { agyAdcAuth: true as const } : {}),
+    ...(savedChatAuthOverridesAgyHost(chatAuth) ? { chatBilledMethod: chatAuth.method } : {})
+  }
   if (route === null) {
     return { ...withAdc, ...installed }
   }
