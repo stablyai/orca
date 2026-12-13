@@ -94,7 +94,7 @@ export function MobileNativeChatMessageActionsSheet({
       newChatOffer !== 'hidden' &&
       (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
   )
-  const editAndResendLabel = t('chat.messageActionsSheet.editAndResend', 'Edit & resend')
+  const editLabel = t('common.edit', 'Edit')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
   const day = message.timestamp != null ? time.dayLabel(message.timestamp) : ''
@@ -115,15 +115,29 @@ export function MobileNativeChatMessageActionsSheet({
   }
   const editAction: ActionSheetAction = {
     id: 'editAndResend',
-    label: editAndResendLabel,
+    label: editLabel,
     icon: Pencil,
     disabled: rewindDisabledReason !== null,
     hint: rewindDisabledReason ?? undefined,
     hintLines: 4,
-    accessibilityLabel: rewindDisabledReason
-      ? `${editAndResendLabel}, ${rewindDisabledReason}`
-      : undefined,
+    accessibilityLabel: rewindDisabledReason ? `${editLabel}, ${rewindDisabledReason}` : undefined,
     onPress: () => void (afterCloseAction.current = 'rewind')
+  }
+  const copyAction: ActionSheetAction = {
+    id: 'copyMessage',
+    label: t('chat.messageActionsSheet.copyMessage', 'Copy message'),
+    icon: Copy,
+    disabled: text.length === 0,
+    onPress: () => copyText(text)
+  }
+  const selectTextAction: ActionSheetAction = {
+    id: 'selectText',
+    label: t('chat.messageActionsSheet.selectText', 'Select text'),
+    icon: TextSelect,
+    disabled: text.length === 0,
+    onPress: () => {
+      afterCloseAction.current = 'select'
+    }
   }
   const fallbackAction: ActionSheetAction | null =
     fork && newChatListed
@@ -135,6 +149,26 @@ export function MobileNativeChatMessageActionsSheet({
           onPress: () => fork.startNewChatWithMessage(message, copyText)
         }
       : null
+  // Only your own messages are mirrored to Slack, so only their sheet can take one back.
+  const deleteFromSlackAction: ActionSheetAction | null =
+    mirror && posted
+      ? {
+          id: 'deleteFromSlack',
+          label: t('components.native-chat.slackMirror.delete', 'Delete from Slack'),
+          icon: Trash2,
+          destructive: true,
+          onPress: () => void mirror.post(message.id, 'delete')
+        }
+      : null
+  // Your own message: Copy, Edit (rewind to it and resend) where the chat can rewind to it, else Copy & start
+  // new chat where offered, and Select text; Delete from Slack once mirrored.
+  const ownMessageActions: ActionSheetAction[] = [
+    { ...copyAction, label: t('common.copy', 'Copy') },
+    ...(showEditAndResend ? [editAction] : []),
+    ...(fallbackAction ? [fallbackAction] : []),
+    selectTextAction,
+    ...(deleteFromSlackAction ? [deleteFromSlackAction] : [])
+  ]
 
   return (
     <>
@@ -161,70 +195,50 @@ export function MobileNativeChatMessageActionsSheet({
             ? { subtitle: day, subtitleAccessibilityLabel: time.full(message.timestamp) }
             : {})}
           onClose={closeSheet}
-          actions={[
-            ...(showEditAndResend ? [editAction] : []),
-            ...(fallbackAction ? [fallbackAction] : []),
-            {
-              id: 'copyMessage',
-              label: t('chat.messageActionsSheet.copyMessage', 'Copy message'),
-              icon: Copy,
-              disabled: text.length === 0,
-              onPress: () => copyText(text)
-            },
-            {
-              id: 'selectText',
-              label: t('chat.messageActionsSheet.selectText', 'Select text'),
-              icon: TextSelect,
-              disabled: text.length === 0,
-              onPress: () => {
-                afterCloseAction.current = 'select'
-              }
-            },
-            ...(fork && forkListed
-              ? [
-                  {
-                    id: 'fork',
-                    label: t('chat.message.forkFromResponse', 'Fork from this response'),
-                    icon: GitFork,
-                    disabled: forkOffer !== 'available',
-                    onPress: () => fork.fork(message)
-                  },
-                  ...(fork.worktreeForkOffered()
+          actions={
+            isOwnUserMessage
+              ? ownMessageActions
+              : [
+                  copyAction,
+                  selectTextAction,
+                  ...(fork && forkListed
                     ? [
                         {
-                          id: 'forkToWorktree',
-                          label: t('chat.fork.worktree.menu', 'Fork into New Worktree'),
-                          icon: GitBranch,
+                          id: 'fork',
+                          label: t('chat.message.forkFromResponse', 'Fork from this response'),
+                          icon: GitFork,
                           disabled: forkOffer !== 'available',
-                          onPress: () => fork.forkToWorktree(message, 'worktree')
+                          onPress: () => fork.fork(message)
                         },
-                        ...(mobileSubagentForkAvailable(fork.hostCapabilities())
+                        ...(fork.worktreeForkOffered()
                           ? [
                               {
-                                id: 'forkAsSubagent',
-                                label: t('chat.fork.subagent.menu', 'Fork as Background Subagent'),
-                                icon: Bot,
+                                id: 'forkToWorktree',
+                                label: t('chat.fork.worktree.menu', 'Fork into New Worktree'),
+                                icon: GitBranch,
                                 disabled: forkOffer !== 'available',
-                                onPress: () => fork.forkToWorktree(message, 'subagent')
-                              }
+                                onPress: () => fork.forkToWorktree(message, 'worktree')
+                              },
+                              ...(mobileSubagentForkAvailable(fork.hostCapabilities())
+                                ? [
+                                    {
+                                      id: 'forkAsSubagent',
+                                      label: t(
+                                        'chat.fork.subagent.menu',
+                                        'Fork as Background Subagent'
+                                      ),
+                                      icon: Bot,
+                                      disabled: forkOffer !== 'available',
+                                      onPress: () => fork.forkToWorktree(message, 'subagent')
+                                    }
+                                  ]
+                                : [])
                             ]
                           : [])
                       ]
                     : [])
                 ]
-              : []),
-            ...(mirror && posted
-              ? [
-                  {
-                    id: 'deleteFromSlack',
-                    label: t('components.native-chat.slackMirror.delete', 'Delete from Slack'),
-                    icon: Trash2,
-                    destructive: true,
-                    onPress: () => void mirror.post(message.id, 'delete')
-                  }
-                ]
-              : [])
-          ]}
+          }
         />
       </BottomDrawer>
       {selecting ? <SelectTextScreen text={text} onClose={onClose} /> : null}

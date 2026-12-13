@@ -20,7 +20,7 @@ import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
 import { BotSidebarRow } from './BotSidebarRow'
-import { botErrorMessage } from './bot-presentation'
+import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 
@@ -81,7 +81,7 @@ export function BotGroupRow({
       onOpen={() => {
         void openBotGroup(group)
           .then(onOpen)
-          .catch((error: unknown) => toast.error(String(error)))
+          .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
         try {

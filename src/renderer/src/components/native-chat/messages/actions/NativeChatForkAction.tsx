@@ -11,7 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatForkRowAction } from './use-native-chat-fork'
 
 const FORK_BUTTON_CLASS =
-  'flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50'
+  'flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50'
 
 /** A response's one Fork button: a new tab right away, or, where the host can, a menu of every fork. */
 export function NativeChatForkAction({

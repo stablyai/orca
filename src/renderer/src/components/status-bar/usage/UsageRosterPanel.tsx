@@ -62,8 +62,9 @@ export function UsageRow({
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
+  const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
-  const showDetails = hasUsage && mode === 'verbose'
+  const showDetails = hasUsage && !isCompact
   const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
   const poolContext = showDetails
     ? {
@@ -72,6 +73,52 @@ export function UsageRow({
       }
     : undefined
   const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
+  const statusContent = !hasUsage ? (
+    <>
+      {state.statusLabel ? (
+        <span
+          title={isCompact ? state.statusLabel : undefined}
+          className={cn(
+            'min-w-0 text-[11px] text-muted-foreground',
+            isCompact ? 'truncate text-right' : 'break-words',
+            pulseClass
+          )}
+        >
+          {state.statusLabel}
+        </span>
+      ) : null}
+      {state.note ? (
+        <>
+          <UsageNoteInfo note={state.note} />
+          <span id={noteId} hidden>
+            {state.note}
+          </span>
+        </>
+      ) : null}
+      {p.provider === 'antigravity' && !p.usageMetadata?.chatBilledMethod ? (
+        <span
+          data-usage-placeholder=""
+          className={cn(
+            'w-9 shrink-0 text-right text-[12px] font-medium tabular-nums text-muted-foreground',
+            !isCompact && 'ml-auto',
+            pulseClass
+          )}
+        >
+          --
+        </span>
+      ) : null}
+      {showSignInAction ? (
+        <span
+          className={cn(
+            'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground',
+            !isCompact && p.provider !== 'antigravity' && 'ml-auto'
+          )}
+        >
+          {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+        </span>
+      ) : null}
+    </>
+  ) : null
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -100,43 +147,13 @@ export function UsageRow({
           ) : null}
         </span>
         {!hasUsage ? (
-          <>
-            {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
-            <span
-              className={cn('min-w-0 text-[11px] break-words text-muted-foreground', pulseClass)}
-            >
-              {state.statusLabel}
+          isCompact ? (
+            <span className="ml-auto flex min-w-0 items-center justify-end gap-2">
+              {statusContent}
             </span>
-            {state.note ? (
-              <>
-                <UsageNoteInfo note={state.note} />
-                <span id={noteId} hidden>
-                  {state.note}
-                </span>
-              </>
-            ) : null}
-            {p.provider === 'antigravity' ? (
-              <span
-                data-usage-placeholder=""
-                className={cn(
-                  'ml-auto w-9 shrink-0 text-right text-[12px] font-medium tabular-nums text-muted-foreground',
-                  pulseClass
-                )}
-              >
-                --
-              </span>
-            ) : null}
-            {showSignInAction ? (
-              <span
-                className={cn(
-                  'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground',
-                  p.provider !== 'antigravity' && 'ml-auto'
-                )}
-              >
-                {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
-              </span>
-            ) : null}
-          </>
+          ) : (
+            statusContent
+          )
         ) : showDetails ? (
           <>
             {soonestReset ? (
