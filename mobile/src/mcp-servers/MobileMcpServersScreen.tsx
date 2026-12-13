@@ -8,8 +8,6 @@ import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
-import { useHostBotsEnabled } from '../bots/host-bot-store'
-import { hostBotsKey, readHostBots } from '../bots/host-bots-read'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import {
@@ -43,6 +41,7 @@ import { MobileMcpWorkspacesPage } from './MobileMcpWorkspacesPage'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
+import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
 import { useMcpHostName } from './use-mcp-host-name'
 
 export function MobileMcpServersScreen() {
@@ -61,17 +60,7 @@ export function MobileMcpServersScreen() {
   const { statusPending, statusReadable } = useHostProtocolGates()
   const capable = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const botsCapable = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
-  const botsKey = hostId ? hostBotsKey(hostId, executionHost) : null
-  const botsEnabled = useHostBotsEnabled(botsKey)
-  useEffect(() => {
-    if (!botsCapable || !online || !client || !botsKey || botsEnabled !== null) {
-      return
-    }
-    const controller = new AbortController()
-    void readHostBots(client, botsKey, { signal: controller.signal })
-    return () => controller.abort()
-  }, [botsCapable, online, client, botsKey, botsEnabled])
-  const showBotsHint = botsCapable && botsEnabled === true
+  const showBotsHint = useMcpHostBotsEnabled(hostId, client, capable && botsCapable, executionHost)
   const data = useMcpServersData(hostId, client, capable, { executionHost, online })
   const { message, action, showToast, showActionToast } = useTransientToast()
   const actions = useMcpServerActions({
