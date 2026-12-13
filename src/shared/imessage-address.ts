@@ -1,6 +1,6 @@
 const emailPrefix = /^(?:iMessage;-;)?(?:mailto:|E:)?/i
 const phonePrefix = /^(?:iMessage;-;)?(?:tel:|P:)?/i
-const separators = /[ ().-]/g
+const separators = /[ ().\u00a0\u202f\u2010\u2011-]/g
 
 // Messages account logins remain email-only, including in self-chat.
 export function canonicalEmail(raw: unknown): string | null {
@@ -19,11 +19,14 @@ export function canonicalPeer(raw: unknown): string | null {
   if (value.includes('@')) {
     return canonicalEmail(value)
   }
-  const number = value.replace(phonePrefix, '')
+  const number = value
+    .replace(/[\u200e\u200f\u202a-\u202e\u2060-\u2064]/g, '')
+    .trim()
+    .replace(phonePrefix, '')
   if (!number.startsWith('+')) {
     return null
   }
-  const phone = number.replace(separators, '')
+  const phone = number.replace(/^(\+\d{1,3})[ \u00a0\u202f]*\(0\)/, '$1').replace(separators, '')
   return /^\+(?:1\d{10}|[2-9]\d{7,14})$/.test(phone) ? phone : null
 }
 

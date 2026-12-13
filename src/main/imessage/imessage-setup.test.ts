@@ -61,8 +61,8 @@ function rig() {
     signOut() {
       active = []
     },
-    async begin() {
-      const result = await setup({ action: 'connect', owner, botId, login })
+    async begin(input = owner) {
+      const result = await setup({ action: 'connect', owner: input, botId, login })
       if (result.step !== 'claim') {
         throw new Error('no claim')
       }
@@ -142,4 +142,19 @@ it('issues a code only after the owner supplies a complete international number'
     await expect(connect(input)).rejects.toThrow('IMESSAGE_OWNER')
   }
   expect(await connect('+1 415-555-0123')).toMatchObject({ step: 'claim' })
+})
+
+it.each([
+  ['Contacts formatting', '\u200e+44\u00a020\u202f7946\u2060\u20110958\u200f'],
+  ['direction marks', '\u202a+44\u202b20\u202c7946\u202d0958\u202e'],
+  ['an optional trunk prefix', '+44 (0)20 7946 0958']
+])('verifies a pasted owner number with %s against its international handle', async (_, input) => {
+  const r = rig()
+  r.writer.exec(
+    "UPDATE chat SET chat_identifier='+442079460958'; UPDATE handle SET id='tel:+442079460958' WHERE ROWID=1"
+  )
+  const { code, poll } = await r.begin(input)
+  r.add(code, 0)
+  expect(await poll()).toEqual({ step: 'connected' })
+  expect(r.bindings[0].address).toBe('+442079460958')
 })
