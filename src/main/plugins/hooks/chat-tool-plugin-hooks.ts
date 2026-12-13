@@ -1,6 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import type { PluginHookPayload } from '../../../shared/plugins/events/plugin-hook-payloads'
 import { notifyPluginHook, pluginHookWanted } from './plugin-hook-dispatch'
 
 // Why: Claude chats answer through Claude Code's own hooks, which can also deny.
@@ -8,6 +9,7 @@ const HOOKED_BY_CLAUDE = 'claude'
 const MAX_OPEN_CALLS_PER_CHAT = 512
 
 type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
+type ToolCallPayload = PluginHookPayload<'agent.tool.before'>
 
 /**
  * `agent.tool.before`/`.after` for chats whose agent has no hook Orca can wait on: reported from
@@ -15,9 +17,14 @@ type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
  * live write and is reported finished once; history (catch-up, forks, crash recovery) never is.
  */
 export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRecord | null) {
-  const open = new Map<string, Set<string>>()
+  // Why: the start's payload is kept, since a file edit can close as a diff row with no tool name.
+  const open = new Map<string, Map<string, ToolCallPayload>>()
 
-  const payload = (chatId: string, record: ChatRecord, item: AgentJournalRenderItem) =>
+  const payload = (
+    chatId: string,
+    record: ChatRecord,
+    item: AgentJournalRenderItem
+  ): ToolCallPayload | null =>
     item.body.kind === 'tool-call' && item.body.name
       ? {
           agent: record.provider.slice(0, 64),
@@ -42,37 +49,37 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
       return
     }
     for (const item of items) {
-      if (item.body.kind !== 'tool-call' || item.recovered) {
+      if (item.recovered) {
         continue
       }
       const calls = open.get(chatId)
-      const event = payload(chatId, record, item)
-      if (!event) {
-        continue
-      }
-      if (item.body.state === 'running') {
-        if (calls?.has(item.itemId)) {
+      if (item.body.kind === 'tool-call' && item.body.state === 'running') {
+        const event = payload(chatId, record, item)
+        if (!event || calls?.has(item.itemId)) {
           continue
         }
-        const next = calls ?? new Set<string>()
+        const next = calls ?? new Map<string, ToolCallPayload>()
         if (next.size >= MAX_OPEN_CALLS_PER_CHAT) {
-          next.delete(next.values().next().value ?? '')
+          next.delete(next.keys().next().value ?? '')
         }
-        next.add(item.itemId)
+        next.set(item.itemId, event)
         open.set(chatId, next)
         notifyPluginHook('agent.tool.before', event)
         continue
       }
-      if (calls?.delete(item.itemId)) {
-        if (calls.size === 0) {
-          open.delete(chatId)
-        }
-        const output = item.body.output
-        notifyPluginHook('agent.tool.after', {
-          ...event,
-          ...(output !== undefined ? { output } : {})
-        })
+      const started = calls?.get(item.itemId)
+      if (!calls || !started) {
+        continue
       }
+      calls.delete(item.itemId)
+      if (calls.size === 0) {
+        open.delete(chatId)
+      }
+      const output = item.body.kind === 'tool-call' ? item.body.output : undefined
+      notifyPluginHook('agent.tool.after', {
+        ...started,
+        ...(output !== undefined ? { output } : {})
+      })
     }
   }
 

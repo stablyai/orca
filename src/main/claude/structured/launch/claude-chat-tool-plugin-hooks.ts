@@ -94,3 +94,24 @@ export function claudeChatToolPluginHooks(
     PostToolUseFailure: [{ hooks: [after] }]
   }
 }
+
+type ClaudeHooks = NonNullable<ClaudeAgentSdkOptions['hooks']>
+
+/** Adds the plugin hooks after the launch's own (a read-only bot's guard): Claude runs every
+ *  matcher and a deny from either wins. Own hooks keep their positions for kept-agent reattach. */
+export function withChatToolPluginHooks(
+  own: ClaudeHooks | undefined,
+  owner: ClaudeChatToolHookOwner
+): ClaudeHooks {
+  const plugin = claudeChatToolPluginHooks(owner)
+  const join = (event: 'PreToolUse' | 'PostToolUse' | 'PostToolUseFailure') => [
+    ...(own?.[event] ?? []),
+    ...(plugin[event] ?? [])
+  ]
+  return {
+    ...own,
+    PreToolUse: join('PreToolUse'),
+    PostToolUse: join('PostToolUse'),
+    PostToolUseFailure: join('PostToolUseFailure')
+  }
+}

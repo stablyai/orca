@@ -193,7 +193,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['prompt'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to submit a prompt to an agent in a terminal: a launch prompt, an orchestration dispatch, an issue or task prompt, or a prompt sent with `orca terminal send`. Also a turn Orca sends into a chat (a bot woken by Slack, an automation or mail, a task handed to a chat), with `chatId` and `workspaceId` instead of `terminalId` and `inputKind` `orchestration`; its text blocks are joined into `prompt`. A prompt a person submits is never hooked, and writes to one terminal stay in order while it decides. Rewrite `prompt` with `next`, or return `{ deny }` to refuse it.'
+      'Orca is about to submit a prompt to an agent in a terminal: a launch prompt, an orchestration dispatch, an issue or task prompt, or a prompt sent with `orca terminal send`. Also a turn Orca sends into a chat (a bot woken by a Slack, Linear or GitHub message or by mail, a task handed to a chat), with `chatId` and `workspaceId` instead of `terminalId` and `inputKind` `orchestration`; its text blocks are joined into `prompt`. A prompt a person submits is never hooked, and writes to one terminal stay in order while it decides. Rewrite `prompt` with `next`, or return `{ deny }` to refuse it.'
   },
   'agent.tool.before': {
     payload: agentToolBeforeHookPayloadSchema,
@@ -201,7 +201,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['input'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      "An agent in an Orca terminal, or Claude in an Orca chat (a bot's included), is about to run a tool. Claude Code, in a terminal or a chat, waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call, so their results are ignored. A chat's event carries `chatId` and no `terminalId`. Terminal agents on SSH or WSL hosts are not hooked yet."
+      "An agent in an Orca terminal or an Orca chat (a bot's included) is about to run a tool. Claude Code, in a terminal or a chat, waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call (in a chat, once it has started), so their results are ignored. A chat's event carries `chatId` and no `terminalId`. Terminal agents on SSH or WSL hosts are not hooked yet."
   },
   'agent.tool.after': {
     payload: agentToolAfterHookPayloadSchema,
@@ -209,7 +209,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: [],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      "An agent in an Orca terminal, or Claude in an Orca chat (a bot's included), finished a tool call (successfully or not). A chat's event carries `chatId` and no `terminalId`. Observe only: Orca does not wait for it."
+      "An agent in an Orca terminal or an Orca chat (a bot's included) finished a tool call (successfully or not). A chat's event carries `chatId` and no `terminalId`. Observe only: Orca does not wait for it."
   },
   'editor.save.before': {
     payload: editorSaveBeforeHookPayloadSchema,

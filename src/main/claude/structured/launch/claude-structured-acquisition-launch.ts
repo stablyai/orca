@@ -14,7 +14,7 @@ import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/ag
 import { stopAgentSessionProviderRoot } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
-import { claudeChatToolPluginHooks } from './claude-chat-tool-plugin-hooks'
+import { withChatToolPluginHooks } from './claude-chat-tool-plugin-hooks'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
@@ -153,7 +153,7 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       ...launch,
       options: {
         ...sdkOptions,
-        hooks: claudeChatToolPluginHooks({
+        hooks: withChatToolPluginHooks(sdkOptions.hooks, {
           chatId: sessionId,
           workspaceId: input.launch?.location.workspaceId ?? null
         })
