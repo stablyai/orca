@@ -228,7 +228,7 @@ const ACTION_KEY_LIST = [
   'setTaskResumeState setTeammateViewReturnTarget setTerminalArtifactGrant',
   'setTerminalStartupRestorationReady setUIZoomLevel setUnifiedTabColor',
   'setUnrestoredPortForwards setUpdateCardCollapsed setUpdateStatus setUpstreamStatus',
-  'setUsageDetailsViewForAgent setUsageMachine setUsagePercentageDisplay',
+  'setUsageDetailsView setUsageMachine setUsagePercentageDisplay',
   'setVisibleItemPageReviewWorktreeIds',
   'setVisibleReviewCardWorktreeIds setVisibleWorkspaceHostIds setWorkspaceBoardColumnWidth',
   'setWorkspaceBoardOpacity setWorkspaceHostOrder setWorkspaceHostScope setWorkspacePortScan',
