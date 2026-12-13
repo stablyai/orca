@@ -80,6 +80,7 @@ async function retire(
     childWorkOpensBeforeStop?: boolean
     settledChildWork?: boolean
     activeTurn?: boolean
+    childWorkOpen?: boolean
     launchAccountKey?: string
     accountSwitch?: boolean
     next?: AgentJournalSubmission
@@ -117,7 +118,8 @@ async function retire(
         return workAnswer
       },
       childWork: () => childWork,
-      childWorkOpen: () => childWorkOpen,
+      childWorkOpen: () => race.childWorkOpen === true || childWorkOpen,
+      hasOpenDispatch: () => false,
       providerHoldsDispatch: () => false
     },
     ...(race.next ? { next: race.next } : {}),
@@ -171,9 +173,18 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     ).toBe(false)
   })
 
-  it('keeps the agent when child work opens just before the stop decides', async () => {
-    const { session } = usageLimitedSession()
+  it('keeps a healthy agent when child work opens just before the stop decides', async () => {
+    const { session } = usageLimitedSession({ usageLimited: false })
     expect(await retire(session, { childWorkOpensBeforeStop: true })).toBe(false)
+  })
+
+  it('retires a usage-limited child whose subagents cannot settle because its account is spent', async () => {
+    // #66509: the exhausted account's open child work never settles (every model call fails),
+    // so it must not hold the replacement — the user already switched accounts and expects the
+    // next send to relaunch on the new one. Live turn evidence still holds.
+    const { session } = usageLimitedSession()
+    expect(await retire(session, { childWorkOpen: true })).toBe(true)
+    expect(await retire(session, { childWorkOpen: true, activeTurn: true })).toBe(false)
   })
 
   it('retires a usage-limited child with a settled subagent on send while keeping accountSwitch wake-ups and healthy children', async () => {

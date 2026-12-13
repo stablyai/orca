@@ -188,9 +188,18 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const unchanged = unchangedSince(session, child)
   const work = await deps.work.currentWork()
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
+  // A spent account's open child work (spinning subagents) can never settle: every model call
+  // fails, so counting it as owed would pin the dead process forever (#66509). Only live
+  // provider-side progress (active turn, dispatch holds) and fresh lead wake-ups still hold it,
+  // rechecked at the stop itself in case child work opened in between for a healthy account.
+  const openWork = () =>
+    work?.activeTurn === true ||
+    deps.work.hasOpenDispatch?.() === true ||
+    deps.work.providerHoldsDispatch() ||
+    work?.actionablePrompt === true ||
+    (!spentAccount && deps.work.childWorkOpen())
   const owes = () =>
-    structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    openWork() || (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return
   }
