@@ -3,7 +3,7 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, updaterDownloadsSilently } from './agent-cli-update-agents'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] }
 const claude = agentCliUpdateDefinition('claude')
@@ -152,5 +152,20 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+describe('updaterDownloadsSilently', () => {
+  it.each([
+    ['codex', 'C:\\Users\\a\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe', true],
+    ['codex', '/opt/homebrew/Cellar/codex/0.177.4/bin/codex', true],
+    ['antigravity', 'C:\\Users\\a\\AppData\\Local\\agy\\bin\\agy.exe', true],
+    ['goose', '/Users/a/.local/bin/goose', true],
+    ['qwen-code', '/Users/a/.qwen/bin/qwen', true],
+    ['claude', '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js', true],
+    // #55705 keeps the idle stop for native claude.
+    ['claude', '/Users/a/.local/share/claude/versions/2.1.339/claude', false]
+  ] as const)('%s at %s -> %s', (agent, realPath, expected) => {
+    expect(updaterDownloadsSilently(agent, realPath)).toBe(expected)
   })
 })

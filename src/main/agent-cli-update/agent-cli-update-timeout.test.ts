@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 
 const { findOwnAgentCli } = vi.hoisted(() => ({ findOwnAgentCli: vi.fn() }))
 
@@ -48,15 +49,25 @@ afterEach(() => {
 })
 
 /**
- * Runs the update through a fake `claude` whose update is `body`; returns the result and fake seconds
+ * Runs the update through a fake CLI whose update is `body`; returns the result and fake seconds
  * it took. `released` appears once `releaseAfterSeconds` fake seconds have passed.
  */
 async function runFakeUpdater(
   body: string,
-  { realPath, releaseAfterSeconds }: { realPath?: string; releaseAfterSeconds?: number } = {}
+  {
+    agent = 'claude',
+    realPath,
+    releaseAfterSeconds,
+    waitForTimeoutMs = 25_000
+  }: {
+    agent?: AgentCliUpdateAgent
+    realPath?: string
+    releaseAfterSeconds?: number
+    waitForTimeoutMs?: number
+  } = {}
 ) {
   dir = mkdtempSync(join(tmpdir(), 'agent-cli-update-timeout-'))
-  const program = join(dir, 'claude')
+  const program = join(dir, agent)
   writeFileSync(
     program,
     [
@@ -72,13 +83,13 @@ async function runFakeUpdater(
     program,
     realPath: realPath ?? program,
     env: { PATH: process.env.PATH ?? '' },
-    command: 'claude',
+    command: agent,
     version: { prefixArgs: [], env: { PATH: process.env.PATH ?? '' } }
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let settled = false
   let seconds = 0
-  const run = runAgentCliUpdate('claude', {}).finally(() => {
+  const run = runAgentCliUpdate(agent, {}).finally(() => {
     settled = true
   })
   // Steps the fake clock while the real processes answer in between.
@@ -91,7 +102,7 @@ async function runFakeUpdater(
       }
       expect(settled).toBe(true)
     },
-    { timeout: 25_000, interval: 5 }
+    { timeout: waitForTimeoutMs, interval: 5 }
   )
   const [updater, child] = readFileSync(join(dir, 'pids'), 'utf8').trim().split(' ').map(Number)
   return { result: await run, seconds, updater, child }
@@ -140,5 +151,44 @@ describe('runAgentCliUpdate', () => {
       expect(seconds).toBeGreaterThan(4 * 60)
     },
     30_000
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'lets a standalone codex self-update download past the idle stop and the hard limit',
+    async () => {
+      const { result, seconds } = await runFakeUpdater(
+        [
+          'kill $!',
+          'while [ ! -e "${0%/*}/released" ]; do sleep 0.02; done',
+          'echo "2.0.0" > "${0%/*}/version"'
+        ].join('\n'),
+        {
+          agent: 'codex',
+          realPath: 'C:\\Users\\a\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe',
+          releaseAfterSeconds: 11 * 60,
+          waitForTimeoutMs: 90_000
+        }
+      )
+      expect(result).toEqual({ ok: true })
+      expect(seconds).toBeGreaterThan(10 * 60)
+    },
+    120_000
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'stops a silent self-updater at its download budget',
+    async () => {
+      const { result, seconds } = await runFakeUpdater('wait', {
+        agent: 'antigravity',
+        realPath: 'C:\\Users\\a\\AppData\\Local\\agy\\bin\\agy.exe',
+        waitForTimeoutMs: 120_000
+      })
+      expect(result.ok).toBe(false)
+      expect(result.ok ? '' : result.output).toContain(
+        'Stopped after 30 minutes without finishing.'
+      )
+      expect(seconds).toBeGreaterThanOrEqual(29 * 60)
+    },
+    150_000
   )
 })

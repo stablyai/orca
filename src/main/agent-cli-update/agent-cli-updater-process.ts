@@ -6,6 +6,8 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 export const UPDATER_IDLE_MS = 3 * 60_000
 // A working update on a slow link can take minutes; past this it stops regardless.
 export const UPDATER_MAX_MS = 10 * 60_000
+// A silent self-updater downloads hundreds of MB; size the hard limit for a slow link.
+export const UPDATER_DOWNLOAD_MAX_MS = 30 * 60_000
 // A child the updater left behind can hold its output open; its exit is what says it finished.
 const AFTER_EXIT_MS = 5_000
 const OUTPUT_BYTES = 64 * 1024
@@ -20,12 +22,13 @@ export async function runAgentCliUpdater(spec: {
   args: readonly string[]
   cwd: string
   env: Record<string, string>
-  /** False for an installer that stays silent while it downloads; the hard limit still applies. */
   valid: () => boolean
   onStart: () => void
-  idleStop?: boolean
+  /** True for an updater that stays silent while it downloads — no idle stop, and the hard limit is the download budget. */
+  silentDownload?: boolean
 }): Promise<UpdaterRun> {
-  const { idleStop = true, valid, onStart, ...run } = spec
+  const { silentDownload = false, valid, onStart, ...run } = spec
+  const maxMs = silentDownload ? UPDATER_DOWNLOAD_MAX_MS : UPDATER_MAX_MS
   const stop = new AbortController()
   let stoppedBecause: string | null = null
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -36,7 +39,7 @@ export async function runAgentCliUpdater(spec: {
   }
   const quiet = (): void => {
     clearTimeout(idle)
-    if (!idleStop) {
+    if (silentDownload) {
       return
     }
     idle = setTimeout(
@@ -49,7 +52,7 @@ export async function runAgentCliUpdater(spec: {
       {
         ...run,
         args: [...run.args],
-        timeoutMs: UPDATER_MAX_MS,
+        timeoutMs: maxMs,
         maxOutputBytes: OUTPUT_BYTES,
         terminationBarrier: true,
         signal: stop.signal,
@@ -80,7 +83,7 @@ export async function runAgentCliUpdater(spec: {
     return {
       ...result,
       stoppedBecause: result.timedOut
-        ? `Stopped after ${UPDATER_MAX_MS / 60_000} minutes without finishing.`
+        ? `Stopped after ${maxMs / 60_000} minutes without finishing.`
         : stoppedBecause
     }
   } finally {

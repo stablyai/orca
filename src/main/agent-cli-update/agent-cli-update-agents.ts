@@ -19,6 +19,8 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
+  /** Its own updater prints nothing for the many minutes a vendor download takes. */
+  silentDownload?: true
   latest: (
     installed: string,
     realPath: string,
@@ -88,6 +90,11 @@ export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
+// A CLI's own update goes quiet for a long vendor download; npm installs go quiet the same way.
+export function updaterDownloadsSilently(agent: AgentCliUpdateAgent, realPath: string): boolean {
+  return isNpmInstall(realPath) || AGENT_CLI_UPDATE_DEFINITIONS[agent].silentDownload === true
+}
+
 function isUnifiedGrokBinary(realPath: string): boolean {
   return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
 }
@@ -107,6 +114,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: claudeUpdatePlan
   },
   codex: {
+    silentDownload: true,
     parseVersion: parseCodexCliVersion,
     // Codex's npm, Homebrew and standalone builds all publish from this release.
     latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
@@ -118,6 +126,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
   // whose config selects a unified channel) follow the unified feed.
   grok: {
+    silentDownload: true,
     latest: (installed, realPath, env) =>
       isUnifiedGrokBinary(realPath)
         ? { kind: 'grok-unified', env }
@@ -128,19 +137,30 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
   opencode: {
+    silentDownload: true,
     latest: (installed) =>
       npm(compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'),
     plan: selfUpdate('upgrade')
   },
-  opencode2: { latest: () => npm('@opencode/cli'), plan: selfUpdate('upgrade') },
-  omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
+  opencode2: {
+    silentDownload: true,
+    latest: () => npm('@opencode/cli'),
+    plan: selfUpdate('upgrade')
+  },
+  omp: {
+    silentDownload: true,
+    latest: () => npm('@oh-my-pi/pi-coding-agent'),
+    plan: selfUpdate('update')
+  },
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {
     updatesOutsideLauncher: true,
+    silentDownload: true,
     latest: () => npm('@github/copilot'),
     plan: selfUpdate('update')
   },
   kimi: {
+    silentDownload: true,
     latest: () => npm('@moonshot-ai/kimi-code'),
     plan: (installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('kimi-code', realPath)) ??
@@ -154,6 +174,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
           })
   },
   cursor: {
+    silentDownload: true,
     // Calendar builds append a commit hash that parses as a prerelease; unified builds use real semver.
     parseVersion: (output) => {
       const version = parseCliVersion(output)
@@ -174,6 +195,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {
+    silentDownload: true,
     latest: () => ({ kind: 'github', repo: 'aaif-goose/goose', tagPrefix: 'v' }),
     plan: selfUpdate('update')
   },
@@ -183,12 +205,21 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: () => ({ runnable: false, command: 'npm install -g @augmentcode/auggie@latest' })
   },
   // Both upgrade the way they were installed, as OpenCode 1.x does.
-  kilo: { latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
-  'mimo-code': { latest: () => npm('@mimo-ai/cli'), plan: selfUpdate('upgrade') },
+  kilo: {
+    silentDownload: true,
+    latest: () => npm('@kilocode/cli'),
+    plan: selfUpdate('upgrade')
+  },
+  'mimo-code': {
+    silentDownload: true,
+    latest: () => npm('@mimo-ai/cli'),
+    plan: selfUpdate('upgrade')
+  },
   // On an npm build `qwen update` prints the command to run, which the failed update shows.
   // The standalone launcher runs the newest copy in its own folder.
   'qwen-code': {
     updatesOutsideLauncher: true,
+    silentDownload: true,
     latest: () => npm('@qwen-code/qwen-code'),
     plan: (installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('qwen-code', realPath)) ??
@@ -207,9 +238,17 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: () => ({ runnable: false, command: 'devin update' })
   },
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
-  codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
+  codebuddy: {
+    silentDownload: true,
+    latest: () => npm('@tencent-ai/codebuddy-code'),
+    plan: selfUpdate('update')
+  },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
-  antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') },
+  antigravity: {
+    silentDownload: true,
+    latest: () => ({ kind: 'agy' }),
+    plan: selfUpdate('update')
+  },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
     latest: () => npm('@deepseek-ai/dsh'),
