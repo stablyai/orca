@@ -53,6 +53,7 @@ import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordan
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+import { renderGroupHeaderTint } from '../viewport/ProjectGroupBackgrounds'
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -64,6 +65,7 @@ export function renderWorktreeSectionHeaderRow(
     stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
+    groupTint?: React.CSSProperties
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
   t?: Translate
@@ -81,17 +83,12 @@ export function renderWorktreeSectionHeaderRow(
       : getHeaderDragRepo(row)
     : undefined
   const projectIdForHeader = headerRepo?.id
-  const projectGroupIdForHeader =
-    isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
-      ? row.projectGroup.id
-      : undefined
+  const group = row.projectGroup && 'createdFrom' in row.projectGroup ? row.projectGroup : null
+  const projectGroupIdForHeader = isProjectGroupHeader && !row.repo ? group?.id : undefined
   const projectGroupDragIdForHeader =
     row.repeated && !usesRootProjectDrag ? undefined : projectGroupIdForHeader
   // Why: rename/delete must route to the host that owns this row, not to whichever host has focus.
-  const projectGroupHostIdForHeader =
-    row.projectGroup && 'createdFrom' in row.projectGroup
-      ? getRepoExecutionHostId(row.projectGroup)
-      : undefined
+  const projectGroupHostIdForHeader = group ? getRepoExecutionHostId(group) : undefined
   const repoHeaderIndex = headerRepo && headerDrag.repoHeaderIndexByRepoId.get(headerRepo.id)
   const repoHeaderBucketKey = headerRepo && headerDrag.repoHeaderBucketByRepoId.get(headerRepo.id)
   const projectGroupHeaderIndex =
@@ -199,6 +196,7 @@ export function renderWorktreeSectionHeaderRow(
       )}
       {...getStickyHeaderRowProps(isActiveStickyHeader, vItem.start, args.stickyPush)}
     >
+      {renderGroupHeaderTint(args.groupTint, isProjectGroupHeader, isHeaderCollapsed)}
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
@@ -371,7 +369,7 @@ export function renderWorktreeSectionHeaderRow(
                   groupId={projectGroupIdForHeader}
                   hostId={projectGroupHostIdForHeader}
                   label={label}
-                  projectGroup={folderBackedProjectGroup}
+                  projectGroup={group}
                   onRefreshProjectGroup={ctx.onRefreshProjectGroup}
                   onRename={ctx.onRenameProjectGroup}
                   onDelete={ctx.onDeleteProjectGroup}

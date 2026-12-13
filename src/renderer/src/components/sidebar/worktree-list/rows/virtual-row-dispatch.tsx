@@ -36,8 +36,13 @@ import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { WorktreeRowDragState } from '../drag/row-state'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  getProjectGroupBackgroundStyle,
+  type ProjectGroupColor
+} from '../viewport/project-group-colors'
 
 export type WorktreeVirtualRowContext = {
+  projectGroupColors?: readonly (ProjectGroupColor | null)[]
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
@@ -136,12 +141,13 @@ export function renderWorktreeVirtualRow(
   }
 
   if (row.type === 'header') {
+    const isActiveStickyHeader = ctx.activeStickyRef.current.groupIndex === vItem.index
     return renderWorktreeSectionHeaderRow(
       {
         ctx: ctx.header,
         row,
         vItem,
-        isActiveStickyHeader: ctx.activeStickyRef.current.groupIndex === vItem.index,
+        isActiveStickyHeader,
         hasStickyHost: ctx.activeStickyRef.current.hostIndex !== null,
         stickyPush: ctx.activeStickyRef.current.groupPush,
         hasHeaderTopSpacing: shouldUseHeaderTopSpacing({
@@ -150,7 +156,11 @@ export function renderWorktreeVirtualRow(
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
-        measureVirtualRowElement: ctx.measureVirtualRowElement
+        measureVirtualRowElement: ctx.measureVirtualRowElement,
+        // Only the pinned sticky header paints its own tint; scrolled rows use the viewport layer.
+        groupTint: isActiveStickyHeader
+          ? getProjectGroupBackgroundStyle(ctx.projectGroupColors?.[vItem.index])
+          : undefined
       },
       t
     )

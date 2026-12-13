@@ -38,14 +38,14 @@ import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
+import { getProjectGroupColors } from './project-group-colors'
+import { ProjectGroupBackgrounds } from './ProjectGroupBackgrounds'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
-const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
-  // Why: TanStack Virtual owns scroll correction; native overflow anchoring fights it and causes jumps.
-  overflowAnchor: 'none'
-}
+// TanStack Virtual owns scroll correction. Native overflow anchoring causes jumps.
+const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = { overflowAnchor: 'none' }
 
 const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
 
@@ -58,16 +58,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     rows,
     groupBy,
     pinnedDisplayPolicy,
-    activeWorktreeId,
-    collapsedGroups,
     toggleGroup,
     repoMap,
     worktreeMap,
     worktreeLineageById,
     workspaceStatuses,
     projectGroups = EMPTY_PROJECT_GROUPS,
-    scrollOffsetRef,
-    scrollAnchorRef
+    scrollOffsetRef
   } = props
   const scrollRef = useRef<HTMLDivElement>(null)
   // Why: callback-ref only mutates scrollRef; state re-runs the scroll-to-top listener attach.
@@ -128,6 +125,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   )
 
   const renderRows = rows
+  const groupColors = useMemo(() => getProjectGroupColors(rows, groupBy), [rows, groupBy])
   const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
     newCardStyle,
@@ -176,7 +174,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   const primaryActive = usePrimaryActiveWorktreeRow({
     rows,
-    activeWorktreeId,
+    activeWorktreeId: props.activeWorktreeId,
     activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
     pinnedDisplayPolicy,
     onImmediateWorktreeActivate: props.onImmediateWorktreeActivate
@@ -210,7 +208,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     worktreeLineageById,
     lineageParentIdentities,
-    collapsedGroups,
+    collapsedGroups: props.collapsedGroups,
     toggleGroup,
     groupBy,
     pinnedDisplayPolicy,
@@ -231,7 +229,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualization,
     scrollRef,
     scrollOffsetRef,
-    scrollAnchorRef,
+    scrollAnchorRef: props.scrollAnchorRef,
     shouldSkipScrollAnchorRestore: scrollSuppression.shouldSkipScrollAnchorRestore
   })
 
@@ -345,6 +343,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
   const rowContext = buildWorktreeVirtualRowContext({
+    projectGroupColors: groupColors,
     dragUnitsByRow:
       runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
@@ -416,6 +415,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           className="relative w-full"
           style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
         >
+          <ProjectGroupBackgrounds colors={groupColors} virtualItems={virtualItems} />
           {renderWorktreeSidebarDropIndicators({
             headerDrag,
             worktreeDragState: runtime.worktreeDragState
