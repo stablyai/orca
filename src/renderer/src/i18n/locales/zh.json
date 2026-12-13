@@ -17545,6 +17545,7 @@
             "workspaceName": "工作区名称",
             "loadingJira": "正在加载 Jira 议题…",
             "jiraDisconnected": "请在“设置”中连接 Jira 以关联此议题",
+            "jiraDisconnectedRelayedWsl": "请在 {{machine}} 上的 Orca 中为此项目的 WSL 主机连接 Jira 以关联此议题",
             "jiraSiteNotConnected": "此 Jira 站点尚未连接",
             "jiraRuntimeUpdate": "请更新远程运行时以关联 Jira",
             "jiraReadFailed": "无法加载此 Jira 议题",
@@ -29676,7 +29677,14 @@
         "hostUpdate": "需要先更新主机",
         "attemptsExhausted": "多次尝试后仍未完成"
       },
-      "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成"
+      "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成",
+      "pathConflict": "将项目移到 {{distro}} 主机的操作已暂停：{{path}} 已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
+      "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
+      "autoMovedNotice": "在你离开期间，Orca 已将你的 {{distro}} 项目移至其 WSL 主机。",
+      "autoMovedNoticeDetail": "它们现在会从该主机打开。侧边栏会将它们列在“已移至 WSL 主机”下。",
+      "autoMovedNoticeOk": "确定",
+      "autoStoppedNotice": "Orca 已停止自动移动你的 {{distro}} 项目。",
+      "autoStoppedNoticeDetail": "请在“设置”中检查 {{distro}} 主机，然后选择“重新检查”。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -30290,6 +30298,8 @@
     "allBranches": "所有分支",
     "chosenBranches": "选定分支",
     "searchRefs": "搜索分支和标签",
+    "moreRefs_one": "另外 {{count}} 个分支或标签",
+    "moreRefs_other": "另外 {{count}} 个分支和标签",
     "oldServer": "此服务器的 Orca 版本仅显示当前分支",
     "copyBranch": "复制分支名称",
     "switchWorkspace": "切换到工作区",
@@ -35096,5 +35106,14 @@
     "claudeUnrenderableContent": "Claude 发送了 Orca 暂时无法显示的内容",
     "commandNotStarted": "命令尚未开始。",
     "piDialogTooLarge": "Pi 请求的对话框过大或超出了可同时打开的对话框上限，因此 Orca 已将其取消。"
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "运行此 WSL 主机的电脑",
+      "machineOffline": "{{machine}} 已离线。重新连接后，这些转发将恢复正常。",
+      "hostStopped": "{{host}} 已停止。请在 {{machine}} 上启动它以使用这些转发。",
+      "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
+      "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
+    }
   }
 }

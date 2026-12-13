@@ -18552,6 +18552,7 @@
             "workspaceName": "工作區名稱",
             "loadingJira": "正在載入 Jira 議題…",
             "jiraDisconnected": "請在「設定」中連線 Jira 以關聯此議題",
+            "jiraDisconnectedRelayedWsl": "請在 {{machine}} 上的 Orca 中為此專案的 WSL 主機連線 Jira 以關聯此議題",
             "jiraSiteNotConnected": "此 Jira 網站尚未連線",
             "jiraRuntimeUpdate": "請更新遠端執行環境以關聯 Jira",
             "jiraReadFailed": "無法載入此 Jira 議題",
@@ -29706,7 +29707,14 @@
         "hostUpdate": "需要先更新主機",
         "attemptsExhausted": "多次嘗試後仍未完成"
       },
-      "finishPending": "先前一次移至 {{distro}} 主機的操作已在主機上完成。Orca 會在重新啟動時於這裡完成它，你也可以按一下「重新檢查」立即完成。"
+      "finishPending": "先前一次移至 {{distro}} 主機的操作已在主機上完成。Orca 會在重新啟動時於這裡完成它，你也可以按一下「重新檢查」立即完成。",
+      "pathConflict": "將專案移至 {{distro}} 主機的操作已暫停：{{path}} 已作為另一個專案存在於該主機上。請移除其中一個，然後選擇「重新檢查」。",
+      "pathConflictUnnamed": "將專案移至 {{distro}} 主機的操作已暫停：有一個專案已作為另一個專案存在於該主機上。請移除其中一個，然後選擇「重新檢查」。",
+      "autoMovedNotice": "在你離開期間，Orca 已將你的 {{distro}} 專案移至其 WSL 主機。",
+      "autoMovedNoticeDetail": "它們現在會從該主機開啟。側邊欄會將它們列在「已移至 WSL 主機」下。",
+      "autoMovedNoticeOk": "確定",
+      "autoStoppedNotice": "Orca 已停止自動移動你的 {{distro}} 專案。",
+      "autoStoppedNoticeDetail": "請在「設定」中檢查 {{distro}} 主機，然後選擇「重新檢查」。"
     },
     "bridgePrompt": {
       "label": "將專案移至 {{distro}} 主機",
@@ -34349,6 +34357,8 @@
     "allBranches": "所有分支",
     "chosenBranches": "選定分支",
     "searchRefs": "搜尋分支和標籤",
+    "moreRefs_one": "另外 {{count}} 個分支或標籤",
+    "moreRefs_other": "另外 {{count}} 個分支和標籤",
     "oldServer": "此伺服器的 Orca 版本僅顯示目前分支",
     "copyBranch": "複製分支名稱",
     "switchWorkspace": "切換至工作區",
@@ -35096,5 +35106,14 @@
     "claudeUnrenderableContent": "Claude 傳送了 Orca 目前還無法顯示的內容",
     "commandNotStarted": "命令尚未開始執行。",
     "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。"
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "執行此 WSL 主機的電腦",
+      "machineOffline": "{{machine}} 已離線。重新連線後，這些轉送將恢復正常。",
+      "hostStopped": "{{host}} 已停止。請在 {{machine}} 上啟動它以使用這些轉送。",
+      "hostAsleep": "{{host}} 已休眠。喚醒後，這些轉送將恢復正常：在其上開啟終端機即可喚醒。",
+      "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，這些轉送才能正常運作。"
+    }
   }
 }
