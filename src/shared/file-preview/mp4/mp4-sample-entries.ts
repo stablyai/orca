@@ -202,7 +202,13 @@ export function parseAudioSampleEntry(
   } else if (version !== 0) {
     return null
   }
-  if (childrenStart > entry.end) {
+  if (
+    childrenStart > entry.end ||
+    !Number.isFinite(sampleRate) ||
+    sampleRate < 0 ||
+    sampleRate > 0xffff ||
+    channels > 0xffff
+  ) {
     return null
   }
   let esds = findBox(bytes, childrenStart, entry.end, 'esds')

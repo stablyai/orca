@@ -76,7 +76,11 @@ function parseSampleSizesAndOffsets(
     const firstChunk = view.getUint32(stsc.dataStart + 8 + i * 12, false)
     const samplesPerChunk = view.getUint32(stsc.dataStart + 12 + i * 12, false)
     const sampleDescIndex = view.getUint32(stsc.dataStart + 16 + i * 12, false)
-    if (firstChunk < 1 || samplesPerChunk === 0 || sampleDescIndex !== 1) {
+    if (
+      (i === 0 ? firstChunk !== 1 : firstChunk < 1) ||
+      samplesPerChunk === 0 ||
+      sampleDescIndex !== 1
+    ) {
       return null
     }
     const nextFirstChunk =
@@ -144,7 +148,7 @@ export function parseTrackSampleTable(
   if (ctts && ctts.end - ctts.dataStart >= 8) {
     const cttsVer = bytes[ctts.dataStart]!
     const cttsCount = view.getUint32(ctts.dataStart + 4, false)
-    if (ctts.dataStart + 8 + cttsCount * 8 > ctts.end) {
+    if ((cttsVer !== 0 && cttsVer !== 1) || ctts.dataStart + 8 + cttsCount * 8 > ctts.end) {
       return null
     }
     sampleCtts = new Int32Array(sampleCount)
@@ -155,13 +159,19 @@ export function parseTrackSampleTable(
         cttsVer === 1
           ? view.getInt32(ctts.dataStart + 12 + i * 8, false)
           : view.getUint32(ctts.dataStart + 12 + i * 8, false)
-      if ((off | 0) < 0) {
+      if ((cttsVer === 0 && off > 0x7fffffff) || cIdx + count > sampleCount) {
+        return null
+      }
+      if (off < 0) {
         cttsSigned = true
       }
-      for (let j = 0; j < count && cIdx < sampleCount; j += 1) {
+      for (let j = 0; j < count; j += 1) {
         sampleCtts[cIdx] = off
         cIdx += 1
       }
+    }
+    if (cIdx !== sampleCount) {
+      return null
     }
   }
   if (kind === 'video' && edit.editMediaTime > 0) {
@@ -169,6 +179,9 @@ export function parseTrackSampleTable(
     sampleCtts ??= new Int32Array(sampleCount)
     for (let i = 0; i < sampleCount; i += 1) {
       const shifted = sampleCtts[i]! - edit.editMediaTime
+      if (shifted < -0x80000000 || shifted > 0x7fffffff) {
+        return null
+      }
       sampleCtts[i] = shifted
       if (shifted < 0) {
         cttsSigned = true
