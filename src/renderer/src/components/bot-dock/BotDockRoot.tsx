@@ -185,7 +185,7 @@ function DockAsk({ bot, ask }: { bot: BotDockBot; ask: BotDockAsk }): React.JSX.
               type="button"
               disabled={sending}
               onClick={() => answer(option.id)}
-              className="flex w-full flex-col rounded-lg border border-border bg-popover px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+              className="flex w-full flex-col rounded-lg border border-border bg-popover px-2 py-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
               <span className="line-clamp-2 text-xs leading-4 font-medium [overflow-wrap:anywhere]">
                 {option.label}
@@ -249,7 +249,7 @@ function DockBot({
         })}
         onClick={() => void window.api.botDock?.openBot({ hostId: bot.hostId, id: bot.id })}
         className={cn(
-          'flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+          'flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
           side === 'right' ? 'flex-row-reverse text-right' : 'text-left',
           bot.paused && 'opacity-55'
         )}
@@ -266,7 +266,7 @@ function DockBot({
           <span className="block truncate text-2xs leading-4 text-muted-foreground">{state}</span>
         </span>
       </button>
-      {expanded && bot.ask ? <DockAsk bot={bot} ask={bot.ask} /> : null}
+      {expanded && bot.ask ? <DockAsk key={bot.ask.id} bot={bot} ask={bot.ask} /> : null}
     </div>
   )
 }
