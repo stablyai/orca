@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
+import { isRuntimeFileWriteRefusal } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeFileSnapshot } from '../../../runtime/files/reads/runtime-file-range-client'
 import {
   pagedTextFileResult,
@@ -22,7 +23,8 @@ import {
   parseFileWriteResult,
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
-  type FileWriteResult
+  type FileWriteResult,
+  type LocalFileRenameResult
 } from '../../../../../shared/file-write/file-write-disk-precondition'
 import { translate } from '@/i18n/i18n'
 
@@ -252,15 +254,22 @@ export function createWebFileMutationMethods(
       const file = await session.resolveFilePath(dirPath)
       await callMutation(session, 'files.createDir', file, { relativePath: file.relativePath })
     },
-    rename: async ({ oldPath, newPath }) => {
+    rename: async ({ oldPath, newPath }): Promise<LocalFileRenameResult> => {
       const session = dependencies.captureSession()
       const oldFile = await session.resolveFilePath(oldPath)
       const newFile = await session.resolveFilePath(newPath)
       assertSameWorktree(oldFile, newFile)
-      await callMutation(session, 'files.rename', oldFile, {
-        oldRelativePath: oldFile.relativePath,
-        newRelativePath: newFile.relativePath
-      })
+      try {
+        await callMutation(session, 'files.rename', oldFile, {
+          oldRelativePath: oldFile.relativePath,
+          newRelativePath: newFile.relativePath
+        })
+      } catch (error) {
+        if (isRuntimeFileWriteRefusal(error)) {
+          return { ok: false, message: error.message }
+        }
+        throw error
+      }
     },
     copy: async ({ sourcePath, destinationPath }) => {
       const session = dependencies.captureSession()

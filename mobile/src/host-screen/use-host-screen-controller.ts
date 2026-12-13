@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -174,6 +174,10 @@ export function useHostScreenController({
     router,
     state
   })
+  const { navigationSeqRef } = actions
+  useEffect(() => {
+    navigationSeqRef.current += 1
+  }, [navigationSeqRef, pathname])
 
   const hostPlatform = useResolvedHostPlatform(state, hostId)
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(

@@ -1,5 +1,6 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
-import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
+import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { readFencedCodeBlock } from './telegram-markdown-code'
 import { replaceInlineLinks } from './telegram-markdown-links'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096

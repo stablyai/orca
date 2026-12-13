@@ -45,6 +45,8 @@ const LOGIN =
 let home: string
 /** Whether agy's keychain item exists: gone after its fallback, and after `agy logout`. */
 let keychainItem = false
+/** Whether the login `agy login` keeps under its own keychain account exists. */
+let unifiedItem = false
 let slots: string
 const agyLogin = () => join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
 const slotDir = (chat: string) => join(slots, nativeChatScratchFolderName(chat))
@@ -85,14 +87,15 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     }
     files.userData = home
     keychainItem = false
+    unifiedItem = false
     // `security find-generic-password` on agy's item, then `osascript` on its keychain's lock.
-    vi.mocked(runProcess).mockImplementation(async ({ program }) => ({
+    vi.mocked(runProcess).mockImplementation(async ({ program, args }) => ({
       signal: null,
       stderr: '',
       timedOut: false,
       ...(program === '/usr/bin/osascript'
         ? { code: 0, stdout: 'unlocked\n' }
-        : keychainItem
+        : (args.includes('antigravity-unified') ? unifiedItem : keychainItem)
           ? { code: 0, stdout: 'keychain: "/Users/someone/Library/Keychains/login.keychain-db"\n' }
           : { code: 44, stdout: '' })
     }))
@@ -172,6 +175,28 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
     await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })
 
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
+    expect(await present(agyLogin())).toBe(false)
+  })
+
+  it('does not override the login agy has from `agy login` since', async () => {
+    await agyStrandsLoginIn('chat-c')
+    // A token file published now would win over that login.
+    await writeFile(`${agyLogin()}-unified-session`, '')
+    unifiedItem = true
+
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
+    expect(await present(agyLogin())).toBe(false)
+  })
+
+  it('is left alone where its chat ran on the `agy login` login', async () => {
+    await writeFile(`${agyLogin()}-unified-session`, '')
+    unifiedItem = true
+    await agyStrandsLoginIn('chat-c')
+    // Whatever that agy wrote, with both keychain logins gone.
+    unifiedItem = false
+
+    expect(await agyCredentialPresence(home)).toBe('absent')
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
     expect(await present(agyLogin())).toBe(false)
   })

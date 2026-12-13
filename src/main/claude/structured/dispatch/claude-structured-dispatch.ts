@@ -21,7 +21,8 @@ import {
   claudeDispatchInvokesSlashCommand,
   claudeDispatchRenamesSession,
   claudeDispatchMessageContent,
-  claudeDispatchRejection
+  claudeDispatchRejection,
+  rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
@@ -146,6 +147,7 @@ export async function dispatchClaudeTurn(
   let content: unknown[]
   try {
     content = await claudeDispatchMessageContent(input.body)
+    rejectClaudeBuiltinReset(content, session.commands)
   } catch (error) {
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
   }

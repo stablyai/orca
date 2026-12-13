@@ -24,6 +24,7 @@ import {
 } from './native-chat-resume-toast-view'
 import { NativeChatResumeToast } from './NativeChatResumeToast'
 import { useResumeToastAutoDismiss } from './use-resume-toast-auto-dismiss'
+import { appStoreActions } from '@/store/actions'
 
 /** Closing is a snooze: the host keeps the offer and the status bar keeps the way back to it. */
 function snoozeResumeToast(store: NativeChatRestartStore): void {
@@ -56,8 +57,8 @@ export function ConnectedNativeChatResumeToast({
     () => resumeToastView(run, candidates, failureBySession),
     [run, candidates, failureBySession]
   )
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const remote = store.target.kind === 'environment'
   // Read here, so a server renamed while its report is open updates in place.
   const environmentId = store.target.kind === 'environment' ? store.target.environmentId : null

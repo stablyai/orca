@@ -6,7 +6,6 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { useProviderAccountList } from './use-provider-account-list'
 import { providerChatAccountControl } from './ProviderAccountChatButton'
 import React, { useCallback, useState } from 'react'
-import { useAppStore } from '../../../store/index'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -53,6 +52,7 @@ import {
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
 import { useClaudeResetSlots } from './claude-reset-slots'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 
@@ -74,10 +74,10 @@ export function ClaudeSwitcherForOwner({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const refreshClaudeRateLimitsForTarget = useAppStore((s) => s.refreshClaudeRateLimitsForTarget)
-  const fetchInactiveClaudeAccountUsage = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
+  const fetchSettings = appStoreActions.fetchSettings
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const refreshClaudeRateLimitsForTarget = appStoreActions.refreshClaudeRateLimitsForTarget
+  const fetchInactiveClaudeAccountUsage = appStoreActions.fetchInactiveClaudeAccountUsage
   const { runtimeTarget, wslHostDistro, chatOnHost } = claudeSwitcherScope(chatAction, owner)
   const openAccountSettings = useOpenClaudeAccountSettings(runtimeTarget, Boolean(chatAction))
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
@@ -298,7 +298,8 @@ export function ClaudeSwitcherForOwner({
         claudeInactiveUsageId(target) &&
         !hasActiveRuntimeEnvironment &&
         !inactiveUsage?.isFetching &&
-        isClaudeAccountNotChecked(inactiveUsage?.rateLimits)
+        inactiveUsage?.rateLimits &&
+        isClaudeAccountNotChecked(inactiveUsage.rateLimits)
           ? notCheckedDescription
           : undefined
       }

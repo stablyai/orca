@@ -241,5 +241,16 @@ export const ZH_VALUE_OVERRIDES = {
   'Reopen PR': '重新打开 PR',
   'Reopened MR !{{value0}}': '已重新打开 MR !{{value0}}',
   reopen: '重新打开',
-  'Replace key': '更换密钥'
+  'Replace key': '更换密钥',
+  Window: '窗口',
+  window: '窗口',
+  'Cursor color': '光标颜色',
+  'Cursor text': '光标文本',
+  'Selection background': '选择背景',
+  'checks pending': '检查待处理',
+  'review needed': '待评审',
+  approved: '已批准',
+  Table: '表格',
+  'Mermaid Diagram': 'Mermaid 图表',
+  Divider: '分隔线'
 }

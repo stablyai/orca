@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
 import { isSshUserDisconnectedMessage } from '../../../../../../shared/remote-runtime/ssh/ssh-user-disconnect-message'
@@ -102,7 +103,14 @@ export function connectUnservedSshPaneTarget(
         return
       }
       console.warn(`[pty-connection] SSH connect failed for ${targetId}:`, err)
-      session.reportError(`SSH connection failed: ${message}`)
+      session.reportError(
+        translate(
+          'auto.components.terminal.pane.sshConnectFailedDetail',
+          'SSH connection failed: {{message}}',
+          { message }
+        ),
+        { code: 'ssh-connect-failed' }
+      )
     }
   })()
 }

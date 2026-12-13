@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
+import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
@@ -57,6 +58,7 @@ export function stripAntigravitySessionSlotDir(
     const hasLoginToken = names.some(
       (n) =>
         n === AGY_LOGIN_TOKEN_PREFIX ||
+        n === AGY_UNIFIED_SESSION_FLAG ||
         (n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`) && n !== AGY_NO_LOGIN_MARKER)
     )
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.

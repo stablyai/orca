@@ -2,6 +2,7 @@ import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Re
 import { ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
@@ -32,11 +33,13 @@ export type NativeChatEventBadge =
 export function NativeChatEventIcon({
   children,
   badge,
-  badgeClassName
+  badgeClassName,
+  staticWorkingBadge = false
 }: {
   children: React.ReactNode
   badge?: NativeChatEventBadge | null
   badgeClassName?: string
+  staticWorkingBadge?: boolean
 }): React.JSX.Element {
   return (
     <span className="relative flex size-3.5 items-center justify-center">
@@ -51,7 +54,11 @@ export function NativeChatEventIcon({
           )}
         >
           {badge === 'running' || badge === 'working' ? (
-            <AgentWorkingSpinner size={7} />
+            staticWorkingBadge ? (
+              <span className="size-1.5 rounded-full bg-agent-working" />
+            ) : (
+              <AgentWorkingSpinner size={7} />
+            )
           ) : badge === 'failed' ? (
             <span className="flex size-2 items-center justify-center rounded-full bg-destructive text-chat-pane">
               <X className="size-1.5" strokeWidth={4} aria-hidden />
@@ -100,12 +107,7 @@ export function NativeChatEventDetails({
     const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
     measure()
     // A narrower transcript or an image that loads later can push the words past the cut.
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    for (const child of node.children) {
-      observer.observe(child)
-    }
-    return () => observer.disconnect()
+    return observeElementsResize([node, ...Array.from(node.children)], measure)
   }, [children, full, rows])
   if (rows) {
     return (
@@ -190,11 +192,14 @@ export function NativeChatEventRow({
   clampDetails = true,
   detailsAreRows = false,
   chevronInline = false,
+  staticWorkingBadge = false,
   className
 }: {
   icon: React.ReactNode
   /** Its state on the mark; screen readers hear it with the row's words. */
   badge?: NativeChatEventBadge | null
+  /** Render a static amber dot instead of a spinner for running/working badges. */
+  staticWorkingBadge?: boolean
   /** The row's words; may hold links and chips. */
   children: React.ReactNode
   /** The words as plain text: the row button's name, with the time. */
@@ -261,7 +266,9 @@ export function NativeChatEventRow({
               'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
           )}
         >
-          <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>
+          <NativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+            {icon}
+          </NativeChatEventIcon>
         </span>
         {/* Always one line: its parts sit side by side and the ones that can shrink (chips, names)
             cut short with an ellipsis; clipping only sideways keeps chip focus rings whole. */}

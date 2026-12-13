@@ -2,11 +2,13 @@ import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
-  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
-  type OrcaCloudSignInProgress,
-  type OrcaProfileListResult,
-  type SwitchOrcaProfileResult,
-  type TransferOrcaProfileProjectResult
+  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+} from '../../../shared/orca-profiles/orca-profile-channels'
+import type {
+  OrcaCloudSignInProgress,
+  OrcaProfileListResult,
+  SwitchOrcaProfileResult,
+  TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'

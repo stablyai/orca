@@ -39,6 +39,7 @@ import {
   requestWholeTranscriptRead,
   type TranscriptReadStats
 } from '../transcripts/session-transcript-reader'
+import { readOrcaJournalTranscript } from '../scanners/orca-journal/session-scanner-orca-journal-reader'
 
 export type SessionParseStats = TranscriptReadStats & {
   reused: number
@@ -209,17 +210,27 @@ async function parseCachedInLane(
   }
 
   let skippedRecords: SkippedTranscriptRecord[] = []
-  const session = await readWholeTranscript({
-    candidate,
-    platform,
-    stats,
-    signal,
-    sessionForConsumers,
-    indexing,
-    onSkippedRecords: (records) => {
-      skippedRecords = mergeSkippedTranscriptRecords([], records)
-    }
-  })
+  const session = isOrcaJournalSessionPath(file.path)
+    ? await readOrcaJournalTranscript({
+        candidate,
+        platform,
+        allowResume: requireRead !== 'whole',
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing
+      })
+    : await readWholeTranscript({
+        candidate,
+        platform,
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing,
+        onSkippedRecords: (records) => {
+          skippedRecords = mergeSkippedTranscriptRecords([], records)
+        }
+      })
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
     mtimeMs: file.mtimeMs,
@@ -266,6 +277,9 @@ async function reuseCachedSession(
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)
-  storeSessionParseCacheEntry(key, { ...entry, session })
+  // An unchanged row needs no store: a row the hot tier evicted meanwhile would look new and be rewritten.
+  if (session !== entry.session) {
+    storeSessionParseCacheEntry(key, { ...entry, session })
+  }
   return session
 }

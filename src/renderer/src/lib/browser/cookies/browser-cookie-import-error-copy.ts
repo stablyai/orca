@@ -69,6 +69,8 @@ const COPY: Record<BrowserCookieImportFailureCode, (values: Values) => string | 
       ? null
       : translate('browser.cookieImport.errors.noCookiesForSites', EN.noCookiesForSites, { sites })
   },
+  noRefreshSource: () =>
+    translate('browser.cookieImport.errors.noRefreshSource', EN.noRefreshSource),
   noValidCookies: ({ text }) => {
     const browser = text('browser')
     return browser === null

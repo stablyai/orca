@@ -25,7 +25,7 @@
 }
 
 /* A matching chat can use a different scheme from the document; portaled menus stay outside it. */
-@custom-variant dark (&:is(.dark *:not(:where([data-native-chat-scheme='light'], [data-native-chat-scheme='light'] *)), [data-native-chat-scheme='dark'], [data-native-chat-scheme='dark'] *));
+@custom-variant dark (&:is(.dark *:not(:where(.nc-l, .nc-l *)), .nc-d, .nc-d *));
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
@@ -310,8 +310,8 @@
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
-    'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+    'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
+    ui-monospace, 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
   --radius: 0.625rem;
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
@@ -1020,12 +1020,12 @@ body[data-modal-overlay-open]
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
-  /* Pin to the top-right corner and match NoticeCloseButton contrast in both themes. */
-  left: unset;
-  right: 0;
+  /* Pin to the top-left corner and match NoticeCloseButton contrast in both themes. */
+  left: 0;
+  right: unset;
   width: 24px;
   height: 24px;
-  transform: translate(42%, -42%);
+  transform: translate(-42%, -42%);
   color: var(--notice-description);
   background: var(--notice-surface);
   border-color: var(--notice-border);
@@ -1319,6 +1319,40 @@ body[data-modal-overlay-open]
   &:active {
     outline: 2px solid var(--ring);
     outline-offset: 0;
+  }
+}
+
+/* Keep real focus on an overlay's auto-focused button while hiding its ring until keyboard navigation or focus change. */
+[data-suppress-initial-focus-ring]
+  :is([data-slot='button'], [data-slot='dialog-close'], [data-slot='sheet-close']):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-suppress-initial-focus-ring]
+  :is(
+    [data-slot='button'],
+    [data-slot='dialog-close'],
+    [data-slot='sheet-close']
+  ):focus-visible:not(:hover, :active) {
+  outline-style: none;
+}
+
+@media (hover: hover) {
+  [data-suppress-initial-focus-ring]
+    [data-slot='dialog-footer']
+    [data-slot='button']:not(:disabled, [aria-disabled='true']):focus-visible:hover:not(:active) {
+    outline: 1px solid var(--ring);
+    outline-offset: 1px;
+    --tw-ring-shadow: 0 0 #0000;
+  }
+}
+
+[data-suppress-initial-focus-ring]
+  [data-slot='button'][data-variant='outline']:focus-visible:not(:hover, :active) {
+  border-color: var(--border);
+
+  .dark & {
+    border-color: var(--input);
   }
 }
 
@@ -1822,11 +1856,18 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
   border: none;
   border-radius: 0;
+  background-color: transparent;
 }
 
+/* No z-index: a negative one needs card isolation, which puts pane overlays back under client-hosted webviews.
+   The card's positioned content paints over this fill. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before {
+  content: '';
+  position: absolute;
   inset: var(--app-header-height) 0 0;
   border-radius: var(--shell-card-radius);
+  background-color: var(--background);
+  pointer-events: none;
 }
 
 [data-shell-card]
@@ -2051,7 +2092,10 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content] {
+  [data-workspace-shell-content],
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::before {
   background-color: transparent;
 }
 
@@ -2648,6 +2692,12 @@ html.native-shell .app-layout {
   width: var(--window-controls-width, 0px);
 }
 
+/* Native overlay buttons placed on the leading edge by the system layout. */
+.window-controls-leading-spacer {
+  flex-shrink: 0;
+  width: var(--window-controls-leading-width, 0px);
+}
+
 .right-sidebar-header-drag {
   -webkit-app-region: drag;
   user-select: none;
@@ -2849,13 +2899,7 @@ html.native-shell .app-layout {
   cursor: pointer;
   font-size: 12px;
   line-height: 1.2;
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    SF Mono,
-    Menlo,
-    Consolas,
-    monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
   text-align: left;
 }
@@ -3078,6 +3122,68 @@ html.native-shell .app-layout {
   background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
 }
 
+/* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
+   v1/v2 hide only the status slot; classic/compact hide the trailing badge, indicators or line chip unless keyboard-focused, and a
+   title that ends the row stops short instead. Same can-hover gate as the button's reveal so they never disagree. */
+@media (hover: hover) {
+  [data-worktree-card-hover-trigger]:hover
+    [data-worktree-card-delete-covers-status]
+    :is(
+      [data-worktree-card-slot='time'],
+      [data-worktree-card-slot='working'],
+      [data-worktree-card-slot='monitoring'],
+      [data-worktree-card-slot='offline']
+    ),
+  [data-worktree-card-hover-trigger]:hover
+    [data-worktree-card-delete-covers-end]
+    > :last-child:not(
+      [data-worktree-title-inline-rename],
+      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+      :focus-visible
+    ) {
+    visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:hover
+    [data-worktree-card-delete-covers-end]
+    > [data-worktree-title-inline-rename]:last-child {
+    margin-right: calc(var(--spacing) * 5.5);
+  }
+}
+
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  :is(
+    [data-worktree-card-slot='time'],
+    [data-worktree-card-slot='working'],
+    [data-worktree-card-slot='monitoring'],
+    [data-worktree-card-slot='offline']
+  ),
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-end]
+  > :last-child:not(
+    [data-worktree-title-inline-rename],
+    [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+    :focus-visible
+  ) {
+  visibility: hidden;
+}
+
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-end]
+  > [data-worktree-title-inline-rename]:last-child {
+  margin-right: calc(var(--spacing) * 5.5);
+}
+
+/* Why: a keyboard-focused trailing chip or indicator keeps the row's end; the button stays out of its way. */
+[data-worktree-card-delete-covers-end]:focus-within:has(
+    > :last-child:not([data-worktree-title-inline-rename]):focus-visible,
+    > [data-worktree-card-delete-covers-trailing] :focus-visible
+  )
+  ~ [data-workspace-delete-quick-action] {
+  visibility: hidden;
+}
+
 /* Why: one multi-selected look for every list on the card surface (workspaces and
    agents); after the hover rules so it wins, and never on the active/open row. */
 [data-worktree-card-surface][data-worktree-card-selected]:not([data-worktree-card-active]) {
@@ -3290,8 +3396,22 @@ html.native-shell .app-layout {
 }
 
 /* Active and selected cards already use box-shadow. */
-[data-worktree-card-surface][data-worktree-card-menu-open] {
+:not([data-agent-row-menu-scope]) > [data-worktree-card-surface][data-worktree-card-menu-open] {
   outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
+  outline-offset: -1px;
+}
+
+/* Important: lineage rows set their own washes and inset rings later in this file. */
+.agent-disclosure-row[data-agent-row-menu-open] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent) !important;
+}
+
+.agent-disclosure-row[data-agent-row-menu-open]:not([data-focused-agent-pane='true']) {
+  background: var(--worktree-sidebar-accent) !important;
+}
+
+.agent-disclosure-row[tabindex]:focus-visible {
+  outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-foreground) 70%, transparent);
   outline-offset: -1px;
 }
 

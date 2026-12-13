@@ -72,6 +72,11 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
  *  constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
 
+/** The cloud attaches `choice: { postId, index }` on routed choice-button presses and honours
+ *  `clearChoices: true` on `edit` to drop kept buttons. Its own constant, as the cloud's contract
+ *  keeps it. */
+export const CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE = 'reply.choices.ref'
+
 /** The cloud takes a reply's `card` and posts it to Slack. Its own constant, as the cloud's
  *  contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'

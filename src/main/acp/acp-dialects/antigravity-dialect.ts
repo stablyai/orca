@@ -4,6 +4,7 @@ import {
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -16,7 +17,7 @@ import {
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
 import {
-  ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+  ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
   antigravityVerificationPromptWords,
   isAntigravityMissingPlanModelError,
@@ -57,7 +58,7 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
     .map((found) => found?.message?.trim() || found?.title?.trim())
     .find(Boolean)
   return warning
-    ? acpPermissionPresentation(params, warning.slice(0, WARNING_MAX_CHARS))
+    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(warning, WARNING_MAX_CHARS))
     : undefined
 }
 
@@ -113,7 +114,7 @@ const cloudCodeErrorSchema = lazyZodSchema(() =>
   })
 )
 
-const isPoisonedModelError = (error: Error): boolean =>
+const isUnknownModelKeyError = (error: Error): boolean =>
   isAntigravityUnknownPlaceholderModelError(error.message) ||
   (error instanceof AcpAgentError &&
     isAntigravityUnknownPlaceholderModelError(acpErrorDataWords(error.data)))
@@ -130,8 +131,8 @@ const isCorruptedThoughtSignatureError = (error: Error): boolean =>
   )
 
 function promptErrorDetail(error: AcpAgentError): string | undefined {
-  if (isPoisonedModelError(error)) {
-    return ANTIGRAVITY_POISONED_MODEL_MESSAGE
+  if (isUnknownModelKeyError(error)) {
+    return ANTIGRAVITY_LOST_MODELS_MESSAGE
   }
   const dataWords = acpErrorDataWords(error.data)
   if (antigravityVerificationPromptWords(dataWords, error.message) !== undefined) {
@@ -243,7 +244,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
       detail?.startsWith(REBUILD_FAILED) === true ||
       isAntigravityMissingPlanModelError(error.message) ||
       isAntigravityMissingPlanModelError(detail) ||
-      isPoisonedModelError(error) ||
+      isUnknownModelKeyError(error) ||
       isCorruptedThoughtSignatureError(error)
     )
   },
@@ -253,8 +254,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
     isCorruptedThoughtSignature(notice),
-  replacesPoisonedSession: (error) =>
-    isPoisonedModelError(error) || isCorruptedThoughtSignatureError(error),
+  // An unknown model key is the process's stale model list; the saved session reopens in a new agy.
+  replacesPoisonedSession: isCorruptedThoughtSignatureError,
   sessionLossNeedsResume: isCorruptedThoughtSignatureError,
   invalidOptionValue: (key, value) =>
     key === 'model' && isAntigravityPlaceholderModel(value)

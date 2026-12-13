@@ -16,6 +16,7 @@ import {
 } from './native-file-credentials'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
+import { AGY_UNIFIED_SESSION_FLAG, agyKeychainUnifiedLogin } from './agy-unified-session'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
 /** Left where Orca starts agy with no login file. A login beside one is agy's own fallback write;
@@ -78,7 +79,10 @@ async function inBatches<T>(
 async function strandedLogins(folders: readonly string[]): Promise<string[]> {
   const found = await inBatches(folders, async (folder) => {
     const writtenAt = await mtimeMs(join(folder, TOKEN_FILE))
-    return writtenAt !== null && (await mtimeMs(marker(folder))) !== null
+    // Not where agy ran on its unified login: what a fallback of that one writes isn't known.
+    return writtenAt !== null &&
+      (await mtimeMs(marker(folder))) !== null &&
+      (await mtimeMs(join(folder, AGY_UNIFIED_SESSION_FLAG))) === null
       ? { folder, writtenAt }
       : null
   })
@@ -115,6 +119,17 @@ function claimed(folders: readonly string[]): Promise<string[]> {
 
 // Folders whose marker a publish holds claimed and may yet put back.
 const claiming = new Set<string>()
+
+/** Whether agy has a login in the keychain that every chat reads: its item, or the unified one
+ *  `agy login` keeps, which a published token file would override. */
+async function agyKeychainLogin(userHome: string): Promise<KeychainItem> {
+  const item = await readAntigravityMacOSCredentialPresence()
+  if (item !== 'absent') {
+    return item === 'timeout' ? 'locked' : item
+  }
+  const unified = await agyKeychainUnifiedLogin(userHome, process.env)
+  return unified === 'active' ? 'present' : unified === 'unknown' ? 'locked' : 'absent'
+}
 
 const agyLoginFile = (userHome: string): string =>
   join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
@@ -183,7 +198,7 @@ async function publishInTurn(
 export async function publishStrandedAgyLogin(
   folders: readonly string[],
   userHome: string,
-  keychainItem: () => Promise<KeychainItem> = () => readAntigravityMacOSCredentialPresence()
+  keychainItem: () => Promise<KeychainItem> = () => agyKeychainLogin(userHome)
 ): Promise<Outcome> {
   if (!strandsLoginsHere()) {
     return 'none'

@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_DIAGNOSTIC_LENGTH = 1_024
 // Alternatives in order: CSI; string sequences whose payload must also be dropped; remaining two-byte escapes.
@@ -71,7 +72,7 @@ export function redactLinuxPackageInstallText(
   if (text.length === 0) {
     return null
   }
-  return text.length > MAX_DIAGNOSTIC_LENGTH ? text.slice(0, MAX_DIAGNOSTIC_LENGTH) : text
+  return sliceAtCodeUnitLimit(text, MAX_DIAGNOSTIC_LENGTH)
 }
 
 export function createUpdaterDiagnosticLogger(): {
