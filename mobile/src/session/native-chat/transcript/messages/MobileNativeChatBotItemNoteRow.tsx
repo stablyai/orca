@@ -33,17 +33,21 @@ import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-na
 import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
-import { mobileNativeChatBotItemNoteStyles as stylesThemedSheet } from './mobile-native-chat-bot-item-note-styles'
-import { scaledType, stylesSheet, TEXT_SIZE } from './mobile-native-chat-message-styles'
+import {
+  chipLook,
+  mobileNativeChatBotItemNoteStyles as stylesThemedSheet
+} from './mobile-native-chat-bot-item-note-styles'
+import {
+  chatRowType,
+  scaledTranscriptGlyphSize,
+  scaledType,
+  stylesSheet
+} from './mobile-native-chat-message-styles'
 
 /** Chips a bulk line shows before "+N more", as on the desktop. */
 const CHIPS_SHOWN = 3
 /** Longer leads ("You moved 3 items to Planned:") take their own line so the chips keep their width. */
 const LEAD_BESIDE_CHIPS_MAX = 16
-const LINE_SIZE = TEXT_SIZE
-const LINE_HEIGHT = 22
-const CHIP_SIZE = 15
-const CHIP_HEIGHT = 22
 
 function ItemChip({
   item,
@@ -56,15 +60,16 @@ function ItemChip({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
+  const { minHeight, type } = chipLook(fontScale)
   const body = (
     <>
       <MobileBotItemStatusIcon status={item.status} />
-      <Text numberOfLines={1} style={[styles.chipText, scaledType(CHIP_SIZE, fontScale, 4)]}>
+      <Text numberOfLines={1} style={[styles.chipText, type]}>
         {item.title}
       </Text>
     </>
   )
-  const chip = [styles.chip, { minHeight: CHIP_HEIGHT * fontScale }]
+  const chip = [styles.chip, { minHeight }]
   // The glyph alone shows the status, so the chip says it.
   const label = t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
     title: item.title,
@@ -99,15 +104,16 @@ function ChatChip({
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const open = useContext(BotChatOpenContext)
+  const { minHeight, type } = chipLook(fontScale)
   const body = (
     <>
       <MessageSquare size={12 * fontScale} strokeWidth={2} color={colors.textSecondary} />
-      <Text numberOfLines={1} style={[styles.chipText, scaledType(CHIP_SIZE, fontScale, 4)]}>
+      <Text numberOfLines={1} style={[styles.chipText, type]}>
         {chat.name}
       </Text>
     </>
   )
-  const chip = [styles.chip, { minHeight: CHIP_HEIGHT * fontScale }]
+  const chip = [styles.chip, { minHeight }]
   return open ? (
     <Pressable
       accessibilityRole="button"
@@ -176,7 +182,7 @@ function QuietLine({
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
   const [allChips, setAllChips] = useState(false)
-  const type = scaledType(LINE_SIZE, fontScale, LINE_HEIGHT - LINE_SIZE)
+  const type = chatRowType(fontScale)
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
@@ -184,8 +190,12 @@ function QuietLine({
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
-    <View style={[styles.icon, { height: LINE_HEIGHT * fontScale }]}>
-      <ListTodo size={18 * fontScale} strokeWidth={2} color={colors.textMuted} />
+    <View style={[styles.icon, { height: type.lineHeight }]}>
+      <ListTodo
+        size={scaledTranscriptGlyphSize(fontScale)}
+        strokeWidth={2}
+        color={colors.textMuted}
+      />
     </View>
   )
   if (line.items.length === 1) {

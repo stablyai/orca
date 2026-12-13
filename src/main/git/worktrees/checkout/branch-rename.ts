@@ -40,16 +40,17 @@ async function localBranchExists(exec: GitExec, branch: string): Promise<boolean
   }
 }
 
-/** Apply compute to suffixed leaves (-2, -3, …), excluding currentBranch from collisions. */
+/** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
 export async function resolveUniqueBranchName(
-  exec: GitExec,
+  execs: readonly GitExec[],
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
   maxAttempts = 100
 ): Promise<string | null> {
   const isAvailable = async (candidate: string): Promise<boolean> =>
-    candidate === currentBranch || !(await localBranchExists(exec, candidate))
+    candidate === currentBranch ||
+    !(await Promise.all(execs.map((exec) => localBranchExists(exec, candidate)))).includes(true)
 
   const first = compute(leaf)
   if (await isAvailable(first)) {

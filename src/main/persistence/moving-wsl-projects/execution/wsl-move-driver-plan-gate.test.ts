@@ -46,7 +46,12 @@ function relaunchedDeps(inFlightAutomationRunIds: string[] = []) {
       environmentId: 'wsl:Ubuntu',
       name: 'Ubuntu',
       capabilities: [],
-      readHolding: async () => ({})
+      readHolding: async () => ({
+        repoIds: [],
+        folderWorkspaceIds: [],
+        highestGeneration: 0,
+        repos: []
+      })
     }),
     readCatalog: () => ({ repos: [], folderWorkspaces: [], projectGroups: [] }),
     exportManifest: () => ({

@@ -192,12 +192,40 @@ export function rewriteUpdaterStatusResultWithClientPolicy(
 
 export { validatePinnedInstallPolicy } from './updater-pinned-remote-target'
 
+export type ServerCheckOptions = Pick<
+  UpdateCheckOptions,
+  'includePrerelease' | 'includePerfPrerelease' | 'ignoreUpdateDelay'
+>
+
+export function serverReleaseSelection(
+  effectiveTeam: TeamUpdatePolicy | undefined,
+  currentVersion: string,
+  options: ServerCheckOptions,
+  policyContext: RemoteServerPolicyContext
+): ReturnType<typeof releaseSelectionPolicy> {
+  const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
+    ? effectiveTeam.updateChannel === 'rc'
+      ? 'prerelease'
+      : 'default'
+    : options.includePerfPrerelease
+      ? 'perf'
+      : options.includePrerelease || policyContext.memberChannel === 'rc'
+        ? 'prerelease'
+        : 'default'
+  return releaseSelectionPolicy({
+    team: effectiveTeam,
+    variant,
+    version: currentVersion,
+    includePrerelease: Boolean(options.includePrerelease) || variant === 'prerelease',
+    memberChannel: policyContext.memberChannel,
+    ignoreDelay: Boolean(options.ignoreUpdateDelay),
+    getUpdateDelayDays: policyContext.getUpdateDelayDays
+  })
+}
+
 export async function resolveRemoteServerReleaseTarget(
   target: RemoteServerTargetInfo,
-  options: Pick<
-    UpdateCheckOptions,
-    'includePrerelease' | 'includePerfPrerelease' | 'ignoreUpdateDelay'
-  >,
+  options: ServerCheckOptions,
   policyContext: RemoteServerPolicyContext,
   deps: RemoteServerReleaseDeps = {}
 ): Promise<RemoteServerReleaseResolution> {
@@ -209,24 +237,7 @@ export async function resolveRemoteServerReleaseTarget(
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return { kind: 'disabled' }
   }
-  const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
-    ? effectiveTeam.updateChannel === 'rc'
-      ? 'prerelease'
-      : 'default'
-    : options.includePerfPrerelease
-      ? 'perf'
-      : options.includePrerelease || policyContext.memberChannel === 'rc'
-        ? 'prerelease'
-        : 'default'
-  const selection = releaseSelectionPolicy({
-    team: effectiveTeam,
-    variant,
-    version: currentVersion,
-    includePrerelease: Boolean(options.includePrerelease) || variant === 'prerelease',
-    memberChannel: policyContext.memberChannel,
-    ignoreDelay: Boolean(options.ignoreUpdateDelay),
-    getUpdateDelayDays: policyContext.getUpdateDelayDays
-  })
+  const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
   const now = (deps.now ?? Date.now)()
   const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
   const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
