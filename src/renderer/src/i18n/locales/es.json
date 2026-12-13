@@ -21695,10 +21695,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Confiar en el repositorio",
+        "trust-repository": "Confiar en el proyecto",
         "let-agents-ask": "Dejar que los agentes pregunten",
         "setting-title": "Confianza de carpetas para agentes",
-        "setting-description": "Indica si los agentes que Orca inicia en los worktrees de este repositorio omiten su pregunta \"Do you trust this folder?\" y cargan de inmediato los ajustes y hooks de agente del proyecto.",
+        "setting-description": "Indica si los agentes que Orca inicia en los espacios de trabajo de este proyecto omiten su pregunta \"Do you trust this folder?\" y cargan de inmediato los ajustes y hooks de agente del proyecto.",
         "setting-global-off": "La confianza de carpetas está desactivada en los ajustes de Agentes, así que los agentes siempre preguntan.",
         "keyword-trust": "confianza",
         "keyword-hooks": "hooks"

@@ -21375,10 +21375,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "信任仓库",
+        "trust-repository": "信任项目",
         "let-agents-ask": "让智能体询问",
         "setting-title": "智能体文件夹信任",
-        "setting-description": "Orca 在此仓库的工作树中启动的智能体是否跳过“Do you trust this folder?”提示，并立即加载项目的智能体设置和钩子",
+        "setting-description": "Orca 在此项目的工作区中启动的智能体是否跳过“Do you trust this folder?”提示，并立即加载项目的智能体设置和钩子",
         "setting-global-off": "已在智能体设置中关闭文件夹信任，因此智能体总会询问",
         "keyword-trust": "信任",
         "keyword-hooks": "钩子"

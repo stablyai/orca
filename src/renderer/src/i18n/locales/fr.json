@@ -22314,10 +22314,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Faire confiance au dépôt",
+        "trust-repository": "Faire confiance au projet",
         "let-agents-ask": "Laisser les agents demander",
         "setting-title": "Confiance des dossiers pour les agents",
-        "setting-description": "Indique si les agents lancés par Orca dans les worktrees de ce dépôt ignorent leur question « Do you trust this folder? » et chargent tout de suite les paramètres et hooks d'agent du projet.",
+        "setting-description": "Indique si les agents lancés par Orca dans les espaces de travail de ce projet ignorent leur question « Do you trust this folder? » et chargent tout de suite les paramètres et hooks d'agent du projet.",
         "setting-global-off": "La confiance des dossiers est désactivée dans les paramètres Agents : les agents posent donc toujours la question.",
         "keyword-trust": "confiance",
         "keyword-hooks": "hooks"
