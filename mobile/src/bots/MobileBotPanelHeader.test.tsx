@@ -98,6 +98,28 @@ function styleOf(node: ReactTestInstance): Record<string, unknown> {
   return Object.assign({}, ...[resolved].flat(Infinity).filter(Boolean))
 }
 
+function readOpacity(value: unknown): number {
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'read' in value &&
+    typeof value.read === 'function'
+  ) {
+    const result: unknown = value.read()
+    if (typeof result === 'number') {
+      return result
+    }
+  }
+  throw new Error('Expected animated interpolation opacity')
+}
+
+function emitScroll(handler: unknown, y: number): void {
+  if (typeof handler !== 'function') {
+    throw new Error('Expected scroll handler function')
+  }
+  handler({ nativeEvent: { contentOffset: { y } } })
+}
+
 function PanelHeaderHarness({
   tab,
   onHandle
@@ -147,28 +169,25 @@ describe('MobileBotPanelHeader scroll-only hairline', () => {
     expect(styleOf(chrome).borderBottomColor).toBe('transparent')
 
     const hairline = tree!.root.find((node) => isHost(node, 'AnimatedView'))
-    const opacity = styleOf(hairline).opacity as MockAnimatedInterpolation
-    expect(opacity.read()).toBe(0)
+    const opacity = styleOf(hairline).opacity
+    expect(readOpacity(opacity)).toBe(0)
 
-    const onScroll = divider.scrollProps.onScroll as unknown as (event: {
-      nativeEvent: { contentOffset: { y: number } }
-    }) => void
-    onScroll({ nativeEvent: { contentOffset: { y: -12 } } })
-    expect(opacity.read()).toBe(0)
+    emitScroll(divider.scrollProps.onScroll, -12)
+    expect(readOpacity(opacity)).toBe(0)
 
-    onScroll({ nativeEvent: { contentOffset: { y: 6 } } })
-    expect(opacity.read()).toBe(0.5)
+    emitScroll(divider.scrollProps.onScroll, 6)
+    expect(readOpacity(opacity)).toBe(0.5)
 
-    onScroll({ nativeEvent: { contentOffset: { y: 40 } } })
-    expect(opacity.read()).toBe(1)
+    emitScroll(divider.scrollProps.onScroll, 40)
+    expect(readOpacity(opacity)).toBe(1)
 
     // Unmounting the active list clears scrollY so no phantom hairline lingers.
     divider.scrollProps.ref(null)
-    expect(opacity.read()).toBe(0)
+    expect(readOpacity(opacity)).toBe(0)
 
     // Switching tabs also clears scrollY.
-    onScroll({ nativeEvent: { contentOffset: { y: 40 } } })
-    expect(opacity.read()).toBe(1)
+    emitScroll(divider.scrollProps.onScroll, 40)
+    expect(readOpacity(opacity)).toBe(1)
     act(() => {
       tree!.update(
         createElement(PanelHeaderHarness, {
@@ -179,7 +198,7 @@ describe('MobileBotPanelHeader scroll-only hairline', () => {
         })
       )
     })
-    expect(opacity.read()).toBe(0)
+    expect(readOpacity(opacity)).toBe(0)
   })
 
   it('keeps the static bottom hairline on NavBar when dividerOpacity is omitted', () => {
