@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { ActivePluginTaskSource } from '@/store/plugin-task-sources'
 import { TaskPageSourceIconButton } from '../SourceIconButton'
 import { TaskPagePluginSourceButtons } from './PluginSourceButtons'
@@ -16,9 +16,9 @@ export function PluginTaskSourceBar({
 }: {
   source: ActivePluginTaskSource
 }): React.JSX.Element {
-  const closeTaskPage = useAppStore((state) => state.closeTaskPage)
-  const openTaskPage = useAppStore((state) => state.openTaskPage)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const closeTaskPage = appStoreActions.closeTaskPage
+  const openTaskPage = appStoreActions.openTaskPage
+  const updateSettings = appStoreActions.updateSettings
   const builtinOptions = useVisibleBuiltinTaskSourceOptions()
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">

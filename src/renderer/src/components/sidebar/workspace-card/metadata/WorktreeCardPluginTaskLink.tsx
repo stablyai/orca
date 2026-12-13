@@ -2,7 +2,7 @@ import type React from 'react'
 import { ListTodo } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { LinkedPluginTask } from '../../../../../../shared/plugins/tasks/plugin-task-link'
 
 /** The plugin task a workspace was started from; opens it on the Tasks page. */
@@ -11,7 +11,7 @@ export function WorktreeCardPluginTaskLink({
 }: {
   link: LinkedPluginTask
 }): React.JSX.Element {
-  const openTaskPage = useAppStore((state) => state.openTaskPage)
+  const openTaskPage = appStoreActions.openTaskPage
   const label = translate(
     'auto.components.sidebar.WorktreeCard.openPluginTask',
     'Open in {{value0}}',

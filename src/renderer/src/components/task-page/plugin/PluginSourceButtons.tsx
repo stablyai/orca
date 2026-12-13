@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { usePluginTaskSources } from '@/store/plugin-task-sources'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
@@ -12,8 +12,8 @@ export function TaskPagePluginSourceButtons({
   activeKey: string | null
 }): React.JSX.Element | null {
   const { sources } = usePluginTaskSources()
-  const openTaskPage = useAppStore((state) => state.openTaskPage)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const openTaskPage = appStoreActions.openTaskPage
+  const updateSettings = appStoreActions.updateSettings
   if (sources.length === 0) {
     return null
   }

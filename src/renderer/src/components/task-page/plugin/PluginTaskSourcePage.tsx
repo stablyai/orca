@@ -4,6 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { ActivePluginTaskSource } from '@/store/plugin-task-sources'
 import type { PluginTaskItem } from '../../../../../shared/plugins/tasks/plugin-task-source'
 import { useTaskPageEscapeToClose } from '../use-task-page-escape-to-close'
@@ -104,7 +105,7 @@ export function PluginTaskSourcePage({
   /** Opens this item's detail on arrival, e.g. from a workspace card's task link. */
   initialItem?: PluginTaskItem
 }): React.JSX.Element {
-  const closeTaskPage = useAppStore((state) => state.closeTaskPage)
+  const closeTaskPage = appStoreActions.closeTaskPage
   const activeModal = useAppStore((state) => state.activeModal)
   const list = usePluginTaskList(source)
   const workspaces = usePluginTaskWorkspaces(source)
