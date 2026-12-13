@@ -17599,7 +17599,8 @@
             "browseFolderHelp": "このホスト上の既存のチェックアウトまたはフォルダーを使用します。",
             "cloneFromUrl": "URL からクローン",
             "cloneFromUrlHelp": "このリポジトリのクローンを {{host}} に作成します。",
-            "saveLocation": "場所を設定する"
+            "saveLocation": "場所を設定する",
+            "projectType": "プロジェクトのタイプ"
           },
           "projectCombobox": {
             "recentHeading": "最近",

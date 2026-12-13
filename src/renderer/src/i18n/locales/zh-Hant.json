@@ -18565,7 +18565,8 @@
             "browseFolderHelp": "使用此主機上已有的檢出或資料夾。",
             "cloneFromUrl": "從 URL 複製",
             "cloneFromUrlHelp": "將此存放庫複製到 {{host}} 上。",
-            "saveLocation": "設定位置"
+            "saveLocation": "設定位置",
+            "projectType": "專案類型"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "新增專案...",

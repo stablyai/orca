@@ -18426,7 +18426,8 @@
             "browseFolderHelp": "Utilisez un checkout ou un dossier existant sur cet hôte.",
             "cloneFromUrl": "Cloner depuis une URL",
             "cloneFromUrlHelp": "Clonez ce dépôt sur {{host}}.",
-            "saveLocation": "Définir l'emplacement"
+            "saveLocation": "Définir l'emplacement",
+            "projectType": "Type de projet"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Ajouter un projet...",

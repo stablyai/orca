@@ -70,7 +70,14 @@ export function ExistingFolderForm({
         </Button>
       </div>
       <Select value={setupKind} onValueChange={(value) => onKindChange(value as RepoKind)}>
-        <SelectTrigger className="h-9 text-xs">
+        <SelectTrigger
+          density="compact"
+          className="h-9"
+          aria-label={t(
+            'auto.components.new.workspace.SetProjectLocationDialog.projectType',
+            'Project type'
+          )}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
