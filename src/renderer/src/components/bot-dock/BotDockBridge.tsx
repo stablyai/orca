@@ -1,27 +1,25 @@
 // Feeds the Bot Dock from the main window while its setting is on: each bot the Bots sidebar lists,
 // in the sidebar's order and with the state the sidebar shows, plus the uploaded pictures, and opens a
 // bot the dock is clicked on as a click on its sidebar row would.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
-import { onBotHostCameBack } from '@/lib/bot-host-link-read'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import {
   BOT_DOCK_MAX_BOTS,
   BOT_DOCK_MAX_PICTURE_LENGTH,
-  botDockPictureKey,
+  type BotDockPictures,
   type BotDockSnapshot
 } from '../../../../shared/bots/bot-dock-snapshot'
-import { readBotUploadSrc, subscribeToBotUploadLoads } from '../bots/bot-avatar-image'
 import { botSidebarEntryKey } from '../bots/bot-sidebar-entry-keys'
 import { openBotFromSidebar } from '../bots/BotRow'
 import { useBotSidebarArrangement } from '../bots/use-bot-sidebar-arrangement'
 import { useBotSidebarFacts } from '../bots/use-bot-sidebar-facts'
+import { BotDockPictureWatch, type BotDockPictureReport } from './BotDockPictureWatch'
 
 /** The dock shows every bot, sleeping ones too. */
 const NONE_ASLEEP: ReadonlySet<string> = new Set()
 
-export default function BotDockBridge(): null {
+export default function BotDockBridge(): React.JSX.Element {
   const { savedEntries, savedHomeWorkers, savedFacts, sortSignals } = useBotSidebarFacts()
   const arranged = useBotSidebarArrangement(
     savedEntries,
@@ -52,30 +50,11 @@ export default function BotDockBridge(): null {
   const serialized = JSON.stringify(snapshot)
 
   const publishedSnapshot = useRef<string | null>(null)
-  const requestedUploads = useRef<string | null>(null)
-  // Bots whose picture read failed: read again when their host comes back or another view loads it.
-  const failedUploads = useRef<readonly BotRef[]>([])
-  const [uploadRetry, setUploadRetry] = useState(0)
-  useEffect(() => {
-    const retry = (failed: (bot: BotRef) => boolean): void => {
-      if (failedUploads.current.some(failed)) {
-        failedUploads.current = []
-        setUploadRetry((count) => count + 1)
-      }
-    }
-    const stopHosts = onBotHostCameBack((hostId) => retry((bot) => bot.hostId === hostId))
-    const stopLoads = subscribeToBotUploadLoads((key) => retry((bot) => botRefKey(bot) === key))
-    return () => {
-      stopHosts()
-      stopLoads()
-    }
-  }, [])
   useEffect(() => {
     void window.api.botDock?.open()
     return () => {
       // A closed dock forgets what it was fed, so the next one is fed again.
       publishedSnapshot.current = null
-      requestedUploads.current = null
       void window.api.botDock?.close()
     }
   }, [])
@@ -89,41 +68,25 @@ export default function BotDockBridge(): null {
 
   // The dock has no bot list of its own to read an uploaded picture with, so it gets them from here.
   const uploads = useMemo(
-    () =>
-      facts.flatMap(({ bot }) => {
-        const parsed = parseBotAvatar(bot.avatar)
-        return parsed?.kind === 'upload' ? [{ bot, version: parsed.version }] : []
-      }),
+    () => facts.flatMap(({ bot }) => (parseBotAvatar(bot.avatar)?.kind === 'upload' ? [bot] : [])),
     [facts]
   )
-  const uploadKeys = uploads.map(({ bot }) => botDockPictureKey(bot)).join('\n')
-  // Only the newest set of pictures is published, however its reads finish.
-  useEffect(() => {
-    if (uploadKeys === requestedUploads.current) {
-      return
-    }
-    requestedUploads.current = uploadKeys
-    failedUploads.current = []
-    void Promise.all(
-      uploads.map(async ({ bot, version }) => ({ bot, src: await readBotUploadSrc(bot, version) }))
-    ).then((reads) => {
-      if (requestedUploads.current !== uploadKeys) {
-        return
+  const [pictures, setPictures] = useState<BotDockPictures>({})
+  // Each picture as its sidebar row reads it; one too large for the dock draws the initial.
+  const onPicture = useCallback<BotDockPictureReport>((key, src) => {
+    const fits =
+      src?.startsWith('data:image/') && src.length <= BOT_DOCK_MAX_PICTURE_LENGTH ? src : null
+    setPictures((current) => {
+      if ((current[key] ?? null) === fits) {
+        return current
       }
-      const failed = reads.flatMap(({ bot, src }) => (src === undefined ? [bot] : []))
-      if (failed.length > 0) {
-        requestedUploads.current = null
-        failedUploads.current = failed
-      }
-      const pictures: Record<string, string> = {}
-      for (const { bot, src } of reads) {
-        if (src?.startsWith('data:image/') && src.length <= BOT_DOCK_MAX_PICTURE_LENGTH) {
-          pictures[botDockPictureKey(bot)] = src
-        }
-      }
-      void window.api.botDock?.publishPictures(pictures)
+      const next = Object.fromEntries(Object.entries(current).filter(([shown]) => shown !== key))
+      return fits ? { ...next, [key]: fits } : next
     })
-  }, [uploads, uploadKeys, uploadRetry])
+  }, [])
+  useEffect(() => {
+    void window.api.botDock?.publishPictures(pictures)
+  }, [pictures])
 
   useEffect(
     () =>
@@ -135,5 +98,11 @@ export default function BotDockBridge(): null {
       }),
     []
   )
-  return null
+  return (
+    <>
+      {uploads.map((bot) => (
+        <BotDockPictureWatch key={botSidebarEntryKey(bot)} bot={bot} onPicture={onPicture} />
+      ))}
+    </>
+  )
 }

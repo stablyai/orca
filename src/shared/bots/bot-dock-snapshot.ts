@@ -6,8 +6,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 
-/** Pictures past this many fold into the dock's scroll; a host never lists more than this. */
-export const BOT_DOCK_MAX_BOTS = 64
+/** What main admits, well past any real list across hosts; the dock scrolls past what fits. */
+export const BOT_DOCK_MAX_BOTS = 256
 
 /** An uploaded picture as a data URL; anything larger is left out and the dock draws the initial. */
 export const BOT_DOCK_MAX_PICTURE_LENGTH = 512 * 1024

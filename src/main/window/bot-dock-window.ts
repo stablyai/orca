@@ -13,7 +13,10 @@ import {
 } from '../../shared/bots/bot-dock-snapshot'
 import { isCurrentLinuxWaylandSession } from '../startup/linux-display/current-linux-wayland-session'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
-import { showWindowWithoutStealingFocus } from './activation/foreground-activation-policy'
+import {
+  isBackgroundLaunch,
+  showWindowWithoutStealingFocus
+} from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 
@@ -33,6 +36,7 @@ let dockWindow: BrowserWindow | null = null
 let side: BotDockSide = 'right'
 let botCount = 0
 let expanded = false
+// Set from a quit's start, even before the dock first shows, until the quit is called off.
 let hiddenForQuit = false
 let detach: (() => void) | null = null
 // Replayed to a dock that (re)loads; forgotten when the dock is closed, so a new one never shows an old list.
@@ -88,6 +92,13 @@ function loadDock(window: BrowserWindow): void {
   })
 }
 
+/** Never on an automated launch: an always-on-top panel would sit over the user's apps. */
+function present(window: BrowserWindow): void {
+  if (!window.isDestroyed() && !isBackgroundLaunch()) {
+    showWindowWithoutStealingFocus(window)
+  }
+}
+
 function createDock(): BrowserWindow {
   const window = new BrowserWindow({
     ...dockBounds(),
@@ -132,18 +143,20 @@ function createDock(): BrowserWindow {
     window.setIgnoreMouseEvents(true, { forward: true })
   }
   window.once('ready-to-show', () => {
-    if (!window.isDestroyed()) {
-      showWindowWithoutStealingFocus(window)
+    if (!hiddenForQuit) {
+      present(window)
     }
   })
   const onDisplaysChanged = (): void => place()
   // A quit can still be called off, so the dock only hides for it; see showBotDockAfterQuitCalledOff.
   const onBeforeQuit = (event: Electron.Event): void => {
-    if (event.defaultPrevented || window.isDestroyed() || !window.isVisible()) {
+    if (event.defaultPrevented || window.isDestroyed()) {
       return
     }
     hiddenForQuit = true
-    window.hide()
+    if (window.isVisible()) {
+      window.hide()
+    }
   }
   screen.on('display-metrics-changed', onDisplaysChanged)
   screen.on('display-added', onDisplaysChanged)
@@ -169,9 +182,11 @@ function createDock(): BrowserWindow {
 /** The main window called off the quit the dock hid for. */
 export function showBotDockAfterQuitCalledOff(): void {
   const window = getBotDockWindow()
-  if (hiddenForQuit && window) {
+  if (hiddenForQuit) {
     hiddenForQuit = false
-    showWindowWithoutStealingFocus(window)
+    if (window) {
+      present(window)
+    }
   }
 }
 
