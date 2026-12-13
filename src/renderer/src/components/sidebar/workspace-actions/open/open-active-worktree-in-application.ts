@@ -13,6 +13,7 @@ import type {
 } from '../../../../../../shared/keybindings/types'
 import type { OpenInApplication } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { openWorktreePath } from './WorktreeOpenInMenu'
+import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-handlers'
 
 /** Opens the active workspace like its sidebar row's Open in item; false when no workspace is active. */
 export function openActiveWorktreeInApplication(
@@ -47,7 +48,7 @@ export function openActiveWorktreeInApplication(
 
 /** Runs the Open in application bound to this chord, if any; true when the key was claimed. */
 export function runOpenInKeybinding(
-  input: KeybindingInput,
+  input: KeybindingInput & Pick<ShortcutDispatchInput, 'preventDefault' | 'stopPropagation'>,
   overrides: KeybindingOverrides | undefined,
   options: KeybindingMatchOptions
 ): boolean {
@@ -62,5 +63,10 @@ export function runOpenInKeybinding(
     overrides,
     options
   )
-  return application !== null && openActiveWorktreeInApplication(state, application)
+  if (!application || !openActiveWorktreeInApplication(state, application)) {
+    return false
+  }
+  input.preventDefault()
+  input.stopPropagation?.()
+  return true
 }

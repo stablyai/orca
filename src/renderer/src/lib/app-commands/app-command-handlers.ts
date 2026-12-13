@@ -50,6 +50,8 @@ export type ShortcutDispatchInput = {
   target: EventTarget | null
   defaultPrevented: boolean
   preventDefault: () => void
+  /** Keeps a claimed chord from the focused element; xterm encodes prevented Ctrl chords on macOS. */
+  stopPropagation?: () => void
 }
 
 export type AppShortcutActions = ReturnType<typeof useAppShortcutActions>

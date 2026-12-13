@@ -252,7 +252,6 @@ export function useGlobalKeybindings(args: {
 
       // Open in chords are user-assigned and unbound by default, so built-ins keep their keys.
       if (!targetYields() && runOpenInKeybinding(input, keybindings, matchOptions)) {
-        input.preventDefault()
         return
       }
 
@@ -312,7 +311,8 @@ export function useGlobalKeybindings(args: {
         shiftKey: e.shiftKey,
         target: e.target,
         defaultPrevented: e.defaultPrevented,
-        preventDefault: () => e.preventDefault()
+        preventDefault: () => e.preventDefault(),
+        stopPropagation: () => e.stopPropagation()
       })
     }
 
