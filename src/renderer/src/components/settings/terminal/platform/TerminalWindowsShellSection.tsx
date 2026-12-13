@@ -16,9 +16,9 @@ type TerminalWindowsShellSectionProps = {
 
 function windowsShellLabel(shell: string, label: string): React.JSX.Element {
   return (
-    <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+    <span className="inline-flex max-w-full items-center justify-center gap-1.5 [&_img]:max-w-none [&_img]:shrink-0 [&_svg]:shrink-0">
       <ShellIcon shell={shell} size={12} />
-      <span>{label}</span>
+      <span className="min-w-0">{label}</span>
     </span>
   )
 }
@@ -46,7 +46,6 @@ export function TerminalWindowsShellSection({
       )}
     >
       <SearchableSetting
-        className="@container"
         title={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
         description={t(
           'auto.components.settings.TerminalPane.bd68f3170d',
@@ -55,7 +54,6 @@ export function TerminalWindowsShellSection({
         keywords={getTerminalWindowsShellSearchEntry()[0].keywords}
       >
         <SettingsRow
-          className="flex-col items-stretch @lg:flex-row @lg:items-center"
           label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
           description={t(
             'auto.components.settings.TerminalPane.09bf02de9a',

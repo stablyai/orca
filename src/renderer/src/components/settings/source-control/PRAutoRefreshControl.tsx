@@ -53,10 +53,9 @@ export function PRAutoRefreshControl({
       title={title}
       description={description}
       keywords={PR_AUTO_REFRESH_KEYWORDS}
-      className="@container max-w-none"
+      className="max-w-none"
     >
       <SettingsRow
-        className="@max-sm:flex-col @max-sm:items-start"
         label={
           <>
             {title}
@@ -96,6 +95,8 @@ export function PRAutoRefreshControl({
             ariaLabel={title}
             ariaDescribedBy={hint ? hintId : undefined}
             size="sm"
+            equalWidth
+            wrap
             options={(['default', 'reduced', 'off'] as const).map((value) => ({
               value,
               label: getPRAutoRefreshCadenceLabel(value, t),

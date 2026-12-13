@@ -76,6 +76,15 @@ export const narrow = defineFixture({
   )
 })
 
+export const narrowWrap = defineFixture({
+  width: 288,
+  render: () => (
+    <Frame>
+      <Interactive initial="off" remoteHostName={null} />
+    </Frame>
+  )
+})
+
 export const info = defineFixture({
   width,
   render: () => (
