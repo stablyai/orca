@@ -73,6 +73,8 @@ export type PaneManagerOptions = {
   ) => void
   withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
+  restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
   onPaneDragActiveChange?: (active: boolean) => void
   resolveExternalPaneDropTarget?: PaneExternalDropResolver
@@ -108,6 +110,7 @@ export type PaneStyleOptions = {
   inactivePaneOpacity?: number
   activePaneOpacity?: number
   opacityTransitionMs?: number
+  dividerThicknessPx?: number
   // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it (focus-follows-mouse-design.md).
   focusFollowsMouse?: boolean
   paddingX?: number
@@ -173,6 +176,8 @@ export type ManagedPaneInternal = {
   pendingWebglRefreshRafId?: number | null
   pendingObservedFitRafId: number | null
   serializeAddon: SerializeAddon
+  /** Disposes lazily-created search/serialize addons without instantiating them on teardown. */
+  disposeLazyAddons?: () => void
   unicode11Addon: Unicode11Addon
   webLinksAddon: WebLinksAddon
   panePointerDownHandler?: ((event: PointerEvent) => void) | null

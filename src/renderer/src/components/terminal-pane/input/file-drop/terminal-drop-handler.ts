@@ -21,6 +21,8 @@ import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failu
 import { getTerminalInternalFileDropRejectionMessage } from './terminal-drop-internal-rejection-message'
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { paneHasTerminalCopyMode } from '../../copy-mode/terminal-copy-mode-pane'
+import { useAppStore } from '@/store/index'
+import { getLocalWslDropTarget, toLocalWslDropPath } from './terminal-drop-local-wsl'
 import './terminal-native-file-drop-destination'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
 
@@ -119,17 +121,24 @@ export async function handleInternalTerminalFileDrop({
     )
     return { status: 'ignored', reason: 'worktree-unavailable' }
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: runtimeEnvironmentId,
-    worktreePath,
-    connectionId
-  })
+  // A local WSL shell cannot open the Windows spelling of an explorer path.
+  const localWslDrop =
+    !runtimeEnvironmentId && connectionId === null
+      ? getLocalWslDropTarget(useAppStore.getState(), worktreeId, worktreePath)
+      : null
+  const targetShell = localWslDrop
+    ? 'posix'
+    : resolveTerminalDropTargetShell({
+        activeRuntimeEnvironmentId: runtimeEnvironmentId,
+        worktreePath,
+        connectionId
+      })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: dropTargetSnapshot,
     manager,
     paneTransports,
-    paths,
+    paths: localWslDrop ? paths.map((path) => toLocalWslDropPath(path, localWslDrop)) : paths,
     targetShell
   })
   showTerminalDropWriteFailure(writeResult.failureReason)

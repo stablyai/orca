@@ -3,6 +3,10 @@ import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cach
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import {
+  REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX,
+  redactedMobilePushNotificationId
+} from '../mobile-push-delivery-policy'
+import {
   applyDismissalEvent,
   collectDismissalEntryDiff,
   dismissalEntryKey,
@@ -149,17 +153,35 @@ export class MobileNotificationDismissalStore {
   }
 
   reconcile(delivered: readonly DeliveredNotificationIdentity[]): DeliveredNotificationIdentity[] {
+    if (delivered.length === 0) {
+      return []
+    }
     const now = Date.now()
-    return delivered.filter((item) =>
-      this.entries.some(
-        (entry) =>
-          entry.dismissedThrough >= 0 &&
-          entry.expiresAt > now &&
-          entry.notificationId === item.notificationId &&
-          entry.notificationEpoch === item.notificationEpoch &&
-          entry.dismissedThrough >= item.notificationSeq
-      )
+    const hasRedacted = delivered.some((item) =>
+      item.notificationId.startsWith(REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX)
     )
+    const dismissedByKey = new Map<string, number>()
+    const setMax = (epoch: string, id: string, seq: number): void => {
+      const key = `${epoch}\u0000${id}`
+      dismissedByKey.set(key, Math.max(dismissedByKey.get(key) ?? -1, seq))
+    }
+    for (const { notificationEpoch, notificationId, dismissedThrough, expiresAt } of this.entries) {
+      if (dismissedThrough < 0 || expiresAt <= now) {
+        continue
+      }
+      setMax(notificationEpoch, notificationId, dismissedThrough)
+      if (hasRedacted) {
+        setMax(
+          notificationEpoch,
+          redactedMobilePushNotificationId(notificationId),
+          dismissedThrough
+        )
+      }
+    }
+    return delivered.filter((item) => {
+      const through = dismissedByKey.get(`${item.notificationEpoch}\u0000${item.notificationId}`)
+      return through !== undefined && through >= item.notificationSeq
+    })
   }
 
   /** Returns why history stays unread, or undefined once it is read and merged. */

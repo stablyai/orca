@@ -233,7 +233,7 @@ export function revealActivationDeferredTabs(opts: {
 }): void {
   const { restrictions, deferredMountTabIdsByWorktree, worktreeId, allTabIds, immediateTabIds } =
     opts
-  // Only activation deferral may expand eager watcher coverage; targeted mounts share restrictions but stay bounded.
+  // Targeted mounts share the restriction map; only an activation deferral is revealed and released here.
   if (!deferredMountTabIdsByWorktree.has(worktreeId)) {
     return
   }
@@ -268,15 +268,31 @@ export function collectDeferredMountTabIds(
   tabIds: readonly string[]
 ): Set<string> {
   const deferred = new Set<string>()
-  if (restrictedTabIds === null) {
-    return deferred
-  }
   for (const tabId of tabIds) {
-    if (!restrictedTabIds.has(tabId)) {
+    if (!shouldMountBackgroundWorktreeTab(restrictedTabIds, tabId)) {
       deferred.add(tabId)
     }
   }
   return deferred
+}
+
+/** Tabs a restricted mount did not admit have no pane, so parked watchers observe them. */
+export function withUnadmittedMountTabIds(
+  parkedEquivalentTabIds: ReadonlySet<string> | null,
+  restrictedTabIds: ReadonlySet<string> | null,
+  tabs: readonly { id: string }[]
+): ReadonlySet<string> | null {
+  let merged: Set<string> | null = null
+  for (const { id } of tabs) {
+    if (
+      !shouldMountBackgroundWorktreeTab(restrictedTabIds, id) &&
+      !parkedEquivalentTabIds?.has(id)
+    ) {
+      merged ??= new Set(parkedEquivalentTabIds)
+      merged.add(id)
+    }
+  }
+  return merged ?? parkedEquivalentTabIds
 }
 
 export {

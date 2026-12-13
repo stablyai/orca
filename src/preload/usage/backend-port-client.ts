@@ -2,10 +2,12 @@ import { ipcRenderer } from 'electron'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_STALL_REPORT,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
 } from '../../shared/backend/backend-service-contract'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
 
 let connection: BackendPortRpc | undefined
@@ -93,7 +95,14 @@ function runAttempt(
             publishConnection(false)
           }
         },
-        incarnation
+        incarnation,
+        ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+          ? {
+              stallTimeoutMs: 30_000,
+              probeTimeoutMs: 5_000,
+              onStall: () => ipcRenderer.send(BACKEND_STALL_REPORT)
+            }
+          : undefined
       )
       connection = client
       connecting = undefined

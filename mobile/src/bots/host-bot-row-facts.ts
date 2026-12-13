@@ -32,8 +32,6 @@ export type MobileBotAvatarSource =
 /** What a bot's row draws over its home folder's row. */
 export type MobileBotRowFacts = {
   botId: string
-  /** Its chats were read: only its live and unread ones list under it, so it has no fold of its own. */
-  listsChats?: true
   avatar: MobileBotAvatarSource
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus

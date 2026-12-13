@@ -43,13 +43,17 @@ export function DocumentMarkdownImage({
     src &&
     (isGitHubUserAttachmentUrl(src) || mapped || (attachment.src === src && attachment.mapped))
   ) {
-    return <GitHubUserAttachmentImage src={src} alt={alt} />
+    return <GitHubUserAttachmentImage src={src} alt={alt} onLinkClick={onLinkClick} />
   }
   if (!src) {
     return alt ? <span>{alt}</span> : null
   }
   if (failedSrc === src) {
-    return <AttachmentFallbackLink href={src}>{alt?.trim() || src}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={src} onLinkClick={onLinkClick}>
+        {alt?.trim() || src}
+      </AttachmentFallbackLink>
+    )
   }
   // Relative, data: and blob: links would open nothing, so only web URLs get the fallback.
   const onError = /^https?:\/\//i.test(src) ? (): void => setFailedSrc(src) : undefined

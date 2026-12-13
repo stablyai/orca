@@ -1,13 +1,22 @@
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import {
+  filterSupportedSwitchOptions,
+  providerDisplayName
+} from '../operations/structured-agent-session-provider-handoff'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import {
+  interruptStructuredSessionTurn,
+  structuredSessionSupportsTurnInterrupt
+} from '../operations/structured-agent-session-turn-interrupt'
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
 export function queuedCardPicksOtherAgent(
@@ -36,7 +45,7 @@ export async function queuedSendWaits(
 ): Promise<boolean> {
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
   if (picksOtherAgent) {
-    return busy || record?.pendingProviderSwitch !== undefined
+    return busy
   }
   return (
     busy &&
@@ -53,45 +62,21 @@ export async function queuedSendWaits(
   )
 }
 
-/** Stage the pick before its hand-off exists, so delivery only ever sees that send with its switch.
- *  Returns why it couldn't, leaving the card untouched. */
-export async function stageQueuedSendPick(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  row: QueuedMessageRow,
-  submissionId: string
-): Promise<string | null> {
-  if (!row.targetSelection) {
-    return null
-  }
-  try {
-    await stageQueuedStructuredAgentSessionTarget(
-      context,
-      sessionId,
-      row.targetSelection,
-      submissionId,
-      () => false
-    )
-    return null
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
-
 /** Why a manual Send of a pick can't go: a caller that can't use the picked agent, or a returned
  *  card the queue won't pick up after the running turn. */
 export function queuedSendPickRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  record: AgentSessionRecord | null,
+  _record: AgentSessionRecord | null,
   row: QueuedMessageRow,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): string | null {
   const agent = row.targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
-    return `This device can't use ${agent}. Send this message from a device that can.`
+    const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
+    return `This device can't use ${label}. Send this message from a device that can.`
   }
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-  return row.state === 'returned' && (busy || record?.pendingProviderSwitch !== undefined)
+  return row.state === 'returned' && busy
     ? 'Send this message again once the current turn ends.'
     : null
 }
@@ -112,27 +97,75 @@ export function queuedSendOptions(
     )
   }
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
-  return queuedCardTurnOptions(row, context.deps.isProviderSwitchReleased?.(), record ?? undefined)
+  const base = queuedCardTurnOptions(
+    row,
+    context.deps.isProviderSwitchReleased?.(),
+    record ?? undefined
+  )
+  if (
+    row.state !== 'returned' ||
+    readAgentSessionFailureFact(row.returnedRejection)?.kind !== 'modelUnavailable'
+  ) {
+    return base
+  }
+  const { model: _model, effort: _effort, ...rest } = base ?? {}
+  const next: Record<string, string> = {
+    ...rest,
+    ...(record?.options?.model ? { model: record.options.model } : {}),
+    ...(record?.options?.effort ? { effort: record.options.effort } : {})
+  }
+  return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** A Send whose hand-off never landed leaves no switch staged for it; one that committed keeps it. */
-export async function unstageQueuedSendPick(
+/** The running turn a pick may end: only when the drain would hand this card over next. */
+export async function turnToInterrupt(
+  journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
+  row: QueuedMessageRow,
+  picksOtherAgent: boolean,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): Promise<string | null> {
+  if (!picksOtherAgent || work.queueState().owedEnteredSubmissions.length > 0) {
+    return null
+  }
+  const next = await journal.queuedMessages.nextInputCard()
+  return next?.messageId === row.messageId ? work.activeTurnId() : null
+}
+
+/** A turn-only interrupt writes no Stop, so no pause holds the pick once the turn ends. */
+export function interruptTurnForPick(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
-  submissionId: string
-): Promise<void> {
-  const journal = context.sessions.get(sessionId)?.journal
-  if (!journal || (await journal.reads.submission(submissionId))) {
+  turnId: string | null
+): void {
+  const { store, adapter, logger } = context.deps
+  if (turnId === null || !structuredSessionSupportsTurnInterrupt(store, adapter, sessionId)) {
     return
   }
-  if (
-    context.deps.store.getRecord(sessionId)?.pendingProviderSwitch?.forSubmission !== submissionId
-  ) {
-    return
-  }
-  await context.deps.store.updateRecord(sessionId, {
-    kind: 'clear-pending-provider-switch',
-    now: context.now()
-  })
-  context.publishWorkChanged(sessionId)
+  void interruptStructuredSessionTurn({
+    sessions: context.sessions,
+    adapter,
+    // The turn is named, so its current work is never read.
+    currentWork: async () => null,
+    sessionId,
+    turnId
+  }).then(
+    // Refused, the card keeps its place and its button, and still goes when the turn ends.
+    (outcome) => {
+      if (!outcome.cancelled && !outcome.refusal?.turnNotRunning) {
+        logger.warn('the agent refused to interrupt its turn for a picked card', {
+          scope: 'queued-send',
+          sessionId,
+          // Flags only: a provider's own words can carry secrets.
+          turnMayOpen: outcome.refusal?.turnMayOpen === true
+        })
+      }
+    },
+    (error: unknown) =>
+      logger.warn('interrupting the turn for a picked card failed', {
+        scope: 'queued-send',
+        sessionId,
+        // The name only: a provider's exit message can carry its output.
+        error: error instanceof Error ? error.name : typeof error
+      })
+  )
 }

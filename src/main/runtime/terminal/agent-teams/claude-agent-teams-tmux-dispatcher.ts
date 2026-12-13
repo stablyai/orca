@@ -1,6 +1,7 @@
 import {
   parseTmuxArgs,
   renderTmuxFormat,
+  tmuxPaneCommand,
   tmuxSendKeysText,
   tmuxValue
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
@@ -115,7 +116,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team.nextPaneNumber += 1
     const splitTarget = resolveSplitTarget(team, targetPane, parsed.flags.has('-h'))
     const { direction } = splitTarget
-    const target = { direction, command: parsed.positional.join(' ') || undefined, fakePaneId }
+    const command = tmuxPaneCommand(parsed.positional, process.platform) || undefined
+    const target = { direction, command, fakePaneId }
     const pane = await splitTeammate(team, api, splitTarget.pane.handle, target, (split) => {
       const added: TeamPane = {
         fakePaneId,
@@ -148,7 +150,7 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     if (pane.fakePaneId === team.leaderPane) {
       throw new Error('refusing to respawn leader pane')
     }
-    const command = parsed.positional.join(' ')
+    const command = tmuxPaneCommand(parsed.positional, process.platform)
     if (!command) {
       return ''
     }

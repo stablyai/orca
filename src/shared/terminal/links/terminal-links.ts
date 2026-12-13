@@ -1,4 +1,8 @@
-import { normalizeAbsolutePath } from '../../file-links/file-link-path-normalization'
+import {
+  normalizeAbsolutePath,
+  type NormalizeAbsolutePathOptions
+} from '../../file-links/file-link-path-normalization'
+import { sliceCandidatePastRootSegments } from '../../file-access/cross-platform-path'
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import {
@@ -11,8 +15,13 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
-import { growSpacedPathRanges } from './terminal-spaced-path-candidates'
+import {
+  detectQuotedSpacedPathRanges,
+  growSpacedPathRanges
+} from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
+import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
 export type ParsedTerminalFileLink = {
@@ -33,17 +42,69 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // Two passes match VSCode's split: separator paths, plus conservative bare
 // filename tokens that only become links if they resolve against the cwd.
 
-// Match separator paths with optional :line:col; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/]`
-const LOCAL_PATH_BODY = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]*(?::\d+)?(?::\d+)?`
+// Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
+const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
+// Why an ASCII boundary: `psql:/a.sql:12` ends a word in `l:`, not drive L; CJK prose (`见C:\a.ts`) still starts a drive.
+const ASCII_WORD_CHAR = '[A-Za-z0-9_]'
+const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|(?<!${ASCII_WORD_CHAR})[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
+const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
+// Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
+const UNC_ROOT_SEGMENT = String.raw`[\p{L}\p{N}\p{M}._-]+(?:\$(?=[\\/]|(?!${LOCAL_PATH_CHAR})))?`
+const WINDOWS_UNC_ROOT = String.raw`[\\/]{2}${UNC_ROOT_SEGMENT}[\\/]${UNC_ROOT_SEGMENT}`
 
 const LOCAL_PATH_REGEX = new RegExp(`(?:${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`, 'gu')
 const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
-  `(?:${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
+  `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
   'gu'
 )
+
+const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
+// Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.
+const SCOPE_NAME_ROOT_REGEX = new RegExp(String.raw`^(?!\.)${RELATIVE_WORD_ROOT}`, 'u')
+
+function readScopedPackageRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const markIndex = range.startIndex - 1
+  if (lineText[markIndex] !== '@') {
+    return null
+  }
+  const before = lineText[markIndex - 1]
+  if (
+    (before !== undefined && !SCOPE_MARK_BOUNDARY_PATTERN.test(before)) ||
+    !SCOPE_NAME_ROOT_REGEX.test(range.text)
+  ) {
+    return null
+  }
+  return { text: `@${range.text}`, startIndex: markIndex, endIndex: range.endIndex }
+}
+
+const WORD_GLUED_DRIVE_PATTERN = new RegExp(String.raw`^${ASCII_WORD_CHAR}[A-Za-z]:[\\/]$`)
+
+// Why: a flag can glue onto a drive (`-IC:\include\a.h`), so the `X:` the root boundary skipped stays a reading the host settles.
+// An earlier match's `X:` (`/usr/bin:/bin`) is a list separator, not a skipped drive.
+function readWordGluedDriveRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange,
+  previousMatchEndIndex: number
+): DetectedTerminalFileLinkRange | null {
+  const driveStart = range.startIndex - 2
+  if (
+    driveStart < Math.max(1, previousMatchEndIndex) ||
+    !WORD_GLUED_DRIVE_PATTERN.test(lineText.slice(driveStart - 1, range.startIndex + 1))
+  ) {
+    return null
+  }
+  return {
+    text: lineText.slice(driveStart, range.startIndex) + range.text,
+    startIndex: driveStart,
+    endIndex: range.endIndex
+  }
+}
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
@@ -79,9 +140,12 @@ function detectLocalPathLinks(
     return { paths, spacedPaths }
   }
   let grownWordEndIndex = 0
+  let matchEndIndex = 0
   const pathRegex = windowsHost ? WINDOWS_HOST_LOCAL_PATH_REGEX : LOCAL_PATH_REGEX
   for (const match of lineText.matchAll(pathRegex)) {
     const rawStart = match.index ?? 0
+    const previousMatchEndIndex = matchEndIndex
+    matchEndIndex = rawStart + match[0].length
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
     const range = parenthesizedRange ?? literalRange
@@ -96,7 +160,10 @@ function detectLocalPathLinks(
     const unglued = trimGluedNonAsciiProse(range)
     // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
     const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
-    for (const reading of [unglued, proseCut]) {
+    // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
+    const scoped = readScopedPackageRange(lineText, range)
+    const wordGluedDrive = readWordGluedDriveRange(lineText, range, previousMatchEndIndex)
+    for (const reading of [unglued, proseCut, scoped, wordGluedDrive]) {
       const readingLink = reading ? toParsedTerminalFileLink(reading) : null
       if (readingLink) {
         spacedPaths.push(readingLink)
@@ -113,9 +180,13 @@ function detectLocalPathLinks(
     if (rawStart < grownWordEndIndex) {
       continue
     }
-    const grown = growSpacedPathRanges(lineText, range, rawStart + match[0].length)
+    const grown = growSpacedPathRanges(lineText, range, matchEndIndex)
     grownWordEndIndex = grown.wordEndIndex
-    for (const spacedRange of grown.ranges) {
+    // Why: `"-IC:\Program Files\a.h"` grows from the glued drive too; the host keeps the reading that exists.
+    const gluedDriveGrowth = wordGluedDrive
+      ? growSpacedPathRanges(lineText, wordGluedDrive, matchEndIndex).ranges
+      : []
+    for (const spacedRange of [...grown.ranges, ...gluedDriveGrowth]) {
       const spacedLink = toParsedTerminalFileLink(spacedRange)
       if (spacedLink) {
         spacedPaths.push(spacedLink)
@@ -144,9 +215,20 @@ export function extractTerminalFileLinkReadings(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const withLine = createTerminalLineSuffixReader(markdown.remainingText)
+  // Growth already reads a quoted path whose first word has a separator.
+  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
-    links: [...claimingLinks, ...bare.links].sort(byStart),
-    guesses: [...spacedPaths, ...bare.guesses]
+    links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
+    guesses: [
+      ...spacedPaths,
+      ...bare.guesses,
+      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
+        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
+          ? []
+          : (toParsedTerminalFileLink(range) ?? [])
+      )
+    ].map(withLine)
   }
 }
 
@@ -174,9 +256,13 @@ function descendantPrefix(normalizedPath: string): string {
   return normalizedPath.endsWith('/') ? normalizedPath : `${normalizedPath}/`
 }
 
-export function isPathInsideWorktree(filePath: string, worktreePath: string): boolean {
-  const normalizedFile = normalizeAbsolutePath(filePath)
-  const normalizedWorktree = normalizeAbsolutePath(worktreePath)
+export function isPathInsideWorktree(
+  filePath: string,
+  worktreePath: string,
+  options?: NormalizeAbsolutePathOptions
+): boolean {
+  const normalizedFile = normalizeAbsolutePath(filePath, options)
+  const normalizedWorktree = normalizeAbsolutePath(worktreePath, options)
   if (
     !normalizedFile ||
     !normalizedWorktree ||
@@ -190,9 +276,13 @@ export function isPathInsideWorktree(filePath: string, worktreePath: string): bo
   return normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
 }
 
-export function toWorktreeRelativePath(filePath: string, worktreePath: string): string | null {
-  const normalizedFile = normalizeAbsolutePath(filePath)
-  const normalizedWorktree = normalizeAbsolutePath(worktreePath)
+export function toWorktreeRelativePath(
+  filePath: string,
+  worktreePath: string,
+  options?: NormalizeAbsolutePathOptions
+): string | null {
+  const normalizedFile = normalizeAbsolutePath(filePath, options)
+  const normalizedWorktree = normalizeAbsolutePath(worktreePath, options)
   if (
     !normalizedFile ||
     !normalizedWorktree ||
@@ -208,5 +298,5 @@ export function toWorktreeRelativePath(filePath: string, worktreePath: string): 
   ) {
     return null
   }
-  return normalizedFile.normalized.slice(descendantPrefix(normalizedWorktree.normalized).length)
+  return sliceCandidatePastRootSegments(normalizedWorktree.comparisonKey, normalizedFile.normalized)
 }

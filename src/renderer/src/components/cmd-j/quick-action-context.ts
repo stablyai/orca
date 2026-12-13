@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { resolveTerminalCopyModeTarget } from '@/components/terminal-pane/copy-mode/terminal-copy-mode-targets'
 import { translate } from '@/i18n/i18n'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   canRunNativeChatSplitTarget,
@@ -9,6 +10,7 @@ import {
   runActiveNativeChatSplit
 } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -98,21 +100,6 @@ export function captureCmdJActiveGroupSnapshot(
   }
 }
 
-export function getActiveWorktreeSshStatus(
-  state: Pick<AppState, 'repos' | 'sshConnectionStates' | 'worktreesByRepo'>,
-  activeWorktree: Worktree | null
-): SshConnectionStatus | null {
-  if (!activeWorktree) {
-    return null
-  }
-  const repo = state.repos.find((entry) => entry.id === activeWorktree.repoId)
-  const connectionId = repo?.connectionId ?? null
-  if (!connectionId) {
-    return null
-  }
-  return state.sshConnectionStates.get(connectionId)?.status ?? 'disconnected'
-}
-
 export function getWorkspaceScopedActionAvailability(
   ctx: Pick<
     CmdJQuickActionContext,
@@ -185,9 +172,10 @@ export function buildCmdJQuickActionContext(args: {
     args.state.settings?.activeRuntimeEnvironmentId?.trim()
       ? 'paired-web'
       : 'local-desktop'
+  const statuses = readAppRuntimeStatuses()
   const managedBrowserCreationEnabled =
-    getClientCreationActionPolicy(args.state, activeWorktreeId)['managed-browser'].state ===
-    'enabled'
+    getClientCreationActionPolicy(args.state, activeWorktreeId, statuses)['managed-browser']
+      .state === 'enabled'
   const activeChatTarget =
     args.state.activeView === 'terminal'
       ? resolveActiveNativeChatSplitTarget(args.state, activeWorktreeId, activeGroupId)
@@ -198,7 +186,8 @@ export function buildCmdJQuickActionContext(args: {
     activeWorktreeId,
     activeWorktree,
     isLoading,
-    sshStatus: getActiveWorktreeSshStatus(args.state, activeWorktree),
+    sshStatus: selectWorktreeHostConnectionPhase(args.state, statuses, activeWorktree?.id ?? null)
+      .publishedStatus,
     runtimeMode,
     managedBrowserCreationEnabled,
     activeGroupId,

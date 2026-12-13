@@ -1,3 +1,4 @@
+import { receiptFeed } from '../../settings/receipt-feed'
 import {
   assertUniqueSubscriptionId,
   runtimeEnvironmentSubscriptionId,
@@ -11,6 +12,7 @@ import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/docume
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { registerDocumentClientEventsStream } from './shared-runtime-client-events'
+import { scopeSharedHostWindowResponse } from '../shared-host-folder-scope'
 import {
   parseRelayedWslHostEnvironmentId,
   relayedWslExecutionHost
@@ -149,10 +151,33 @@ export async function subscribeRuntimeEnvironmentForDocument(
               return
             }
             if (transportIsCurrent() && !document.isGone()) {
+              const windowPayload =
+                payload.type === 'response'
+                  ? {
+                      ...payload,
+                      response: scopeSharedHostWindowResponse(
+                        args.selector,
+                        args.method,
+                        payload.response
+                      )
+                    }
+                  : payload
+              const result =
+                payload.type === 'response' && payload.response.ok && payload.response.result
+              if (
+                sharedClientEvents &&
+                result &&
+                typeof result === 'object' &&
+                'type' in result &&
+                result.type === 'agentCliUpdateFinished'
+              ) {
+                receiptFeed.finished?.(environment.id)
+              }
               document.send('runtimeEnvironments:subscriptionEvent', {
                 subscriptionId,
-                ...payload
+                ...windowPayload
               })
+              // Main-side observers stay on raw host responses.
               if (payload.type === 'response' && payload.response.ok) {
                 try {
                   associationObserver?.observe(payload.response.result)

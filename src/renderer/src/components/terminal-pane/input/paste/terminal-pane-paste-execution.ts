@@ -14,9 +14,11 @@ import {
   isTerminalPanePasteTargetCurrent
 } from './terminal-paste-target-state'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
-import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
+import {
+  formatClipboardImagePasteError,
+  formatTerminalPasteExecutionError
+} from './terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
-import { scheduleImagePasteWebglAtlasRecovery } from '../../render-health/terminal-webgl-atlas-recovery'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-clipboard-copied-files'
 import type {
@@ -33,11 +35,6 @@ import {
 } from './terminal-unread-clipboard-native-paste'
 
 export type TerminalPanePasteExecution = ReturnType<typeof createTerminalPanePasteExecution>
-
-export function formatClipboardImagePasteError(error: unknown): string {
-  const detail = error instanceof Error ? error.message : String(error)
-  return `Image paste failed: ${detail}`
-}
 
 export function createTerminalPanePasteExecution(
   controller: TerminalPaneCloseController,
@@ -114,9 +111,6 @@ export function createTerminalPanePasteExecution(
     if (text) {
       recordTerminalUserInputForLeaf(tabId, pane.leafId)
     }
-    if (options?.recoverImagePasteWebglAtlas) {
-      scheduleImagePasteWebglAtlasRecovery()
-    }
     return true
   }
 
@@ -191,7 +185,7 @@ export function createTerminalPanePasteExecution(
       pasteText: (text, options) =>
         executePanePasteText(pane, source, activeElementAtDispatch, text, options),
       onTextPasteError: () =>
-        setTerminalError('Paste failed: clipboard text is too large for a safe terminal paste.'),
+        setTerminalError(formatTerminalPasteExecutionError('payload-too-large')),
       onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))
     })
       .then((result) => {
@@ -207,7 +201,7 @@ export function createTerminalPanePasteExecution(
         }
       })
       .catch(() => {
-        setTerminalError('Paste failed.')
+        setTerminalError(formatTerminalPasteExecutionError(undefined))
       })
   }
 

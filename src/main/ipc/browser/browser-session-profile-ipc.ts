@@ -2,7 +2,9 @@ import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browse
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
 import { registerClientHostCookieImportHandlers } from './browser-client-host-cookie-import-ipc'
+import { registerBrowserDataImportHandlers } from './browser-data-import-ipc'
 import { registerCookieClearHandlers } from './browser-cookie-clear-ipc'
+import { registerBrowserSourceCookieImportHandlers } from './browser-source-cookie-import-ipc'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -10,14 +12,8 @@ import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
-import {
-  browserCookieImportSource,
-  cookieFileImportSource
-} from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
-import {
-  importCookieFileIntoSshRoutePartition,
-  importCookiesIntoSshRoutePartition
-} from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
+import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
+import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfile,
@@ -53,8 +49,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       'browser:sitePermissions:list',
       'browser:sitePermissions:set',
       'browser:session:detectBrowsers',
-      'browser:session:detectBrowsersForClientHost',
-      'browser:session:importFromBrowser'
+      'browser:session:detectBrowsersForClientHost'
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -212,19 +207,26 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   registerGoogleCookieClearHandlers(ipc)
   registerClientHostCookieImportHandlers(ipc)
+  registerBrowserDataImportHandlers(ipc)
   registerCookieClearHandlers(ipc)
 
-  ipc.handle('browser:session:detectBrowsers', (event): DetectedBrowserPickerEntry[] => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return []
+  ipc.handle(
+    'browser:session:detectBrowsers',
+    async (event): Promise<DetectedBrowserPickerEntry[]> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return []
+      }
+      return detectedBrowserPickerEntries()
     }
-    return detectedBrowserPickerEntries()
-  })
+  )
 
   // List browsers on the machine whose cookie store import will read.
   ipc.handle(
     'browser:session:detectBrowsersForClientHost',
-    (event, args: { environmentId: string }): DetectedBrowserPickerEntry[] | null => {
+    async (
+      event,
+      args: { environmentId: string }
+    ): Promise<DetectedBrowserPickerEntry[] | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
@@ -234,50 +236,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       return detectedBrowserPickerEntries()
     }
   )
-
-  ipc.handle(
-    'browser:session:importFromBrowser',
-    async (
-      event,
-      args: {
-        profileId: string
-        browserFamily: string
-        browserProfile?: string
-        sshTargetId?: unknown
-      }
-    ): Promise<BrowserCookieImportResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return browserCookieImportFailure('notAuthorized')
-      }
-      const sshTargetId = sshRouteTargetId(args)
-      if (sshTargetId) {
-        return importCookiesIntoSshRoutePartition({
-          sshTargetId,
-          browserProfileId: args.profileId,
-          targetRegistered: await isRegisteredSshTarget(sshTargetId),
-          browserFamily: args.browserFamily,
-          browserProfile: args.browserProfile
-        })
-      }
-      const profile = browserSessionRegistry.getProfile(args.profileId)
-      if (!profile) {
-        return browserCookieImportFailure('profileNotFound')
-      }
-      const source = browserCookieImportSource(args)
-      if ('reason' in source) {
-        return source
-      }
-      const result = await source.importInto(profile.partition)
-      if (result.ok) {
-        browserSessionRegistry.updateProfileSource(args.profileId, {
-          ...source.badge,
-          importedAt: Date.now()
-        })
-        return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
-      }
-      return result
-    }
-  )
+  registerBrowserSourceCookieImportHandlers(ipc)
 }
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
@@ -295,13 +254,13 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string }[]
+  profiles: { name: string; directory: string; account?: string }[]
   selectedProfile: string
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
-function detectedBrowserPickerEntries(): DetectedBrowserPickerEntry[] {
-  return detectInstalledBrowsers().map((browser) => ({
+async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
+  return (await detectInstalledBrowsers()).map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

@@ -25,10 +25,14 @@ import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/termi
 
 export const BUILTIN_TERMINAL_THEME_NAMES = getThemeNames()
 
+export const DEFAULT_TERMINAL_DIVIDER_DARK = '#3f3f46'
+export const DEFAULT_TERMINAL_DIVIDER_LIGHT = '#d4d4d8'
+
 export type EffectiveTerminalAppearance = {
   mode: 'dark' | 'light'
   sourceTheme: 'system' | 'dark' | 'light'
   themeName: string
+  dividerColor: string
   theme: ITheme | null
   systemPrefersDark: boolean
   forcedColors: boolean
@@ -94,17 +98,19 @@ export function resolveEffectiveTerminalAppearance(
     GlobalSettings,
     | 'theme'
     | 'terminalThemeDark'
+    | 'terminalDividerColorDark'
     | 'terminalUseSeparateLightTheme'
     | 'terminalThemeLight'
     | 'terminalCustomThemes'
     | 'terminalPluginPalettes'
+    | 'terminalDividerColorLight'
   > &
     TerminalPaletteSettings,
   systemPrefersDark = getSystemPrefersDark(),
   forcedColors: ForcedColorsPalette | null = getForcedColorsPalette()
 ): EffectiveTerminalAppearance {
   // Why: forced colors pick the mode from the OS canvas and drop plugin palettes; ANSI stays.
-  const { mode, themeName, theme } = resolveTerminalPalette(
+  const { mode, useLightVariant, themeName, theme } = resolveTerminalPalette(
     forcedColors
       ? {
           ...settings,
@@ -114,10 +120,15 @@ export function resolveEffectiveTerminalAppearance(
       : settings,
     systemPrefersDark
   )
+  const dividerColor = useLightVariant
+    ? validDividerColor(settings.terminalDividerColorLight, DEFAULT_TERMINAL_DIVIDER_LIGHT)
+    : validDividerColor(settings.terminalDividerColorDark, DEFAULT_TERMINAL_DIVIDER_DARK)
+
   return {
     mode,
     sourceTheme: settings.theme,
     themeName,
+    dividerColor,
     theme: forcedColors ? withForcedColors(theme, forcedColors) : theme,
     systemPrefersDark,
     forcedColors: forcedColors !== null
@@ -166,6 +177,18 @@ export function normalizeColor(value: string | undefined, fallback: string): str
   return trimmed
 }
 
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+/** A divider color CSS can paint, else the mode default; an invalid one (a half-typed `#f`) would drop the line. */
+function validDividerColor(value: string | undefined, fallback: string): string {
+  const color = normalizeColor(value, fallback)
+  const valid =
+    typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      ? CSS.supports('color', color)
+      : HEX_COLOR_RE.test(color)
+  return valid ? color : fallback
+}
+
 export function clampNumber(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
@@ -176,6 +199,7 @@ export function resolvePaneStyleOptions(
     | 'terminalInactivePaneOpacity'
     | 'terminalActivePaneOpacity'
     | 'terminalPaneOpacityTransitionMs'
+    | 'terminalDividerThicknessPx'
     | 'terminalFocusFollowsMouse'
   >
 ) {
@@ -183,6 +207,7 @@ export function resolvePaneStyleOptions(
     inactivePaneOpacity: clampNumber(settings.terminalInactivePaneOpacity, 0, 1),
     activePaneOpacity: clampNumber(settings.terminalActivePaneOpacity, 0, 1),
     opacityTransitionMs: clampNumber(settings.terminalPaneOpacityTransitionMs, 0, 5000),
+    dividerThicknessPx: clampNumber(settings.terminalDividerThicknessPx, 1, 32),
     // Why no clamping: boolean pass-through. Both true and false are valid.
     focusFollowsMouse: settings.terminalFocusFollowsMouse
   }

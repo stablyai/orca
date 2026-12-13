@@ -4,11 +4,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import {
-  resolvePaneColumnEdgeZone,
-  TAB_GROUP_TAB_STRIP_HEIGHT_PX,
-  type PaneColumnSplitTarget
-} from './tab-drop-zone'
+import { resolvePaneColumnEdgeZone, type PaneColumnSplitTarget } from './tab-drop-zone'
 import {
   canDropTabIntoPaneBody,
   isPaneDropData,
@@ -85,7 +81,7 @@ export function captureTabGroupPanelGeometrySnapshot(
   }
 }
 
-// Matches --card-gutter: a pointer in the gutter between pane cards drops on the nearest card.
+// A pointer on a seam between groups, or just past one, drops on the nearest group.
 const GUTTER_DROP_REACH_PX = 6
 
 function distanceToPanel(pointer: { x: number; y: number }, rect: DOMRect): number {
@@ -192,11 +188,10 @@ export function resolvePanelEdgePaneColumnSplit({
   }
 
   const bodyRect = providedBodyRect ?? getTabGroupBodyRect(targetGroupId, worktreeId)
-
-  const zone = resolvePaneColumnEdgeZone(panelRect, pointer, {
-    bodyRect: bodyRect ?? null,
-    tabStripHeightPx: TAB_GROUP_TAB_STRIP_HEIGHT_PX
-  })
+  const isSourcePane = activeDrag.groupId === targetGroupId
+  const zone = bodyRect
+    ? resolvePaneColumnEdgeZone(panelRect, bodyRect, pointer, isSourcePane)
+    : null
   if (!zone) {
     return null
   }
@@ -216,7 +211,7 @@ export function resolvePanelEdgePaneColumnSplit({
     return null
   }
 
-  if (activeDrag.groupId === targetGroupId) {
+  if (isSourcePane) {
     if (
       !canDropTabIntoPaneBody({
         activeDrag,
@@ -259,13 +254,6 @@ export function resolveActivePaneColumnSplitTarget({
   const overData = event.over?.data.current
   const panelHit = findTabGroupPanelUnderPointer(worktreeId, rawPointer, { geometry })
   const pointer = panelHit ? clampToPanel(rawPointer, panelHit.panelRect) : rawPointer
-
-  if (isTabDragData(overData)) {
-    // Reserve tab-strip hovers for insertion/reordering; create splits only on pane-body edges.
-    if (!panelHit || pointer.y < panelHit.panelRect.top + TAB_GROUP_TAB_STRIP_HEIGHT_PX) {
-      return null
-    }
-  }
 
   const targetGroupId =
     panelHit?.groupId ??

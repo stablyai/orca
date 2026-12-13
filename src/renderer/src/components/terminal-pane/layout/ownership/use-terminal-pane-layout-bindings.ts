@@ -144,6 +144,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   } = useExpandCollapseActions({
     expandedPaneIdRef,
@@ -168,6 +169,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   }
 }

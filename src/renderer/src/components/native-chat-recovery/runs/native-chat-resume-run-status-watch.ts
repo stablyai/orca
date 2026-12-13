@@ -10,8 +10,9 @@ export function watchResumeRunStatus(
   target: RuntimeClientTarget = { kind: 'local' }
 ): () => void {
   const feed = getStructuredAgentSessionStatusFeed(target)
-  // A run's chats are fixed when it starts; progress replaces the run object, so key the index by its start.
-  let runIndex: { startedAt: number; byId: ReadonlyMap<string, number> } | null = null
+  // Progress replaces the run object and chats only join a run in flight at its end, so key the
+  // index by the run's start and its number of chats.
+  let runIndex: { startedAt: number; size: number; byId: ReadonlyMap<string, number> } | null = null
   const notice = (change: StructuredAgentSessionStatusChange) => {
     const run = current()
     if (!run) {
@@ -19,9 +20,10 @@ export function watchResumeRunStatus(
     }
     let indices: number[] | undefined
     if (change !== null) {
-      if (runIndex?.startedAt !== run.startedAt) {
+      if (runIndex?.startedAt !== run.startedAt || runIndex.size !== run.entries.length) {
         runIndex = {
           startedAt: run.startedAt,
+          size: run.entries.length,
           byId: new Map(run.entries.map((entry, index) => [entry.candidate.sessionId, index]))
         }
       }
