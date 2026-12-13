@@ -1,10 +1,23 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  copyFileSync,
+  realpathSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+import { link } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import type * as Os from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { resolveStructuredCodexAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
@@ -13,6 +26,11 @@ import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 const state = vi.hoisted(() => {
   const reserved: readonly string[] = []
   return { homeDir: '', reserved }
+})
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return { ...fs, link: vi.fn(fs.link) }
 })
 
 vi.mock('node:os', async (importOriginal) => {
@@ -35,6 +53,7 @@ vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
 const roots: string[] = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -102,4 +121,104 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
 
     expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
   })
+})
+
+it.each(['copy', 'link'])('keeps the latest turn on a return switch with a %s', async (mode) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'codex-return-')))
+  vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'data'))
+  roots.push(root)
+  state.homeDir = root
+  const a = agentSessionAccountHome(CODEX_STRUCTURED_AGENT, join(root, '.codex'))
+  const b = agentSessionAccountHome(CODEX_STRUCTURED_AGENT, join(root, 'managed'))
+  const thread = '01a1873b-dd61-7641-926c-60dddd810887'
+  const relative = join(
+    'sessions',
+    '2026',
+    '10',
+    '29',
+    `rollout-2026-10-29T16-06-51-${thread}.jsonl`
+  )
+  const original = join(root, '.codex', relative)
+  const moved = join(root, 'managed', relative)
+  mkdirSync(dirname(original), { recursive: true })
+  writeFileSync(original, '{"turn":"A"}\n')
+  if (mode === 'copy') {
+    vi.mocked(link).mockRejectedValueOnce(
+      Object.assign(new Error('cross-volume'), { code: 'EXDEV' })
+    )
+  }
+  const handle = codexProviderHandle(thread)
+  const record = {
+    ...agentSessionRecordFixture(),
+    provider: 'codex',
+    accountHome: a,
+    launchedAccount: { accountHome: a, fence: 1 },
+    providerHandleChain: [
+      { linkId: 'created', handle, origin: 'created' as const, mintedAtFence: 1, observedAt: 0 }
+    ]
+  }
+  const prepare = vi.fn(async () =>
+    agentSessionAccountHome(
+      CODEX_STRUCTURED_AGENT,
+      await resolveStructuredCodexAccountHomePath({
+        launchEnv: { CODEX_HOME: join(root, 'managed') },
+        resolveLaunchHome: () => null
+      })
+    )
+  )
+  prepare.mockResolvedValueOnce(b)
+  const resolve = codexStructuredLaunchPart({
+    resolveLaunchArgs: () => [],
+    savedSession: { hasProviderTurn: async () => true },
+    resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
+    prepareLaunchAccountHome: prepare
+  })
+  const retry = () =>
+    resolve(
+      {
+        record,
+        launchDirectory: async () => root,
+        baseEnvironment: async () => ({}),
+        launchEnv: () => ({}),
+        environment: async () => ({}),
+        visuals: async () => null,
+        instructions: async () => null,
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'codex',
+        providerHandle: handle
+      }
+    )
+  expect((await retry()).launch).toMatchObject({
+    codexHome: join(root, 'managed'),
+    resumeThreadId: thread
+  })
+  record.launchedAccount = { accountHome: b, fence: 2 }
+  appendFileSync(moved, '{"turn":"only in B"}\n')
+  if (mode === 'link') {
+    expect((await retry()).launch.resumeThreadId).toBe(thread)
+    expect(readFileSync(original, 'utf8')).toContain('only in B')
+    return
+  }
+  await expect(retry()).rejects.toThrow('Switch back')
+  await expect(retry()).rejects.toThrow('Switch back')
+  expect(readFileSync(original, 'utf8')).toBe('{"turn":"A"}\n')
+  expect(readFileSync(moved, 'utf8')).toContain('only in B')
+  copyFileSync(moved, original)
+  expect((await retry()).launch.resumeThreadId).toBe(thread)
+  prepare.mockImplementationOnce(async () => {
+    writeFileSync(moved, '{"turn":"A"}\n{"turn":"changed B"}\n')
+    return a
+  })
+  await expect(retry()).rejects.toThrow('Switch back')
 })

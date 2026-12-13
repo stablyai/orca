@@ -11,6 +11,7 @@ import {
   rolloutTwinPath
 } from '../rollouts/codex-rollout-compressed-twin'
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
+import { assertCodexRolloutContinuity } from './codex-rollout-continuity'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 
 async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
@@ -58,12 +59,20 @@ export async function moveCodexThreadIntoAccountHome(args: {
     strictErrors: true,
     includeCompressedCodex: true
   })
-  const inSource = await findCodexStoreRollout(join(args.fromHome, 'sessions'), args.threadId)
+  const inSource = await findCodexStoreRollout(join(args.fromHome, 'sessions'), args.threadId, {
+    strictErrors: true
+  })
   const targetCompressed = inTarget?.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ?? false
 
   if (inTarget && !targetCompressed) {
     // Plain rollout in target: only replace when source holds a strictly newer non-empty `.zst`.
-    if (!inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    if (!inSource) {
+      throw new Error(
+        'Cannot verify Codex history. Switch back to the previous account to continue.'
+      )
+    }
+    if (!inSource.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+      await assertCodexRolloutContinuity(await realpath(inSource), await realpath(inTarget))
       return
     }
     const transcriptPath = await realpath(inSource)

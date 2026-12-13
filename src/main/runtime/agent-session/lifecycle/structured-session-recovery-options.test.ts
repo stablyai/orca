@@ -35,7 +35,7 @@ it('finds compressed recovery context in the pinned account but excludes the leg
   for (const home of [accountHome, legacyHome]) {
     const path = join(home, rolloutPath)
     await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, '')
+    await writeFile(path, 'saved')
   }
   const record = agentSessionRecordFixture({
     sessionId: 'recovery',
@@ -51,6 +51,14 @@ it('finds compressed recovery context in the pinned account but excludes the leg
       }
     ]
   })
+  const read = (wslDistro: string | null) =>
+    structuredSessionRecoveryOptions(
+      { ...record, location: { ...record.location, wslDistro } },
+      {},
+      { cache: {} }
+    )
+  expect((await read(null)).canSwitchCodexAccount).toBe(true)
+  expect((await read('Ubuntu')).canSwitchCodexAccount).toBeUndefined()
   const assertCurrent = () => {}
   expect(await structuredSessionRecoveryOptions(record, {}, { cache: {}, assertCurrent })).toEqual({
     canSwitchAccount: false,
@@ -63,4 +71,6 @@ it('finds compressed recovery context in the pinned account but excludes the leg
       { cache: {}, assertCurrent }
     )
   ).toEqual({ canSwitchAccount: false })
+  await rm(join(accountHome, rolloutPath))
+  expect((await read(null)).canSwitchCodexAccount).toBeUndefined()
 })

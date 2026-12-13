@@ -71,6 +71,39 @@ export const codexSession = fixture({
   resetIn: 134,
   frame: true
 })
+export const codexReady = fixture(
+  { agent: 'Codex', resetIn: -1, account: 'switch' },
+  { widths: [280, 390] }
+)
+export const codexPicker = defineFixture({
+  width: 320,
+  setup: () => {
+    window.api.codexAccounts.list = async () => ({
+      activeAccountId: null,
+      accounts: Array.from({ length: 21 }, (_, i) => ({
+        id: String(i),
+        email: `Team ${i + 1} · Example workspace with a long name`,
+        createdAt: 0,
+        updatedAt: 0,
+        lastAuthenticatedAt: 0
+      }))
+    })
+  },
+  render: () => (
+    <div className="pt-80">
+      <UsageLimitPanes
+        state={{ agent: 'Codex', resetIn: 120, account: 'switch' }}
+        active
+        widths={[280]}
+      />
+    </div>
+  ),
+  interact: (frame) => {
+    frame
+      .querySelector('[aria-label="Switch Codex account"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  }
+})
 export const claudeSwitch = fixture({
   agent: 'Claude',
   window: 'session',

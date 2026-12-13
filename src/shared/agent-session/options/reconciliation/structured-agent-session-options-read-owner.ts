@@ -109,6 +109,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
           support &&
           same(support.owner, attached.owner) &&
           (support.result.canSwitchAccount === true ||
+            support.result.canSwitchCodexAccount === true ||
             support.result.canSwitchAntigravityAccount === true)
         ) {
           snapshot = {
@@ -118,6 +119,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
               result: {
                 ...support.result,
                 canSwitchAccount: false,
+                canSwitchCodexAccount: false,
                 canSwitchAntigravityAccount: false
               }
             }

@@ -24192,6 +24192,13 @@
         "added": "Added"
       },
       "usageLimitActions": {
+        "codexLoadFailed": "Couldn’t load Codex accounts.",
+        "codexChanged": "Chat or accounts changed. Reopen the account menu.",
+        "codexSwitchFailed": "Couldn’t switch Codex accounts.",
+        "codexRefreshFailed": "Account switched. Couldn’t refresh account details or restart notices.",
+        "codexScope": "Changes the active Codex account",
+        "activeAccount": "Active account",
+        "switchCodex": "Switch Codex account",
         "switchAccount": "Switch account",
         "addAccount": "Add account…",
         "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",

@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -21,6 +22,7 @@ async function readableContext(
   key: string,
   store: string,
   importer: StructuredAgentTranscriptImport,
+  provider: string,
   locate: () => Promise<string | null>
 ): Promise<string | null> {
   if (cache.key === key && cache.pending) {
@@ -30,7 +32,11 @@ async function readableContext(
   const admittedFile = async (candidate: string | null | undefined) => {
     const path =
       candidate && (await importer.admitTranscriptPath({ store, transcriptPath: candidate }))
-    return path && isAbsolute(path) && (await stat(path).catch(() => null))?.isFile() ? path : null
+    if (!path || !isAbsolute(path)) {
+      return null
+    }
+    const file = await stat(path).catch(() => null)
+    return file?.isFile() && (provider !== 'codex' || file.size > 0) ? path : null
   }
   const run = async () => {
     return (await admittedFile(previous)) ?? admittedFile(await locate())
@@ -62,7 +68,7 @@ export async function structuredSessionRecoveryOptions(
     resolveWorkspacePath?: (workspaceId: string) => Promise<string>
     assertCurrent?: () => void
   }
-): Promise<{ canSwitchAccount: boolean; transcriptPath?: string }> {
+): Promise<{ canSwitchAccount: boolean; canSwitchCodexAccount?: true; transcriptPath?: string }> {
   const metadata = record && structuredAgentRuntimeMetadata(record.provider)
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
   const importer = metadata?.transcriptImport
@@ -70,14 +76,18 @@ export async function structuredSessionRecoveryOptions(
     return { canSwitchAccount: false }
   }
   try {
-    const store = importer.conversationStore({ accountHome: record.accountHome, launchEnv })
+    const accountHome =
+      record.provider === 'codex'
+        ? (record.launchedAccount?.accountHome ?? record.accountHome)
+        : record.accountHome
+    const store = importer.conversationStore({ accountHome, launchEnv })
     if (!store) {
       return { canSwitchAccount: false }
     }
     const source = {
       provider: record.provider,
       handle: head,
-      accountHome: record.accountHome,
+      accountHome,
       store,
       providerSessionId: metadata.sessionHistory.rowSessionId(head),
       workspaceCwd:
@@ -88,31 +98,45 @@ export async function structuredSessionRecoveryOptions(
     const key = JSON.stringify([record.providerHandleChain, source])
     const assertCurrent = input.assertCurrent
     const provider = record.provider
-    const transcriptPath = await readableContext(input.cache, key, store, importer, () => {
-      if (assertCurrent && provider === 'claude') {
-        return resolveSessionFilePath('claude', source.providerSessionId, {
-          assertCurrent,
-          strictErrors: true,
-          cwd: source.workspaceCwd,
-          claudeProjectsDir: store
-        })
+    const transcriptPath = await readableContext(
+      input.cache,
+      key,
+      store,
+      importer,
+      provider,
+      () => {
+        if (assertCurrent && provider === 'claude') {
+          return resolveSessionFilePath('claude', source.providerSessionId, {
+            assertCurrent,
+            strictErrors: true,
+            cwd: source.workspaceCwd,
+            claudeProjectsDir: store
+          })
+        }
+        if (assertCurrent && provider === 'codex') {
+          return findCodexStoreRollout(store, source.providerSessionId, {
+            assertCurrent,
+            strictErrors: true
+          })
+        }
+        return importer.handleNamesTranscript
+          ? importer.admitTranscriptPath({ store, transcriptPath: head.handle.nativeId })
+          : importer.findTranscript({ ...source, launchEnv })
       }
-      if (assertCurrent && provider === 'codex') {
-        return findCodexStoreRollout(store, source.providerSessionId, {
-          assertCurrent,
-          strictErrors: true
-        })
-      }
-      return importer.handleNamesTranscript
-        ? importer.admitTranscriptPath({ store, transcriptPath: head.handle.nativeId })
-        : importer.findTranscript({ ...source, launchEnv })
-    })
+    )
     if (!transcriptPath) {
       return { canSwitchAccount: false }
     }
     if (assertCurrent) {
       assertCurrent()
       return { canSwitchAccount: false, transcriptPath }
+    }
+    if (
+      provider === 'codex' &&
+      isNativeLocalLocation(record.location) &&
+      metadata.launchFollowsSelection?.()
+    ) {
+      return { canSwitchAccount: false, canSwitchCodexAccount: true, transcriptPath }
     }
     const router = getClaudeProfileRouter()
     let canSwitchAccount = false

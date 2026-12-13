@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { CodexChatSwitcherMenu } from '@/components/status-bar/accounts/CodexChatSwitcherMenu'
 import { Check } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { toast } from 'sonner'
@@ -171,6 +172,7 @@ export function NativeChatUsageLimitCard({
     onSummary(words.summary)
   }, [onSummary, words.summary])
 
+  const [switching, setSwitching] = useState(false)
   const [detailsShown, setDetailsShown] = useState(false)
   const hasDetails = Boolean(block.providerFrame || detail)
   const moreRef = useRef<HTMLButtonElement>(null)
@@ -311,6 +313,16 @@ export function NativeChatUsageLimitCard({
             )
           ) : null}
         </div>
+        {actions?.codex && (
+          <CodexChatSwitcherMenu
+            key={actions.codex.key}
+            chatAction={actions.codex}
+            disabled={!actionable || actions.disabled || !view.usageLimitTurnItemId || switching}
+            closing={closing}
+            portalOwnerId={portalOwnerId}
+            onPending={setSwitching}
+          />
+        )}
         <div ref={slotRef} className="flex shrink-0 items-center gap-0.5">
           <UsageLimitFocusSlot key={slotKey} pendingFocus={pendingFocus}>
             {slotKey === 'tools' ? (
@@ -332,7 +344,7 @@ export function NativeChatUsageLimitCard({
             ) : (
               <NativeChatInterruptedContinueButton
                 onContinue={view.continueUsageLimit}
-                disabled={!actionable || view.usageLimitContinueDisabled}
+                disabled={!actionable || switching || view.usageLimitContinueDisabled}
                 explanation={t(
                   'components.native-chat.interruptedContinue.usageLimitExplanation',
                   'Asks the agent to continue where it left off. Use it once the limit resets.'

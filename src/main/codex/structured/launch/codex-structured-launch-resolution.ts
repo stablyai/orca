@@ -164,14 +164,15 @@ export function codexStructuredLaunchPart(
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
+    const previousHome = record.launchedAccount?.accountHome ?? record.accountHome
     if (
       resumeThreadId &&
       selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
+      !agentSessionAccountHomesEqual(selectedHome, previousHome)
     ) {
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
-        fromHome: recordHome.path,
+        fromHome: requireLegacyAgentSessionAccountHome(previousHome).path,
         toHome: accountHome.path
       })
     }

@@ -21,7 +21,7 @@ export function ProviderAccountChatButton({
   onKeyDown,
   ...buttonProps
 }: ComponentProps<typeof Button> & {
-  provider: 'claude' | 'antigravity'
+  provider: 'claude' | 'antigravity' | 'codex'
   target: RuntimeClientTarget
   add?: boolean
   disabled: boolean
@@ -33,7 +33,9 @@ export function ProviderAccountChatButton({
   const openSettingsPage = appStoreActions.openSettingsPage
   const label = add
     ? t('components.native-chat.usageLimitActions.addAccount', 'Add account…')
-    : t('components.native-chat.usageLimitActions.switchAccount', 'Switch account')
+    : provider === 'codex'
+      ? t('components.native-chat.usageLimitActions.switchCodex', 'Switch Codex account')
+      : t('components.native-chat.usageLimitActions.switchAccount', 'Switch account')
   // Why aria-disabled: a natively disabled button drops focus and can't show its tooltip; drop
   // the menu's slotted handlers instead so it can't open or act.
   const activation = disabled

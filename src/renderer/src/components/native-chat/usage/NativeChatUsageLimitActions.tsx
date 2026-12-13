@@ -37,6 +37,7 @@ import {
   useLocalSwitchableAccountEvidence
 } from './native-chat-usage-limit-auto-continue-setting'
 import {
+  isLocalCodexAccountTarget,
   UsageLimitActionsContext,
   useNativeChatUsageLimitActions,
   type UsageLimitActions
@@ -58,6 +59,7 @@ export function NativeChatUsageLimitActionsProvider({
   recovery: {
     readCurrent: boolean
     canSwitchAccount: boolean | undefined
+    canSwitchCodexAccount?: boolean
     canSwitchAntigravityAccount?: boolean | undefined
     epoch?: string | null
     messages: readonly NativeChatMessage[]
@@ -97,8 +99,16 @@ export function NativeChatUsageLimitActionsProvider({
     provider: switchProvider
   })
   const hostId = executionHostIdForStructuredTarget(pane.target)
+  const codexEligible =
+    pane.agent === 'codex' &&
+    hasUsageLimitStop &&
+    pane.isVisible &&
+    !loading &&
+    isLocalCodexAccountTarget(pane.target, directory, view.wslDistro) &&
+    recovery.canSwitchCodexAccount === true
   const intentKey = JSON.stringify([
     hostId,
+    codexEligible,
     pane.sessionId,
     pane.agent,
     recovery.epoch,
@@ -284,6 +294,15 @@ export function NativeChatUsageLimitActionsProvider({
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
+      ...(codexEligible
+        ? {
+            codex: {
+              key: intentKey,
+              target: pane.target,
+              canSwitch: () => stillSwitchable((result) => result.canSwitchCodexAccount === true)
+            }
+          }
+        : {}),
       canAutoSwitch,
       disabled,
       preparing: handOffPreparing,
@@ -297,6 +316,10 @@ export function NativeChatUsageLimitActionsProvider({
     }),
     [
       account,
+      codexEligible,
+      intentKey,
+      pane.target,
+      stillSwitchable,
       canAutoSwitch,
       canHandOff,
       disabled,

@@ -103,6 +103,7 @@ export function useStructuredAgentSessionOptionState(args: {
             acceptsImages: acceptedSupport.result.acceptsImages,
             steering: acceptedSupport.result.steering,
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
+            canSwitchCodexAccount: acceptedSupport.result.canSwitchCodexAccount === true,
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,
             rewind: acceptedSupport.result.rewind ?? {
@@ -273,6 +274,7 @@ export function useStructuredAgentSessionOptionState(args: {
     sessionSupport: {
       acceptsImages: support?.acceptsImages,
       canSwitchAccount: support?.canSwitchAccount,
+      canSwitchCodexAccount: support?.canSwitchCodexAccount,
       canSwitchAntigravityAccount: support?.canSwitchAntigravityAccount
     },
     rereadOptions,

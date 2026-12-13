@@ -10,7 +10,10 @@ import {
   NativeChatOrcaStopContext,
   type NativeChatOrcaStopView
 } from '../messages/notices/native-chat-orca-stop-context'
-import { UsageLimitActionsContext, type UsageLimitActions } from './NativeChatUsageLimitActions'
+import {
+  UsageLimitActionsContext,
+  type UsageLimitActions
+} from './native-chat-usage-limit-actions-context'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
 
 // Dev-only: the usage-limit stop the fixtures seed, shared by the row's and the composer's fixtures.
@@ -138,7 +141,7 @@ export function UsageLimitFixtureProviders({
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account:
-        state.account === undefined ? null : (
+        state.account === undefined || state.agent === 'Codex' ? null : (
           <ProviderAccountChatButton
             provider={state.agent === 'Antigravity' ? 'antigravity' : 'claude'}
             target={{ kind: 'local' }}
@@ -146,6 +149,15 @@ export function UsageLimitFixtureProviders({
             busy={state.account === 'loading'}
           />
         ),
+      ...(state.agent === 'Codex' && state.account === 'switch'
+        ? {
+            codex: {
+              key: 'fixture',
+              target: { kind: 'local' as const },
+              canSwitch: async () => true
+            }
+          }
+        : {}),
       disabled: state.handOff === 'preparing' || state.account === 'loading',
       preparing: state.handOff === 'preparing',
       ...(state.handOff === 'none' ? {} : { handOff: () => {} })
