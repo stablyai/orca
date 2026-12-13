@@ -20,18 +20,18 @@ export function captureRuntimeEnvironmentCall(
   timeoutMs?: number
 }) => Promise<RuntimeRpcResponse<unknown>> {
   // Its callers mix a person's acts (a tab move, a reopen, a terminal) with automatic reads, so it
-  // decides as every other window call does: a click or key on this host just now is a person's.
-  // Only a relayed WSL host needs it said: its machine refuses an unmarked call while it sleeps.
-  const relayed = parseRelayedWslHostEnvironmentId(environmentId) !== null
-  const personAtCapture = relayed && hasRecentUserGestureFor(environmentId)
+  // decides as every other window call does: a click or key on this host as the act begins (when
+  // it captures the call) is a person's. Only a relayed WSL host needs it said: main sends an
+  // unmarked call to one its machine listed idle idle-passive.
+  const person =
+    parseRelayedWslHostEnvironmentId(environmentId) !== null &&
+    hasRecentUserGestureFor(environmentId)
   return (args) =>
     window.api.runtimeEnvironments.call({
       selector: environmentId,
       ...args,
       expectedEnvironmentPairingRevision,
-      ...(personAtCapture || (relayed && hasRecentUserGestureFor(environmentId))
-        ? { wake: true }
-        : {})
+      ...(person ? { wake: true } : {})
     })
 }
 

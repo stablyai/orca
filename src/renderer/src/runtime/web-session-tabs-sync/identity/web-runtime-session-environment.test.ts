@@ -42,6 +42,13 @@ it('keeps the person’s act when the call goes out after the gesture has passed
   expect(call).toHaveBeenCalledWith(expect.objectContaining({ wake: true }))
 })
 
+it('leaves a call captured before any gesture unmarked, though one came since', async () => {
+  const send = captureRuntimeEnvironmentCall(relayedId)
+  gesture.mockReturnValue(true)
+  await send({ method: 'session.tabs.snapshot' })
+  expect(call.mock.calls[0]?.[0]).not.toHaveProperty('wake')
+})
+
 it('leaves an automatic call to a relayed host unmarked', async () => {
   await captureRuntimeEnvironmentCall(relayedId)({ method: 'session.tabs.snapshot' })
   expect(call).toHaveBeenCalledOnce()

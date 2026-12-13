@@ -21,6 +21,8 @@ type MachineState = {
   wakeFor: typeof phoneWakeFor
   // Answer the next call from the machine itself rather than the host.
   machineAnswersNext: boolean
+  // The machines paired here.
+  paired: string[]
 }
 const { state } = vi.hoisted(() => {
   const state: MachineState = {
@@ -29,7 +31,8 @@ const { state } = vi.hoisted(() => {
     hostRuntimeId: 'wsl-runtime',
     gate: null,
     wakeFor: () => 'never',
-    machineAnswersNext: false
+    machineAnswersNext: false,
+    paired: ['windows']
   }
   return { state }
 })
@@ -54,7 +57,7 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
     pairingRevision: 3,
     runtimeId: 'windows-runtime'
   }),
-  listEnvironments: async () => [{ id: 'windows', name: 'Windows' }]
+  listEnvironments: async () => state.paired.map((id) => ({ id, name: 'Windows' }))
 }))
 vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
   ...(await actual<object>()),
@@ -110,7 +113,7 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   })
 }))
 
-const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
+const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts } = await import('./relayed-wsl-host-list')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 const { clearRelayedWslHostIdleMarksForTests, isRelayedWslHostListedIdle } =
@@ -147,6 +150,7 @@ beforeEach(async () => {
   state.sent.length = 0
   state.hostRuntimeId = 'wsl-runtime'
   state.machineAnswersNext = false
+  state.paired = ['windows']
   state.wakeFor = phoneReach.phoneWakeFor
   wakes.mockReset()
   state.gate = new phoneReach.WslHostPhoneGate({
@@ -186,6 +190,14 @@ describe('a window call to a relayed WSL host its machine lists idle', () => {
     ])
   })
 
+  it('wakes it for a person’s Connect', async () => {
+    await list(true)
+    noteWslHostIdleStop(HOST)
+    expect((await connectRelayedWslHost('/tmp', target)).ok).toBe(true)
+    expect(wakes).toHaveBeenCalledExactlyOnceWith(HOST)
+    expect(state.sent).toEqual([{ method: 'status.get', idlePassive: false }])
+  })
+
   it('tags nothing new on a host listed awake, and keeps an explicit poll tagged', async () => {
     await call('repo.list')
     await call('repo.list', { background: true })
@@ -216,6 +228,13 @@ describe('the idle mark', () => {
     await list(null)
     expect(isRelayedWslHostListedIdle(target)).toBe(true)
     await list(false)
+    expect(isRelayedWslHostListedIdle(target)).toBe(false)
+  })
+
+  it('forgets the marks of a machine no longer paired', async () => {
+    await list(true)
+    state.paired = []
+    await listRelayedWslHosts('/tmp')
     expect(isRelayedWslHostListedIdle(target)).toBe(false)
   })
 })
