@@ -24,6 +24,7 @@ import {
   type BotViewFact
 } from './BotViewColumn'
 import { botViewGroups } from './bot-view-groups'
+import { nextWaitingAfter } from './bot-view-waiting'
 import {
   BotViewSelectContext,
   BotViewShowsDevicesContext,
@@ -193,11 +194,16 @@ export default function BotsPage(): React.JSX.Element {
   // Every ask the page can answer on its right, bot by bot in the page's order: the panel steps
   // through them, and an answer moves on to the next.
   const waiting = active.flatMap((fact) => countOf(fact)?.waiting ?? [])
+  // Where the selected ask last stood in the Waiting order, for when answering removes it.
+  const selectedIndex = selected ? waiting.findIndex((entry) => entry.key === selected.key) : -1
+  const lastIndex = useRef(0)
+  useEffect(() => {
+    if (selectedIndex !== -1) {
+      lastIndex.current = selectedIndex
+    }
+  }, [selectedIndex])
   const advance = useLatestHandler((answeredKey: string, closeIfNone: boolean): void => {
-    const index = waiting.findIndex((selection) => selection.key === answeredKey)
-    const ordered =
-      index === -1 ? waiting : [...waiting.slice(index + 1), ...waiting.slice(0, index)]
-    const next = ordered.find((selection) => selection.key !== answeredKey)
+    const next = nextWaitingAfter(waiting, answeredKey, lastIndex.current)
     if (next) {
       setSelected(next)
     } else if (closeIfNone) {
