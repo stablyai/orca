@@ -140,7 +140,7 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
     let created: TService | undefined
     const pending = inspectCredentialFile(options.credentialFilePath)
       .then(async (before): Promise<LocalConnectorHostResult<TService>> => {
-        if (gen !== generation) {
+        if (isOff() || gen !== generation) {
           return isOff() ? { status: 'off' } : activate()
         }
         if (before.kind === 'error') {
@@ -209,7 +209,11 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
     if (recovering || activating) {
       return (recovering ?? activating)!
     }
+    const gen = generation
     const inspected = await inspectCredentialFile(options.credentialFilePath)
+    if (isOff() || gen !== generation) {
+      return isOff() ? { status: 'off' } : ensureStarted(opts)
+    }
     if (inspected.kind === 'error') {
       return fail(LOCAL_CONNECTOR_HOST_START_FAILED, null)
     }
