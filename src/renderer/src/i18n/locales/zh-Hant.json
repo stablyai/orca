@@ -29697,7 +29697,19 @@
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",
       "terminalDidNotStart": "代理程式的終端機未在 {{seconds}} 秒內啟動。",
-      "runCancelled": "在 Orca 確認其完成之前已取消。"
+      "runCancelled": "在 Orca 確認其完成之前已取消。",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} 未收到這則排入佇列的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} 無法確認此次執行的提示詞。請先開啟此次執行，再重試。",
+      "agentInterruptedOpenChat": "{{agent}} 已中斷。請開啟聊天，或重新執行自動化。",
+      "agentDidNotComplete": "{{agent}} 未完成此次執行。請開啟聊天後重試。",
+      "agentDidNotStartSlept": "{{agent}} 未啟動（電腦可能已進入睡眠，或啟動逾時），因此從未收到此次執行的提示詞。請重新執行自動化。",
+      "agentResultNotRecorded": "Orca 在記錄此次執行的結果前已重新啟動。請開啟 {{agent}} 的聊天，查看執行結果。",
+      "agentCommandMissing": "自動化代理程式未啟動；此主機無法執行其命令（{{missingCommandLine}}）。",
+      "agentNoResultWithin6h": "{{agent}} 未在 6 小時內回報結果。請先開啟聊天，再重新執行。",
+      "agentUnconfirmedAfterRestart": "Orca 重新啟動後，{{agent}} 無法確認此次執行。請先開啟其工作區，再重新執行。",
+      "agentStoppedReporting": "{{agent}} 已停止回報此次執行的結果。請先開啟聊天，再重新執行。"
     },
     "extraAgentArgs": {
       "errors": {
