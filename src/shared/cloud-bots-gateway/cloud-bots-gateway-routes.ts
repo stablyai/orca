@@ -8,6 +8,8 @@ import {
   AnswerQuestionResponse,
   CONVERSATION_EVENTS_MAX_WAIT_MS,
   ConversationEventsResponse,
+  DecideApprovalRequest,
+  DecideApprovalResponse,
   NeedsYouResponse,
   PostMessageRequest,
   PostMessageResponse,
@@ -25,6 +27,7 @@ import {
 } from '../cloud-bots/cloud-bots-run-wire'
 import { RUN_BOARD_MAX_WAIT_MS, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
 import { CancelMergeRequest, CancelMergeResponse } from '../cloud-bots/cloud-bots-merge-wire'
+import { ReviewDiffResponse } from '../cloud-bots/cloud-bots-inspect-wire'
 import {
   ApprovalId,
   BotId,
@@ -199,6 +202,37 @@ export const ROUTES = {
     path: (p: { runId: string }) => `${run(p.runId)}/stop`,
     body: (_p, requestId) => wire(StopRunRequest, { v: WIRE_VERSION, requestId }),
     response: StopRunResponse
+  }),
+  /** The broker's diff of a task's work, published or not (`inspect`). */
+  reviewDiff: route({
+    method: 'GET',
+    path: (p: { runId: string; taskKey: string }) =>
+      `${run(p.runId)}/tasks/${seg(TaskKey, p.taskKey)}/review-diff`,
+    response: ReviewDiffResponse
+  }),
+  /**
+   * A publish approval's decision, bound to the head and diff the person was shown: the server
+   * refuses it as `approval_stale` if either moved, and checks live `approve` itself.
+   */
+  decideApproval: route({
+    method: 'POST',
+    path: (p: {
+      approvalId: string
+      decision: 'approve' | 'reject' | 'request_changes'
+      expectedHeadSha: string
+      expectedDiffSha256: string
+      note?: string
+    }) => `${CLOUD_BOTS_GATEWAY_BASE}/approvals/${seg(ApprovalId, p.approvalId)}/decision`,
+    body: (p, requestId) =>
+      wire(DecideApprovalRequest, {
+        v: WIRE_VERSION,
+        requestId,
+        decision: p.decision,
+        expectedHeadSha: p.expectedHeadSha,
+        expectedDiffSha256: p.expectedDiffSha256,
+        ...(p.note?.trim() ? { note: p.note.trim() } : {})
+      }),
+    response: DecideApprovalResponse
   }),
   cancelMerge: route({
     method: 'POST',
