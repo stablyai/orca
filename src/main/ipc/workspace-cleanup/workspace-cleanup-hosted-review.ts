@@ -11,7 +11,10 @@ import {
   isPositiveHostedReviewNumber,
   type HostedReviewForBranchOutcome
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { WorkspaceCleanupHostedReviewEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type {
+  WorkspaceCleanupHostedReviewEvidence,
+  WorkspaceCleanupMergeEvidence
+} from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceAttachmentMetadata } from '../../../shared/workspace-attachments/workspace-attachment-legacy'
 import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { getProvenWorkspaceReferenceIdentity } from '../../../shared/workspace-attachments/workspace-reference-identity'
@@ -211,6 +214,38 @@ export function createWorkspaceCleanupHostedReviewReader(args: {
       return known
     }
     return readWorkspaceCleanupHostedReview(worktree, repo, evidence)
+  }
+}
+
+export function withWorkspaceCleanupHostedReview(
+  result: {
+    merge: WorkspaceCleanupMergeEvidence
+    headOid: string
+    branchAtHead: boolean
+  },
+  hostedReview: WorkspaceCleanupHostedReviewEvidence | undefined
+): WorkspaceCleanupMergeEvidence {
+  if (!hostedReview) {
+    return result.merge
+  }
+  const containsHead =
+    hostedReview.state === 'merged' &&
+    hostedReview.headSha?.trim().toLowerCase() === result.headOid.toLowerCase()
+  return {
+    ...result.merge,
+    hostedReview,
+    ...(hostedReview.state === 'merged'
+      ? {
+          mergedReview: {
+            number: hostedReview.number,
+            provider: hostedReview.provider,
+            containsHead,
+            ...(containsHead && result.merge.aheadOfDefault > 0 && result.branchAtHead
+              ? { headOid: result.headOid }
+              : {})
+          }
+        }
+      : {})
   }
 }
 

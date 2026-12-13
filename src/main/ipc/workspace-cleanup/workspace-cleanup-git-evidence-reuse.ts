@@ -24,10 +24,12 @@ import {
   createWorkspaceCleanupEvidenceReadBudget,
   type WorkspaceCleanupEvidenceReadBudget
 } from './workspace-cleanup-git-evidence-budget'
-import type {
-  WorkspaceCleanupEvidenceEntry as Entry,
-  WorkspaceCleanupEvidenceKeys as EvidenceKeys,
-  WorkspaceCleanupEvidenceRow
+import {
+  compactWorkspaceCleanupLocalEvidence,
+  compactWorkspaceCleanupRefEvidence,
+  type WorkspaceCleanupEvidenceEntry as Entry,
+  type WorkspaceCleanupEvidenceKeys as EvidenceKeys,
+  type WorkspaceCleanupEvidenceRow
 } from './workspace-cleanup-evidence-entry'
 import type {
   WorkspaceCleanupLocalGitEvidence,
@@ -245,12 +247,12 @@ function repoEvidenceReuse(args: {
       }
       const refs = await parts.readRefs(local, entry?.refs.merge?.hostedReview)
       if (keys) {
-        const savedRefs = compactRefEvidence(refs)
+        const savedRefs = compactWorkspaceCleanupRefEvidence(refs)
         next.set(worktree.id, {
           keys,
           landed: isWorkspaceCleanupHeadLanded(savedRefs.merge),
           readRemotes: readsRemoteRefs(local, savedRefs),
-          local: compactLocalEvidence(local),
+          local: compactWorkspaceCleanupLocalEvidence(local),
           refs: savedRefs
         })
       }
@@ -263,30 +265,6 @@ function isFresh(entry: Entry, worktreeId: string, now: number): boolean {
   const age = now - entry.local.checkedAt
   // A clock set back would otherwise stretch the entry's life.
   return age >= 0 && age < maxReuseAgeMs(worktreeId)
-}
-
-/** Canonical identity may survive a pass; current provider state must be read again under its budget. */
-function compactRefEvidence(refs: WorkspaceCleanupRefGitEvidence): WorkspaceCleanupRefGitEvidence {
-  const hostedReview = refs.merge?.hostedReview
-  if (!refs.merge || !hostedReview) {
-    return refs
-  }
-  const { state: _state, headSha: _headSha, ...identity } = hostedReview
-  const { mergedReview, closedReview, ...git } = refs.merge
-  const merge = {
-    ...git,
-    hostedReview: identity,
-    ...(mergedReview?.provider !== 'gitea' && mergedReview ? { mergedReview } : {}),
-    ...(closedReview?.provider !== 'gitea' && closedReview ? { closedReview } : {})
-  }
-  return {
-    ...refs,
-    merge,
-    unpushed:
-      isWorkspaceCleanupHeadLanded(refs.merge) && !isWorkspaceCleanupHeadLanded(merge)
-        ? 'unknown-base'
-        : refs.unpushed
-  }
 }
 
 function refsReusable(entry: Entry, keys: EvidenceKeys): boolean {
@@ -317,17 +295,6 @@ function readsRemoteRefs(
 function maxReuseAgeMs(worktreeId: string): number {
   const bucket = createHash('sha1').update(worktreeId).digest().readUInt32BE(0)
   return DAY_MS - (bucket % MAX_AGE_JITTER_MS)
-}
-
-// Run rows need only the count and samples; removal re-reads the full list.
-function compactLocalEvidence(
-  local: WorkspaceCleanupLocalGitEvidence
-): WorkspaceCleanupLocalGitEvidence {
-  if (!local.atRiskLocalFiles.paths) {
-    return local
-  }
-  const { paths: _paths, ...summary } = local.atRiskLocalFiles
-  return { ...local, atRiskLocalFiles: summary }
 }
 
 /** Git rewrites the index on add, commit, stash, reset and checkout, which can clear a protection. */

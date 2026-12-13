@@ -18,7 +18,10 @@ import type {
   WorkspaceCleanupHostedReviewEvidence,
   WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import type { WorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
+import {
+  withWorkspaceCleanupHostedReview,
+  type WorkspaceCleanupHostedReviewReader
+} from './workspace-cleanup-hosted-review'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
@@ -105,29 +108,10 @@ export async function readWorkspaceCleanupMergeEvidence(
   if (!result) {
     return undefined
   }
-  const hostedReview = await options?.readHostedReview?.(worktree, repo, options.knownIdentity)
-  if (!hostedReview) {
-    return result.merge
-  }
-  const containsHead =
-    hostedReview.state === 'merged' &&
-    hostedReview.headSha?.trim().toLowerCase() === result.headOid.toLowerCase()
-  return {
-    ...result.merge,
-    hostedReview,
-    ...(hostedReview.state === 'merged'
-      ? {
-          mergedReview: {
-            number: hostedReview.number,
-            provider: hostedReview.provider,
-            containsHead,
-            ...(containsHead && result.merge.aheadOfDefault > 0 && result.branchAtHead
-              ? { headOid: result.headOid }
-              : {})
-          }
-        }
-      : {})
-  }
+  return withWorkspaceCleanupHostedReview(
+    result,
+    await options?.readHostedReview?.(worktree, repo, options.knownIdentity)
+  )
 }
 
 /** Resolves a missing worktree's commit from the main repo without reading the main checkout's HEAD. */

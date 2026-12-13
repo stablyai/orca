@@ -9,6 +9,7 @@ import {
 
 afterEach(disposeGiteaCleanupFixtures)
 
+// Real Git creation, scans and removal of 18 checkouts need extra process time on Windows.
 it('scans and removes every explicitly selected merged workspace beyond sixteen reviews', async () => {
   const s = await createGiteaCleanupFixture(false)
   const targets = Array.from({ length: 18 }, (_, index) =>
