@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { watchHostRevocation } from './host-revocation-watch'
 import { MobileDirectFallback } from './mobile-direct-fallback'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import {
@@ -23,6 +24,38 @@ const primary = host.endpoint
 
 describe('ordered direct routes on one paired host', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('honors a terminal paired-remote refusal even on a later offline round', async () => {
+    vi.useFakeTimers()
+    const lan = new FakeSession('reconnecting')
+    const logical = createStableLogicalRpcClient(lan, 'lan')
+    const revocations: boolean[] = []
+    const stopWatch = watchHostRevocation(logical, (revoked) => revocations.push(revoked))
+    let remote = new FakeSession('handshaking')
+    const fallback = new MobileDirectFallback(logical, primary, remoteEndpoint, () => remote)
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      remote.publishState('disconnected')
+      await vi.advanceTimersByTimeAsync(0)
+      remote = new FakeSession('handshaking')
+      await vi.advanceTimersToNextTimerAsync()
+      remote.publishState('reconnecting')
+      remote.publishState('handshaking')
+      remote.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(revocations).toEqual([])
+      remote.publishState('handshaking')
+      remote.publishState('auth-failed')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(revocations).toEqual([true])
+      lan.publishState('connected')
+      expect(revocations).toEqual([true, false])
+    } finally {
+      stopWatch()
+      fallback.stop()
+      logical.close()
+    }
+  })
 
   it('starts with a gateway alone and only switches to an authenticated advertised LAN', async () => {
     vi.useFakeTimers()

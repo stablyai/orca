@@ -43,7 +43,7 @@ export type StableLogicalRpcClient = RpcClient & {
   getPendingPath(): MobileConnectionPath | null
   setRecoveryPath(path: MobileConnectionPath | null, attempt?: number): void
   setRecoveryAttempt(attempt: number): void
-  // Latched when the desktop has repeatedly refused this device's relay credential.
+  // Latched when the desktop has repeatedly refused this device's credential.
   setPairingRejected(rejected: boolean): void
   isPairingRejected(): boolean
   // Latch authoritative relay close reasons or repeated identical failures naming the desktop’s state.

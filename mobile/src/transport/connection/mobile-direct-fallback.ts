@@ -186,16 +186,26 @@ export class MobileDirectFallback {
     signal: AbortSignal,
     path: DirectCandidate['path'] = 'lan'
   ): Promise<DirectCandidate | null> {
-    const recovery = !this.exhausted && this.logical.getState() !== 'connected'
+    const offline = this.logical.getState() !== 'connected'
+    const pairedRecovery = offline && path === this.remotePath
+    const generation = this.logical.getGeneration()
     const grace = path === 'lan' ? DIRECT_DIAL_GRACE_MS : GATEWAY_GRACE_MS
-    const timeout = recovery ? grace : directProbeTimeoutMsForEndpoint(endpoint)
-    const redial = recovery && path === this.remotePath ? 'until-timeout' : 'once'
-    const client = await openAuthenticatedDirectEndpoint(
-      () => this.open(endpoint),
-      timeout,
-      signal,
-      redial
-    )
+    const timeout = offline && !this.exhausted ? grace : directProbeTimeoutMsForEndpoint(endpoint)
+    const open = () => this.open(endpoint)
+    const client = await openAuthenticatedDirectEndpoint(open, timeout, signal, {
+      redial: pairedRecovery ? 'until-timeout' : 'once',
+      onAuthFailed: () => {
+        if (
+          pairedRecovery &&
+          !this.stopped &&
+          this.logical.getGeneration() === generation &&
+          this.logical.getState() !== 'connected' &&
+          this.remoteEndpoint() === endpoint
+        ) {
+          this.logical.setPairingRejected(true)
+        }
+      }
+    })
     return client && { client, path }
   }
 

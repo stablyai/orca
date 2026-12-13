@@ -19,8 +19,12 @@ function waitForAuthenticatedSession(
   if (signal?.aborted) {
     return Promise.reject(new Error('probe cancelled'))
   }
-  if (session.getState() === 'connected') {
+  const initialState = session.getState()
+  if (initialState === 'connected') {
     return Promise.resolve()
+  }
+  if (initialState === 'auth-failed') {
+    return Promise.reject(new Error('probe session auth-failed'))
   }
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -82,7 +86,7 @@ export async function openAuthenticatedDirectEndpoint(
   openDirect: () => RpcClient,
   timeoutMs: number,
   signal?: AbortSignal,
-  redial: RedialPolicy = 'once'
+  options: { redial?: RedialPolicy; onAuthFailed?: () => void } = {}
 ): Promise<RpcClient | null> {
   if (signal?.aborted) {
     return null
@@ -94,9 +98,13 @@ export async function openAuthenticatedDirectEndpoint(
     return null
   }
   try {
-    await waitForAuthenticatedSession(client, timeoutMs, signal, redial)
+    await waitForAuthenticatedSession(client, timeoutMs, signal, options.redial ?? 'once')
   } catch {
+    const authFailed = client.getState() === 'auth-failed'
     client.close()
+    if (authFailed && !signal?.aborted) {
+      options.onAuthFailed?.()
+    }
     return null
   }
   if (signal?.aborted) {
