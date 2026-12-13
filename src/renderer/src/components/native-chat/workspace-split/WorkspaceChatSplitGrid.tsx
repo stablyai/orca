@@ -1,0 +1,173 @@
+import { useState, type PointerEvent, type ReactNode } from 'react'
+import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
+
+type Axis = 'columns' | 'rows'
+type Drag = {
+  pointerId: number
+  axis: Axis
+  index: number
+  offset: number
+  position: number
+}
+
+// Positions exclude the 1px gutters. Adjacent tracks share one boundary, even in a partial row.
+function tracks(count: number, saved: readonly number[] | undefined, drag: Drag | null): number[] {
+  return Array.from({ length: count + 1 }, (_, i) =>
+    drag?.index === i ? drag.position : (saved?.[i] ?? i / count)
+  )
+}
+
+function template(edges: number[]): string {
+  return edges
+    .slice(1)
+    .map((end, i) => `minmax(0, ${(end - edges[i]!) * 100}fr)`)
+    .join(' ')
+}
+
+export function WorkspaceChatSplitGrid({
+  split,
+  children
+}: {
+  split: WorkspaceChatSplit
+  children: ReactNode
+}) {
+  const t = useTranslate()
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const count = split.panes.length
+  const columns =
+    split.layout === 'horizontal'
+      ? count
+      : split.layout === 'vertical'
+        ? 1
+        : Math.ceil(Math.sqrt(count))
+  const rows = Math.ceil(count / columns)
+  const x = tracks(columns, split.dividers?.columns, drag?.axis === 'columns' ? drag : null)
+  const y = tracks(rows, split.dividers?.rows, drag?.axis === 'rows' ? drag : null)
+
+  function dividers(axis: Axis, edges: number[]) {
+    const column = axis === 'columns'
+    const total = edges.length - 1
+    // Keep at least half of an equal share, including on grids with many chats.
+    const floor = 0.5 / total
+    return edges.slice(1, -1).map((position, i) => {
+      const index = i + 1
+      const min = edges[index - 1]! + floor
+      const max = edges[index + 1]! - floor
+      const clamp = (value: number) => Math.max(min, Math.min(max, value))
+      const active = drag?.axis === axis && drag.index === index
+      const commit = (value: number) => {
+        const clamped = clamp(value)
+        if (clamped === (split.dividers?.[axis]?.[index] ?? index / total)) {
+          return
+        }
+        const next = edges.slice()
+        next[index] = clamped
+        useWorkspaceChatSplitStore.setState({
+          split: { ...split, dividers: { ...split.dividers, [axis]: next } }
+        })
+      }
+      const pointerPosition = (event: PointerEvent<HTMLDivElement>, offset: number) => {
+        const rect = event.currentTarget.parentElement!.getBoundingClientRect()
+        const available = (column ? rect.width : rect.height) - (total - 1)
+        const pixel = column ? event.clientX - rect.left : event.clientY - rect.top
+        return available > 0 ? clamp((pixel - i - offset) / available) : position
+      }
+      const percent = Math.round(position * 100)
+      return (
+        <div
+          key={`${axis}-${split.panes[column ? index : index * columns]!.worktreeId}`}
+          role="separator"
+          tabIndex={0}
+          aria-label={
+            column
+              ? t('workspaceChatSplit.resizeColumn', 'Resize chat column {{number}}', {
+                  number: index
+                })
+              : t('workspaceChatSplit.resizeRow', 'Resize chat row {{number}}', { number: index })
+          }
+          aria-orientation={column ? 'vertical' : 'horizontal'}
+          aria-valuemin={Math.round(min * 100)}
+          aria-valuemax={Math.round(max * 100)}
+          aria-valuenow={percent}
+          aria-valuetext={`${percent}%`}
+          className={cn(
+            'tab-group-split-resize-handle is-gutter panel-drag-handle touch-none',
+            column ? 'is-vertical' : 'is-horizontal',
+            active && 'is-dragging'
+          )}
+          style={
+            column
+              ? { position: 'absolute', gridColumn: `${index} / span 1`, insetBlock: 0, right: -1 }
+              : { position: 'absolute', gridRow: `${index} / span 1`, insetInline: 0, bottom: -1 }
+          }
+          onPointerDown={(event) => {
+            if (drag || event.button !== 0 || !event.isPrimary) {
+              return
+            }
+            event.preventDefault()
+            event.currentTarget.setPointerCapture(event.pointerId)
+            const rect = event.currentTarget.getBoundingClientRect()
+            const offset = column ? event.clientX - rect.left : event.clientY - rect.top
+            setDrag({ pointerId: event.pointerId, axis, index, position, offset })
+          }}
+          onPointerMove={(event) => {
+            if (active && event.pointerId === drag.pointerId) {
+              setDrag(
+                event.buttons === 0
+                  ? null
+                  : { ...drag, position: pointerPosition(event, drag.offset) }
+              )
+            }
+          }}
+          onPointerUp={(event) => {
+            if (active && event.pointerId === drag.pointerId) {
+              commit(pointerPosition(event, drag.offset))
+              setDrag(null)
+            }
+          }}
+          onLostPointerCapture={(event) => {
+            if (active && event.pointerId === drag.pointerId) {
+              setDrag(null)
+            }
+          }}
+          onKeyDown={(event) => {
+            if (drag || event.metaKey || event.ctrlKey || event.altKey) {
+              return
+            }
+            const step = event.shiftKey ? 0.1 : 0.02
+            const targets: Record<string, number> = {
+              [column ? 'ArrowLeft' : 'ArrowUp']: position - step,
+              [column ? 'ArrowRight' : 'ArrowDown']: position + step,
+              Home: min,
+              End: max
+            }
+            const target = targets[event.key]
+            if (typeof target !== 'number') {
+              return
+            }
+            event.preventDefault()
+            event.stopPropagation()
+            commit(target)
+          }}
+        >
+          <div className="tab-group-split-grab" />
+          <PanelDragHandleBand />
+        </div>
+      )
+    })
+  }
+
+  return (
+    <div
+      className="relative grid min-h-0 flex-1 gap-px bg-border"
+      style={{ gridTemplateColumns: template(x), gridTemplateRows: template(y) }}
+    >
+      {children}
+      {dividers('columns', x)}
+      {dividers('rows', y)}
+    </div>
+  )
+}

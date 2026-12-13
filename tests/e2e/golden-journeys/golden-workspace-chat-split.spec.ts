@@ -128,6 +128,34 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   expect(new Set(boxes.map(([, y]) => y)).size).toBe(2)
   await page.screenshot({ path: testInfo.outputPath('workspace-chat-split-badges.png') })
 
+  const column = split.getByRole('separator', { name: 'Resize chat column 1' })
+  const divider = split.getByRole('separator', { name: 'Resize chat row 1' })
+  const bounds = (index: number) =>
+    page
+      .locator(`[data-structured-agent-session-overlay-tab-id="${tabIds[index]}"]:visible`)
+      .evaluate((node) => {
+        const { width, height } = node.getBoundingClientRect()
+        return { width, height }
+      })
+  const initial = await bounds(0)
+  const seam = await column.boundingBox()
+  if (!seam) {
+    throw new Error('Missing chat column divider')
+  }
+  await page.mouse.move(seam.x + 3, seam.y + seam.height / 4)
+  await page.mouse.down()
+  await page.mouse.move(seam.x + 83, seam.y + seam.height / 4, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(async () => (await bounds(0)).width).toBeCloseTo(initial.width + 80, 0)
+  expect((await bounds(2)).width).toBeCloseTo(initial.width + 80, 0)
+  await divider.press('Shift+ArrowDown')
+  await expect.poll(async () => (await bounds(1)).height).toBeGreaterThan(initial.height + 60)
+  await expect(editor(1)).toHaveText('Second workspace draft')
+  await page.mouse.move(500, 200)
+  await page.screenshot({ path: testInfo.outputPath('resized-chat-grid.png') })
+  await split.getByRole('button', { name: 'Reset chat sizes' }).click()
+  await expect.poll(() => bounds(0)).toEqual(initial)
+
   await editor(2).click()
   await expect(row(2)).toHaveAttribute('aria-current', 'page')
   await split
@@ -218,10 +246,37 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   await expect(editor(1)).toHaveText('Edith draft')
   await page.screenshot({ path: testInfo.outputPath('two-bot-chat-split.png') })
 
+  const fold = page.locator('[data-sidebar-section-fold="bots"]')
+  await fold.click({ position: { x: 12, y: 12 } })
+  const preview = page.locator('[data-bot-preview-track]')
+  await expect(preview.getByRole('button')).toHaveCount(3)
+  await page.mouse.move(500, 200)
+  const marked = preview.getByRole('button', { name: /Chat visible in split view/ })
+  await expect(marked).toHaveCount(2)
+  await expect(
+    marked.filter({ has: page.locator('[data-workspace-chat-split-visible]') })
+  ).toHaveCount(2)
+  await expect(
+    page.getByRole('button', { name: /Pepper.*Chat visible in split view/ })
+  ).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('folded-bot-split.png') })
+  const boundary = page.getByRole('separator', { name: 'Resize chat column 1' })
+  await boundary.press('Shift+ArrowLeft')
+  await workspaceRow.click()
+  await expect(marked).toHaveCount(0)
+  await preview.getByRole('button', { name: /^Edith/ }).click()
+  await expect(chats).toHaveCount(2)
+  await expect(boundary).toHaveAttribute('aria-valuenow', '40')
+  await expect(editor(1)).toHaveText('Edith draft')
+  if ((await fold.getAttribute('aria-expanded')) === 'false') {
+    await fold.click({ position: { x: 12, y: 12 } })
+  }
+
   await botRow('Pepper').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add chat to split view', exact: true }).click()
   await expect(chats).toHaveCount(3)
   await expect(visibleBadges).toHaveCount(3)
+  await expect(boundary).toHaveAttribute('aria-valuenow', '50')
   await expect(page.locator('[data-workspace-chat-split]')).toHaveAttribute(
     'data-workspace-chat-split',
     'grid'

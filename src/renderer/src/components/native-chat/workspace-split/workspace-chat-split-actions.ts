@@ -62,7 +62,7 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
   useWorkspaceChatSplitStore.setState({
     split:
       remaining.length > 1
-        ? { ...split, panes: split.panes.filter((_, paneIndex) => paneIndex !== index) }
+        ? { layout: split.layout, panes: split.panes.filter((_, paneIndex) => paneIndex !== index) }
         : null
   })
 }

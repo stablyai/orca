@@ -1,5 +1,8 @@
 {
   "workspaceChatSplit": {
+    "resizeColumn": "대화 {{number}}열 너비 조절",
+    "resizeRow": "대화 {{number}}행 높이 조절",
+    "reset": "대화 크기 초기화",
     "visible": "분할 표시 중",
     "visibleLabel": "분할 화면에 표시 중인 대화",
     "open": "대화 나란히 보기",

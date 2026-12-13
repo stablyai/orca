@@ -21,6 +21,7 @@ export type WorkspaceChatSplitPane = {
 export type WorkspaceChatSplit = {
   panes: readonly WorkspaceChatSplitPane[]
   layout: 'horizontal' | 'vertical' | 'grid'
+  dividers?: Partial<Record<'columns' | 'rows', readonly number[]>>
 }
 
 export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | null }>()(() => ({

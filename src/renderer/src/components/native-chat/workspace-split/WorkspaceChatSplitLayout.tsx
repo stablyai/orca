@@ -1,5 +1,6 @@
 import { useCallback, type CSSProperties } from 'react'
-import { Columns2, Grid2X2, Rows2, X } from 'lucide-react'
+import { Columns2, Grid2X2, RotateCcw, Rows2, X } from 'lucide-react'
+import { WorkspaceChatSplitGrid } from './WorkspaceChatSplitGrid'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -121,13 +122,7 @@ export function WorkspaceChatSplitLayout({
     }
   ]
   const closeLabel = t('workspaceChatSplit.close', 'Close split view')
-  const columns =
-    split.layout === 'horizontal'
-      ? entries.length
-      : split.layout === 'vertical'
-        ? 1
-        : Math.ceil(Math.sqrt(entries.length))
-  const rows = Math.ceil(entries.length / columns)
+  const resetLabel = t('workspaceChatSplit.reset', 'Reset chat sizes')
   return (
     <div
       className="absolute inset-0 flex min-h-0 flex-col"
@@ -142,7 +137,11 @@ export function WorkspaceChatSplitLayout({
                 size="icon-xs"
                 aria-label={label}
                 aria-pressed={split.layout === layout}
-                onClick={() => useWorkspaceChatSplitStore.setState({ split: { ...split, layout } })}
+                onClick={() => {
+                  if (layout !== split.layout) {
+                    useWorkspaceChatSplitStore.setState({ split: { panes: split.panes, layout } })
+                  }
+                }}
               >
                 <Icon />
               </Button>
@@ -152,6 +151,26 @@ export function WorkspaceChatSplitLayout({
             </TooltipContent>
           </Tooltip>
         ))}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={resetLabel}
+              disabled={!split.dividers}
+              onClick={() =>
+                useWorkspaceChatSplitStore.setState({
+                  split: { panes: split.panes, layout: split.layout }
+                })
+              }
+            >
+              <RotateCcw />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {resetLabel}
+          </TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -168,17 +187,11 @@ export function WorkspaceChatSplitLayout({
           </TooltipContent>
         </Tooltip>
       </div>
-      <div
-        className="grid min-h-0 flex-1 gap-px bg-border"
-        style={{
-          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`
-        }}
-      >
+      <WorkspaceChatSplitGrid key={`${split.layout}:${entries.length}`} split={split}>
         {entries.map((entry) => (
           <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} />
         ))}
-      </div>
+      </WorkspaceChatSplitGrid>
     </div>
   )
 }

@@ -1,7 +1,12 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Columns2 } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import {
+  createWorkspaceChatSplitSelector,
+  useWorkspaceChatSplitStore
+} from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotWorkspace } from '@/lib/bot-catalog'
@@ -126,6 +131,9 @@ export function BotCollapsedPreview({
   onRenameBot: (entryKey: string) => void
 }) {
   const t = useTranslate()
+  const split = useWorkspaceChatSplitStore((state) => state.split)
+  const selectEntries = useMemo(() => createWorkspaceChatSplitSelector(split), [split])
+  const entries = useAppStore(selectEntries)
   const activeChat = useAppStore(
     useShallow((state) => {
       const tab = selectFrontTab(state)
@@ -259,6 +267,11 @@ export function BotCollapsedPreview({
             {renderedIndexes.map((index) => {
               const { fact, key, signal } = ordered[index]!
               const isCurrent = index === currentIndex
+              const workspaceId = folderWorkspaceKey(fact.home.id)
+              const inSplit = entries?.some(
+                (entry) => entry.worktreeId === workspaceId && entry.owner === fact.bot.hostId
+              )
+              const name = label(fact, t)
               const cardOpen = key === openCardKey && openMenuKey === null
               return (
                 <ContextMenu
@@ -284,7 +297,11 @@ export function BotCollapsedPreview({
                       <ContextMenuTrigger asChild>
                         <button
                           type="button"
-                          aria-label={label(fact, t)}
+                          aria-label={
+                            inSplit
+                              ? `${name} · ${t('workspaceChatSplit.visibleLabel', 'Chat visible in split view')}`
+                              : name
+                          }
                           aria-current={isCurrent || undefined}
                           className={cn(
                             FACE_CLASS_NAME,
@@ -312,6 +329,15 @@ export function BotCollapsedPreview({
                           onContextMenu={() => setOpenCardKey(null)}
                         >
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
+                          {inSplit && index >= firstFull && index < endFull && (
+                            <span
+                              aria-hidden="true"
+                              data-workspace-chat-split-visible={workspaceId}
+                              className="pointer-events-none absolute -top-1 -left-1 z-10 grid size-3 place-items-center rounded-full bg-sidebar-foreground text-sidebar"
+                            >
+                              <Columns2 className="size-2.5" />
+                            </span>
+                          )}
                           {index >= firstFull && index < endFull ? (
                             <BotPreviewPip signal={signal} />
                           ) : null}
