@@ -4,6 +4,10 @@
 // folder of its own, made a git repo so Claude keys it to itself, mirroring the bot's servers; Claude
 // keeps a token by server name and URL, so the chats' launch config finds it.
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import {
+  appProfileAgentHomeDir,
+  defaultAgentHomeDir
+} from '../../shared/app-profiles/app-profile-homes'
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -36,8 +40,10 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
 
 /** Claude's global config file for the account whose config dir is `configDir` (null: the default). */
 export function claudeAccountConfigFile(configDir: string | null): Promise<string> {
+  // The default account of a profile app is the profile's Claude folder.
+  const dir = configDir ?? appProfileAgentHomeDir('CLAUDE_CONFIG_DIR')
   return resolveClaudeGlobalConfigFileAsync({
-    env: configDir ? { CLAUDE_CONFIG_DIR: configDir } : {},
+    env: dir ? { CLAUDE_CONFIG_DIR: dir } : {},
     homeDir: homedir(),
     style
   })
@@ -48,7 +54,9 @@ export async function readClaudeInheritedTools(
   configDir: string | null
 ): Promise<BotInheritedTool[]> {
   const config = await readJson(await claudeAccountConfigFile(configDir))
-  const settings = await readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
+  const settings = await readJson(
+    join(configDir ?? defaultAgentHomeDir('CLAUDE_CONFIG_DIR', '.claude'), 'settings.json')
+  )
   const plugins = Object.entries(record(settings.enabledPlugins)).flatMap(([key, on]) =>
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )

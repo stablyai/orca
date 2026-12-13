@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import * as z from 'zod'
 import { homedir } from 'node:os'
+import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
 import path from 'node:path'
 import { getMainHttpClient } from '../../../network/http-client'
 import { extractOAuthClientCredentials } from './gemini-cli-oauth-extractor'
@@ -14,7 +15,8 @@ export function requestSignal(signal: AbortSignal | undefined): AbortSignal {
   const timeout = AbortSignal.timeout(API_TIMEOUT_MS)
   return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
-const OAUTH_CREDS_PATH = path.join(homedir(), '.gemini', 'oauth_creds.json')
+const oauthCredsPath = (): string =>
+  path.join(defaultAgentHomeDir('GEMINI_CLI_HOME', '.gemini'), 'oauth_creds.json')
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const LOAD_CODE_ASSIST_URL = 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'
 
@@ -81,7 +83,7 @@ export type GeminiCredentialsSnapshot = { credentials: GeminiCredentials; raw: s
 
 export async function readGeminiCredentials(): Promise<GeminiCredentialsSnapshot | null> {
   try {
-    const raw = await readFile(OAUTH_CREDS_PATH, 'utf-8')
+    const raw = await readFile(oauthCredsPath(), 'utf-8')
     const parsed = GeminiCredentialsSchema.safeParse(JSON.parse(raw))
     return parsed.success ? { credentials: parsed.data, raw } : null
   } catch (err) {
@@ -101,9 +103,9 @@ export async function saveGeminiCredentials(
 ): Promise<GeminiCredentialsSnapshot | null> {
   const raw = JSON.stringify(credentials, null, 2)
   const unchanged = async (): Promise<boolean> =>
-    (await readFile(OAUTH_CREDS_PATH, 'utf-8').catch(() => null)) === readFrom
+    (await readFile(oauthCredsPath(), 'utf-8').catch(() => null)) === readFrom
   const published = await writeCredentialFileAtomic(
-    OAUTH_CREDS_PATH,
+    oauthCredsPath(),
     Buffer.from(raw, 'utf-8'),
     unchanged
   )

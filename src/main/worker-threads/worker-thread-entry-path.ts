@@ -33,12 +33,17 @@ export function resolveMainBundleDir(moduleDir: string): string {
 }
 
 export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
+  const appPath = hasAppEnvironment() ? getAppEnvironment().getAppPath() : ''
   return {
     isPackaged: hasAppEnvironment() && getAppEnvironment().isPackaged(),
+    // A profile app's loader runs the default app's app.asar, so the folder of the app path holds
+    // the workers; in every other app it is process.resourcesPath.
     resourcesPath:
-      'resourcesPath' in process && typeof process.resourcesPath === 'string'
-        ? process.resourcesPath
-        : undefined,
+      basename(appPath) === 'app.asar'
+        ? dirname(appPath)
+        : 'resourcesPath' in process && typeof process.resourcesPath === 'string'
+          ? process.resourcesPath
+          : undefined,
     moduleDir: isBunCompiledExecutable()
       ? dirname(process.execPath)
       : resolveMainBundleDir(moduleDir)

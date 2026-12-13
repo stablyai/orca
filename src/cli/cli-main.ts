@@ -23,6 +23,8 @@ import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
+import { selectAppProfile } from './app-profiles/app-profile-selection'
+import { runProfilesCreate } from './app-profiles/app-profile-create'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
 import {
@@ -52,6 +54,21 @@ export async function runCliMain(
   cwd: string,
   configureExecutable?: (commandPath: readonly string[]) => void
 ): Promise<void> {
+  // `--profile <id>` before the command selects an app profile, before any parse or check.
+  // `orca profiles create` is a hidden local command.
+  // Recovery commands repeat these args, so a retry selects the same profile.
+  const invokedArgv = argv
+  try {
+    argv = selectAppProfile(argv)
+    if (argv[0] === 'profiles' && argv[1] === 'create') {
+      runProfilesCreate(argv.slice(2))
+      return
+    }
+  } catch (error) {
+    reportCliError(error, invokedArgv.includes('--json'))
+    process.exitCode = 1
+    return
+  }
   // Why: version audits use the bundled launcher; Electron intercepts direct binary version flags.
   if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
     const version = readOrcaCliVersion()
@@ -207,7 +224,7 @@ export async function runCliMain(
           remotePairingCode,
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
-          argv
+          invokedArgv
         )
         return client
       },

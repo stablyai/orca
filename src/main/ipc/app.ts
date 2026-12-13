@@ -30,6 +30,7 @@ import {
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
+import { getAppProfile } from '../app-profiles/app-profile'
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 import {
   destroySystemTray,
@@ -198,7 +199,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
 
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
-    const identity = getDevInstanceIdentity(!app.isPackaged)
+    const identity = getDevInstanceIdentity(!app.isPackaged, getAppProfile())
     return {
       name: identity.name,
       isDev: identity.isDev,
