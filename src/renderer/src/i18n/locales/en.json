@@ -27558,7 +27558,12 @@
       "done": "Done",
       "addProvider": "Add {{provider}} account",
       "signInClaude": "Sign in with Claude",
-      "autoShort": "Auto-switch"
+      "autoShort": "Auto-switch",
+      "checkWsl": "Checking WSL availability…",
+      "noWsl": "WSL is unavailable on this host.",
+      "pending": "Finish or cancel the current sign-in first.",
+      "busy": "Wait for the account update to finish.",
+      "signInCodex": "Sign in with Codex"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
@@ -27712,7 +27717,13 @@
         "accountsLoadFailed": "Antigravity accounts could not be loaded.",
         "incompleteAuthConfig": "Antigravity account settings are incomplete. Choose an account type and enter a Google Cloud project and location for Gemini Enterprise.",
         "missingGcpFields": "Enter a Google Cloud project and location."
-      }
+      },
+      "addWsl": "Sign in with agy in your WSL terminal to add an account.",
+      "addPlatform": "Use agy in a terminal to sign in on this host.",
+      "addAdc": "This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.",
+      "addInstall": "Install the agy CLI on this host to add an account.",
+      "addExpired": "Sign in again to the expired account first.",
+      "addCheck": "Checking Antigravity sign-in availability…"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

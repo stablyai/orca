@@ -67,7 +67,7 @@ export function AccountProvider({
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
   const header = (
     <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(10rem,1fr)_minmax(0,1fr)_12rem_6.25rem]">
-      <span className="col-span-2 col-start-1 row-start-1 mr-6 flex min-h-10 min-w-0 items-center gap-2 @max-[596px]/providers:group-has-[[data-provider-actions]_button]/provider:mr-15 @max-[596px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-24 @min-[596px]/providers:col-span-1 @min-[596px]/providers:mr-0">
+      <span className="col-span-2 col-start-1 row-start-1 mr-6 flex min-h-10 min-w-0 items-center gap-2 @max-[596px]/providers:group-has-[[data-provider-actions]_button]/provider:mr-15 @max-[596px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-24 @max-[250px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-20 @max-[250px]/providers:-ml-3 @max-[250px]/providers:gap-1 @min-[596px]/providers:col-span-1 @min-[596px]/providers:mr-0">
         <span className="min-w-0 font-semibold text-settings-heading [overflow-wrap:anywhere]">
           {title}
         </span>
@@ -90,7 +90,7 @@ export function AccountProvider({
           <AccountUsageSummary limits={limits} />
         </span>
       )}
-      <span className="col-start-2 row-start-1 flex w-24 justify-end justify-self-end pr-1.5 @min-[596px]/providers:col-start-4">
+      <span className="col-start-2 row-start-1 flex w-24 justify-end justify-self-end pr-1.5 @max-[250px]/providers:-mr-3 @min-[596px]/providers:col-start-4">
         {!searching && (
           <ChevronDown className="size-4 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]:rotate-180" />
         )}
@@ -127,7 +127,7 @@ export function AccountProvider({
               )}
               <div
                 data-provider-actions
-                className="absolute right-8 top-3 flex items-center gap-1 empty:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2"
+                className="absolute right-8 top-3 flex items-center gap-1 @max-[250px]/providers:right-5 @max-[250px]/providers:gap-0 empty:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2"
               >
                 {headerAction}
                 {directory.controls(id)}

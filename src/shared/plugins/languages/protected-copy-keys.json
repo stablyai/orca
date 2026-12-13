@@ -1,7 +1,5 @@
 {
   "keys": [
-    "accounts.directory.addProvider",
-    "accounts.directory.done",
     "accounts.managedData.add",
     "accounts.managedData.cancel",
     "accounts.managedData.copied",

@@ -1,6 +1,6 @@
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Loader2, RefreshCw, Plus } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
@@ -26,6 +26,9 @@ import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
+import { AddAccountDropdown } from '../add-account-dropdown'
+import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
@@ -296,36 +299,32 @@ export function AntigravityAccountsSection({
       name={name}
       count={count}
       headerAction={
-        signInControls &&
-        state &&
-        !state.agyAdcAuth &&
-        view.currentExpiredAt === undefined && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="ghost-muted-inset"
-                disabled={busy || signInControls.signInDisabled}
-                aria-label={t('accounts.directory.addProvider', 'Add {{provider}} account', {
-                  provider: name
-                })}
-                onClick={() => {
-                  directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-                  if (state.currentAccount) {
-                    signInControls.addAccount()
-                  } else {
-                    signInControls.start()
-                  }
-                }}
-              >
-                <Plus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t('accounts.antigravity.addAccount', 'Add account')}
-            </TooltipContent>
-          </Tooltip>
-        )
+        <AddAccountDropdown
+          provider={name}
+          disabledReason={antigravityAddDisabledReason(t, {
+            chats,
+            chatsHere,
+            state,
+            listFailed: Boolean(listError),
+            agyInstalled,
+            expired: view.currentExpiredAt !== undefined,
+            busy,
+            signIn
+          })}
+        >
+          <DropdownMenuItem
+            onSelect={() => {
+              directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
+              if (state?.currentAccount) {
+                signIn.addAccount()
+              } else {
+                signIn.start()
+              }
+            }}
+          >
+            {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
+          </DropdownMenuItem>
+        </AddAccountDropdown>
       }
       current={current}
       configured={Boolean(count || login || state?.agyAdcAuth || signIn.signingIn)}
