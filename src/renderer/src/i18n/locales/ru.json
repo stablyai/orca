@@ -1904,7 +1904,11 @@
       "remoteJsonSchemasKeywordSchema": "схема",
       "remoteJsonSchemasKeywordValidation": "проверка",
       "remoteJsonSchemasKeywordOffline": "офлайн",
-      "remoteJsonSchemasKeywordPrivacy": "конфиденциальность"
+      "remoteJsonSchemasKeywordPrivacy": "конфиденциальность",
+      "search": {
+        "family": "семейство",
+        "horizontalScroll": "горизонтальная прокрутка"
+      }
     },
     "editorFormatOnSave": {
       "description": "Форматировать текст перед ручным и автоматическим сохранением. Настройте команду форматирования в разделе «Настройки > Проекты». По умолчанию выключено.",

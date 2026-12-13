@@ -485,51 +485,6 @@
     "count": 6
   },
   {
-    "filePath": "src/renderer/src/components/settings/appearance/AppearanceInterfaceSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 23
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance/AppearanceWindowSidebarSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 12
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance/ReduceVisualEffectsSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 2
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/editor/DiffShowWhitespaceSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/editor/EditorFontFamilySetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/editor/EditorWordWrapSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 6
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/editor/GeneralEditorSettingsSection.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 31
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/editor/MarkdownDefaultViewSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 7
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/editor/RichMarkdownSpellcheckSetting.tsx",
-    "kind": "jsx-attribute:keywords",
-    "count": 5
-  },
-  {
     "filePath": "src/renderer/src/components/settings/floating-workspaces/FloatingWorkspacePane.tsx",
     "kind": "jsx-attribute:keywords",
     "count": 9

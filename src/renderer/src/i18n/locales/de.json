@@ -1962,7 +1962,11 @@
       "remoteJsonSchemasKeywordSchema": "Schema",
       "remoteJsonSchemasKeywordValidation": "Validierung",
       "remoteJsonSchemasKeywordOffline": "Offline",
-      "remoteJsonSchemasKeywordPrivacy": "Datenschutz"
+      "remoteJsonSchemasKeywordPrivacy": "Datenschutz",
+      "search": {
+        "family": "Schriftfamilie",
+        "horizontalScroll": "horizontales Scrollen"
+      }
     },
     "editorFormatOnSave": {
       "description": "Text vor manuellem und automatischem Speichern formatieren. Konfiguriere einen Formatierungsbefehl unter Einstellungen > Projekte. Standardmäßig deaktiviert.",

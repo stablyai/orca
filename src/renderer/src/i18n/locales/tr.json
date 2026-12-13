@@ -1802,7 +1802,11 @@
       "remoteJsonSchemasKeywordSchema": "şema",
       "remoteJsonSchemasKeywordValidation": "doğrulama",
       "remoteJsonSchemasKeywordOffline": "çevrimdışı",
-      "remoteJsonSchemasKeywordPrivacy": "gizlilik"
+      "remoteJsonSchemasKeywordPrivacy": "gizlilik",
+      "search": {
+        "family": "yazı tipi ailesi",
+        "horizontalScroll": "yatay kaydırma"
+      }
     },
     "editorFormatOnSave": {
       "description": "Elle ve otomatik kaydetmeden önce metni biçimlendirin. Biçimlendirici komutunu Ayarlar > Projeler bölümünde yapılandırın. Varsayılan olarak kapalıdır.",

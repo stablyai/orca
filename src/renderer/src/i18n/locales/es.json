@@ -836,7 +836,11 @@
       "remoteJsonSchemasKeywordSchema": "esquema",
       "remoteJsonSchemasKeywordValidation": "validación",
       "remoteJsonSchemasKeywordOffline": "sin conexión",
-      "remoteJsonSchemasKeywordPrivacy": "privacidad"
+      "remoteJsonSchemasKeywordPrivacy": "privacidad",
+      "search": {
+        "family": "familia",
+        "horizontalScroll": "desplazamiento horizontal"
+      }
     },
     "editorFormatOnSave": {
       "description": "Formatea el texto antes de guardar manual o automáticamente. Configura un comando de formateo en Configuración > Proyectos. Desactivado de forma predeterminada.",
