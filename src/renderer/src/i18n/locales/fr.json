@@ -10896,7 +10896,7 @@
           "b900cd6282": "Aucune configuration MCP trouvée. Ajoutez une configuration d'espace de travail vide si vous voulez que ce dépôt définisse ses propres serveurs MCP.",
           "f34c152dc0": "Actualiser les configurations MCP",
           "6bac9ddfc6": "Les dépôts SSH sont lus via le système de fichiers distant. La création de starters est limitée à la configuration racine de l'espace de travail.",
-          "96f5609b04": "Inspectez les définitions de serveurs MCP utilisables par les agents travaillant dans ce dépôt.",
+          "96f5609b04": "Inspectez les définitions de serveurs MCP utilisables par les agents travaillant dans ce projet.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "Configuration MCP créée",
           "82436439eb": "Ajouter une configuration MCP",
@@ -11273,7 +11273,7 @@
           "lucideDescription": "Icône {{label}} avec la couleur du dépôt",
           "defaultIcon": "Par défaut",
           "cc76342291": "Utiliser l'avatar GitHub",
-          "43bf3709dd": "Icône du dépôt",
+          "43bf3709dd": "Icône du projet",
           "autoColor": "Couleur automatique (distincte des autres projets)",
           "lettersDescription": "Lettres « {{text}} »"
         },
