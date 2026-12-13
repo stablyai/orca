@@ -9,14 +9,44 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-const { handlers, snapshots, disconnected, relayed, ownSocket, failCommit } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, args: unknown) => Promise<unknown>>(),
-  snapshots: new Map<string, unknown>(),
-  disconnected: new Set<string>(),
-  relayed: new Array<{ method: string; envelope: unknown; send: { idlePassive?: boolean } }>(),
-  ownSocket: new Array<string>(),
-  failCommit: { next: false }
-}))
+const {
+  handlers,
+  snapshots,
+  disconnected,
+  relayed,
+  ownSocket,
+  direct,
+  failCommit,
+  cancel,
+  answer
+} = vi.hoisted(() => {
+  const failCommit = { next: false }
+  const cancelHook: { onAppend: (() => void) | null } = { onAppend: null }
+  return {
+    handlers: new Map<string, (event: unknown, args: unknown) => Promise<unknown>>(),
+    snapshots: new Map<string, unknown>(),
+    disconnected: new Set<string>(),
+    relayed: new Array<{ method: string; envelope: unknown; send: { idlePassive?: boolean } }>(),
+    ownSocket: new Array<string>(),
+    direct: new Array<{ method: string; options?: { background?: boolean } }>(),
+    failCommit,
+    /** Cancels the upload the moment its first chunk is on the wire. */
+    cancel: cancelHook,
+    answer: (method: string) => {
+      const meta = { runtimeId: 'wsl-runtime' }
+      if (method === 'agentSessionAttachment.uploadCommit' && failCommit.next) {
+        return { id: 'r', ok: false, error: { code: 'io', message: 'disk full' }, _meta: meta }
+      }
+      const result =
+        method === 'agentSessionAttachment.uploadStart'
+          ? { uploadId: 'u1' }
+          : method === 'agentSessionAttachment.uploadCommit'
+            ? { path: '/home/me/.orca/attachments/notes.txt', name: 'notes.txt', byteLength: 5 }
+            : {}
+      return { id: 'r', ok: true, result, _meta: meta }
+    }
+  }
+})
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/data' },
@@ -45,27 +75,33 @@ vi.mock('../runtime-environments/relayed-wsl/relayed-wsl-host-connection', () =>
       _params: unknown,
       _timeoutMs: number,
       envelope: unknown,
-      _signal: unknown,
+      signal: AbortSignal | undefined,
       send: { idlePassive?: boolean }
     ) => {
+      // Like the real socket, a call carrying a fired signal never leaves.
+      signal?.throwIfAborted()
       relayed.push({ method, envelope, send })
-      const meta = { runtimeId: 'wsl-runtime' }
-      if (method === 'agentSessionAttachment.uploadCommit' && failCommit.next) {
-        return { id: 'r', ok: false, error: { code: 'io', message: 'disk full' }, _meta: meta }
+      if (method === 'agentSessionAttachment.uploadAppend' && cancel.onAppend) {
+        cancel.onAppend()
+        signal?.throwIfAborted()
       }
-      const result =
-        method === 'agentSessionAttachment.uploadStart'
-          ? { uploadId: 'u1' }
-          : method === 'agentSessionAttachment.uploadCommit'
-            ? { path: '/home/me/.orca/attachments/notes.txt', name: 'notes.txt', byteLength: 5 }
-            : {}
-      return { id: 'r', ok: true, result, _meta: meta }
+      return answer(method)
     }
   })
 }))
-// The machine's own socket and stream: a relayed host's upload must never use either.
+// The machine's own socket and stream: a relayed host's upload must never use either. A host this
+// computer paired with itself ('windows') answers there.
 vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
-  callRuntimeEnvironment: async (_path: string, _selector: string, method: string) => {
+  callRuntimeEnvironment: async (
+    _path: string,
+    selector: string,
+    method: string,
+    ...rest: [unknown, unknown, unknown, unknown, { background?: boolean }?]
+  ) => {
+    if (selector === 'windows') {
+      direct.push({ method, options: rest[4] })
+      return answer(method)
+    }
     ownSocket.push(method)
     return { id: 'r', ok: false, error: { code: 'wrong_host', message: 'own socket' } }
   },
@@ -89,7 +125,8 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', asyn
 
 const { registerAgentSessionAttachmentUploadHandlers } =
   await import('./agent-session-attachment-upload-ipc')
-const { uploadPasteToAgentSessionAttachments } = await import('./agent-session-attachment-upload')
+const { uploadPasteToAgentSessionAttachments, uploadBufferToAgentSessionAttachments } =
+  await import('./agent-session-attachment-upload')
 const { noteRelayedWslHostAnswer } =
   await import('../runtime-environments/relayed-wsl/relayed-wsl-host-runtime-ids')
 
@@ -124,6 +161,8 @@ beforeEach(() => {
   relayed.length = 0
   ownSocket.length = 0
   failCommit.next = false
+  cancel.onAppend = null
+  direct.length = 0
   // The window read the host's status through the relay before pinning uploads to its runtime.
   noteRelayedWslHostAnswer(
     { pairedEnvironmentId: 'windows', hostEnvironmentId: 'wsl:Ubuntu' },
@@ -207,5 +246,48 @@ describe('a chat attachment for a WSL host relayed through a paired machine', ()
     ).resolves.toBe('/home/me/.orca/attachments/notes.txt')
     expect(relayed.map(({ method }) => method)).toContain('agentSessionAttachment.uploadCommit')
     expect(ownSocket).toEqual([])
+  })
+})
+
+describe('aborting a chat attachment upload', () => {
+  const target = {
+    sessionId: 'chat-1',
+    expectedEnvironmentPairingRevision: 3,
+    expectedEnvironmentRuntimeId: 'wsl-runtime'
+  }
+
+  it('still frees a relayed host’s upload slot when the person cancels mid-upload', async () => {
+    const controller = new AbortController()
+    cancel.onAppend = () => controller.abort(new Error('canceled'))
+    await expect(
+      uploadBufferToAgentSessionAttachments(
+        { ...target, environmentId, userDataPath: '/data', signal: controller.signal },
+        'notes.txt',
+        Buffer.from('hello')
+      )
+    ).rejects.toThrow('canceled')
+    // The cancel's signal has fired; the abort that cleans up must go out without it.
+    expect(relayed.at(-1)).toMatchObject({
+      method: 'agentSessionAttachment.uploadAbort',
+      send: { idlePassive: true }
+    })
+  })
+
+  it('never wakes a host this computer paired with itself', async () => {
+    failCommit.next = true
+    await expect(
+      uploadBufferToAgentSessionAttachments(
+        { ...target, environmentId: 'windows', userDataPath: '/data' },
+        'notes.txt',
+        Buffer.from('hello')
+      )
+    ).rejects.toThrow('disk full')
+    expect(direct.map(({ method, options }) => [method, options?.background])).toEqual([
+      ['agentSessionAttachment.uploadStart', false],
+      ['agentSessionAttachment.uploadAppend', false],
+      ['agentSessionAttachment.uploadCommit', false],
+      ['agentSessionAttachment.uploadAbort', true]
+    ])
+    expect(relayed).toEqual([])
   })
 })
