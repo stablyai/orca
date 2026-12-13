@@ -39,6 +39,7 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
+    AGY_UNIFIED_LOGIN: '1',
     PATH: `${shimDir}${delimiter}${process.env.PATH ?? ''}`,
     ORCA_TEST_PATH: process.env.PATH,
     ORCA_TEST_LIVE: live,
@@ -182,7 +183,7 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
   it('rejects a cross-slot switch when agy rewrites the active source during staging', async () => {
     const unified = JSON.stringify({ ...JSON.parse(NEW), unified: true })
     const guest = await guestHome(OLD, {
-      mv: `"$real" "$@" || exit\nonce && agy\nexit 0`
+      ln: `"$real" "$@" || exit\nonce && agy\nexit 0`
     })
 
     const error = await guest.backend.write(unified, OLD).catch((caught: unknown) => caught)
