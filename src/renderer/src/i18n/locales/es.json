@@ -35748,7 +35748,6 @@
     "avail": "Actualización de Orca",
     "details": "Detalles",
     "dl": "Descargando {{p}} %",
-    "orcaFail": "Error al actualizar Orca",
     "prep": "Preparando…",
     "ready": "Orca listo",
     "readyTitle": "Orca v{{v}} listo",

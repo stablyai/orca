@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert, CircleCheck, Clock3, Download, Loader2 } from 'lucide-react'
+import { CircleCheck, Clock3, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { appUpdateNotice } from '@/components/status-bar/attention/attention-update-notices'
@@ -10,7 +10,7 @@ import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installat
 import * as model from './sidebar-update-pill-model'
 
 const PILL =
-  'mx-2 mb-1.5 flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors'
+  'mx-2 mb-1.5 flex min-h-8 items-center gap-1.5 rounded-lg bg-worktree-sidebar-accent/70 px-2 py-1 text-xs text-worktree-sidebar-foreground transition-colors hover:bg-worktree-sidebar-accent'
 const TRIG =
   'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
@@ -41,17 +41,12 @@ export function SidebarUpdatePill() {
   }
   const runApp = () => {
     const s = updateStatus
-    const err = v.appKind === 'fail' && s.state === 'error' ? s : null
     const card =
       s.state === 'downloaded' &&
       (s.requiredByTeam || s.requiredByOrca || s.installOnQuit || s.teamRestart)
-    if (v.appKind === 'avail' || (err?.failurePhase === 'download' && err.retryable !== false)) {
+    if (v.appKind === 'avail') {
       void window.api.updater.download()
-    } else if (
-      (v.appKind === 'ready' || err?.retryAction === 'install') &&
-      !v.localCliBusy &&
-      !card
-    ) {
+    } else if (v.appKind === 'ready' && !v.localCliBusy && !card) {
       setOpen(false)
       void window.api.updater.quitAndInstall()
     } else {
@@ -62,11 +57,6 @@ export function SidebarUpdatePill() {
     const k = v.action?.kind
     if (k === 'restart' || (k === 'update' && v.appKind === 'avail')) {
       runApp()
-    } else if (k === 'retry' && v.appKind === 'fail') {
-      const err = updateStatus.state === 'error' ? updateStatus : null
-      if (!(err?.retryAction === 'install' && v.localCliBusy)) {
-        runApp()
-      }
     }
   }
   const onDismiss = () => {
@@ -84,19 +74,12 @@ export function SidebarUpdatePill() {
   const [Icon, ic] =
     v.phase === 'updating'
       ? [Loader2, 'animate-spin text-muted-foreground motion-reduce:animate-none']
-      : v.phase === 'failed'
-        ? [CircleAlert, '']
-        : v.appKind === 'ready' || v.appKind === 'ready-man'
-          ? [CircleCheck, 'text-status-success']
-          : v.appKind === 'wait'
-            ? [Clock3, 'text-status-warning-text']
-            : [Download, 'text-muted-foreground']
-  const tone =
-    v.phase === 'failed'
-      ? 'bg-destructive/12 text-destructive hover:bg-destructive/18'
-      : 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-accent'
-  const appMeta =
-    v.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
+      : v.appKind === 'ready' || v.appKind === 'ready-man'
+        ? [CircleCheck, 'text-status-success']
+        : v.appKind === 'wait'
+          ? [Clock3, 'text-status-warning-text']
+          : [Download, 'text-muted-foreground']
+  const appMeta = v.appVer && !['dl', 'prep'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
   const appBtn =
     v.appKind === 'avail'
       ? t('agentCliUpdate.update', 'Update')
@@ -114,7 +97,7 @@ export function SidebarUpdatePill() {
             : v.label}
       </span>
       <Popover open={open} onOpenChange={setOpen}>
-        <div data-sidebar-update-pill="" data-phase={v.phase} className={cn(PILL, tone)}>
+        <div data-sidebar-update-pill="" data-phase={v.phase} className={PILL}>
           <PopoverTrigger asChild>
             <button type="button" title={v.title} aria-label={v.title ?? v.label} className={TRIG}>
               <Icon className={cn('size-3.5 shrink-0', ic)} />
@@ -125,7 +108,7 @@ export function SidebarUpdatePill() {
             <Button
               type="button"
               size="xs"
-              variant={v.phase === 'failed' ? 'destructive-chip' : 'outline'}
+              variant="outline"
               disabled={v.action.disabled}
               onClick={onPrimary}
             >

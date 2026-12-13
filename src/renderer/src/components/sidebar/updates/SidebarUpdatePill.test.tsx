@@ -74,7 +74,8 @@ describe('SidebarUpdatePill', () => {
     chk({ label: 'Orca ready', title: 'Orca v1.5.0 ready' }, READY)
     chk({ label: 'Downloading 43%' }, dl(42.6))
     chk({ label: 'Preparing…' }, { ...READY, installing: true })
-    chk({ phase: 'failed', label: 'Orca failed' }, err({ userInitiated: true }))
+    chk(null, err({ userInitiated: true }))
+    chk(null, err({ requiredByTeam: true, failurePhase: 'download' }))
     chk(
       { canDismiss: false, dismissAppVer: null },
       { ...READY, requiredByTeam: true },

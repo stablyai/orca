@@ -35127,7 +35127,6 @@
     "avail": "Orca-Update",
     "details": "Details",
     "dl": "Download: {{p}} %",
-    "orcaFail": "Orca-Update fehlgeschlagen",
     "prep": "Vorbereitung…",
     "ready": "Orca bereit",
     "readyTitle": "Orca v{{v}} bereit",

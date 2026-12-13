@@ -53,8 +53,8 @@ export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean
   if ((s.installOnQuit && s.version) || s.recovery?.kind === 'linux-package-install') {
     return hide ? null : ('ready-man' as const)
   }
-  const quiet = (s.automaticDownload && s.retryAction !== 'install') || (!cyc && !s.version)
-  return hide || (!req && !s.userInitiated && quiet) ? null : ('fail' as const)
+  // Failures live in the status bar alert and the update card, not the sidebar.
+  return null
 }
 
 export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
@@ -68,10 +68,10 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   const appUp = appKind === 'dl' || appKind === 'prep'
   const dismissAppVer = !appUp && !s.requiredByTeam && !s.requiredByOrca ? appVer : null
 
-  let phase: 'updating' | 'failed' | 'offer'
+  let phase: 'updating' | 'offer'
   let label = ''
   let title: string | undefined
-  let ak: 'update' | 'restart' | 'retry' | null = null
+  let ak: 'update' | 'restart' | null = null
 
   if (appUp) {
     phase = 'updating'
@@ -80,10 +80,6 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
       appKind === 'dl'
         ? t('sidebarPill.dl', 'Downloading {{p}}%', { p })
         : t('sidebarPill.prep', 'Preparing…')
-  } else if (appKind === 'fail') {
-    phase = 'failed'
-    label = t('sidebarPill.orcaFail', 'Orca failed')
-    ak = 'retry'
   } else {
     phase = 'offer'
     if (appKind === 'ready' || appKind === 'ready-man') {
@@ -100,15 +96,11 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   }
 
   const actLabel =
-    ak === 'update'
-      ? t('agentCliUpdate.update', 'Update')
-      : ak === 'restart'
-        ? t('sidebarPill.restart', 'Restart')
-        : t('common.retry', 'Retry')
+    ak === 'update' ? t('agentCliUpdate.update', 'Update') : t('sidebarPill.restart', 'Restart')
   const action = ak
     ? { kind: ak, label: actLabel, disabled: ak === 'restart' && localCliBusy }
     : null
-  const canDismiss = (phase === 'offer' || phase === 'failed') && Boolean(dismissAppVer)
+  const canDismiss = phase === 'offer' && Boolean(dismissAppVer)
   return {
     phase,
     label,
