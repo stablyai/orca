@@ -18,6 +18,7 @@ import {
   botResultsToChoice,
   botResultsToOf,
   withBotResultsPlace,
+  withBotRunsIn,
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
@@ -61,14 +62,7 @@ export function AutomationBotTargetFields({
           value={target.chat ? RUNS_IN_SAVED_CHAT : target.runsIn}
           onValueChange={(next: AutomationBotTarget['runsIn'] | typeof RUNS_IN_SAVED_CHAT) => {
             if (next !== RUNS_IN_SAVED_CHAT) {
-              // A run in a chat stays on that chat's agent, so its own agent goes.
-              const { agentSetup, fallbackSetup, secondFallbackSetup, ...rest } = target
-              onChange({
-                ...rest,
-                runsIn: next,
-                chat: undefined,
-                ...(next === 'new' ? { agentSetup, fallbackSetup, secondFallbackSetup } : {})
-              })
+              onChange(withBotRunsIn(target, next))
             }
           }}
         >
