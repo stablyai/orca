@@ -149,21 +149,6 @@ export function useFileExplorerBrowseWorktree(args: {
         })
       : collectExplorerBrowseChoices({ activeWorktree, repoWorktrees, isSameOwner })
   }, [activeWorktree, bot, botChatCandidates, repoWorktrees, isSameOwner])
-  // Debug aid: inspect the picker's inputs from DevTools via window.__browseDebug.
-  const debugWindow = window as unknown as { __browseDebug?: Record<string, unknown> }
-  debugWindow.__browseDebug = {
-    activeWorktreeId,
-    botScoped: bot !== null,
-    botChatCandidates: botChatCandidates?.length ?? null,
-    activeRepoId: activeRepo?.id ?? null,
-    activeRepoConn: activeRepo?.connectionId ?? null,
-    activeWorktreeHostId: activeWorktree?.hostId ?? null,
-    activeWorktreeRepoId: activeWorktree?.repoId ?? null,
-    repoWorktreeCount: repoWorktrees?.length ?? 0,
-    demoInRepoWorktrees: (repoWorktrees ?? []).some((row) => row.id.includes('demo-repo')),
-    choicesCount: browseChoices.length,
-    demoChoice: browseChoices.find((choice) => choice.label.includes('demo-repo')) ?? null
-  }
   const browsedWorktree = resolveExplorerBrowseWorktree(
     pickedBrowseId,
     activeWorktreeId,

@@ -134,4 +134,36 @@ describe('useExplorerFinishedWorkers', () => {
     expect(result.current.get('ca')?.map((entry) => entry.key)).toEqual(['a3'])
     expect(result.current.get('cb')?.map((entry) => entry.key)).toEqual(['b3'])
   })
+
+  it('pages a chat that shows a single worker too', async () => {
+    const all = [worker('s1'), worker('p2'), worker('p3')]
+    rpcReturning({ c1: all })
+    const { result } = renderHook(() => useExplorerFinishedWorkers(bot, [chat('c1', [all[0]], 3)]))
+    await settle()
+    expect(result.current.get('c1')?.map((entry) => entry.key)).toEqual(['p2', 'p3'])
+  })
+
+  it('retries a failed shape after the pause instead of never', async () => {
+    const all = [worker('s1'), worker('s2'), worker('p2')]
+    let failing = true
+    callBotRpc.mockImplementation(async () => {
+      if (failing) {
+        throw new Error('host unavailable')
+      }
+      return { chats: [{ ...chat('c1', [all[2]], 3), finishedTotal: 3 }] }
+    })
+    const { result, rerender } = renderHook(
+      ({ chats }: { chats: BotChatTreeChat[] }) => useExplorerFinishedWorkers(bot, chats),
+      { initialProps: { chats: [chat('c1', [all[0], all[1]], 3)] } }
+    )
+    await settle()
+    expect(result.current.size).toBe(0)
+    failing = false
+    // The retry pause has passed; the same shape read again goes through.
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000)
+    rerender({ chats: [chat('c1', [all[0], all[1]], 3)] })
+    await settle()
+    nowSpy.mockRestore()
+    expect(result.current.get('c1')?.map((entry) => entry.key)).toEqual(['p2'])
+  })
 })
