@@ -190,6 +190,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
           point,
           button,
           modifiers,
+          shouldWriteClipboard: () => isCurrentRemoteOperationToken(operationToken),
           onBeforeButton: menuPress ? () => hostContextMenus.markPressSent(menuPress) : undefined
         })
         checkSelectListAfterPress({ target, pageId, operationToken, button })
@@ -240,6 +241,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
           point,
           button,
           modifiers,
+          shouldWriteClipboard: () => isCurrentRemoteOperationToken(operationToken),
           // Windows hosts open the page menu on the release.
           onBeforeButton: menuPress ? () => hostContextMenus.markPressSent(menuPress) : undefined
         })
