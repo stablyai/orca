@@ -84,8 +84,9 @@ export async function attemptStablePaneAttach(
       throw new Error(PANE_NOT_LIVE_ERROR)
     }
     // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
+    // Its own code so the card can say what releases it; the prefix keeps every owner-unverified route.
     if (unaskedMayOwn && ownerBeforeRetire !== null) {
-      throw new Error('terminal_pane_owner_unverified')
+      throw new Error('terminal_pane_owner_unverified_unasked_daemon')
     }
     // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
     const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null

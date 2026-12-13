@@ -39,6 +39,9 @@ const STALE_DAEMON_CWD_MARKERS = [
 // Thrown by ipc/pty.ts when a persisted pane owner can't be proven alive or dead (STA-3536).
 const PANE_OWNER_UNVERIFIED_MARKER = 'terminal_pane_owner_unverified'
 
+// That hold while a daemon Orca did not ask may still run the pane; Orca looks for those at startup.
+const PANE_OWNER_UNASKED_DAEMON_MARKER = 'terminal_pane_owner_unverified_unasked_daemon'
+
 // Main lost the pane to another connection twice in one attach, or an older host never retries.
 const PANE_OWNER_CHANGED_MARKER = 'terminal_pane_owner_changed'
 
@@ -195,7 +198,14 @@ export function humanizeTerminalError(
           'auto.components.terminal.pane.TerminalErrorToast.ownerUnknown',
           "Orca couldn't verify this terminal's owner."
         )
-    humanized = humanized.replaceAll(PANE_OWNER_UNVERIFIED_MARKER, () => explanation)
+    humanized = humanized
+      .replaceAll(PANE_OWNER_UNASKED_DAEMON_MARKER, () =>
+        t(
+          'auto.components.terminal.pane.TerminalErrorToast.ownerUnaskedDaemon',
+          "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it."
+        )
+      )
+      .replaceAll(PANE_OWNER_UNVERIFIED_MARKER, () => explanation)
   }
   humanized = humanized.replaceAll(PANE_OWNER_CHANGED_MARKER, () =>
     t(

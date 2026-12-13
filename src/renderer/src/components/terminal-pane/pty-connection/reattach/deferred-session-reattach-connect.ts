@@ -164,6 +164,7 @@ function connectDeferredSessionReattach(
     reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
+  const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -210,22 +211,12 @@ function connectDeferredSessionReattach(
       }
       if (!result && paneOwnerChanged) {
         await abandonPendingSerializer()
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
       if (!result && paneOwnerUnverified) {
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
@@ -279,12 +270,7 @@ function connectDeferredSessionReattach(
         message.includes(PANE_OWNER_CHANGED_ERROR)
       ) {
         outputCallbacks.callbacks.onError(message)
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }

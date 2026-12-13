@@ -9,27 +9,29 @@ export function isPaneOwnerRefusal(message: string): boolean {
   )
 }
 
+/** `retry` resolves true once the pane reopened, false when it was held again. */
 export function armPaneOwnerRetry(
   session: ConnectPanePtySession,
   generation: number,
-  retry: () => unknown,
+  retry: () => Promise<boolean>,
   startupOverride?: PendingStartupCommand | null
 ): void {
   if (session.runtimeEnvironmentId) {
     return
   }
-  session.transport.retryRecovery = () => {
+  const retryPaneOwner = (): Promise<boolean> | null => {
     if (
       session.disposed ||
       generation !== session.transportStreamGeneration ||
       session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
     ) {
-      return false
+      return null
     }
     if (skipPaneResumeOwnedElsewhere(session, startupOverride)) {
-      return true
+      return Promise.resolve(true)
     }
-    void retry()
-    return true
+    return retry()
   }
+  session.transport.retryPaneOwner = retryPaneOwner
+  session.transport.retryRecovery = () => retryPaneOwner() !== null
 }
