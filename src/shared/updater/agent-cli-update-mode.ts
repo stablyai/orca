@@ -82,10 +82,6 @@ export function needsAgentCliUpdateChoice(settings?: Preferences | null): boolea
   )
 }
 
-export function shouldCheckAgentCliUpdates(settings: Preferences): boolean {
-  return resolveAgentCliUpdateMode(settings) !== 'off' || needsAgentCliUpdateChoice(settings)
-}
-
 export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {
   return { agentCliUpdateMode: mode, checkAgentCliUpdates: mode !== 'off' }
 }

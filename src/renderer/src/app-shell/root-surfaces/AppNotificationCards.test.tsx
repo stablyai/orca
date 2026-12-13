@@ -243,6 +243,28 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(claimPrompt).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('complementary')).toBeNull()
   })
+  it('withdraws a claimed personal invitation when a team takes control', async () => {
+    const { save } = invite()
+    await screen.findByText('Auto-update agent CLIs?')
+    act(() =>
+      useAppStore.setState({
+        orcaProfileAuthStatus: {
+          activeProfileId: 'a',
+          configured: true,
+          persistence: 'memory-only',
+          state: 'connected',
+          cloud: { cloudProfileId: 'a', userId: 'a', email: 'person@example.com', linkedAt: 0 },
+          capabilities: {
+            refreshedAt: 0,
+            flags: { team_settings: true },
+            teamPolicy: { orgIds: ['a'], disableUpdates: true }
+          }
+        }
+      })
+    )
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
   it('keeps a won invitation actionable when focus returns after the claim', async () => {
     const { claimPrompt, save } = invite(false, false)
     const claim = Promise.withResolvers<{ claimed: boolean }>()

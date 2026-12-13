@@ -1,4 +1,5 @@
 import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
+import { isAgentCliPromptBlocked } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { Suspense, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -54,12 +55,11 @@ export function AppNotificationCards({
   const invite = useAppStore(
     (s) =>
       s.agentCliUpdatePromptPending &&
+      !isAgentCliPromptBlocked(s) &&
       s.settings?.agentCliUpdateMode === undefined &&
       s.settings?.checkAgentCliUpdates === undefined
   )
-  const cliCard = useAppStore(
-    (s) => s.agentCliUpdates.size > 0 && selectAgentCliMode(s) !== 'off'
-  )
+  const cliCard = useAppStore((s) => s.agentCliUpdates.size > 0 && selectAgentCliMode(s) !== 'off')
   const suppressStandardCliToast = useAppStore(
     (s) => s.statusBarVisible || isWorkspaceSidebarVisible(activeView, s.sidebarOpen, s.settings)
   )

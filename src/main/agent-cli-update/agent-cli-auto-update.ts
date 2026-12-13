@@ -2,7 +2,6 @@ import { agentCliAutoUpdateOffer, cachedTarget, allowed } from './agent-cli-auto
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
-  needsAgentCliUpdateChoice,
   effectiveAgentCliUpdateMode,
   type AgentCliAutoUpdateState
 } from '../../shared/updater/agent-cli-update-mode'
@@ -25,6 +24,7 @@ import {
   recordAgentCliAutoUpdateAttempt,
   reconcileAgentCliAutoUpdateAttempts
 } from './agent-cli-auto-update-attempts'
+import { canPromptForAgentCliUpdates } from './agent-cli-update-policy'
 import { runAgentCliUpdate } from './agent-cli-update-service'
 
 type Fence = ReturnType<typeof captureAgentCliPolicy>
@@ -51,14 +51,14 @@ export function createAgentCliAutoUpdate(
     allowed(fence)
   async function claimPrompt(fence = captureAgentCliPolicy()) {
     let claimed = false
-    const canClaim = () => !disposed && getActiveAgentCliPolicy() === 'member' && allowed(fence)
-    if (needsAgentCliUpdateChoice(store.getSettings()) && canClaim()) {
+    const canClaim = () => !disposed && fence === captureAgentCliPolicy()
+    if (canPromptForAgentCliUpdates(store.getSettings()) && canClaim()) {
       await store.updateSettingsAndFlush?.(
         { agentCliAutoUpdatePromptSeen: true },
         {
           notifyListeners: true,
           shouldUpdate: (current) => {
-            claimed = needsAgentCliUpdateChoice(current) && canClaim()
+            claimed = canPromptForAgentCliUpdates(current) && canClaim()
             return claimed
           }
         }

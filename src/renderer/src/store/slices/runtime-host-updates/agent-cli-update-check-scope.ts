@@ -1,7 +1,12 @@
 import type { StoreApi } from 'zustand'
+import { isManagedAuthBlocked } from '../../../../../shared/orca-profiles/orca-managed-auth-gate'
+import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { AppState } from '../../types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { needsAgentCliUpdateChoice } from '../../../../../shared/updater/agent-cli-update-mode'
+import {
+  agentCliPolicy,
+  needsAgentCliUpdateChoice
+} from '../../../../../shared/updater/agent-cli-update-mode'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -31,6 +36,23 @@ export function requestAgentCliUpdates(
   )
 }
 
+export function isAgentCliPromptBlocked({ orcaProfileAuthStatus: auth }: AppState): boolean {
+  return (
+    agentCliPolicy(auth) !== 'member' ||
+    isManagedAuthBlocked(auth) ||
+    !!getOrcaCloudTeamCapabilities(auth) ||
+    (auth?.state === 'connected' && !!(auth.cloud?.activeOrgId || auth.organizations?.length))
+  )
+}
+
+function canCheckForPrompt(state: AppState): boolean {
+  return (
+    needsAgentCliUpdateChoice(state.settings) &&
+    !state.agentCliUpdatePromptPending &&
+    !isAgentCliPromptBlocked(state)
+  )
+}
+
 // The first check must never publish offers to the sidebar, status bar or reminder toast.
 export function createAgentCliUpdatePrompt(
   set: StoreApi<AppState>['setState'],
@@ -40,12 +62,12 @@ export function createAgentCliUpdatePrompt(
     agentCliUpdatePromptPending: false,
     dismissAgentCliUpdatePrompt: () => set({ agentCliUpdatePromptPending: false }),
     checkAgentCliUpdatePrompt: async (): Promise<void> => {
-      if (!needsAgentCliUpdateChoice(get().settings) || get().agentCliUpdatePromptPending) {
+      if (!canCheckForPrompt(get())) {
         return
       }
       try {
         const { updates } = await requestAgentCliUpdates({ kind: 'local' }, AGENT_CLI_UPDATE_AGENTS)
-        if (updates.length && needsAgentCliUpdateChoice(get().settings)) {
+        if (updates.length && canCheckForPrompt(get())) {
           set({ agentCliUpdatePromptPending: true })
         }
       } catch (error) {
