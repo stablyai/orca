@@ -101,6 +101,15 @@ export class WslMoveOrchestratorAwayWaits {
     this.timers.delete(key)
   }
 
+  /** A dropped record: its re-check goes, and so does what a distro of that name left behind. */
+  forget(key: string): void {
+    this.cancel(key)
+    this.unverified.delete(key)
+    for (const kind of ['away-wait', 'host-unverified'] as const) {
+      this.reported.delete(`${kind}:${key}`)
+    }
+  }
+
   cancelAll(): void {
     for (const cancel of this.timers.values()) {
       cancel()

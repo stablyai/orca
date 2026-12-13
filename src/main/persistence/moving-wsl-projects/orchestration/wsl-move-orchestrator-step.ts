@@ -41,6 +41,7 @@ import {
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
+import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
   ports: WslMoveOrchestratorPorts
@@ -221,6 +222,12 @@ export async function runWslMoveOrchestratorStep(
   // The user's own move waiting on a retry (a window reload, busy terminals) is not Stage 2.
   if (trigger !== 'user' && !record.userAsked && !ports.autoMovesBridgeProjects()) {
     return
+  }
+  // Stage 2 runs for this distro: a forever-park an older build stored from Orca's own attempts is
+  // told of now (once), never while Stage 2 is off or for a step the user asked for.
+  const told = trigger === 'user' ? record : withWslMoveStoredParkTold(record)
+  if (told !== record) {
+    record = commit(told)
   }
   if (!mayStartWslMove(record, trigger, now(), ports.appVersion)) {
     return

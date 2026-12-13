@@ -24,8 +24,15 @@ export function withWslMoveOwnMoveNotice(
 ): WslMoveOrchestratorRecord {
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
-    return outcome.next === 'done' || outcome.next === 'waiting'
-      ? withoutWslMoveNeedsAttention(next)
+    if (outcome.next === 'done' || outcome.next === 'waiting') {
+      return withoutWslMoveNeedsAttention(next)
+    }
+    // A forever-park the user's own move reached: their dialog said why, so it is marked told,
+    // and the stored-park notice never later reads it as Orca's own.
+    const { state } = next
+    return state.kind === 'parked' &&
+      parkedNeedsAttention(state, next.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+      ? { ...next, toldOf: state.reason }
       : next
   }
   return withWslMoveNotice(next, earnedNotice(record, next, outcome))
@@ -46,7 +53,10 @@ export function withWslMoveNotice(
 
 /**
  * A park no build leaves that an older build stored, or one parked before builds told of it: the
- * user hears of it once on load. Once dismissed, `toldOf` keeps it from coming back.
+ * user hears of it once, from the first step Stage 2 runs for the distro (the caller checks the
+ * policy). Only a park Orca's own attempts could have caused: attempts exhausted, or attempts spent
+ * (the user's Retry resets them, and parks their own move reaches are marked `toldOf`). Once
+ * dismissed, `toldOf` keeps it from coming back.
  */
 export function withWslMoveStoredParkTold(
   record: WslMoveOrchestratorRecord
@@ -57,6 +67,7 @@ export function withWslMoveStoredParkTold(
     record.notice ||
     record.toldOf === state.reason ||
     record.userAsked ||
+    (state.reason !== 'attempts-exhausted' && record.attempts === 0) ||
     wslMoveOrchestratorAnswerOf(record) ||
     !parkedNeedsAttention(state, record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
   ) {

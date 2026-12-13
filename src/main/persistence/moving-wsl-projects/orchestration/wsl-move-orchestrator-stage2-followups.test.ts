@@ -1,5 +1,6 @@
 // The away re-check survives timer steps that learn nothing, backs off while the distro's state
-// stays unreadable, and a forever-park an older build stored is told of once.
+// stays unreadable, and a forever-park an older build stored from Orca's own attempts is told of
+// once Stage 2 runs for the distro, never one the user's own move reached.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -93,17 +94,22 @@ describe("Stage 2's away re-check and stored parks", () => {
 
   it.each([
     ['attempts-exhausted', 3],
-    ['manifest-too-large', 0],
+    ['manifest-too-large', 1],
     ['export-incomplete', 3]
   ] as const)(
-    'tells once of a stored %s park, never again once dismissed',
+    'tells once of a stored %s park when Stage 2 runs, never again once dismissed',
     async (reason, attempts) => {
       const o = startWith(record({ state: { kind: 'parked', reason }, attempts }))
+      // Not on load: the policy that turns Stage 2 on may not be known yet.
+      expect(o.list()[0]?.notice).toBeUndefined()
+      await o.trigger('Ubuntu', 'project-opened')
       expect(o.list()[0]?.notice).toEqual({ kind: 'needs-attention', reason })
       await o.userAction('Ubuntu', 'notice-seen')
       const dismissed = o.list()[0]
       expect(dismissed?.notice).toBeUndefined()
-      expect(startWith(dismissed ?? record({})).list()[0]?.notice).toBeUndefined()
+      const again = startWith(dismissed ?? record({}))
+      await again.trigger('Ubuntu', 'project-opened')
+      expect(again.list()[0]?.notice).toBeUndefined()
     }
   )
 
@@ -112,11 +118,87 @@ describe("Stage 2's away re-check and stored parks", () => {
     { state: { kind: 'parked', reason: 'host-update-required' }, attempts: 3 },
     { state: { kind: 'parked', reason: 'declined' } },
     { state: { kind: 'parked', reason: 'manifest-too-large' }, answer: { choice: 'not-asked' } },
-    { state: { kind: 'parked', reason: 'attempts-exhausted' }, attempts: 3, userAsked: true }
+    { state: { kind: 'parked', reason: 'attempts-exhausted' }, attempts: 3, userAsked: true },
+    // No attempt of Orca's own spent: the user's Retry (which resets attempts) parked it.
+    { state: { kind: 'parked', reason: 'manifest-too-large' }, attempts: 0 },
+    { state: { kind: 'parked', reason: 'path-conflict' }, attempts: 0 }
   ])(
     'tells nothing of a park a build re-arms, the user chose, or the user’s own move reached',
-    (overrides) => {
-      expect(startWith(record(overrides)).list()[0]?.notice).toBeUndefined()
+    async (overrides) => {
+      const o = startWith(record(overrides))
+      await o.trigger('Ubuntu', 'project-opened')
+      expect(o.list()[0]?.notice).toBeUndefined()
     }
   )
+
+  it('tells nothing of a stored park while Stage 2 is off', async () => {
+    let stage2 = false
+    ports.autoMovesBridgeProjects = () => stage2
+    const o = startWith(
+      record({ state: { kind: 'parked', reason: 'attempts-exhausted' }, attempts: 3 })
+    )
+    await o.trigger('Ubuntu', 'connect')
+    await o.trigger('Ubuntu', 'project-opened')
+    await ports.advance(24 * 60 * MIN)
+    expect(o.list()[0]?.notice).toBeUndefined()
+    stage2 = true
+    await o.trigger('Ubuntu', 'project-opened')
+    expect(o.list()[0]?.notice).toEqual({ kind: 'needs-attention', reason: 'attempts-exhausted' })
+  })
+
+  const pathConflict = {
+    outcome: 'reset',
+    migrationId: 'm1',
+    detail: 'orcad_migration_repository_path_conflict:/home/u/app',
+    paused: true
+  } as const
+
+  it('marks told a forever-park the user’s own move reached, so no restart reads it as Orca’s', async () => {
+    vi.mocked(ports.start).mockResolvedValue(pathConflict)
+    // Attempts Orca's own moves spent earlier stay on a park the user's move reaches.
+    const o = startWith(record({ attempts: 2 }))
+    await o.trigger('Ubuntu', 'user')
+    const parked = o.list()[0]
+    expect(parked).toMatchObject({ state: { reason: 'path-conflict' }, toldOf: 'path-conflict' })
+    expect(parked?.notice).toBeUndefined()
+    const restarted = startWith(parked ?? record({}))
+    await restarted.trigger('Ubuntu', 'project-opened')
+    expect(restarted.list()[0]?.notice).toBeUndefined()
+  })
+
+  it('tells nothing after a Retry parks and Orca restarts', async () => {
+    const o = startWith(
+      record({
+        state: { kind: 'parked', reason: 'attempts-exhausted' },
+        attempts: 3,
+        toldOf: 'attempts-exhausted'
+      })
+    )
+    vi.mocked(ports.start).mockResolvedValue(pathConflict)
+    await o.userAction('Ubuntu', 'retry')
+    await o.whenIdle()
+    const parked = o.list()[0]
+    expect(parked?.state).toMatchObject({ kind: 'parked', reason: 'path-conflict' })
+    expect(parked?.notice).toBeUndefined()
+    // The record as an older build, which marked nothing, would have stored it.
+    const { toldOf: _toldOf, ...unmarked } = parked ?? record({})
+    for (const kept of [parked ?? record({}), unmarked]) {
+      const restarted = startWith(kept)
+      await restarted.trigger('Ubuntu', 'project-opened')
+      await ports.advance(24 * 60 * MIN)
+      expect(restarted.list()[0]?.notice).toBeUndefined()
+    }
+  })
+
+  it('forgets a dropped distro’s daily report, so a distro added back under its name reports again', async () => {
+    const o = startWith(record({}))
+    await o.trigger('Ubuntu', 'project-opened')
+    expect(events('away-wait')).toHaveLength(1)
+    vi.mocked(ports.isDistroInUse).mockReturnValue(false)
+    await o.prune()
+    expect(o.list()).toHaveLength(0)
+    vi.mocked(ports.isDistroInUse).mockReturnValue(true)
+    await o.trigger('Ubuntu', 'connect')
+    expect(events('away-wait')).toHaveLength(2)
+  })
 })

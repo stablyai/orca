@@ -24,7 +24,6 @@ import {
 import {
   withoutWslMoveNeedsAttention,
   withWslMoveNotice,
-  withWslMoveStoredParkTold,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
 import {
@@ -325,7 +324,7 @@ export function settleWslMoveOrchestratorRecord(
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
     : restored
       ? applyWslMoveReleasedByUser(record, now, 'released-here')
-      : withWslMoveStoredParkTold(withOlderBackoffExhausted(record, now))
+      : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }
