@@ -2,6 +2,8 @@
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
+  AgentCliConsentGetParams,
+  AgentCliConsentSetParams,
   AgentCliAutoPlanParams,
   AgentCliAutoRunParams,
   AgentCliAutoResultParams,
@@ -13,10 +15,62 @@ import {
   onAgentCliUpdateFinished,
   runAgentCliUpdate
 } from '../../../../agent-cli-update/agent-cli-update-service'
-import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
+import {
+  prepareAgentCliConsent,
+  readAgentCliConsent
+} from '../../../../agent-cli-update/agent-cli-consent'
+
+function consentOwner(context: RpcContext) {
+  const { callerScope, caller, clientKind, plugin, orchestrationCaller } = context
+  if (
+    plugin ||
+    clientKind === 'mobile' ||
+    orchestrationCaller !== undefined ||
+    !isPersonCaller(context) ||
+    !(
+      (callerScope?.kind === 'owner' && caller?.kind === 'desktop') ||
+      (callerScope?.kind === 'runtime-paired' &&
+        !callerScope.browser &&
+        caller?.kind === 'paired-device')
+    )
+  ) {
+    throw new Error('Agent CLI consent requires the desktop app')
+  }
+  const owner = agentCliConsentOwner(context.runtime)
+  if (!owner) {
+    throw new Error('Agent CLI consent unavailable')
+  }
+  return owner
+}
 
 export const AGENT_CLI_UPDATE_METHODS = [
+  defineMethod({
+    name: 'agentCliUpdate.consentGet',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliConsentGetParams,
+    handler: (_params, context) => readAgentCliConsent(consentOwner(context))
+  }),
+  defineMethod({
+    name: 'agentCliUpdate.consentSet',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliConsentSetParams,
+    handler: async ({ mode, expectedRevision }, context) => {
+      const owner = consentOwner(context)
+      const save = prepareAgentCliConsent(
+        owner.store,
+        { agentCliUpdateMode: mode },
+        { owner, expectedRevision }
+      )
+      await save()
+      return readAgentCliConsent(owner)
+    }
+  }),
   defineMethod({
     name: 'agentCliUpdate.autoPlan',
     permission: 'host-admin',

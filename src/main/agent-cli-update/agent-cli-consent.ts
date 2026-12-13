@@ -1,0 +1,149 @@
+import { randomUUID } from 'node:crypto'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { managesUpdates } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  agentCliUpdateSettingsForMode,
+  effectiveAgentCliUpdateMode,
+  resolveAgentCliUpdateMode
+} from '../../shared/updater/agent-cli-update-mode'
+import {
+  captureAgentCliPolicy,
+  getActiveAgentCliPolicy,
+  getActivePolicyRefreshState,
+  getActiveTeamCapabilities,
+  isActiveManagedAuthBlocked
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
+import type { Store } from '../persistence/loading-store/store'
+import {
+  type AgentCliConsentOwner,
+  supportsAgentCliAutoUpdate
+} from '../runtime/host-runtime-capabilities'
+
+type Fence = ReturnType<typeof captureAgentCliPolicy>
+const revisions = new WeakMap<
+  Store,
+  { owner: AgentCliConsentOwner; fence: Fence; key: string; revision: string }
+>()
+const uncertain = new WeakSet<object>()
+const writes = new WeakMap<object, Promise<void>>()
+
+export function consentWrite(store: object) {
+  return uncertain.has(store) || writes.get(store)
+}
+
+export function allowed(fence: Fence): boolean {
+  const policy = getActiveAgentCliPolicy()
+  return (
+    fence === captureAgentCliPolicy() &&
+    supportsAgentCliAutoUpdate() &&
+    getActivePolicyRefreshState() !== 'member' &&
+    !isActiveManagedAuthBlocked() &&
+    (policy === 'auto' ||
+      (policy === 'member' && !managesUpdates(getActiveTeamCapabilities()?.teamPolicy)))
+  )
+}
+
+function requireAvailable(store: Store) {
+  if (consentWrite(store)) {
+    throw new Error('Agent CLI consent unavailable until durable settings are loaded')
+  }
+}
+
+export function readAgentCliConsent(owner: AgentCliConsentOwner) {
+  if (!owner.active) {
+    throw new Error('Agent CLI consent unavailable')
+  }
+  requireAvailable(owner.store)
+  return snapshot(owner)
+}
+
+function snapshot(owner: AgentCliConsentOwner) {
+  const { store } = owner
+  const settings = store.getSettings()
+  const fence = captureAgentCliPolicy()
+  const policy = getActiveAgentCliPolicy()
+  const stored = resolveAgentCliUpdateMode(settings)
+  const explicit = settings.agentCliUpdateMode !== undefined
+  const canAuto = allowed(fence)
+  const key = [stored, explicit, policy, canAuto].join(':')
+  let current = revisions.get(store)
+  if (!current || current.owner !== owner || current.fence !== fence || current.key !== key) {
+    current = { owner, fence, key, revision: randomUUID() }
+    revisions.set(store, current)
+  }
+  return {
+    stored,
+    explicit,
+    policy,
+    canAuto,
+    effective: effectiveAgentCliUpdateMode(settings, policy),
+    revision: current.revision
+  }
+}
+
+export function prepareAgentCliConsent(
+  store: Store,
+  updates: Partial<GlobalSettings>,
+  rpc?: { owner: AgentCliConsentOwner; expectedRevision: string }
+) {
+  const fence = captureAgentCliPolicy()
+  const mode = resolveAgentCliUpdateMode(updates)
+  const refusal = () => {
+    if (fence !== captureAgentCliPolicy() || getActiveAgentCliPolicy() !== 'member') {
+      return 'Agent CLI updates are managed by your team'
+    }
+    if (rpc) {
+      const { owner, expectedRevision } = rpc
+      if (!owner.active || owner.store !== store) {
+        return 'Agent CLI consent unavailable'
+      }
+      const current = snapshot(owner)
+      if (current.revision !== expectedRevision) {
+        return 'Agent CLI consent changed. Refresh and try again.'
+      }
+      if (mode === 'auto' && !current.canAuto) {
+        return 'Agent CLI auto-update unavailable'
+      }
+    }
+    return undefined
+  }
+  requireAvailable(store)
+  const denied = refusal()
+  if (denied) {
+    throw new Error(denied)
+  }
+  Object.assign(updates, agentCliUpdateSettingsForMode(mode))
+  return async (originWebContentsId?: number) => {
+    requireAvailable(store)
+    const settled = Promise.withResolvers<void>()
+    writes.set(store, settled.promise)
+    let refused: string | undefined
+    let admitted = false
+    try {
+      const result = await store.updateSettingsAndFlush(updates, {
+        notifyListeners: true,
+        originWebContentsId,
+        shouldUpdate: () => {
+          // Throwing inside a durable mutation freezes all profile writes.
+          refused = refusal()
+          admitted = !refused
+          return admitted
+        }
+      })
+      if (refused) {
+        throw new Error(refused)
+      }
+      revisions.delete(store)
+      return result
+    } catch (error) {
+      if (admitted) {
+        // A failed flush can be indeterminate. Only a fresh store reload restores authority.
+        uncertain.add(store)
+      }
+      throw error
+    } finally {
+      writes.delete(store)
+      settled.resolve()
+    }
+  }
+}

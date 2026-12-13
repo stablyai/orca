@@ -1,3 +1,5 @@
+import { registerAgentCliConsent } from '../../runtime/host-runtime-capabilities'
+import { consentWrite } from '../../agent-cli-update/agent-cli-consent'
 import {
   captureAgentCliPolicy,
   getActiveAgentCliPolicy
@@ -12,6 +14,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeService): void {
+  registerAgentCliConsent(runtime, store)
   let state: AgentCliAutoUpdateState = { agent: 'claude', status: 'idle' }
   const service = runtime.agentCliAutoUpdate()
   service.changed = (next) => {
@@ -45,7 +48,7 @@ export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeSer
       if (effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) !== 'auto') {
         void runner?.then((service) => service.cancel())
       } else {
-        void evaluate()
+        void Promise.resolve(consentWrite(store)).then(evaluate)
       }
     }
   })

@@ -657,6 +657,8 @@ import {
   AgentCliAutoPlanParams,
   AgentCliAutoResultParams,
   AgentCliAutoRunParams,
+  AgentCliConsentGetParams,
+  AgentCliConsentSetParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
 } from './host-management/agent-cli-update-params'
@@ -1340,6 +1342,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.autoResult': AgentCliAutoResultParams,
   'agentCliUpdate.autoRun': AgentCliAutoRunParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
+  'agentCliUpdate.consentGet': AgentCliConsentGetParams,
+  'agentCliUpdate.consentSet': AgentCliConsentSetParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
