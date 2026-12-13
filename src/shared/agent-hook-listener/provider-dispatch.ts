@@ -36,6 +36,7 @@ import { normalizeDshEvent } from './providers/dsh/dsh-events'
 import { normalizeZCodeEvent } from './providers/zcode/zcode-events'
 import { normalizeJcodeEvent } from './providers/jcode/jcode-events'
 import { normalizeKiroEvent } from './providers/kiro/kiro-events'
+import { readCustomAgentId } from './providers/custom/custom-agent-id'
 
 export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
@@ -222,6 +223,21 @@ export function normalizeProviderEvent(input: {
     case 'qwen-code': {
       const normalized = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload)
       payload = normalized ? { ...normalized, agentType: 'qwen-code' } : null
+      break
+    }
+    case 'custom': {
+      const agentId = readCustomAgentId(hookPayload)
+      const normalized = agentId
+        ? normalizeCompatibleLifecycleEvent(
+            source,
+            state,
+            eventName,
+            promptText,
+            paneKey,
+            hookPayload
+          )
+        : null
+      payload = normalized && agentId ? { ...normalized, agentType: agentId } : null
       break
     }
     case 'qoder':

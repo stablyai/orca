@@ -229,6 +229,9 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['session_id'])
       return id ? { key: 'session_id', id } : null
     }
+    // Why: Orca has no resume command for a self-declared agent.
+    case 'custom':
+      return null
     // DSH's bridge has no persistence artifact and sends an empty transcript_path; retain its session ID only.
     // Kiro also reports no transcript path; its ID feeds --resume-id.
     // Hermes' managed plugin posts the live session_id on every hook; `hermes --resume` takes it.
