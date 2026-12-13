@@ -1,6 +1,6 @@
 import { Palette } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DropdownMenuRadioGroup,
@@ -18,7 +18,6 @@ import {
 
 export function ProjectGroupColorMenu({ group }: { group: ProjectGroup }): React.JSX.Element {
   const t = useTranslate()
-  const updateProjectGroup = useAppStore((s) => s.updateProjectGroup)
   const color = normalizeRepoBadgeColor(group.color)
   const names = [
     t('auto.components.sidebar.groupColor.gray', 'Gray'),
@@ -39,18 +38,20 @@ export function ProjectGroupColorMenu({ group }: { group: ProjectGroup }): React
         { description: group.name }
       )
     }, 200)
-    const saved = await updateProjectGroup(
-      group.id,
-      { color: value === 'none' ? null : value },
-      {
-        hostId: getRepoExecutionHostId(group)
-      }
-    ).finally(() => {
-      clearTimeout(timer)
-      if (feedback !== undefined) {
-        toast.dismiss(feedback)
-      }
-    })
+    const saved = await appStoreActions
+      .updateProjectGroup(
+        group.id,
+        { color: value === 'none' ? null : value },
+        {
+          hostId: getRepoExecutionHostId(group)
+        }
+      )
+      .finally(() => {
+        clearTimeout(timer)
+        if (feedback !== undefined) {
+          toast.dismiss(feedback)
+        }
+      })
     if (!saved) {
       toast.error(t('auto.components.sidebar.groupColor.saveFailed', 'Could not save group color'))
     }
