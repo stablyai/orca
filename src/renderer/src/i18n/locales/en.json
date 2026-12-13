@@ -9905,7 +9905,12 @@
           "ee39e872d5": "May be unmerged",
           "676db406fd": "Head unavailable",
           "285e1e4882": "Cancel",
-          "keptReason": "Git kept these because they may contain unmerged commits."
+          "keptReason": "Git kept these because they may contain unmerged commits.",
+          "deleteUnmergedBranchTitle": "Delete unmerged branch",
+          "deleteUnmergedBranchesTitle": "Delete unmerged branches",
+          "unmergedCommitsLost": "Unmerged commits will be lost.",
+          "selectedCount": "{{value0}} selected",
+          "deleteCount": "Delete {{value0}}"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Jump to top"
