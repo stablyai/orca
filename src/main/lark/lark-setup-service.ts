@@ -236,10 +236,20 @@ export async function saveAndConnectLarkApp(
     throw new Error('lark_off')
   }
   const host = initialHost ?? (await recovery!.overwriteAndStart(credInput))
-  const saved = initialHost
-    ? await host.credentialStore.saveApp(credInput)
-    : ((await host.credentialStore.getApp(input.appId)) ??
-      (await host.credentialStore.saveApp(credInput)))
+  const stored = initialHost ? null : await host.credentialStore.getApp(input.appId)
+  const saved =
+    stored &&
+    stored.appSecret === credInput.appSecret &&
+    stored.region === credInput.region &&
+    stored.botId === credInput.botId &&
+    stored.ownerOpenId === credInput.ownerOpenId &&
+    stored.ownerName === credInput.ownerName &&
+    stored.tenantName === credInput.tenantName &&
+    stored.botOpenId === credInput.botOpenId &&
+    stored.botName === credInput.botName &&
+    stored.groupMsgStatus === credInput.groupMsgStatus
+      ? stored
+      : await host.credentialStore.saveApp(credInput)
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),

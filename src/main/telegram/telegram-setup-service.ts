@@ -203,10 +203,10 @@ export async function finishTelegramConnect(p: {
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
   }
-  const host = typeof p.host === 'function' ? await p.host(cred) : p.host
+  const [host, added] = typeof p.host === 'function' ? [await p.host(cred), true] : [p.host, false]
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
-  const status = await commitTelegramLink(host, p.updateBot, cred, replace)
+  const status = await commitTelegramLink(host, p.updateBot, cred, replace, added)
   if (status) {
     host.disableGroupPrivacy(telegramBotId)
   }
