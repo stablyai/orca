@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -44,6 +44,7 @@ export function FloatingWorkspacePane({
   // Pass the component's translator so a language change re-renders the reason.
   const unavailableReason = floatingWorkspaceUnavailableReason(t)
   const [resolvedFloatingWorkspacePath, setResolvedFloatingWorkspacePath] = useState('')
+  const directoryInputId = useId()
 
   useEffect(() => {
     let cancelled = false
@@ -124,6 +125,7 @@ export function FloatingWorkspacePane({
 
         <SettingsRow
           alignTop
+          htmlFor={directoryInputId}
           label={t(
             'auto.components.settings.FloatingWorkspacePane.7cedc178d6',
             'Terminal directory'
@@ -135,6 +137,7 @@ export function FloatingWorkspacePane({
           control={
             <div className="flex w-72 max-w-full gap-2">
               <Input
+                id={directoryInputId}
                 value={directoryInputValue}
                 readOnly
                 placeholder="~"

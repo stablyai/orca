@@ -6151,7 +6151,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "キャンセル",
             "67c4ecda49": "このターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。",
-            "92924a14e3": "ワークスペースをクリーンアップ",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名前",
             "e7cf14ec78": "ターミナルセッションは利用できません。リストは古い可能性があります。",
@@ -9258,19 +9257,13 @@
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
           "589eba1eee": "再認証が必要です",
-          "e74831fb6b": "アクティブ",
           "b4c9450319": "{{value0}} の管理対象 Codex アカウントはありません。ここで追加するまで、Orca はその環境のシステムデフォルトの Codex ログインを使用します。",
           "93c47b333a": "サインインが必要です",
           "f2a265f8c7": "システムのデフォルト",
-          "c0a52abfc5": "{{value0}} のアカウントを表示中です。新規アカウントはそこに追加されます。",
-          "94d351af4a": "アカウント",
-          "d0d53b7eb0": "Orca がライブレート制限の取得に使用する Codex アカウントを管理します。",
-          "340d6f7a85": "各アカウントは、Orca で独自のローカルサインインコンテキストを保持します。アカウント認証はこのデバイスに残ります。",
-          "cedfab35ab": "任意。Orca は通常の Codex ログインを使用できます。Orca 上ですばやく切り替えたい場合にのみ、アカウントを追加してください。",
+          "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} の管理対象 Claude アカウントはありません。ここで追加するまで、Orca はその環境のシステムデフォルトの Claude ログインを使用します。",
           "fcc4093fc1": "現在の {{value0}} Codex ログインを使用します。",
-          "72b36ea174": "任意。Orca は通常の Claude ログインを使用できます。チャットセッションを移さずにすばやく切り替えたい場合にのみ、アカウントを追加してください。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
           "f921d32606": "Claude アカウントが更新されました。",
@@ -9323,7 +9316,6 @@
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
           "accountScopePrefix": "アカウントスコープ",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
-          "remoteScopeAuthContext": "各アカウントは {{value0}} 上に独自のサインインコンテキストを保持します。",
           "remoteEmptyClaudeAccounts": "{{value0}} に管理対象の Claude アカウントはありません。システム既定の Claude ログインを使用します。アカウントの追加はそのサーバー上で行ってください。",
           "remoteEmptyCodexAccounts": "{{value0}} に管理対象の Codex アカウントはありません。システム既定の Codex ログインを使用します。アカウントの追加はそのサーバー上で行ってください。",
           "codexSystemDefaultCustomProvider": "カスタムプロバイダー — 使用量は追跡されません。",
@@ -9378,8 +9370,8 @@
           "bd16d363ed": "Codex アカウント",
           "4d274a02f0": "OpenCode Go セッション Cookie",
           "4d41177f74": "MiniMax セッション Cookie",
-          "7e9977b560": "アカウントの追加",
-          "109431f707": "OpenCode Go ワークスペース ID"
+          "109431f707": "OpenCode Go ワークスペース ID",
+          "340d6f7a85": "各アカウントは、Orca で独自のローカルサインインコンテキストを保持します。アカウント認証はこのデバイスに残ります。"
         },
         "AdvancedPane": {
           "40b29e0bf3": "再起動",
@@ -9660,18 +9652,7 @@
           "2339a89104": "選択した Agent をその操作のコマンドテンプレートで実行する AI ボタンを追加します。",
           "d5b45a3628": "ソース管理 AI 操作を表示する",
           "7bcad2b200": "ソース管理のコミット、PR、ブランチ名、修正操作に使う操作レシピを追加します。",
-          "d54c64163d": "有効",
-          "4ec89c319e": "Agent",
-          "34d0348e34": "生成する",
-          "8cd2be0948": "メッセージ",
-          "ca433708cb": "commit",
-          "0b7eafe55f": "ai",
-          "2c5436c018": "開く",
-          "6c84ba6de3": "テンプレート",
-          "ebed4d2a29": "下書き",
-          "02bab6542c": "PR",
           "fdee745b87": "MR",
-          "b388463881": "PR",
           "19e10a12bb": "ホストされたレビュー",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "プレースホルダー",
@@ -10000,20 +9981,10 @@
           "808f9a726e": "プレフィックスは適用されません"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "GitHub",
           "c4f610d057": "現在の GitLab CLI REST レート制限ヘッダー (利用可能な場合)。",
-          "cdd793134e": "APIの予算",
-          "b9c011fbc2": "レート制限",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "現在の GitHub CLI REST、Search、および GraphQL のレート制限。",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "ブランチ名に Git ユーザー名を使用するか、カスタムプレフィックスを使用するか、プレフィックスを使用しないかを選択します。",
           "1ffaadf0a0": "ワークツリーの作成時にブランチ名に追加されるプレフィックス。",
-          "813e15b346": "カスタム",
-          "2351aa5a31": "git ユーザー名",
-          "cc63fce906": "ブランチの命名",
           "b559bf9899": "例: feature",
           "aefa1ecb59": "git ユーザー名が設定されていません",
           "3d172725cc": "なし",
@@ -20748,7 +20719,8 @@
             "hoursAgo": "{{count}} 時間前",
             "justNow": "たった今",
             "minutesAgo": "{{count}} 分前",
-            "monthsAgo": "{{count}} か月前",
+            "monthsAgo_one": "{{count}} か月前",
+            "monthsAgo_other": "{{count}} か月前",
             "yearsAgo": "{{count}} 年前"
           }
         }
@@ -27615,7 +27587,6 @@
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
       "nextLaunch": "{{value0}} → {{value1}}。次に起動する Claude ターミナルはこのアカウントを使用します。実行中の Claude ターミナルはそれぞれのアカウントを維持します。",
-      "profileSwitching": "切り替えは、任意のタブで次に起動する Claude に適用されます。実行中のセッションはそれぞれのアカウントを維持します。",
       "systemDefault": "システムのデフォルト",
       "unnamedAccount": "Claude アカウント",
       "systemDefaultNamed": "システムのデフォルト: {{value0}}",
@@ -27724,7 +27695,6 @@
       }
     },
     "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
-    "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",
       "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
@@ -27738,13 +27708,10 @@
     },
     "lastSignedInTooltip": "最終サインイン: {{value0}}",
     "search": {
-      "placeholder": "アカウントを検索…",
-      "ariaLabel": "アカウントを検索",
       "noMatches": "「{{value0}}」に一致するアカウントはありません",
-      "resultsStatus": "{{value1}} 件中 {{value0}} 件のアカウント",
-      "matchCount": "{{value1}} 件中 {{value0}} 件",
       "clear": "検索をクリア",
-      "clearButton": "クリア"
+      "clearButton": "クリア",
+      "resultsStatus": "{{value1}} 件中 {{value0}} 件のアカウント"
     },
     "order": {
       "handle": "{{account}} の順序を変更",
@@ -27782,7 +27749,8 @@
       "unsupportedSignIn": "使用量は Google サインインの場合のみ表示されます",
       "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
       "notReadInactive": "このアカウントがアクティブなときに更新されます"
-    }
+    },
+    "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。"
   },
   "osDocumentOpen": {
     "failed": "ファイルを開けませんでした。"
@@ -28698,11 +28666,9 @@
     "moreActions": "その他の操作",
     "stale": "古い情報",
     "restartLocalMenu": "ローカルデーモンを再起動…",
-    "terminalsWithNoTab_other": "タブのないターミナル {{count}} 件",
     "endTerminalsWithNoTab_other": "タブのないターミナル {{count}} 件を終了",
     "killAllSessionsMenu": "すべてのセッションを強制終了…",
     "noWorkspacesRunning": "実行中のワークスペースや Agent はありません",
-    "terminalsWithNoTab_one": "タブのないターミナル {{count}} 個",
     "endTerminalsWithNoTab_one": "タブのない {{count}} 個のターミナルを終了",
     "terminalsNotMeasured_one": "未計測のターミナル {{count}} 個"
   },
@@ -34218,7 +34184,7 @@
       "restart": "Orca を再起動",
       "unsure": "メッセージを開き、確認済みの iMessage メールアドレスでサインインしてください。",
       "pick": "iMessage アドレスを選択",
-      "owner": "自分の iMessage アドレス",
+      "owner": "自分の iMessage の電話番号またはメールアドレス",
       "risk": "自動化によりこのアカウントがリスクにさらされる場合があります。許可されたメッセージはモデルプロバイダーに送信されることがあります。",
       "details": "権限と制限",
       "limits": "フルディスクアクセスは他のファイルにも適用されます。メッセージのオートメーションはあなたに代わって送信できます。Orca はチャット履歴を保持し、メッセージ ID を 7 日間追跡します。1 つの直接会話内のテキストのみサポートされます。",
@@ -34429,6 +34395,20 @@
     "pluginsDisabledCount_one": "{{count}} 件のコミュニティ翻訳にはプラグインの有効化が必要です。"
   },
   "agentCliUpdate": {
+    "managedStatus": "管理対象",
+    "outdated": "旧バージョン",
+    "allMachines": "接続中のすべてのマシン",
+    "mixed": "混在",
+    "none": "変更可能なマシンなし",
+    "older": "変更するにはサーバーを更新してください",
+    "offline": "オフライン",
+    "unconfirmed": "未確認",
+    "loading": "読み込み中…",
+    "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "veto": "{{host}} では自動更新を利用できません",
+    "saved": "保存済み",
+    "unchanged": "変更なし",
+    "saving": "保存中（{{done}} / {{total}}）…",
     "offHelp": "Orca は CLI の更新を確認しません",
     "remind": "更新通知",
     "remindHelp": "更新があるときに通知",

@@ -18,6 +18,7 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
+import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
@@ -109,7 +110,6 @@ function providerRepoSources(
 const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
   ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
   ['droid', 'Droid home', ['.factory', 'skills']],
-  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
   ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
@@ -149,7 +149,7 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME and DSH_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
+  // Read HERMES_HOME, DSH_HOME and OpenCode's XDG_CONFIG_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
@@ -157,6 +157,12 @@ export function buildSkillDiscoverySources(
   const dshSkillsRoot = args.pathApi
     ? pathApi.join(home, '.dsh', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
+  const openCodeSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.config', 'opencode', 'skills')
+    : join(
+        resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }, home),
+        'skills'
+      )
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -198,6 +204,14 @@ export function buildSkillDiscoverySources(
       )
     ),
     source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
+    source(
+      'home-opencode',
+      'OpenCode home',
+      openCodeSkillsRoot,
+      'home',
+      ['agent-skills'],
+      'opencode'
+    ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(

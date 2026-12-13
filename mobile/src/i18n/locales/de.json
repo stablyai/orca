@@ -478,7 +478,6 @@
       "moreActions": "Weitere Aktionen"
     },
     "messageActionsSheet": {
-      "editAndResend": "Ändern & erneut senden",
       "copyAndStartNewChat": "Kopieren & neuer Chat",
       "clipboardRejected": "Die Zwischenablage hat den Text abgewiesen.",
       "copyFailed": "Kopieren fehlgeschlagen",
@@ -5573,7 +5572,7 @@
       "reopenIssue": "Issue wieder öffnen",
       "reopenMergeRequest": "Merge Request wieder öffnen",
       "reopenPullRequest": "Pull Request wieder öffnen",
-      "resolvedReview": "Abgeschlossene Review",
+      "resolvedReview": "Abgeschlossenes Review",
       "resolvedReviewThread": "Abgeschlossener Review-Thread",
       "review": "Review",
       "reviewThread": "Review-Thread",

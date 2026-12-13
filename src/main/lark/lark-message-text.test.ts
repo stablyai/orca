@@ -14,6 +14,21 @@ describe('extractLarkMessageText', () => {
     expect(extractLarkMessageText(type, content, [])).toBeNull()
   })
 
+  it('treats a post with only an attachment after removing the bot mention as unreadable', () => {
+    const mentions = [{ key: '@_user_1', openId: 'ou_bot' }]
+    const content = post([
+      { tag: 'at', user_id: '@_user_1' },
+      { tag: 'text', text: ' ' },
+      { tag: 'media', file_key: 'file_v2_fixture', image_key: 'img_v2_fixture' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBeNull()
+  })
+
+  it('treats an image-only post like a standalone image', () => {
+    const content = post([{ tag: 'img', image_key: 'img_v2_fixture' }])
+    expect(extractLarkMessageText('post', content, [])).toBeNull()
+  })
+
   it.each([
     ['interactive', '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'],
     ['share_chat', '{"chat_id":"oc_fixture"}'],

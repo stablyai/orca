@@ -1,3 +1,11 @@
+import * as controller from '../../../../agent-cli-update/agent-cli-auto-update'
+import { receiptStatus } from './status'
+import { stripReceiptToken } from '../../../../ipc/runtime-environments/status/runtime-environment-status-owner'
+import {
+  startOrcadSchedulers,
+  orcadSchedulersKeepHostBusy
+} from '../../../../orcad/host-runtime/orcad-schedulers'
+import * as paths from '../../../../orca-profiles/profile-storage-paths'
 import { prepareAgentCliConsent } from '../../../../agent-cli-update/agent-cli-consent'
 import { desktopRuntimeDispatchOptions } from '../../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../../dispatcher'
@@ -29,6 +37,14 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
+vi.mock('../../../../orcad/host-runtime/orcad-automations', () => ({
+  startOrcadAutomations: vi.fn(),
+  orcadAutomationsKeepHostBusy: () => false
+}))
+vi.mock('../../../../workspaces/cleanup/workspace-cleanup-runner-startup', () => ({
+  startWorkspaceCleanupRunner: vi.fn()
+}))
+const receipts = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.autoReceipts')!
 const get = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.consentGet')!
 const set = AGENT_CLI_UPDATE_METHODS.find((m) => m.name === 'agentCliUpdate.consentSet')!
 const originalPlatform = process.platform
@@ -85,13 +101,17 @@ it('rejects untrusted callers before consulting either consent handler’s store
     }
   ]
   const read = vi.spyOn(store, 'getSettings')
+  const runner = vi.spyOn(runtime, 'agentCliAutoUpdate')
   for (const ctx of blocked) {
+    expect(receiptStatus(ctx)).toEqual({})
+    await expect(receipts.handler(undefined, ctx)).rejects.toThrow('desktop app')
     expect(() => get.handler({}, ctx)).toThrow('desktop app')
     await expect(set.handler({ mode: 'off', expectedRevision: randomUUID() }, ctx)).rejects.toThrow(
       'desktop app'
     )
   }
   expect(read).not.toHaveBeenCalled()
+  expect(runner).not.toHaveBeenCalled()
 })
 
 it('tracks a Windows owner independently of installer support and fences stale paired saves', async () => {
@@ -101,7 +121,11 @@ it('tracks a Windows owner independently of installer support and fences stale p
   expect(advertised()).toBe(false)
   registerAgentCliConsent(runtime, store)
   expect(advertised()).toBe(true)
+  const read = vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue('own-store')
   const initial = await get.handler({}, owner)
+  expect(initial).toMatchObject({ installationId: 'own-store' })
+  expect(await get.handler({}, paired)).not.toHaveProperty('installationId')
+  expect(read).toHaveBeenCalledOnce()
   expect(initial).toMatchObject({ effective: 'remind', canAuto: false })
   await expect(
     set.handler({ mode: 'auto', expectedRevision: initial.revision }, paired)
@@ -255,3 +279,79 @@ it.each(['known-failure', 'indeterminate'] as const)(
     ).resolves.toMatchObject({ effective: 'remind' })
   }
 )
+
+it('activates only after scheduler commitment and headless continuation, keeping timer-only hosts idle', async () => {
+  const { runtime, store, owner, paired } = setup()
+  Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+  vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(testState.dir)
+  store.updateSettings({ agentCliUpdateMode: 'auto' })
+  const service = runtime.agentCliAutoUpdate()
+  const runner = await service.get()
+  const activate = vi.spyOn(runner, 'activate')
+  const cleanup: (() => void)[] = []
+  const usage = { getAutomationRunUsage: vi.fn() }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: 1000 })
+  try {
+    expect(runtime.getStatus().capabilities).not.toContain('agent-cli-receipts.v1')
+    expect(activate).not.toHaveBeenCalled()
+    startOrcadSchedulers(runtime, store, { claudeUsage: usage, codexUsage: usage }, (fn) =>
+      cleanup.push(fn)
+    )
+    expect(activate).not.toHaveBeenCalled()
+    const before = vi.getTimerCount()
+    runtime.structuredAgentSessionLaunchContinuation.start(undefined)
+    await service.ready
+    await vi.advanceTimersByTimeAsync(0)
+    expect(activate).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(before + 1)
+    expect(orcadSchedulersKeepHostBusy(runtime, store)).toBe(false)
+    vi.spyOn(runner, 'installing').mockReturnValueOnce(true)
+    expect(orcadSchedulersKeepHostBusy(runtime, store)).toBe(true)
+    expect(runtime.getStatus().capabilities).toContain('agent-cli-receipts.v1')
+    const result = await receipts.handler(undefined, paired)
+    expect(result.receipts).toEqual([])
+    expect(receiptStatus(owner)).toEqual({ agentCliReceiptToken: result.token })
+    expect(receiptStatus(paired)).toEqual(receiptStatus(owner))
+    expect(runtime.getStatus()).not.toHaveProperty('agentCliReceiptToken')
+    const status = { ...runtime.getStatus(), ...receiptStatus(paired) }
+    stripReceiptToken({
+      environmentId: 'remote',
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      status,
+      verification: 'verified',
+      transport: 'ready'
+    })
+    expect(status).not.toHaveProperty('agentCliReceiptToken')
+  } finally {
+    cleanup.forEach((fn) => fn())
+  }
+})
+
+it('replays pre-window installer state when desktop IPC attaches', async () => {
+  const { runtime } = setup()
+  const service = runtime.agentCliAutoUpdate()
+  const create = vi.spyOn(controller, 'createAgentCliAutoUpdate')
+  const handlers = new Map<string, () => unknown>()
+  vi.doMock('electron', () => ({
+    BrowserWindow: { getAllWindows: () => [] },
+    ipcMain: { handle: (name: string, handler: () => unknown) => handlers.set(name, handler) }
+  }))
+  try {
+    await service.get()
+    const publish = create.mock.calls[0][2]
+    const update = { agent: 'claude', targetVersion: '2.0.0' } as const
+    publish({ ...update, status: 'running' })
+    const { registerAgentCliAutoUpdate } =
+      await import('../../../../ipc/settings/agent-cli-auto-update')
+    registerAgentCliAutoUpdate(runtime)
+    const read = handlers.get('agentCliAutoUpdate:getState')
+    expect(read?.()).toEqual({ ...update, status: 'running' })
+    publish({ ...update, status: 'succeeded' })
+    expect(read?.()).toEqual({ ...update, status: 'succeeded' })
+  } finally {
+    service.dispose()
+    vi.doUnmock('electron')
+  }
+})

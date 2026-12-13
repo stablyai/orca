@@ -1,3 +1,4 @@
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -24,9 +25,9 @@ import {
   readAgentCliConsent
 } from '../../../../agent-cli-update/agent-cli-consent'
 
-function consentOwner(context: RpcContext) {
+export function isConsentDesktop(context: RpcContext) {
   const { callerScope, caller, clientKind, plugin, orchestrationCaller } = context
-  if (
+  return !(
     plugin ||
     clientKind === 'mobile' ||
     orchestrationCaller !== undefined ||
@@ -37,7 +38,11 @@ function consentOwner(context: RpcContext) {
         !callerScope.browser &&
         caller?.kind === 'paired-device')
     )
-  ) {
+  )
+}
+
+function consentOwner(context: RpcContext) {
+  if (!isConsentDesktop(context)) {
     throw new Error('Agent CLI consent requires the desktop app')
   }
   const owner = agentCliConsentOwner(context.runtime)
@@ -53,7 +58,17 @@ export const AGENT_CLI_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: AgentCliConsentGetParams,
-    handler: (_params, context) => readAgentCliConsent(consentOwner(context))
+    handler: (_params, context) =>
+      readAgentCliConsent(consentOwner(context)).then(async (consent) => {
+        if (context.caller?.kind !== 'desktop') {
+          return consent
+        }
+        const { runtime } = context
+        const installationId =
+          getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
+          (await runtime.readStoreInstallationId())
+        return { ...consent, installationId }
+      })
   }),
   defineMethod({
     name: 'agentCliUpdate.consentSet',
@@ -89,6 +104,16 @@ export const AGENT_CLI_UPDATE_METHODS = [
     handler: async (params, { runtime }) => {
       const fence = captureAgentCliPolicy()
       return (await runtime.agentCliAutoUpdate().get()).autoRun(params, fence)
+    }
+  }),
+  defineMethod({
+    name: 'agentCliUpdate.autoReceipts',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, context) => {
+      consentOwner(context)
+      return (await context.runtime.agentCliAutoUpdate().get()).receipts()
     }
   }),
   defineMethod({

@@ -120,10 +120,11 @@ export async function connectCurrentOrcaProfile(
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
     if (outcome.status === 'refused') {
+      // The refusal's English, and its code when it has one.
       return finish({
+        ...outcome,
         status: 'failed',
-        auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-        error: outcome.error
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
       })
     }
     return finish({

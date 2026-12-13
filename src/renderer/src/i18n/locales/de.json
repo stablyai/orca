@@ -7149,7 +7149,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Abbrechen",
             "67c4ecda49": "Erzwingt das Beenden dieses Terminals. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
-            "92924a14e3": "Arbeitsbereiche bereinigen",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal-Sitzungen sind nicht verfügbar. Die Liste ist möglicherweise veraltet.",
@@ -10272,19 +10271,13 @@
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
           "589eba1eee": "Erneute Authentifizierung nötig",
-          "e74831fb6b": "Aktiv",
           "b4c9450319": "Keine verwalteten Codex-Konten für {{value0}}. Orca verwendet die systemweite Standardanmeldung für Codex dieser Umgebung, bis hier ein Konto hinzugefügt wird.",
           "93c47b333a": "Anmeldung erforderlich",
           "f2a265f8c7": "Systemstandard",
-          "c0a52abfc5": "Konten für {{value0}} werden angezeigt. Neue Konten werden dort hinzugefügt.",
-          "94d351af4a": "Konten",
-          "d0d53b7eb0": "Verwalten, welches Codex-Konto Orca zum Abrufen aktueller Ratenlimits verwendet.",
-          "340d6f7a85": "Jedes Konto behält seinen eigenen lokalen Anmeldekontext in Orca. Die Authentifizierungsdaten des Kontos bleiben auf diesem Gerät.",
-          "cedfab35ab": "Optional. Orca kann die reguläre Codex-Anmeldung verwenden; Konten nur hinzufügen, wenn ein schneller Wechsel in Orca gewünscht ist.",
+          "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Keine verwalteten Claude-Konten für {{value0}}. Orca verwendet die systemweite Standardanmeldung für Claude dieser Umgebung, bis hier ein Konto hinzugefügt wird.",
           "fcc4093fc1": "Aktuelle Codex-Anmeldung für {{value0}} verwenden.",
-          "72b36ea174": "Optional. Orca kann die reguläre Claude-Anmeldung verwenden; Konten nur hinzufügen, wenn ein schneller Wechsel ohne Verschieben von Chatsitzungen gewünscht ist.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude-Konto konnte nicht aktualisiert werden.",
           "f921d32606": "Claude-Konto aktualisiert.",
@@ -10337,7 +10330,6 @@
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
           "accountScopePrefix": "Kontogeltungsbereich",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
-          "remoteScopeAuthContext": "Jedes Konto behält seinen eigenen Anmeldekontext auf {{value0}}.",
           "remoteEmptyClaudeAccounts": "Keine verwalteten Claude-Konten auf {{value0}}. Der Server verwendet seine systemweite Standardanmeldung für Claude; Konten auf diesem Server hinzufügen.",
           "remoteEmptyCodexAccounts": "Keine verwalteten Codex-Konten auf {{value0}}. Der Server verwendet seine systemweite Standardanmeldung für Codex; Konten auf diesem Server hinzufügen.",
           "codexSystemDefaultCustomProvider": "Benutzerdefinierter Anbieter — keine Nutzung erfasst.",
@@ -10388,8 +10380,8 @@
           "bd16d363ed": "Codex-Konten",
           "4d274a02f0": "Sitzungs-Cookie für OpenCode Go",
           "4d41177f74": "MiniMax-Sitzungs-Cookie",
-          "7e9977b560": "Konto hinzufügen",
-          "109431f707": "Arbeitsbereichs-ID für OpenCode Go"
+          "109431f707": "Arbeitsbereichs-ID für OpenCode Go",
+          "340d6f7a85": "Jedes Konto behält seinen eigenen lokalen Anmeldekontext in Orca. Die Authentifizierungsdaten des Kontos bleiben auf diesem Gerät."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Neu starten",
@@ -10670,18 +10662,7 @@
           "2339a89104": "Fügt KI-Schaltflächen hinzu, die den ausgewählten Agenten mit der Befehlsvorlage für die jeweilige Aktion ausführen.",
           "d5b45a3628": "KI-Aktionen der Quellcodeverwaltung anzeigen",
           "7bcad2b200": "Fügt Aktionsrezepte für Commits, Pull Requests, Branch-Namen und Korrekturen in der Quellcodeverwaltung hinzu.",
-          "d54c64163d": "Aktiviert",
-          "4ec89c319e": "Agent",
-          "34d0348e34": "Generieren",
-          "8cd2be0948": "Nachricht",
-          "ca433708cb": "Commit",
-          "0b7eafe55f": "KI",
-          "2c5436c018": "Öffnen",
-          "6c84ba6de3": "Vorlage",
-          "ebed4d2a29": "Entwurf",
-          "02bab6542c": "PR",
           "fdee745b87": "Merge Request",
-          "b388463881": "Pull Request",
           "19e10a12bb": "Gehostetes Review",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "Platzhalter",
@@ -11010,20 +10991,10 @@
           "808f9a726e": "Es wird kein Präfix verwendet"
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "Aktuelle REST-Ratenlimit-Header der GitLab CLI, sofern verfügbar.",
-          "cdd793134e": "API-Kontingent",
-          "b9c011fbc2": "Ratenlimit",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "Aktuelle Ratenlimits der GitHub CLI für REST, Search und GraphQL.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "Auswählen, ob Branch-Namen den Git-Benutzernamen, ein benutzerdefiniertes Präfix oder kein Präfix verwenden.",
           "1ffaadf0a0": "Präfix, das beim Erstellen von Worktrees den Branch-Namen vorangestellt wird.",
-          "813e15b346": "Benutzerdefiniert",
-          "2351aa5a31": "Git-Benutzername",
-          "cc63fce906": "Branch-Benennung",
           "b559bf9899": "z. B. feature",
           "aefa1ecb59": "Kein Git-Benutzername konfiguriert",
           "3d172725cc": "Keines",
@@ -21739,11 +21710,12 @@
         },
         "checksPanel": {
           "commentTime": {
-            "daysAgo": "vor {{count}} T.",
+            "daysAgo": "vor {{count}} Tg.",
             "hoursAgo": "vor {{count}} Std.",
             "justNow": "gerade eben",
             "minutesAgo": "vor {{count}} Min.",
-            "monthsAgo": "vor {{count}} Mon.",
+            "monthsAgo_one": "vor {{count}} Mon.",
+            "monthsAgo_other": "vor {{count}} Mon.",
             "yearsAgo": "vor {{count}} J."
           }
         }
@@ -27802,7 +27774,6 @@
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
       "nextLaunch": "{{value0}} → {{value1}}. Beim nächsten Start verwendet Claude dieses Konto. Laufende Sitzungen behalten ihr Konto.",
-      "profileSwitching": "Der Wechsel gilt für den nächsten Start von Claude in einem beliebigen Tab.",
       "systemDefault": "Systemstandard",
       "unnamedAccount": "Claude-Konto",
       "systemDefaultNamed": "Systemstandard: {{value0}}",
@@ -27923,7 +27894,6 @@
       }
     },
     "remoteCodexAddFailed": "Für {{value0}} konnte kein Codex-Konto hinzugefügt werden.",
-    "remoteScopeAccountsAddHere": "Angezeigt werden Konten, die von {{value0}} verwaltet werden. Neue Konten werden dort angemeldet; der Abschluss erfolgt im Browser dieses Geräts.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf den Systemstandard zurücksetzen.",
       "claudeWslLanesNotReset": "WSL-Claude-Konten lassen sich von hier aus noch nicht zurücksetzen.",
@@ -27937,13 +27907,10 @@
     },
     "lastSignedInTooltip": "Zuletzt angemeldet: {{value0}}",
     "search": {
-      "placeholder": "Konten suchen…",
-      "ariaLabel": "Konten suchen",
       "noMatches": "Keine Konten entsprechen „{{value0}}“",
-      "resultsStatus": "{{value0}} von {{value1}} Konten",
-      "matchCount": "{{value0}} von {{value1}}",
       "clear": "Suche leeren",
-      "clearButton": "Leeren"
+      "clearButton": "Leeren",
+      "resultsStatus": "{{value0}} von {{value1}} Konten"
     },
     "order": {
       "handle": "{{account}} neu anordnen",
@@ -27981,7 +27948,8 @@
       "unsupportedSignIn": "Nutzung wird nur für Google-Anmeldungen angezeigt",
       "oldAgy": "Aktualisiere agy, um die Nutzung dieses Kontos zu lesen",
       "notReadInactive": "Wird aktualisiert, wenn dieses Konto aktiv ist"
-    }
+    },
+    "remoteScopeAccountsAddHere": "Angezeigt werden Konten, die von {{value0}} verwaltet werden. Neue Konten werden dort angemeldet; der Abschluss erfolgt im Browser dieses Geräts."
   },
   "fileSearch": {
     "failed": "Suche fehlgeschlagen. Erneut versuchen.",
@@ -29006,8 +28974,6 @@
     "stale": "Veraltet",
     "restartLocalMenu": "Lokalen Daemon neu starten…",
     "noWorkspacesRunning": "Keine Arbeitsbereiche oder Agenten aktiv",
-    "terminalsWithNoTab_one": "{{count}} Terminal ohne Tab",
-    "terminalsWithNoTab_other": "{{count}} Terminals ohne Tab",
     "endTerminalsWithNoTab_one": "{{count}} Terminal ohne Tab beenden",
     "endTerminalsWithNoTab_other": "{{count}} Terminals ohne Tab beenden",
     "killAllSessionsMenu": "Alle Sitzungen beenden…"
@@ -34019,7 +33985,7 @@
       "restart": "Orca neu starten",
       "unsure": "Öffne Nachrichten und melde dich mit einer verifizierten iMessage-E-Mail-Adresse an.",
       "pick": "iMessage-Adresse auswählen",
-      "owner": "Deine iMessage-Adresse",
+      "owner": "Deine iMessage-Telefonnummer oder E-Mail-Adresse",
       "risk": "Die Automatisierung kann dieses Konto gefährden. Zugelassene Nachrichten können deinen Modellanbieter erreichen.",
       "details": "Berechtigungen und Einschränkungen",
       "limits": "Der Festplattenvollzugriff umfasst auch andere Dateien. Die Nachrichten-Automation kann in deinem Namen senden. Orca speichert das Chatprotokoll und verfolgt Nachrichten-IDs sieben Tage lang. Es wird nur Text in einer einzelnen Direktnachricht unterstützt.",
@@ -34079,7 +34045,7 @@
       "listens": "Empfängt Nachrichten, solange auf {{host}} kein Ruhezustand aktiv ist.",
       "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
       "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
-      "sameOwner": "Verwende eine andere Adresse als die Accounts auf diesem Mac."
+      "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
     }
   },
   "plugins": {
@@ -34426,6 +34392,20 @@
     "browseOnlineLabel": "Community-Übersetzungen auf orca.dev durchsuchen (öffnet sich im Browser)"
   },
   "agentCliUpdate": {
+    "managedStatus": "Verwaltet",
+    "outdated": "Veraltet",
+    "allMachines": "Alle verbundenen Rechner",
+    "mixed": "Gemischt",
+    "none": "Keine bearbeitbaren Rechner",
+    "older": "Zum Ändern Server aktualisieren",
+    "offline": "Offline",
+    "unconfirmed": "Unbestätigt",
+    "loading": "Wird geladen…",
+    "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "veto": "Automatische Updates auf {{host}} nicht verfügbar",
+    "saved": "Gespeichert",
+    "unchanged": "Unverändert",
+    "saving": "Speichern: {{done}} von {{total}}…",
     "offHelp": "Orca sucht nicht nach CLI-Updates",
     "remind": "Update-Erinnerung",
     "remindHelp": "An verfügbare Updates erinnern",

@@ -5965,7 +5965,6 @@
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Cancelar",
             "67c4ecda49": "Força o encerramento deste terminal. Qualquer trabalho não salvo no painel é perdido. Isso não pode ser desfeito.",
-            "92924a14e3": "Limpar espaços de trabalho",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nome",
             "e7cf14ec78": "Sessões de terminal indisponíveis. A lista pode estar desatualizada.",
@@ -7104,19 +7103,13 @@
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
-          "e74831fb6b": "Ativo",
           "b4c9450319": "Nenhuma conta gerenciada do Codex para {{value0}}. O Orca usará o login padrão do sistema do Codex nesse ambiente até que você adicione uma aqui.",
           "93c47b333a": "Precisa entrar",
           "f2a265f8c7": "Padrão do sistema",
-          "c0a52abfc5": "Mostrando contas de {{value0}}. Novas contas são adicionadas ali.",
-          "94d351af4a": "Contas",
-          "d0d53b7eb0": "Gerencie qual conta do Codex o Orca usa para obter o limite de taxa em tempo real.",
-          "340d6f7a85": "Cada conta mantém seu próprio contexto de login local no Orca. A autenticação da conta permanece neste dispositivo.",
-          "cedfab35ab": "Opcional. O Orca pode usar seu login normal do Codex; adicione contas somente se quiser alternar rapidamente dentro do Orca.",
+          "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
           "3fe7862418": "Nenhuma conta gerenciada do Claude para {{value0}}. O Orca usará o login padrão do sistema do Claude nesse ambiente até que você adicione uma aqui.",
           "fcc4093fc1": "Use seu login atual do Codex em {{value0}}.",
-          "72b36ea174": "Opcional. O Orca pode usar seu login normal do Claude; adicione contas somente se quiser alternar rapidamente sem mover sessões de chat.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
           "f921d32606": "Conta do Claude atualizada.",
@@ -7169,7 +7162,6 @@
           "loadAccountsFailed": "Não foi possível carregar as contas de provedor.",
           "accountScopePrefix": "Escopo da conta",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteScopeAuthContext": "Cada conta mantém seu próprio contexto de login em {{value0}}.",
           "remoteEmptyClaudeAccounts": "Nenhuma conta gerenciada do Claude em {{value0}}. Ele usa o login padrão do sistema para o Claude; adicione contas nesse servidor.",
           "remoteEmptyCodexAccounts": "Nenhuma conta gerenciada do Codex em {{value0}}. Ele usa o login padrão do sistema para o Codex; adicione contas nesse servidor.",
           "codexSystemDefaultCustomProvider": "Provedor personalizado — nenhum uso rastreado.",
@@ -7224,8 +7216,8 @@
           "bd16d363ed": "Contas do Codex",
           "4d274a02f0": "Cookie de Sessão do OpenCode Go",
           "4d41177f74": "Cookie de Sessão do MiniMax",
-          "7e9977b560": "Adicionar Conta",
-          "109431f707": "ID do Espaço de Trabalho do OpenCode Go"
+          "109431f707": "ID do Espaço de Trabalho do OpenCode Go",
+          "340d6f7a85": "Cada conta mantém seu próprio contexto de login local no Orca. A autenticação da conta permanece neste dispositivo."
         },
         "appearance": {
           "search": {
@@ -8916,18 +8908,7 @@
           "2339a89104": "Adiciona botões de IA que executam o agente selecionado com o modelo de comando para aquela ação.",
           "d5b45a3628": "Mostrar ações de IA do Controle de Versão",
           "7bcad2b200": "Adiciona receitas de ação para commit, pull request, nome de branch e correção no Controle de Versão.",
-          "d54c64163d": "ativado",
-          "4ec89c319e": "agente",
-          "34d0348e34": "gerar",
-          "8cd2be0948": "mensagem",
-          "ca433708cb": "commit",
-          "0b7eafe55f": "ia",
-          "2c5436c018": "abrir",
-          "6c84ba6de3": "modelo",
-          "ebed4d2a29": "rascunho",
-          "02bab6542c": "pr",
           "fdee745b87": "merge request",
-          "b388463881": "pull request",
           "19e10a12bb": "revisão hospedada",
           "b8b6fd55b4": "{prompt}",
           "fc1a525fa5": "placeholder",
@@ -9111,20 +9092,10 @@
           }
         },
         "GitPane": {
-          "895d3f70b8": "gh",
-          "32dca11189": "github",
           "c4f610d057": "Cabeçalhos atuais de limite de taxa REST da CLI do GitLab, quando disponíveis.",
-          "cdd793134e": "orçamento de api",
-          "b9c011fbc2": "limite de taxa",
-          "3072428ac7": "glab",
-          "8a527d48e3": "gitlab",
           "aa204f185f": "Limites de taxa atuais de REST, Search e GraphQL da CLI do GitHub.",
-          "2cde9044a8": "graphql",
           "1ec5c91e1d": "Escolha se os nomes de branch usam seu nome de usuário do Git, um prefixo personalizado ou nenhum prefixo.",
           "1ffaadf0a0": "Prefixo adicionado aos nomes de branch ao criar worktrees.",
-          "813e15b346": "personalizado",
-          "2351aa5a31": "nome de usuário do git",
-          "cc63fce906": "nomenclatura de branch",
           "b559bf9899": "ex.: feature",
           "aefa1ecb59": "Nenhum nome de usuário do git configurado",
           "3d172725cc": "Nenhum",
@@ -22111,7 +22082,9 @@
             "hoursAgo": "há {{count}} h",
             "justNow": "agora mesmo",
             "minutesAgo": "há {{count}} min",
-            "monthsAgo": "há {{count}} m",
+            "monthsAgo_one": "há {{count}} mês",
+            "monthsAgo_other": "há {{count}} meses",
+            "monthsAgo_many": "há {{count}} meses",
             "yearsAgo": "há {{count}} a"
           }
         }
@@ -28314,7 +28287,6 @@
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
       "nextLaunch": "{{value0}} → {{value1}}. O próximo Claude que você iniciar usará essa conta. Sessões em execução mantêm suas contas.",
-      "profileSwitching": "A troca se aplica ao próximo Claude que você iniciar em qualquer aba.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
       "systemDefaultNamed": "Padrão do sistema: {{value0}}",
@@ -28438,7 +28410,6 @@
       }
     },
     "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",
-    "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",
       "claudeWslLanesNotReset": "As contas Claude do WSL ainda não podem ser redefinidas aqui.",
@@ -28452,13 +28423,10 @@
     },
     "lastSignedInTooltip": "Último login: {{value0}}",
     "search": {
-      "placeholder": "Buscar contas…",
-      "ariaLabel": "Buscar contas",
       "noMatches": "Nenhuma conta corresponde a “{{value0}}”",
-      "resultsStatus": "{{value0}} de {{value1}} contas",
-      "matchCount": "{{value0}} de {{value1}}",
       "clear": "Limpar busca",
-      "clearButton": "Limpar"
+      "clearButton": "Limpar",
+      "resultsStatus": "{{value0}} de {{value1}} contas"
     },
     "order": {
       "handle": "Reordenar {{account}}",
@@ -28496,7 +28464,8 @@
       "unsupportedSignIn": "O uso aparece apenas para logins do Google",
       "oldAgy": "Atualize o agy para ler o uso desta conta",
       "notReadInactive": "Atualiza quando esta conta está ativa"
-    }
+    },
+    "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo."
   },
   "fileSearch": {
     "failed": "A busca falhou. Tente novamente.",
@@ -29294,9 +29263,6 @@
     "stale": "Desatualizado",
     "restartLocalMenu": "Reiniciar daemon local…",
     "noWorkspacesRunning": "Nenhum espaço de trabalho ou agente em execução",
-    "terminalsWithNoTab_one": "{{count}} terminal sem aba",
-    "terminalsWithNoTab_other": "{{count}} terminais sem aba",
-    "terminalsWithNoTab_many": "{{count}} terminais sem aba",
     "endTerminalsWithNoTab_one": "Encerrar {{count}} terminal sem aba",
     "endTerminalsWithNoTab_other": "Encerrar {{count}} terminais sem aba",
     "endTerminalsWithNoTab_many": "Encerrar {{count}} terminais sem aba",
@@ -34667,7 +34633,7 @@
       "restart": "Reiniciar Orca",
       "unsure": "Abra o Mensagens e inicie sessão com um endereço de e-mail verificado do iMessage.",
       "pick": "Escolha um endereço do iMessage",
-      "owner": "Seu endereço do iMessage",
+      "owner": "Seu número de telefone ou e-mail do iMessage",
       "risk": "A automação pode colocar esta conta em risco. Mensagens permitidas podem chegar ao seu provedor de modelos.",
       "details": "Permissões e limites",
       "limits": "O Acesso Total ao Disco também cobre outros arquivos. A Automação do Mensagens pode enviar mensagens como você. O Orca mantém a transcrição do chat e rastreia IDs de mensagem por sete dias. Apenas texto em uma única conversa direta é suportado.",
@@ -35016,6 +34982,20 @@
     "browseOnlineLabel": "Explorar traduções da comunidade em orca.dev (abre no navegador)"
   },
   "agentCliUpdate": {
+    "managedStatus": "Gerenciado",
+    "outdated": "Desatualizado",
+    "allMachines": "Todas as máquinas conectadas",
+    "mixed": "Misto",
+    "none": "Nenhuma máquina editável",
+    "older": "Atualize o servidor para alterar",
+    "offline": "Offline",
+    "unconfirmed": "Não confirmado",
+    "loading": "Carregando…",
+    "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "veto": "Atualização automática indisponível em {{host}}",
+    "saved": "Salvo",
+    "unchanged": "Sem alterações",
+    "saving": "Salvando {{done}} de {{total}}…",
     "offHelp": "O Orca não buscará atualizações das CLIs",
     "remind": "Lembrete de atualização",
     "remindHelp": "Avisar quando houver atualizações",
