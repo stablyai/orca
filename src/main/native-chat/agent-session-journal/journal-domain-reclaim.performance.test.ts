@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import type Database from '../../sqlite/sync-database'
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { runJournalTransaction } from './database/journal-database'
-import { reclaimJournalDomainPage } from './journal-domain-maintenance'
+import { reclaimJournalDomainPage } from './journal-domain-page-reclaim'
 
 const directories: string[] = []
 afterEach(() => {
