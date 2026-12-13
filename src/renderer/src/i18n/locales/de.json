@@ -26812,9 +26812,10 @@
       "batchCommitStaged": "Bereitgestellte committen ({{count}})",
       "batchStageAllAndCommit": "Alle bereitstellen & committen ({{count}})",
       "commitStaged": "Bereitgestellte committen",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "stageAllAndCommit": "Alle bereitstellen & committen",
-      "commitPlaceholder": "Commit-Nachricht…",
-      "batchCommitPlaceholder": "Commit-Nachricht für {{count}} ausgewählte(s) Repo(s)…",
+      "commitPlaceholder": "Commit-Nachricht",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} von {{total}} Repos eingeschlossen",
       "includeAll": "Alle einschließen"

@@ -27208,9 +27208,10 @@
       "batchCommitStaged": "Commit staged ({{count}})",
       "batchStageAllAndCommit": "Stage all & commit ({{count}})",
       "commitStaged": "Commit staged",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "stageAllAndCommit": "Stage all & commit",
-      "commitPlaceholder": "Commit message...",
-      "batchCommitPlaceholder": "Commit message for {{count}} selected repo(s)...",
+      "commitPlaceholder": "Commit message",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} of {{total}} repos included",
       "includeAll": "Include all"
