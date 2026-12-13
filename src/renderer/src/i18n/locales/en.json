@@ -6589,7 +6589,8 @@
             "errorTitle": "Terminal error",
             "copyErrorDetails": "Copy error details",
             "wslBridgeDistroMissing": "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Orca.",
-            "ownerUnaskedDaemon": "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it."
+            "ownerUnaskedDaemon": "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it.",
+            "retryStillHeld": "Still held. Quit and reopen Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash console limit reached",

@@ -1,4 +1,5 @@
 import { unwrapHostRefusalIpcLines } from './terminal-error-ipc-unwrap'
+import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import {
@@ -38,9 +39,6 @@ const STALE_DAEMON_CWD_MARKERS = [
 
 // Thrown by ipc/pty.ts when a persisted pane owner can't be proven alive or dead (STA-3536).
 const PANE_OWNER_UNVERIFIED_MARKER = 'terminal_pane_owner_unverified'
-
-// That hold while a daemon Orca did not ask may still run the pane; Orca looks for those at startup.
-const PANE_OWNER_UNASKED_DAEMON_MARKER = 'terminal_pane_owner_unverified_unasked_daemon'
 
 // Main lost the pane to another connection twice in one attach, or an older host never retries.
 const PANE_OWNER_CHANGED_MARKER = 'terminal_pane_owner_changed'
@@ -138,6 +136,11 @@ export function isPaneOwnerUnverifiedError(error: string): boolean {
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }
 
+/** Held while a daemon this host never asked may still run the pane; quitting Orca releases it. */
+export function isPaneOwnerUnaskedDaemonError(error: string): boolean {
+  return error.includes(PANE_OWNER_UNASKED_DAEMON_ERROR)
+}
+
 /** Owner errors a reattach can recover from: the saved session is kept, and Retry asks again. */
 export function isPaneOwnerRecoveryError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
@@ -199,7 +202,7 @@ export function humanizeTerminalError(
           "Orca couldn't verify this terminal's owner."
         )
     humanized = humanized
-      .replaceAll(PANE_OWNER_UNASKED_DAEMON_MARKER, () =>
+      .replaceAll(PANE_OWNER_UNASKED_DAEMON_ERROR, () =>
         t(
           'auto.components.terminal.pane.TerminalErrorToast.ownerUnaskedDaemon',
           "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it."

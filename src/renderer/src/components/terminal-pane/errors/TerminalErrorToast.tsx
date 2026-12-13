@@ -4,6 +4,7 @@ import {
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
+  isPaneOwnerUnaskedDaemonError,
   isFolderWorkspacePathOnlyError,
   humanizeTerminalError
 } from './terminal-error-display'
@@ -214,10 +215,15 @@ export function TerminalErrorToast({
         ) : null}
         {paneOwnerUnverified && retryFailed ? (
           <p className="mt-3 text-xs text-destructive">
-            {t(
-              'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
-              'Retry could not reconnect yet. Try again shortly.'
-            )}
+            {isPaneOwnerUnaskedDaemonError(error)
+              ? t(
+                  'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
+                  'Still held. Quit and reopen Orca.'
+                )
+              : t(
+                  'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
+                  'Retry could not reconnect yet. Try again shortly.'
+                )}
           </p>
         ) : null}
         {showDaemonRestart ||

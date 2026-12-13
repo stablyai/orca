@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { TerminalErrorToast } from './TerminalErrorToast'
@@ -21,4 +21,19 @@ it('tells the user to quit and reopen Orca when an older daemon may hold the pan
   expect(screen.queryByText(/open a new terminal/)).toBeNull()
   expect(screen.queryByText(/unasked_daemon/)).toBeNull()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+})
+
+it('says it is still held, not to try again shortly, after a failed Retry', async () => {
+  render(
+    <TooltipProvider>
+      <TerminalErrorToast
+        error="terminal_pane_owner_unverified_unasked_daemon"
+        onDismiss={() => {}}
+        onRetry={async () => false}
+      />
+    </TooltipProvider>
+  )
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  expect(screen.getByText('Still held. Quit and reopen Orca.')).toBeTruthy()
+  expect(screen.queryByText(/Try again shortly/)).toBeNull()
 })

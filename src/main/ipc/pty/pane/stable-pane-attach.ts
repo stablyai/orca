@@ -10,6 +10,7 @@ import { keepAbsentPaneBindingForSwap, releaseAbsentPaneOwner } from './absent-p
 import { excludeReplacedPaneOwner } from './replaced-pane-owner'
 import { mayUnaskedDaemonOwnMissedPane } from './unasked-daemon-pane-owner'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -84,9 +85,8 @@ export async function attemptStablePaneAttach(
       throw new Error(PANE_NOT_LIVE_ERROR)
     }
     // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
-    // Its own code so the card can say what releases it; the prefix keeps every owner-unverified route.
     if (unaskedMayOwn && ownerBeforeRetire !== null) {
-      throw new Error('terminal_pane_owner_unverified_unasked_daemon')
+      throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
     }
     // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
     const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null
