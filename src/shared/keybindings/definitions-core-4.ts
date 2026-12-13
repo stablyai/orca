@@ -61,6 +61,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Toggle Codex Plan Mode',
     group: 'Chat',
     scope: 'chat',
+    // Window capture handles app and tab shortcuts even when the composer is focused.
+    conflictGroups: ['global', 'tabs', 'chat'],
     searchKeywords: ['shortcut', 'codex', 'chat', 'plan', 'build', 'mode', 'toggle'],
     defaultBindings: platformBindings([]),
     // The explicitly chosen Shift+Tab chord is scoped to the Codex message composer.
