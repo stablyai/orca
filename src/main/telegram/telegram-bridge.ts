@@ -1,3 +1,4 @@
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -153,27 +154,21 @@ export class TelegramBridge {
     const reply = { account: telegramReplyAccount(target.telegramBotId) }
     const host = this.deps.host()
     try {
-      let sent: Awaited<ReturnType<ExternalConversationSeam['send']>> | null = null
-      if (!routed.isNewThread && seam.linkedChat?.(key)) {
-        try {
-          sent = await seam.send(host, key, deliveryId, { text, asker, reply })
-        } catch (err) {
-          if (!(err instanceof Error && err.message === 'external_conversation_not_found')) {
-            throw err
-          }
-        }
-      }
-      const res =
-        !sent || (sent.outcome === 'refused' && sent.reason === 'chat_gone')
-          ? await seam.start(host, key, deliveryId, {
-              agent: routed.bot.agent,
-              target: { kind: routed.isDm ? 'bot-chat' : 'bot', botId: routed.bot.id },
-              prompt: text,
-              asker,
-              reply
-            })
-          : sent
-      if (('initial' in res ? res.initial.outcome : res.outcome) === 'refused') {
+      const result = await deliverLocalMessage(
+        seam,
+        host,
+        key,
+        deliveryId,
+        {
+          agent: routed.bot.agent,
+          target: { kind: routed.isDm ? 'bot-chat' : 'bot', botId: routed.bot.id },
+          prompt: text,
+          asker,
+          reply
+        },
+        routed.isNewThread
+      )
+      if (result.outcome === 'refused') {
         await this.slots.finish(client, externalId, slot)
       }
     } catch (err) {

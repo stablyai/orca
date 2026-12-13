@@ -22,8 +22,8 @@ test('keys typed before a new local terminal binds reach its shell', async ({
     )
   await expect.poll(async () => (await tabIds()).length, { timeout: 60_000 }).toBeGreaterThan(0)
   const before = await tabIds()
-  // Hold main's start of every window tab from here on: the new pane mounts with no terminal.
-  await delayWindowTabTerminalCreate(electronApp, '', 1_500)
+  // Hold main's terminal spawn after main writes the tab so the new pane mounts with no terminal.
+  await delayWindowTabTerminalCreate(electronApp, '', 1_500, { writeTabFirst: true })
   await page.evaluate((known) => {
     const knownIds = new Set(known)
     const tick = (): void => {

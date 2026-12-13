@@ -17,6 +17,7 @@ import {
 } from '../../contextual-tours/request-contextual-tour-when-ready'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function setupGuideProjectPrompt(): string {
   return translate(
@@ -42,7 +43,7 @@ export function getSetupGuideGitRepo(
 
 export function AddReposAction(): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   return (
     <Button type="button" size="sm" className="w-fit gap-2" onClick={() => openModal('add-repo')}>
       <Plus className="size-3.5" />
@@ -53,7 +54,7 @@ export function AddReposAction(): React.JSX.Element {
 
 export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | null {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const repos = useAppStore((s) => s.repos)
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
@@ -97,11 +98,11 @@ export function SetupScriptAction(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const closeModal = appStoreActions.closeModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
+  const updateRepo = appStoreActions.updateRepo
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('pnpm install')

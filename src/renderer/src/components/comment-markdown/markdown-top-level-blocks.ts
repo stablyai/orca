@@ -27,6 +27,8 @@ export type MarkdownBlockSplit = {
   blocks: readonly MarkdownBlock[]
   /** Cross-block content requires whole-document rendering. */
   whole: boolean
+  /** Cached incrementally so streaming tokens do not rescan the full document for BOMs. */
+  hasBom?: boolean
 }
 
 /** The last block, which is still growing, and the one it may yet join. */
@@ -65,8 +67,13 @@ function hasLiteralMath(node: Nodes | undefined): boolean {
   )
 }
 
-function wholeDocument(source: string, literalMath = false): MarkdownBlockSplit {
-  return { source, blocks: [{ start: 0, line: 1, text: source, literalMath }], whole: true }
+function wholeDocument(source: string, literalMath = false, hasBom?: boolean): MarkdownBlockSplit {
+  return {
+    source,
+    blocks: [{ start: 0, line: 1, text: source, literalMath }],
+    whole: true,
+    hasBom
+  }
 }
 
 export function splitMarkdownTopLevelBlocks(
@@ -74,7 +81,7 @@ export function splitMarkdownTopLevelBlocks(
   previous: MarkdownBlockSplit | null,
   math = false,
   parseTree?: (source: string) => Root,
-  canReuse: (tail: string) => boolean = () => !source.includes('\uFEFF'),
+  canReuse: (tail: string) => boolean = () => true,
   rendersAsText?: HtmlRendersAsText
 ): MarkdownBlockSplit {
   let parse = parseTree
@@ -82,6 +89,11 @@ export function splitMarkdownTopLevelBlocks(
   if (grewFromPrevious && previous.whole && !math) {
     return wholeDocument(source)
   }
+  const hasBom = parse
+    ? grewFromPrevious && previous.hasBom !== undefined
+      ? previous.hasBom || source.includes('\uFEFF', previous.source.length)
+      : source.includes('\uFEFF')
+    : undefined
   // A sliced, indented opener must retain the original discovery context.
   const last = grewFromPrevious ? previous.blocks.at(-1) : undefined
   let unsettled =
@@ -94,7 +106,7 @@ export function splitMarkdownTopLevelBlocks(
       : UNSETTLED_BLOCKS
   // Declining must restore the original discovery window before choosing any cuts.
   const candidateBase = grewFromPrevious ? (previous.blocks.at(-unsettled)?.start ?? 0) : 0
-  if (parse && !canReuse(source.slice(candidateBase))) {
+  if (parse && (hasBom || !canReuse(source.slice(candidateBase)))) {
     parse = undefined
     unsettled = UNSETTLED_BLOCKS
   }
@@ -109,7 +121,7 @@ export function splitMarkdownTopLevelBlocks(
     chatMathCodeFences(tree, tail)
   }
   if (reachesAcrossBlocks(tree, rendersAsText)) {
-    const whole = wholeDocument(source, math && hasLiteralMath(tree))
+    const whole = wholeDocument(source, math && hasLiteralMath(tree), hasBom)
     return parse && base === 0 ? { ...whole, blocks: [{ ...whole.blocks[0], tree }] } : whole
   }
   // Each block runs to the next one's start, so the blank lines between stay in the source.
@@ -153,7 +165,7 @@ export function splitMarkdownTopLevelBlocks(
     }
     return block
   })
-  return { source, blocks: [...settled, ...blocks], whole: false }
+  return { source, blocks: [...settled, ...blocks], whole: false, hasBom }
 }
 
 function shiftMarkdownPositions(node: Nodes, offset: number, lines: number): void {

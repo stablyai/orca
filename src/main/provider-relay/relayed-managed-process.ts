@@ -1,10 +1,14 @@
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import type {
   ManagedProviderProcess,
-  ProviderProcessExit
+  ProviderProcessExit,
+  ProviderRelayStopReason
 } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
-import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayExit,
+  ProviderRelayFailure
+} from '../daemon/protocol/daemon-provider-relay-protocol'
 import { RELAYED_CHILD_HANDED_OFF, type RelayedProviderChild } from './relayed-provider-child'
 
 /** Past the daemon's own stdin-end, SIGTERM and SIGKILL ladder. */
@@ -21,6 +25,22 @@ const RELAY_FAILURE_WORDS: Record<ProviderRelayFailure, string> = {
 /** Visible words for why the terminal host ended a chat's agent itself; null for an ordinary exit. */
 export function providerRelayFailureWords(error: ProviderRelayFailure | undefined): string | null {
   return error ? RELAY_FAILURE_WORDS[error] : null
+}
+
+function relayStopReason(exit: ProviderRelayExit | null): ProviderRelayStopReason | undefined {
+  if (!exit) {
+    return undefined
+  }
+  if (exit.error) {
+    return exit.error
+  }
+  if (exit.capStopped) {
+    return 'cap-stopped'
+  }
+  if (exit.idleStopped) {
+    return 'idle-stopped'
+  }
+  return undefined
 }
 
 /**
@@ -42,11 +62,13 @@ export function relayedManagedProcess(
     if (observed) {
       return
     }
+    const relayStop = relayStopReason(child.exited)
     observed = {
       code: child.exitCode,
       signal: child.signalCode,
       processless: false,
-      ...(child.outcomeLost ? { outcomeLost: true as const } : {})
+      ...(child.outcomeLost ? { outcomeLost: true as const } : {}),
+      ...(relayStop ? { relayStop } : {})
     }
     exited.resolve()
     for (const listener of listeners) {

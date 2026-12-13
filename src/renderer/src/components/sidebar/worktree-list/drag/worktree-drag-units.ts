@@ -5,6 +5,7 @@ import {
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
+import { hostScopedDragGroupKey } from './groups'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -13,7 +14,7 @@ export type WorktreeDragUnitGroup = WorktreeDragGroup & {
 }
 
 type WorktreeDragUnitRow =
-  | { type: 'host-header' }
+  | { type: 'host-header'; key: string }
   | { type: 'header'; key: string }
   | {
       type: 'item'
@@ -25,6 +26,7 @@ type WorktreeDragUnitRow =
   | { type: 'new-external-worktrees-inbox' }
   | { type: 'pending-creation' }
   | { type: 'folder-workspace' }
+  | { type: 'project-window-marker' }
 
 /** The dragged card's workspace parent rows, whose children it can reorder among. */
 function getSplitParentIndexes(
@@ -68,7 +70,9 @@ export function getWorktreeDragUnitGroups(
 ): WorktreeDragUnitGroup[] {
   const splitParents = getSplitParentIndexes(rows, draggingWorktreeId)
   const groups: WorktreeDragUnitGroup[] = []
-  let current: { key: string; units: WorktreeDragUnitGroup['units'] } | null = null
+  let hostHeaderKey: string | null = null
+  let current: { key: string; units: WorktreeDragUnitGroup['units']; fromHeader: boolean } | null =
+    null
   const folderLanes = new Map<string, { key: string; units: WorktreeDragUnitGroup['units'] }>()
   // A folder workspace row joins no unit, so the rows nested under it start their own units; within
   // them, a unit is a row plus the deeper rows below it.
@@ -79,10 +83,21 @@ export function getWorktreeDragUnitGroups(
 
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      folderChildUnit = null
+      split = null
+      current = null
+      continue
+    }
     if (row.type === 'header') {
       folderChildUnit = null
       split = null
-      current = { key: row.key, units: [] }
+      current = {
+        key: hostScopedDragGroupKey(row.key, hostHeaderKey),
+        units: [],
+        fromHeader: true
+      }
       groups.push({
         key: current.key,
         units: current.units,
@@ -91,11 +106,11 @@ export function getWorktreeDragUnitGroups(
       continue
     }
     if (
-      row.type === 'host-header' ||
       row.type === 'imported-worktrees-card' ||
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
-      row.type === 'folder-workspace'
+      row.type === 'folder-workspace' ||
+      row.type === 'project-window-marker'
     ) {
       if (row.type === 'folder-workspace') {
         folderChildUnit = { units: [], depth: Number.POSITIVE_INFINITY }
@@ -110,22 +125,30 @@ export function getWorktreeDragUnitGroups(
         continue
       }
     }
-    let target = current
+    let target: { key: string; units: WorktreeDragUnitGroup['units'] } | null = current
     if (isFolderLaneSectionKey(row.sectionKey)) {
-      target = folderLanes.get(row.sectionKey) ?? null
+      const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
+      target = folderLanes.get(laneKey) ?? null
       if (!target) {
-        target = { key: row.sectionKey, units: [] }
-        folderLanes.set(row.sectionKey, target)
+        target = { key: laneKey, units: [] }
+        folderLanes.set(laneKey, target)
         groups.push({ key: target.key, units: target.units, worktreeIds: [] })
       }
-    } else if (!current) {
-      current = { key: ALL_GROUP_KEY, units: [] }
-      groups.push({
-        key: current.key,
-        units: current.units,
-        worktreeIds: current.units.map((unit) => unit.worktreeId)
-      })
-      target = current
+    } else {
+      const fallbackKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+      if (!current || (!current.fromHeader && current.key !== fallbackKey)) {
+        current = {
+          key: fallbackKey,
+          units: [],
+          fromHeader: false
+        }
+        groups.push({
+          key: current.key,
+          units: current.units,
+          worktreeIds: current.units.map((unit) => unit.worktreeId)
+        })
+        target = current
+      }
     }
     if (!target) {
       continue

@@ -93,6 +93,29 @@ it('diffs a bracketed path literally instead of as a glob', async () => {
   expect(unstaged).toContain('+unstaged')
 })
 
+// Windows treats a backslash as a separator, so a literal-backslash name cannot exist there.
+it.skipIf(process.platform === 'win32')(
+  'diffs a POSIX file name containing a literal backslash',
+  async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-diff-')))
+    tempDirs.push(root)
+    git(root, 'init', '-q', '-b', 'main')
+    const literalName = 'docs\\guide.ts'
+    await fs.writeFile(path.join(root, literalName), 'one\ntwo\n')
+
+    const { diff } = await getCompanionFileDiff({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      filePath: literalName,
+      untracked: true
+    })
+
+    expect(diff).toContain(`+++ b/${literalName}`)
+    expect(diff).toContain('+one')
+  }
+)
+
 it.each([
   { name: 'a branch no other ref shares', tag: null },
   // `rev-parse --abbrev-ref HEAD` prints `heads/release` here.

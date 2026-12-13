@@ -8,6 +8,7 @@ import {
   type TelegramInlineKeyboardMarkup,
   type TelegramMessage,
   type TelegramUpdate,
+  type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
 } from './telegram-api-types'
 import {
@@ -16,6 +17,7 @@ import {
   TelegramHttpTransport,
   type TelegramFetchFn
 } from './telegram-http-transport'
+import { buildSetMyProfilePhotoForm } from './telegram-profile-photo-payload'
 
 export {
   buildTelegramReplyParameters,
@@ -28,6 +30,7 @@ export {
 
 export const TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES = 10 * 1024 * 1024
 export const TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES = 50 * 1024 * 1024
+export const TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS = 5_000
 
 export type TelegramParseMode = 'HTML'
 
@@ -72,6 +75,21 @@ export class TelegramBotApiClient {
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
     return this.transport.callJson('getMe', {}, signal)
+  }
+
+  setMySettings(params: {
+    canReadAllGroupMessages?: boolean
+    signal?: AbortSignal
+    timeoutMs?: number
+  }): Promise<boolean> {
+    return this.transport.callJson(
+      'setMySettings',
+      stripUndefined({
+        can_read_all_group_messages: params.canReadAllGroupMessages
+      }),
+      params.signal,
+      params.timeoutMs
+    )
   }
 
   getWebhookInfo(signal?: AbortSignal): Promise<TelegramWebhookInfo> {
@@ -266,5 +284,36 @@ export class TelegramBotApiClient {
     signal?: AbortSignal
   ): Promise<TelegramChatMember[]> {
     return this.transport.callJson('getChatAdministrators', { chat_id: chatId }, signal)
+  }
+
+  getUserProfilePhotos(params: {
+    userId: number
+    offset?: number
+    limit?: number
+    signal?: AbortSignal
+  }): Promise<TelegramUserProfilePhotos> {
+    return this.transport.callJson(
+      'getUserProfilePhotos',
+      stripUndefined({
+        user_id: params.userId,
+        offset: params.offset,
+        limit: params.limit
+      }),
+      params.signal
+    )
+  }
+
+  setMyProfilePhoto(params: {
+    photo: Uint8Array
+    filename?: string
+    signal?: AbortSignal
+  }): Promise<boolean> {
+    let form: FormData
+    try {
+      form = buildSetMyProfilePhotoForm(params.photo, params.filename)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return this.transport.callFormData('setMyProfilePhoto', form, params.signal)
   }
 }

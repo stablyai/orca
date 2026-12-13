@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SCOPE_DEATH_WATCH_SCRIPT } from './daemon-scope-death-watch'
 import {
   createTerminalHostScopeController,
+  terminalHostOwnerFilePath,
   writeTerminalHostOwnerFile
 } from './terminal-host-scope'
 import {
@@ -88,6 +89,9 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
         }
         if (program === 'systemctl' && args.includes('stop')) {
           stoppedSlices.push(args.at(-1) ?? '')
+          return { code: 0, timedOut: false, stdout: '' }
+        }
+        if (args.includes('--help')) {
           return { code: 0, timedOut: false, stdout: '' }
         }
         return { code: 1, timedOut: false, stdout: '' }
@@ -181,4 +185,51 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
       expect(logs).toContain('terminal-host-owner-write-error')
     }
   )
+})
+
+describe('cross-platform terminal host owner tracking', () => {
+  it('tracks daemon ownerId round-trip when daemonScope is null (Windows/macOS)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-host-owner-id-'))
+    try {
+      const ownerFile = terminalHostOwnerFilePath(dir)
+      const noop = () => {}
+      const readNone = async () => null
+
+      const daemonA = createTerminalHostScopeController({
+        daemonScope: null,
+        ownerId: 'nonce-a',
+        ownerFilePath: ownerFile,
+        setSliceHost: noop,
+        log: noop,
+        readScopeUnit: readNone
+      })
+      const daemonB = createTerminalHostScopeController({
+        daemonScope: null,
+        ownerId: 'nonce-b',
+        ownerFilePath: ownerFile,
+        setSliceHost: noop,
+        log: noop,
+        readScopeUnit: readNone
+      })
+
+      await daemonA.onControllerChange({ hostPid: 7777, commitOwner: true })
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(false)
+      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(true)
+
+      await daemonB.onControllerChange({ hostPid: 7777, commitOwner: false })
+      await daemonB.commitHostOwnership()
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
+      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
+
+      // Daemon A releasing must not unlink Daemon B's owner record.
+      await daemonA.onControllerChange({ hostPid: null, cleanRelease: true })
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(true)
+      expect(await daemonB.isOwnedByAnotherDaemon()).toBe(false)
+
+      await daemonB.onControllerChange({ hostPid: null, cleanRelease: true })
+      expect(await daemonA.isOwnedByAnotherDaemon()).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

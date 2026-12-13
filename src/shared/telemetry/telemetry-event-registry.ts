@@ -1,6 +1,8 @@
 import {
   automaticAccountSwitchAttemptSchema,
-  automaticAccountSwitchContinuedSchema
+  automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchLimitReachedSchema,
+  automaticAccountSwitchingSettingChangedSchema
 } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
@@ -126,6 +128,7 @@ import {
   addRepoNestedImportResultSchema,
   addRepoNestedScanResultSchema,
   addRepoSetupStepActionEventSchema,
+  multiRepoProjectChangedSchema,
   setupScriptPromptActionSchema,
   setupScriptPromptShownSchema,
   workspaceCreateFailedSchema
@@ -177,6 +180,7 @@ export const eventSchemas = {
   add_repo_nested_scan_result: addRepoNestedScanResultSchema,
   add_repo_nested_import_action: addRepoNestedImportActionSchema,
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
+  multi_repo_project_changed: multiRepoProjectChangedSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
   workspace_create_more: workspaceCreateMoreSchema,
@@ -308,6 +312,8 @@ export const eventSchemas = {
 
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
   ...browserExtensionsEventSchemas
 } as const

@@ -24,7 +24,6 @@ type DetectSources = {
   agyLogin?: (homePath: string) => Promise<boolean>
   /** Whether agy on this host routes through a configured gateway or custom provider. */
   agyGateway?: (homePath: string, env: Readonly<Record<string, string>>) => Promise<boolean>
-  liveChats: () => number
   /** Already known, never looked up here. */
   agyVersion?: () => string | null
   /** The last answer already found; null before any. Never looked up here. */
@@ -73,7 +72,6 @@ export async function detectAntigravityChatAuth(
     },
     adc: { available: adcAvailable, project },
     gateway: { available: gatewayAvailable },
-    liveChats: sources.liveChats(),
     ...(sources.agyVersion ? { agyVersion: sources.agyVersion() } : {}),
     ...(agySignedOut !== null ? { agySignedOut } : {})
   }

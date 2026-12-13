@@ -1,5 +1,5 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
-import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   TelegramApiError,
   redactTelegramTokenFromText,
@@ -94,7 +94,7 @@ export class TelegramHttpTransport {
   }) {
     this.token = options.token.trim()
     this.baseUrl = resolveTelegramApiBaseUrl(options.apiBaseUrl)
-    this.fetchFn = options.fetchFn ?? fetchWithNodeEnvProxy
+    this.fetchFn = options.fetchFn ?? mainSessionFetch
     this.defaultTimeoutMs = options.requestTimeoutMs ?? DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS
   }
 
@@ -151,7 +151,16 @@ export class TelegramHttpTransport {
       type: params.mimeType ?? 'application/octet-stream'
     })
     form.append(fieldName, blob, params.filename)
-    return this.execute(method, { method: 'POST', body: form, signal: params.signal })
+    return this.callFormData(method, form, params.signal)
+  }
+
+  callFormData<T>(
+    method: string,
+    form: FormData,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<T> {
+    return this.execute(method, { method: 'POST', body: form, signal }, timeoutMs)
   }
 
   /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */

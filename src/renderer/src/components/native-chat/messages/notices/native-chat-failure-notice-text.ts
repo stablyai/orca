@@ -12,6 +12,7 @@ import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-
 
 const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
   'notSignedIn',
+  'autoPermissionUnavailable',
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'pluginInputRequired',

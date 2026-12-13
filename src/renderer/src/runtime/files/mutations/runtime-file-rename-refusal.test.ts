@@ -7,6 +7,7 @@ import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
+  getFileExplorerHistoryMark,
   fileExplorerHasUndo,
   undoFileExplorer
 } from '../../../components/right-sidebar/file-explorer/mutations/fileExplorerUndoRedo'
@@ -36,7 +37,7 @@ it('keeps an Undo the host refused on the stack so it can be retried', async () 
       error: { code: FILE_WRITE_REFUSED_CODE, message: MESSAGE }
     })
   )
-  commitFileExplorerOp({
+  commitFileExplorerOp(getFileExplorerHistoryMark(), {
     undo: () => renameRuntimePath(context, '/srv/app/notes.md', '/srv/app/things.md'),
     redo: async () => {}
   })

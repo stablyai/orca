@@ -1,9 +1,11 @@
 /** Keep terminal cgroups beside the daemon to isolate resource-limit failures; bind their slice to its lifetime. */
 import { accessSync, constants, existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
 import { userManagerEnv } from './daemon-cgroup-scope'
 import {
+  defaultTerminalScopeAsyncRunner,
   ensureBoundTerminalSlice as ensureBoundTerminalSliceWithRunner,
   ensureBoundTerminalSliceAsync,
   type EnsureBoundTerminalSliceResult,
@@ -47,7 +49,7 @@ const SYSTEM_BIN_DIRS = ['/usr/bin', '/bin']
 const PROBE_SCRIPT =
   'read -r line < /proc/self/cgroup; echo "$line"; d="/sys/fs/cgroup${line#0::}"; ' +
   `for f in pids.max ${TERMINAL_MEMORY_LIMIT_FILES.join(' ')}; do ` +
-  '[ -r "$d/$f" ] && printf "%s=%s\\n" "$f" "$(cat "$d/$f")"; done; :'
+  '[ -r "$d/$f" ] && IFS= read -r value < "$d/$f" && printf "%s=%s\\n" "$f" "$value"; done; :'
 
 export type TerminalScopeRuntime = {
   slice: string
@@ -55,6 +57,8 @@ export type TerminalScopeRuntime = {
   systemdRun: string
   envBinary: string
   managerEnv: NodeJS.ProcessEnv
+  /** True when systemd-run accepts `--expand-environment=no` (systemd >= 254). */
+  noExpandEnvironment: boolean
   /** The daemon scope's name, sanitized; shared by the slice and every scope name. */
   launchId: string
   /** `--property=` values every terminal scope gets; each one was accepted by the probe. */
@@ -83,12 +87,16 @@ export function parsePtyProcessCeiling(
 
 export const sanitizeTerminalScopeId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '_')
 
+/** The daemon scope's name, sanitized; the slice and every scope name derive from it. */
+export const terminalLaunchId = (daemonScope: string): string =>
+  sanitizeTerminalScopeId(basename(daemonScope, '.scope'))
+
 /** No dashes: systemd reads `a-b.slice` as a child of `a.slice`, and this one must be top-level. */
 export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
+export function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
   for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
@@ -96,6 +104,69 @@ function findSystemFirstExecutable(name: string, path: string | undefined): stri
     } catch {}
   }
   return null
+}
+
+/** Async sibling for main-process callers that must not block the event loop. */
+export async function findSystemFirstExecutableAsync(
+  name: string,
+  path: string | undefined
+): Promise<string | null> {
+  for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
+    try {
+      await access(join(dir, name), constants.X_OK)
+      return join(dir, name)
+    } catch {}
+  }
+  return null
+}
+
+/**
+ * systemd 258+ enables `$VAR`/`${VAR}` expansion in `--scope` argv by default, which corrupts
+ * provider prompts and shell arguments; systemd < 254 rejects `--expand-environment=no`.
+ */
+export function probeNoExpandEnvironment(
+  systemdRun: string,
+  run: TerminalScopeRunner = defaultTerminalScopeRunner,
+  env: NodeJS.ProcessEnv = process.env
+): { supported: boolean | null; timedOut: boolean } {
+  try {
+    const res = run(systemdRun, ['--help'], env)
+    if (res.timedOut) {
+      return { supported: null, timedOut: true }
+    }
+    if (res.code !== 0) {
+      return { supported: null, timedOut: false }
+    }
+    return {
+      supported: res.stdout.includes('--expand-environment='),
+      timedOut: false
+    }
+  } catch {
+    return { supported: null, timedOut: false }
+  }
+}
+
+/** Async sibling for Electron main app-side provider scope initialization. */
+export async function probeNoExpandEnvironmentAsync(
+  systemdRun: string,
+  run: TerminalScopeAsyncRunner = defaultTerminalScopeAsyncRunner,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<{ supported: boolean | null; timedOut: boolean }> {
+  try {
+    const res = await run(systemdRun, ['--help'], env)
+    if (res.timedOut) {
+      return { supported: null, timedOut: true }
+    }
+    if (res.code !== 0) {
+      return { supported: null, timedOut: false }
+    }
+    return {
+      supported: res.stdout.includes('--expand-environment='),
+      timedOut: false
+    }
+  } catch {
+    return { supported: null, timedOut: false }
+  }
 }
 
 type ResolveInput = {
@@ -162,8 +233,13 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
   }
   const run = input.run ?? defaultTerminalScopeRunner
   const managerEnv = userManagerEnv(input.env)
-  const launchId = sanitizeTerminalScopeId(basename(input.daemonScope, '.scope'))
+  const launchId = terminalLaunchId(input.daemonScope)
   const slice = terminalSliceName(launchId)
+  const expandProbe = probeNoExpandEnvironment(systemdRun, run, managerEnv)
+  if (expandProbe.supported === null) {
+    return off('slice_unavailable', expandProbe.timedOut)
+  }
+  const noExpandEnvironment = expandProbe.supported
   try {
     const sliceResult = ensureBoundTerminalSlice(slice, input.daemonScope, managerEnv, run)
     if (!sliceResult.ok) {
@@ -186,6 +262,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
           '--scope',
           '--quiet',
           '--collect',
+          ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
           `--slice=${slice}`,
           ...properties.map((property) => `--property=${property}`),
           '--',
@@ -232,6 +309,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
               systemdRun,
               envBinary,
               managerEnv,
+              noExpandEnvironment,
               launchId,
               properties: properties.filter((property) =>
                 property.startsWith('TasksMax=')
