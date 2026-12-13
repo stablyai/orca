@@ -25,6 +25,8 @@ import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
 import { useLinkedCloudProjects } from './use-linked-cloud-projects'
 import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 import { CloudBotProjectSetupDialog } from './CloudBotProjectSetupDialog'
+import { environmentPickable } from './cloud-bot-new-bot-secrets'
+import { CloudBotNewBotSecretGrants } from './CloudBotNewBotSecretGrants'
 
 function FieldNote({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <p className="text-2xs text-muted-foreground">{children}</p>
@@ -138,7 +140,7 @@ function EnvironmentFieldBody({
   onSetUp: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { repo, environment } = form
+  const { repo, environment, secrets } = form
   if (!repo) {
     return null
   }
@@ -167,12 +169,15 @@ function EnvironmentFieldBody({
       {label}
       <Select
         value={form.values.environmentId ?? undefined}
-        onValueChange={(environmentId) => form.setValues({ environmentId })}
+        // Grants belong to the build they were picked for: another one starts with none.
+        onValueChange={(environmentId) => form.setValues({ environmentId, secretGrants: [] })}
       >
         <SelectTrigger
           id="cloud-bot-environment"
           className="w-full"
-          aria-invalid={environment?.hasSecrets || undefined}
+          aria-invalid={
+            (environment && !environmentPickable(environment, secrets.grantsUsable)) || undefined
+          }
         >
           <SelectValue placeholder={t('cloudBots.new.pickEnvironment', 'Pick one')} />
         </SelectTrigger>
@@ -184,7 +189,7 @@ function EnvironmentFieldBody({
               <SelectItem
                 key={env.environmentId}
                 value={env.environmentId}
-                disabled={env.hasSecrets}
+                disabled={!environmentPickable(env, secrets.grantsUsable)}
               >
                 {env.hasSecrets
                   ? t('cloudBots.new.environmentHasSecrets', '{{name}} (has secrets)', { name })
@@ -194,20 +199,39 @@ function EnvironmentFieldBody({
           })}
         </SelectContent>
       </Select>
-      {repo.environments.some((env) => env.hasSecrets) ? (
-        <FieldNote>
-          {t(
-            'cloudBots.new.environmentSecretsHint',
-            'Environments with secret env vars can’t be used by bots.'
-          )}
-        </FieldNote>
-      ) : null}
+      <SecretsNote form={form} />
       {environment && !environment.activeBuildId ? (
         <FieldNote>
           {t('cloudBots.new.environmentNotBuilt', 'Not built yet; the first run builds it.')}
         </FieldNote>
       ) : null}
     </div>
+  )
+}
+
+/** Why a build with secrets can't be picked here, naming its secrets when the server lists them. */
+function SecretsNote({ form }: { form: CloudBotNewBotForm }): React.JSX.Element | null {
+  const t = useTranslate()
+  const locked = (form.repo?.environments ?? []).filter(
+    (env) => !environmentPickable(env, form.secrets.grantsUsable)
+  )
+  if (locked.length === 0) {
+    return null
+  }
+  const names = [...new Set(locked.flatMap((env) => env.secretNames ?? []))]
+  return (
+    <FieldNote>
+      {names.length > 0
+        ? t(
+            'cloudBots.new.environmentSecretsUnavailable',
+            'Built with secrets ({{names}}). Bots on this Orca Cloud can’t be granted secrets yet.',
+            { names: names.join(', ') }
+          )
+        : t(
+            'cloudBots.new.environmentSecretsHint',
+            'Environments with secret env vars can’t be used by bots.'
+          )}
+    </FieldNote>
   )
 }
 
@@ -235,6 +259,7 @@ export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): Re
           <EnvironmentField form={form} />
         </div>
       ) : null}
+      <CloudBotNewBotSecretGrants form={form} />
       <CloudBotAgentLoginConsent
         agent={NEW_CLOUD_BOT_AGENT}
         link={form.link}
@@ -263,6 +288,7 @@ export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): Re
                 value={values.publish}
                 onChange={(publish) => form.setValues({ publish })}
                 baseBranch={values.baseBranch}
+                creating
               />
             </div>
           </CollapsibleContent>

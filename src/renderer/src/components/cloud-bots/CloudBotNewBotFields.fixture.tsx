@@ -16,10 +16,12 @@ function form(patch: Partial<CloudBotNewBotForm> = {}): CloudBotNewBotForm {
       baseBranch: 'main',
       environmentId: 'env_abc',
       consented: true,
-      publish: DEFAULT_PUBLISH_DRAFT
+      publish: DEFAULT_PUBLISH_DRAFT,
+      secretGrants: []
     },
     repo: payments,
     environment: payments.environments[0],
+    secrets: { grantsUsable: true, required: [], missing: [] },
     setValues: noop,
     pickRepo: noop,
     reload: noop,
@@ -49,7 +51,8 @@ export const blank = defineFixture({
           baseBranch: '',
           environmentId: null,
           consented: false,
-          publish: DEFAULT_PUBLISH_DRAFT
+          publish: DEFAULT_PUBLISH_DRAFT,
+          secretGrants: []
         },
         repo: null,
         environment: null,
@@ -116,12 +119,14 @@ export const error = defineFixture({
     )
 })
 
-/** Pull requests opened: merge when checks pass on, with its method. */
+/** Pull requests opened: merging is opt-in; chat merges chosen, with the GitHub permission hint. */
 export const publishOpen = defineFixture({
   width: 480,
   render: () =>
     fields(
-      form({ values: { ...form().values, publish: { ...DEFAULT_PUBLISH_DRAFT, merge: true } } })
+      form({
+        values: { ...form().values, publish: { ...DEFAULT_PUBLISH_DRAFT, chatMerges: true } }
+      })
     ),
   interact: async (frame) => {
     const trigger = [...frame.querySelectorAll<HTMLElement>('button')].find((button) =>
@@ -130,4 +135,37 @@ export const publishOpen = defineFixture({
     trigger?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
+})
+
+/** A build made with a secret, picked: its grant must be on to create. */
+export const secretBuildNeedsGrant = defineFixture({
+  width: 480,
+  render: () =>
+    fields(
+      form({
+        values: { ...form().values, environmentId: 'env_sec' },
+        environment: payments.environments[1],
+        secrets: { grantsUsable: true, required: ['NPM_TOKEN'], missing: ['NPM_TOKEN'] },
+        ready: false
+      })
+    )
+})
+
+/** The same build with its grant on. */
+export const secretBuildGranted = defineFixture({
+  width: 480,
+  render: () =>
+    fields(
+      form({
+        values: { ...form().values, environmentId: 'env_sec', secretGrants: ['NPM_TOKEN'] },
+        environment: payments.environments[1],
+        secrets: { grantsUsable: true, required: ['NPM_TOKEN'], missing: [] }
+      })
+    )
+})
+
+/** A server that can't grant secrets to bots: the build stays unpickable and the note names its secrets. */
+export const secretBuildUnavailable = defineFixture({
+  width: 480,
+  render: () => fields(form({ secrets: { grantsUsable: false, required: [], missing: [] } }))
 })

@@ -215,14 +215,14 @@ export const sessionExpired = defineFixture({
   )
 })
 
-/** Settings › Agent API keys header: desktop keys are not for Orca Cloud; link to Cloud secrets. */
+/** Settings › Agent API keys header in an Orca Cloud build: this computer's keys, then Orca Cloud's. */
 export const agentApiKeysHeader = defineFixture({
   width: 784,
   render: () => (
     <Page
       id="agent-api-keys"
       title="Agent API keys"
-      description={<AgentApiKeysCloudDescription onOpenCloudSecrets={noop} />}
+      description={<AgentApiKeysCloudDescription />}
     />
   )
 })

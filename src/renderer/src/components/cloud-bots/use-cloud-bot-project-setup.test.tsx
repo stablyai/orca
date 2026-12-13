@@ -8,7 +8,10 @@ import type { Project } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RepoOption } from './cloud-bot-repo-options'
 
-const options = vi.hoisted(() => ({ repos: [] as RepoOption[], fail: false }))
+const options: { repos: RepoOption[]; fail: boolean } = vi.hoisted(() => ({
+  repos: [],
+  fail: false
+}))
 vi.mock('./cloud-bots-call', () => ({
   cloudBotsCall: vi.fn(async () =>
     options.fail
@@ -23,6 +26,7 @@ vi.mock('@/store', () => ({
 
 import { cloudProjectNameForRepo, desktopProjectForRepo } from './use-cloud-bot-project-setup'
 import { useCloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { cloudBotsCall } from './cloud-bots-call'
 
 const WEB: RepoOption = {
   githubRepoId: 7,
@@ -109,8 +113,11 @@ describe('New bot form refresh after a setup', () => {
     await waitFor(() => expect(result.current.values.repoId).toBe(WEB.githubRepoId))
     act(() => result.current.setValues({ baseBranch: 'release' }))
     options.fail = true
+    const reads = vi.mocked(cloudBotsCall).mock.calls.length
     act(() => result.current.refresh('env_new'))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await waitFor(() => expect(vi.mocked(cloudBotsCall).mock.calls.length).toBe(reads + 1))
+    // Let the failed answer land before checking nothing moved.
+    await act(async () => {})
     expect(result.current.load.state).toBe('ready')
     expect(result.current.values).toMatchObject({ baseBranch: 'release', environmentId: null })
   })

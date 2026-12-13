@@ -5,6 +5,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcadWorkVerdict } from '../../shared/hosted-sandbox/hosted-session-events'
+import type { RuntimeRpcClientActivity } from '../runtime/rpc/server/runtime-rpc'
 import { readOrcadWorkVerdict } from './orcad-work-verdict'
 
 // orcad wires the probes and starts the beacon together.
@@ -17,9 +18,24 @@ export function workVerdictBeaconPath(home = homedir()): string {
   return join(home, '.orca-sandbox', 'work-verdict.json')
 }
 
+/**
+ * Whether anyone is using this sandbox through orcad: a client (desktop, phone, CLI) holds a connection
+ * or a request now, else when one last did. The control plane sleeps a quiet sandbox nobody has used
+ * for a couple of minutes (sandbox-control vm-activity.ts rule e); an attached desktop polls every 30 s.
+ */
+export type BeaconClientFacts = { clientConnected: boolean; clientAt: number | null }
+
+export function beaconClientFacts(activity: RuntimeRpcClientActivity, now: number): BeaconClientFacts {
+  const clientConnected = activity.openConnections > 0 || activity.requestsInFlight > 0
+  return {
+    clientConnected,
+    clientAt: clientConnected ? now : activity.lastRequestAt > 0 ? activity.lastRequestAt : null
+  }
+}
+
 export async function writeWorkVerdictBeacon(
   path: string,
-  verdict: OrcadWorkVerdict,
+  verdict: OrcadWorkVerdict & Partial<BeaconClientFacts>,
   now = Date.now()
 ): Promise<void> {
   await mkdir(join(path, '..'), { recursive: true })
@@ -32,7 +48,9 @@ export async function writeWorkVerdictBeacon(
 export function startOrcadWorkVerdictBeacon(
   readLatestInputAt: () => number | null,
   env: NodeJS.ProcessEnv = process.env,
-  readVerdict: () => Promise<OrcadWorkVerdict> = () => readOrcadWorkVerdict(readLatestInputAt())
+  readVerdict: () => Promise<OrcadWorkVerdict> = () => readOrcadWorkVerdict(readLatestInputAt()),
+  /** Without it the beacon carries no client facts, and the control plane never applies rule (e). */
+  readClientActivity?: () => RuntimeRpcClientActivity
 ): () => void {
   if (!env.ORCA_SANDBOX_ID) {
     return () => {}
@@ -40,7 +58,11 @@ export function startOrcadWorkVerdictBeacon(
   const path = workVerdictBeaconPath()
   const beat = (): void => {
     void readVerdict()
-      .then((verdict) => writeWorkVerdictBeacon(path, verdict))
+      .then((verdict) => {
+        const now = Date.now()
+        const clients = readClientActivity ? beaconClientFacts(readClientActivity(), now) : {}
+        return writeWorkVerdictBeacon(path, { ...verdict, ...clients }, now)
+      })
       .catch(() => undefined)
   }
   beat()

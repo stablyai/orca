@@ -11,14 +11,16 @@ import { cloudBotLoginAgent } from './cloud-bot-login-provider'
  * `secretGrants` replaces the stored grants when given (`[]` clears them). Otherwise the field is left
  * out, and the connector keeps the bot's grants (it advertises `secret-grants`); a connector from before
  * grants refuses the field, so it is only ever sent from the grant switches, which it never shows.
+ * `mcpServerIds` (the bot's team MCP servers, feature `mcp-servers`) works the same way.
  */
 export function policyInputFrom(
   view: PolicyView,
   publish: PublishPolicyInput,
-  change: { secretGrants?: readonly string[] } = {}
+  change: { secretGrants?: readonly string[]; mcpServerIds?: readonly string[] } = {}
 ): PolicyInput {
   const { repo, environment, budgets, payer } = view
   const grants = change.secretGrants ? [...new Set(change.secretGrants)] : null
+  const servers = change.mcpServerIds ? [...new Set(change.mcpServerIds)] : null
   return {
     instructions: view.instructions,
     repo: {
@@ -31,7 +33,8 @@ export function policyInputFrom(
       environmentId: environment.environmentId,
       buildId: environment.buildId,
       machineSize: environment.machineSize === 'large' ? 'large' : 'standard',
-      ...(grants ? { secretGrants: grants } : {})
+      ...(grants ? { secretGrants: grants } : {}),
+      ...(servers ? { mcpServerIds: servers } : {})
     },
     // The bot's own harness: a Codex bot's settings save must not turn it into a Claude Code one.
     harness: {

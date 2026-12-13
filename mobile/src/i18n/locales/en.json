@@ -9889,7 +9889,21 @@
     "review": {
       "title": "Review",
       "openPr": "Open pull request",
-      "inApp": "Review it in the Orca app."
+      "inApp": "Review it in the Orca app.",
+      "noPatch": "No text changes to show (binary or too large).",
+      "moreLines": "{{count}} more lines in the desktop app or on the PR.",
+      "filesChanged": "Files changed: {{count}}",
+      "approvalTitle": "Approve “{{task}}”",
+      "changesTitle": "Changes · {{task}}",
+      "show": "Review changes",
+      "stale": "The changes moved since this was asked. Load the new changes before deciding.",
+      "reload": "Load new changes",
+      "approveTitle": "Approve and open the PR?",
+      "approveMessage": "The bot opens its pull request with exactly these changes.",
+      "approve": "Approve",
+      "approveRow": "Approve and open PR",
+      "changesPlaceholder": "What should change?",
+      "requestChanges": "Request changes"
     },
     "followUp": {
       "title": "Follow up",

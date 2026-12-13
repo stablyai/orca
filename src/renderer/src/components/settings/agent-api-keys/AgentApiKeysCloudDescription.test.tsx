@@ -1,18 +1,15 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { AgentApiKeysCloudDescription } from './AgentApiKeysCloudDescription'
 
 describe('AgentApiKeysCloudDescription', () => {
   afterEach(cleanup)
 
-  it('says the keys are not for Orca Cloud and links to Cloud secrets', () => {
-    const open = vi.fn()
-    const { container } = render(<AgentApiKeysCloudDescription onOpenCloudSecrets={open} />)
+  it('says the page holds this computer’s keys and, below, Orca Cloud’s', () => {
+    const { container } = render(<AgentApiKeysCloudDescription />)
     expect(container.textContent).toBe(
-      'Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in Cloud secrets.'
+      'Keys for this computer and your SSH and paired hosts, and below, the keys Orca Cloud gives agents in cloud workspaces.'
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Cloud secrets' }))
-    expect(open).toHaveBeenCalledTimes(1)
   })
 })
