@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
 import {
@@ -19,7 +20,7 @@ export async function refreshWorkspacePortScanForTarget(
   try {
     publish(await scanWorkspacePortsForTarget(args.runtimeTarget))
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = readIpcErrorDetail(error) ?? String(error)
     // Retain last-good ports on one failed refresh like background debounce, while recording host unavailability.
     const previous = args.getWorkspacePortScansByKey()[scanKey]
     publish({

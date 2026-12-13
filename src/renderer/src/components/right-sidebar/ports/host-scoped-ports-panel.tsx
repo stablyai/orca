@@ -16,6 +16,7 @@ import type {
 } from '../../../../../shared/workspace/ports/workspace-ports'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
@@ -53,7 +54,7 @@ export function HostScopedPortsPanel({
       const next = await scanWorkspacePortsOnExecutionHost(host)
       setScanned({ key: hostKey, scan: next })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = readIpcErrorDetail(error) ?? String(error)
       setScanned({
         key: hostKey,
         scan: {
@@ -96,7 +97,7 @@ export function HostScopedPortsPanel({
         port: port.port
       }).catch((error: unknown) => ({
         ok: false as const,
-        reason: error instanceof Error ? error.message : String(error)
+        reason: readIpcErrorDetail(error) ?? String(error)
       }))
       if (!result.ok) {
         toast.error(result.reason)

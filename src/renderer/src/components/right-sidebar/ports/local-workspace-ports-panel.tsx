@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getLocalWorkspacePortSections,
@@ -119,7 +120,7 @@ export function LocalWorkspacePortsPanel({
         })
       })
       .catch((error) => {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = readIpcErrorDetail(error) ?? String(error)
         toast.error(
           translate(
             'auto.components.right.sidebar.PortsPanel.a00f3a2840',
