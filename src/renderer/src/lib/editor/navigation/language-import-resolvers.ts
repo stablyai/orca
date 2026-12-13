@@ -22,6 +22,8 @@ export type LanguageImportMatch = {
   isModuleTarget?: boolean
   /** True when multiple distinct existing files should be searched (PHP `require_once` lists, Rust `{self}` imports). */
   searchAllExisting?: boolean
+  /** Python submodules are module targets, not containers to search for the imported name. */
+  pythonSubmoduleCandidates?: string[]
   /** True for wildcard imports (`import q.*;`) that have lower precedence than same-package siblings. */
   isWildcard?: boolean
 }
