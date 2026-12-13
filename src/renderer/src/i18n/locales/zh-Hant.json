@@ -1628,7 +1628,8 @@
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
         "keywordCheck": "檢查",
-        "keywordVersion": "版本"
+        "keywordVersion": "版本",
+        "keywordCheckForUpdates": "檢查代理程式 CLI 更新"
       },
       "defaultAgentTitle": "預設代理程式",
       "defaultAgentAuto": "自動",
@@ -1979,7 +1980,18 @@
         "undoConfirmLead": "MEMORY.md 會回到原來的樣子。",
         "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
         "undoAction": "復原",
-        "showAll": "顯示全部（{{count}} 項）"
+        "showAll": "顯示全部（{{count}} 項）",
+        "everyDayAfterLine": "每天 {{time}} 之後",
+        "everySevenDaysAfterLine": "每 7 天 {{time}} 之後",
+        "everyDay": "每天",
+        "everySevenDays": "每 7 天",
+        "subtitle": "有新聊天時整理記憶。",
+        "schedule": "排程",
+        "usesComputerClock": "使用電腦時鐘。",
+        "repeat": "重複",
+        "after": "之後",
+        "runAfter": "執行時間",
+        "neverAnyTime": "尚未執行。首次會在有新聊天後執行。"
       },
       "notifyCouldNotFinishOnHostDescription": "自動化執行或工作者失敗時通知。只有與 {{host}} 配對的手機會收到。",
       "group": {
@@ -30120,7 +30132,13 @@
       "fullWorkspace": "未新增任何人：新增 {{names}} 將超過此工作區最多 {{count}} 人的上限。",
       "hostAccount": "{{host}} 的帳戶",
       "caption": "誰可以提問",
-      "addPeople": "新增人員"
+      "addPeople": "新增人員",
+      "onlyMe": "僅限自己",
+      "removeAll": "全部移除",
+      "removeAllPrompt": "要移除全部 {{count}} 人嗎？",
+      "removeAllPrompt_one": "要移除全部 {{count}} 人嗎？",
+      "removeAllPrompt_other": "要移除全部 {{count}} 人嗎？",
+      "showLess": "顯示較少"
     },
     "deepLink": {
       "missing": "該對話未在這台電腦上開啟。",
@@ -30493,7 +30511,9 @@
       "every2hWindow": "{{from}}至{{to}}，每 2 小時",
       "twiceDailyAt": "每天兩次，{{first}}和{{second}}",
       "morningsAt": "每天早上{{time}}",
-      "weekdays": "平日，{{schedule}}"
+      "weekdays": "平日，{{schedule}}",
+      "tidyEveryDayAfter": "每天 {{time}} 之後",
+      "tidyEveryWeekAfter": "每 7 天 {{time}} 之後"
     },
     "toolApp": {
       "address": "位址",
@@ -31341,7 +31361,8 @@
       },
       "couldNotSignIn": "無法登入 {{app}}",
       "done": "完成",
-      "back": "返回"
+      "back": "返回",
+      "startupFailedTag": "失敗"
     },
     "row": {
       "deleteTitle": "要刪除 {{name}} 嗎？",
@@ -32194,7 +32215,9 @@
       "titleSeparator": " · ",
       "removeFrom": "從 {{place}} 移除…",
       "actions": "{{name}} 操作",
-      "reconnecting": "正在重新連線…"
+      "reconnecting": "正在重新連線…",
+      "credentialsUnreadable": "無法讀取憑證",
+      "failedToStart": "啟動失敗"
     },
     "webhooks": {
       "hookCount": "{{count}} 個 Hook",
@@ -33113,7 +33136,11 @@
       "boundProject": "繫結的專案",
       "boundProjectDetail": "選填。若不設定，此機器人將維持為獨立的資料夾機器人。",
       "standaloneBot": "無（獨立）",
-      "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。"
+      "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。",
+      "tidyUpShort": {
+        "day": "每天",
+        "sevenDays": "每 7 天"
+      }
     },
     "failures": {
       "lookUnfinished": "上次四處檢視沒有完成。",
@@ -33759,7 +33786,10 @@
         "privacyOn": "群組隱私模式已開啟",
         "finishSetup": "完成設定",
         "waitingForPairCode": "正在等待配對碼",
-        "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿"
+        "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿",
+        "setUpAgain": "重新設定",
+        "credentialsUnreadableDetail": "無法讀取 {{host}} 上已儲存的 Telegram 憑證。它們可能是由另一份 Orca 儲存的。重新設定會取代此處所有代理程式已儲存的 Telegram bots。",
+        "hostStartFailedDetail": "無法在 {{host}} 上啟動 Telegram。請檢查檔案權限或重新啟動 Orca。"
       },
       "whoCanAsk": {
         "loadFailed": "無法從 Telegram 載入人員清單。請再試一次。",
@@ -33890,7 +33920,9 @@
         "removeFailed": "無法移除 {{service}}。請再試一次。",
         "updateCredentials": "更新憑證",
         "failedDetail": "{{service}} 拒絕了已儲存的憑證。該應用程式可能已被刪除，或其 App Secret 已變更。",
-        "disconnectedRetrying": "已中斷連線，正在重試"
+        "disconnectedRetrying": "已中斷連線，正在重試",
+        "credentialsUnreadableDetail": "無法讀取 {{host}} 上已儲存的 {{service}} 憑證。它們可能是由另一份 Orca 儲存的。重新設定會取代此處所有代理程式已儲存的 {{service}} 應用程式。",
+        "hostStartFailedDetail": "無法在 {{host}} 上啟動 {{service}}。請檢查檔案權限或重新啟動 Orca。"
       }
     },
     "toolOauth": {
@@ -33898,6 +33930,52 @@
         "denied": "存取未獲允許。你可以關閉此分頁。",
         "expired": "此次登入已過期。請在 Orca 中重新開始。"
       }
+    },
+    "sideChats": "旁聊",
+    "imessage": {
+      "description": "在 Mac 上透過 iMessage 聊天。",
+      "name": "iMessage",
+      "settings": "開啟設定",
+      "disk": "完整磁碟取用權限",
+      "diskHint": "這會授與廣泛的檔案存取權限。Orca 僅以唯讀方式開啟「訊息」資料庫。",
+      "automation": "訊息自動化",
+      "send": "允許 Orca 要求「訊息」傳送回覆。",
+      "allow": "允許「訊息」",
+      "restartHint": "如果你已經允許 Orca，請重新啟動以套用變更。",
+      "restart": "重新啟動 Orca",
+      "unsure": "開啟「訊息」並使用已驗證的 iMessage 電子郵件地址登入。",
+      "pick": "選擇 iMessage 地址",
+      "owner": "你的 iMessage 地址",
+      "risk": "自動化可能會讓此帳號面臨風險。允許的訊息可能會傳送給你的模型供應商。",
+      "details": "權限與限制",
+      "limits": "完整磁碟取用權限也涵蓋其他檔案。訊息自動化能以你的名義傳送訊息。Orca 會保留聊天紀錄並追蹤訊息 ID 七天。僅支援單一私訊對話中的純文字。",
+      "done": "{{name}} 已加入 iMessage",
+      "title": "連接 iMessage",
+      "access": "允許存取「訊息」",
+      "personal": "你的 Apple 帳號",
+      "selfHint": "傳訊息給自己。來自你地址的回覆會以 [{{name}}] 開頭。",
+      "separate": "獨立的 Apple 帳號",
+      "separateHint": "{{name}} 會從自己的地址回覆。需要另一位 Mac 使用者或另一部 Mac。",
+      "host": "用於 {{host}} 上的 {{name}}",
+      "mac": "這部 Mac",
+      "closed": "在這部 Mac 上開啟「訊息」，然後返回 Orca。",
+      "signIn": "在 {{host}} 上以 {{name}} 登入「訊息」。",
+      "local": "請在 {{host}} 上完成。",
+      "inUse": "已在這部 Mac 上連接。",
+      "missing": "在「訊息」中傳一則訊息給自己（{{login}}），然後再試一次。",
+      "claim": "請在五分鐘內於「訊息」中從 {{owner}} 傳送此驗證碼到 {{login}}。",
+      "copy": "複製驗證碼",
+      "expired": "此驗證碼已失效。",
+      "ready": "從 {{owner}} 傳送訊息到 {{login}}。",
+      "try": "傳訊息給自己（{{login}}）。試試「建置結果如何？」",
+      "awake": "保持 {{host}} 喚醒並維持此登入狀態。",
+      "error": "無法在這部 Mac 上驗證「訊息」。請開啟「訊息」後再試一次。",
+      "disconnect": "中斷連線",
+      "finish": "完成",
+      "close": "關閉",
+      "continue": "繼續",
+      "retry": "重試",
+      "connect": "連接"
     }
   },
   "plugins": {
@@ -34308,7 +34386,11 @@
     "open": "開啟",
     "updateInstructions": "更新說明：",
     "waiting": "正在等待團隊政策",
-    "managed": "由團隊管理"
+    "managed": "由團隊管理",
+    "modelSectionRequires": "需要 {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "切換到 {{target}}",
+    "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+    "retry": "重試"
   },
   "backgroundWorkerPaused": {
     "title": "部分背景工作在反覆當機後已暫停",

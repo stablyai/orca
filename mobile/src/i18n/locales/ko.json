@@ -7413,7 +7413,9 @@
       "copyFailed": "복사하지 못함",
       "deleteDetailNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다.",
       "backToAgent": "에이전트 및 모델로 돌아가기",
-      "useChatDefaults": "채팅 기본값 사용"
+      "useChatDefaults": "채팅 기본값 사용",
+      "tidyEveryDayLine": "매일 {{time}} 이후",
+      "tidyEveryWeekLine": "7일마다 {{time}} 이후"
     },
     "newHomeChat": {
       "action": "새 홈 채팅",
@@ -8019,7 +8021,16 @@
       "merged_one": "중복된 {{count}}줄 병합됨",
       "filed_one": "{{count}}줄을 memory/{{topic}}.md에 정리함",
       "moved_one": "오래된 {{count}}줄을 아카이브로 이동함",
-      "readChats_one": "채팅 {{count}}개 읽음"
+      "readChats_one": "채팅 {{count}}개 읽음",
+      "everyDay": "매일",
+      "everySevenDays": "7일마다",
+      "everyDayAfter": "매일 {{time}} 이후",
+      "everySevenDaysAfter": "7일마다 {{time}} 이후",
+      "usesComputerClock": "컴퓨터 시계를 사용합니다.",
+      "onLabel": "메모리 정리",
+      "schedule": "일정",
+      "repeat": "반복",
+      "runAfter": "실행 시각"
     },
     "items": {
       "chat": {

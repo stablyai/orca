@@ -7461,7 +7461,9 @@
       "memoryFiles_other": "{{count}} dosya",
       "none": "Yok",
       "readFailed": "Yüklenemedi",
-      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor."
+      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor.",
+      "tidyEveryDayLine": "Her gün {{time}} sonrası",
+      "tidyEveryWeekLine": "Her 7 günde bir {{time}} sonrası"
     },
     "newHomeChat": {
       "action": "Yeni Ana sohbet",
@@ -8044,7 +8046,16 @@
       "undone": "Geri alındı",
       "undoAll": "Bu hafıza temizliğini geri al",
       "summaryTitle": "Son hafıza temizliği",
-      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin."
+      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin.",
+      "everyDay": "Her gün",
+      "everySevenDays": "Her 7 günde bir",
+      "everyDayAfter": "Her gün {{time}} sonrası",
+      "everySevenDaysAfter": "Her 7 günde bir {{time}} sonrası",
+      "usesComputerClock": "Bilgisayar saatini kullanır.",
+      "onLabel": "Belleği düzenle",
+      "schedule": "Zamanlama",
+      "repeat": "Yinele",
+      "runAfter": "Şu saatten sonra çalıştır"
     },
     "search": {
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",

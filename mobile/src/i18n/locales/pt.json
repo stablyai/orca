@@ -7105,7 +7105,9 @@
       "deleteDetailNoPath": "A pasta dele continua em {{host}}, com a alma e a memória.",
       "backToAgent": "Voltar para Agente e modelo",
       "useChatDefaults": "Usar os padrões dos chats",
-      "requests_many": "{{count}} pedidos"
+      "requests_many": "{{count}} pedidos",
+      "tidyEveryDayLine": "Todos os dias após {{time}}",
+      "tidyEveryWeekLine": "A cada 7 dias após {{time}}"
     },
     "newHomeChat": {
       "action": "Novo chat principal",
@@ -7715,7 +7717,16 @@
       "summaryTitle": "Última arrumação",
       "undoStale": "Uma arrumação mais recente foi executada depois desta. Revise-a antes de desfazer.",
       "backToTidyUp": "Voltar para Manutenção da memória",
-      "undoNoteShort": "Restaura o MEMORY.md como estava antes desta arrumação."
+      "undoNoteShort": "Restaura o MEMORY.md como estava antes desta arrumação.",
+      "everyDay": "Todos os dias",
+      "everySevenDays": "A cada 7 dias",
+      "everyDayAfter": "Todos os dias após {{time}}",
+      "everySevenDaysAfter": "A cada 7 dias após {{time}}",
+      "usesComputerClock": "Usa o relógio do computador.",
+      "onLabel": "Organizar memória",
+      "schedule": "Programação",
+      "repeat": "Repetir",
+      "runAfter": "Executar após"
     },
     "items": {
       "chat": {

@@ -7105,7 +7105,9 @@
       "deleteDetailNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria.",
       "backToAgent": "Volver a Agente y modelo",
       "useChatDefaults": "Usar los valores predeterminados del chat",
-      "requests_many": "{{count}} solicitudes"
+      "requests_many": "{{count}} solicitudes",
+      "tidyEveryDayLine": "Todos los días después de las {{time}}",
+      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}"
     },
     "newHomeChat": {
       "action": "Nuevo chat principal",
@@ -7715,7 +7717,16 @@
       "summaryTitle": "Última limpieza",
       "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer.",
       "backToTidyUp": "Volver a Mantenimiento de la memoria",
-      "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza."
+      "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza.",
+      "everyDay": "Todos los días",
+      "everySevenDays": "Cada 7 días",
+      "everyDayAfter": "Todos los días después de las {{time}}",
+      "everySevenDaysAfter": "Cada 7 días después de las {{time}}",
+      "usesComputerClock": "Usa el reloj del equipo.",
+      "onLabel": "Ordenar memoria",
+      "schedule": "Programación",
+      "repeat": "Repetir",
+      "runAfter": "Ejecutar después de"
     },
     "items": {
       "chat": {
