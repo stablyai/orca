@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { HardDrive, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
@@ -86,68 +86,53 @@ export function WorkspaceSpaceCompactPanel({
 
   return (
     <div className="flex items-center justify-between gap-2.5 rounded-lg border border-border/80 bg-foreground/[0.035] px-3 py-2.5 dark:bg-foreground/[0.045]">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06] text-foreground dark:bg-foreground/[0.09]">
-          <HardDrive className="size-3.5" aria-hidden />
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-xs font-medium text-foreground">
-              {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.8ff597593d', 'Space')}
-            </span>
-            <span className="shrink-0 text-3xs font-medium text-muted-foreground">
-              {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
-            </span>
-          </div>
-          {/* Why: announce only finished states, in full sentences, never each progress tick. */}
-          <span role="status" aria-live="polite" className="sr-only">
-            {isScanning ? null : scanError ? (
-              <>
-                <span>{shortStatus}</span> <span>{scanError}</span>
-              </>
-            ) : (
-              status
-            )}
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-xs font-medium text-foreground">
+            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.8ff597593d', 'Space')}
           </span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={0}
-                className="min-w-0 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {scanError && !isScanning ? shortStatus : status}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
-              {scanError && !isScanning ? (
-                <div className="mb-1 break-words">{scanError}</div>
-              ) : null}
-              <div className={analysis ? 'mb-1' : undefined}>{status}</div>
-              {analysis ? (
-                <dl className="grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
-                  <dt className="opacity-70">
-                    {t(
-                      'auto.components.status.bar.WorkspaceSpaceCompactPanel.f4d2651498',
-                      'Scanned'
-                    )}
-                  </dt>
-                  <dd>{formatBytes(analysis.totalSizeBytes)}</dd>
-                  <dt className="opacity-70">{t('workspaceSpace.compact.linked', 'Linked')}</dt>
-                  <dd>{formatBytes(analysis.reclaimableBytes)}</dd>
-                  <dt className="opacity-70">
-                    {t(
-                      'auto.components.status.bar.WorkspaceSpaceCompactPanel.a471aa9c24',
-                      'Updated'
-                    )}
-                  </dt>
-                  <dd>
-                    {getWorkspaceSpaceScanTimeLabel(analysis.scannedAt, undefined, intlLocale)}
-                  </dd>
-                </dl>
-              ) : null}
-            </TooltipContent>
-          </Tooltip>
+          <span className="shrink-0 text-3xs font-medium text-muted-foreground">
+            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
+          </span>
         </div>
+        {/* Why: announce only finished states, in full sentences, never each progress tick. */}
+        <span role="status" aria-live="polite" className="sr-only">
+          {isScanning ? null : scanError ? (
+            <>
+              <span>{shortStatus}</span> <span>{scanError}</span>
+            </>
+          ) : (
+            status
+          )}
+        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              tabIndex={0}
+              className="min-w-0 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {scanError && !isScanning ? shortStatus : status}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
+            {scanError && !isScanning ? <div className="mb-1 break-words">{scanError}</div> : null}
+            <div className={analysis ? 'mb-1' : undefined}>{status}</div>
+            {analysis ? (
+              <dl className="grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
+                <dt className="opacity-70">
+                  {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.f4d2651498', 'Scanned')}
+                </dt>
+                <dd>{formatBytes(analysis.totalSizeBytes)}</dd>
+                <dt className="opacity-70">{t('workspaceSpace.compact.linked', 'Linked')}</dt>
+                <dd>{formatBytes(analysis.reclaimableBytes)}</dd>
+                <dt className="opacity-70">
+                  {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.a471aa9c24', 'Updated')}
+                </dt>
+                <dd>{getWorkspaceSpaceScanTimeLabel(analysis.scannedAt, undefined, intlLocale)}</dd>
+              </dl>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <Button

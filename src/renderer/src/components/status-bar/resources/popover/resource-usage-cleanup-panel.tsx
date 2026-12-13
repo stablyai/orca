@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronRight, Folder, Loader2, Terminal } from 'lucide-react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -8,9 +8,6 @@ import { WorkspaceSpaceCompactPanel } from '../../workspace-storage/WorkspaceSpa
 
 const CLEANUP_CARD_CLS =
   'flex items-center justify-between gap-2.5 rounded-lg border border-border/80 bg-foreground/[0.035] px-3 py-2.5 dark:bg-foreground/[0.045]'
-
-const CLEANUP_ICON_BOX_CLS =
-  'flex size-7 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06] text-foreground dark:bg-foreground/[0.09]'
 
 export function OrphanTerminalsBanner({
   orphanCount,
@@ -35,10 +32,9 @@ export function OrphanTerminalsBanner({
   return (
     <div className="shrink-0 px-3 pt-2 pb-1">
       <div className="flex items-center justify-between gap-2 rounded-[7px] border border-status-warning-border bg-status-warning-background py-1.5 pr-2 pl-2.5">
-        <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-status-warning-text">
-          <Terminal className="size-3 shrink-0" aria-hidden />
-          <span className="truncate">{countLabel}</span>
-        </div>
+        <span className="min-w-0 truncate text-xs font-medium text-status-warning-text">
+          {countLabel}
+        </span>
         <div className="flex shrink-0 items-center gap-1">
           <Button
             variant="destructive-chip"
@@ -105,36 +101,25 @@ export function ResourceUsageCleanupPanel({
             'border-status-warning-border bg-status-warning-background dark:bg-status-warning-background'
         )}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span
             className={cn(
-              CLEANUP_ICON_BOX_CLS,
-              hasOrphans &&
-                'bg-status-warning/15 text-status-warning-text dark:bg-status-warning/20'
+              'truncate text-xs font-medium text-foreground',
+              hasOrphans && 'text-status-warning-text'
             )}
           >
-            <Terminal className="size-3.5" aria-hidden />
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span
-              className={cn(
-                'truncate text-xs font-medium text-foreground',
-                hasOrphans && 'text-status-warning-text'
-              )}
-            >
-              {hasOrphans
-                ? t('resourceManager.cleanup.orphanCount', '{{count}} orphan terminals', {
-                    count: orphanCount,
-                    defaultValue_one: '{{count}} orphan terminal'
-                  })
-                : t('resourceManager.cleanup.orphanTitle', 'Orphan terminals')}
-            </span>
-            <span className="truncate text-2xs text-muted-foreground">
-              {hasOrphans
-                ? t('resourceManager.cleanup.orphanActiveSub', 'Running with no open tab')
-                : t('resourceManager.cleanup.orphanEmptySub', 'No orphan terminals')}
-            </span>
-          </div>
+            {hasOrphans
+              ? t('resourceManager.cleanup.orphanCount', '{{count}} orphan terminals', {
+                  count: orphanCount,
+                  defaultValue_one: '{{count}} orphan terminal'
+                })
+              : t('resourceManager.cleanup.orphanTitle', 'Orphan terminals')}
+          </span>
+          <span className="truncate text-2xs text-muted-foreground">
+            {hasOrphans
+              ? t('resourceManager.cleanup.orphanActiveSub', 'Running with no open tab')
+              : t('resourceManager.cleanup.orphanEmptySub', 'No orphan terminals')}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button
@@ -168,18 +153,13 @@ export function ResourceUsageCleanupPanel({
       </div>
 
       <div className={CLEANUP_CARD_CLS}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className={CLEANUP_ICON_BOX_CLS}>
-            <Folder className="size-3.5" aria-hidden />
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-xs font-medium text-foreground">
-              {t('resourceManager.cleanup.workspacesTitle', 'Workspaces')}
-            </span>
-            <span className="truncate text-2xs text-muted-foreground">
-              {t('resourceManager.cleanup.workspacesSub', 'Remove merged or stale worktrees')}
-            </span>
-          </div>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-xs font-medium text-foreground">
+            {t('resourceManager.cleanup.workspacesTitle', 'Workspaces')}
+          </span>
+          <span className="truncate text-2xs text-muted-foreground">
+            {t('resourceManager.cleanup.workspacesSub', 'Remove merged or stale worktrees')}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button variant="secondary-pill" size="xs" onClick={onOpenWorkspaceCleanup}>
