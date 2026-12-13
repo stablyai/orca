@@ -45,6 +45,9 @@ export const SETTING_LABELS: Partial<Record<keyof GlobalSettings, string>> = {
       'Background Opacity'
     )
   },
+  get windowOpacity() {
+    return translate('auto.components.settings.settingLabels.windowOpacity', 'General Opacity')
+  },
   get terminalMinimumContrastRatio() {
     return translate(
       'auto.components.settings.settingLabels.terminalMinimumContrastRatio',
