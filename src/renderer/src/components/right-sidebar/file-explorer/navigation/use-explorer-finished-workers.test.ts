@@ -166,4 +166,54 @@ describe('useExplorerFinishedWorkers', () => {
     nowSpy.mockRestore()
     expect(result.current.get('c1')?.map((entry) => entry.key)).toEqual(['p2'])
   })
+
+  it('keeps pages scoped to the current bot across switches', async () => {
+    const allA = [worker('a1'), worker('a2'), worker('a3')]
+    const allB = [worker('b1'), worker('b2'), worker('b3')]
+    rpcReturning({ ca: allA, cb: allB })
+    const botB = { id: 'bot-2', hostId: 'local', folderWorkspaceId: 'fw-2' } as unknown as Bot
+    const { result, rerender } = renderHook(
+      ({ activeBot, chats }: { activeBot: Bot | null; chats: BotChatTreeChat[] }) =>
+        useExplorerFinishedWorkers(activeBot, chats),
+      {
+        initialProps: {
+          activeBot: bot as Bot | null,
+          chats: [chat('ca', [allA[0], allA[1]], 3)]
+        }
+      }
+    )
+    await settle()
+    expect(result.current.get('ca')?.map((entry) => entry.key)).toEqual(['a3'])
+    rerender({ activeBot: botB, chats: [chat('cb', [allB[0], allB[1]], 3)] })
+    await settle()
+    expect(result.current.get('ca')).toBeUndefined()
+    expect(result.current.get('cb')?.map((entry) => entry.key)).toEqual(['b3'])
+  })
+
+  it('reruns a read cancelled mid-flight for the same shape', async () => {
+    const all = [worker('s1'), worker('s2'), worker('p2')]
+    let resolvePage: ((value: unknown) => void) | null = null
+    callBotRpc.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePage = resolve
+        })
+    )
+    const { result, rerender } = renderHook(
+      ({ chats }: { chats: BotChatTreeChat[] }) => useExplorerFinishedWorkers(bot, chats),
+      { initialProps: { chats: [chat('c1', [all[0], all[1]], 3)] } }
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    // An unrelated refresh re-creates the chats array; the in-flight run is cancelled and the
+    // replacement run for the same shape must be allowed to start and land.
+    rerender({ chats: [chat('c1', [all[0], all[1]], 3)] })
+    await act(async () => {
+      resolvePage?.({ chats: [{ ...chat('c1', [all[2]], 3), finishedTotal: 3 }] })
+      await Promise.resolve()
+    })
+    await settle()
+    expect(result.current.get('c1')?.map((entry) => entry.key)).toEqual(['p2'])
+  })
 })

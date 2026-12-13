@@ -13,16 +13,23 @@ const MAX_PAGES_PER_CHAT = 32
 /** A failed read is retried after this pause, so a failing host is not hammered. */
 const RETRY_AFTER_MS = 30_000
 
+const NO_PAGES: ReadonlyMap<string, readonly BotChatTreeWorker[]> = new Map()
+
 type Want = { chatId: string; cursorFrom: BotChatTreeWorker; total: number; shown: number }
 
-/** Workers past the chat tree's shown page, by chat id. The host caps each chat's `finished` at a
- *  couple of rows for presentation, so the Files picker — which must offer every finished worker's
- *  workspace — pages the rest itself, exactly as the chat panel's unfold does. */
+/** Workers past the chat tree's shown page, by chat id, for the bot asked about. The host caps
+ *  each chat's `finished` at a couple of rows for presentation, so the Files picker — which must
+ *  offer every finished worker's workspace — pages the rest itself, exactly as the chat panel's
+ *  unfold does. Pages are kept per bot: the panel stays mounted across worktree switches, and
+ *  one bot's chats must never offer another bot's workspaces. */
 export function useExplorerFinishedWorkers(
   bot: Bot | null,
   chats: readonly BotChatTreeChat[]
 ): ReadonlyMap<string, readonly BotChatTreeWorker[]> {
-  const [pages, setPages] = useState<ReadonlyMap<string, readonly BotChatTreeWorker[]>>(new Map())
+  const botKey = bot ? `${bot.hostId ?? ''}:${bot.id}` : ''
+  const [pagesByBot, setPagesByBot] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, readonly BotChatTreeWorker[]>>
+  >(new Map())
   // One run per shape change: the poll re-creates `chats` each read, so identity is useless as a key.
   const runs = useRef(new Map<string, number>())
   // Shapes whose last run hit a failure; they are retried after a pause instead of never.
@@ -74,6 +81,7 @@ export function useExplorerFinishedWorkers(
     runs.current.set(signature, Date.now())
     const { hostId, id: botId } = bot
     let stale = false
+    let settled = false
     void (async () => {
       const collected = new Map<string, readonly BotChatTreeWorker[]>()
       let failed = false
@@ -109,19 +117,31 @@ export function useExplorerFinishedWorkers(
           collected.set(want.chatId, acc)
         }
       }
+      settled = true
       if (failed) {
         failures.current.add(signature)
       } else {
         failures.current.delete(signature)
       }
       if (!stale && collected.size > 0) {
-        setPages((current) => new Map([...current, ...collected]))
+        setPagesByBot((current) => {
+          const forBot = new Map(current.get(botKey) ?? [])
+          for (const [chatId, workers] of collected) {
+            forBot.set(chatId, workers)
+          }
+          return new Map(current).set(botKey, forBot)
+        })
       }
     })()
     return () => {
       stale = true
+      // A deps change cancels this run mid-flight. The replacement effect run for the same
+      // signature must be allowed to start, or the cancelled reply would strand the shape.
+      if (!settled) {
+        runs.current.delete(signature)
+      }
     }
-  }, [bot, signature, wanted])
+  }, [bot, signature, wanted, botKey])
 
-  return pages
+  return pagesByBot.get(botKey) ?? NO_PAGES
 }

@@ -87,22 +87,21 @@ export function useFileExplorerBrowseWorktree(args: {
     }
     return ids
   }, [chatTree.chats, extraFinished])
+  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
+  const detectedByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
   const repoWorktrees = useMemo(() => {
-    const state = useAppStore.getState()
-    const byRepo = selectWorktreesByRepo(state)
-    const detectedByRepo = selectDetectedWorktreesByRepo(state)
     if (activeRepo && isGitRepoKind(activeRepo)) {
       return [
-        ...(byRepo?.[activeRepo.id] ?? []),
+        ...(worktreesByRepo?.[activeRepo.id] ?? []),
         ...(detectedByRepo?.[activeRepo.id]?.worktrees ?? [])
       ]
     }
     // Bot homes are folder workspaces: they name no repo, so offer every known worktree.
     return [
-      ...Object.values(byRepo ?? {}).flat(),
+      ...Object.values(worktreesByRepo ?? {}).flat(),
       ...Object.values(detectedByRepo ?? {}).flatMap((result) => result?.worktrees ?? [])
     ]
-  }, [activeRepo])
+  }, [activeRepo, worktreesByRepo, detectedByRepo])
   const repos = useAppStore((s) => s.repos)
   const repoById = useMemo(() => {
     const byId = new Map((repos ?? []).map((repo) => [repo.id, repo]))
@@ -125,7 +124,8 @@ export function useFileExplorerBrowseWorktree(args: {
     [repoById, activeRepo, activeWorktree]
   )
   // Chat rows the host's catalog still proves; a cleaned workspace leaves no row, so it never
-  // shows, and the panel's own worktree is the home row instead of a candidate.
+  // shows, and the panel's own worktree is the home row instead of a candidate. The catalog
+  // subscriptions sit in the deps so a created or removed worktree re-proves the rows.
   const botChatCandidates = useMemo(
     () =>
       bot
@@ -135,7 +135,7 @@ export function useFileExplorerBrowseWorktree(args: {
             findRow: (id) => findWorktreeById(useAppStore.getState(), id)
           })
         : null,
-    [bot, activeWorktreeId, chatWorktreeIds]
+    [bot, activeWorktreeId, chatWorktreeIds, worktreesByRepo, detectedByRepo]
   )
   const browseChoices = useMemo(() => {
     if (!activeWorktree) {
@@ -149,11 +149,14 @@ export function useFileExplorerBrowseWorktree(args: {
         })
       : collectExplorerBrowseChoices({ activeWorktree, repoWorktrees, isSameOwner })
   }, [activeWorktree, bot, botChatCandidates, repoWorktrees, isSameOwner])
-  const browsedWorktree = resolveExplorerBrowseWorktree(
+  const resolvedPick = resolveExplorerBrowseWorktree(
     pickedBrowseId,
     activeWorktreeId,
     bot ? (botChatCandidates ?? []) : repoWorktrees
   )
+  // A remembered pick must still be reachable through this panel's own file owner: a pick saved
+  // before an execution-host switch would otherwise root the tree on a row it cannot read.
+  const browsedWorktree = resolvedPick && isSameOwner(resolvedPick) ? resolvedPick : null
   const browsingOther = browsedWorktree !== null
   const handleBrowseWorktreePick = useCallback(
     (id: string) => {

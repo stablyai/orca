@@ -63,7 +63,8 @@ export function explorerBrowseWorktreeSubtitleHint(
   if (!value) {
     return undefined
   }
-  const segments = value.split('/').filter(Boolean)
+  // Folder-workspace paths may keep Windows separators; split on both so the tail still holds.
+  const segments = value.split(/[/\\]/).filter(Boolean)
   if (segments.length <= maxSegments) {
     return value
   }

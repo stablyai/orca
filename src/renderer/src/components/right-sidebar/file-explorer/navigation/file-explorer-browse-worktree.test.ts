@@ -129,6 +129,12 @@ describe('explorerBrowseWorktreeSubtitleHint', () => {
     expect(explorerBrowseWorktreeSubtitleHint('/repos/a/b/c')).toBe('…/b/c')
   })
 
+  it('splits Windows separators before selecting the tail', () => {
+    expect(explorerBrowseWorktreeSubtitleHint('C:\\Users\\me\\projects\\checkout')).toBe(
+      '…/projects/checkout'
+    )
+  })
+
   it('tolerates blank and missing paths', () => {
     expect(explorerBrowseWorktreeSubtitleHint('   ')).toBeUndefined()
     expect(explorerBrowseWorktreeSubtitleHint(null)).toBeUndefined()

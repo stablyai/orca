@@ -224,6 +224,7 @@ function FileExplorerFiles(): React.JSX.Element {
   const paneState = useFileExplorerTreePaneState({
     onRevealOutsideRoot: rootNavigation.revealOutsideRoot,
     activeWorktreeId,
+    gitStatusWorktreeId: browsingOther && browsedWorktreeId ? browsedWorktreeId : activeWorktreeId,
     activeRepo,
     worktreePath,
     visibleFilesWorktreePath,
