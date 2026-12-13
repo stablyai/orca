@@ -38382,7 +38382,8 @@
       "invitedAgent": "You’re asked to run this bot on your {{provider}} login instead.",
       "yoursDetailAgent": "Requests to this bot use your {{provider}} account.",
       "holderDetailAgent": "Requests to this bot use their {{provider}} account.",
-      "askMemberHintAgent": "They’re asked to run it on their {{provider}} login"
+      "askMemberHintAgent": "They’re asked to run it on their {{provider}} login",
+      "unknownAgent": "Couldn’t check your {{provider}} login. Orca checks it again when the bot is created."
     },
     "needs": {
       "useMyLogin": "Use my login",
@@ -38619,7 +38620,21 @@
       "ciIsolation": "CI on bot PRs",
       "baseline": "Checked at {{sha}}",
       "claudeVersion": "Claude {{version}}",
-      "agentLoginStep": "Agent login"
+      "agentLoginStep": "Agent login",
+      "linkLine": "Turns on Orca Cloud for your project “{{name}}”, with its repository, variables and declared secrets.",
+      "createLine": "Creates the Orca Cloud project “{{name}}” for {{repo}}.",
+      "turnOn": "Turn on Orca Cloud",
+      "create": "Create project",
+      "failedTitle": "Couldn’t set up {{repo}}.",
+      "title": "Set up {{repo}} on Orca Cloud",
+      "readyDescription": "The bot can use this project now. Add an install script so each run starts with dependencies installed.",
+      "description": "Bots run in an Orca Cloud project: the repository, its install script and a saved build.",
+      "backToBot": "Back to the bot",
+      "cancel": "Cancel",
+      "refused": "Orca Cloud can’t run this project as it is. Open its Orca Cloud settings to see why.",
+      "askAdmin": "Only an owner or admin can turn on Orca Cloud for this project.",
+      "missing": "This project’s Orca Cloud project no longer exists. Turn Orca Cloud off and on in its settings.",
+      "failed": "Couldn’t set this up."
     },
     "takeover": {
       "confirmTitle": "Take over “{{task}}”?",
