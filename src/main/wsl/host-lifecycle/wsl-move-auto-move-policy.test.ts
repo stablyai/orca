@@ -37,14 +37,14 @@ describe('this run’s Stage 2 switch', () => {
   it('takes the cached policy at launch, and stays off without one', async () => {
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
-    cachePolicy({ autoMoveStage2: true })
+    cachePolicy({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
     noteWslMoveAutoMoveLive(true)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(true)
   })
 
   it("waits for this run's download before it is on, and an unreachable one keeps it waiting", async () => {
-    cachePolicy({ autoMoveStage2: true })
+    cachePolicy({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
     noteWslMoveAutoMoveDownloadFailed('unavailable')
@@ -66,7 +66,7 @@ describe('this run’s Stage 2 switch', () => {
 
   it('stays off when the launch environment closed the gate', async () => {
     vi.stubEnv('ORCA_INTERNAL_WSL_HOSTS', '0')
-    cachePolicy({ autoMoveStage2: true })
+    cachePolicy({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
@@ -93,7 +93,7 @@ describe('this run’s Stage 2 switch', () => {
 
   it('keeps a switch-off downloaded before the launch read', async () => {
     noteWslMoveAutoMoveLive(false)
-    cachePolicy({ autoMoveStage2: true })
+    cachePolicy({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3')
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
