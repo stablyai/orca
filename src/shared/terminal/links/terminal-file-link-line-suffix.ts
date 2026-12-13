@@ -2,11 +2,11 @@ import { parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
-// Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; OCaml/Reason/Coq `..., characters 5-10`
-// (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
+// Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
+// OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, line | line: )(\d+)(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, line | line: |: line )(\d+)(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -102,6 +102,53 @@ function withParenLineSuffix(
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
+// Babel prints `SyntaxError: path: <message> (<line>:<col>)` with a 0-based column; Prettier prints
+// `path: SyntaxError: <message> (<line>:<col>)` with a 1-based one. Only a location ending the line counts, so
+// prose that merely mentions a range is not read as one.
+const LINE_END_LOCATION_REGEX = /\((\d+):(\d+)\)\s*$/
+const MESSAGE_SEPARATOR = ': '
+const PRETTIER_MESSAGE_SEPARATOR = ': SyntaxError: '
+
+type LineEndLocation = {
+  lineStartIndex: number
+  lineDigits: string
+  columnDigits: string
+}
+
+// Why once per line: rescanning to the line end for every link is quadratic on long lines of `path: ` pairs.
+function readLineEndLocation(lineText: string): LineEndLocation | null {
+  const match = LINE_END_LOCATION_REGEX.exec(lineText)
+  if (!match) {
+    return null
+  }
+  return {
+    lineStartIndex: lineText.lastIndexOf('\n', match.index) + 1,
+    lineDigits: match[1],
+    columnDigits: match[2]
+  }
+}
+
+function withMessageLocationSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string,
+  lineEnd: LineEndLocation | null
+): ParsedTerminalFileLink {
+  if (
+    link.line !== null ||
+    !lineEnd ||
+    link.endIndex < lineEnd.lineStartIndex ||
+    !lineText.startsWith(MESSAGE_SEPARATOR, link.endIndex)
+  ) {
+    return link
+  }
+  const isPrettierError = lineText.startsWith(PRETTIER_MESSAGE_SEPARATOR, link.endIndex)
+  const location = parseLineColumn(
+    lineEnd.lineDigits,
+    isPrettierError ? lineEnd.columnDigits : oneBasedColumnDigits(lineEnd.columnDigits)
+  )
+  return location.line === null ? link : { ...link, ...location }
+}
+
 // Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`, both counted from 1;
 // the path scanner already read the line.
 const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
@@ -118,16 +165,16 @@ function withTrailingColumnSuffix(
   return isPositiveSafeInteger(column) ? { ...link, column } : link
 }
 
-/** Read the line and column a tool prints right after a link path, when the path itself carried none. */
-export function withTerminalLineSuffix(
-  link: ParsedTerminalFileLink,
+/** Reads the line and column a tool prints right after a link path in `lineText`, when the path itself carried none. */
+export function createTerminalLineSuffixReader(
   lineText: string
-): ParsedTerminalFileLink {
-  return withTrailingColumnSuffix(
-    withToolLineSuffix(
-      withParenLineSuffix(withQuotedLineSuffix(link, lineText), lineText),
-      lineText
-    ),
-    lineText
-  )
+): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
+  const lineEnd = readLineEndLocation(lineText)
+  return (link) => {
+    let resolved = withQuotedLineSuffix(link, lineText)
+    resolved = withParenLineSuffix(resolved, lineText)
+    resolved = withToolLineSuffix(resolved, lineText)
+    resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
+    return withTrailingColumnSuffix(resolved, lineText)
+  }
 }
