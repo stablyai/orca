@@ -24,7 +24,7 @@ import {
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
-import { withClaudeArtifactDefault } from './claude-artifact-env'
+import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
@@ -74,6 +74,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   resolveCommand?: ClaudeEnvDeps['resolveCommand']
   /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
   resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
+  /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
+  artifactTool?: () => boolean
   /** Host attachment store outside the workspace, granted to the agent at launch. */
   attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
@@ -217,7 +219,7 @@ export function claudeStructuredLaunchPart(
       (base) =>
         withNativeChatVisualsEnv(
           {
-            ...withClaudeArtifactDefault(base),
+            ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
           },

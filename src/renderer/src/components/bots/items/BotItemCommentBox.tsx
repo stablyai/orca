@@ -230,9 +230,11 @@ function BotItemCommentField({
   const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
+    box,
     input: () => input.current,
     field,
     composer,
+    isComposing: ime.isComposing,
     reply,
     setDraft,
     holdEscape

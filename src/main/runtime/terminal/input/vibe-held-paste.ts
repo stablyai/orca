@@ -1,5 +1,5 @@
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
-import { sanitizeAgentPromptText } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { sanitizeAgentPromptText } from '../../../../shared/agent-launch/startup/agent-prompt-sanitize'
 
 export function guardVibeRetryInput(
   write: (bytes: string) => boolean,

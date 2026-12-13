@@ -75,8 +75,17 @@ export function analyzeAgentChoiceArgs(
 }
 
 export function singleSourceModelFromArgs(agent: TuiAgent, rawArgs: string): string | undefined {
-  const models = analyzeAgentChoiceArgs(agent, rawArgs).occurrences.filter(
-    (entry) => entry.key === 'model' && entry.source
+  return uniqueSourceArgValue(agent, rawArgs, 'model')
+}
+
+/** The value raw args give `key` when their source text names it exactly once. */
+export function uniqueSourceArgValue(
+  agent: TuiAgent,
+  agentArgs: string,
+  key: 'model' | 'effort'
+): string | undefined {
+  const values = analyzeAgentChoiceArgs(agent, agentArgs).occurrences.filter(
+    (entry) => entry.key === key && entry.source
   )
-  return models.length === 1 ? models[0].value : undefined
+  return values.length === 1 ? values[0].value : undefined
 }

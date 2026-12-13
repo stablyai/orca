@@ -1,4 +1,5 @@
 import { AGENT_SESSION_VIBE_RESUME_RUNTIME_CAPABILITY as VIBE_RESUME } from '../../../shared/agent-session/lifecycle/resume/agent-session-resume-runtime-capabilities'
+import * as host from '../host-runtime-capabilities'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
@@ -13,16 +14,13 @@ import {
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
-import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from './runtime-status-page-hosting-capabilities'
+import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import { isBrowserEngineSidecarLaunch } from '../rpc/callers/browser-engine-sidecar-launch'
 import {
   hasOrcaServerSignInInstalled,
   orcaAccountRuntimeCapabilities
 } from '../../orca-profiles/orca-server-sign-in-slot'
-import {
-  googleRuntimeCapabilities,
-  hasGoogleConnectInstalled
-} from '../../google/google-connect-slot'
+import * as google from '../../google/google-connect-slot'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
@@ -80,10 +78,7 @@ import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktre
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from './platform-probe/runtime-machine-name'
 import { getManagedServerActions } from './management/managed-server-actions-registry'
 import { isRemoteServerUpdaterConfigured } from './management/remote-server-updater'
-import {
-  REMOTE_SERVER_UPDATE_CAPABILITY,
-  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import * as update from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
 import {
@@ -138,7 +133,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const wslMovedPaneHistory =
       localWslSource || process.env[ORCA_E2E_WSL_MOVE_DESTINATION_ENV] === '1'
     const hasOrcaAccount = hasOrcaServerSignInInstalled()
-    const hasGoogleConnect = hasGoogleConnectInstalled()
+    const hasGoogleConnect = google.hasGoogleConnectInstalled()
     const hasManagedServer = Boolean(getManagedServerActions())
     const hasRecipeVmWaker = Boolean(getRecipeVmWaker())
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
@@ -151,7 +146,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const supportsFloatingWorkspaceBrowser = hasRenderer
       ? floatingWorkspaceEnabled
       : hasOffscreen || hasHeadlessCommands || canHostClientPages
+    const consent = host.agentCliConsentOwner(this) !== undefined
+    const autoUpdate = host.supportsAgentCliAutoUpdate()
     const capabilitiesMask =
+      host.cliCapabilityMask(consent, autoUpdate) |
       (hasRenderer ? 1 : 0) |
       (hasOffscreen ? 1 << 1 : 0) |
       (hasHeadlessCommands ? 1 << 2 : 0) |
@@ -209,13 +207,16 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (!disableAuthSessionTabs ||
             capability !== SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY) &&
           (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY || durablePromptDelivery) &&
-          (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
-          (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
+          (capability !== update.REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
+          (capability !== update.REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
           // Only hosts running their own usage poller can consume saved keys or spend Claude resets.
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(
+        ...(consent && autoUpdate ? ['agent-cli-receipts.v1'] : []),
+        ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
+        ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
@@ -229,7 +230,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),
         ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
-        ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
+        ...(hasGoogleConnect ? google.googleRuntimeCapabilities() : []),
         ...(hasManagedServer
           ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]
           : []),
@@ -285,11 +286,9 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     }
     const gitBashAvailable =
       process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
+    const configuredShell = settings?.terminalWindowsShell ?? null
     const terminalWindowsShell =
-      resolveAvailableWindowsTerminalShell(
-        settings?.terminalWindowsShell ?? null,
-        gitBashAvailable
-      ) ?? null
+      resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
     return {
       runtimeId: this.runtimeId,
       rendererGraphEpoch: this.rendererGraphEpoch,

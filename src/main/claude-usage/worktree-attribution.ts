@@ -1,5 +1,9 @@
 import { realpath } from 'node:fs/promises'
 import { resolveUsageWorktreePaths } from '../usage/worktree-attribution/usage-worktree-resolver'
+import {
+  defaultUsageProjectLabel,
+  normalizeComparablePath
+} from '../usage/worktree-attribution/usage-path-comparison'
 import type { ClaudeUsageAttributedTurn, ClaudeUsageParsedTurn } from './types'
 
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
@@ -8,28 +12,12 @@ export type ClaudeUsageWorktreeRef = UsageScanWorktreeRef
 
 export type ClaudeUsageWorktreeLookup = (cwd: string) => Promise<ClaudeUsageWorktreeRef | null>
 
-function getDefaultProjectLabel(cwd: string | null): string {
-  if (!cwd) {
-    return 'Unknown location'
-  }
-  const parts = cwd.replace(/\\/g, '/').split('/').filter(Boolean)
-  if (parts.length >= 2) {
-    return parts.slice(-2).join('/')
-  }
-  return parts.at(-1) ?? cwd
-}
-
 async function resolvePath(pathValue: string): Promise<string | null> {
   try {
     return normalizeComparablePath(await realpath(pathValue))
   } catch {
     return null
   }
-}
-
-function normalizeComparablePath(pathValue: string): string {
-  const normalized = pathValue.replace(/\\/g, '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 type WorktreeLocation = { path: string; target: string; worktree: ClaudeUsageWorktreeRef }
@@ -113,7 +101,7 @@ export async function attributeClaudeUsageTurns(
     let repoId: string | null = null
     let worktreeId: string | null = null
     let projectKey = 'unscoped'
-    let projectLabel = getDefaultProjectLabel(turn.cwd)
+    let projectLabel = defaultUsageProjectLabel(turn.cwd)
 
     if (turn.cwd) {
       let worktree = worktreeByCwd.get(turn.cwd)

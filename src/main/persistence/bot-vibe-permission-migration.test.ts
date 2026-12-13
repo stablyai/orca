@@ -50,10 +50,12 @@ it.each([true, false])(
       await closeTestStores()
       store = createStore()
       expect(store.getBots().find((bot) => bot.id === vibe.id)?.permissionMode).toBe('ask')
-      store.saveBot({
-        ...store.getBots().find((bot) => bot.id === vibe.id)!,
-        permissionMode: 'auto'
-      })
+      store.saveBot(
+        { ...store.getBots().find((bot) => bot.id === vibe.id)!, permissionMode: 'auto' },
+        { ...vibe, id: 'second-vibe' },
+        { ...claude, name: 'Renamed Claude' }
+      )
+      expect(store.getBots().map((bot) => bot.id)).toEqual([vibe.id, claude.id, 'second-vibe'])
       store.saveBotOfferDraft({ ...draft, permissionMode: 'auto' })
       await store.flushAsync()
       await closeTestStores()
@@ -63,6 +65,14 @@ it.each([true, false])(
       store = createStore()
       const smart = store.getBots().find((bot) => bot.id === vibe.id)!
       expect(botStartingPermission(smart, 'ask').mode).toBe('auto')
+      expect(store.getBots().find((bot) => bot.id === 'second-vibe')).toMatchObject({
+        permissionMode: 'auto',
+        vibeSmartApproval: true
+      })
+      expect(store.getBots().find((bot) => bot.id === claude.id)).toMatchObject({
+        name: 'Renamed Claude',
+        permissionMode: 'auto'
+      })
       expect(
         store.getBotsIncludingPending().find((bot) => bot.id === draft.id)?.permissionMode
       ).toBe('auto')

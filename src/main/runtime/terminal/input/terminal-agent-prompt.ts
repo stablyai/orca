@@ -29,10 +29,7 @@ import {
 } from './agent-prompt-submission-verification'
 import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
-import {
-  prepareWindowsAntigravityPromptWrite,
-  type ResolvedTerminalAgentPromptWrite
-} from './windows-antigravity-prompt-file'
+import * as windows from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
 import { guardVibeRetryInput } from './vibe-held-paste'
 
@@ -94,7 +91,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let enteredAt = 0
     let renderWait: RuntimeTerminalPromptSubmit['renderWait']
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
-    let activeWrite: ResolvedTerminalAgentPromptWrite
+    let activeWrite: windows.ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
     let renderGate: ReturnType<
       OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
@@ -121,7 +118,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         await prepSafe
       }
       activeWrite = await waitForAgentPromptPromise(
-        prepareWindowsAntigravityPromptWrite({
+        windows.prepareWindowsAntigravityPromptWrite({
           platform: writeHostPlatform,
           pty: this.ptysById.get(ptyId),
           pastePayload,
@@ -218,9 +215,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     } finally {
       renderGate?.dispose()
     }
+    const agent = this.getPtyAgent(ptyId)
+    // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
       ? 0
-      : submitWithPaste
+      : submitWithPaste && agent !== 'omp'
         ? 1
         : 1 +
           (await this.resubmitHeldAgentPromptForSend(
@@ -239,7 +238,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               inputStillCurrent: input.isCurrent,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,
-                this.getPtyAgent(ptyId),
+                agent,
                 activeWrite.pastePayload
               )
             }

@@ -28,10 +28,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
-import {
-  sendAgentTurn,
-  type StructuredAgentTurnHost
-} from '../../../../orchestration/turn-delivery/send-agent-turn'
+import * as turns from '../../../../orchestration/turn-delivery/send-agent-turn'
 import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
@@ -250,7 +247,7 @@ function reasonClause(reason: string | null | undefined): string {
 }
 
 /** What a preamble send reads of the host. */
-type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
+type StructuredWorkerPreambleHost = turns.StructuredAgentTurnHost & {
   reads: Pick<StructuredAgentSessionHost['reads'], 'agentStarting'>
   deps: {
     store: Pick<
@@ -283,7 +280,7 @@ export async function sendStructuredWorkerPreamble(args: {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
   const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
-  const outcome = await sendAgentTurn({
+  const outcome = await turns.sendAgentTurn({
     kind: 'structured-session',
     host: args.host,
     sessionId: args.sessionId,
@@ -311,8 +308,9 @@ export function preambleDispatchState(
     return submission.dispatchState
   }
   if (submission?.dispatchState === 'rejected') {
+    const fact = readAgentSessionFailureFact(submission.rejection)
     // Name the failure detail unless the reason already quotes it.
-    const detail = agentSessionFailureDetailText(readAgentSessionFailureFact(submission.rejection))
+    const detail = agentSessionFailureDetailText(fact)
     const quoted = detail ? quotedProviderDetail(detail) : ''
     const detailClause =
       quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
@@ -321,7 +319,14 @@ export function preambleDispatchState(
       'dispatch_preamble_undelivered',
       `The dispatch preamble was not delivered${
         submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.${detailClause}`
+      }: ${reasonClause(submission.reason)}.${detailClause}`,
+      fact
+        ? {
+            failureKind: fact.kind,
+            ...(fact.agentUpdate ? { agentUpdate: fact.agentUpdate } : {}),
+            ...(detail ? { failureDetail: detail } : {})
+          }
+        : undefined
     )
   }
   // Only accepted proves delivery; adapter/transport unknown requires an outcome_unknown receipt that tells the coordinator to inspect.
