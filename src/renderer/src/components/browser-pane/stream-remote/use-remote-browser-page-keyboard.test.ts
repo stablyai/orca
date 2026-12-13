@@ -6,7 +6,7 @@ import { ComposingKeyboardProxy } from '@/lib/text-input/ime/composing-keyboard-
 import {
   buildRemoteClipboardCommandExpression,
   readRemoteClipboardCommandResult
-} from './remote-browser-clipboard-command'
+} from '../../../../../shared/browser/runtime/remote-browser-clipboard-command'
 import { createHarness } from './remote-browser-stream-lifecycle-test-harness'
 
 const calls = vi.hoisted((): { method: string; params: Record<string, unknown> }[] => [])

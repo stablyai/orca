@@ -5,8 +5,13 @@ import type {
   BrowserCaptureStopResult,
   BrowserConsoleResult,
   BrowserPdfResult,
-  BrowserEvalResult
+  BrowserEvalResult,
+  BrowserCopySelectionResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import {
+  buildRemoteClipboardCommandExpression,
+  readRemoteClipboardCommandResult
+} from '../../../../shared/browser/runtime/remote-browser-clipboard-command'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
@@ -76,5 +81,23 @@ export class RuntimeBrowserCapture {
     return this.targets
       .requireAgentBrowserBridge()
       .evaluate(params.expression, target.worktreeId, target.browserPageId, signal)
+  }
+
+  /** Reads the page's selection through the shared copy script; unlike browser.eval, a caller cannot supply script. */
+  async browserCopySelection(
+    params: BrowserCommandTargetParams,
+    signal?: AbortSignal
+  ): Promise<BrowserCopySelectionResult> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    const evaluated = await this.targets
+      .requireAgentBrowserBridge()
+      .evaluate(
+        buildRemoteClipboardCommandExpression('copy', null, ''),
+        target.worktreeId,
+        target.browserPageId,
+        signal
+      )
+    const { text, tooLarge, forwardKeypress } = readRemoteClipboardCommandResult(evaluated)
+    return { text, tooLarge, forwardKeypress }
   }
 }

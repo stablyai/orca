@@ -13,6 +13,13 @@ export const browserNavigationSettledSchema = z
 // Twelve other commands inspect refusal only (back/forward/reload, five pointer, two keyboard, two dialog); do not require unread result members.
 export const browserCommandUnreadReplySchema = z.unknown()
 
+// Host's selection read for the phone's clipboard; forwardKeypress means focus sat in a frame the page script cannot reach.
+export const browserCopySelectionReplySchema = z.looseObject({
+  text: z.string(),
+  tooLarge: z.boolean(),
+  forwardKeypress: z.boolean()
+})
+
 // Open string: a newer host's outcome still reads; only 'answered' means the page got the answer.
 export const browserPagePromptAnswerReplySchema = z.looseObject({ result: z.string() })
 

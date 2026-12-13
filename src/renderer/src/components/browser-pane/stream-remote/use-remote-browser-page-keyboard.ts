@@ -32,7 +32,7 @@ import {
 } from './remote-browser-stream-errors'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
-import { buildRemoteExecCommandExpression } from './remote-browser-clipboard-command'
+import { buildRemoteExecCommandExpression } from '../../../../../shared/browser/runtime/remote-browser-clipboard-command'
 import {
   runRemoteClipboardCommand,
   sendRemoteKeypressWithClipboard

@@ -67,6 +67,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserScreenshot',
   'browserScreencast',
   'browserEval',
+  'browserCopySelection',
   'browserTabList',
   'browserOwnListTabs',
   'browserProceedCertificate',
