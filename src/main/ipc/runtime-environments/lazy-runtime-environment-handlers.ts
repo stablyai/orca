@@ -60,7 +60,10 @@ export function registerLazyRuntimeEnvironmentHandlers(
   const { store, getUserDataPath, invalidateTransport } = options
 
   registerLazyIpcHandleGroup(
-    ['runtimeEnvironments:prepareBrowserClientHostPlacement'],
+    [
+      'runtimeEnvironments:prepareBrowserClientHostPlacement',
+      'runtimeEnvironments:browserClientHostViewer'
+    ],
     async (ipc) => {
       const { registerRuntimeEnvironmentBrowserClientHostHandler } =
         await import('./browser-hosting/runtime-environment-browser-client-host-handler')

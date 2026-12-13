@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
 import { useCallback } from 'react'
@@ -20,10 +21,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
+    isProjectRowOpen,
     openWorkspaceCreate,
     projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
+    reportProjectRowError,
     setError,
     setGithubProjectTable,
     setProjectCommentDraft,
@@ -44,7 +47,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
       const kind = projectRowType(row)
       const repo = findProjectRowRepo(row, githubHost)
       if (!kind || !row.content.number || !row.content.url) {
-        setError('Add the project item repository to Orca before creating a workspace.')
+        setError(
+          translate(
+            'tasks.projectBoard.addRepoBeforeCreateWorkspace',
+            'Add the project item repository to Orca before creating a workspace.'
+          )
+        )
         return
       }
       if (!repo) {
@@ -102,7 +110,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
       const type = projectRowType(row)
       const slug = splitRepositorySlug(row.content.repository)
       if (!type || !slug || !row.content.number) {
-        setProjectRowDetailError('This project item cannot be edited from mobile.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.projectBoard.itemNotEditableOnMobile',
+            'This project item cannot be edited from mobile.'
+          )
+        )
         return
       }
       setProjectMutating(true)
@@ -138,7 +151,10 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               )
         const result = updated
         if (result.ok === false) {
-          throw new Error(result.error?.message ?? 'Failed to update GitHub item')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
+          )
         }
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
@@ -178,14 +194,19 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               }
             : table
         )
-        if (updates.body !== undefined) {
+        if (updates.body !== undefined && isProjectRowOpen(row)) {
           setProjectRowDetail((current) =>
             current?.provider === 'github' ? { ...current, body: updates.body ?? '' } : current
           )
         }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update item')
+        reportProjectRowError(
+          row,
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.updateItemFailed', 'Failed to update item')
+        )
       } finally {
         setProjectMutating(false)
       }
@@ -204,6 +225,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         return
       }
       setProjectMutating(true)
+      setProjectRowDetailError('')
       try {
         const reply = await githubProjectCommentWrite.request(
           client,
@@ -218,10 +240,13 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         )
         const result = githubProjectCommentWrite.interpret(reply)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to add comment')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+          )
         }
         setProjectCommentDraft('')
-        if (result.comment) {
+        if (result.comment && isProjectRowOpen(row)) {
           setProjectRowDetail((current) =>
             current?.provider === 'github'
               ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
@@ -231,7 +256,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to add comment')
+        reportProjectRowError(
+          row,
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+        )
       } finally {
         setProjectMutating(false)
       }
@@ -248,7 +278,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
       const commentId = Number(comment.id)
       const body = projectEditingCommentDraft.trim()
       if (!slug || !Number.isInteger(commentId) || commentId <= 0 || !body) {
-        setProjectRowDetailError('This project comment cannot be edited from mobile.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.projectBoard.commentNotEditableOnMobile',
+            'This project comment cannot be edited from mobile.'
+          )
+        )
         return
       }
       setProjectMutating(true)
@@ -270,7 +305,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           throw new Error(
             typeof result.error === 'string'
               ? result.error
-              : (result.error?.message ?? 'Failed to edit comment')
+              : (result.error?.message ??
+                  translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment'))
           )
         }
         setProjectRowDetail((current) =>
@@ -287,7 +323,11 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectEditingCommentDraft('')
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to edit comment')
+        setProjectRowDetailError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment')
+        )
       } finally {
         setProjectMutating(false)
       }

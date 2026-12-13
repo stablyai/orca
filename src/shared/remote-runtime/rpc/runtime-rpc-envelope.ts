@@ -1,6 +1,6 @@
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 // Share envelopes across CLI/desktop/non-Electron clients without client-to-client imports.
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { OrchestrationCompatibilityEvidence } from '../../orchestration/orchestration-compatibility-evidence'
 import type { RemoteOwnedPeerRun } from '../../orchestration/remote-owned-wire'
@@ -93,6 +93,8 @@ export type RuntimeOrchestrationEnvelope = {
   orchestrationPeerRun?: RemoteOwnedPeerRun
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** A paired machine's own host this call is relayed to (runtime.client-relay.v1); absent runs it there. */
+  executionHost?: `runtime:${string}`
 }
 
 /** Which runtime a request is meant for; a host that is not that runtime refuses it before any handler. */

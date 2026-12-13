@@ -57,7 +57,7 @@ function cachedWorktreeHostId(worktree: CachedWorktreeHost): ExecutionHostId | n
 /** Match window save routing for same-id repos: prefer holding partitions unless listing contradicts them, use shared primary for duplicates, then runtime owner or local fallback. */
 export function resolveTwinRepoSessionHostId(
   store: TwinRepoStore,
-  repos: readonly Repo[],
+  repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[],
   repoId: string,
   worktreeId: string,
   cachedWorktrees: readonly CachedWorktreeHost[] | null

@@ -21,6 +21,15 @@ export const DELETED_CHATS_BYTES_BUCKETS = [
   'gte_10gb'
 ] as const
 
+export const CHAT_HISTORY_CLEANUP_BYTES_BUCKETS = [
+  '0',
+  'lt_10mb',
+  '10mb_100mb',
+  '100mb_1gb',
+  '1gb_10gb',
+  'gte_10gb'
+] as const
+
 export const DELETED_CHATS_DURATION_BUCKETS = [
   'lt_1s',
   '1s_10s',
@@ -30,22 +39,72 @@ export const DELETED_CHATS_DURATION_BUCKETS = [
   'gte_1h'
 ] as const
 
+export const CHAT_HISTORY_CLEANUP_OUTCOMES = [
+  'completed',
+  'budget_resumed',
+  'skipped_catalog_incomplete',
+  'skipped_no_nested_parents',
+  'timed_out',
+  'failed'
+] as const
+
+export const CHAT_HISTORY_CLEANUP_KEPT_REASONS = [
+  'none',
+  'unsupported_agent',
+  'no_writer_locks',
+  'open_in_codex',
+  'idle_grace',
+  'uncopied',
+  'active_or_open',
+  'resumed_elsewhere',
+  'fork_referenced',
+  'attached_child',
+  'spawned_child',
+  'fork_index_incomplete',
+  'empty_plain_with_compressed_sibling',
+  'archive_restored_during_scan',
+  'protected_root',
+  'changed_mid_check',
+  'unreadable',
+  'invalid_stem',
+  'codex_reconciliation_skipped',
+  'still_allowed_false',
+  'listed_claim',
+  'not_in_parent',
+  'still_exists'
+] as const
+
 const count = lazyZodSchema(() => z.enum(DELETED_CHATS_COUNT_BUCKETS))
+const cleanupBytes = lazyZodSchema(() => z.enum(CHAT_HISTORY_CLEANUP_BYTES_BUCKETS))
 const duration = lazyZodSchema(() => z.enum(DELETED_CHATS_DURATION_BUCKETS))
 
-/** One cleanup run's sweep of chats whose workspace folder is gone. */
-export const deletedChatsSweepSchema = lazyZodSchema(() =>
+/** One cleanup run's sweep of chats whose workspace folder is gone (including skips, timeouts and failures). */
+export const chatHistoryCleanupRunSchema = lazyZodSchema(() =>
   z
     .object({
       trigger: z.enum(['startup', 'hourly', 'settings', 'run-now', 'cli', 'retry']),
+      outcome: z.enum(CHAT_HISTORY_CLEANUP_OUTCOMES),
       orca_chats_on: z.boolean(),
       transcripts_on: z.boolean(),
-      orca_chats_bucket: count,
-      orca_failed_bucket: count,
-      // Left for a later sweep while an older Orca's copy of the chat is still being converted.
-      orca_skipped_bucket: count,
-      transcripts_bucket: count,
-      transcripts_failed_bucket: count,
+      nested_parents_bucket: count,
+      orca_chats_deleted_bucket: count,
+      orca_chats_bytes_bucket: cleanupBytes,
+      orca_chats_kept_bucket: count,
+      orca_chats_failed_bucket: count,
+      claude_deleted_bucket: count,
+      claude_bytes_bucket: cleanupBytes,
+      claude_kept_bucket: count,
+      claude_failed_bucket: count,
+      codex_deleted_bucket: count,
+      codex_bytes_bucket: cleanupBytes,
+      codex_kept_bucket: count,
+      codex_failed_bucket: count,
+      other_agents_deleted_bucket: count,
+      other_agents_bytes_bucket: cleanupBytes,
+      other_agents_kept_bucket: count,
+      other_agents_failed_bucket: count,
+      out_of_scope_bucket: count,
+      top_kept_reason: z.enum(CHAT_HISTORY_CLEANUP_KEPT_REASONS),
       elapsed_ms_bucket: duration
     })
     .strict()

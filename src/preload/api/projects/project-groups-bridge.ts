@@ -9,6 +9,8 @@ export const projectGroupsApi = {
   update: (args) => ipcRenderer.invoke('projectGroups:update', args),
   updateMany: (args) => ipcRenderer.invoke('projectGroups:updateMany', args),
   delete: (args) => ipcRenderer.invoke('projectGroups:delete', args),
+  upgradeToMultiRepoProject: (args) =>
+    ipcRenderer.invoke('projectGroups:upgradeToMultiRepoProject', args),
   moveProject: (args) => ipcRenderer.invoke('projectGroups:moveProject', args),
   scanNested: (args) => ipcRenderer.invoke('projectGroups:scanNested', args),
   cancelNestedScan: (args) => ipcRenderer.invoke('projectGroups:cancelNestedScan', args),

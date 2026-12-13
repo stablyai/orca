@@ -170,6 +170,8 @@ export async function seedTaskProviders(
     store.setState({
       listJiraIssues: async () => issues,
       searchJiraIssues: async () => issues,
+      // Keep the seeded preflight when TaskPage refreshes on mount.
+      refreshPreflightStatus: async () => {},
       preflightStatus: {
         git: { installed: true },
         gh: { installed: true, authenticated: true },

@@ -9,7 +9,13 @@ import {
   formatAutomationPrecheckFailure
 } from '../../../shared/automations/launch/automation-precheck'
 import type { AutomationMainLauncher, AutomationLaunch } from '../launch/automation-launch'
-import { AutomationRunLaunchError } from '../launch/automation-launch'
+import {
+  AutomationRetryableStartError,
+  AutomationRunLaunchError
+} from '../launch/automation-launch'
+import { keptProviderRelayUnreachableWithin } from '../../provider-relay/provider-relay-kept-rebind'
+import { BotSessionRefusedError } from '../../bots/bot-session-refused-error'
+import { wireRefusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {
   automationRunFailure,
@@ -118,6 +124,12 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         error instanceof AutomationDispatchRefusedError
           ? error.failure
           : heldForStoppedWslDistro(error)
+      const retryableStart =
+        !refusal &&
+        (error instanceof AutomationRetryableStartError ||
+          keptProviderRelayUnreachableWithin(error) ||
+          (error instanceof BotSessionRefusedError &&
+            wireRefusalIsTransientStartFailure(error.data.refusal)))
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
@@ -126,6 +138,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         // counts as launched at the dispatch-start time.
         ...(error instanceof AutomationRunLaunchError && openedAgent(error.target)
           ? { launchedAt: dispatchedAt }
+          : {}),
+        ...(retryableStart
+          ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
         ...(refusal ?? (expired ? handOff.failure : { error: describeDispatchError(error) }))
@@ -194,7 +209,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             outputSnapshot: completion.outputSnapshot ?? null,
             error: completion.error ?? null,
             errorCode: completion.errorCode ?? null,
-            errorParams: completion.errorParams ?? null
+            errorParams: completion.errorParams ?? null,
+            ...(completion.notStarted ? { notStarted: true as const } : {}),
+            ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {})
           }),
         (error) =>
           ctx.markDispatchResult({

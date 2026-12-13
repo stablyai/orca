@@ -12,22 +12,35 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
+import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { RemoteServerUpdateStatus } from './RemoteServerUpdateStatus'
 import {
   getRemoteServerEntryHelp as entryHelp,
   getRemoteServerVersionDescription as versionDescription
 } from './remote-server-update-entry-copy'
+import { appStoreActions } from '@/store/actions'
 
 let getUpdateDialogTrigger: (() => HTMLElement | null) | undefined
+// A modifier-click's release track, for the checks of the opening it started.
+let openingCheckOptions: { openingId: number; options: UpdateCheckOptions } | undefined
 
-export function openRemoteServerUpdateDialog(getTrigger: () => HTMLElement | null): void {
+export function openRemoteServerUpdateDialog(
+  getTrigger: () => HTMLElement | null,
+  checkOptions?: UpdateCheckOptions
+): void {
   const state = useAppStore.getState()
   if (!state.remoteServerUpdateDialogOpen) {
     getUpdateDialogTrigger = getTrigger
     state.setRemoteServerUpdateDialogOpen(true)
+    const { remoteServerUpdateDialogOpeningId } = useAppStore.getState()
+    openingCheckOptions = checkOptions
+      ? { openingId: remoteServerUpdateDialogOpeningId, options: checkOptions }
+      : undefined
   }
 }
 
@@ -140,13 +153,13 @@ function ServerUpdateRow({
 export function RemoteServerUpdateDialog(): React.JSX.Element {
   const t = useTranslate()
   const open = useAppStore((state) => state.remoteServerUpdateDialogOpen)
-  const setOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
-  const entryMap = useAppStore((state) => state.remoteServerUpdates)
+  const setOpen = appStoreActions.setRemoteServerUpdateDialogOpen
+  const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const start = useAppStore((state) => state.startRemoteServerUpdates)
+  const refresh = appStoreActions.refreshRemoteServerUpdates
+  const start = appStoreActions.startRemoteServerUpdates
   const eligible = entries.filter(
     (entry) => entry.phase === 'available' || entry.phase === 'failed'
   )
@@ -154,7 +167,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
     entries.length > 0 &&
     !checking &&
     !running &&
-    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated')
+    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated') &&
+    !entries.some(isRemoteServerCurrentButOlderThanClient)
   const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
   const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
@@ -181,31 +195,52 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
     null
   )
   const [failedIn, setFailedIn] = useState<number | null>(null)
+  // The store clears `checking` before this dialog receives the check its refresh returned, so the
+  // dialog tracks its own refresh until it settles; otherwise that gap starts another check.
+  const [refreshingIn, setRefreshingIn] = useState<number | null>(null)
   const refreshFailed = failedIn === openingId
   const currentCheck =
     owned?.openingId === openingId && owned.check.revision === revision ? owned.check : null
   const runRefresh = useCallback((): void => {
-    const startedIn = useAppStore.getState().remoteServerUpdateDialogOpeningId
+    const store = useAppStore.getState()
+    // Skip when the store would skip: a refresh that returns no check keeps the marker set, so
+    // this opening would not re-check once the running check or update ends.
+    if (store.remoteServerUpdatesChecking || store.remoteServerUpdatesRunning) {
+      return
+    }
+    const startedIn = store.remoteServerUpdateDialogOpeningId
     setFailedIn(null)
+    setRefreshingIn(startedIn)
     // A check that settles after a close or reopen belongs to an earlier opening and must not
     // replace or fail the current one's.
     const stillCurrent = (): boolean =>
       useAppStore.getState().remoteServerUpdateDialogOpeningId === startedIn
-    void refresh().then(
+    const options =
+      openingCheckOptions?.openingId === startedIn ? openingCheckOptions.options : undefined
+    void refresh(options).then(
       (check) => {
+        // Clearing the marker without a check would re-arm the effect and refresh in a loop.
         if (check && stillCurrent()) {
+          setRefreshingIn(null)
           setOwned({ check, openingId: startedIn })
         }
       },
       () => {
         if (stillCurrent()) {
+          setRefreshingIn(null)
           setFailedIn(startedIn)
         }
       }
     )
   }, [refresh])
   // Each opening gets its own check, so the opening id is a dependency too.
-  const needsCheck = open && currentCheck === null && !refreshFailed && !checking && !running
+  const needsCheck =
+    open &&
+    currentCheck === null &&
+    !refreshFailed &&
+    refreshingIn !== openingId &&
+    !checking &&
+    !running
   useEffect(() => {
     if (needsCheck) {
       runRefresh()

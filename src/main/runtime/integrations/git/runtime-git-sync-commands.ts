@@ -24,6 +24,7 @@ import type {
   LocalBaseBranchSyncScope,
   LocalBaseBranchSyncStatus
 } from '../../../git/worktrees/creation/local-base-branch-sync-commands'
+import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
 import {
   localGitOptionsForTarget,
   requireLocalRuntimeGitRoute,
@@ -136,9 +137,15 @@ export class RuntimeGitSyncCommands {
     expectedUpstream: GitForkSyncExpectedUpstream
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const localGitExecOptions = {
+      ...localGitOptionsForTarget(target),
+      admissionTier: 'interactive' as const
+    }
     return requireRuntimeGitProvider(target).syncForkDefaultBranch(
       target.worktree.path,
-      expectedUpstream
+      expectedUpstream,
+      (_originPath, signal) =>
+        fetchGitHubForkParent(target.worktree.path, null, { localGitExecOptions, signal })
     )
   }
 

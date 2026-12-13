@@ -13,6 +13,23 @@ const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'tool_call_update'
 ])
 
+function emitOptionsReported(
+  session: Pick<
+    AcpStructuredSession,
+    'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
+  >,
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  onEvent?.({
+    type: 'options-reported',
+    sessionId: session.sessionId,
+    fence: session.fence,
+    acquisitionGeneration: session.acquisitionGeneration,
+    reportedOptions: session.options.observedCurrent(session.permissionModes),
+    catalogListing: { models: session.options.read().models }
+  })
+}
+
 /** Hints deferred permission retries and reports observed option updates for a ready session. */
 export function reportAcpReadySessionUpdate(
   session: AcpStructuredSession,
@@ -25,14 +42,17 @@ export function reportAcpReadySessionUpdate(
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
   if (reportsAcpOptions(update)) {
-    onEvent?.({
-      type: 'options-reported',
-      sessionId: session.sessionId,
-      fence: session.fence,
-      acquisitionGeneration: session.acquisitionGeneration,
-      reportedOptions: session.options.observedCurrent(session.permissionModes),
-      catalogListing: { models: session.options.read().models }
-    })
+    emitOptionsReported(session, onEvent)
+  }
+}
+
+/** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
+export function reportAcpModelOptionSwitch(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+    emitOptionsReported(session, onEvent)
   }
 }
 

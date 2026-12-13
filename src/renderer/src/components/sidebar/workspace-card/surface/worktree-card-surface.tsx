@@ -49,8 +49,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     contentIndent
   } = card
   const isSleeping = useIsSleepingWorktree(worktree.id)
+  const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
-    getWorktreeCardFrameGeometry({ flushSurface, contentIndent, statusLane })
+    getWorktreeCardFrameGeometry({
+      flushSurface,
+      contentIndent,
+      statusLane,
+      newCardStyle: newCardStyleV2
+    })
   const { content: templateContent, frame } = renderWorkspaceCardTemplate(
     card,
     DEFAULT_WORKSPACE_CARD_TEMPLATE,
@@ -63,7 +69,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   )
   const parentCardContent = newCardStyle ? (
     // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card}>{templateContent}</WorktreeCardTitleStatusProvider>
+    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+      {templateContent}
+    </WorktreeCardTitleStatusProvider>
   ) : (
     templateContent
   )
@@ -76,7 +84,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         WORKTREE_CARD_SURFACE_CLASS_NAME,
         'flex flex-col',
         // A bot's line is as tall as its chat's row.
-        titleOnlyCard ? (card.compactLine ? 'py-px' : 'py-2') : 'pt-1.25 pb-1.5',
+        titleOnlyCard
+          ? card.compactLine
+            ? 'py-px'
+            : 'py-2'
+          : newCardStyleV2
+            ? 'py-1.5'
+            : 'pt-1.25 pb-1.5',
+        newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
@@ -93,6 +108,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isRuntimeDisconnected && !isDeleting && 'opacity-60'
       )}
       data-worktree-card-surface="true"
+      data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
         isActiveSurface && !isLineageDropTarget ? activeSurfaceVariant : undefined

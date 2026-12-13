@@ -8,10 +8,10 @@ import type { BotWorkWorker } from './bot-work-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readWorkers } from './bot-work-workers-read'
 import {
-  batchTaskReports,
-  dataVersion,
+  batchDispatchReports,
   DispatchWriteSequenceTracker,
   dockRevision,
+  linkedWorkerRevision,
   printKey,
   readPrints
 } from './bot-items-linked-worker-prints'
@@ -46,8 +46,8 @@ export class LinkedWorkerStates {
   private readonly refsOf = new Map<string, Set<string>>()
   private keptChars = 0
   private source: unknown = null
-  /** The last `PRAGMA data_version` a read saw. */
-  private version: number | null = null
+  /** The last logical external revision a read saw. */
+  private version: string | null = null
   /** Counts every row notice: kept reads re-check fingerprints whenever this moves. */
   private writes = 0
   /** Counts deletions or unscoped notices; attributed writes to unrelated dispatches never abort caching. */
@@ -85,7 +85,10 @@ export class LinkedWorkerStates {
 
   /** Each ref's worker, report and stop reason: kept ones when their rows are unchanged, the rest read in
    *  one batch. Left out when unreadable; null when its records are gone. */
-  async readStates(unique: readonly string[]): Promise<{
+  async readStates(
+    unique: readonly string[],
+    includeReports = true
+  ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
     stale: () => boolean
@@ -140,24 +143,26 @@ export class LinkedWorkerStates {
         workers.set(ref, worker)
       }
     }
-    // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
-    const neededTaskIds = [
-      ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
-      ...[...workers.values()].flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
-    ]
-    const taskResults = batchTaskReports(db, neededTaskIds)
-    const reasons = readWorkerDockReasons(
+    const vals = includeReports ? [...workers.values()] : []
+    const reports = batchDispatchReports(
       db,
-      [...workers.values()].flatMap((worker) => worker?.dispatchId ?? [])
+      includeReports
+        ? [
+            ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.dispatchId] : [])),
+            ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
+          ]
+        : []
     )
+    const ids = vals.flatMap((w) => w?.dispatchId ?? [])
     const { states, finished } = collectReadStatesAndFinished({
       used,
       workers,
-      taskResults,
-      reasons,
+      reports,
+      reasons: readWorkerDockReasons(db, ids),
       lineageOf,
       keptChars: this.keptChars,
-      maxReportChars: KEPT_REPORT_MAX_CHARS
+      maxReportChars: KEPT_REPORT_MAX_CHARS,
+      includeReports
     })
     return {
       states,
@@ -257,7 +262,7 @@ export class LinkedWorkerStates {
         }
         const entry = prints.get(printKey(kept))
         if (entry && !entry.hasFollowUp) {
-          this.keep(ref, { ...kept, print: entry.print, checkedAt: nowStamp })
+          this.keep(ref, { ...kept, print: entry.print, reason: entry.reason, checkedAt: nowStamp })
         }
       }
     }
@@ -270,7 +275,7 @@ export class LinkedWorkerStates {
   }
 
   private syncStamp(db: OrchestrationDb): string | null {
-    const version = dataVersion(db)
+    const version = linkedWorkerRevision(db)
     if (version !== this.version) {
       this.forgetAll()
       this.version = version
@@ -278,11 +283,11 @@ export class LinkedWorkerStates {
     return this.stampOf(db, version)
   }
 
-  private stampOf(db: OrchestrationDb, version = dataVersion(db)): string | null {
+  private stampOf(db: OrchestrationDb, version = linkedWorkerRevision(db)): string | null {
     return version === null ? null : `${this.writes}:${version}:${dockRevision(db)}`
   }
 
-  private barrierOf(db: OrchestrationDb, version = dataVersion(db)): string | null {
+  private barrierOf(db: OrchestrationDb, version = linkedWorkerRevision(db)): string | null {
     return version === null ? null : `${this.unscopedWrites}:${version}:${dockRevision(db)}`
   }
 

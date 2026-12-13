@@ -16,9 +16,11 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostBotsListing } from '../host-bot-store'
+import { pairedHostIdOfBotsKey } from '../host-bots-read'
+import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../host-bot-row-facts'
 import type { ListedBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
 import type { SettingsFeature } from '../MobileBotSettingsRoot'
 import { botShareDate, botShareErrorMessage, botShareUrlText } from './bot-share-copy'
 import { stopPhoneBotShare } from './bot-share-operations'
@@ -29,7 +31,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type SettingsContext = {
   client: RpcClient | null
-  routeBot: { bot: { id: string; name: string }; avatar: MobileBotAvatarSource }
+  routeBot: { bot: { id: string; name: string }; avatar: MobileBotAvatarSource; hostKey?: string }
   showToast: (message: string, durationMs?: number) => void
   online: boolean
   hostName: string
@@ -48,7 +50,10 @@ export function useMobileBotSharingSettings(
   banner: ReactNode
 ): SettingsFeature {
   const t = useMobileTranslation()
-  const { bot, avatar } = settings.routeBot
+  const { bot, avatar, hostKey } = settings.routeBot
+  const sharingOffered = useMobileTeamSharingOffered(
+    hostKey ? pairedHostIdOfBotsKey(hostKey) : undefined
+  )
   const linkState = usePhoneBotShareLink(settings.client, bot.id)
   const [steps, setSteps] = useState<Step[]>([])
   const push = (step: Step) => setSteps((current) => [...current, step])
@@ -101,6 +106,7 @@ export function useMobileBotSharingSettings(
           <SharingPage
             botName={bot.name}
             read={read}
+            sharingOffered={sharingOffered}
             banner={banner}
             online={settings.online}
             showToast={settings.showToast}
@@ -118,6 +124,7 @@ export function useMobileBotSharingSettings(
             bot={bot}
             avatar={avatar}
             linkState={linkState}
+            sharingOffered={sharingOffered}
             hostName={settings.hostName}
             online={settings.online}
             banner={banner}
@@ -220,6 +227,7 @@ export function MobileLinkShareFlow(
 function SharingPage(props: {
   botName: string
   read: PhoneShareLinkRead
+  sharingOffered: boolean
   banner: ReactNode
   online: boolean
   showToast: (message: string, durationMs?: number) => void
@@ -292,7 +300,11 @@ function SharingPage(props: {
                   <Share2 size={18} color={colors.accentBlue} />
                 )
               }
-              title={t('bots.share.shareBot', 'Share bot…')}
+              title={
+                props.sharingOffered
+                  ? t('bots.share.shareCopy', 'Send a copy…')
+                  : t('bots.share.shareBot', 'Share bot…')
+              }
               accent
               disabled={!props.online || read.kind === 'loading'}
               onPress={props.onShare}
@@ -322,13 +334,7 @@ function SharingPage(props: {
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
             date: botShareDate(link.updatedAt, intlLocale, true)
           })}
-          accessory={
-            <MobileBotTextButton
-              label={t('bots.share.copy', 'Copy')}
-              accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
-              onPress={copy}
-            />
-          }
+          accessory={<MobileShareLinkCopyButton onPress={copy} />}
         />
         <ListRow
           leading={<RefreshCw size={18} color={colors.textSecondary} />}

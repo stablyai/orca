@@ -1,28 +1,16 @@
-// A bot's chats in the host list, from the model the desktop sidebar draws: each chat that replies,
-// waits on the owner or is unread, and Home Chat once it has workers (the bot's row opens Home
-// itself), then (while it is open) its workers' lines and their paging.
+// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat and every
+// chat with an open tab, then (while it is open) its workers' lines and their paging.
 import {
   botChatFoldKey,
-  chatIsGoing,
-  type BotChatFold,
-  type BotChatTreeChat
+  botOwnChatTree,
+  type BotChatFold
 } from '../../../src/shared/bots/bot-chat-tree'
-import { botLiveWorkspaceIds } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
-import { capBotWorkspaceLines } from '../../../src/shared/bots/bot-sidebar-workspaces'
+import type { BotLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
-
-/** A chat the list shows under its bot: one that needs a look now, or Home Chat holding workers,
- *  which fold under it as any chat's do. Home alone is the bot's own row. */
-function listsUnderBot(chat: BotChatTreeChat): boolean {
-  return chat.origin === 'home' || chatIsGoing(chat) || chat.unread || chat.unseen === true
-}
-
-// Workspaces share the paging store with chat ids, which cannot include NUL.
-const WORKSPACE_STEPS_KEY = '\u0000workspaces'
 
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
  *  so the bot keeps its flat workspace lines. */
@@ -38,22 +26,24 @@ export function hostBotChatItems(args: {
   folds: Readonly<Record<string, BotChatFold>>
   steps: Readonly<Record<string, number>>
   dimmed: boolean
+  /** The reader's own live workers; one whose chat is not listed shows under Home Chat. */
+  lineLive?: BotLineLive
 }): WorkspaceListItem[] | null {
   const { tree, home, hostKey, botId } = args
   if (!tree || tree.chats.length === 0) {
     return null
   }
+  const ownTree = botOwnChatTree(tree)
   const dim = args.dimmed ? { dimmed: true as const } : {}
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)
-  const activeLine = args.branches.find((branch) => branch.lines.some((line) => line.row.isActive))
   const view = buildBotSidebarTree({
-    chats: tree.chats,
+    chats: ownTree.chats,
     workspaces: args.branches,
-    workspaceChats: tree.workspaceChats,
+    workspaceChats: ownTree.workspaceChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
-    activeLine,
-    listsChat: listsUnderBot
+    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive)),
+    lineLive: args.lineLive
   })
   const lineItems = (
     branch: HostBotWorkerBranch,
@@ -73,9 +63,6 @@ export function hostBotChatItems(args: {
   const items: WorkspaceListItem[] = []
   for (const chatView of view.chats) {
     const { chat } = chatView
-    if (chat.origin === 'home' && !chatView.foldable) {
-      continue
-    }
     items.push({
       row: home.row,
       view: {
@@ -112,36 +99,8 @@ export function hostBotChatItems(args: {
       })
     }
   }
-  const { unmatchedWorkspaces } = view
-  if (unmatchedWorkspaces.length === 0) {
-    return items
-  }
-  items.push({
-    row: home.row,
-    view: {
-      sectionListKey: `bot-workspaces:${args.homeIdentity}`,
-      botWorkspaceCount: unmatchedWorkspaces.length,
-      ...dim
-    }
-  })
-  const stepsKey = keyOf(WORKSPACE_STEPS_KEY)
-  const expanded = (args.steps[stepsKey] ?? 0) > 0
-  const liveIds = botLiveWorkspaceIds(tree.chats)
-  const capped = capBotWorkspaceLines(unmatchedWorkspaces, activeLine, (branch) =>
-    branch.lines.some((line) => liveIds.has(line.row.worktreeId))
-  )
-  for (const branch of expanded ? unmatchedWorkspaces : capped.visible) {
+  for (const branch of view.stray) {
     items.push(...lineItems(branch, view.notes.get(branch.id)))
-  }
-  if (capped.hiddenCount > 0) {
-    items.push({
-      row: home.row,
-      view: {
-        sectionListKey: `bot-workspaces-paging:${args.homeIdentity}`,
-        botChatPaging: { stepsKey, hiddenWorkspaces: capped.hiddenCount, expanded },
-        ...dim
-      }
-    })
   }
   return items
 }

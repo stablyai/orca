@@ -1,31 +1,28 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
-import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileAgentMessageName } from '../../transcript/agent-messages/mobile-agent-message-context'
 import {
   QUEUE_ICON_SIZE,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
-import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 
-/** "Queued · N" (or "Paused · N" with its actions) over the queue card, folding it to this one line,
- *  which then names the next message. Its chevron sits in the rows' ⋯ column. */
 export function MobileQueuedCardHeader({
-  cards,
+  count,
   paused,
   open,
   foldable,
   attention,
   actions,
+  sendAll,
   onToggle
 }: {
-  cards: readonly MobileQueuedMessageCard[]
+  count: number
   paused: boolean
   open: boolean
   /** An inline editor, or an empty paused queue, keeps the card as it is. */
@@ -33,48 +30,47 @@ export function MobileQueuedCardHeader({
   /** A message needs attention, which a folded card says aloud. */
   attention: boolean
   actions: ReactNode
+  sendAll?: Pick<
+    ComponentProps<typeof MobilePendingButton>,
+    'style' | 'pending' | 'disabled' | 'onPress' | 'accessibilityHint'
+  >
   onToggle: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
+  const controls = sendAll ? (
+    <>
+      <MobilePendingButton
+        {...sendAll}
+        label={t('chat.queuedMessages.sendAll', 'Send all')}
+        icon={paused && <Send size={12} color={colors.textPrimary} strokeWidth={2} />}
+        labelStyle={styles.actionLabel}
+        spinnerColor={colors.textPrimary}
+      />
+      {actions}
+    </>
+  ) : (
+    actions
+  )
+  const stateStyle = [styles.headerLabel, paused && styles.headerLabelPaused, { flexShrink: 1 }]
+  const reasonStyle = [styles.headerLabel, { paddingHorizontal: spacing.md }]
+  const reason = sendAll?.accessibilityHint
   const state = paused
     ? t('chat.queuedMessages.pausedState', 'Paused')
     : t('chat.queuedMessages.queuedState', 'Queued')
-  const count =
-    cards.length === 1
-      ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', { count: 1 })
-      : t('chat.queuedMessages.queuedCount_other', '{{count}} queued messages', {
-          count: cards.length
-        })
+  const countLabel =
+    count === 1
+      ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', { count })
+      : t('chat.queuedMessages.queuedCount_other', '{{count}} queued messages', { count })
   const summary = `${paused ? `${state}, ` : ''}${
     !open && attention
       ? t('chat.queuedMessages.foldNeedsAttention', '{{more}}, a message needs attention', {
-          more: count
+          more: countLabel
         })
-      : count
+      : countLabel
   }`
-  // Folded, the line names the next message; the toggle's spoken name carries it too.
-  const head = cards[0]
-  const headSender = useQueuedHeadSender(head)
-  const label =
-    open || !head
-      ? summary
-      : headSender
-        ? t(
-            'chat.queuedMessages.foldedNextFrom',
-            '{{summary}}, next from {{sender}}: {{message}}',
-            {
-              summary,
-              sender: headSender,
-              message: head.line
-            }
-          )
-        : t('chat.queuedMessages.foldedNext', '{{summary}}, next: {{message}}', {
-            summary,
-            message: head.line
-          })
   return (
     <>
       <View testID="queued-header" style={[styles.header, paused && styles.headerPaused]}>
@@ -83,7 +79,7 @@ export function MobileQueuedCardHeader({
           testID="queued-fold-toggle"
           disabled={!foldable}
           accessibilityRole={foldable ? 'button' : undefined}
-          accessibilityLabel={label}
+          accessibilityLabel={summary}
           accessibilityState={foldable ? { expanded: open } : undefined}
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}
@@ -91,16 +87,17 @@ export function MobileQueuedCardHeader({
           style={({ pressed }) => [styles.headerFold, pressed && foldable && pressedStyle]}
           onPress={onToggle}
         >
-          <Text style={[styles.headerLabel, paused && styles.headerLabelPaused]}>{state}</Text>
-          {cards.length > 0 ? (
+          <Text numberOfLines={1} style={stateStyle}>
+            {state}
+          </Text>
+          {count > 0 ? (
             <>
               <Text style={styles.headerCount}>·</Text>
-              <Text style={styles.headerCount}>{cards.length}</Text>
+              <Text style={styles.headerCount}>{count}</Text>
             </>
           ) : null}
-          {!open && head ? <FoldedHead line={head.line} sender={headSender} /> : null}
         </Pressable>
-        {largeText ? null : actions}
+        {largeText ? null : controls}
         {foldable ? (
           // The label is the fold's one accessible control; this is its larger target.
           <Pressable
@@ -120,39 +117,14 @@ export function MobileQueuedCardHeader({
           </Pressable>
         ) : null}
       </View>
-      {/* Large text wraps the paused queue's actions onto their own line. */}
-      {largeText && actions ? (
-        <View style={[styles.headerActionsLine, styles.headerPaused]}>{actions}</View>
+      {largeText && controls ? (
+        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
       ) : null}
+      {reason && (
+        <Text style={reasonStyle} accessibilityLiveRegion="polite">
+          {reason}
+        </Text>
+      )}
     </>
-  )
-}
-
-/** Who sent the queue's next message, as its folded line names them: the agent, or "You" for the
- *  person's own; none for a message typed by someone else, whose line already says so. */
-function useQueuedHeadSender(card: MobileQueuedMessageCard | undefined): string | null {
-  const t = useMobileTranslation()
-  const name = useMobileAgentMessageName(
-    card?.from ? agentMessagePrimarySender(card.from) : undefined
-  )
-  if (!card) {
-    return null
-  }
-  return card.from
-    ? (name ?? t('session.agentMessageAttribution.unnamedSender', 'an agent'))
-    : card.typedByOther
-      ? null
-      : t('session.queuedMessageCardRow.you', 'You')
-}
-
-/** The folded card's one line: who sent the next message and how it starts. */
-function FoldedHead({ line, sender }: { line: string; sender: string | null }): React.JSX.Element {
-  const styles = useThemedStyles(queuedMessageStylesSheet)
-  return (
-    <Text style={styles.foldedPreview} numberOfLines={1}>
-      {'· '}
-      {sender ? <Text style={styles.foldedSender}>{`${sender} `}</Text> : null}
-      {line}
-    </Text>
   )
 }

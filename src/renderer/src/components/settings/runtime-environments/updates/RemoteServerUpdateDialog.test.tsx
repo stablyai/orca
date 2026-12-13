@@ -1,15 +1,25 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { Fragment, StrictMode } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  type RemoteServerUpdateSupport
+} from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
-import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
+import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
+import { RemoteServerUpdateDialog, openRemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -89,4 +99,112 @@ it('keeps the current check when an earlier opening settles after it', async () 
   await act(async () => pending[0]({ revision: 0 }))
   expect(update.hasAttribute('disabled')).toBe(false)
   expect(pending).toHaveLength(2)
+})
+
+// The store clears its checking flag before the dialog receives the check it returned. That gap
+// must not look like a missing check, or the dialog re-checks forever and never enables Update.
+// The app root renders in StrictMode, which runs the opening effect twice on mount.
+it.each([
+  ['', Fragment],
+  [' under StrictMode', StrictMode]
+])(
+  'owns its first check with the real refresh lifecycle and checks only once%s',
+  async (_, Root) => {
+    vi.useFakeTimers()
+    const status = createCompatibleRuntimeStatusResponse()
+    const support: RemoteServerUpdateSupport = {
+      automatic: true,
+      installMode: 'interactive',
+      reason: 'available'
+    }
+    // Resolving on a later task, like real IPC, lets a re-check loop show up as a failure, not a hang.
+    const list = vi.fn(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve([publicRuntimeEnvironment({ id: 'env-1' })]), 0)
+        )
+    )
+    const getStatus = vi.fn().mockResolvedValue({
+      ...status,
+      result: {
+        ...status.result,
+        appVersion: '1.4.281',
+        capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
+        remoteUpdateSupport: support
+      }
+    })
+    vi.stubGlobal('api', {
+      runtimeEnvironments: {
+        list,
+        getStatus,
+        call: vi.fn().mockResolvedValue({ ok: true, result: { state: 'idle' } })
+      },
+      updater: { getVersion: vi.fn().mockResolvedValue('1.4.287') }
+    })
+    useAppStore.setState({ setRuntimeEnvironments: () => {}, remoteServerUpdateDialogOpen: true })
+    render(
+      <Root>
+        <TooltipProvider>
+          <RemoteServerUpdateDialog />
+        </TooltipProvider>
+      </Root>
+    )
+
+    // Run well past the first check settling: a loop that restarts after it would show up here.
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    const update = screen.getByRole('button', { name: 'Update server' })
+    expect(update.hasAttribute('disabled')).toBe(false)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().remoteServerUpdatesCheckRevision).toBe(1)
+  }
+)
+
+// A refresh that settles without a check (as the component fixtures stub it) must not re-arm the
+// opening's check, or the dialog refreshes in a loop.
+it('refreshes once when a refresh settles without a check', async () => {
+  vi.useFakeTimers()
+  const refresh = vi.fn(
+    () =>
+      new Promise<RemoteServerUpdateCheck | undefined>((resolve) =>
+        setTimeout(() => resolve(undefined), 0)
+      )
+  )
+  useAppStore.setState({
+    remoteServerUpdates: new Map([[server.environmentId, server]]),
+    remoteServerUpdateDialogOpen: true,
+    refreshRemoteServerUpdates: refresh
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  await act(() => vi.advanceTimersByTimeAsync(50))
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+// A modifier-click Check picks a release track; every check that opening runs must keep it.
+it('checks on the release track its opening was started with', async () => {
+  const calls: (UpdateCheckOptions | undefined)[] = []
+  const pending: ((check: RemoteServerUpdateCheck) => void)[] = []
+  useAppStore.setState({
+    remoteServerUpdates: new Map([[server.environmentId, server]]),
+    remoteServerUpdatesCheckRevision: 0,
+    refreshRemoteServerUpdates: (options) => {
+      calls.push(options)
+      return new Promise<RemoteServerUpdateCheck | undefined>((resolve) => pending.push(resolve))
+    }
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  act(() => openRemoteServerUpdateDialog(() => null, { includePrerelease: true }))
+  expect(calls).toEqual([{ includePrerelease: true }])
+
+  // Another check moved the revision on, so the dialog checks again, on the same track.
+  await act(async () => pending[0]({ revision: 0 }))
+  act(() => useAppStore.setState({ remoteServerUpdatesCheckRevision: 1 }))
+  expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
 })

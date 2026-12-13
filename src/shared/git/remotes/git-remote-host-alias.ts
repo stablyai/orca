@@ -23,8 +23,10 @@ export function normalizeGitLabRemoteHost(host: string): string {
 
 export function normalizeBitbucketRemoteHost(host: string): string {
   const normalizedHost = normalizeRemoteHost(host)
-  // Why: Bitbucket Cloud serves SSH for bitbucket.org repos from ssh.bitbucket.org.
-  return normalizedHost === 'ssh.bitbucket.org' ? 'bitbucket.org' : normalizedHost
+  // Why: Bitbucket Cloud serves bitbucket.org SSH from ssh.bitbucket.org and, over 443, altssh.bitbucket.org.
+  return normalizedHost === 'ssh.bitbucket.org' || normalizedHost === 'altssh.bitbucket.org'
+    ? 'bitbucket.org'
+    : normalizedHost
 }
 
 export function normalizeForgeWebHost(host: string): string {

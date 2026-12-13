@@ -57,3 +57,45 @@ it("refuses an older home's worker whose agent this computer lacks before attach
   expect(db.getRemoteDispatchAttachment('ctx_attach000001')).toBeUndefined()
   db.close()
 })
+
+it('refuses a terminal-only federated dsh worker when --model is requested before attaching anything', async () => {
+  const { db, runtime } = createWorkerReleaseFixture()
+  const method = eraseRpcMethods(ORCHESTRATION_FEDERATION_ATTACH_METHODS)[0]!
+  if (isStreamingMethod(method)) {
+    throw new Error('the attach is a plain method')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach reads only the runtime and its durable request.
+  const ctx = {
+    runtime,
+    orchestrationMutation: {
+      callerFingerprint: 'home_peer',
+      requestId: 'attach_dsh_1',
+      method: 'orchestration.federationAttachStart',
+      payloadHash: 'hash_dsh_1'
+    }
+  } as unknown as RpcContext
+  const refused = await Promise.resolve()
+    .then(() =>
+      method.handler(
+        method.params!.parse({
+          dispatchId: 'ctx_attach000002',
+          taskId: 'task_attach00002',
+          taskSpec: 'work',
+          protocolVersion: 3,
+          worktree: 'id:repo::worktree',
+          agent: 'dsh',
+          model: 'deepseek-official/deepseek-v4-flash',
+          effort: 'high'
+        }),
+        ctx
+      )
+    )
+    .catch((error: unknown) => error)
+  expect(refused).toMatchObject({
+    code: 'invalid_argument',
+    message: expect.stringContaining('only supports --model and --effort in Chat mode')
+  })
+  expect(runtime.createTerminal).not.toHaveBeenCalled()
+  expect(db.getRemoteDispatchAttachment('ctx_attach000002')).toBeUndefined()
+  db.close()
+})

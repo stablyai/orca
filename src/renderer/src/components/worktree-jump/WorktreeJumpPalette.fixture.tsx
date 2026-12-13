@@ -161,3 +161,211 @@ export const designDoc = paletteCase('design doc')
 export const exactTabTitle = paletteCase('roadmap')
 export const fullPathPaste = paletteCase('/work/centralized-notification/src/app.ts')
 export const empty = paletteCase('')
+
+const secondRepo: Repo = {
+  id: 'repo-2',
+  path: '/repos/acme-docs',
+  displayName: 'acme/docs',
+  badgeColor: '#60a5fa',
+  addedAt: 0
+}
+
+function makeScaleWorktrees(count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    makeWorktree(`scale-wt-${index}`, `workspace-${String(index + 1).padStart(2, '0')}`, {
+      repoId: index % 2 === 0 ? 'repo-1' : 'repo-2',
+      path: `/work/workspace-${index + 1}`,
+      branch: `refs/heads/feat/item-${index + 1}`,
+      lastActivityAt: 1000 - index
+    })
+  )
+}
+
+function scaleCase(partialStore: Partial<AppState>) {
+  return defineFixture({
+    width: 900,
+    store: {
+      activeModal: 'worktree-palette',
+      showSleepingWorkspaces: true,
+      ...partialStore
+    },
+    render: () => <WorktreeJumpPalette />
+  })
+}
+
+export const loading = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {}
+})
+
+export const noMatches = scaleCase({
+  repos: [],
+  worktreesByRepo: {},
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyFilterActive = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('filter-wt-1', 'workspace-01', {
+        repoId: 'repo-1',
+        path: '/work/workspace-1',
+        branch: 'refs/heads/feat/item-1',
+        lastActivityAt: 1000
+      })
+    ]
+  },
+  filterRepoIds: ['repo-2'],
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyNoOtherWorktrees = scaleCase({
+  repos: [repo],
+  activeWorktreeId: 'only-wt',
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('only-wt', 'only-workspace', {
+        repoId: 'repo-1',
+        path: '/work/only-workspace',
+        branch: 'refs/heads/main',
+        isMainWorktree: true
+      })
+    ]
+  },
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const oneResult = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: { 'repo-1': makeScaleWorktrees(1) }
+})
+
+export const typical = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': makeScaleWorktrees(8).filter((w) => w.repoId === 'repo-1'),
+    'repo-2': makeScaleWorktrees(8).filter((w) => w.repoId === 'repo-2')
+  }
+})
+
+export const many = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': makeScaleWorktrees(24).filter((w) => w.repoId === 'repo-1'),
+    'repo-2': makeScaleWorktrees(24).filter((w) => w.repoId === 'repo-2')
+  }
+})
+
+const filterRepos: Repo[] = Array.from({ length: 12 }, (_, index) => ({
+  id: `filter-repo-${index + 1}`,
+  path: `/repos/acme-project-${String(index + 1).padStart(2, '0')}`,
+  displayName: `acme/project-${String(index + 1).padStart(2, '0')}`,
+  badgeColor: index % 2 === 0 ? '#22c55e' : '#60a5fa',
+  addedAt: 0
+}))
+
+const filterWorktreesByRepo = Object.fromEntries(
+  filterRepos.map((filterRepo, index) => [
+    filterRepo.id,
+    [
+      makeWorktree(`flt-wt-${index + 1}`, `workspace-${String(index + 1).padStart(2, '0')}`, {
+        repoId: filterRepo.id,
+        path: `/work/workspace-${String(index + 1).padStart(2, '0')}`,
+        branch: `refs/heads/feat/item-${index + 1}`,
+        lastActivityAt: 1000 - index
+      })
+    ]
+  ])
+)
+
+export const filterNone = scaleCase({
+  repos: filterRepos,
+  worktreesByRepo: filterWorktreesByRepo,
+  filterRepoIds: []
+})
+
+export const filterOne = scaleCase({
+  repos: filterRepos,
+  worktreesByRepo: filterWorktreesByRepo,
+  filterRepoIds: ['filter-repo-1']
+})
+
+export const filterThree = scaleCase({
+  repos: filterRepos,
+  worktreesByRepo: filterWorktreesByRepo,
+  filterRepoIds: ['filter-repo-1', 'filter-repo-2', 'filter-repo-3']
+})
+
+export const filterMany = scaleCase({
+  repos: filterRepos,
+  worktreesByRepo: filterWorktreesByRepo,
+  filterRepoIds: filterRepos.map((filterRepo) => filterRepo.id)
+})
+
+export const taskSelected = defineFixture({
+  width: 900,
+  store: {
+    activeModal: 'worktree-palette',
+    repos: [repo, secondRepo],
+    worktreesByRepo: {},
+    openFiles: [],
+    tabsByWorktree: {},
+    unifiedTabsByWorktree: {}
+  },
+  setup: () => {
+    const linear: unknown = window.api.linear
+    Reflect.set(window.api, 'linear', {
+      ...(typeof linear === 'object' && linear ? linear : {}),
+      status: async () => ({
+        connected: true,
+        selectedWorkspaceId: 'ws-acme',
+        activeWorkspaceId: 'ws-acme'
+      }),
+      searchIssues: async () => [
+        {
+          id: 'issue-acme-42',
+          identifier: 'ACME-42',
+          title: 'Align palette footer hints and clear rail',
+          url: 'https://linear.example/acme/issue/ACME-42',
+          workspaceId: 'ws-acme',
+          workspaceName: 'Acme',
+          state: { name: 'In Progress', color: '#f59e0b', type: 'started' },
+          team: { id: 'team-acme', key: 'ACME', name: 'Acme' },
+          assignee: null,
+          labels: []
+        }
+      ]
+    })
+  },
+  render: () => <WorktreeJumpPalette />,
+  interact: async (frame) => {
+    const doc = frame.ownerDocument
+    for (let attempt = 0; attempt < 60 && !doc.querySelector('[cmdk-input]'); attempt += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    const input = doc.querySelector<HTMLInputElement>('[cmdk-input]')
+    if (!input) {
+      return
+    }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      input,
+      'ACME-42'
+    )
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    // Wait for the 600ms task-search debounce and result render.
+    for (
+      let attempt = 0;
+      attempt < 60 && !doc.querySelector('[data-slot="palette-footer-create-hint"]');
+      attempt += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+  }
+})

@@ -121,16 +121,14 @@ export function resolveChatAsk(
   if (!question) {
     return null
   }
-  const [only, ...more] = question.questions ?? []
-  const line = !question.questions
-    ? question.question
-    : only && more.length === 0
+  const [only, ...more] = question.questions
+  const line =
+    only && more.length === 0
       ? only.question
       : t('bots.needs.questions', '{{count}} questions', { count: question.questions.length })
   // A group of one, as Claude asks even a single question, answers as the card answers a group.
-  const picks: [label: string, token: string][] = !question.questions
-    ? question.options.map((label, index) => [label, question.optionTokens[index]!])
-    : only && more.length === 0 && !only.multiSelect
+  const picks: [label: string, token: string][] =
+    only && more.length === 0 && !only.multiSelect
       ? only.options.map(({ label }, index) => [
           label,
           encodeAgentSessionQuestionAnswers(

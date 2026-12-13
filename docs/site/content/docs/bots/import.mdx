@@ -1,0 +1,56 @@
+---
+title: Import a bot
+description: 'Bring over a bot you already have in another app: its persona, memory, abilities and schedules.'
+keywords: ['bots', 'import bot', 'migrate bot', 'bring over bot']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+If you already have a bot in another app, you can bring over its persona, memory, abilities and schedules. Your new Orca bot reads the old one, shows you a plan, and sets itself up once you approve. The old bot is only read, never changed.
+
+## Start an import
+
+In the sidebar's **Bots** section, select **+**, then **New bot** → **Import from another app…**. Orca looks on this computer for bots in the bot apps it supports and lists what it finds. When it finds some, Orca may also offer to bring one over on its own.
+
+- **A bot Orca found:** pick it, name your new bot, and create it.
+- **Another app…:** for a bot Orca doesn't find on its own. Copy the message Orca gives you and send it to your old bot; it copies its files into a folder. Add that folder, paste the old bot's reply if it wrote one, then name your new bot and create it.
+
+## Where Orca looks
+
+For a bot Orca found, it looks in that app's usual folder on this computer. It reads the old bot's persona or instructions, notes about you, memory, abilities and schedules, and the names of the channels and tools it used. For **Another app…**, it reads the plain files in the folder your old bot made.
+
+What the old app calls skills come over as the bot's **abilities**. Abilities that shipped with the old app stay behind.
+
+## Review the plan
+
+Before it sets anything up, your new bot shows you a plan of what it found, in groups:
+
+- **Comes over:** its persona becomes the bot's soul, facts about you go into memory, its abilities come in the same format, and its schedules become automations.
+- **Changes:** for example, results it used to post in a chat app Orca doesn't have now come to the bot's chat in Orca, many small notes become a few memory topics, and a Slack connection becomes the bot's own Slack app.
+- **Stays behind:** chat apps Orca doesn't connect to (such as Telegram or WhatsApp), chat history, model settings, abilities that came with the old app, routines that only run a script, and keys and logins.
+
+Answer in the chat: import all of it, or say what to leave out. The bot doesn't set anything up until you do.
+
+<Callout title="Keys and logins stay behind">
+  Orca's import reader skips key, login and session files, and leaves out lines that look like
+  secrets. That check is best effort: it can miss a secret that doesn't look like one. A reply you
+  paste from the old bot is saved as you pasted it. Before you import, remove any keys or tokens
+  from that reply and from an exported folder. You reconnect each service in Orca; see
+  [Connectors](/docs/bots/connectors).
+</Callout>
+
+## After the import
+
+- Automations arrive **paused**, so the old bot and the new one don't both run the same job. Switch the old bot off in its app, then ask your new bot to turn the automations on. If the old app is still running, the bot tells you which job would run twice.
+- The old bot's own words are kept in the new bot's memory for reference, marked as notes, not instructions.
+- Tools the old bot used come over without their keys; sign in to them again when the bot asks.
+- If something needs Slack, GitHub or Linear, the bot offers to connect it. Automations started by events wait until that connector is added.
+- Your new bot runs on your own Claude Code or Codex sign-in, or another supported agent, not on the old app's model settings.
+
+For a bot Orca found on this computer, you can bring over anything new later. Start the import again and pick the same old bot; Orca offers to **Update** the bot you made. It adds only what is new or changed and keeps the edits you made in Orca.
+
+## Next steps
+
+- [Connectors](/docs/bots/connectors): reconnect Slack, GitHub, Linear and Google for your new bot.
+- [Use cases](/docs/bots/use-cases): jobs to hand it once it's set up.
+- [Security](/docs/bots/security): what the bot can reach, and what import skips.

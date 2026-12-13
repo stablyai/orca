@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemEvent, BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { BotItemActivityList } from './BotItemActivityList'
 
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
@@ -136,6 +136,64 @@ export const stoppedWorker = defineFixture({
   )
 })
 
+const startedWorker = (
+  ref: string,
+  title: string,
+  at: number,
+  agent?: string
+): BotItemLinkView => ({
+  kind: 'dispatch',
+  ref,
+  latest: null,
+  title,
+  state: 'working',
+  ...(agent ? { agent } : {}),
+  host: null,
+  startedAt: minutes(at),
+  settledAt: null,
+  report: null,
+  pr: null
+})
+
+const startedItem = {
+  ...item,
+  links: [
+    startedWorker('ctx_notes', 'Draft the release notes', 1, 'claude'),
+    startedWorker('ctx_checks', 'Check the release build', 2, 'codex'),
+    startedWorker('ctx_review', 'Review the upgrade steps', 3)
+  ]
+}
+
+const startedWorkerEvents: BotItemEvent[] = [
+  { id: 's1', kind: 'made', actor: by, data: { status: 'planned' }, at: minutes(-3) },
+  {
+    id: 's2',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Can you get the release ready?' },
+    at: minutes(-2)
+  },
+  { ...events[2]!, at: minutes(4) }
+]
+
+function StartedWorkersActivity(): React.JSX.Element {
+  return (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={startedItem} events={startedWorkerEvents} />
+    </div>
+  )
+}
+
+export const startedWorkersInContext = defineFixture({
+  width: 520,
+  render: () => <StartedWorkersActivity />
+})
+
+export const startedWorkersNarrow = defineFixture({
+  width: 340,
+  render: () => <StartedWorkersActivity />
+})
+
 // A PR watch re-armed after its deadline, a second wait cancelled, and the live one: each link reads
 // "set wait <name>" and each end one line with the chat it woke.
 const PR = 'stablyai/orca#48061'
@@ -258,8 +316,7 @@ export const answeredOwnerReply = defineFixture({
   )
 })
 
-// Every row kind in one Activity, at the narrowest pane, with an edit's before and after open: each is
-// the same card, its body flush with the avatar.
+// Every row kind in a narrow Activity pane, with an edit's before and after open.
 const everyKindItem = makeTestBotItem(1502, {
   title: 'Merge fix B and prepare the patch release',
   owner: { botId: fixtureCos.id, name: 'Release helper' },

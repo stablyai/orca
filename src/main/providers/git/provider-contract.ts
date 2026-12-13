@@ -37,6 +37,7 @@ import type { BranchSwitchCreation } from '../../../shared/git/branch-switch-tar
 import type { RuntimeGitLocalBranches } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { DiscardStagedResult } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
@@ -90,6 +91,7 @@ export type IGitProvider = {
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
   discardChanges(worktreePath: string, filePath: string): Promise<void>
   bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<void>
+  discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
   abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
   abortRebase(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
@@ -126,7 +128,11 @@ export type IGitProvider = {
   fetchRemote(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
   syncForkDefaultBranch(
     worktreePath: string,
-    expectedUpstream: GitForkSyncExpectedUpstream
+    expectedUpstream: GitForkSyncExpectedUpstream,
+    resolveForkParent?: (
+      originPath: string,
+      signal: AbortSignal
+    ) => Promise<GitForkSyncExpectedUpstream | null>
   ): Promise<GitForkSyncResult>
   getBranchDiff(
     worktreePath: string,
@@ -155,7 +161,6 @@ export type IGitProvider = {
     branchName: string,
     expectedHead: string
   ): Promise<void>
-  isGitRepo(path: string): boolean
   isGitRepoAsync(dirPath: string): Promise<{ isRepo: boolean; rootPath: string | null }>
   exec(
     args: string[],

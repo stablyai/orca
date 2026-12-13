@@ -1,4 +1,8 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
+import { NativeChatImageAttachments } from '../media/images/NativeChatImageAttachments'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { isAgentInlineImagePath } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import { NativeChatAwaitingInputRow } from './NativeChatAwaitingInputRow'
@@ -21,9 +25,11 @@ import {
 export function NativeChatResolutionReceipt({
   body,
   disclosureId,
-  awaiting = true
+  awaiting = true,
+  runtimeContext
 }: {
   body: NativeChatResolvedPrompt
+  runtimeContext?: RuntimeFileOperationArgs | null
   /** Message this receipt stands in for; keys the question row's disclosure. */
   disclosureId?: string
   /** False once the prompting agent ends: report the pending question without implying anyone still waits. */
@@ -81,7 +87,10 @@ export function NativeChatResolutionReceipt({
         return (
           <div key={answer.key}>
             {heading ? <NativeChatQuestionText content={heading} /> : null}
-            <p className="line-clamp-3 whitespace-pre-wrap break-words">
+            <p
+              hidden={answer.answer === '' && answer.attachments !== undefined}
+              className="line-clamp-3 whitespace-pre-wrap break-words"
+            >
               {answer.answer === ''
                 ? t(
                     'components.native-chat.receipt.emptyAnswer',
@@ -93,6 +102,23 @@ export function NativeChatResolutionReceipt({
                     NATIVE_CHAT_RECEIPT_COPY.unavailable
                   ))}
             </p>
+            {answer.attachments ? (
+              <>
+                <NativeChatImageAttachments
+                  className="py-1"
+                  blocks={answer.attachments
+                    .filter(isAgentInlineImagePath)
+                    .map((path) => ({ type: 'image-ref' as const, path }))}
+                  runtimeContext={runtimeContext}
+                />
+                <NativeChatQuestionAttachmentChips
+                  className="py-1"
+                  files={answer.attachments
+                    .filter((path) => !isAgentInlineImagePath(path))
+                    .map((path) => ({ id: path, path }))}
+                />
+              </>
+            ) : null}
           </div>
         )
       })}

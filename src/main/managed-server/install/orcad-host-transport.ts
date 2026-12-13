@@ -30,6 +30,8 @@ export type OrcadHostTransport = RemoteInstallTransport & {
   readonly orcadLaunchEnv?: (
     launch: OrcadLaunchEnvRequest
   ) => Promise<readonly OrcadLaunchEnvEntry[]>
+  /** The same host with `signal` also cancelling every command; its cleanup transport stays uncancelled. */
+  readonly withOperationSignal?: (signal: AbortSignal) => OrcadHostTransport
   /** POSIX transport whose every host command first runs the fence statement. */
   readonly withCommandFence?: (fence: string) => OrcadHostTransport
 }

@@ -1,5 +1,6 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
+  getPtyEffectiveShell,
   isNativeWindowsLocalPtySpawn,
   markNativeWindowsConptyPty
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
@@ -24,6 +25,7 @@ import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './la
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
 import '../spawn/spawn-outcome'
+import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
 import {
@@ -76,6 +78,9 @@ export async function completePaneAdoption(
     assertSpawnReplyWasLive(result)
     runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
     const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const continuedSnapshotSeq = result.providerSequence
+      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence, beforeAttach)
+      : undefined
     const snapshotSeq = result.providerSequence
       ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
           result.id,
@@ -142,10 +147,25 @@ export async function completePaneAdoption(
         ...reattachLaunchBinding({ ...result, isReattach: true })
       }
     )
-    const response = provenSpawnResponse(
-      result,
-      beforeReconcile <= beforeAttach ? snapshotSeq : undefined
-    )
+    const cachedShell = getPtyEffectiveShell(result.id)
+    const effectiveShellOverride = !args.connectionId
+      ? result.wslDistro
+        ? 'wsl.exe'
+        : result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
+      : undefined
+    const provedSnapshotSeq =
+      continuedSnapshotSeq ??
+      (beforeReconcile <= beforeAttach && snapshotSeq !== undefined && result.providerSequence
+        ? snapshotSeq + providerSnapshotLead(result.providerSequence)
+        : undefined)
+    const response = {
+      ...provenSpawnResponse(result, provedSnapshotSeq),
+      ...(effectiveShellOverride ? { effectiveShellOverride } : {})
+    }
     if (rejected) {
       try {
         await rejected

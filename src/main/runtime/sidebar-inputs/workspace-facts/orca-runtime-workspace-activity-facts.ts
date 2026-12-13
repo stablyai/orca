@@ -26,10 +26,10 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return this.workspaceActivityFacts.snapshot()
   }
 
-  override syncWindowGraph(...args: Parameters<Runtime['syncWindowGraph']>) {
+  protected override installWindowGraph(...args: Parameters<Runtime['installWindowGraph']>) {
     const previousTabs = this.tabs
     const previousLeaves = this.leaves
-    const result = super.syncWindowGraph(...args)
+    const result = super.installWindowGraph(...args)
     // Only a tab moving workspace can change where an agent row is attributed.
     const moved = [...this.tabs.values()].some(
       (tab) => previousTabs.get(tab.tabId)?.worktreeId !== tab.worktreeId
@@ -70,6 +70,31 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
   protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
     super.notifyMobileSessionTabsRemoved(worktreeId)
     this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+  }
+
+  protected override emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void {
+    super.emitAbsorbedMobileSessionAliases(absorbedAliases, changedWorktrees)
+    for (const worktreeId of absorbedAliases.keys()) {
+      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+    }
+  }
+
+  protected override emitChangedMobileSessionTabWorktrees(
+    worktreeIds: Iterable<string>,
+    delivery?: 'reconciliation',
+    desktopChatOnly?: boolean
+  ): void {
+    super.emitChangedMobileSessionTabWorktrees(worktreeIds, delivery, desktopChatOnly)
+    // Version-only desktop chat repairs do not change runtime tab membership or sidebar facts.
+    if (delivery === 'reconciliation' && desktopChatOnly) {
+      return
+    }
+    for (const worktreeId of worktreeIds) {
+      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+    }
   }
 
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {

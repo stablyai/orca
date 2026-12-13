@@ -2,12 +2,13 @@ import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/fl
 import { useAppStore } from '@/store/index'
 // @protected-copy
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import type { PluginUpdateReviewNotice } from '../../../../../shared/plugins/catalog/plugin-update-policy'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { useTranslate } from '@/i18n/use-translate'
 import { openPluginUpdateReviewDialog } from '@/store/plugins/updates/plugin-update-review-dialog'
 import { Button } from '../../ui/button'
+import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { SecuritySurface } from '../../ui/security-surface'
 import { pluginListEntryFromInstalled } from '../list/plugin-list-entries'
 import { PluginRowArt } from '../list/PluginRowArt'
@@ -255,19 +256,12 @@ export function PluginUpdateReviewToast({
         ref={cardRef}
         className="relative w-[360px] max-w-[calc(100vw-32px)] space-y-3 rounded-lg border border-(--notice-border) bg-popover p-3.5 text-popover-foreground shadow-notice"
       >
-        <div className="flex items-start justify-between gap-3">
-          <p className="pt-1 text-sm font-semibold">{title}</p>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0"
-            onClick={() => onResolved(notices)}
-            disabled={busy}
-            aria-label={t('auto.components.settings.PluginUpdateReviewToast.dismiss', 'Dismiss')}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
+        <NoticeCloseButton
+          label={t('auto.components.settings.PluginUpdateReviewToast.dismiss', 'Dismiss')}
+          disabled={busy}
+          onClick={() => onResolved(notices)}
+        />
+        <p className="text-sm font-semibold">{title}</p>
         <div className="space-y-3">
           {notices.slice(0, SHOWN_PLUGINS).map((notice) => (
             <ToastPlugin

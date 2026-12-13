@@ -23,6 +23,7 @@ import type { StructuredAgentRuntimeMetadata } from '../installation/structured-
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
+import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
@@ -87,7 +88,8 @@ async function observeHostAgent(
 /** Resolve chat program without spawn; bare names miss unless relative PATH entries require workspace resolution. */
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
-  runtime: HealthRuntime
+  runtime: HealthRuntime,
+  cachedOnly = false
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -96,7 +98,7 @@ async function observeChatProgram(
   let settings: LaunchEnvironmentSettings
   try {
     settings = runtime.requireStore().getSettings()
-    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly)
     const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
@@ -136,6 +138,66 @@ export async function structuredAgentChatProgramNeedsInstall(
     metadata?.chatProgram?.installable &&
     (await observeChatProgram(metadata, runtime)) === 'installable'
   )
+}
+
+async function isChatProgramAvailableOnHost(
+  metadata: StructuredAgentRuntimeMetadata,
+  runtime: HealthRuntime
+): Promise<boolean> {
+  if (!metadata.supportsLocation(HOST_LOCATION)) {
+    return false
+  }
+  if (metadata.chatProgram?.onlyHostAlternative?.()) {
+    try {
+      const settings = runtime.requireStore().getSettings()
+      const env = await resolveHostStructuredAgentLaunchEnvironment(
+        metadata.definition.agent,
+        settings,
+        true
+      )
+      return Boolean(await metadata.chatProgram.hostAlternative?.(env, settings))
+    } catch {
+      return false
+    }
+  }
+  return chatProgramInstalled(
+    await observeChatProgram(metadata, runtime, true).catch(() => 'unknown' as const)
+  )
+}
+
+/** One-shot single-agent check without spawning or starting the shared availability monitor. */
+export async function structuredAgentChatProgramInstalled(
+  agent: string,
+  runtime: HealthRuntime
+): Promise<boolean> {
+  const metadata = structuredAgentRuntimeMetadata(agent)
+  return metadata ? isChatProgramAvailableOnHost(metadata, runtime) : false
+}
+
+/** One-shot check of installed structured chat programs without spawning or starting the shared monitor. */
+export async function installedStructuredChatAgents(
+  runtime: HealthRuntime,
+  options?: { onlyAgent?: string; skipAgents?: ReadonlySet<string> }
+): Promise<string[]> {
+  const candidates = options?.onlyAgent
+    ? [structuredAgentRuntimeMetadata(options.onlyAgent)].filter(
+        (entry): entry is StructuredAgentRuntimeMetadata =>
+          entry !== null && !options.skipAgents?.has(entry.definition.agent)
+      )
+    : STRUCTURED_AGENT_RUNTIME_METADATA.filter(
+        (entry) => !options?.skipAgents?.has(entry.definition.agent)
+      )
+  if (candidates.length === 0) {
+    return []
+  }
+  return withCliCommandLookupPass(async () => {
+    const checked = await Promise.all(
+      candidates.map(async (metadata) =>
+        (await isChatProgramAvailableOnHost(metadata, runtime)) ? metadata.definition.agent : null
+      )
+    )
+    return checked.filter((agent): agent is string => agent !== null)
+  })
 }
 
 /** Refresh shell facts on install, settings or agent Refresh; retain health without readers for immediate later subscription. */

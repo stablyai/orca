@@ -26,6 +26,14 @@ export const CLAUDE_MCP_CONFIG_FLAG: ClaudeCliFlag = {
   firstVersion: '0.0.0'
 }
 
+/** MCP servers sent over stdin in the initialize request, which keeps their env and headers off the
+ *  command line. The SDK starts Claude with this flag for them; older CLIs exit on it or, before
+ *  2.1.326, start without the servers. */
+export const CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY: ClaudeCliFlag = {
+  option: '--await-initialize',
+  firstVersion: '2.1.326'
+}
+
 export const CLAUDE_EFFORT_FLAG: ClaudeCliFlag = {
   option: '--effort',
   firstVersion: '2.1.38'
@@ -61,12 +69,17 @@ const SIDELOAD_ITEM = String.raw`(?:--[a-z][a-z0-9-]*|[A-Z][A-Z0-9_]+|[a-z]+ \([
 const MANAGED_SIDELOAD_REFUSAL = new RegExp(
   String.raw`(?<![\w-])((?:${SIDELOAD_ITEM}, )*${SIDELOAD_ITEM}) (?:is|are) disabled by your organization's managed settings \(disableSideloadFlags\)`
 )
+// The SDK's error when it ends a session whose CLI could not read the servers sent in initialize.
+const MCP_SERVERS_INITIALIZE_TOO_OLD = /too old to read MCP servers/
 
 // Managed settings can come from the signed-in account, so their refusals hold only for its config folder.
 function refusedOptions(message: string): { options: string[]; perAccount: boolean } {
   const unknown = UNKNOWN_OPTION_DIAGNOSTIC.exec(message)?.[1]
   if (unknown) {
     return { options: [unknown], perAccount: false }
+  }
+  if (MCP_SERVERS_INITIALIZE_TOO_OLD.test(message)) {
+    return { options: [CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY.option], perAccount: false }
   }
   return {
     options: MANAGED_SIDELOAD_REFUSAL.exec(message)?.[1].split(', ') ?? [],

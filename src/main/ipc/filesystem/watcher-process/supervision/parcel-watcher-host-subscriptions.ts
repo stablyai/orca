@@ -163,7 +163,12 @@ export function createHostWatcherSubscription({
       return killWatcherChildIfIdle()
     }
     const child = getChild()
+    const childExited = child !== null && (child.exitCode !== null || child.signalCode !== null)
     if (!isWatcherChildConnected(child)) {
+      if (childExited) {
+        // Child already exited and is draining final buffered stdout frames; let EOF drive recovery.
+        return Promise.resolve()
+      }
       return terminateUnavailableChild(child)
     }
     return new Promise((resolve, reject) => {

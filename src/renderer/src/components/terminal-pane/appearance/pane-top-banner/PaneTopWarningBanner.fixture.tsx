@@ -1,14 +1,13 @@
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { DEFAULT_TERMINAL_THEMES } from '../../../../../../shared/terminal-themes/defaults'
-import type { Translate } from '@/i18n/use-translate'
+import type { BuiltInUiLanguage } from '../../../../../../shared/i18n/ui-language'
 import type { WorkerAutoCloseState } from '../../../../../../shared/orchestration/workers/worker-auto-close'
 import { workerAutoCloseBannerProps } from '../../worker-lifetime/worker-auto-close-banner'
 import { PaneTopBanner, PaneTopWarningBanner } from './PaneTopWarningBanner'
-
-const t: Translate = (_key, fallback, options) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ''))
 
 // The temporary-worker strip as the app builds it; the countdown is frozen at 1:42 of 2:00.
 const NOW_MS = Date.parse('2026-11-17T12:00:18.000Z')
@@ -33,6 +32,7 @@ function WorkerPane({
   terminalTheme?: keyof typeof DEFAULT_TERMINAL_THEMES
   floatingControls?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const props = workerAutoCloseBannerProps(state, NOW_MS, () => {}, t)
   const appTheme = useAppStore((s) => s.settings?.theme)
   // The app sets this from the terminal's background; quiet banners take their colours from it.
@@ -89,14 +89,17 @@ export const workerFinished = defineFixture({
   render: () => <WorkerPane state={FINISHED} />
 })
 export const workerNarrow = defineFixture({
-  width: 320,
+  width: 352,
   render: () => (
     <>
       <WorkerPane state={RUNNING} />
       <WorkerPane state={FINISHED} />
+      <WorkerPane state={BOUND_FINISHED} />
     </>
   )
 })
+
+export const workerMedium = defineFixture({ width: 512, render: workerNarrow.render })
 
 export const workerUnderPaneControls = defineFixture({
   width: 960,
@@ -109,7 +112,7 @@ export const workerUnderPaneControls = defineFixture({
 })
 
 export const workerBoundNarrow = defineFixture({
-  width: 360,
+  width: 352,
   render: () => (
     <>
       <WorkerPane state={BOUND_FINISHED} floatingControls />
@@ -118,7 +121,26 @@ export const workerBoundNarrow = defineFixture({
   )
 })
 
+const localizedNarrow = (language: BuiltInUiLanguage) =>
+  defineFixture({
+    width: 352,
+    interact: () => setRendererUiLanguage(language),
+    render: () => (
+      <>
+        <WorkerPane state={FINISHED} />
+        <WorkerPane state={BOUND_FINISHED} />
+        <WorkerPane state={FINISHED} floatingControls />
+        <WorkerPane state={BOUND_FINISHED} floatingControls />
+      </>
+    )
+  })
+
+export const workerNarrowEs = localizedNarrow('es')
+export const workerNarrowRu = localizedNarrow('ru')
+export const workerNarrowZhHant = localizedNarrow('zh-Hant')
+
 function ChatWorkerBanner({ state }: { state: WorkerAutoCloseState }): React.JSX.Element | null {
+  const t = useTranslate()
   const props = workerAutoCloseBannerProps(state, NOW_MS, () => {}, t)
   return props ? (
     <PaneTopBanner {...props} className="shrink-0 px-2 font-(family-name:--font-sans)" />
@@ -135,6 +157,8 @@ export const chatWorker = defineFixture({
     </div>
   )
 })
+
+export const chatWorkerMedium = defineFixture({ width: 512, render: chatWorker.render })
 
 export const workerLightTerminal = defineFixture({
   width: 960,

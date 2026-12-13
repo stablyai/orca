@@ -9,6 +9,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 
 /** Resolve the completed request's persisted opener, never a newer turn or a joined delivery. */
 /** The ended turn's own row: its lifecycle record, or the item the turn id names. */
@@ -81,6 +82,48 @@ export function isConversationReport(body: AgentJournalRenderItem['body']): bool
         sender.toConversation && (sender.relation !== 'worker' || notice.mailbox.startsWith('run:'))
     )
   )
+}
+
+/** Whether a continuation message carries a report claim for this connector thread. */
+export function claimsConversationReport(
+  body: AgentJournalRenderItem['body'] | undefined,
+  conversation: { source: string; externalId: string }
+): boolean {
+  if (body?.kind !== 'message') {
+    return false
+  }
+  const report = body.connectorClaim?.reportConversation
+  return (
+    report !== undefined &&
+    report.source === conversation.source &&
+    report.externalId === conversation.externalId
+  )
+}
+
+/** Whether a report-claimed continuation opener still matches every given non-home link. */
+export function reportClaimMatches(
+  opener: AgentJournalRenderItem | null | undefined,
+  ...links: readonly (Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'> | undefined)[]
+): boolean {
+  const body = opener?.body
+  if (body?.kind !== 'message' || !body.connectorClaim?.reportConversation) {
+    return true
+  }
+  return links.every(
+    (link) =>
+      link !== undefined && link.bot?.kind !== 'bot-chat' && claimsConversationReport(body, link)
+  )
+}
+
+/** Whether a message opens a report turn (or a continuation of one) for this non-home thread link. */
+export function opensConversationReport(
+  body: AgentJournalRenderItem['body'] | undefined,
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'>
+): boolean {
+  if (link.bot?.kind === 'bot-chat' || !body) {
+    return false
+  }
+  return isConversationReport(body) || claimsConversationReport(body, link)
 }
 
 /** The latest turn's opening message, by position: the fallback when its id can't be resolved. */

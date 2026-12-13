@@ -78,14 +78,11 @@ export function getProxySessionApplicationReadiness(
   proxySession: ProxySession
 ): boolean | Promise<boolean> {
   const state = sessionProxyApplications.get(proxySession)
-  if (!state) {
+  if (!state || (!state.retired && state.readiness === 'ready')) {
     return true
   }
   if (state.retired || state.readiness === 'failed') {
     return false
-  }
-  if (state.readiness === 'ready') {
-    return true
   }
   return awaitProxySessionApplication(proxySession)
 }
@@ -100,6 +97,15 @@ export function isProxySessionDirect(proxySession: ProxySession): boolean {
     state.settledSource === 'none'
   )
 }
+
+/** True when proxySession is pinned to an app/env fixed_servers override rather than OS system policy. */
+export function isProxySessionPinnedOverride(proxySession: ProxySession): boolean {
+  const state = sessionProxyApplications.get(proxySession)
+  return state !== undefined && !state.retired && state.appliedKey !== null
+}
+
+export const proxySessionPolicyGeneration = (proxySession: ProxySession): unknown =>
+  sessionProxyApplications.get(proxySession)?.tail
 
 export async function releaseProxySessionApplication(
   proxySession: ProxySession,
@@ -229,10 +235,9 @@ async function resolveAndApplySessionProxy(
   if (!envProxy.ok) {
     return { source: configured.ok ? 'invalid-env' : 'invalid-settings' }
   }
-  if (!envTarget) {
-    return { source: configured.ok ? 'none' : 'invalid-settings' }
-  }
-  return applySessionProxyResult(proxySession, state, envTarget.result, envTarget.credentials)
+  return envTarget
+    ? applySessionProxyResult(proxySession, state, envTarget.result, envTarget.credentials)
+    : { source: configured.ok ? 'none' : 'invalid-settings' }
 }
 
 async function releaseSessionProxyPin(

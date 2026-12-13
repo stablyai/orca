@@ -8,20 +8,19 @@ import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
 import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/journal-history-items'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import {
-  claudeMessageIdentity,
   claudeRecord,
   claudeText,
-  claudeThinkingIdentity,
   claudeToolIdentity,
   claudeToolResults,
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeTranscriptAssistantIdentities } from './claude-reused-message-ids'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
+import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
 
 /** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
@@ -186,22 +185,11 @@ export function claudeTranscriptItemKeys(
   }
   const envelope = readClaudeMessageEnvelope(frame)
   if (envelope?.role === 'assistant') {
-    if (envelope.messageId && typeof row.apiBlockIndex === 'number') {
-      keys.push(
-        agentJournalItemKey({
-          provider: 'claude',
-          sessionId: envelope.sessionId,
-          uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
-        })
-      )
+    const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row)
+    if (source) {
+      keys.push(agentJournalItemKey(source))
     }
-    keys.push(
-      agentJournalItemKey(
-        envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')
-          ? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
-          : claudeMessageIdentity(envelope)
-      )
-    )
+    keys.push(agentJournalItemKey(own))
   }
   if (envelope) {
     for (const tool of claudeToolUses(envelope)) {
@@ -243,6 +231,11 @@ export function claudeRestoredItemBody(
   }
   if (body.kind === 'message' && body.role === 'reasoning' && existing.kind === 'message') {
     return { ...existing, ...body }
+  }
+  // The live boundary can carry sizes the saved transcript omits.
+  if (isAgentSessionCompactionRow(existing) && existing.compaction) {
+    const saved = isAgentSessionCompactionRow(body) ? body.compaction : undefined
+    return { ...existing, compaction: { ...saved, ...existing.compaction } }
   }
   return body
 }

@@ -11,16 +11,30 @@ import { SourceControlActionRecipeRow } from '../source-control/SourceControlAct
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
 import { useAppStore } from '../../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { CHAT_NAME_AGENT_SECTION_ID, getChatNamingSearchEntry } from './chat-naming-search'
 
 type ChatNamingSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** The host picked in Settings; only the auto-name switch is host-run. */
+  hostScope: SettingsHostScope
   onDirtyChange?: (dirty: boolean) => void
   forceVisible?: boolean
 }
@@ -29,11 +43,29 @@ export function ChatNamingSetting({
   settings,
   updateSettings,
   writeSourceControlAiSettings,
+  hostScope,
   onDirtyChange,
   forceVisible = false
 }: ChatNamingSettingProps): React.JSX.Element | null {
   const t = useTranslate()
   const query = useAppStore((state) => state.settingsSearchQuery)
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const environmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  // The desktop pushes its switch to WSL hosts (pushWslOrcadHostChatAutoName), so they follow this computer.
+  const followsThisComputer = useAppStateValue((state) =>
+    state.runtimeEnvironments.some(
+      (entry) => entry.id === environmentId && isWslHostRuntimeEnvironment(entry)
+    )
+  )
+  const autoName = useHostSetting({
+    owner: followsThisComputer ? LOCAL_SETTINGS_HOST_SCOPE.target : hostScope.target,
+    settingKey: 'nativeChatAutoName',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const enabled = autoName.setting.state === 'ready' && autoName.setting.value
   const {
     config,
     recipe,
@@ -109,11 +141,22 @@ export function ChatNamingSetting({
       >
         <SettingsSwitchRow
           label={t('settings.chat.names.enable', 'Name chats automatically')}
-          description={searchEntry.description}
-          checked={settings.nativeChatAutoName !== false}
-          onChange={() =>
-            updateSettings({ nativeChatAutoName: settings.nativeChatAutoName === false })
+          description={
+            followsThisComputer
+              ? t(
+                  'settings.chat.names.followsThisComputer',
+                  '{{host}} follows this computer’s setting. Choose this computer in the Host menu at the top of Settings to change it.',
+                  { host: hostLabel }
+                )
+              : autoName.setting.state === 'unsupported'
+                ? getHostSettingUnsupportedNote(hostLabel, t)
+                : searchEntry.description
           }
+          checked={enabled}
+          disabled={
+            followsThisComputer || !hostScope.available || autoName.setting.state !== 'ready'
+          }
+          onChange={() => void autoName.update(!enabled)}
         />
         <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>

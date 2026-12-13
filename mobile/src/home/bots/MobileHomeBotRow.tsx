@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react'
+import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
-import { mobileBotRowLimitText } from '../../bots/mobile-bot-row-line'
+import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -28,7 +29,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -43,21 +44,24 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const homeId = row.kind === 'bot' ? botHomeWorktreeId(row.bot) : null
   const workspaceIds = useMemo(() => (homeId ? [homeId] : []), [homeId])
   const stop = useMobileBotUsageLimitStop(live ? row.pairedHostId : null, workspaceIds, now)
-  const limitText =
+  const { limitText, previewPaneKey } =
     row.kind === 'bot'
-      ? mobileBotRowLimitText(
+      ? mobileBotRowLimitAndPane(
           stop,
           row.line,
           { dot: row.dot, chatSessionId: row.bot.chatSessionId },
           now,
           t,
-          intlLocale
+          intlLocale,
+          { asking: row.asking }
         )
-      : null
+      : { limitText: null, previewPaneKey: undefined }
   return (
     <MobileBotRowView
       avatar={
-        row.kind === 'bot' ? (
+        row.kind === 'shared' ? (
+          <MobileBotRowAvatar avatar={row.avatar} dot={row.dot} surface={surface} />
+        ) : row.kind === 'bot' ? (
           <MobileBotRowAvatar
             avatar={mobileBotAvatarSource(row.bot)}
             dot={row.dot}
@@ -74,7 +78,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       title={row.title}
       unread={row.unread}
       preview={
-        props.nameComputer
+        // A shared agent's row names no computer: it runs on its owner's.
+        props.nameComputer && row.kind !== 'shared'
           ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
           : (limitText ?? row.preview)
       }
@@ -82,7 +87,12 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       age={row.age}
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
-      onPress={() => props.onOpen(row)}
+      onPress={() => props.onOpen(row, previewPaneKey)}
+      titleMark={
+        row.kind === 'shared' ? (
+          <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
+        ) : null
+      }
       titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
     />
   )
@@ -94,7 +104,7 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   grouped?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   return props.rows.map((row, index) => (
     <MobileHomeBotRow

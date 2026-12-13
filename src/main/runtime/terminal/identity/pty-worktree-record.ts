@@ -14,14 +14,10 @@ import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { maxTimestamp } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import {
-  mainDecidesLeafLiveness,
-  mainPaneRecordFacts,
-  noteMainPaneRecordChange,
-  withoutPaneClaim
-} from '../surface/main-terminal-surfaces'
+import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
+import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING
@@ -84,6 +80,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       state = withoutPaneClaim(state)
     }
+    worktreeId = filedWorkspaceOf(ptyId, worktreeId) ?? worktreeId
     let pty = this.ptysById.get(ptyId)
     const previousTitle = pty?.title
     if (!pty) {
@@ -277,7 +274,12 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
 
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
   protected followExportedPaneKeys(): void {
-    followExportedPaneKeys(this.ptysById.values(), (pty) => this.paneOfPty(pty).paneKey)
+    let paneOf: ReturnType<OrcaRuntimeWithRecordPtyWorktree['captureTerminalPaneReader']> | null =
+      null
+    followExportedPaneKeys(this.ptysById.values(), (pty) => {
+      paneOf ??= this.captureTerminalPaneReader()
+      return paneOf(pty).paneKey
+    })
   }
 
   protected makeRuntimePaneKey(
@@ -309,16 +311,15 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
   }
 
   /** Main saw this process start, so no later reattach of it this run hides a command start. */
-  vouchSpawnedTerminal(ptyId: string): void {
+  vouchSpawnedTerminal = (ptyId: string): void =>
     vouchTerminalSpawn(this.getOrCreatePtyWorktreeRecord(ptyId))
-  }
 
   protected getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null {
     const existing = this.ptysById.get(ptyId)
     if (existing) {
       return existing
     }
-    const inferredWorktreeId = inferWorktreeIdFromPtyId(ptyId)
+    const inferredWorktreeId = filedWorkspaceOf(ptyId)
     if (!inferredWorktreeId) {
       return null
     }

@@ -1,5 +1,6 @@
-import { parsePairingCode } from './pairing'
+import { parsePairingCodeDetailed, type PairingCodeParseFailureReason } from './pairing'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
+import { isPrivateIpv6Address } from '../../network/private-ipv6-address'
 import { isTailnetIPv4Address } from '../../network/tailnet-address'
 
 export type RemotePairingEndpointKind = 'loopback' | 'tailscale' | 'lan' | 'public' | 'custom'
@@ -12,6 +13,12 @@ export type ParsedHostAccessLink = {
 
 export type HostAccessLinkErrorKind =
   | 'invalid-input'
+  | 'extra-text-or-quotes'
+  | 'whitespace-in-code'
+  | 'incomplete-code'
+  | 'expired-link'
+  | 'unsupported-version'
+  | 'incompatible-payload'
   | 'mobile-only'
   | 'invalid-destination'
   | 'unsupported-destination'
@@ -44,18 +51,6 @@ function isPrivateIPv4Address(hostname: string): boolean {
   )
 }
 
-function isPrivateIPv6Address(hostname: string): boolean {
-  // Why: parseInt also reads a DNS name's leading hex letters, so fdab.example.com looked like fc00::/7.
-  if (!hostname.includes(':')) {
-    return false
-  }
-  const firstHextet = Number.parseInt(hostname.split(':')[0] ?? '', 16)
-  return (
-    Number.isInteger(firstHextet) &&
-    ((firstHextet & 0xfe00) === 0xfc00 || (firstHextet & 0xffc0) === 0xfe80)
-  )
-}
-
 function getEmbeddedIPv4Address(hostname: string): string | null {
   const match = hostname.match(/^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i)
   if (!match) {
@@ -85,21 +80,75 @@ export function classifyRemotePairingHostname(hostname: string): RemotePairingEn
   if (isTailnetIPv4Address(normalized)) {
     return 'tailscale'
   }
-  if (isPrivateIPv4Address(normalized) || isPrivateIPv6Address(normalized)) {
+  if (isPrivateIPv4Address(normalized) || isPrivateIpv6Address(normalized)) {
     return 'lan'
   }
   return normalized.includes('.') || normalized.includes(':') ? 'public' : 'custom'
 }
 
-export function parseHostAccessLink(input: string): ParseHostAccessLinkResult {
-  const pairing = parsePairingCode(input)
-  if (!pairing) {
-    return {
-      ok: false,
-      kind: 'invalid-input',
-      message: 'Enter an Orca access link or bare pairing code.'
-    }
+function mapPairingCodeFailure(reason: PairingCodeParseFailureReason): ParseHostAccessLinkResult {
+  switch (reason) {
+    case 'extra-text-or-quotes':
+      return {
+        ok: false,
+        kind: 'extra-text-or-quotes',
+        message: 'Remove surrounding quotes or extra text around the orca://pair?... link.'
+      }
+    case 'whitespace-in-code':
+      return {
+        ok: false,
+        kind: 'whitespace-in-code',
+        message:
+          'This pairing code contains spaces or line breaks. Copy it as a single unbroken line.'
+      }
+    case 'incomplete-code':
+      return {
+        ok: false,
+        kind: 'incomplete-code',
+        message: 'This pairing code looks incomplete or cut off. Copy the full link and try again.'
+      }
+    case 'mobile-only':
+      return {
+        ok: false,
+        kind: 'mobile-only',
+        message: 'This link grants mobile-only access. Generate a link for another Orca client.'
+      }
+    case 'expired-link':
+      return {
+        ok: false,
+        kind: 'expired-link',
+        message: 'This access link has expired. Generate a new link on the other host.'
+      }
+    case 'unsupported-version':
+      return {
+        ok: false,
+        kind: 'unsupported-version',
+        message:
+          'This access link uses an unsupported version. Update Orca on both devices and generate a new link.'
+      }
+    case 'incompatible-payload':
+      return {
+        ok: false,
+        kind: 'incompatible-payload',
+        message:
+          'This access link is invalid or incompatible with this version of Orca. Generate a new link on the other host.'
+      }
+    case 'empty':
+    case 'invalid-input':
+      return {
+        ok: false,
+        kind: 'invalid-input',
+        message: 'Enter an Orca access link or bare pairing code.'
+      }
   }
+}
+
+export function parseHostAccessLink(input: string): ParseHostAccessLinkResult {
+  const parsed = parsePairingCodeDetailed(input)
+  if (!parsed.ok) {
+    return mapPairingCodeFailure(parsed.reason)
+  }
+  const pairing = parsed.offer
   if (pairing.scope === 'mobile') {
     return {
       ok: false,

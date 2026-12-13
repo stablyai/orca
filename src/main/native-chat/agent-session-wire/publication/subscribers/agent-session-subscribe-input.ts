@@ -10,6 +10,7 @@ import type {
 import type { CurrentRequestsSubscriber } from '../../observations/agent-session-current-requests'
 import type { ForkMarker } from '../history/agent-session-fork-marker'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
+import type { AgentSessionHistoryScope } from '../history/agent-session-history-page'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { SubscriberHostWork, SubscriberLiveRow } from './agent-session-subscriber-live-text'
@@ -24,6 +25,8 @@ export type AgentSessionSubscribeInput = {
   cursor?: AgentJournalCursor
   /** Bound each frame to the phone bridge’s limit; RPC enables this for every phone. */
   boundedFrames?: boolean
+  /** Omit non-root subagent rows when the client renders only root rows and reads prompts via currentRequests. */
+  scope?: AgentSessionHistoryScope
   projectQueuePublication?: SubscriberFieldState['projectQueuePublication']
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
@@ -33,8 +36,6 @@ export type AgentSessionSubscribeInput = {
   snapshotCatchUp?: boolean
   /** The reader shows prompt suggestions on screen; only these receive them or keep them generated. */
   showsPromptSuggestions?: boolean
-  /** This desktop's own renderer; only it is told when the provider received a send. */
-  receivesProviderReceipts?: boolean
   /** Whether this stream's append transport holds a row's text; live rows go only where it does.
    *  Null once the row's turn ended and its base was let go of. */
   holdsTextBase?: (itemId: string) => boolean | null
@@ -60,10 +61,10 @@ export type Subscriber = {
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
   snapshotCatchUp?: boolean
+  scope?: AgentSessionHistoryScope
   /** The fence of a snapshot whose capture was abandoned; the next delivery sends it, not a batch. */
   owedSnapshotFence?: number
   showsPromptSuggestions?: boolean
-  receivesProviderReceipts?: boolean
   /** The current-work view the last frame's fields were read under
    *  (`StructuredAgentSessionCurrentWork.viewKey`); a change with no row still owes a frame. */
   workView?: string

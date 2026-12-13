@@ -36,6 +36,9 @@ export type WorktreeCatalogObservation = {
   witness: WorktreeCatalogWitness | undefined
   /** Scan end (scan start when fingerprinted before the scan), or the latest verifier answer that let a reader reuse these rows. */
   confirmedAt: number
+  /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
+  unavailableRootFailureCount?: number
+  unavailableRootBackoffMs?: number
 }
 
 export type WorktreeCatalogFlightPlan = {
@@ -51,8 +54,9 @@ export type WorktreeCatalogVerifier = {
   /** Full-list ceiling measured from scan start. */
   ceilingMs: number
   /** One outstanding probe per repo, shared by concurrent callers and bounded by its own budget;
-   * 'timeout' reuses rows without proving them (#19312). */
-  probe: () => Promise<WorktreeAdminProbeResult>
+   * 'timeout' reuses rows without proving them (#19312). `fresh` never joins a probe that began
+   * before the call, so its answer describes admin state after anything the caller captured first. */
+  probe: (options?: { fresh?: boolean }) => Promise<WorktreeAdminProbeResult>
   onUnknown?: (reason: string) => void
 }
 
@@ -64,6 +68,8 @@ export type WorktreeCatalogRequirement = {
   maxAgeMs: number
   /** Reuse failures only from this reader kind's own attempts; another kind's failure never blacks out a retry. */
   reusesFailure?: boolean
+  /** How long after it ends a failure is reused before a retry; defaults to `maxAgeMs`. */
+  failureMaxAgeMs?: number
   verifier?: WorktreeCatalogVerifier
   /** Trailing flights this read follows when mutations overtake it; callers with their own rescan loop keep 1. */
   overtakenFlights?: number

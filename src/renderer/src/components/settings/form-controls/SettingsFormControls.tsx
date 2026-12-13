@@ -1,5 +1,5 @@
 // @protected-copy: preserve copy used by security settings.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type React from 'react'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -8,6 +8,8 @@ import { SettingsDisabledControlTooltip } from './SettingsDisabledControlTooltip
 import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { SettingScopeLabel } from '../host-scope/setting-scope-label'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 
@@ -17,10 +19,13 @@ type SettingsRowProps = {
   control: React.ReactNode
   className?: string
   labelId?: string
+  descriptionId?: string
   htmlFor?: string
   labelAccessory?: React.ReactNode
   alignTop?: boolean
   id?: string
+  /** The setting the row edits; its declared scope labels the row while Settings shows another host. */
+  setting?: keyof GlobalSettings
 }
 
 export function SettingsRow({
@@ -29,13 +34,15 @@ export function SettingsRow({
   control,
   className,
   labelId,
+  descriptionId,
   htmlFor,
   labelAccessory,
   alignTop,
-  id
+  id,
+  setting
 }: SettingsRowProps): React.JSX.Element {
   const labelElement = (
-    <Label id={labelId} htmlFor={htmlFor} className="select-text">
+    <Label id={labelId} htmlFor={htmlFor} className={cn('select-text', htmlFor && 'w-fit')}>
       {label}
     </Label>
   )
@@ -52,16 +59,19 @@ export function SettingsRow({
       )}
     >
       <div className={cn('min-w-0 grow basis-32', description ? 'space-y-1' : 'space-y-0.5')}>
-        {labelAccessory ? (
-          <div className="flex items-center gap-1.5">
+        {labelAccessory || setting ? (
+          <div className="flex flex-wrap items-center gap-1.5">
             {labelElement}
             {labelAccessory}
+            <SettingScopeLabel setting={setting} />
           </div>
         ) : (
           labelElement
         )}
         {description ? (
-          <p className="select-text text-xs text-muted-foreground">{description}</p>
+          <p id={descriptionId} className="select-text text-xs text-muted-foreground">
+            {description}
+          </p>
         ) : null}
       </div>
       <div className="max-w-full shrink-0">{control}</div>
@@ -77,6 +87,7 @@ type SettingsSwitchRowProps = {
   className?: string
   ariaLabel?: string
   disabled?: boolean
+  setting?: keyof GlobalSettings
 }
 
 export function SettingsSwitchRow({
@@ -86,15 +97,24 @@ export function SettingsSwitchRow({
   onChange,
   className,
   ariaLabel,
-  disabled
+  disabled,
+  setting
 }: SettingsSwitchRowProps): React.JSX.Element {
+  const switchId = useId()
+  const descriptionId = description ? `${switchId}-description` : undefined
   return (
     <SettingsRow
       label={label}
+      // Rich labels can contain their own focusable controls, such as the history size badge.
+      htmlFor={typeof label === 'string' || !ariaLabel ? switchId : undefined}
       description={description}
+      descriptionId={descriptionId}
       className={className}
+      setting={setting}
       control={
         <Switch
+          id={switchId}
+          aria-describedby={descriptionId}
           checked={checked}
           onCheckedChange={onChange}
           disabled={disabled}

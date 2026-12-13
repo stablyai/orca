@@ -195,8 +195,10 @@ export function pushHookBlockedMessage(operation: PushLikeOperation, summary: st
 
 export function remoteAccessFailedMessage(
   operation: PushLikeOperation,
-  detail: string | null
+  rawDetail: string | null
 ): string {
+  // Why: the copy ends the detail with its own period; Git lines like "Could not read from remote repository." have one.
+  const detail = rawDetail?.replace(/(?<!\.)\.$/, '')
   if (detail) {
     switch (operation) {
       case 'publish':

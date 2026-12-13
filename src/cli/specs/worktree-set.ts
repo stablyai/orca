@@ -23,6 +23,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     'parent-environment',
     'no-parent'
   ],
+  booleanFlags: ['no-parent'],
   notes: [
     'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
     'Pass --comment "" (or --comment=) to clear the comment.',

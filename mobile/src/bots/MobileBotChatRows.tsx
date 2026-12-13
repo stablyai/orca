@@ -2,7 +2,7 @@
 // title, time or live counts, fold chevron), its workers as one line each, and their paging.
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react-native'
+import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { pressFoldableRow } from '../../../src/shared/bots/bot-row-press'
 import {
   BOT_WORKSPACE_LINE_LOGO,
@@ -15,7 +15,7 @@ import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { BotLineAgentLogos } from '../worktree/row-presentation/BotLineAgentLogos'
 import { BotLineAgentMore } from '../worktree/row-presentation/BotLineAgentMore'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
-import { useNow } from '../hooks/use-now'
+import { useNow, useSharedNowSnapshot } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
@@ -43,6 +43,8 @@ import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-ad
 const AVATAR = 32
 const LINE_INDENT = spacing.lg + AVATAR + spacing.md
 const DEPTH_STEP = 24
+const keepNow = (now: number): number => now
+const noClock = (): number => 0
 
 function ChatRowComponent({
   home,
@@ -55,15 +57,16 @@ function ChatRowComponent({
   facts: MobileBotChatRowFacts
   dimmed: boolean
   isReadOnly: boolean
-  /** Opens the bot's home with this chat's tab in front. */
-  onOpen: (home: Worktree, paneKey: string) => void
+  /** Opens the bot's home with this chat's tab in front (or starts Home Chat when unmade). */
+  onOpen: (home: Worktree, paneKey?: string, botId?: string) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const reduceMotion = useReduceMotion()
   const { chat, foldable, open, trailing } = facts
-  const now = useNow(30_000, trailing?.kind === 'time')
+  const needsClock = trailing?.kind === 'time'
+  const now = useSharedNowSnapshot(30_000, needsClock ? keepNow : noClock, needsClock)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useMobileBotChatLabel(chat, title)
   const text =
@@ -81,12 +84,16 @@ function ChatRowComponent({
     : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
   // The phone's chat covers the list, so no row is ever the open one here: tapping the row opens
   // the chat, and tapping the fold control (its running summary and chevron) toggles its workers.
+  const sessionId = chat.liveSessionId || chat.chatId
   const press = () =>
     pressFoldableRow(
       {
         active: false,
         folded: foldable && !open,
-        open: () => onOpen(home, chatPaneKey(chat.chatId)),
+        open: () =>
+          sessionId
+            ? onOpen(home, chatPaneKey(sessionId))
+            : onOpen(home, undefined, chat.origin === 'home' ? facts.botId : undefined),
         toggle: null
       },
       { detail: 1 }
@@ -162,22 +169,6 @@ function ChatRowComponent({
 
 export const MobileBotChatRow = memo(ChatRowComponent, areStructurallyEqual)
 
-export function MobileBotWorkspacesHeading({ total }: { total: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.workspaceHeading} accessibilityRole="header">
-      <View style={styles.chatSlot}>
-        <GitBranch size={14} color={colors.textMuted} />
-      </View>
-      <Text style={styles.workspaceHeadingText} numberOfLines={1}>
-        {t('bots.workspaces.heading', 'Workspaces · {{total}}', { total })}
-      </Text>
-    </View>
-  )
-}
-
 function PagingRowComponent({
   facts
 }: {
@@ -187,22 +178,6 @@ function PagingRowComponent({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  if ('hiddenWorkspaces' in facts) {
-    return (
-      <View style={styles.paging}>
-        <MobileBotTextButton
-          label={
-            facts.expanded
-              ? t('bots.chats.showFewer', 'Show fewer')
-              : t('bots.list.showMore', 'Show {{count}} more', {
-                  count: facts.hiddenWorkspaces
-                })
-          }
-          onPress={() => setBotChatSteps(facts.stepsKey, facts.expanded ? 0 : 1)}
-        />
-      </View>
-    )
-  }
   const { paging, steps, stepsKey } = facts
   return (
     <View style={styles.paging}>
@@ -346,14 +321,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   chatMainFull: { paddingRight: spacing.lg },
   chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
-  workspaceHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
-  },
-  workspaceHeadingText: { ...type.meta, color: colors.textMuted, flexShrink: 1 },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

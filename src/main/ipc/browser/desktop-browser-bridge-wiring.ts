@@ -3,19 +3,14 @@ import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { app, webContents, type BrowserWindow } from 'electron'
 import {
-  DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   isHostReachableDocument
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { subscribePreparedRemoteRuntimeTransport } from '../runtime-environments/shared-host-folder-scope'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
@@ -164,7 +159,8 @@ export function installDesktopBrowserBridge(options: {
       const connection = getPreferredPairedRuntimeConnection(
         await resolveEnvironment(userDataPath, environmentId)
       )
-      return subscribeRemoteRuntimeTransport(
+      return subscribePreparedRemoteRuntimeTransport(
+        environmentId,
         connection,
         'desktopBrowserBridge.attach',
         { bridgeClientId: BRIDGE_CLIENT_ID },
@@ -177,13 +173,7 @@ export function installDesktopBrowserBridge(options: {
         {
           clientCapabilities: [
             ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-            DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
+            ...DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES
           ]
         }
       )
@@ -203,7 +193,7 @@ export function installDesktopBrowserBridge(options: {
               ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
           resolvePageAlias: async (page) => {
-            if (browserManager.getWorktreeIdForTab(page) !== null) {
+            if (browserManager.getWorktreeIdForTab(page) !== undefined) {
               return page
             }
             const { tabs } = await runtime.browserTabList({})

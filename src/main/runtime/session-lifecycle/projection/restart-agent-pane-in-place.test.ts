@@ -13,6 +13,8 @@ import {
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
+import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -42,9 +44,8 @@ const providerSession: AgentProviderSessionMetadata = {
   transcriptPath: '/home/user/.claude/projects/ws/conversation.jsonl'
 }
 
-function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
-  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
-  const session: WorkspaceSessionState = {
+function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSessionState {
+  return {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [WORKSPACE]: savedTabs },
     terminalLayoutsByTabId: {
@@ -69,6 +70,12 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
       }
     }
   }
+}
+
+/** The agent's terminal starts bound to its pane, then the saved layout changes under it. */
+function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
+  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
+  let session = savedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const workspace = storeFolderWorkspace({
     id: 'ws',
     projectGroupId: 'group',
@@ -78,7 +85,10 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
     partialRuntimeStore({
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
-      getWorkspaceSession: () => session
+      getWorkspaceSession: () => session,
+      setWorkspaceSession: (next: WorkspaceSessionState) => {
+        session = next
+      }
     })
   )
   const runtime = new OrcaRuntimeService(store)
@@ -92,7 +102,8 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
     },
     getForegroundProcess: async () => 'claude'
   })
-  runtime.registerPty(RUNNING, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
+  registerBoundPty(runtime, RUNNING, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
+  session = savedLayout(savedPtyId, savedTabs)
   return { runtime, stopped }
 }
 
@@ -100,6 +111,9 @@ const savedLayoutsThatRefuse = [
   ['gives its pane to another terminal', BEFORE, [savedTab]],
   ['no longer has its tab', RUNNING, []]
 ] satisfies [string, string, TerminalTab[]][]
+
+// With main owning layout, the saved layout is main's: a terminal it gives no pane holds none.
+const refusal = ORCA_LAYOUT_OWNER_IS_MAIN ? 'not_local' : 'saved_layout_differs'
 
 it.each(savedLayoutsThatRefuse)(
   'keeps the agent terminal running when the saved layout %s',
@@ -112,13 +126,14 @@ it.each(savedLayoutsThatRefuse)(
     })
 
     expect({ result, stopped }).toEqual({
-      result: { ok: false, reason: 'saved_layout_differs' },
+      result: { ok: false, reason: refusal },
       stopped: []
     })
   }
 )
 
-it.each(savedLayoutsThatRefuse)(
+// Main's layout gives the terminal no pane, so a switch has no Claude pane to count.
+it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN).each(savedLayoutsThatRefuse)(
   'reports the Claude terminal as not moved by a switch when the saved layout %s',
   async (_case, savedPtyId, savedTabs) => {
     const { runtime } = runtimeWithSavedLayout(savedPtyId, savedTabs)
@@ -137,3 +152,222 @@ it.each(savedLayoutsThatRefuse)(
     expect(summary).toEqual({ restarting: 0, notMoved: 1 })
   }
 )
+
+const codexRestartSpec = {
+  agent: 'codex' as const,
+  providerSession: {
+    key: 'session_id' as const,
+    id: '019b-codex-thread',
+    transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
+  },
+  useSelectedAccount: true as const
+}
+
+const windowsCodexRestartSpec = {
+  ...codexRestartSpec,
+  providerSession: {
+    ...codexRestartSpec.providerSession,
+    transcriptPath:
+      'C:\\Users\\user\\.codex\\sessions\\2026\\12\\08\\rollout-019b-codex-thread.jsonl'
+  }
+}
+
+it('refuses before stopping a Windows pane whose Codex chat was recorded in Linux', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const prepareCodexAccountRestart = vi.fn(async () => {
+    throw new Error('unreachable')
+  })
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      stopped.push(ptyId)
+      return true
+    },
+    prepareCodexAccountRestart,
+    getForegroundProcess: async () => 'codex'
+  })
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  try {
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)
+    expect(prepareCodexAccountRestart).not.toHaveBeenCalled()
+    expect({ result, stopped }).toEqual({
+      result: { ok: false, reason: 'no_resume_command' },
+      stopped: []
+    })
+  } finally {
+    platformSpy.mockRestore()
+  }
+})
+
+it('refuses before stopping when Windows Codex account-restart preparation refuses', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const prepareCodexAccountRestart = vi.fn(async () => {
+    throw new Error('codex_windows_shared_history_restart_unavailable:kept')
+  })
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      stopped.push(ptyId)
+      return true
+    },
+    prepareCodexAccountRestart,
+    getForegroundProcess: async () => 'codex'
+  })
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  try {
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, windowsCodexRestartSpec)
+    expect(prepareCodexAccountRestart).toHaveBeenCalledTimes(1)
+    expect({ result, stopped }).toEqual({ result: { ok: false, reason: 'busy' }, stopped: [] })
+  } finally {
+    platformSpy.mockRestore()
+  }
+})
+
+it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
+  const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt1.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => false,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      return { release: () => {} }
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(await rt1.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'stop_failed'
+  })
+
+  const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt2.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => true,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      throw new Error('post_stop_prep_failed')
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(await rt2.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'create_failed'
+  })
+})
+
+it('releases pane-create claim when stopAndWait throws without Codex account prep', async () => {
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const released = vi.fn()
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    claimStablePaneCreate: () => released,
+    stopAndWait: async () => {
+      throw new Error('daemon_stop_boom')
+    },
+    getForegroundProcess: async () => 'claude'
+  })
+  expect(
+    await runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession })
+  ).toEqual({
+    ok: false,
+    reason: 'stop_failed'
+  })
+  expect(released).toHaveBeenCalledTimes(1)
+})
+
+it('passes the old pane buffer as historySeed and stops without keepHistory', async () => {
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const stopAndWait = vi.fn(async () => true)
+  const spawnCalls: unknown[] = []
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait,
+    serializeProviderBuffer: async () => ({
+      data: 'PRIOR-OUTPUT-MARKER\r\n',
+      cols: 80,
+      rows: 24,
+      seq: 1,
+      source: 'headless' as const
+    }),
+    spawn: async (opts) => {
+      spawnCalls.push(opts)
+      return { id: 'pty-replacement' }
+    },
+    getForegroundProcess: async () => 'claude'
+  })
+  const capturedCreateOpts: { historySeed?: { data: string; cols: number; rows: number } }[] = []
+  const createSpy = vi.fn(
+    async (
+      _worktreeId: string,
+      _activate: boolean,
+      _afterTabId: string | undefined,
+      opts?: { historySeed?: { data: string; cols: number; rows: number } }
+    ) => {
+      if (opts) {
+        capturedCreateOpts.push(opts)
+      }
+      return { tab: { status: 'ready', ptyId: 'pty-replacement' } }
+    }
+  )
+  Object.defineProperty(runtime, 'createRuntimeOwnedMobileSessionTerminal', {
+    value: createSpy,
+    configurable: true
+  })
+
+  const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+    agent: 'claude',
+    providerSession
+  })
+
+  expect(result).toEqual({ ok: true, ptyId: 'pty-replacement' })
+  expect(stopAndWait).toHaveBeenCalledTimes(1)
+  expect(stopAndWait).toHaveBeenCalledWith(RUNNING)
+  expect(createSpy).toHaveBeenCalledTimes(1)
+  expect(capturedCreateOpts[0]?.historySeed).toMatchObject({
+    data: 'PRIOR-OUTPUT-MARKER\r\n',
+    cols: 80,
+    rows: 24
+  })
+  expect(spawnCalls).toHaveLength(0)
+})
+
+it('refuses busy after 5 s when the buffer snapshot stalls without stopping or claiming create', async () => {
+  vi.useFakeTimers()
+  try {
+    const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    const stopAndWait = vi.fn(async () => true)
+    const claimStablePaneCreate = vi.fn(() => () => {})
+    const snapshotStarted = Promise.withResolvers<void>()
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      stopAndWait,
+      claimStablePaneCreate,
+      serializeProviderBuffer: () => {
+        snapshotStarted.resolve()
+        return new Promise(() => {})
+      },
+      getForegroundProcess: async () => 'claude'
+    })
+
+    const pending = runtime.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+    await snapshotStarted.promise
+    await vi.advanceTimersByTimeAsync(5_000)
+    const result = await pending
+
+    expect(result).toEqual({ ok: false, reason: 'busy' })
+    expect(stopAndWait).not.toHaveBeenCalled()
+    expect(claimStablePaneCreate).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})

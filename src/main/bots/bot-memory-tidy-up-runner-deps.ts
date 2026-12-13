@@ -18,6 +18,8 @@ export type BotTidyUpRunnerDeps = {
   /** The bot's chats with lines from its owner since `since`, newest first and only as many as the
    *  prompt reads; never its looks or tidy-ups. */
   newChats: (bot: Bot, since: number) => Promise<TidyUpChat[]>
+  /** Cuts expired chat-attachment store paths in the formatted prompt down to their file names. */
+  stripExpiredAttachments?: (text: string) => Promise<string>
   /** Whether any of the bot's conversations is running a turn. */
   busy: (bot: Bot) => boolean
   memory: Pick<BotMemoryRecord, 'change' | 'history'>

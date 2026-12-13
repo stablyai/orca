@@ -203,7 +203,7 @@ export function TerminalConfigImportModal({
                 </p>
               )}
 
-              {!applied && applyError && <p className="text-xs text-red-500">{applyError}</p>}
+              {!applied && applyError && <p className="text-xs text-destructive">{applyError}</p>}
 
               {!applied && preview.unsupportedKeys.length > 0 && (
                 <div>
@@ -224,7 +224,7 @@ export function TerminalConfigImportModal({
               )}
             </div>
           ) : preview.error ? (
-            <p className="text-xs text-red-500">{preview.error}</p>
+            <p className="text-xs text-destructive [overflow-wrap:anywhere]">{preview.error}</p>
           ) : (
             <p className="text-xs text-muted-foreground">{copy.notFound}</p>
           )}

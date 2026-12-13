@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createDomNavigationTracker,
+  getComposedParentElement,
   KEYBOARD_NAV_POINTER_THRESHOLD_PX
 } from './browser-dom-navigation'
+import { BrowserPickerFrameDom } from './browser-picker-frame-dom'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -66,5 +68,37 @@ describe('DOM hierarchy keyboard navigation tracker', () => {
     expect(tracker.notePointerMove(50 + KEYBOARD_NAV_POINTER_THRESHOLD_PX, 50)).toBe(true)
     expect(tracker.isActive()).toBe(false)
     expect(tracker.current()).toBeNull()
+  })
+
+  it('ignores named form control shadowing and traverses cross-realm parents by nodeType', () => {
+    const form = document.createElement('form')
+    const shadowParentEl = document.createElement('input')
+    shadowParentEl.name = 'parentElement'
+    const shadowParentNode = document.createElement('input')
+    shadowParentNode.name = 'parentNode'
+    const shadowOwnerDoc = document.createElement('input')
+    shadowOwnerDoc.name = 'ownerDocument'
+    const button = document.createElement('button')
+    form.append(shadowParentEl, shadowParentNode, shadowOwnerDoc, button)
+    document.body.appendChild(form)
+
+    expect(BrowserPickerFrameDom.ownerDocument(form)).toBe(document)
+    expect(BrowserPickerFrameDom.parent(form)).toBe(document.body)
+    expect(getComposedParentElement(form)).toBe(document.body)
+
+    // Foreign-realm nodes fail instanceof Element / ShadowRoot against this realm.
+    const foreignHost = document.createElement('div')
+    const foreignShadow = foreignHost.attachShadow({ mode: 'open' })
+    const foreignChild = document.createElement('button')
+    foreignShadow.appendChild(foreignChild)
+    const foreignWrap = document.createElement('div')
+    const foreignInner = document.createElement('span')
+    foreignWrap.appendChild(foreignInner)
+    Object.setPrototypeOf(foreignShadow, { nodeType: 11, host: foreignHost })
+    Object.setPrototypeOf(foreignWrap, { nodeType: 1 })
+    expect(foreignWrap instanceof Element).toBe(false)
+    expect(foreignShadow instanceof ShadowRoot).toBe(false)
+    expect(getComposedParentElement(foreignChild)).toBe(foreignHost)
+    expect(getComposedParentElement(foreignInner)).toBe(foreignWrap)
   })
 })

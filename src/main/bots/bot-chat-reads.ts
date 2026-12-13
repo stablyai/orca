@@ -15,7 +15,8 @@ export type BotChatReads = {
   /** The items of the turns these group operations opened, keyed by operation. */
   turnItems: (
     sessionId: string,
-    turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[]
+    turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[],
+    signal?: AbortSignal
   ) => Promise<Map<string, AgentJournalRenderItem[]>>
 }
 
@@ -37,18 +38,34 @@ export function botChatJournal(
 
 export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
   // Tidy-up and group replies read messages and turns, never tool output.
-  const window = async (sessionId: string, anchors: JournalOperationWindowAnchors) =>
-    (
-      await (
-        await (await requireStructuredHost(runtime)).journalReads(sessionId)
-      ).operationWindow({ ...anchors, withoutToolOutput: true })
-    ).snapshot
+  const window = async (
+    sessionId: string,
+    anchors: JournalOperationWindowAnchors,
+    signal?: AbortSignal
+  ) => {
+    signal?.throwIfAborted()
+    const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
+    signal?.throwIfAborted()
+    return (await reads.operationWindow({ ...anchors, withoutToolOutput: true }, { signal }))
+      .snapshot
+  }
   return {
     messagesSince: async (sessionId, since) =>
       (await window(sessionId, { observedSince: since })).items,
-    turnItems: async (sessionId, turns) => {
+    turnItems: async (sessionId, turns, signal) => {
+      if (turns.length === 0) {
+        return new Map()
+      }
       const read = indexBotGroupJournal(
-        await window(sessionId, { operationIds: turns.map((turn) => turn.operationId) })
+        await window(
+          sessionId,
+          {
+            operationIds: turns.map((turn) => turn.operationId),
+            throughAnchoredTurns: true,
+            anchorsOnly: true
+          },
+          signal
+        )
       )
       return new Map(
         turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])

@@ -17,16 +17,33 @@ export const ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV = 'ORCA_AGENT_SESSION_SPAWN_TOKE
  *  Orca's CLI trades it with this host for that session's identity once per command. */
 export const ORCA_AGENT_SESSION_TOOL_TOKEN_ENV = 'ORCA_AGENT_SESSION_TOOL_TOKEN'
 
+/** Set on a shared ACP server process whose tools read their per-session token from disk. */
+export const ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV = 'ORCA_SHARED_TOOL_PROCESS_PROVIDER'
+
+/** Set on an ACP agent process whose synced host MCP bridges are delivered at session open. */
+export const ORCA_ACP_DIRECT_MCP_AGENT_ENV = 'ORCA_ACP_DIRECT_MCP_AGENT'
+
 /** Where Orca publishes each session of a shared tool process: the variable that names the tool's
  *  session, the process's home (and its default) and the folder under it. A bot's file says so, so
  *  Orca's CLI refuses a bot's tool whose token never arrived instead of running it as the owner. */
 export const SHARED_TOOL_PROCESS_SESSION_FILES = [
   {
+    provider: 'hermes',
     // A delegated subagent and the rest of a compressed turn get a new session id; the chat id stays.
     sessionIdEnvs: ['HERMES_SESSION_ID', 'HERMES_SESSION_CHAT_ID'],
     homeEnv: 'HERMES_HOME',
     defaultHome: '.hermes',
-    dir: 'orca-sessions'
+    dir: 'orca-sessions',
+    readsTokenFromFile: false
+  },
+  {
+    provider: 'antigravity',
+    // Shared `agy acp` exports these to every tool shell without a plugin.
+    sessionIdEnvs: ['ANTIGRAVITY_CONVERSATION_ID'],
+    homeEnv: 'ANTIGRAVITY_APP_DATA_DIR',
+    defaultHome: '.gemini/antigravity-cli',
+    dir: 'orca-sessions',
+    readsTokenFromFile: true
   }
 ] as const
 /** The session ids Orca writes and reads as file names. */

@@ -1,7 +1,8 @@
 import React from 'react'
-import { Loader2, Minus, X } from 'lucide-react'
+import { Loader2, Minus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorkspaceCleanupRunOutcomeIcon } from './workspace-cleanup-run-outcome-icon'
@@ -36,6 +37,7 @@ export function WorkspaceCleanupRunCardContent({
       size="notice"
       role="group"
       aria-label={runningTitle}
+      className="relative"
       onKeyDown={(event) => {
         if (running && onMinimize && event.key === 'Escape' && !event.defaultPrevented) {
           event.preventDefault()
@@ -43,6 +45,12 @@ export function WorkspaceCleanupRunCardContent({
         }
       }}
     >
+      {!running ? (
+        <NoticeCloseButton
+          label={t('components.workspace.cleanup.runCard.dismiss', 'Dismiss')}
+          onClick={onDismiss}
+        />
+      ) : null}
       {/* Only this line is live, and it changes at start and finish, never per workspace. */}
       <p role="status" className="sr-only">
         {running ? runningTitle : finishedTitle}
@@ -55,7 +63,10 @@ export function WorkspaceCleanupRunCardContent({
               aria-hidden="true"
             />
           ) : (
-            <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
+            <WorkspaceCleanupRunOutcomeIcon
+              hasFailures={counts.failed > 0}
+              keptOnly={counts.failed === 0 && counts.deleted === 0 && counts.kept > 0}
+            />
           )}
           <span className="min-w-0 flex-1 truncate text-sm font-semibold" aria-hidden="true">
             {running ? runningTitle : finishedTitle}
@@ -84,17 +95,7 @@ export function WorkspaceCleanupRunCardContent({
                 </Button>
               ) : null}
             </>
-          ) : (
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              className="size-[22px] shrink-0"
-              aria-label={t('components.workspace.cleanup.runCard.dismiss', 'Dismiss')}
-              onClick={onDismiss}
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </Button>
-          )}
+          ) : null}
         </div>
         {running ? (
           <Progress
@@ -102,13 +103,33 @@ export function WorkspaceCleanupRunCardContent({
             value={counts.total === 0 ? 0 : (counts.settled / counts.total) * 100}
             className="h-1.5"
           />
-        ) : counts.failed > 0 ? (
-          <p className="text-xs text-destructive">
-            {t('components.workspace.cleanup.done.failedLine', "{{count}} couldn't be deleted.", {
-              count: counts.failed,
-              defaultValue_one: "{{count}} couldn't be deleted."
-            })}
-          </p>
+        ) : counts.failed > 0 || counts.kept > 0 ? (
+          <div className="flex flex-col gap-1 text-xs">
+            {counts.failed > 0 ? (
+              <p className="text-destructive">
+                {t(
+                  'components.workspace.cleanup.done.failedLine',
+                  "{{count}} couldn't be deleted.",
+                  {
+                    count: counts.failed,
+                    defaultValue_one: "{{count}} couldn't be deleted."
+                  }
+                )}
+              </p>
+            ) : null}
+            {counts.kept > 0 ? (
+              <p className="text-muted-foreground">
+                {t(
+                  'workspaceCleanup.removal.toast.keptFolders',
+                  '{{count}} folders kept for new checkouts',
+                  {
+                    count: counts.kept,
+                    defaultValue_one: '{{count}} folder kept for new checkout'
+                  }
+                )}
+              </p>
+            ) : null}
+          </div>
         ) : null}
         <div className="flex justify-end">
           <Button variant="outline" size="xs" onClick={openWorkspaceCleanupRunView}>

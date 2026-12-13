@@ -1,9 +1,11 @@
 // Isolate native watcher teardown crashes so they cannot kill the app and its agent sessions (#7547).
 import { realpathSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
 import type * as ParcelWatcher from '@parcel/watcher'
 import { withMacosProtectedWatchExclusions } from './root-paths/macos-protected-watch-exclusions'
 import { loadParcelWatcher } from './native-subscriptions/parcel-watcher-module-loader'
 import { startShallowWatcher } from './native-subscriptions/parcel-watcher-shallow-subscription'
+import { globIgnoreToRegExp, isGlobIgnoreEntry } from './native-subscriptions/shallow-ignore-glob'
 import { detectShallowWatchDelivery } from './native-subscriptions/shallow-watch-delivery-probe'
 import { startWatcherDeliveryCanary } from './event-delivery/parcel-watcher-delivery-canary'
 import {
@@ -22,6 +24,33 @@ import { WATCHER_ROOT_DELETED } from './parcel-watcher-process-failure'
 
 type WatcherSubscription = {
   unsubscribe: () => Promise<void>
+}
+
+function filterShallowIncludes(dir: string, opts: WatcherProcessSubscribeOptions): string[] {
+  const includes = opts.include ?? []
+  if (includes.length === 0) {
+    return []
+  }
+  const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin'
+  const norm = (value: string): string => (caseInsensitive ? value.toLowerCase() : value)
+  const ignoredPaths = [
+    ...(opts.ignorePaths ?? []),
+    ...(opts.ignore ?? []).filter((entry) => !isGlobIgnoreEntry(entry))
+  ].map((entry) => norm(resolve(dir, entry)))
+  const ignoredRegexes = [
+    ...(opts.ignoreGlobs ?? []).map((pattern) => new RegExp(`^(?:${pattern})$`)),
+    ...(opts.ignore ?? [])
+      .filter((entry) => isGlobIgnoreEntry(entry))
+      .map((pattern) => globIgnoreToRegExp(pattern, caseInsensitive))
+  ]
+  return includes.filter((inc) => {
+    const abs = norm(resolve(dir, inc))
+    if (ignoredPaths.some((prefix) => abs === prefix || abs.startsWith(`${prefix}${sep}`))) {
+      return false
+    }
+    const rel = process.platform === 'win32' ? inc.replace(/\\/g, '/') : inc
+    return !ignoredRegexes.some((re) => re.test(rel))
+  })
 }
 
 function main(): void {
@@ -116,8 +145,11 @@ function main(): void {
             if (!(await detectShallowWatchDelivery())) {
               throw new Error('Shallow watcher delivery unavailable on this host')
             }
-            return startShallowWatcher(dir, opts.include ?? [], eventDelivery.enqueue, (error) =>
-              send({ op: 'watch-error', id, message: errorMessage(error) })
+            return startShallowWatcher(
+              dir,
+              filterShallowIncludes(dir, opts),
+              eventDelivery.enqueue,
+              (error) => send({ op: 'watch-error', id, message: errorMessage(error) })
             )
           }
           const watcher = await loadParcelWatcher()

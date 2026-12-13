@@ -10,12 +10,11 @@ import {
   type AntigravityPermissionPrompt
 } from '../../../terminal/wait/antigravity-permission-prompt'
 import { reportWorkerApprovalClosed } from '../turn-stops/worker-turn-stop-report'
-import {
-  closedApproval,
-  type WorkerApprovalDecision,
-  type WorkerApprovalOutcome,
-  type WorkerApprovalPayload
+import type {
+  WorkerApprovalDecision,
+  WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { firstWithin } from './first-within'
 import type {
   TerminalWorkerApprovalAnswer,
@@ -23,14 +22,22 @@ import type {
   TerminalWorkerApprovalHoldsDeps
 } from './terminal-worker-approval-hold'
 import { TERMINAL_APPROVAL_ID_PREFIX } from './worker-approval-report'
+import { antigravityApprovalPayload as holdPayload } from './worker-approval'
 
 const DIALOG_POLL_MS = 500
 const WORKER_ENDED: TerminalWorkerApprovalCloseHow = { by: 'worker-ended', decision: null }
+
+export type AntigravityRuledScreen = {
+  lines: readonly string[]
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+}
 
 export type AntigravityTerminalApprovalHoldsDeps = Pick<
   TerminalWorkerApprovalHoldsDeps,
   'notify' | 'resolveWorker' | 'processIncarnation' | 'readScreen' | 'setTimer'
 > & {
+  /** Unredacted caught-up screen with wrap metadata so the parser owns one unified redaction pass. */
+  readRuledScreen?: (paneKey: string) => AntigravityRuledScreen | null
   readAgentType: (paneKey: string) => string | undefined
   isPaneWorking: (paneKey: string) => boolean
   /** `stillOpen` is asked at the write itself: a send can queue behind plugin hooks and other writes. */
@@ -50,30 +57,12 @@ type Hold = {
   timer: { cancel: () => void } | null
 }
 
-function holdPayload(hold: Hold, outcome?: WorkerApprovalOutcome): WorkerApprovalPayload {
-  const { prompt, handle, dispatch } = hold
-  const open: WorkerApprovalPayload = {
-    v: 1,
-    approvalId: hold.approvalId,
-    state: 'open',
-    worker: { handle, dispatchId: dispatch.id, taskId: dispatch.task_id },
-    summary: {
-      title: prompt.title,
-      ...(prompt.tool ? { tool: prompt.tool } : {}),
-      detail: prompt.detail,
-      reason: prompt.reason
-    },
-    allowedActions: (['allow', 'deny'] as const).filter((action) => Boolean(prompt[action]))
-  }
-  return outcome ? closedApproval(open, outcome) : open
-}
-
 function refused(message: string): TerminalWorkerApprovalAnswer {
   return { ok: false, code: 'approval_refused', message }
 }
 
-function matchesHoldPrompt(hold: Hold, lines: readonly string[] | null) {
-  const current = lines && parseAntigravityPermissionPrompt(lines)
+function matchesHoldPrompt(hold: Hold, screen: AntigravityRuledScreen | null) {
+  const current = screen && parseAntigravityPermissionPrompt(screen.lines, screen.tailRows)
   return current?.fingerprint === hold.prompt.fingerprint ? current : null
 }
 
@@ -102,6 +91,13 @@ export class AntigravityTerminalApprovalHolds {
     return this.byApprovalId.has(approvalId)
   }
 
+  hasOpenApproval(paneKey?: string): boolean {
+    const hold = paneKey === undefined ? undefined : this.openByPane.get(paneKey)
+    return paneKey === undefined
+      ? this.openByPane.size > 0
+      : hold !== undefined && this.stillBound(hold)
+  }
+
   /** Closes an open hold promptly once the pane leaves the prompt for working or rest. */
   observePaneChange(change: AgentPaneChange): void {
     const hold = this.openByPane.get(change.paneKey)
@@ -118,8 +114,8 @@ export class AntigravityTerminalApprovalHolds {
       return null
     }
     const prompt = await firstWithin(this.deps.setTimer, () => {
-      const lines = this.deps.readScreen(paneKey)
-      return lines ? parseAntigravityPermissionPrompt(lines) : null
+      const screen = this.readScreen(paneKey)
+      return screen ? parseAntigravityPermissionPrompt(screen.lines, screen.tailRows) : null
     })
     const worker = prompt ? this.deps.resolveWorker(paneKey) : null
     if (!prompt || worker?.dispatch.id !== dispatchId) {
@@ -191,7 +187,7 @@ export class AntigravityTerminalApprovalHolds {
         message: `Approval ${approvalId} offers no way to ${decision === 'deny' ? 'refuse' : 'allow'} just this request. A person must answer it in the worker's terminal.`
       }
     }
-    const before = await firstWithin(this.deps.setTimer, () => this.deps.readScreen(hold.paneKey))
+    const before = await firstWithin(this.deps.setTimer, () => this.readScreen(hold.paneKey))
     if (hold.state !== 'open' || !this.stillBound(hold)) {
       return notOpen
     }
@@ -202,7 +198,7 @@ export class AntigravityTerminalApprovalHolds {
     }
     const liveOption = matchesHoldPrompt(hold, before)?.[decision]
     if (!liveOption || liveOption.key !== option.key) {
-      this.closeFromScreen(hold, before)
+      this.closeFromScreen(hold, before.lines)
       return notOpen
     }
     hold.state = 'answering'
@@ -210,12 +206,12 @@ export class AntigravityTerminalApprovalHolds {
     hold.timer = null
     const shown = (): boolean =>
       this.stillBound(hold) &&
-      matchesHoldPrompt(hold, this.deps.readScreen(hold.paneKey))?.[decision]?.key === option.key
+      matchesHoldPrompt(hold, this.readScreen(hold.paneKey))?.[decision]?.key === option.key
     const written = await this.deps.sendKey(hold.handle, option.key, shown).catch(() => false)
     const left = written
       ? await firstWithin(this.deps.setTimer, () => {
-          const lines = this.deps.readScreen(hold.paneKey)
-          return lines && !matchesHoldPrompt(hold, lines) ? true : null
+          const screen = this.readScreen(hold.paneKey)
+          return screen && !matchesHoldPrompt(hold, screen) ? true : null
         })
       : null
     if (!left || hold.state !== 'answering') {
@@ -261,14 +257,22 @@ export class AntigravityTerminalApprovalHolds {
     }, DIALOG_POLL_MS)
   }
 
+  private readScreen(paneKey: string): AntigravityRuledScreen | null {
+    if (this.deps.readRuledScreen) {
+      return this.deps.readRuledScreen(paneKey)
+    }
+    const lines = this.deps.readScreen(paneKey)
+    return lines ? { lines } : null
+  }
+
   private closeIfPromptLeft(hold: Hold): boolean {
     if (!this.stillBound(hold)) {
       this.close(hold, WORKER_ENDED)
       return true
     }
-    const lines = this.deps.readScreen(hold.paneKey)
-    if (lines && !matchesHoldPrompt(hold, lines)) {
-      this.closeFromScreen(hold, lines)
+    const screen = this.readScreen(hold.paneKey)
+    if (screen && !matchesHoldPrompt(hold, screen)) {
+      this.closeFromScreen(hold, screen.lines)
       return true
     }
     return false

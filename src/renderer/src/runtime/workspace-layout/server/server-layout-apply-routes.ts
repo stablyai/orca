@@ -9,6 +9,8 @@ export type ServerLayoutApplyRoute = {
   desktopTabId: (serverTabId: string) => string
   /** Draws the workspace from the server's frames again, over whatever the window drew. */
   redraw: () => void
+  /** The server's main takes empty-group commands (LAYOUT_EMPTY_GROUPS_CAPABILITY). */
+  holdsEmptyGroups?: boolean
 }
 
 /** Whose main answered a layout intent, and whose frames show the answer. */

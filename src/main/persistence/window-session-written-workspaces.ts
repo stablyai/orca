@@ -55,6 +55,7 @@ const KEYED_BY = {
   desktopRelayOwnerByTabId: 'none',
   desktopRelayAdoptionVersion: 'none',
   lastVisitedAtByWorktreeId: 'none',
+  tabListChangedAtByWorktree: 'none',
   defaultTerminalTabsAppliedByWorktreeId: 'none',
   sleepingAgentSessionsByPaneKey: 'pane',
   terminalPtyIncarnationsByPaneKey: 'pane',
@@ -157,6 +158,38 @@ export function windowWrittenWorkspaces(
     }
     for (const key of keys) {
       const values = [recordOf(savedFields[field], key), recordOf(storedFields[field], key)]
+      if (!addKey(written, kind, key, values)) {
+        return undefined
+      }
+    }
+  }
+  return written
+}
+
+/**
+ * The workspaces, and refs naming more, whose records a window's entries patch changes, before main merges it.
+ * Undefined when it sent a keyed field whole or a field only a whole load places.
+ */
+export function windowPatchScope(
+  stored: WorkspaceSessionState,
+  patch: WorkspaceSessionPatch,
+  entries: WorkspaceSessionEntriesPatch | undefined
+): WrittenWorkspaceScope | undefined {
+  const written = { workspaces: new Set<string>(), refs: new Set<string>() }
+  const storedFields: Readonly<Record<string, unknown>> = stored
+  const patchFields: Readonly<Record<string, unknown>> = patch
+  for (const field of Object.keys(patch)) {
+    // Main's merge keeps a visited workspace's row owner, so a visit changes that workspace's saved rows.
+    const kind = field === 'lastVisitedAtByWorktreeId' ? 'workspace' : keyedBy(field)
+    if (kind === 'none') {
+      continue
+    }
+    const keys = reportedKeys(entries, field)
+    if (keys === null) {
+      return undefined
+    }
+    for (const key of keys) {
+      const values = [recordOf(patchFields[field], key), recordOf(storedFields[field], key)]
       if (!addKey(written, kind, key, values)) {
         return undefined
       }

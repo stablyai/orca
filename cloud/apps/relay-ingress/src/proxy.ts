@@ -38,6 +38,8 @@ export function createIngressProxy(config: IngressConfig) {
   const upstreamPort = Number(config.upstream.port || 443)
   const servername = isIP(config.upstream.hostname) ? undefined : config.upstream.hostname
   const agent = new Agent({ keepAlive: true, servername, ca: config.upstreamCa })
+  // Cache latest upstream TLS ticket so WS upgrades resume TLS without holding idle sockets.
+  let upstreamTlsSession: Buffer | undefined
   const tunnels = new Set<Socket>()
   const stats = { tunnels: 0, opened: 0, upstreamErrors: 0, upgrades: {} as Record<string, number>, requests: 0 }
   let draining = false
@@ -68,7 +70,17 @@ export function createIngressProxy(config: IngressConfig) {
     }
     const kind = route(req.url ?? '')
     const headers = await outboundHeaders(req, true)
-    const upstream = tlsConnect({ host: config.upstream.hostname, port: upstreamPort, servername, ca: config.upstreamCa, ALPNProtocols: ['http/1.1'] })
+    const upstream = tlsConnect({
+      host: config.upstream.hostname,
+      port: upstreamPort,
+      servername,
+      ca: config.upstreamCa,
+      ALPNProtocols: ['http/1.1'],
+      ...(upstreamTlsSession ? { session: upstreamTlsSession } : {})
+    })
+    upstream.on('session', (session: Buffer) => {
+      upstreamTlsSession = session
+    })
     tunnels.add(client)
     stats.opened++
     stats.tunnels = tunnels.size
@@ -79,6 +91,7 @@ export function createIngressProxy(config: IngressConfig) {
     idle(client, both)
     idle(upstream, both)
     upstream.on('error', () => {
+      upstreamTlsSession = undefined
       stats.upstreamErrors++
       if (!client.writable || client.bytesWritten > 0) { return both() }
       client.end('HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\ncontent-length: 0\r\n\r\n')

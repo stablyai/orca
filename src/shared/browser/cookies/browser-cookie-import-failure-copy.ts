@@ -17,6 +17,8 @@ export const BROWSER_COOKIE_IMPORT_FAILURE_COPY = {
   databaseNotFound: '{{browser}} cookies database not found.',
   databaseCopyFailed: 'Could not copy {{browser}} cookies database. Try closing {{browser}} first.',
   noCookies: 'No cookies found in {{browser}}.',
+  noCookiesForSites: 'No cookies found for {{sites}}.',
+  noRefreshSource: 'There is no browser import to refresh for this profile.',
   noValidCookies: 'No valid cookies found in {{browser}}.',
   allCookiesExpired: 'All {{browser}} cookies are expired.',
   encryptionKeyDenied:

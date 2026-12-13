@@ -1,3 +1,4 @@
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
@@ -24,6 +25,7 @@ import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-dec
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
+import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
@@ -31,6 +33,7 @@ import type { ClaudeInitializeFacts } from './startup/claude-structured-session-
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
 import type { ClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
+import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
 import type {
   ClaudeDispatchWaiter,
@@ -53,6 +56,10 @@ export type ClaudeStructuredSessionAdapterDeps = {
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
+  bindAccountRateLimits?: (
+    home: string,
+    accountId: string
+  ) => ((event: ClaudeStatusLineRateLimits) => void) | undefined
   /** The user renamed the session with Claude's own command; delivered after the frame's journaling. */
   onUserRenamed?: (sessionId: string, name: string) => void
   /** Direct settlement path for provider-proven late dispatch outcomes. */
@@ -159,6 +166,9 @@ export type ClaudeSession = {
   liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
+  /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
+   *  next root status, a result or idle. */
+  compacting?: boolean
   /** Rechecks this child's CLI support; absent where the launch had no flag support to ask. */
   cliFlag?: ClaudeCliFlagCheck
   /** Whether the CLI answers live effort and Fast changes; `unknown` ones are rechecked, then tried. */
@@ -170,6 +180,7 @@ export type ClaudeSession = {
   childWork: ClaudeChildWorkDecoder
   /** Commands seeded by init and updated by later init or commands_changed frames. */
   commands: ClaudeSlashCommandCatalog
+  mcpSkills?: ClaudeMcpSkills
   /** Monotonic fence advanced when a dispatch starts, including unresolved dispatches. */
   dispatchSequence: number
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
@@ -177,6 +188,8 @@ export type ClaudeSession = {
   optionMutationSequence: number
   /** Latest resume point written at a turn end; close and exit persist after it settles. */
   resumePointWrite?: { leafUuid: string; settled: Promise<void> }
+  /** Last `{ providerSessionId, leafUuid }` durably saved for this session. */
+  persistedHandle?: { providerSessionId: string; leafUuid: string | null }
   /** Shared durable-close write; a failed write clears this for a retry. */
   closePersistence?: Promise<void>
   /** Shared full close/finalization operation; a failed operation clears this for a retry. */
@@ -191,15 +204,22 @@ export type ClaudeSession = {
   unbindReadingControl?: () => void
   /** Provider identity and initialize proof retained for the host-awaited open. */
   link: AgentSessionProviderHandleLink
+  /** True when Claude routes through a custom endpoint, 3P provider, or external credential. */
+  usesExternalAuth?: boolean
   initialization: {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
+    /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
+    launchSendsCustomAuthHeader: boolean
+    /** Launch-time non-secret external-auth flags; settings env overrides once read. */
+    launchExternalAuth: ClaudeLaunchExternalAuth
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean
     /** The account home the child writes its transcript in, pinned at launch. */
     claudeConfigDir: string
     cwd: string
+    mcpServers?: ClaudeStructuredLaunch['options']['mcpServers']
     history: { leafUuid: string | null; covered: boolean; contextActivity: number }
     onLateRefusal: (error: Error) => void
     startup: ClaudeStartupOutcome
@@ -349,5 +369,6 @@ export type ClaudeAcquireCallbacks = {
   handleExit: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   /** The root exited during a close Orca began: finishes that close for this exact child. */
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void
+  trackBackgroundWrite?: (write: Promise<void>) => void
   settleExit: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
 }

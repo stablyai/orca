@@ -5,15 +5,23 @@ type ShutdownOptions = Pick<
   'connections' | 'admission' | 'host' | 'relays' | 'lifecycle' | 'log'
 >
 
+/** True when `clientId` is the sole authenticated client and no extra transports are attached. */
+export function isSoleConnectedDaemonClient(
+  connections: ShutdownOptions['connections'],
+  clientId: string
+): boolean {
+  const client = connections.get(clientId)
+  return client !== undefined && connections.size === 1 && connections.hasOnlyTransportsFor(client)
+}
+
 /** Live-handover admission fence: only the requesting client, no in-flight spawns, no relays. */
 export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
   const client = options.connections.get(clientId)
   return (
     client !== undefined &&
     client.streamSocket !== null &&
-    options.connections.size === 1 &&
+    isSoleConnectedDaemonClient(options.connections, clientId) &&
     options.admission.inFlight === 0 &&
-    options.connections.hasOnlyTransportsFor(client) &&
     options.relays.idle()
   )
 }
@@ -33,38 +41,6 @@ export function answerShutdownIfIdle(
     options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
   }
   return { retiring }
-}
-
-export async function answerExportSessions(
-  options: ShutdownOptions,
-  clientId: string,
-  requestId: string,
-  payload: {
-    targetSocketPath: string
-    targetToken: string
-    senderBinPath?: string
-    retire?: boolean
-  },
-  exportSessions: (
-    targetSocketPath: string,
-    targetToken: string,
-    senderBinPath?: string
-  ) => Promise<{ exported: number; sessionIds: string[] }>
-): Promise<{ exported: number; sessionIds: string[]; retiring?: boolean }> {
-  if (payload.retire === true && !daemonIdleExceptSessions(options, clientId)) {
-    throw new Error(
-      'Daemon owns live relays, other clients, or in-flight spawns; refusing handover export'
-    )
-  }
-  const exported = await exportSessions(
-    payload.targetSocketPath,
-    payload.targetToken,
-    payload.senderBinPath
-  )
-  if (payload.retire !== true) {
-    return exported
-  }
-  return { ...exported, ...answerShutdownIfIdle(options, clientId, requestId) }
 }
 
 export async function answerShutdown(

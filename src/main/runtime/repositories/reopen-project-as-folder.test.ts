@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { addLocalRepoFromPath } from '../../ipc/repos/local-repo-registration'
@@ -20,6 +20,11 @@ import { FILE_METHODS } from '../rpc/methods/files/files'
 import { REPO_METHODS } from '../rpc/methods/projects/repo'
 import { TERMINAL_METHODS } from '../rpc/methods/terminal/terminal'
 import { WORKTREE_CATALOG_METHODS } from '../rpc/methods/workspaces/worktree-catalog-methods'
+
+// Its runtime has no layout that binds the pane terminal.create starts, which only the window-owned path allows.
+vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
 
 let sandbox: string
 

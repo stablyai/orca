@@ -5,7 +5,10 @@ import {
   formatRateLimitUserFacingError,
   getKnownRateLimitErrorKey
 } from './rate-limit-user-facing-error'
-import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
@@ -23,7 +26,7 @@ export type UsageStatusCopySource = {
   }
 }
 
-function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
+export function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
   const failureKind = p.usageMetadata?.failureKind
   // Structured failure kinds outrank wording that may only name the unread rate limits.
   if (failureKind && failureKind !== 'unknown') {
@@ -100,8 +103,8 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.ownerNotSetUp) {
     return getOwnerNotSetUpLabel(p.usageMetadata.ownerNotSetUp, t)
   }
-  // Why: no refresh fixes an owner that cannot vouch for its usage, so never say "Refresh failed".
-  if (p.usageMetadata?.unverifiableOwner) {
+  // Why: no refresh fixes an unverifiable owner or a login with no usage to read, so never say "Refresh failed".
+  if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
@@ -154,8 +157,11 @@ export function getProviderUsageStatusLabel(
   if (isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
-  // MiniMax signals credential expiry in its payload, so generic refresh-failure copy is misleading.
-  if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
+  // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
+  if (
+    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    p.usageMetadata?.failureKind === 'stale-token'
+  ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
   }
   // Cursor-agent owns token rotation; signing into its CLI repairs expiry, not another Orca fetch.
@@ -187,6 +193,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
   return (
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
+    isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
 }
@@ -282,11 +289,17 @@ export function getProviderUsageErrorMessage(
         break
     }
   }
-  if (isCodexUsageSignInRequired(p)) {
+  if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
   if (isUsageRateLimitError(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
+  }
+  if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
+    return t(
+      'auto.components.status.bar.tooltip.deepseek.expired.apiKey',
+      'DeepSeek API key was rejected. Replace it in Settings.'
+    )
   }
   if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
     return p.usageMetadata.credentialSource === 'api-key'

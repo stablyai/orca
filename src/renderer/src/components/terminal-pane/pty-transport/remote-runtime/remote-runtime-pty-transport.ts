@@ -1,3 +1,4 @@
+import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
@@ -18,10 +19,8 @@ import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-ter
 import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from './remote-runtime-pty-shell'
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { remoteRestoreSpawnIntentParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
+import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
 import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
 import {
   agentProviderSessionForHostEnsure,
@@ -54,6 +53,7 @@ import type {
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TabActivationIntent } from '../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
+import { hostActivationResumeHintParams } from './attachment/host-activation-resume-hint'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -65,7 +65,6 @@ import type {
   RuntimeTerminalShow
 } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { agentResumeHostAuthorityCapability } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-resume-host-authority-capability'
 import {
@@ -134,12 +133,13 @@ import {
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { listRemoteRuntimeSessionTabsAfterCurrentInFlight } from '@/runtime/web-session-tabs-sync/inventory/remote-runtime-session-tabs-inflight'
 import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
@@ -384,8 +384,22 @@ export function createRemoteRuntimePtyTransport(
     }
   })
   let isFirstConnect = true
-  // The attach whose pre-bind typing settles the moment it binds, before held keys release.
-  let bindExpectation: RestoredInputExpectation | null = null
+  // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
+  let userWakeRequested = false
+  let resubscribeWokeForUse = false
+  // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
+  let sleptWakeHandle: string | null = null
+  // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
+  const clearUserWake = (): void => {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
+    userWakeRequested = false
+    resubscribeWokeForUse = false
+    sleptWakeHandle = null
+  }
+  // The attach or wake connect whose pre-bind typing settles the moment it binds, before held keys release.
+  let bindExpectation: { expectation: RestoredInputExpectation; wake: boolean } | null = null
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -440,6 +454,13 @@ export function createRemoteRuntimePtyTransport(
     inputReadySubscription = null
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
+    // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
+    ) {
+      clearUserWake()
+    }
     if (recovery.currentPhase === 'disposed') {
       clearPublishedHandleWait()
       disconnectedInputGrace.reset()
@@ -888,12 +909,13 @@ export function createRemoteRuntimePtyTransport(
   }
 
   // Why: pending host surfaces materialize only through activation.
-  function activateHostSessionSurface(
+  async function activateHostSessionSurface(
     hostTabId: string,
     worktree: string,
     intent: TabActivationIntent,
     timeoutMs?: number
   ): Promise<RuntimeMobileSessionTabsResult> {
+    const hintParams = hostActivationResumeHintParams(intent, opts.resumeHintForUserOpen)
     return callRuntime<RuntimeMobileSessionTabsResult>(
       'session.tabs.activate',
       {
@@ -902,7 +924,8 @@ export function createRemoteRuntimePtyTransport(
         ...(leafId ? { leafId } : {}),
         notifyClients: false,
         navigation: 'caller',
-        intent
+        intent,
+        ...hintParams
       },
       timeoutMs
     )
@@ -1120,6 +1143,9 @@ export function createRemoteRuntimePtyTransport(
         return finishBoundedWait()
       }
       const request = nextRequest
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && request === 'activate' && userWakeRequested) {
+        resubscribeWokeForUse = true
+      }
       try {
         // Why: a joined pre-publication inventory cannot prove this leaf is gone (#20923).
         const listed =
@@ -1139,8 +1165,13 @@ export function createRemoteRuntimePtyTransport(
                   })
                 })
               ).snapshot
-            : // Reconnect is machinery, not user wake; leave intentionally slept pending panes asleep.
-              await activateHostSessionSurface(hostTabId, worktree, 'automatic', requestRemainingMs)
+            : // Reconnect is machinery: only the user's wake (a reveal or key) wakes a slept pane.
+              await activateHostSessionSurface(
+                hostTabId,
+                worktree,
+                ORCA_LAYOUT_OWNER_IS_MAIN && userWakeRequested ? 'user' : 'automatic',
+                requestRemainingMs
+              )
         lastRequestError = null
         const nextHandle = findReadyHostSessionHandle(listed, hostTabId)
         if (nextHandle) {
@@ -1285,6 +1316,15 @@ export function createRemoteRuntimePtyTransport(
     const paneHandle = options.sessionId
       ? getRemoteRuntimeTerminalHandle(options.sessionId)
       : handle
+    // The host's sleep record is what lets held keys follow into the new terminal; read before and after the
+    // wait, since another client can commit the sleep while this open is still waiting.
+    const hostSleptPaneTerminal = (): boolean =>
+      Boolean(
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        paneHandle &&
+        isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle)
+      )
+    const sleptBeforeWait = hostSleptPaneTerminal()
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
     const earlyPaneResolution = resolveHostSessionPane(hostTabId)
@@ -1353,11 +1393,25 @@ export function createRemoteRuntimePtyTransport(
     if (!isCurrent() || recovery.currentPhase === 'disconnected') {
       return undefined
     }
+    const keysFollowWake = Boolean(
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      paneHandle &&
+      hostHandle !== paneHandle &&
+      (sleptBeforeWait || hostSleptPaneTerminal()) &&
+      keepsTypingThroughWake()
+    )
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && paneHandle && keysFollowWake) {
+      // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
+      recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
+    }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      clearUserWake()
+    }
     handle = hostHandle
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
     connected = true
-    settleBindExpectation(hostHandle)
+    settleBindExpectation(hostHandle, keysFollowWake)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -2021,18 +2075,55 @@ export function createRemoteRuntimePtyTransport(
     return inputKind !== 'query-reply' && shouldHoldInput()
   }
 
-  function settleBindExpectation(boundHandle: string): void {
+  // Why: the pane's own gate, re-read now; startup work (an agent resume) must not run behind typed keys.
+  function keepsTypingThroughWake(): boolean {
+    return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
+  }
+
+  function requestUserWake(): void {
+    if (
+      !ORCA_LAYOUT_OWNER_IS_MAIN ||
+      destroyed ||
+      terminalEnded ||
+      recovery.currentPhase === 'idle' ||
+      !isWebTerminalSurfaceTabId(tabId ?? '')
+    ) {
+      return
+    }
+    // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
+    if (userWakeRequested) {
+      return
+    }
+    userWakeRequested = true
+    if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
+      sleptWakeHandle = handle
+    }
+    // Why: with no attempt to carry it, a wake would linger until some reconnect much later.
+    if (
+      !recovery.retryNow() &&
+      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
+    ) {
+      clearUserWake()
+    }
+  }
+
+  function settleBindExpectation(boundHandle: string, keysFollowWake = false): void {
     const pending = bindExpectation
     bindExpectation = null
     if (!pending) {
       return
     }
-    if (pending.endpoint && pending.endpoint.handle !== boundHandle) {
+    const endpoint = pending.expectation.endpoint
+    if (endpoint && endpoint.handle !== boundHandle && !keysFollowWake) {
       // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
       inputBatcher.clear()
       discardPendingInput()
     }
-    recoveryInputHold.settleExpectation(pending, true)
+    recoveryInputHold.settleExpectation(
+      pending.expectation,
+      true,
+      pending.wake ? { handle: boundHandle, incarnationId: null } : undefined
+    )
   }
 
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
@@ -2609,7 +2700,9 @@ export function createRemoteRuntimePtyTransport(
   function rebindRemoteTerminalHandle(
     nextHandle: string,
     nextIncarnationId: string | null = null,
-    replacedPtyId: string | null = remotePtyId
+    replacedPtyId: string | null = remotePtyId,
+    // A handle published while the user's wake is in flight is the woken successor, however it arrives.
+    wokeForUse = resubscribeWokeForUse
   ): void {
     clearPublishedHandleWait()
     const nextPtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
@@ -2619,8 +2712,22 @@ export function createRemoteRuntimePtyTransport(
         nextIncarnationId !== null &&
         authoritativePtyIncarnationId !== nextIncarnationId)
     // A newly learned stamp is not evidence that held typing belongs to another process.
-    if (changed) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      changed &&
+      wokeForUse &&
+      handle &&
+      handle === sleptWakeHandle &&
+      keepsTypingThroughWake()
+    ) {
+      heldInputRelease = null
+      inputJournal.discard()
+      recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
+    } else if (changed) {
       discardPendingInput()
+    }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      clearUserWake()
     }
     unregisterShutdownHandlers(replacedPtyId)
     handle = nextHandle
@@ -2814,12 +2921,15 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<void> {
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       const hostTabId = toHostSessionTabId(tabId)
+      resubscribeWokeForUse = false
       let nextHandle = await waitForResubscribeHostSessionHandle(
         hostTabId,
         previousHandle,
         replacementPolicy,
         recoveryEpoch
       )
+      const wokeForUse = resubscribeWokeForUse
+      resubscribeWokeForUse = false
       if (destroyed || !connected || handle !== previousHandle) {
         return
       }
@@ -2883,7 +2993,10 @@ export function createRemoteRuntimePtyTransport(
         return
       }
       if (nextHandle !== previousHandle) {
-        rebindRemoteTerminalHandle(nextHandle)
+        rebindRemoteTerminalHandle(nextHandle, null, remotePtyId, wokeForUse)
+      }
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        clearUserWake()
       }
       clearPublishedHandleWait()
       await subscribeToHandle(
@@ -3219,6 +3332,9 @@ export function createRemoteRuntimePtyTransport(
             recordSameHandleEndReuse(subscribedHandle)
           }
           subscriptionAttached = true
+          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+            forgetHostSleptTerminal(currentRuntimeEnvironmentId, subscribedHandle)
+          }
           setAttachmentReady(true)
           connecting = false
           markRecoveryHealthy({
@@ -3574,11 +3690,18 @@ export function createRemoteRuntimePtyTransport(
     // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
     const newTerminal =
       !options.sessionId && isFirstConnect && opts.keepTypeAheadForNewTerminal?.('connect') === true
+    // Why: a slept pane the server names no terminal for still wakes into its own; typing goes to that terminal.
+    const wake =
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      !options.sessionId &&
+      opts.keepTypeAheadThroughWake?.() === true &&
+      keepsTypingThroughWake()
     isFirstConnect = false
-    const expected = newTerminal
-      ? recoveryInputHold.expectNewTerminal()
-      : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
-    bindExpectation = null
+    const expected =
+      newTerminal || wake
+        ? recoveryInputHold.expectNewTerminal()
+        : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    bindExpectation = wake ? { expectation: expected, wake: true } : null
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
@@ -3671,29 +3794,28 @@ export function createRemoteRuntimePtyTransport(
       const launchTokenToSend = options.launchToken ?? launchToken
       const launchAgentToSend = options.launchAgent ?? launchAgent
       const restoreSpawnIntent = resumeProviderSessionToSend ? options.resumeSpawnIntent : undefined
+      const wantsSavedOrigin = (options.resumeOrigin ?? resumeOrigin) === 'saved'
+      const probeSavedOrigin = wantsSavedOrigin && !savedOriginOptions
       // Why only for a restore: an extra await would reorder every plain create against destroy.
-      const spawnIntentParams = restoreSpawnIntent
-        ? await remoteRestoreSpawnIntentParams(createEnvironmentId, restoreSpawnIntent)
-        : {}
+      const resolvedRestoreCaps =
+        restoreSpawnIntent || probeSavedOrigin
+          ? await remoteRestoreCapabilityParams(
+              createEnvironmentId,
+              restoreSpawnIntent,
+              probeSavedOrigin
+            )
+          : null
+      if (probeSavedOrigin && resolvedRestoreCaps) {
+        savedOriginOptions = Promise.resolve(resolvedRestoreCaps.originOptions)
+      }
       if (restoreSpawnIntent && (destroyed || lifecycleEpoch !== connectLifecycleEpoch)) {
         return
       }
-      const originOptions =
-        (options.resumeOrigin ?? resumeOrigin) === 'saved'
-          ? await (savedOriginOptions ??= (async () => {
-              try {
-                const supported = await runtimeEnvironmentSupportsCapability(
-                  createEnvironmentId,
-                  SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY
-                )
-                return supported ? { resumeOrigin: 'saved' as const } : {}
-              } catch (error) {
-                if (isRuntimeCompatBlockError(error)) {
-                  throw error
-                }
-                return {}
-              }
-            })())
+      const spawnIntentParams = resolvedRestoreCaps?.spawnIntentParams ?? {}
+      const originOptions = probeSavedOrigin
+        ? resolvedRestoreCaps!.originOptions
+        : wantsSavedOrigin
+          ? await savedOriginOptions!
           : {}
       const sectionTrustOptions = opts.trustWorktreeId
         ? await trustOptions(createEnvironmentId)
@@ -3730,7 +3852,7 @@ export function createRemoteRuntimePtyTransport(
       }
       const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
       const promptStatus = freshLaunch
-        ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(createEnvironmentId))
+        ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(createEnvironmentId))
         : null
       const promptPlatform = authoritativeHostPlatform ?? promptStatus?.hostPlatform
       let promptPlan =
@@ -4045,6 +4167,8 @@ export function createRemoteRuntimePtyTransport(
         }
         const deferral = readTerminalSpawnDeferral(error)
         if (deferral) {
+          // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
+          replayLaunch = undefined
           recovery.cancel()
           emitRecoveryState()
           storedCallbacks.onSpawnDeferred?.(deferral)
@@ -4083,13 +4207,16 @@ export function createRemoteRuntimePtyTransport(
           : null
       )
       // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
-      bindExpectation = expectation
+      bindExpectation = { expectation, wake: false }
       attachPane(options, false)
     },
 
     disconnect() {
       settleSignInConnectWait()
       bindExpectation = null
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        clearUserWake()
+      }
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4128,6 +4255,9 @@ export function createRemoteRuntimePtyTransport(
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
       bindExpectation = null
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        clearUserWake()
+      }
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4152,6 +4282,9 @@ export function createRemoteRuntimePtyTransport(
 
     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
     sendInput(data, inputKind): boolean {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && inputKind === 'driving') {
+        requestUserWake()
+      }
       if (releaseThenShouldHold(inputKind)) {
         if (!data) {
           return true
@@ -4170,6 +4303,9 @@ export function createRemoteRuntimePtyTransport(
     sendInputImmediate: (data: string): boolean => sendInputImmediateNow(data),
 
     sendInputAccepted(data, inputKind, options) {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && inputKind === 'driving') {
+        requestUserWake()
+      }
       if (releaseThenShouldHold(inputKind) && data) {
         if (inputBatcher.hasPendingValidation()) {
           return holdAcceptedAfterValidation(data, inputKind, options)
@@ -4209,6 +4345,14 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.clear()
       sendViewportUpdate(cols, rows, true)
       return true
+    },
+
+    isViewportClaimInFlight(): boolean {
+      return (
+        pendingViewportClaim ||
+        (unconfirmedClaim !== null &&
+          Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS)
+      )
     },
 
     setOutputPaused(paused: boolean): boolean {
@@ -4268,6 +4412,8 @@ export function createRemoteRuntimePtyTransport(
     notifyErrorSurfaceDismissed() {
       surfacedErrorMessages.clear()
     },
+
+    wakeForUse: requestUserWake,
 
     reopenAfterHostReturned() {
       // Why only an idle pane: one already retrying or connected owns its own path back.

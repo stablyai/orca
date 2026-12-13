@@ -56,6 +56,7 @@ import { observedReceipt } from '../operations/structured-agent-session-operatio
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
@@ -103,7 +104,6 @@ export async function foundConversation(
   if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
-  options.assertActive?.()
   const request = reserveRequestFor({
     sessionId,
     params,
@@ -120,11 +120,10 @@ export async function foundConversation(
       claimKeyId: deps.claimKeyId,
       handoffOperationId: null,
       probe: { outcome: 'pid-absent' },
-      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params, options.assertActive)),
-      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params, options.assertActive))
+      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)),
+      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
     }
   })
-  options.assertActive?.()
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {
@@ -167,10 +166,9 @@ export async function foundConversation(
         : refusal
     }
   }
-  if (!replayed && params.fork) {
-    await params.fork.revalidate()
+  if (!replayed) {
+    await params.fork?.revalidate()
   }
-  options.assertActive?.()
   const existing = context.sessions.get(sessionId)
   const opened = existing
     ? { session: existing }
@@ -196,7 +194,6 @@ export async function foundConversation(
     settleOpeningThenRegister(session.journal, replayed ? {} : options, fence, unsaved, keep)
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
-    options.assertActive?.()
     if (!replayed) {
       installation = await importAdoptedTranscript(
         params,
@@ -209,7 +206,6 @@ export async function foundConversation(
       const first = options.firstMessage
       if (first) {
         await options.beforeFirstMessage?.()
-        options.assertActive?.()
         const send = () =>
           performSend(
             {
@@ -256,7 +252,6 @@ export async function foundConversation(
           return sent
         }
       } else {
-        options.assertActive?.()
         if (params.fork && installation) {
           const preparedFork = installation
           await params.fork.withAdmission(() =>
@@ -270,6 +265,7 @@ export async function foundConversation(
         }
       }
       committed = true
+      await copyForkedChatScratch(deps, params.fork, sessionId)
     }
     try {
       await options.publishTab?.()

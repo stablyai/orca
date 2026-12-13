@@ -119,13 +119,6 @@ export function WslMoveResultBody({
                 )}
               </p>
             ) : null}
-            <p className="text-muted-foreground">
-              {t(
-                'wslMove.result.undoHint',
-                'Changed your mind? After the reload, the sidebar lists these projects as “Moved to {{distro}} host”. Choose “Use on this computer again” there to bring them back as they were before the move.',
-                { distro }
-              )}
-            </p>
           </>
         ) : null}
         {result.outcome === 'reset' ? (

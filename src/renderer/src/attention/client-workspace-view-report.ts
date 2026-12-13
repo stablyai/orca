@@ -47,18 +47,24 @@ export function createClientWorkspaceViewReporter(
 ): ClientWorkspaceViewReporter {
   let views = new Map<string, HostView>()
   const sent = new Map<string, SentView>()
+  let nextRenewDueAt = Number.POSITIVE_INFINITY
 
   const flush = (): void => {
     const now = Date.now()
     const presentForMs = presenceRemainingMs()
     const present = presentForMs !== 0
-    for (const key of new Set([...sent.keys(), ...views.keys()])) {
-      const view = views.get(key)
+    let earliestNextDueAt = Number.POSITIVE_INFINITY
+
+    const processKey = (key: string, view: HostView | undefined): void => {
       const previous = sent.get(key)
       const target = view?.target ?? previous?.target
       const failed = previous?.signature === null
-      if (!target || (failed && now - previous.sentAt < REFRESH_MS)) {
-        continue
+      if (!target) {
+        return
+      }
+      if (failed && now - previous.sentAt < REFRESH_MS) {
+        earliestNextDueAt = Math.min(earliestNextDueAt, previous.sentAt + REFRESH_MS)
+        return
       }
       const refreshes =
         view !== undefined &&
@@ -66,11 +72,18 @@ export function createClientWorkspaceViewReporter(
         present &&
         (!previous.present || now - previous.sentAt >= REFRESH_MS)
       if (!failed && previous?.signature === view?.signature && !refreshes) {
-        continue
+        if (view !== undefined && previous !== undefined) {
+          earliestNextDueAt = Math.min(
+            earliestNextDueAt,
+            previous.present ? previous.sentAt + REFRESH_MS : 0
+          )
+        }
+        return
       }
       const entry = view && { target, signature: view.signature, sentAt: now, present }
       if (entry) {
         sent.set(key, entry)
+        earliestNextDueAt = Math.min(earliestNextDueAt, present ? now + REFRESH_MS : 0)
       } else {
         sent.delete(key)
       }
@@ -83,9 +96,20 @@ export function createClientWorkspaceViewReporter(
       }).catch(() => {
         if (sent.get(key) === entry) {
           sent.set(key, { target, signature: null, sentAt: now, present })
+          nextRenewDueAt = Math.min(nextRenewDueAt, now + REFRESH_MS)
         }
       })
     }
+
+    for (const [key, view] of views) {
+      processKey(key, view)
+    }
+    for (const key of sent.keys()) {
+      if (!views.has(key)) {
+        processKey(key, undefined)
+      }
+    }
+    nextRenewDueAt = earliestNextDueAt
   }
 
   return {
@@ -122,7 +146,12 @@ export function createClientWorkspaceViewReporter(
       views = next
       flush()
     },
-    renewPresence: flush
+    renewPresence: () => {
+      if (Date.now() < nextRenewDueAt) {
+        return
+      }
+      flush()
+    }
   }
 }
 

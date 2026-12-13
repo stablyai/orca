@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
 import { createLineageToggleHandlerCache } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import { buildLineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
@@ -48,6 +49,7 @@ export function LineageGuidesFixturePreview({
   onToggleGroup?: (key: string) => void
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
+  const v2 = useAppStore(selectDrawsWorktreeCardV2) && newCardStyle
   const ctx: WorktreeItemRowContext = {
     ...rowContext,
     settings,
@@ -55,7 +57,15 @@ export function LineageGuidesFixturePreview({
       ? createLineageToggleHandlerCache(onToggleGroup)
       : () => noop
   }
-  const projection = buildLineageRowProjection(rows, ctx.groupBy, newCardStyle)
+  const projection = buildLineageRowProjection(
+    rows,
+    ctx.groupBy,
+    newCardStyle,
+    newCardStyle && !v2,
+    {
+      v2
+    }
+  )
   return (
     <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
       {rows.map((row, index) => {

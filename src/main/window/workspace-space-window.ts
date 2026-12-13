@@ -11,7 +11,7 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
-import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 
 let spaceWindow: BrowserWindow | null = null
 
@@ -53,7 +53,6 @@ export function createOrFocusWorkspaceSpaceWindow(
   }
 
   // Serve-only: this window lists saved WSL hosts and their Connect, as the main window does.
-  const wslArguments = wslHostsWindowArguments()
   const window = new BrowserWindow({
     width: 1180,
     height: 820,
@@ -68,7 +67,7 @@ export function createOrFocusWorkspaceSpaceWindow(
       sandbox: true,
       partition: 'orca-workspace-space-window',
       webviewTag: false,
-      ...(wslArguments.length > 0 ? { additionalArguments: wslArguments } : {})
+      additionalArguments: sharedPreloadWindowArguments()
     }
   })
   spaceWindow = window

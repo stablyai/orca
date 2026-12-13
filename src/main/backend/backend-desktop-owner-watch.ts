@@ -1,8 +1,56 @@
-import { readFile, readlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readFile, readlink, unlink } from 'node:fs/promises'
+import { createConnection, createServer, type Server, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseLinuxStartTicks } from '../agent-hooks/installation/locking/managed-hook-owner-identity'
 import type { BackendDesktopOwner } from '../../shared/backend/backend-service-contract'
 
 export const DESKTOP_OWNER_POLL_MS = 2_000
+
+export type DesktopOwnerWatchHandle = { socketPath: string; close(): void }
+
+export async function createDesktopOwnerWatchServer(): Promise<
+  DesktopOwnerWatchHandle | undefined
+> {
+  if (process.platform !== 'linux') {
+    return undefined
+  }
+  const socketPath = join(tmpdir(), `orca-owner-${randomUUID().slice(0, 12)}.sock`)
+  const sockets = new Set<Socket>()
+  let closed = false
+  const server: Server = createServer((socket) => {
+    if (closed) {
+      socket.destroy()
+    } else {
+      socket.unref()
+      sockets.add(socket)
+      socket.once('close', () => sockets.delete(socket))
+      void unlink(socketPath).catch(() => {})
+    }
+  })
+  try {
+    await new Promise<void>((res, rej) => server.once('error', rej).listen(socketPath, () => res()))
+    server.unref()
+  } catch {
+    void unlink(socketPath).catch(() => {})
+    return undefined
+  }
+  return {
+    socketPath,
+    close(): void {
+      if (!closed) {
+        closed = true
+        sockets.forEach((s) => s.destroy())
+        sockets.clear()
+        try {
+          server.close()
+        } catch {}
+        void unlink(socketPath).catch(() => {})
+      }
+    }
+  }
+}
 
 let ownIdentity: Promise<BackendDesktopOwner | undefined> | undefined
 
@@ -40,6 +88,9 @@ export async function watchDesktopOwner(
   // Awaited so a desktop that already died stops the backend before it takes the lock.
   if (await isGone(owner)) {
     onGone()
+    return
+  }
+  if (owner.socketPath && (await watchDesktopOwnerSocket(owner.socketPath, onGone))) {
     return
   }
   let checking = false
@@ -81,4 +132,30 @@ async function isGone(owner: BackendDesktopOwner): Promise<boolean> {
   const state = stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3)
   const startTicks = parseLinuxStartTicks(stat)
   return state === 'Z' || state === 'X' || (startTicks !== null && startTicks !== owner.startTicks)
+}
+
+function watchDesktopOwnerSocket(socketPath: string, onGone: () => void): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false
+    let triggered = false
+    const trigger = (): void => {
+      if (!triggered) {
+        triggered = true
+        onGone()
+      }
+    }
+    const socket = createConnection(socketPath)
+      .once('connect', () => {
+        settled = true
+        socket.unref().once('end', trigger).once('close', trigger).once('error', trigger)
+        resolve(true)
+      })
+      .once('error', () => {
+        if (!settled) {
+          settled = true
+          socket.destroy()
+          resolve(false)
+        }
+      })
+  })
 }

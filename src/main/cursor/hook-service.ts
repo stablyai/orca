@@ -15,8 +15,7 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import {
   isPlainObject,
   parseHooksJsonText,
-  readHooksJson,
-  readHooksJsonWithRaw
+  readHooksJson
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -171,9 +170,9 @@ export class CursorHookService {
   ): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const { config, failureKind } = readHooksJsonWithRaw(configPath)
+    const config = readHooksJson(configPath)
     if (!config) {
-      return { ...parseErrorStatus(configPath, 'Could not parse Cursor hooks.json'), failureKind }
+      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
     }
 
     const nextHooks = { ...config.hooks }

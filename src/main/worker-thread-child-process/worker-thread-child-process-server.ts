@@ -9,6 +9,7 @@ import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
+import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
@@ -22,7 +23,6 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
   postMessage(event: WorkerThreadChildEvent, transferList?: ArrayBuffer[]): void
-  copiesOutput?: true
 }
 
 function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
@@ -60,7 +60,13 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   ): void => {
     let child: ChildProcessWithoutNullStreams
     try {
-      child = spawnProcess({ ...spec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      const env =
+        spec.env !== undefined
+          ? spec.env
+          : spec.gitEnvRecipe
+            ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
+            : undefined
+      child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return
@@ -111,12 +117,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           child.stderr?.pause()
         }
       }
-      // Chromium copies the chunk into IPC; a worker thread needs its own buffer to transfer.
-      if (port.copiesOutput) {
-        const ownsBuffer = chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
-        port.postMessage({ type, id, chunk: ownsBuffer ? chunk : new Uint8Array(chunk) })
-        return
-      }
+      // Own the pipe chunk before transfer; a pooled Buffer may share its backing allocation.
       const bytes = new Uint8Array(chunk)
       port.postMessage({ type, id, chunk: bytes }, [bytes.buffer])
     }

@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-tool-sign-in'
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -20,7 +24,7 @@ import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-i
 const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' }
 
 async function target(context: Pick<HandlerContext, 'flags' | 'client'>) {
-  const selector = getOptionalStringFlag(context.flags, 'bot')
+  const selector = getPresentStringFlag(context.flags, 'bot')
   return {
     ...callerChat(),
     ...(selector ? { botId: (await findBot(context.client, selector)).id } : {})
@@ -204,7 +208,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot tools add': async ({ flags, client, json }) => {
-    const name = getOptionalStringFlag(flags, 'name')
+    const name = getPresentNonBlankStringFlag(flags, 'name')
     const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
       ...(await target({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
@@ -226,7 +230,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools connect': async (ctx) => {
     const { flags, client, json } = ctx
     const name = getRequiredStringFlag(flags, 'name')
-    const finish = getOptionalStringFlag(flags, 'finish')
+    const finish = getPresentNonBlankStringFlag(flags, 'finish')
     // A paired server signs in for this device; its page's address is pasted back while this waits.
     if (client.isRemote) {
       const bot = await target({ flags, client })

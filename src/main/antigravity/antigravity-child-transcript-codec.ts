@@ -4,7 +4,11 @@ import { basename } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ToolKind } from '../acp/generated/acp-protocol.generated'
-import { readAppendedLines, type FileTail } from './antigravity-brain-paths'
+import {
+  readAppendedLinesResult,
+  type FileTail,
+  type FileTailReadStatus
+} from './antigravity-brain-paths'
 
 const MAX_TITLE_PREVIEW_CHARS = 80
 // Line-anchored so a file view or grep hit quoting the phrase is not read as a spawn.
@@ -53,29 +57,30 @@ export const transcriptLineSchema = lazyZodSchema(() =>
 export type TranscriptLine = z.infer<typeof transcriptLineSchema>
 
 export type ParentTranscriptDirective =
-  | { kind: 'pending-label'; label: string }
-  | { kind: 'spawned'; id: string }
+  | { kind: 'clear-pending-labels' }
+  | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
+  | { kind: 'tool-result-settled'; stepIndex: number }
+  | { kind: 'spawned'; id: string; stepIndex?: number }
   | { kind: 'child-message'; id: string }
   | { kind: 'wake'; id: string }
   | { kind: 'idle'; id: string }
-  | { kind: 'stop-all' }
+  | { kind: 'stop-all'; endOffset?: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
-export function parseTranscriptLines(lines: readonly string[]): TranscriptLine[] {
-  const entries: TranscriptLine[] = []
-  for (const line of lines) {
-    let raw: unknown
-    try {
-      raw = JSON.parse(line)
-    } catch {
-      continue
-    }
-    const parsed = transcriptLineSchema.safeParse(raw)
-    if (parsed.success) {
-      entries.push(parsed.data)
-    }
+export function parseTranscriptLine(line: string): TranscriptLine | null {
+  try {
+    const parsed = transcriptLineSchema.safeParse(JSON.parse(line))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
   }
-  return entries
+}
+
+export function parseTranscriptLines(lines: readonly string[]): TranscriptLine[] {
+  return lines.flatMap((line) => {
+    const entry = parseTranscriptLine(line)
+    return entry ? [entry] : []
+  })
 }
 
 export function unquoteTranscriptArg(value: unknown): string {
@@ -107,27 +112,22 @@ function unquoteArgsRecord(args: Record<string, unknown> | undefined): Record<st
   return normalized
 }
 
-function inferToolKind(name: string): ToolKind {
-  switch (name) {
-    case 'run_command':
-      return 'execute'
-    case 'read_file':
-    case 'view_file':
-    case 'list_dir':
-      return 'read'
-    case 'edit_file':
-    case 'write_file':
-    case 'multi_edit':
-    case 'replace_file_content':
-      return 'edit'
-    case 'grep_search':
-    case 'find_by_name':
-    case 'search_web':
-      return 'search'
-    default:
-      return 'other'
-  }
+const TOOL_KIND_BY_NAME: Readonly<Record<string, ToolKind>> = {
+  run_command: 'execute',
+  read_file: 'read',
+  view_file: 'read',
+  list_dir: 'read',
+  edit_file: 'edit',
+  write_file: 'edit',
+  multi_edit: 'edit',
+  replace_file_content: 'edit',
+  grep_search: 'search',
+  find_by_name: 'search',
+  search_web: 'search'
 }
+
+const inferToolKind = (name: string): ToolKind =>
+  Object.hasOwn(TOOL_KIND_BY_NAME, name) ? TOOL_KIND_BY_NAME[name] : 'other'
 
 function clipText(text: string, maxChars: number): string {
   const singleLine = text.replace(/\s+/g, ' ').trim()
@@ -164,47 +164,71 @@ export function isChildTriggerUpdate(update: unknown): boolean {
   return title?.startsWith('Run ') === true && CHILD_TRIGGER_TOOLS.has(title.slice(4).trim())
 }
 
-export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscriptDirective[] {
+const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
+  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+
+export function parseParentTranscriptEntry(
+  entry: TranscriptLine,
+  lineEndOffset?: number
+): ParentTranscriptDirective[] {
   const directives: ParentTranscriptDirective[] = []
   const content = entry.content ?? ''
-  if (entry.type === 'PLANNER_RESPONSE' && entry.tool_calls) {
-    for (const call of entry.tool_calls) {
-      if (call.name === 'invoke_subagent' && call.args) {
-        const label =
-          unquoteTranscriptArg(call.args.Role) ||
-          unquoteTranscriptArg(call.args.TypeName) ||
-          'Subagent'
-        directives.push({ kind: 'pending-label', label })
-      } else if (call.name === 'send_message' && call.args) {
-        const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
-        if (recipient) {
-          directives.push({ kind: 'wake', id: recipient })
-        }
-      } else if (call.name === 'manage_subagents' && call.args) {
-        const action = unquoteTranscriptArg(call.args.Action)
-        if (action === 'kill_all') {
-          directives.push({ kind: 'stop-all' })
-        } else if (action === 'kill') {
-          const ids = new Set(
-            [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
-              (match) => match[0]
+  if (entry.type === 'USER_INPUT') {
+    directives.push({ kind: 'clear-pending-labels' })
+    return directives
+  }
+  if (entry.type === 'PLANNER_RESPONSE') {
+    directives.push({ kind: 'clear-pending-labels' })
+    if (entry.tool_calls) {
+      for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
+        const call = entry.tool_calls[idx]
+        if (call.name === 'invoke_subagent' && call.args) {
+          const label =
+            unquoteTranscriptArg(call.args.Role) ||
+            unquoteTranscriptArg(call.args.TypeName) ||
+            'Subagent'
+          const expectedStepIndex =
+            entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
+          directives.push({
+            kind: 'pending-label',
+            label,
+            ...(expectedStepIndex !== undefined ? { expectedStepIndex } : {})
+          })
+        } else if (call.name === 'send_message' && call.args) {
+          const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
+          if (recipient) {
+            directives.push({ kind: 'wake', id: recipient })
+          }
+        } else if (call.name === 'manage_subagents' && call.args) {
+          const action = unquoteTranscriptArg(call.args.Action)
+          if (action === 'kill_all') {
+            directives.push(stopAllDirective(lineEndOffset))
+          } else if (action === 'kill') {
+            const ids = new Set(
+              [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
+                (match) => match[0]
+              )
             )
-          )
-          if (ids.size > 0) {
-            directives.push({ kind: 'stop-ids', ids })
+            if (ids.size > 0) {
+              directives.push({ kind: 'stop-ids', ids })
+            }
           }
         }
       }
     }
   } else if (entry.type === 'GENERIC') {
     const marker = SPAWN_RESULT_LINE.exec(content)
-    if (marker) {
-      const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(
-        content.slice(marker.index + marker[0].length)
-      )?.[1]
-      if (id) {
-        directives.push({ kind: 'spawned', id })
-      }
+    const id = marker
+      ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
+      : undefined
+    if (id) {
+      directives.push({
+        kind: 'spawned',
+        id,
+        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
+      })
+    } else if (entry.step_index !== undefined) {
+      directives.push({ kind: 'tool-result-settled', stepIndex: entry.step_index })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
     const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(content)?.[1]
@@ -215,7 +239,7 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
       content.includes('stopped due to user force cancellation') ||
       content.includes('stopped due to server restart')
     ) {
-      directives.push({ kind: 'stop-all' })
+      directives.push(stopAllDirective(lineEndOffset))
     } else {
       const senderId = /\[Message\][^\n]*\bsender=([A-Za-z0-9-]+)(?=\s|$)/.exec(content)?.[1]
       if (senderId && senderId.toLowerCase() !== 'system') {
@@ -277,13 +301,14 @@ export async function drainChildTranscript(
   nextStepCursor: number
   updates: Record<string, unknown>[]
   turnEnded?: boolean
+  readStatus: FileTailReadStatus
 }> {
-  const entries = parseTranscriptLines(await readAppendedLines(transcriptPath, tail))
+  const { lines, status: readStatus } = await readAppendedLinesResult(transcriptPath, tail)
   let addedTokens = 0
   let nextStepCursor = stepCursor
   let turnEnded: boolean | undefined
   const updates: Record<string, unknown>[] = []
-  for (const entry of entries) {
+  for (const entry of parseTranscriptLines(lines)) {
     addedTokens +=
       (entry.input_tokens ?? 0) + (entry.cache_read_tokens ?? 0) + (entry.output_tokens ?? 0)
     if (entry.type !== 'PLANNER_RESPONSE') {
@@ -295,5 +320,5 @@ export async function drainChildTranscript(
     turnEnded = entry.status !== 'RUNNING' && (!entry.tool_calls || entry.tool_calls.length === 0)
     updates.push(...buildChildStepUpdates(childId, stepIndex, entry))
   }
-  return { addedTokens, nextStepCursor, updates, turnEnded }
+  return { addedTokens, nextStepCursor, updates, turnEnded, readStatus }
 }

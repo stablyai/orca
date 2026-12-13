@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
@@ -20,10 +19,7 @@ import {
 } from './gitlab-repo-access'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 
-export function registerGitLabWorkItemHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'gitlab:listWorkItems',
     async (
@@ -62,6 +58,7 @@ export function registerGitLabWorkItemHandlers(
         includeReviewDetails?: boolean
         /** A checks-panel poll: refused rather than booting a stopped WSL distro (E9). */
         background?: boolean
+        projectRef?: ProjectRef | null
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -73,7 +70,7 @@ export function registerGitLabWorkItemHandlers(
           args.type,
           repo.issueSourcePreference,
           repoConnectionId(repo),
-          undefined,
+          args.projectRef,
           localGitOptions,
           // Only the phone reads viewerDidAuthor, so desktop skips the `glab api user` lookup.
           { includeReviewDetails: args.includeReviewDetails, markViewerComments: false }

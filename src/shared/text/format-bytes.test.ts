@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatBytesOneDecimal } from './format-bytes'
+import { formatBytes, formatBytesOneDecimal, formatFileSize } from './format-bytes'
 
 describe('formatBytes', () => {
   it('carries rounding into the next unit and precision band', () => {
@@ -20,5 +20,13 @@ describe('formatBytesOneDecimal', () => {
     expect(formatBytesOneDecimal(1048525)).toBe('1.0 MB')
     expect(formatBytesOneDecimal(1048575)).toBe('1.0 MB')
     expect(formatBytesOneDecimal(1048576)).toBe('1.0 MB')
+  })
+})
+
+describe('formatFileSize', () => {
+  it('carries into GB and TB once the printed value would read 1024.0', () => {
+    expect(formatFileSize(1024 ** 3 - 1)).toBe('1.0 GB')
+    expect(formatFileSize(1.5 * 1024 ** 3)).toBe('1.5 GB')
+    expect(formatFileSize(1024 ** 4 - 1)).toBe('1.0 TB')
   })
 })

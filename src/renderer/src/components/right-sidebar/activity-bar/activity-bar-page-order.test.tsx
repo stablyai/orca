@@ -176,19 +176,26 @@ it('does not mark More active when the open tab is in the strip', () => {
   expect(trigger?.hasAttribute('data-holds-active-tab')).toBe(false)
 })
 
+// RightSidebar derives the strip from activityBarHidden, so a hidden tab unmounts with Hide.
+function HideAwareBar({ visibleItems, ...props }: BarProps & { visibleItems: ActivityBarItem[] }) {
+  const hidden = useAppStore((s) => s.activityBarHidden)
+  return bar({ ...props, visibleItems: visibleItems.filter((item) => !hidden.includes(item.id)) })
+}
+
 it('focuses the More trigger when hiding a plugin whose neighbour is under More', async () => {
   useAppStore.setState({ rightSidebarEffectiveTab: plugin.id })
   render(
-    bar({
-      isBotPage: false,
-      visibleItems: [explorer, plugin],
-      overflowItems: [checks],
-      effectiveTab: plugin.id,
-      arrangementItems: [explorer, plugin, checks]
-    })
+    <HideAwareBar
+      isBotPage={false}
+      visibleItems={[explorer, plugin]}
+      overflowItems={[checks]}
+      effectiveTab={plugin.id}
+      arrangementItems={[explorer, plugin, checks]}
+    />
   )
   openMenuOn('Plugin')
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide' }))
+  expect(screen.queryByRole('button', { name: 'Plugin' })).toBeNull()
   await waitFor(() =>
     expect(document.activeElement).toBe(document.querySelector('[data-activity-overflow-trigger]'))
   )

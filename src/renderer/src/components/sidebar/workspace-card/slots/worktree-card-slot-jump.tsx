@@ -1,3 +1,4 @@
+import { useIntlLocale } from '@/i18n/use-translate'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import React, { useCallback, useState } from 'react'
 import { Activity, CircleX } from 'lucide-react'
@@ -12,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -24,12 +25,13 @@ import { openSlotTarget, type SlotTarget } from './worktree-card-slot-targets'
 export function SlotKindGlyph({
   kind,
   monitoring = false,
-  spinnerClassName = 'size-2'
+  spinnerSize = 8
 }: {
   kind: SlotLineKind
   /** Working, but watching rather than taking turns. */
   monitoring?: boolean
-  spinnerClassName?: string
+  /** Working ring diameter in px. */
+  spinnerSize?: number
 }): React.JSX.Element | null {
   switch (kind) {
     case 'needs':
@@ -38,9 +40,13 @@ export function SlotKindGlyph({
       return <CircleX className="size-2.5 shrink-0 text-destructive" aria-hidden />
     case 'working':
       return monitoring ? (
-        <Activity className="size-2.5 shrink-0 text-agent-working" aria-hidden />
+        <Activity
+          className="size-2.5 shrink-0 text-agent-working-text"
+          strokeWidth={2.4}
+          aria-hidden
+        />
       ) : (
-        <AgentWorkingSpinner className={cn(spinnerClassName, 'border-[1.5px]')} />
+        <AgentWorkingSpinner size={spinnerSize} />
       )
     case 'unread':
       return <span className="size-1.5 shrink-0 rounded-full bg-unread" />
@@ -79,6 +85,7 @@ function SlotTargetMenuItem({
   target: SlotTarget
   now: number
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const workspaceName = useAppStore(
     (state) =>
       state.getKnownWorktreeById(target.worktreeId, target.executionHostId)?.displayName ?? ''
@@ -92,7 +99,7 @@ function SlotTargetMenuItem({
         {target.agentType ? <AgentTypeIcon agentType={target.agentType} size={12} /> : <span />}
         <span className="truncate">{targetText(target)}</span>
         <span className="text-3xs text-muted-foreground tabular-nums">
-          {target.at === null ? '' : formatShortTimeAgo(target.at, now)}
+          {target.at === null ? '' : formatUiShortTimeAgo(target.at, intlLocale, now)}
         </span>
         {workspaceName ? (
           <span className="col-start-3 col-end-5 truncate text-2xs text-muted-foreground">

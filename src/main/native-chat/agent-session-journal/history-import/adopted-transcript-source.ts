@@ -6,21 +6,17 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  normalizeRuntimePathForComparison,
-  relativePathInsideRoot
-} from '../../../../shared/file-access/cross-platform-path'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
+import { extractCopilotSessionRecordIdentity } from '../../../copilot/copilot-session-identity'
 import { readKimiWireSessionWorkDir } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
 import { parseHermesSqliteSessionViaWorker } from '../../../ai-vault/scanners/hermes/session-scanner-hermes-worker'
 import { readOpenCodeTranscriptSignalViaWorker } from '../../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
-import { samePiDirectory } from '../../../pi/rpc/launch/rpc-launch-resolution'
 import { admitTranscriptPath } from '../../transcript-discovery/transcript-path-admission'
-import { adoptedDirectoryProbes } from './adopted-directory-probe'
+import { adoptedSourceFolder } from './adopted-source-folder'
 import {
   encodeClaudeProjectPaths,
   isClaudeProjectOwnBucketName
@@ -75,40 +71,6 @@ function otherFolderRefusal() {
   )
 }
 
-/** The folder a conversation recorded in `cwd` resumes in under this workspace: the workspace
- *  itself, the sub-folder it was saved in (Session History lists those under the workspace too),
- *  or null for another folder. */
-async function adoptedSourceFolder(
-  workspaceCwd: string,
-  recordedCwd: string,
-  signal?: AbortSignal,
-  agent?: AgentType
-): Promise<string | null> {
-  const cwd = recordedCwd.trim()
-  if (
-    normalizeRuntimePathForComparison(cwd) ===
-    normalizeRuntimePathForComparison(workspaceCwd.trim())
-  ) {
-    return workspaceCwd
-  }
-  // Agents record a resolved folder; a dot segment could name one outside the workspace.
-  const nested = !cwd.split(/[\\/]/).some((segment) => segment === '.' || segment === '..')
-  // A sub-folder is spelled from the workspace path, the one every other path on this host uses.
-  const inside = nested ? relativePathInsideRoot(workspaceCwd.trim(), cwd) : null
-  if (inside) {
-    return join(workspaceCwd, inside)
-  }
-  // Pi's launch compares real paths, so its adoption must agree with that compare.
-  if (agent === 'pi' && (await samePiDirectory(cwd, workspaceCwd))) {
-    return workspaceCwd
-  }
-  const relative = await adoptedDirectoryProbes.relate(workspaceCwd, cwd, signal)
-  if (relative && nested) {
-    return join(workspaceCwd, relative)
-  }
-  return relative === '' && agent !== 'pi' ? workspaceCwd : null
-}
-
 // Observe metadata from the same lines imported into the journal.
 export function adoptedTranscriptSourceObserver(input: {
   agent: AgentType
@@ -138,8 +100,9 @@ export function adoptedTranscriptSourceObserver(input: {
       cwd = extractString(summary?.cwd)
     }
     if (
-      (input.agent === 'pi' || input.agent === 'droid') &&
-      sessionIdFromFileName(input.filePath) !== sessionId
+      ((input.agent === 'pi' || input.agent === 'droid') &&
+        sessionIdFromFileName(input.filePath) !== sessionId) ||
+      (input.agent === 'copilot' && basename(dirname(input.filePath)) !== sessionId)
     ) {
       throw new Error('The saved conversation header does not match its file identity.')
     }
@@ -167,6 +130,10 @@ export function adoptedTranscriptSourceObserver(input: {
     ) {
       sessionId = extractString(record.id)
       cwd = extractString(record.cwd)
+    } else if (input.agent === 'copilot') {
+      const copilot = extractCopilotSessionRecordIdentity(record)
+      sessionId ??= copilot?.sessionId ?? null
+      cwd ??= copilot?.cwd ?? null
     }
     return cwd !== null
   }

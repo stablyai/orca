@@ -3,9 +3,12 @@
 import { useMemo } from 'react'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
+import { useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { useBotSlack } from '@/lib/bot-slack-state'
+import { useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
@@ -18,10 +21,13 @@ import type { GoogleHostView } from './google/google-connect-client'
 import type { ComposioBotView } from './composio/composio-client'
 import { useComposioBot } from './composio/composio-client'
 import { useBotTools, type BotToolsCheck, type BotToolsView } from './bot-tool-checks'
+import { discordCardFace } from './discord/use-discord-who-can-ask'
 import { gitHubCardFace } from './github/bot-github-card-face'
 import { useGoogleHost } from './google/google-connect-client'
+import { larkCardFace } from './lark/bot-lark-card-face'
 import { linearCardFace } from './linear/bot-linear-card-face'
 import { slackCardFace } from './slack/bot-slack-card-face'
+import { telegramCardFace } from './telegram/bot-telegram-card-face'
 import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
 
@@ -34,6 +40,9 @@ export type {
 export type BotConnectorSources = {
   slack: BotSlackView
   linear: BotLinearView
+  discord?: BotDiscordView
+  telegram?: BotTelegramView
+  lark?: BotLarkView
   github: BotGitHubView
   google: GoogleHostView
   composio: ComposioBotView
@@ -67,6 +76,9 @@ export function useBotConnectorInventory(
   const slack = useBotSlack(bot)
   const hostId = bot?.hostId ?? ownBotHost().hostId
   const linear = useBotLinear(hostId, shown)
+  const discord = useBotDiscord(hostId, shown)
+  const telegram = useBotTelegram(hostId, shown)
+  const lark = useBotLark(hostId, shown)
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)
@@ -93,16 +105,30 @@ export function useBotConnectorInventory(
       unresolved.push('app')
     }
     return {
-      entries: botConnectorEntries(bot, { slack, linear, github, google, composio, tools }, t),
+      entries: botConnectorEntries(
+        bot,
+        { slack, linear, discord, telegram, lark, github, google, composio, tools },
+        t
+      ),
       unresolved
     }
-  }, [bot, slack, linear, github, google, composio, tools, t])
+  }, [bot, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
 }
 
 /** The list itself, from the bot and its sources. */
 export function botConnectorEntries(
   bot: Bot,
-  { slack, linear, github, google, composio, tools }: BotConnectorSources,
+  {
+    slack,
+    linear,
+    discord = { status: 'off' },
+    telegram = { status: 'off' },
+    lark = { status: 'off' },
+    github,
+    google,
+    composio,
+    tools
+  }: BotConnectorSources,
   t: Translate = translate
 ): BotConnectorEntry[] {
   return sharedBotConnectorEntries(bot, {
@@ -117,6 +143,16 @@ export function botConnectorEntries(
     },
     linearNeedsOwner: (workspace) =>
       linearCardFace(workspace, linear, null).status?.tone === 'attention',
+    discordNeedsOwner: (server) =>
+      discordCardFace(server, discord, null).status?.tone === 'attention',
+    telegramNeedsOwner: (tg) => {
+      const tone = telegramCardFace(tg, telegram).status?.tone
+      return tone === 'attention'
+    },
+    larkNeedsOwner: (app) => {
+      const tone = larkCardFace(app, lark).status?.tone
+      return tone === 'attention' || tone === 'warning'
+    },
     github: {
       installations:
         github.status === 'ready' && github.github.account ? github.github.installations : [],

@@ -1,5 +1,15 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleMinus,
+  CircleX,
+  LoaderCircle,
+  MessageCircle,
+  type LucideIcon
+} from 'lucide-react-native'
+import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -49,6 +59,35 @@ export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSu
     additions: files.reduce((sum, file) => sum + file.additions, 0),
     deletions: files.reduce((sum, file) => sum + file.deletions, 0)
   }
+}
+
+const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
+  passed: CircleCheck,
+  blocking: CircleX,
+  waiting: CircleDashed,
+  idle: CircleMinus
+}
+
+export function PrGateIcon({ row }: { row: PrGateRow }) {
+  const colors = useMobileColors()
+  if (row.tone === 'loading') {
+    return <ActivityIndicator size="small" color={colors.textSecondary} />
+  }
+  const Icon =
+    row.tone === 'waiting' && row.key === 'threads'
+      ? MessageCircle
+      : row.tone === 'waiting' && row.key === 'checks'
+        ? LoaderCircle
+        : GATE_ICON[row.tone]
+  const color =
+    row.tone === 'passed'
+      ? colors.statusGreen
+      : row.tone === 'blocking'
+        ? colors.statusRed
+        : row.tone === 'waiting'
+          ? colors.statusAmber
+          : colors.textMuted
+  return <Icon size={20} color={color} strokeWidth={2} />
 }
 
 /** The changes row's value: lines added and removed in their diff colours. */
