@@ -28068,9 +28068,10 @@
       "batchCommitStaged": "Закоммитить изменения в индексе ({{count}})",
       "batchStageAllAndCommit": "Добавить всё в индекс и закоммитить ({{count}})",
       "commitStaged": "Закоммитить изменения в индексе",
+      "commit": "Закоммитить",
+      "batchCommit": "Закоммитить ({{count}})",
       "stageAllAndCommit": "Добавить всё в индекс и закоммитить",
-      "commitPlaceholder": "Сообщение коммита…",
-      "batchCommitPlaceholder": "Сообщение коммита для выбранных репозиториев ({{count}})…",
+      "commitPlaceholder": "Сообщение коммита",
       "batchPushPr": "Отправить и создать PR ({{count}})",
       "includedSummary": "Включено репозиториев: {{included}} из {{total}}",
       "includeAll": "Включить все"

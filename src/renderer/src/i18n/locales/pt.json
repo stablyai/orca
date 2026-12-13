@@ -66,9 +66,10 @@
       "batchCommitStaged": "Fazer commit em staging ({{count}})",
       "batchStageAllAndCommit": "Preparar tudo e fazer commit ({{count}})",
       "commitStaged": "Fazer commit em staging",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "stageAllAndCommit": "Preparar tudo e fazer commit",
-      "commitPlaceholder": "Mensagem de commit...",
-      "batchCommitPlaceholder": "Mensagem de commit para {{count}} repositório(s) selecionado(s)...",
+      "commitPlaceholder": "Mensagem de commit",
       "batchPushPr": "Push e PR ({{count}})",
       "includedSummary": "{{included}} de {{total}} repositórios incluídos",
       "includeAll": "Incluir todos"

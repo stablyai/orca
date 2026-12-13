@@ -1,5 +1,4 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { RIGHT_SIDEBAR_MIN_WIDTH } from '../../layout/right-sidebar-width'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/runtime-task-folder-client'
@@ -8,7 +7,8 @@ import { useAppStore } from '@/store'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 
 const FRAME_PADDING_PX = 32
-const WIDE_SIDEBAR_WIDTH = 360
+const NARROW_PANEL_WIDTH = 200
+const WIDE_PANEL_WIDTH = 360
 
 const ROUTE: TaskFolderSourceControlRoute = {
   target: { kind: 'local' },
@@ -16,36 +16,15 @@ const ROUTE: TaskFolderSourceControlRoute = {
   hostId: null
 }
 
-const MEMBERS: readonly TaskFolderMemberCheckout[] = [
-  {
-    memberId: 'acme-app',
-    displayName: 'acme-app',
-    kind: 'git',
-    sourcePath: '/home/dev/src/acme-app',
-    checkoutPath: '/home/dev/workspaces/demo-task/acme-app',
-    relativePath: 'acme-app'
-  },
-  {
-    memberId: 'acme-api',
-    displayName: 'acme-api',
-    kind: 'git',
-    sourcePath: '/home/dev/src/acme-api',
-    checkoutPath: '/home/dev/workspaces/demo-task/acme-api',
-    relativePath: 'acme-api'
-  }
-]
-
 function makeSnapshot(options?: {
-  repoCount?: number
+  repoNames?: readonly string[]
   dirtyCount?: number
   staged?: boolean
 }): MultiRepoWorkspaceStatusSnapshot {
-  const repoCount = options?.repoCount ?? 2
+  const names = options?.repoNames ?? ['acme-app', 'acme-api']
   const dirtyCount = options?.dirtyCount ?? 0
   const staged = options?.staged ?? false
-  const names = ['acme-app', 'acme-api']
-  const repositories = Array.from({ length: repoCount }, (_, index) => {
-    const name = names[index] ?? `acme-service-${index + 1}`
+  const repositories = names.map((name, index) => {
     const isDirty = index < dirtyCount
     return {
       rootPath: `/home/dev/workspaces/demo-task/${name}`,
@@ -77,9 +56,9 @@ function makeSnapshot(options?: {
   }
 }
 
-async function waitForReposLoaded(frame: HTMLElement): Promise<void> {
+async function waitForReposLoaded(frame: HTMLElement, repoName: string): Promise<void> {
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    if (frame.textContent?.includes('acme-app')) {
+    if (frame.textContent?.includes(repoName)) {
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
       return
     }
@@ -94,20 +73,26 @@ function buildFixture(options: {
   panelWidth: number
   locale?: Locale
   snapshot?: MultiRepoWorkspaceStatusSnapshot
-  focusSecondRepo?: boolean
+  openDropdown?: boolean
+  selectRepoName?: string
+  excludeFirstRepo?: boolean
 }) {
-  const { panelWidth, locale = 'en', snapshot = makeSnapshot(), focusSecondRepo = false } = options
-  const visibleMembers =
-    snapshot.repositories.length <= 2
-      ? MEMBERS
-      : snapshot.repositories.map((repo) => ({
-          memberId: repo.displayName,
-          displayName: repo.displayName,
-          kind: 'git' as const,
-          sourcePath: `/home/dev/src/${repo.displayName}`,
-          checkoutPath: repo.rootPath,
-          relativePath: repo.relativePath
-        }))
+  const {
+    panelWidth,
+    locale = 'en',
+    snapshot = makeSnapshot(),
+    openDropdown = false,
+    selectRepoName,
+    excludeFirstRepo = false
+  } = options
+  const visibleMembers: readonly TaskFolderMemberCheckout[] = snapshot.repositories.map((repo) => ({
+    memberId: repo.displayName,
+    displayName: repo.displayName,
+    kind: 'git',
+    sourcePath: `/home/dev/src/${repo.displayName}`,
+    checkoutPath: repo.rootPath,
+    relativePath: repo.relativePath
+  }))
 
   return defineFixture({
     width: panelWidth + FRAME_PADDING_PX,
@@ -136,11 +121,7 @@ function buildFixture(options: {
     },
     render: () => (
       <div
-        className={
-          snapshot.repositories.length > 4
-            ? 'max-h-[340px] overflow-y-auto scrollbar-sleek border border-border bg-background'
-            : 'overflow-hidden border border-border bg-background'
-        }
+        className="overflow-hidden border border-border bg-background"
         style={{ width: panelWidth }}
       >
         <TaskFolderUnifiedSourceControl
@@ -158,115 +139,157 @@ function buildFixture(options: {
         settings: state.settings && { ...state.settings, uiLanguage: locale }
       }))
       await i18n.changeLanguage(resolved)
-      await waitForReposLoaded(frame)
-      if (focusSecondRepo) {
-        const repoButton = Array.from(frame.querySelectorAll('button')).find((button) =>
-          button.textContent?.includes('acme-api')
+      await waitForReposLoaded(frame, snapshot.repositories[0]?.displayName ?? 'acme-app')
+
+      if (selectRepoName) {
+        const trigger = frame.querySelector<HTMLButtonElement>(
+          '[data-slot="dropdown-menu-trigger"]'
         )
-        repoButton?.click()
+        trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+        await new Promise((resolve) => setTimeout(resolve, 40))
+        const item = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')
+        ).find((entry) => entry.textContent?.includes(selectRepoName))
+        item?.click()
+        await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+
+      if (excludeFirstRepo) {
+        const checkbox = frame.querySelector<HTMLButtonElement>('[role="checkbox"]')
+        checkbox?.click()
         await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
       }
-      const actionRow = frame.querySelector<HTMLElement>('input + div')
+
+      const headerRow = frame.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
+        ?.parentElement?.parentElement
+      const input = frame.querySelector<HTMLElement>('input[data-slot="input"]')
+      const actionRow = frame.querySelector<HTMLElement>('input[data-slot="input"] + div')
       const buttons = actionRow ? Array.from(actionRow.querySelectorAll('button')) : []
-      if (!actionRow || buttons.length !== 2) {
-        throw new Error('Expected two commit/push action buttons')
+      if (!headerRow || !input || !actionRow || buttons.length !== 2) {
+        throw new Error('Expected header, commit input, and two action buttons')
       }
-      if (snapshot.repositories.length > 4) {
-        actionRow.parentElement?.scrollIntoView({ block: 'start' })
-        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
-      }
+
+      const headerRect = headerRow.getBoundingClientRect()
+      const inputRect = input.getBoundingClientRect()
       const rowRect = actionRow.getBoundingClientRect()
+      const triggerRect = headerRow
+        .querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
+        ?.getBoundingClientRect()
+      const refreshButton = headerRow.querySelector<HTMLElement>('button[aria-label]')
+      const refreshRect = refreshButton?.getBoundingClientRect()
+
+      if (
+        !triggerRect ||
+        !refreshRect ||
+        Math.abs(triggerRect.left - inputRect.left) > 1.5 ||
+        Math.abs(rowRect.left - inputRect.left) > 1.5 ||
+        Math.abs(refreshRect.right - inputRect.right) > 1.5 ||
+        Math.abs(rowRect.right - inputRect.right) > 1.5
+      ) {
+        throw new Error('Header, input, and action buttons must share 12px left/right edges')
+      }
+
+      if (headerRow.scrollWidth > headerRow.clientWidth + 1 || headerRect.height > 40) {
+        throw new Error('Header must stay one line without horizontal overflow')
+      }
+
       const [commitRect, pushRect] = buttons.map((button) => button.getBoundingClientRect())
+      if (Math.abs(commitRect.top - pushRect.top) > 1.5) {
+        throw new Error('Commit and Push buttons must stay on one row')
+      }
+      if (Math.abs(commitRect.width - pushRect.width) > 1.5) {
+        throw new Error('Commit and Push buttons must have equal width')
+      }
+      if (commitRect.right > pushRect.left + 0.5) {
+        throw new Error('Commit and Push buttons overlap horizontally')
+      }
       for (const button of buttons) {
         const rect = button.getBoundingClientRect()
         if (rect.left < rowRect.left - 0.5 || rect.right > rowRect.right + 0.5) {
           throw new Error('Action button overflows the commit row horizontally')
         }
-        if (button.scrollWidth > button.clientWidth + 1) {
-          throw new Error('Action button label is clipped horizontally')
+        if (button.scrollWidth > button.clientWidth + 1 || rect.height > 28) {
+          throw new Error('Action button overflows or wraps inside its bounds')
         }
       }
-      const sameRow = Math.abs(commitRect.top - pushRect.top) < 2
-      if (sameRow) {
-        if (commitRect.right > pushRect.left + 0.5) {
-          throw new Error('Action buttons overlap horizontally')
-        }
-        if (Math.abs(pushRect.right - rowRect.right) > 1.5) {
-          throw new Error('Single-row action buttons are not right-aligned')
-        }
-      } else {
-        if (commitRect.bottom > pushRect.top + 0.5) {
-          throw new Error('Wrapped action buttons overlap vertically')
-        }
-        if (
-          Math.abs(commitRect.right - rowRect.right) > 1.5 ||
-          Math.abs(pushRect.right - rowRect.right) > 1.5
-        ) {
-          throw new Error('Wrapped action buttons are not right-aligned')
-        }
+
+      if (openDropdown) {
+        const trigger = frame.querySelector<HTMLButtonElement>(
+          '[data-slot="dropdown-menu-trigger"]'
+        )
+        trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+        await new Promise((resolve) => setTimeout(resolve, 60))
       }
     }
   })
 }
 
 export const narrowBatchEn = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 0 })
+  panelWidth: NARROW_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 0 })
 })
 
 export const wideBatchEn = buildFixture({
-  panelWidth: WIDE_SIDEBAR_WIDTH,
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 1 })
+  panelWidth: WIDE_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 1 })
 })
 
-export const narrowFocusedEn = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 }),
-  focusSecondRepo: true
+export const narrowDropdownOpenEn = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  snapshot: makeSnapshot({
+    repoNames: ['acme-app', 'acme-billing-reconciliation-service'],
+    dirtyCount: 1
+  }),
+  openDropdown: true
 })
 
-export const narrowStagedEn = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2, staged: true })
+export const narrowFocusedLongRepoEn = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  snapshot: makeSnapshot({
+    repoNames: ['acme-app', 'acme-billing-reconciliation-service'],
+    dirtyCount: 2
+  }),
+  selectRepoName: 'acme-billing-reconciliation-service'
 })
 
-export const narrowLargeCountsEn = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  snapshot: makeSnapshot({ repoCount: 128, dirtyCount: 128 })
+export const narrowExcludedEn = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  snapshot: makeSnapshot({ dirtyCount: 1 }),
+  excludeFirstRepo: true
 })
 
 export const narrowBatchDe = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
+  panelWidth: NARROW_PANEL_WIDTH,
   locale: 'de',
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 })
-})
-
-export const narrowBatchJa = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  locale: 'ja',
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 })
-})
-
-export const narrowBatchFr = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  locale: 'fr',
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 })
-})
-
-export const narrowBatchEs = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  locale: 'es',
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 })
-})
-
-export const narrowBatchZh = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-  locale: 'zh',
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 })
+  snapshot: makeSnapshot({ dirtyCount: 2 })
 })
 
 export const narrowBatchRu = buildFixture({
-  panelWidth: RIGHT_SIDEBAR_MIN_WIDTH,
+  panelWidth: NARROW_PANEL_WIDTH,
   locale: 'ru',
-  snapshot: makeSnapshot({ repoCount: 2, dirtyCount: 2 })
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchJa = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'ja',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchFr = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'fr',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchEs = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'es',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchZh = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'zh',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
 })

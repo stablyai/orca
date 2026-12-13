@@ -27257,9 +27257,10 @@
       "batchCommitStaged": "Commiter les fichiers indexés ({{count}})",
       "batchStageAllAndCommit": "Tout indexer et commiter ({{count}})",
       "commitStaged": "Commiter les fichiers indexés",
+      "commit": "Commiter",
+      "batchCommit": "Commiter ({{count}})",
       "stageAllAndCommit": "Tout indexer et commiter",
-      "commitPlaceholder": "Message de commit…",
-      "batchCommitPlaceholder": "Message de commit pour {{count}} dépôt(s) sélectionné(s)…",
+      "commitPlaceholder": "Message de commit",
       "batchPushPr": "Pousser et PR ({{count}})",
       "includedSummary": "{{included}} dépôts sur {{total}} inclus",
       "includeAll": "Tout inclure"

@@ -26785,9 +26785,10 @@
       "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
       "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
       "commitStaged": "스테이징된 변경 커밋",
+      "commit": "커밋",
+      "batchCommit": "커밋 ({{count}})",
       "stageAllAndCommit": "모두 스테이징 후 커밋",
-      "commitPlaceholder": "커밋 메시지…",
-      "batchCommitPlaceholder": "선택한 저장소 {{count}}개의 커밋 메시지…",
+      "commitPlaceholder": "커밋 메시지",
       "batchPushPr": "푸시 및 PR ({{count}})",
       "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
       "includeAll": "모두 포함"

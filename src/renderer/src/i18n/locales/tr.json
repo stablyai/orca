@@ -26805,9 +26805,10 @@
       "batchCommitStaged": "Hazırlananları commit et ({{count}})",
       "batchStageAllAndCommit": "Tümünü hazırla ve commit et ({{count}})",
       "commitStaged": "Hazırlananları commit et",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "stageAllAndCommit": "Tümünü hazırla ve commit et",
-      "commitPlaceholder": "Commit mesajı…",
-      "batchCommitPlaceholder": "{{count}} seçili repo için commit mesajı…",
+      "commitPlaceholder": "Commit mesajı",
       "batchPushPr": "Push ve PR ({{count}})",
       "includedSummary": "{{total}} repodan {{included}} tanesi dahil edildi",
       "includeAll": "Tümünü dahil et"

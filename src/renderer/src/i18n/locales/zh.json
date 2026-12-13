@@ -26785,9 +26785,10 @@
       "batchCommitStaged": "提交已暂存（{{count}}）",
       "batchStageAllAndCommit": "全部暂存并提交（{{count}}）",
       "commitStaged": "提交已暂存",
+      "commit": "提交",
+      "batchCommit": "提交（{{count}}）",
       "stageAllAndCommit": "全部暂存并提交",
-      "commitPlaceholder": "提交消息…",
-      "batchCommitPlaceholder": "为 {{count}} 个所选仓库输入提交消息…",
+      "commitPlaceholder": "提交消息",
       "batchPushPr": "推送并创建 PR（{{count}}）",
       "includedSummary": "已包含 {{included}} / {{total}} 个仓库",
       "includeAll": "全部包含"

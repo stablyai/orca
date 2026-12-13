@@ -27967,9 +27967,10 @@
       "batchCommitStaged": "Confirmar preparados ({{count}})",
       "batchStageAllAndCommit": "Preparar todo y confirmar ({{count}})",
       "commitStaged": "Confirmar preparados",
+      "commit": "Confirmar",
+      "batchCommit": "Confirmar ({{count}})",
       "stageAllAndCommit": "Preparar todo y confirmar",
-      "commitPlaceholder": "Mensaje de commit...",
-      "batchCommitPlaceholder": "Mensaje de commit para {{count}} repositorio(s) seleccionado(s)...",
+      "commitPlaceholder": "Mensaje de commit",
       "batchPushPr": "Push y PR ({{count}})",
       "includedSummary": "{{included}} de {{total}} repositorios incluidos",
       "includeAll": "Incluir todos"

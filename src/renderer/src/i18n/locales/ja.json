@@ -26785,9 +26785,10 @@
       "batchCommitStaged": "ステージ済みをコミット（{{count}}）",
       "batchStageAllAndCommit": "すべてステージしてコミット（{{count}}）",
       "commitStaged": "ステージ済みをコミット",
+      "commit": "コミット",
+      "batchCommit": "コミット（{{count}}）",
       "stageAllAndCommit": "すべてステージしてコミット",
-      "commitPlaceholder": "コミットメッセージ…",
-      "batchCommitPlaceholder": "選択した {{count}} 個のリポジトリのコミットメッセージ…",
+      "commitPlaceholder": "コミットメッセージ",
       "batchPushPr": "プッシュして PR（{{count}}）",
       "includedSummary": "{{total}} 個中 {{included}} 個のリポジトリを含む",
       "includeAll": "すべて含める"

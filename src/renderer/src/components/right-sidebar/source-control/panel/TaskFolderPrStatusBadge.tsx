@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Clock, ExternalLink, GitPullRequest, RefreshCw, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock, ExternalLink, RefreshCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
@@ -193,18 +193,17 @@ export function TaskFolderPrStatusBadge({
         <button
           type="button"
           className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors',
+            'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md py-0.5 text-2xs font-medium transition-colors',
             rollupStatus === 'failure'
-              ? 'border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15'
+              ? 'border border-destructive/35 bg-destructive/10 px-1.5 text-destructive hover:bg-destructive/15'
               : rollupStatus === 'pending'
-                ? 'border-status-warning-border bg-status-warning-background text-status-warning-text'
+                ? 'border border-status-warning-border bg-status-warning-background px-1.5 text-status-warning-text'
                 : rollupStatus === 'success'
-                  ? 'border-status-success-border bg-status-success-background text-status-success'
-                  : 'border-border/70 bg-muted/40 text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                  ? 'border border-status-success-border bg-status-success-background px-1.5 text-status-success'
+                  : 'px-0.5 text-muted-foreground hover:bg-accent/50 hover:text-foreground'
           )}
           title={t('sourceControl.multiRepo.prSummaryTooltip', 'Pull requests across repositories')}
         >
-          <GitPullRequest className="size-3 shrink-0" />
           <span className="tabular-nums">
             {t('sourceControl.multiRepo.prCountSummary', '{{open}}/{{total}} PRs', {
               open: prCount,
