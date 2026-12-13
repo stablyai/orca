@@ -32,3 +32,15 @@ describe('sortTabOrderAlphabetically', () => {
     expect(sortTabOrderAlphabetically(['y', 'x'], tabs)).toEqual(['y', 'x'])
   })
 })
+
+describe('sortTabOrderAlphabetically with a title resolver', () => {
+  it('sorts by the resolved title, not the stored label', () => {
+    const tabs = [
+      { id: 'a', label: 'Terminal 2', isPinned: false },
+      { id: 'b', label: 'Logs', isPinned: false }
+    ]
+    const resolve = (tab: { id: string; label: string }): string =>
+      tab.id === 'a' ? 'Deploy' : tab.label
+    expect(sortTabOrderAlphabetically(['b', 'a'], tabs, resolve)).toEqual(['a', 'b'])
+  })
+})
