@@ -155,12 +155,28 @@ export function buildSavedTerminalShortcutKey(
   return buildTerminalShortcutKey(binding)
 }
 
-// Tab with Ctrl sends Tab's bytes (Alt+Tab's with Alt); Enter with two modifiers sends Enter's.
+/** Whether the key sends bytes of its own with these modifiers held, which every combination with fewer of
+ *  them held sends differently. The terminal encodes some like a plainer one, so a saved one would tap as
+ *  that does: Tab with Ctrl sends Tab's bytes, Escape ignores Ctrl and Shift, Backspace Shift, a letter
+ *  with Ctrl too. Enter is encoded one modifier at a time: with more, it sends Enter's bytes, or
+ *  Alt+Enter's. */
 function sendsOwnBytes(key: string, modifiers: TerminalShortcutModifier[]): boolean {
-  if (key !== 'tab' && key !== 'enter') {
-    return true
+  if (key === 'enter' && modifiers.length > 1) {
+    return false
   }
-  return modifiers.length <= 1 && !(key === 'tab' && modifiers.includes('ctrl'))
+  const bytes = buildShortcutBytes(key, modifiers)
+  if (bytes == null) {
+    return false
+  }
+  for (let subset = 0; subset < (1 << modifiers.length) - 1; subset += 1) {
+    const plainer = modifiers.filter(
+      (_held: TerminalShortcutModifier, index: number): boolean => (subset & (1 << index)) !== 0
+    )
+    if (buildShortcutBytes(key, plainer) === bytes) {
+      return false
+    }
+  }
+  return true
 }
 
 export function normalizeShortcutKeyInput(value: string): string | null {

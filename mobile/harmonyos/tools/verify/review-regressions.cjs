@@ -1219,7 +1219,14 @@ test('the shortcut editor cannot save a Tab with Ctrl or an Enter with two modif
     'tab with alt+shift',
     'enter with ctrl+shift',
     'enter with ctrl+alt',
-    'enter with shift+alt'
+    'enter with shift+alt',
+    // Escape ignores Ctrl and Shift, Backspace Shift, and a letter with Ctrl ignores Shift.
+    'escape with ctrl',
+    'escape with shift',
+    'escape with alt+shift',
+    'backspace with shift',
+    'backspace with shift+alt',
+    'a with ctrl+shift'
   ]) {
     const [key, held] = refused.split(' with ')
     assert.equal(saved(key, held.split('+')), null, refused)
