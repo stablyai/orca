@@ -197,7 +197,11 @@ export function useNativeChatStructuredComposerTransport(args: {
           )
         )
       },
-      dispatchCommand: (text: string, onSent?: () => void) =>
+      dispatchCommand: (
+        text: string,
+        onSent?: () => void,
+        options?: { requireConfirmed?: boolean }
+      ) =>
         dispatchStructuredAgentSessionComposerCommand(
           text,
           {
@@ -220,7 +224,8 @@ export function useNativeChatStructuredComposerTransport(args: {
               : {}),
             ...(mcpPanel ? { openMcpPanel: mcpPanel.open } : {})
           },
-          onSent
+          onSent,
+          options
         ).then(localizeStructuredComposerOutcome),
       ...(changeThreadGoal
         ? {

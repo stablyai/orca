@@ -17,6 +17,9 @@ function parseSend(args: string[]) {
 const EMPTY_FLAGS: [flag: string, args: string[]][] = [
   ['--type', ['--subject', 'hi', '--to', 'bot:Other', '--type', '']],
   ['--chat', ['--subject', 'hi', '--to', 'bot:Other', '--chat', '']],
+  ['--item', ['--subject', 'hi', '--to', 'bot:Other', '--item', '']],
+  ['--run', ['--subject', 'hi', '--to', 'bot:Other', '--run', '']],
+  ['--thread-id', ['--subject', 'hi', '--to', 'bot:Other', '--thread-id', '']],
   // --on would otherwise check the peer runtime over RPC before the flag is validated.
   ['--to', ['--subject', 'hi', '--on', 'peer', '--to', '']],
   ['--on', ['--subject', 'hi', '--to', 'bot:Other', '--on', '']],

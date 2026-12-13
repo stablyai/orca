@@ -196,8 +196,9 @@ function insertionIndex(
   position: number,
   idOf: (record: Json) => unknown
 ): number {
-  for (const preceding of after.slice(0, position).toReversed()) {
-    const index = result.findIndex((record) => idOf(record) === idOf(preceding))
+  for (let i = position - 1; i >= 0; i -= 1) {
+    const precedingId = idOf(after[i])
+    const index = result.findIndex((record) => idOf(record) === precedingId)
     if (index !== -1) {
       return index + 1
     }

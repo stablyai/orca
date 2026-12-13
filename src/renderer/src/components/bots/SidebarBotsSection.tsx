@@ -16,10 +16,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  folderWorkspaceKey,
-  getActiveSidebarWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
@@ -33,6 +30,7 @@ import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
+import { useAsleepBotSidebarIds } from './use-bot-sidebar-asleep-ids'
 import { CloudBotsSidebarGroup, useCloudBotsSidebar } from '../cloud-bots/CloudBotsSidebarGroup'
 import { botErrorMessage } from './bot-presentation'
 
@@ -42,10 +40,7 @@ import {
   LazyNewBotDialog
 } from './lazy-bot-dialogs'
 import { BotCollapsedPreview, useBotPreviewFacts } from './BotCollapsedPreview'
-import {
-  botPreviewSignal,
-  summarizeBotPreview
-} from '../../../../shared/bots/bot-collapsed-preview'
+import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
@@ -55,6 +50,11 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { appStoreActions } from '@/store/actions'
+import {
+  useBotsActiveHome,
+  useBotsKeyboardCyclePublication
+} from './bots-keyboard-cycle-publication'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -68,7 +68,7 @@ export function SidebarBotsSection({
   const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||
@@ -125,23 +125,7 @@ export function SidebarBotsSection({
     () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
     [savedFacts]
   )
-  // Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace.
-  const asleepIds = useMemo(
-    () =>
-      new Set(
-        savedFacts
-          .filter(
-            (fact) =>
-              botPreviewSignal(fact) === null &&
-              activeWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
-              !homeWorkersByHostIdentity
-                .get(getFolderWorkspaceHostIdentity(fact.home))
-                ?.workers.some((worker) => worker.id === activeWorkspaceId)
-          )
-          .map((fact) => botSidebarEntryKey(fact.bot))
-      ),
-    [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
-  )
+  const asleepIds = useAsleepBotSidebarIds(savedFacts, activeWorkspaceId, homeWorkersByHostIdentity)
   const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
@@ -218,6 +202,9 @@ export function SidebarBotsSection({
   })
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
+  useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
+  const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeWorkspaceId, entries)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
       setPendingRenameKey(entryKey)
@@ -348,6 +335,7 @@ export function SidebarBotsSection({
                   entries={entries}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
+                  previewId={keyboardPreview?.botEntryKey}
                   renderEntry={(entry, index) => {
                     const entryDrag: BotSidebarEntryDrag | undefined = draggable
                       ? {
@@ -364,7 +352,7 @@ export function SidebarBotsSection({
                           group={entry.group}
                           home={entry.home}
                           members={botGroupMemberBots(entry.group, bots)}
-                          isActive={activeGroupId === entry.group.id}
+                          isActive={!keyboardPreview && activeGroupId === entry.group.id}
                           onOpen={onOpenBot}
                           onManageMembers={() => setEditingGroup(entry.group)}
                           onDelete={() => void deleteGroup(entry.group)}
@@ -375,7 +363,7 @@ export function SidebarBotsSection({
                       <BotSidebarEntry
                         bot={entry.bot}
                         home={entry.home}
-                        isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
+                        isActive={isActiveHome(entry.bot, entry.home.id)}
                         onOpen={onOpenBot}
                         drag={entryDrag}
                         beginRename={pendingRenameKey === entry.id}

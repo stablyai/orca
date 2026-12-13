@@ -1,6 +1,6 @@
 // Resolves the panel's host from what the renderer already holds (sidebar host options, saved
 // environments, the Cloud workspace snapshot). Reads only: no connect, wake, start or resume.
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useNow } from '@/lib/window-activity/use-now'

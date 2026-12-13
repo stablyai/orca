@@ -167,7 +167,13 @@ export function MobileBotPanel(props: {
     now
   })
 
-  const seenAtOpen = useBotItemsSeenAtOpen(props.shown, items.read, props.client, bot.id)
+  const seenAtOpen = useBotItemsSeenAtOpen(
+    props.shown,
+    items.landed ? items.read : null,
+    props.client,
+    bot.id,
+    items.noteSeen
+  )
 
   const upNext = useBotUpNext({
     client: props.client,

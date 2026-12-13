@@ -88,8 +88,7 @@ export function buildCapabilitySettingsSections(
       ),
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries(),
-      group: 'capabilities',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')
+      group: 'capabilities'
     },
     {
       id: 'orchestration',
@@ -207,7 +206,7 @@ export function buildSetupSettingsSections(
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable
       }),
-      group: 'setup'
+      group: 'interface'
     },
     ...(showDesktopOnlySettings
       ? [

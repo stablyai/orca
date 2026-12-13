@@ -55,10 +55,10 @@ import {
   orcaCloudAgentSelection
 } from '@/lib/orca-cloud/orca-cloud-agent-picker'
 import { HiddenComposer, useCloudAutoStartReveal } from '../composer-cloud-auto-start'
+import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const modalData = useComposerOpenData()
-  const closeModal = useAppStore((s) => s.closeModal)
 
   if (!modalData) {
     return null
@@ -71,7 +71,7 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
     )
   }
 
-  return <ComposerModalBody modalData={modalData} onClose={closeModal} />
+  return <ComposerModalBody modalData={modalData} onClose={appStoreActions.closeModal} />
 }
 
 function ComposerModalBody({
@@ -189,6 +189,10 @@ function QuickTabBody({
   )
   // The rows' host list governs picks; until a paired server states it, the hook preselects by
   // this client's list.
+  // The card's agent rows hide what's turned off, inherited from this client until the host says.
+  const disabled = observation.preferencesInherited
+    ? settings?.disabledTuiAgents
+    : observation.preferences.disabledTuiAgents
   const {
     orcaCloud,
     orcaCloudModel,
@@ -355,6 +359,7 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
+        disabledTuiAgents={disabled}
         agentSetupDisabled={
           // Orca Cloud sets up from the built-in catalog; its VM does not exist yet.
           !orcaCloud &&

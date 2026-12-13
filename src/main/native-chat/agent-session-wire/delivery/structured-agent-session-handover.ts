@@ -1,7 +1,7 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
 import {
-  cancelledDispatch,
+  abortedDispatch,
   dispatchSafely,
   runPreDispatchBaseline
 } from './structured-agent-session-handover-dispatch'
@@ -205,7 +205,7 @@ export async function beginSubmissionHandover(
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? cancelledDispatch(queued)
+                ? abortedDispatch(ctx, attempt?.signal, queued)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,

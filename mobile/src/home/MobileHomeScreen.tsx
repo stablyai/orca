@@ -43,7 +43,7 @@ import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
-import { useConnectedDesktops, useHomeCloudNavigation } from '../cloud/use-home-cloud-wiring'
+import { useConnectedDesktops } from '../cloud/use-home-cloud-wiring'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
@@ -182,7 +182,7 @@ export function MobileHomeScreen() {
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
-    (row: HomeBotRow) =>
+    (row: HomeBotRow, paneKey?: string) =>
       // A shared agent opens while its owner's computer is away: its page says so.
       row.kind === 'shared'
         ? router.push(
@@ -195,7 +195,7 @@ export function MobileHomeScreen() {
               })
             )
           : row.kind === 'bot'
-            ? openBotHome(row, row.bot)
+            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
@@ -216,7 +216,6 @@ export function MobileHomeScreen() {
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
   const connectedDesktops = useConnectedDesktops(data.connectedHosts)
-  const cloudNavigation = useHomeCloudNavigation()
   const automationsHostConnected =
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
@@ -258,7 +257,6 @@ export function MobileHomeScreen() {
                     onPairDesktop={pairDesktop}
                     onPastePairingCode={pastePairingCode}
                     onOpenTasks={openTasks}
-                    {...cloudNavigation}
                     onOpenSettings={openSettings}
                     active={id === tab}
                   />
@@ -284,6 +282,9 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
+                    hostCatalog={data.hostCatalog}
+                    hostCatalogLoaded={data.hostCatalogLoaded}
+                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
@@ -295,6 +296,9 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
+                    hostCatalog={data.hostCatalog}
+                    hostCatalogLoaded={data.hostCatalogLoaded}
+                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
                     onOpenAutomations={openAutomations}
@@ -340,7 +344,7 @@ export function MobileHomeScreen() {
                     actionTargetConnected && actionTargetPath
                       ? mobileConnectionPathLabel(actionTargetPath, t)
                       : null,
-                    hostEndpointLabel(actionTarget.endpoint)
+                    hostEndpointLabel(actionTarget.endpoint, t)
                   ]
                     .filter(Boolean)
                     .join(' · '),

@@ -24,6 +24,7 @@ import {
 import { AccountTeamAdminRow } from './AccountTeamAdminRow'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'
+import { appStoreActions } from '@/store/actions'
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -117,7 +118,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const connected = authStatus?.state === 'connected'

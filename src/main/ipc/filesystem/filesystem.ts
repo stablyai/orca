@@ -19,6 +19,7 @@ const FILESYSTEM_READ_CHANNELS = [
   'fs:listMarkdownDocuments',
   'fs:stat',
   'fs:findSymlinkBelowRoot',
+  'fs:resolveSymlinkedFiles',
   'fs:pathsExist',
   'fs:pathExists',
   'fs:saveConvertedImage',
@@ -106,14 +107,18 @@ function clearChannels(channels: readonly string[]): void {
 
 export function registerFilesystemHandlers(
   store: Store,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
+  beforeEditorSave?: FilesystemHandlerContext['beforeEditorSave']
 ): void {
-  const context: FilesystemHandlerContext = createFilesystemHandlerContext(
-    store,
-    commitMessageAgentEnv,
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
+  const context: FilesystemHandlerContext = {
+    ...createFilesystemHandlerContext(
+      store,
+      commitMessageAgentEnv,
+      createSenderScopedRequestCancellations(),
+      createSenderScopedRequestCancellations()
+    ),
+    beforeEditorSave
+  }
 
   clearChannels(FILESYSTEM_READ_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_READ_CHANNELS, async (ipc) => {

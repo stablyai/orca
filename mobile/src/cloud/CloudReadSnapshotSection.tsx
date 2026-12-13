@@ -9,7 +9,7 @@ import type {
 import type { Translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
@@ -125,7 +125,7 @@ function Notice({ text }: { text: string }) {
 function SnapshotSkeleton() {
   const styles = useThemedStyles(readSnapshotStylesSheet)
   const t = useMobileTranslation()
-  const reducedMotion = useReducedMotionEnabled() !== false
+  const reducedMotion = useReduceMotion()
   const pulse = useRef(new Animated.Value(1)).current
   useEffect(() => {
     if (reducedMotion) {

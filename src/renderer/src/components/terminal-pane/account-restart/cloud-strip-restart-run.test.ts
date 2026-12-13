@@ -767,7 +767,10 @@ describe('Restart on a paired (remote) pane', () => {
   it('a host that will not stop the terminal shows the reason, and a Codex switch asks again', async () => {
     cloud.ids.add('env-1')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const reopen = vi.spyOn(useAppStore.getState(), 'reopenCodexRestartPrompt')
+    // The store's state is a copy-on-write proxy that spyOn can't redefine: swap the action in.
+    const realReopen = useAppStore.getState().reopenCodexRestartPrompt
+    const reopen = vi.fn(realReopen)
+    useAppStore.setState({ reopenCodexRestartPrompt: reopen })
     try {
       useAppStore.getState().queuePaneAccountRestarts([REMOTE], 'codex')
       const handleRestartPane = vi.fn()
@@ -791,7 +794,7 @@ describe('Restart on a paired (remote) pane', () => {
       expect(reopen).toHaveBeenCalledWith(REMOTE)
     } finally {
       warn.mockRestore()
-      reopen.mockRestore()
+      useAppStore.setState({ reopenCodexRestartPrompt: realReopen })
       cloud.ids.clear()
     }
   })

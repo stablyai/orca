@@ -35,6 +35,7 @@ import { remotePortsPanelLayout } from './local-workspace-ports-panel-cloud'
 import { PortsCenteredEmpty } from './ports-centered-empty'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import { usePortForwardOwner } from './use-port-forward-owner'
+import { appStoreActions } from '@/store/actions'
 
 export function LocalWorkspacePortsPanel({
   isVisible,
@@ -66,13 +67,12 @@ export function LocalWorkspacePortsPanel({
   const activeWorktree = useActiveWorktree()
   // Use workspace repoId directly because folder workspaces have only a synthetic ID, not a repo row.
   const activeRepoId = activeWorktree?.repoId ?? null
-  const settings = useAppStore((s) => s.settings)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
   const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
   const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
-  const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
+  const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const [forwardDialog, setForwardDialog] = useState<PortForwardDialogState>({ mode: 'closed' })
   const { forwardOwner, canForward, showForwarded, onForwardPort, isPortForwarded } =
@@ -203,7 +203,7 @@ export function LocalWorkspacePortsPanel({
   const handleOpenPortInBrowser = useCallback(
     async (port: WorkspacePort, event?: React.MouseEvent<HTMLButtonElement>) => {
       const openInOrcaBrowser = resolvePortOpenInOrcaBrowser({
-        settings,
+        settings: useAppStore.getState().settings,
         event,
         isMac: navigator.userAgent.includes('Mac')
       })
@@ -236,8 +236,7 @@ export function LocalWorkspacePortsPanel({
       createBrowserTab,
       runtimeForwarding,
       runtimeTarget,
-      setRemoteBrowserPageHandle,
-      settings
+      setRemoteBrowserPageHandle
     ]
   )
 

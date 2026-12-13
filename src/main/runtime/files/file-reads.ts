@@ -46,6 +46,7 @@ import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import type {
   DocPreviewFileAccessResult,
   DocPreviewFileChunk,
+  DocPreviewFileChunkRequest,
   DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
@@ -150,7 +151,7 @@ export class RuntimeFileReads {
     authorizedRootRelativePaths: string[],
     offset: number,
     length: number,
-    media = false
+    options: Pick<DocPreviewFileChunkRequest, 'media' | 'streamHtml'> = {}
   ): Promise<DocPreviewFileChunk> {
     const { target, provider } = await this.resolveDocPreviewTarget(
       worktreeSelector,
@@ -159,7 +160,7 @@ export class RuntimeFileReads {
       implicitRootRelativePath,
       authorizedRootRelativePaths
     )
-    return provider.readDocPreviewFileChunk({ ...target, media }, offset, length)
+    return provider.readDocPreviewFileChunk({ ...target, ...options }, offset, length)
   }
 
   private async resolveDocPreviewTarget(

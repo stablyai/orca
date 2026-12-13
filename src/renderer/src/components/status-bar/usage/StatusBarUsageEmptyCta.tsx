@@ -4,22 +4,23 @@ import { Button } from '@/components/ui/button'
 import { EyeOffDismissButton } from '@/components/dismiss/EyeOffDismissButton'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useAppStore } from '../../../store/index'
 import { ClaudeIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
 import { getUsageOwnerHostScope, type RemoteUsageOwner } from './use-owner-usage-rate-limits'
+import { appStoreActions } from '@/store/actions'
+import { isOrcaCloudUsageOwner } from '@/lib/orca-cloud/orca-cloud-environment-id'
 
 // Name the empty usage surface and route setup to its owning host; client-local setup cannot fill a remote bar.
 export function StatusBarUsageEmptyCta({
   remoteOwner
 }: {
   remoteOwner: RemoteUsageOwner | null
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const dismissUsageEmptyState = useAppStore((s) => s.dismissUsageEmptyState)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const dismissUsageEmptyState = appStoreActions.dismissUsageEmptyState
 
   // Open all providers because a new user has no provider selection yet.
   const handleOpenSettings = useCallback(() => {
@@ -58,6 +59,10 @@ export function StatusBarUsageEmptyCta({
     />
   )
 
+  // Never on Orca Cloud: sandboxes don't publish agent usage, and "No usage on Orca Cloud" reads as hours.
+  if (isOrcaCloudUsageOwner(remoteOwner)) {
+    return null
+  }
   return (
     <HoverCard openDelay={150} closeDelay={80}>
       <HoverCardTrigger asChild>

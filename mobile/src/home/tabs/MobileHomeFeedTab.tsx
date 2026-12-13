@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import type { CloudWorkspace } from '../../cloud/cloud-control-plane-client'
+import { useHomeCloudNavigation } from '../../cloud/use-home-cloud-wiring'
 import { cloudDeviceLabel } from '../../cloud/cloud-device-label'
 import { useCloudHostIds } from '../../cloud/use-cloud-host-ids'
 import { useCloudEnrollment } from '../../cloud/use-cloud-workspaces'
@@ -31,11 +31,7 @@ import type { HomeBotRow } from '../bots/home-bot-rows'
 import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { HOME_EASE_OUT } from './home-tabs'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Home's first tab: bots, agents that need you or are working, the computers, and Tasks. */
@@ -44,16 +40,13 @@ export function MobileHomeFeedTab(props: {
   bottomInset: number
   agentHandlers: AgentListRowHandlers
   onSeeAllAgents: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
   onSeeAllBots: () => void
   onOpenHost: (host: HostCatalogEntry) => void
   onOpenHostActions: (host: HostCatalogEntry) => void
   onPairDesktop: () => void
   onPastePairingCode: (code: string) => void
   onOpenTasks: (hostId: string) => void
-  onOpenCloudWorkspace: (workspace: CloudWorkspace) => void
-  onNewCloudWorkspace: () => void
-  onManageCloudAccess: () => void
   onOpenSettings: () => void
   /** Feed is the shown tab. */
   active: boolean
@@ -64,8 +57,8 @@ export function MobileHomeFeedTab(props: {
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
   const animate = useFeedMotion(props.active)
-  // Pull to refresh needs the fold settled after the scroll, not snapped.
-  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const tabTitle = useMobileHomeTabTitle()
+  const cloudNavigation = useHomeCloudNavigation()
   const title = t('home.tabs.feed', 'Feed')
   const enrollment = useCloudEnrollment()
   const cloudHostIds = useCloudHostIds(enrollment)
@@ -95,7 +88,6 @@ export function MobileHomeFeedTab(props: {
       }
     />
   )
-  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   // Keychain reads can outlast the splash; show the title instead of a blank frame.
   // An Orca Cloud-enrolled phone keeps Feed (its Cloud section) with no desktop paired.
   const layout = homeFeedLayout({
@@ -104,18 +96,12 @@ export function MobileHomeFeedTab(props: {
     enrollment
   })
   if (layout === 'loading') {
-    return (
-      <>
-        {header}
-        {pageTitle}
-      </>
-    )
+    return header
   }
   if (layout === 'pair-desktop') {
     return (
       <>
         {header}
-        {pageTitle}
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
@@ -150,7 +136,6 @@ export function MobileHomeFeedTab(props: {
           />
         }
       >
-        {pageTitle}
         <FeedMotionContext value={animate}>
           <FeedSection>
             <MobileHomeAppMoveBanner />
@@ -196,9 +181,9 @@ export function MobileHomeFeedTab(props: {
               enrollment={enrollment}
               enrollDesktop={enrollDesktop}
               deviceLabel={cloudDeviceLabel()}
-              onOpenWorkspace={props.onOpenCloudWorkspace}
-              onNewWorkspace={props.onNewCloudWorkspace}
-              onManageAccess={props.onManageCloudAccess}
+              onOpenWorkspace={cloudNavigation.onOpenCloudWorkspace}
+              onNewWorkspace={cloudNavigation.onNewCloudWorkspace}
+              onManageAccess={cloudNavigation.onManageCloudAccess}
             />
             <MobileHomeTasksSection
               connectedHosts={data.connectedHosts}

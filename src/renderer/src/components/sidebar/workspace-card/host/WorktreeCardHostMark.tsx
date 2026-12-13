@@ -1,5 +1,6 @@
 import React from 'react'
 import { LoaderCircle } from 'lucide-react'
+import { useAppStoreKeys2 } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -19,13 +20,15 @@ import { parseExecutionHostId } from '../../../../../../shared/execution-host/ex
  */
 export function useSidebarShowsHostSlot(): boolean {
   const anyCloud = useCloudWorkspace((state) => state.ids.size > 0)
-  const anyRemote = useAppStore(
-    (state) =>
-      (state.repos ?? []).some(
+  const anyRemote = useAppStoreKeys2(
+    'repos',
+    'ephemeralVmRuntimesByWorkspaceId',
+    (repos, vmRuntimes) =>
+      (repos ?? []).some(
         (repo) =>
           Boolean(repo.connectionId) ||
           parseExecutionHostId(repo.executionHostId)?.kind === 'runtime'
-      ) || Object.keys(state.ephemeralVmRuntimesByWorkspaceId ?? {}).length > 0
+      ) || Object.keys(vmRuntimes ?? {}).length > 0
   )
   return anyCloud || anyRemote
 }

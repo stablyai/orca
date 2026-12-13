@@ -12,6 +12,7 @@ import {
   type NodeRuntimeTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -119,7 +120,10 @@ export function readHostNodeDownload(output: string): HostNodeDownloadResult {
     const words = output.slice(failed + HOST_NODE_DOWNLOAD_FAILED.length).trim()
     return { ok: false, report: `its downloads failed${words ? ` (${words})` : ''}` }
   }
-  return { ok: false, report: `it gave an unexpected reply: ${output.trim().slice(0, 500)}` }
+  return {
+    ok: false,
+    report: `it gave an unexpected reply: ${sliceAtCodeUnitLimit(output.trim(), 500)}`
+  }
 }
 
 export class NodeRuntimeUnreachableError extends Error {

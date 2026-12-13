@@ -1,4 +1,4 @@
-import { ORCAD_IDLE_TIMEOUT_ENV } from '../orcad-lifecycle/orcad-idle-exit'
+import { ORCAD_IDLE_TIMEOUT_ENV } from '../orcad-lifecycle/orcad-idle-exit-env'
 import {
   ORCAD_MANAGED_ACTIVATION_ROOT_ENV,
   ORCAD_STARTUP_QUALIFICATION_DIR_ENV

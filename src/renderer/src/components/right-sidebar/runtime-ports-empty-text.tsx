@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import React from 'react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,7 +10,7 @@ export function RuntimePortsEmptyText(): React.JSX.Element {
   const autoForward = useAppStore(
     (s) => normalizeRuntimePortForwardSettings(s.settings?.runtimePortForwarding).autoForward
   )
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   if (autoForward) {
     return (
       <>

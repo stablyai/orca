@@ -186,6 +186,11 @@ export function discordMembersOf(members: readonly BotMember[], guildId: string)
   return botMembersFrom(members, 'discord').filter((member) => member.workspaceId === guildId)
 }
 
+/** Feishu/Lark people allowed in one connected app. */
+export function larkMembersOf(members: readonly BotMember[], appId: string): BotMember[] {
+  return botMembersFrom(members, 'lark').filter((member) => member.workspaceId === appId)
+}
+
 /**
  * GitHub people saved before orgs had rows, put in each org the bot is in now (`installationIds`,
  * less the removed ones), so an org added later starts with nobody and a removal is per org.

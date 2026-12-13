@@ -29,6 +29,7 @@ import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
+import { BOT_ASKS_METHOD } from './bots-asks'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
@@ -40,6 +41,7 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -97,6 +99,7 @@ export const BOT_METHODS = [
           ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
       }
+      const viewer = itemsViewerOf(context)
       const webhooks = runtime.getWebhooks()
       const signInServer = orcaSignInServer(runtime)
       return {
@@ -104,6 +107,7 @@ export const BOT_METHODS = [
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
         bots: listing.bots.map((bot) => ({
           ...bot,
+          itemsSeen: itemsSeenForViewer(viewer, bot),
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
@@ -177,6 +181,7 @@ export const BOT_METHODS = [
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
   ...BOT_CHATS_METHODS,
+  BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,
   defineMethod({

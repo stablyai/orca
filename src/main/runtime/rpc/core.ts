@@ -133,8 +133,8 @@ export type RpcRequest = {
   executionHost?: unknown
   // Untrusted: the binary channel this stream's frames ride (runtime-binary-channel.ts).
   binaryChannel?: unknown
-  // What the stream on that channel would have declared on a socket of its own.
   binaryChannelCapabilities?: unknown
+  stream?: boolean
 }
 
 export type LegacyCoordinatorAuthorityProof = Readonly<{
@@ -336,8 +336,7 @@ type RpcStreamingMethodWithParams<P> = {
 
 // never makes declarations supertypes of parsed handlers until registry erasure.
 export type RpcMethodDeclaration = RpcMethodWithParams<never>
-type RpcStreamingMethodDeclaration = RpcStreamingMethodWithParams<never>
-export type RpcAnyMethodDeclaration = RpcMethodDeclaration | RpcStreamingMethodDeclaration
+export type RpcAnyMethodDeclaration = RpcMethodDeclaration | RpcStreamingMethodWithParams<never>
 
 // The erased registry accepts unknown; the dispatcher always parses before invoking handlers.
 export type RpcMethod = RpcMethodWithParams<unknown>
@@ -347,7 +346,7 @@ type RpcAnyMethod = RpcMethod | RpcStreamingMethod
 // Erasure drops params types while preserving one-shot versus streaming dispatch.
 export function eraseRpcMethods(methods: readonly RpcMethodDeclaration[]): readonly RpcMethod[]
 export function eraseRpcMethods(
-  methods: readonly RpcStreamingMethodDeclaration[]
+  methods: readonly RpcStreamingMethodWithParams<never>[]
 ): readonly RpcStreamingMethod[]
 export function eraseRpcMethods(
   methods: readonly RpcAnyMethodDeclaration[]

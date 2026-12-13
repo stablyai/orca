@@ -27,7 +27,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
 import { BotShareOfflineRow } from '../sharing/BotShareDialog'
@@ -44,6 +43,7 @@ import type { BotSettingsPage } from './bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
+import { appStoreActions } from '@/store/actions'
 
 /** The agent's sharing as a row: its teammates' names, else On or Off, opening Settings › Sharing. */
 export function BotSharingGroup({
@@ -219,8 +219,8 @@ function BotShareLinkView({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const title = t('bots.sharingPage.copyLink', 'Share a copy')
   if (read.kind === 'offline') {
     return <BotShareOfflineRow title={title} error={read.error} onRetry={reread} />

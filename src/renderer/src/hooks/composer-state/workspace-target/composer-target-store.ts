@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
@@ -18,6 +18,7 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { selectOrcaCloudHiddenHostIds } from '@/lib/orca-cloud/use-sidebar-hidden-checkouts'
+import { appStoreActions } from '@/store/actions'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -44,6 +45,20 @@ export type ComposerStateInput = {
 
 const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 
+const COMPOSER_TARGET_ACTIONS = {
+  setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
+  clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
+  updateRepo: appStoreActions.updateRepo,
+  createFolderWorkspace: appStoreActions.createFolderWorkspace,
+  closeModal: appStoreActions.closeModal,
+  openSettingsPage: appStoreActions.openSettingsPage,
+  openSettingsTarget: appStoreActions.openSettingsTarget,
+  setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
+  prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
+  prefetchWorkItems: appStoreActions.prefetchWorkItems,
+  fetchSparsePresets: appStoreActions.fetchSparsePresets
+}
+
 export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
   const {
     initialRepoId,
@@ -68,21 +83,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialProjectGroupId
   } = options
 
-  const actions = useAppStore(
-    useShallow((s) => ({
-      setNewWorkspaceDraft: s.setNewWorkspaceDraft,
-      clearNewWorkspaceDraft: s.clearNewWorkspaceDraft,
-      updateRepo: s.updateRepo,
-      createFolderWorkspace: s.createFolderWorkspace,
-      closeModal: s.closeModal,
-      openSettingsPage: s.openSettingsPage,
-      openSettingsTarget: s.openSettingsTarget,
-      setActiveRuntimeEnvironmentPreference: s.setActiveRuntimeEnvironmentPreference,
-      prefetchWorktreeCreateBase: s.prefetchWorktreeCreateBase,
-      prefetchWorkItems: s.prefetchWorkItems,
-      fetchSparsePresets: s.fetchSparsePresets
-    }))
-  )
+  const actions = COMPOSER_TARGET_ACTIONS
 
   const {
     setNewWorkspaceDraft,

@@ -20,6 +20,7 @@ import {
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import { appStoreActions } from '@/store/actions'
 
 type TabHookAgents = {
   focused: TerminalAgent | null
@@ -68,7 +69,7 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     (s) => resolveHookAgents(s, tab.id).siblingCompleted
   )
   const hasCompletedHook = focusedCompletedHookAgent !== null
-  const clearTabLaunchAgent = useAppStore((s) => s.clearTabLaunchAgent)
+  const clearTabLaunchAgent = appStoreActions.clearTabLaunchAgent
   const focusedPaneKey = useAppStore((s) => {
     const activeLeafId = s.terminalLayoutsByTabId[tab.id]?.activeLeafId
     return activeLeafId && isTerminalLeafId(activeLeafId) ? makePaneKey(tab.id, activeLeafId) : null

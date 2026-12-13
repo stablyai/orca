@@ -2,12 +2,14 @@
 
 import * as React from 'react'
 import * as PopoverPrimitive from 'radix-ui/popover'
+import { useComposedRefs } from 'radix-ui/internal'
 import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
@@ -190,6 +192,11 @@ function PopoverContent({
   )
 
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(setContentRef)
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
 
   return (
     <PortalContainerContext value={container}>
@@ -209,7 +216,7 @@ function PopoverContent({
                   'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
                 className
               )}
-              ref={focusScopeRef}
+              ref={contentRef}
               // Disable native dragging: titlebar drag regions intercept overlapping popover clicks regardless of z-index.
               style={
                 {
@@ -220,6 +227,7 @@ function PopoverContent({
               onWheel={handleConsumerWheel}
               onWheelCapture={handleConsumerWheelCapture}
               {...props}
+              {...initialFocusRingHandlers}
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }

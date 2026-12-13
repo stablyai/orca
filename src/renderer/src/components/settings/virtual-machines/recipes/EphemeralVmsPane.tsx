@@ -22,6 +22,7 @@ import {
   launchEnvironmentSetupAgent,
   pickEnvironmentSetupRepo
 } from '@/lib/agent-session/launch/environment-setup-agent-launch'
+import { appStoreActions } from '@/store/actions'
 
 type RecipeCatalogEntry = Awaited<
   ReturnType<typeof window.api.ephemeralVm.listRecipeCatalog>
@@ -33,7 +34,7 @@ const AGENT_PROMPT =
 
 export function EphemeralVmsPane(): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((state) => state.openModal)
+  const openModal = appStoreActions.openModal
   const repos = useUserManagedRepos()
   const activeRepoId = useAppStore((state) => state.activeRepoId)
   const setupRepo = pickEnvironmentSetupRepo(repos, activeRepoId)

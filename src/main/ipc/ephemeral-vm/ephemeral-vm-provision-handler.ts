@@ -92,19 +92,6 @@ export async function handleEphemeralVmProvision(
   if (!repo.ok) {
     return provisionFailure(repo.failure)
   }
-  const recipe = resolveRecipeForRepo(
-    repo.repo.path,
-    args.recipeId,
-    await withProviderRecipes(pluginService)
-  )
-  if (!recipe) {
-    return provisionFailure(await provisionRecipeMissing(args.recipeId))
-  }
-  const refused = await refuseOrcaCloudWithoutGithub(recipe, repo.repo.path, args.projectId)
-  if (refused) {
-    return provisionFailure(refused)
-  }
-  noteCloudCreatePhase(args.provisionId, 'provision-start')
   const controller = args.provisionId ? new AbortController() : null
   if (args.provisionId && controller) {
     activeProvisionControllers.set(args.provisionId, controller)
@@ -122,6 +109,22 @@ export async function handleEphemeralVmProvision(
   }
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
+    const recipe = await resolveRecipeForRepo(
+      repo.repo.path,
+      args.recipeId,
+      await withProviderRecipes(pluginService)
+    )
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    if (!recipe) {
+      return provisionFailure(await provisionRecipeMissing(args.recipeId))
+    }
+    const refused = await refuseOrcaCloudWithoutGithub(recipe, repo.repo.path, args.projectId)
+    if (refused) {
+      return provisionFailure(refused)
+    }
+    noteCloudCreatePhase(args.provisionId, 'provision-start')
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
     let expectedRefHead: string | undefined

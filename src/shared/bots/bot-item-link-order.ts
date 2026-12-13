@@ -12,28 +12,26 @@ export function botItemLinkPreview(rows: readonly BotItemLinkRow[]): BotItemLink
   return rows.slice(0, BOT_ITEM_LINK_PREVIEW)
 }
 
-/** Running workers, failed workers, open or draft PRs, then the remaining links. */
+/** Mobile order: live workers, open or draft PRs, other non-worker links, failed workers, then other workers. */
 function importance(row: BotItemLinkRow): number {
   if (row.kind === 'worker') {
     const state = botItemWorkerState(row.link.state)
     if (state === 'running') {
       return 0
     }
-    if (state === 'failed') {
-      return 1
-    }
+    return state === 'failed' ? 3 : 4
   }
   if (
     row.kind === 'github' &&
     row.type === 'pr' &&
     (row.state === 'open' || row.state === 'draft')
   ) {
-    return 2
+    return 1
   }
-  return 3
+  return 2
 }
 
-/** An item's link rows most important first, each tier newest first (by its newest link). */
+/** An item's link rows for mobile: live workers, then non-worker links, then other workers, each tier newest first. */
 export function botItemLinksByImportance(links: readonly BotItemLinkView[]): BotItemLinkRow[] {
   if (links.length === 0) {
     return []
@@ -43,7 +41,7 @@ export function botItemLinksByImportance(links: readonly BotItemLinkView[]): Bot
   const rank = new Map(rows.map((row) => [row.key, importance(row)]))
   const at = (row: BotItemLinkRow): number => newestAt.get(row.key) ?? -1
   // Sort a fresh copy instead of toSorted for runtimes without it; JS sort is stable for grouped rows.
-  return [...rows].sort((a, b) => (rank.get(a.key) ?? 3) - (rank.get(b.key) ?? 3) || at(b) - at(a))
+  return [...rows].sort((a, b) => (rank.get(a.key) ?? 4) - (rank.get(b.key) ?? 4) || at(b) - at(a))
 }
 
 /** The list's order, but a worker that has finished goes last: with many links, the ones still

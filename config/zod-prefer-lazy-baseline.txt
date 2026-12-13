@@ -49,7 +49,7 @@
 2 src/main/native-chat/agent-session-journal/outcomes/journal-state-schema.ts
 1 src/main/orca-cloud-agents/agent-credentials-client.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 8 src/main/orca-cloud-agents/orca-cloud-agents-ipc.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
-4 src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
+3 src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
 2 src/main/plugins/catalog/plugin-marketplace-store.ts
 1 src/main/plugins/workers/host-api/plugin-host-method-bindings.ts
 2 src/main/runtime-downloads/runtime-download-handlers.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
@@ -58,7 +58,7 @@
 1 src/shared/agent-api-keys/agent-key-launch-env.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 13 src/shared/agent-config-sync/agent-config-sync-contract.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 5 src/shared/agent-mcp-sync/mcp-sync-contract.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
-28 src/shared/agent-session/journal/agent-session-journal-schemas.ts
+23 src/shared/agent-session/journal/agent-session-journal-schemas.ts
 1 src/shared/attachment-text/attachment-text-source.ts
 2 src/shared/bots/bot-chat-tree-schema.ts
 1 src/shared/bots/bot-proposal.ts

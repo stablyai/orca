@@ -37,6 +37,21 @@ export const LAZY_CLOUD_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   group([], async () => (await import('./secrets/secret-list')).SECRET_LIST_METHODS, {
     exactNames: ['secrets.list']
   }),
+  // Cloud checkpoints (Restore files only); ahead of the shared `agentSession.` group.
+  group(
+    [],
+    async () =>
+      (
+        await import('./structured-sessions/conversation/structured-agent-session-checkpoint-methods')
+      ).STRUCTURED_AGENT_SESSION_CHECKPOINT_METHODS,
+    {
+      exactNames: [
+        'agentSession.checkpointPreview',
+        'agentSession.checkpointRestore',
+        'agentSession.checkpointUndo'
+      ]
+    }
+  ),
   group(
     ['localCommands.'],
     async () => (await import('./local-commands/local-command-methods')).LOCAL_COMMAND_METHODS,

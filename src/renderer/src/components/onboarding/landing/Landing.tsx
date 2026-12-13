@@ -1,5 +1,8 @@
 import { LandingCloudCard } from '../../landing/LandingCloudCard'
-import { LandingCloudSignInCard, useSignedOutOfOrcaCloud } from '../../landing/LandingCloudSignInCard'
+import {
+  LandingCloudSignInCard,
+  useSignedOutOfOrcaCloud
+} from '../../landing/LandingCloudSignInCard'
 import { LandingAddProjectMenu } from '../../landing/LandingAddProjectMenu'
 import { useCloudWorkspacesPresent } from '../../cloud-workspaces/use-cloud-workspaces'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
@@ -26,6 +29,7 @@ import {
   LandingShortcutList,
   type LandingShortcutItem
 } from './landing-layout'
+import { appStoreActions } from '@/store/actions'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -220,7 +224,7 @@ function PreflightBanner({
 export default function Landing(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const cloudPresent = useCloudWorkspacesPresent()
   const signedOutOfCloud = useSignedOutOfOrcaCloud()
   const reconnectRequired = useAppStore(

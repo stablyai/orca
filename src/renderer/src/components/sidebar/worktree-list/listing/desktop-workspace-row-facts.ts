@@ -27,7 +27,8 @@ export type DesktopWorkspaceRowFactInputs = {
   defaultHostId: ExecutionHostId
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
-  ptyIdsByTabId: Record<string, string[]> | null
+  ptyIdsByTabId?: Record<string, string[]> | null
+  worktreeIdsWithLivePty?: ReadonlySet<string>
   browserTabsByWorktree?: Record<string, { id: string }[]> | null
   asleepBrowserWorktreeIds?: Record<string, number>
   worktreeIdsWithLiveAgent: ReadonlySet<string>
@@ -65,7 +66,8 @@ export function buildDesktopWorkspaceRowFactReader(
         inputs.ptyIdsByTabId,
         inputs.asleepBrowserWorktreeIds?.[worktree.id] ? null : inputs.browserTabsByWorktree,
         inputs.worktreeIdsWithLiveAgent,
-        inputs.worktreeIdsWithStructuredChat
+        inputs.worktreeIdsWithStructuredChat,
+        inputs.worktreeIdsWithLivePty
       )
   }
 }

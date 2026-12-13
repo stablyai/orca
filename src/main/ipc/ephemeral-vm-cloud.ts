@@ -66,7 +66,7 @@ export async function listPickerRecipes(
 ): Promise<EphemeralVmRecipeListResult & { orcaCloud: OrcaCloudAvailability }> {
   const orcaCloud = await getOrcaCloudAvailability()
   return {
-    ...listRecipes(store, repoId, await withProviderRecipes(pluginService, orcaCloud)),
+    ...(await listRecipes(store, repoId, await withProviderRecipes(pluginService, orcaCloud))),
     orcaCloud
   }
 }

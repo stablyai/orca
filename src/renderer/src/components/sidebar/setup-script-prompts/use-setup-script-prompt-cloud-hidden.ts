@@ -10,7 +10,8 @@ import { useIsCloudRepoHost, useSetupScriptAsleepCloud } from '../use-setup-scri
  * hasn't run in its own notice, and while a create is setting up, starting or stopped on a check the
  * card would flip between states under the start screen. An asleep or waking (or going to sleep,
  * or held read-only) cloud workspace can't be inspected either: the card waits instead of flashing
- * "Couldn't verify this repo's setup script" with Retry.
+ * "Couldn't verify this repo's setup script" with Retry. A cloud workspace booted from an org
+ * environment build already has its dependencies installed.
  */
 export function useSetupScriptPromptCloudHidden(
   worktreeId: string | null | undefined,
@@ -21,5 +22,15 @@ export function useSetupScriptPromptCloudHidden(
   const cloudRepo = useIsCloudRepoHost(repo ?? null)
   const creationShown = useAppStore(selectWorktreeCreationSurfaceShown)
   const cloudSetupOpen = useCloudSetupPageRequest() !== null
-  return asleepCloud || cloudWorkspace || cloudRepo || creationShown || cloudSetupOpen
+  const provisionedByEnvironmentBuild = useAppStore((s) =>
+    worktreeId ? Boolean(s.ephemeralVmRuntimesByWorkspaceId[worktreeId]?.environmentBuildId) : false
+  )
+  return (
+    asleepCloud ||
+    cloudWorkspace ||
+    cloudRepo ||
+    creationShown ||
+    cloudSetupOpen ||
+    provisionedByEnvironmentBuild
+  )
 }

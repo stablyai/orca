@@ -11,11 +11,11 @@ import { getRuntimeRecipeContext } from './ephemeral-vm/ephemeral-vm-recipe-cont
 type RecipeForwardedEnvSummaryArgs = { environmentId?: string }
 
 /** The recipe's passEnv as its lifecycle scripts get it; undefined (whole env) when unresolvable. */
-function resolveRecipeHostPassEnv(
+async function resolveRecipeHostPassEnv(
   store: Store,
   userDataPath: string,
   environmentId: unknown
-): readonly string[] | undefined {
+): Promise<readonly string[] | undefined> {
   if (typeof environmentId !== 'string' || environmentId.length === 0) {
     return undefined
   }
@@ -24,7 +24,7 @@ function resolveRecipeHostPassEnv(
       (entry) => entry.runtimeEnvironmentId === environmentId
     )
     return runtime
-      ? getRuntimeRecipeContext(store, userDataPath, runtime.id).recipe.passEnv
+      ? (await getRuntimeRecipeContext(store, userDataPath, runtime.id)).recipe.passEnv
       : undefined
   } catch {
     // Why: an unresolvable recipe falls back to the whole env, which can only over-warn.
@@ -37,10 +37,10 @@ export function registerRecipeForwardedEnvHandler(store: Store): void {
   ipcMain.removeHandler('ephemeralVm:forwardedEnvSummary')
   ipcMain.handle(
     'ephemeralVm:forwardedEnvSummary',
-    (_event, args?: RecipeForwardedEnvSummaryArgs): RecipeForwardedEnvSummary =>
+    async (_event, args?: RecipeForwardedEnvSummaryArgs): Promise<RecipeForwardedEnvSummary> =>
       summarizeRecipeForwardedEnv(
         process.env,
-        resolveRecipeHostPassEnv(store, app.getPath('userData'), args?.environmentId)
+        await resolveRecipeHostPassEnv(store, app.getPath('userData'), args?.environmentId)
       )
   )
 }

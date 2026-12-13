@@ -110,17 +110,20 @@ export async function inspectRemoteServerUpdate(
         throw new RemoteServerUpdaterStatusError(first.status)
       }
       const checked =
-        first.status.state === 'available' || first.status.state === 'not-available'
-          ? first
-          : await pollRemoteServerUpdater(
+        first.status.state === 'checking'
+          ? await pollRemoteServerUpdater(
               environment.id,
               transport,
               timing,
-              (snapshot) =>
-                snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
+              (snapshot) => snapshot.status.state !== 'checking',
               () => undefined
             )
-      if (checked.status.state === 'available') {
+          : first
+      if (
+        checked.status.state === 'available' ||
+        checked.status.state === 'downloading' ||
+        checked.status.state === 'downloaded'
+      ) {
         return {
           ...base,
           ...statusFields,

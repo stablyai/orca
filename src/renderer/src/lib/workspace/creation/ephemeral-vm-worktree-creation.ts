@@ -1,7 +1,11 @@
 import { useAppStore } from '@/store/index'
 import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/ephemeral-vm-workspace-target'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
-import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import {
+  getProjectIdentityKey,
+  isHostLocalProjectId,
+  isProjectRemoteIdentityPending
+} from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
@@ -53,6 +57,25 @@ async function prepareEphemeralVmRecipeRequest(
     })
     return null
   }
+  const sourceRepo = store.repos.find((repo) => repo.id === recipe.sourceRepoId)
+  const projectId = resolvePortableEphemeralVmProjectId(sourceRepo) ?? recipe.projectId
+  // Why: the VM's checkout gets its own repo: id, so the runtime can never link it to a host-local project.
+  if (isHostLocalProjectId(projectId)) {
+    store.updatePendingWorktreeCreation(creationId, {
+      status: 'error',
+      error:
+        sourceRepo && isProjectRemoteIdentityPending(sourceRepo)
+          ? translate(
+              'auto.lib.ephemeralVmWorktreeCreation.remoteIdentityPending',
+              "Orca is still checking this repository's Git remote. Try again shortly."
+            )
+          : translate(
+              'auto.lib.ephemeralVmWorktreeCreation.hostLocalProjectUnsupported',
+              'Ephemeral VMs need a project with a network Git remote, such as GitHub. Add one to this repository, then try again after Orca re-checks it, which can take a few minutes.'
+            )
+    })
+    return null
+  }
   store.updatePendingWorktreeCreation(creationId, {
     phase: 'provisioning-vm',
     provisioningLog: '',
@@ -71,11 +94,10 @@ async function prepareEphemeralVmRecipeRequest(
   // A multi-repo project: the sandbox holds every repository; its folder becomes a task folder of them.
   const taskFolder = cloudTaskFolderPlan(recipe)
   try {
-    const sourceRepo = store.repos.find((repo) => repo.id === recipe.sourceRepoId)
     preparedTarget = await prepareEphemeralVmWorkspaceTarget({
       repoId: recipe.sourceRepoId,
       recipeId: recipe.recipeId,
-      projectId: resolvePortableEphemeralVmProjectId(sourceRepo) ?? recipe.projectId,
+      projectId,
       workspaceName: request.name,
       ...(recipe.checkoutMode === 'provisioned-root'
         ? {

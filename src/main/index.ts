@@ -1,6 +1,6 @@
 import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
-import { orcaCloudLinks } from './startup/open-routing/orca-cloud-activation-links'
+import { orcaCloudMain } from './startup/open-routing/orca-cloud-activation-links'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
   isBackgroundLaunch,
@@ -44,6 +44,7 @@ import {
   readProfileStateCopySavedTimes
 } from './persistence/profile-state/startup/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-startup/profile-state-recovery-preflight'
+import { appImageAwareRelaunch } from './startup/quit/appimage-aware-relaunch'
 import { profileStateRepairSectionApproval } from '../shared/orca-profiles/profile-state-recovery-command'
 import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
@@ -68,11 +69,11 @@ import {
   setBackgroundWindowOpener,
   setMobilePairingUiOpener
 } from './window/activation/background-window-open'
-import { installCloudAccountReadState } from './cloud-workspaces/install-cloud-account-read-state'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 import { installNativeSha256Digest } from './startup/native-sha256'
+import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -82,8 +83,11 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
-// Sign-out clears the signed-out account's sleeping-workspace reader key (desktop keychain).
-installCloudAccountReadState()
+orcaCloudMain.installAccountReadState()
+if (process.platform === 'linux') {
+  // Register the exit hook synchronously before preflight can call app.exit(1); /proc discovery runs async.
+  void installAppImageMountExit()
+}
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)
@@ -119,10 +123,7 @@ function publishDeepLink(link: DeepLink): void {
   }
 }
 
-function requestDesktopActivation(argv: readonly string[] = []): void {
-  if (orcaCloudLinks.captureActivation(argv)) {
-    return
-  }
+function activateDesktop(argv: readonly string[] = []): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
@@ -141,6 +142,7 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
     background: argvRequestsBackgroundOpen(argv)
   })
 }
+const requestDesktopActivation = orcaCloudMain.guardActivation(activateDesktop)
 
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
 function publishOsOpenedDocuments(): void {
@@ -233,7 +235,7 @@ if (preflightReady) {
     desktopLaunch: !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
   })
   state.deepLinks.capture(process.argv)
-  orcaCloudLinks.captureLaunch(process.argv)
+  orcaCloudMain.captureLaunch(process.argv)
   state.pluginInstallLinks.capture(process.argv)
   // The first renderer pulls on mount; nothing listens this early.
   state.osOpenedDocuments.capture(process.argv)
@@ -269,7 +271,7 @@ if (preflightReady) {
             })
             if (choice !== undefined) {
               // Recovery needs both profile locks, which only a fresh process can own safely.
-              app.relaunch({
+              appImageAwareRelaunch({
                 args: profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   selector: { kind: choice }
@@ -291,7 +293,7 @@ if (preflightReady) {
                 translate: translateMain
               })
             ) {
-              app.relaunch({
+              appImageAwareRelaunch({
                 args: profileStateDesktopRecoveryArgs(process.argv, {
                   userDataPath,
                   profileId: error.profileId,

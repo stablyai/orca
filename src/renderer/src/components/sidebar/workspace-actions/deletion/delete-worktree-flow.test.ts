@@ -184,11 +184,11 @@ describe('Delete from Home of a workspace this desktop runs', () => {
     const identities = readWorktreeDeleteIdentities(data.worktreeDeleteIdentities)
     expect(identities).toEqual([{ id: 'wt-cloud', instanceId: 'inst-2', hostId: cloudHost }])
     // What the dialog's Delete does: resolve the confirmed targets against the current list.
-    const { makeWorktree } =
-      await import('../../worktree-list/listing/worktree-list-lineage-card-test-fixtures')
+    const { makeWorktree } = await import('@/store/slices/worktrees/worktree.test-fixture')
     const row = {
       ...makeWorktree({
         id: 'wt-cloud',
+        repoId: 'repo-1',
         displayName: 'ik-actions',
         branch: 'ik-actions',
         sortOrder: 0,

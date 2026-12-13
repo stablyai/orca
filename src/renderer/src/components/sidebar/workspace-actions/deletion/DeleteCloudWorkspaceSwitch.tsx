@@ -2,9 +2,9 @@
 // Drop-ins for DeleteWorktreeDialog's heading, changes summary and footer: one Orca Cloud workspace
 // gets its own copy, Archive instead, and no Force step when it's asleep; everything else renders
 // the dialog's own parts unchanged.
+import { appStoreActions } from '@/store/actions'
 import type React from 'react'
 import { useIsCloudWorkspace } from '@/lib/orca-cloud/orca-cloud-workspace-store'
-import { useAppStore } from '@/store'
 import { DeleteWorktreeDialogFooter as LocalDeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import { DeleteWorktreeDialogHeading as LocalDeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeChangesSummary as LocalDeleteWorktreeChangesSummary } from './DeleteWorktreeChangesSummary'
@@ -53,7 +53,7 @@ export function DeleteWorktreeDialogFooter({
   /** The single target (null for a batch) and the dialog's forced delete. */
   cloud: { target: Worktree | null; onDelete: () => void }
 }): React.JSX.Element {
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const cloud = useCloudDeleteTarget(cloudDelete.target)
   if (!cloud) {
     return <LocalDeleteWorktreeDialogFooter {...props} />

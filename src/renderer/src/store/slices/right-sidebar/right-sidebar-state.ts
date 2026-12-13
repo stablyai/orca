@@ -17,6 +17,8 @@ export type RightSidebarState = {
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
   rightSidebarTab: ActiveRightSidebarTab
+  /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
+  rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
@@ -56,6 +58,7 @@ export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSi
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
     rightSidebarTab: 'explorer',
+    rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
     rightSidebarRouteFocusesVaultSearch: false,

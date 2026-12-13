@@ -18,6 +18,7 @@ import {
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
+import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -118,7 +119,8 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
     () => buildTerminalShortcutKey({ key: shortcutKey, modifiers: shortcutModifiers }),
     [shortcutKey, shortcutModifiers]
   )
-  const macroName = macroLabel.trim() || macroText.trim().slice(0, 12)
+  const macroFallbackName = sliceAtCodeUnitLimit(macroText.trim(), 12)
+  const macroName = macroLabel.trim() || macroFallbackName
   const canAdd = kind === 'combo' ? shortcut !== null : macroText.trim().length > 0
 
   const add = () => {
@@ -279,8 +281,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
                 value={macroLabel}
                 onChangeText={setMacroLabel}
                 placeholder={
-                  macroText.trim().slice(0, 12) ||
-                  t('components.customKeyModal.labelPlaceholder', 'e.g. Build')
+                  macroFallbackName || t('components.customKeyModal.labelPlaceholder', 'e.g. Build')
                 }
                 accessibilityLabel={t('components.customKeyModal.name', 'Name on the key')}
                 autoCapitalize="none"

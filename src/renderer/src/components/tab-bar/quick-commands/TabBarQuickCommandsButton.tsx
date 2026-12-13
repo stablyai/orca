@@ -60,7 +60,7 @@ export function TabBarQuickCommandsButton({
   canOpenOverflowMenu
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
-  const recentByGroup = useAppStore((s) => s.recentQuickCommandIdByGroup)
+  const recentId = useAppStore((s) => s.recentQuickCommandIdByGroup[groupId] ?? null)
   const repos = useAppStore((s) => s.repos)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
@@ -133,7 +133,6 @@ export function TabBarQuickCommandsButton({
     return { repoCommands: repoList, globalCommands: globalList }
   }, [executionHostId, hosts, projectHostSetupProjection.setups, repoId, suggestedCommands])
 
-  const recentId = recentByGroup[groupId] ?? null
   // Prefer group history across scopes, then the first repo command, then a global command.
   const mostRecent = useMemo(() => {
     if (recentId) {

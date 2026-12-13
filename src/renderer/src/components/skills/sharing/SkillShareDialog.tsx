@@ -19,10 +19,10 @@ import {
   SkillSharePublishedLink,
   skillShareDialogHasDescription
 } from './SkillShareReviewContent'
-import { useAppStore } from '@/store/index'
 import { matchingManagedSkillShareInstall } from './skill-share-package-selection'
 import { derivedBundleName } from './skill-bundle-name'
 import { noteSkillSharesChanged } from './skill-shares-changed'
+import { appStoreActions } from '@/store/actions'
 
 type SkillShareDialogProps = {
   skills?: DiscoveredSkill[]
@@ -76,8 +76,8 @@ export function SkillShareDialog({
   const generation = useRef(0)
   const cancellationRequested = useRef(false)
   const publishButtonRef = useRef<HTMLButtonElement>(null)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   useEffect(() => {
     if (!open || selectedSkills.length === 0) {

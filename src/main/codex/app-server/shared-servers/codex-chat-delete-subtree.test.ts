@@ -124,7 +124,7 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
       return result
     },
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: async () => true
   }

@@ -1,5 +1,5 @@
+import { appStoreActions } from '@/store/actions'
 import { useCallback, useId, useMemo, useState } from 'react'
-import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { InlineError } from '../../ui/inline-error'
@@ -76,7 +76,7 @@ function PortBox({
 export function PortsPane({ settings }: { settings: GlobalSettings }): React.JSX.Element {
   const t = useTranslate()
   const rangeHelpId = useId()
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const forwarding = useMemo(
     () => normalizeRuntimePortForwardSettings(settings.runtimePortForwarding),
     [settings.runtimePortForwarding]

@@ -17,11 +17,21 @@ export async function suspendEphemeralVmWorkspace(
   const userDataPath = app.getPath('userData')
   // Asleep again: an intent wake's short idle window no longer applies.
   claimQuietWake(workspaceId)
-  const runtime = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const runtime = readRuntime()
   if (!runtime) {
     return
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const latest = readRuntime()
+  if (
+    !latest ||
+    latest.id !== runtime.id ||
+    latest.status === 'cleaned' ||
+    latest.cleanupStatus === 'succeeded'
+  ) {
+    return
+  }
   const result = await suspendEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,

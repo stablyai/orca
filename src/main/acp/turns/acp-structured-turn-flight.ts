@@ -41,9 +41,9 @@ export class AcpTurnFlight {
   constructor(private readonly ctx: AcpTurnFlightContext) {}
 
   /** Runs before an update or a card joins a turn, so the output answering a steer joins the
-   *  steer's turn. Under a Stop the read point keeps what the agent had read when it began. */
+   *  steer's turn. Under a Stop it still ends a held answer, so the Stop's cancel goes again. */
   observe(event: SessionUpdate | AcpSteerReadRequest | undefined): void {
-    if (event && this.ctx.stopCancel() === null && this.readPoint.observe(event)) {
+    if (event && this.readPoint.observe(event)) {
       this.releaseHeldAnswer()
     }
   }

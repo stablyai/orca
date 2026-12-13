@@ -5,7 +5,7 @@ import {
   useCloudHeldChatUnavailable,
   useIsCloudHeldChat
 } from '@/lib/orca-cloud/cloud-structured-launch-hold'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import {
   readWslHostChatOfferForLaunch,
@@ -108,7 +108,9 @@ export function useNativeChatStructuredPaneNotices({
   }, [demandModelCatalog, launchFailed, retryLaunch])
   // A Google-method Antigravity chat hears agy is signed out before its first send; advisory, as
   // the host's other verdicts: Send isn't held, since a login agy gets elsewhere isn't seen at once.
-  const antigravityHost = install.antigravityAuth?.host ?? null
+  // A pick of Antigravity isn't the chat's own agent, so its sign-in state says nothing here.
+  const antigravityHost =
+    props.agent === 'antigravity' ? (install.antigravityAuth?.host ?? null) : null
   const detection = useAntigravityChatAuthDetection(antigravityHost)
   const antigravitySignIn = useAntigravityChatSignIn(antigravityHost)
   const agySignedOut =
