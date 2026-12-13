@@ -15,4 +15,7 @@ export type WorktreeTerminalStopOptions = {
   resolvedWorktreeId?: string
   resolvedConnectionId?: string | null
   resolvedRuntimeEnvironmentId?: string
+  /** Stop the terminals of tabs the user pinned too. Only for teardown that takes the workspace
+   *  away for good; a pin must survive every ordinary in-process stop. */
+  includePinned?: boolean
 }

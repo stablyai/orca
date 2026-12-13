@@ -10,7 +10,8 @@ import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-la
 import type { MainPaneBinding } from './main-pane-verdict'
 import type {
   RuntimeSyncWindowGraph,
-  RuntimeMobileSessionTabsSnapshot
+  RuntimeMobileSessionTabsSnapshot,
+  RuntimeSyncedLeaf
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
@@ -130,7 +131,7 @@ export class MainSurfacePublisher {
   }
 
   /** Main's panes with the terminals its layout binds, registered or not. */
-  boundLeaves(): readonly { worktreeId: string; ptyId: string | null }[] {
+  boundLeaves(): readonly RuntimeSyncedLeaf[] {
     return this.index.surfaces().leaves
   }
 
