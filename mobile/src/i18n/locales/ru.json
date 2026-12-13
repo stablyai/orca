@@ -4746,7 +4746,7 @@
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
       "keepOpen": "Не закрывать",
-      "running": "Закроется через 2 мин после работы",
+      "running": "Закроется через 2 мин по завершении",
       "finished": "Закроется через {{countdown}}"
     },
     "terminalLayoutSheet": {
