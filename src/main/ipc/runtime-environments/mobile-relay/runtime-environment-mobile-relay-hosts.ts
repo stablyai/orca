@@ -165,7 +165,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         // restarts after an idle stop can be traced to its caller. Never the call's params.
         console.debug('[mobile-relay] link to host opened', {
           host: environmentId,
-          method: openingMethod,
+          method: loggedMethod(openingMethod),
           background: openingBackground === true,
           wokeHost: wokenByOpening || (idleBefore && !isWslHostIdleStopped(environmentId))
         })
@@ -292,6 +292,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         callbacks
       })
   }
+}
+
+// The method arrives unvalidated from a client's frame; a debug line keeps only a name's worth.
+const LOGGED_METHOD_MAX_LENGTH = 80
+
+function loggedMethod(method: string): string {
+  return method.length > LOGGED_METHOD_MAX_LENGTH
+    ? `${method.slice(0, LOGGED_METHOD_MAX_LENGTH)}…`
+    : method
 }
 
 function pairingRevision(environment: KnownRuntimeEnvironment): number {
