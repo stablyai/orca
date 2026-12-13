@@ -114,8 +114,8 @@ export function runMigrateLocalWorktreeIds(
 
   let ptysChanged = false
   for (const [oldWs, newWs] of identityOldToNew) {
-    const ptys = state.ptysByWorkspace.get(oldWs)
-    if (!ptys) {
+    const ptyIds = state.ptysByWorkspace.get(oldWs)
+    if (!ptyIds) {
       continue
     }
     state.ptysByWorkspace.delete(oldWs)
@@ -124,7 +124,7 @@ export function runMigrateLocalWorktreeIds(
       dest = new Set()
       state.ptysByWorkspace.set(newWs, dest)
     }
-    for (const ptyId of ptys) {
+    for (const ptyId of ptyIds) {
       dest.add(ptyId)
       state.workspaceByPty.set(ptyId, newWs)
     }
