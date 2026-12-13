@@ -118,12 +118,14 @@ export function useWslMoveTargetForRepo(
  * the planner leaves behind (one the host already holds, or whose folder is already another
  * project on the host, or that another project of the move names first) and share-path repos
  * kept on the legacy Git split. A mapped-drive repo counts even on that list: the planner moves it.
- * Reads the catalog, host statuses and stored drive answers only; never touches the distro.
+ * Reads the catalog, host statuses, registered hosts and stored drive answers only; never touches
+ * the distro.
  */
 export function useWslMoveMovableCount(distro: string): number {
   const repos = useAppStore((s) => s.repos)
   const folders = useAppStore(selectFolderWorkspaces)
   const statuses = useAppStore((s) => s.wslHostStatuses)
+  const environments = useAppStore((s) => s.runtimeEnvironments)
   const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds)
   const paths = useMemo(() => wslMoveLocalProjectPaths({ repos, folders }), [repos, folders])
   const letters = useMemo(
@@ -136,11 +138,19 @@ export function useWslMoveMovableCount(distro: string): number {
   const shares = useWslMappedDriveShares(letters)
   return useMemo(() => {
     const key = wslMoveOrchestratorDistroKey(distro)
-    const hostIds = new Set(
-      Object.values(statuses)
+    // Registered hosts too: one with no status this run (not connected yet, idle-stopped) still
+    // lists its saved rows in the catalog, and a folder it holds still blocks the move.
+    const hostIds = new Set([
+      ...Object.values(statuses)
         .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
-        .map((status) => toRuntimeExecutionHostId(status.environmentId))
-    )
+        .map((status) => toRuntimeExecutionHostId(status.environmentId)),
+      ...environments
+        .filter(isWslHostRuntimeEnvironment)
+        .filter(
+          (environment) => wslMoveOrchestratorDistroKey(environment.orcadDeployment.distro) === key
+        )
+        .map((environment) => toRuntimeExecutionHostId(environment.id))
+    ])
     const mappedDrives = [...shares].flatMap(([letter, share]) =>
       share ? [{ letter, share }] : []
     )
@@ -150,5 +160,5 @@ export function useWslMoveMovableCount(distro: string): number {
       hostIds,
       mappedDrives
     )
-  }, [repos, folders, statuses, legacyIds, shares, distro])
+  }, [repos, folders, statuses, environments, legacyIds, shares, distro])
 }

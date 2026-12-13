@@ -73,6 +73,25 @@ describe('wslBridgeMovableProjectCount with mapped drives', () => {
   })
 })
 
+describe('the Move offer with a registered host that has no status this run', () => {
+  it("hides when the bridge project's folder is already a project on that host", () => {
+    useAppStore.setState({
+      repos: [
+        repo('bridge', '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj'),
+        repo('moved', '/home/me/proj', hostId)
+      ],
+      wslHostStatuses: {},
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the count reads only id and orcadDeployment.
+      runtimeEnvironments: [
+        { id: 'wsl-ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } }
+      ] as never
+    })
+    render(<WslMoveHostRowOffer distro="Ubuntu" />)
+
+    expect(screen.queryByTestId('wsl-move-host-offer')).toBeNull()
+  })
+})
+
 describe('the Move offer for a project on a mapped drive', () => {
   it("counts a W: project once main says W: maps into the distro's share", async () => {
     vi.stubGlobal('api', {
