@@ -3116,6 +3116,12 @@
         "touchId": "Approved with Touch ID"
       },
       "notFound": "This key was deleted.",
+      "search": {
+        "token": "token",
+        "secret": "secret",
+        "credential": "credential",
+        "env": "environment variable"
+      },
       "show": "Show key",
       "title": "API keys",
       "unavailable": "The key could not be read.",
