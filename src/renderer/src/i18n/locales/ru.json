@@ -4366,7 +4366,7 @@
             "additionalErrors_one": "Не удалось прикрепить ещё {{count}} изображение.",
             "additionalErrors_other": "Не удалось прикрепить ещё {{count}} изображения.",
             "additionalErrors_few": "Не удалось прикрепить ещё {{count}} изображения.",
-            "additionalErrors_many": "Не удалось прикрепить ещё {{count}} изображения.",
+            "additionalErrors_many": "Не удалось прикрепить ещё {{count}} изображений.",
             "compressed": "Файл {{fileName}} сжат с {{originalSize}} до {{size}}, чтобы уложиться в ограничение вложений."
           }
         }
@@ -4765,8 +4765,8 @@
         "5f3d2c8a1b": "Не удалось определить базовую ветку MR.",
         "dropPartiallyAttached_one": "Не удалось прикрепить {{failureCount}} из {{count}} элемента.",
         "dropPartiallyAttached_other": "Не удалось прикрепить {{failureCount}} из {{count}} элемента.",
-        "dropPartiallyAttached_few": "Не удалось прикрепить {{failureCount}} из {{count}} элемента.",
-        "dropPartiallyAttached_many": "Не удалось прикрепить {{failureCount}} из {{count}} элемента.",
+        "dropPartiallyAttached_few": "Не удалось прикрепить {{failureCount}} из {{count}} элементов.",
+        "dropPartiallyAttached_many": "Не удалось прикрепить {{failureCount}} из {{count}} элементов.",
         "dropPartiallyAttached": "Не удалось прикрепить {{failureCount}} из {{count}} элементов.",
         "folderSetupSupportCheckFailed": "Не удалось проверить, выполняет ли этот сервер скрипты настройки папок. Повторите попытку.",
         "addAttachmentFailed": "Не удалось добавить вложение.",
@@ -8344,7 +8344,7 @@
           "sessionCount_one": "{{formatted}} сессия",
           "sessionCount_other": "{{formatted}} сессии",
           "sessionCount_few": "{{formatted}} сессии",
-          "sessionCount_many": "{{formatted}} сессии"
+          "sessionCount_many": "{{formatted}} сессий"
         },
         "share": {
           "card": {
@@ -8417,15 +8417,15 @@
               "sessionCount_one": "{{formatted}} сессия",
               "sessionCount_other": "{{formatted}} сессии",
               "sessionCount_few": "{{formatted}} сессии",
-              "sessionCount_many": "{{formatted}} сессии",
+              "sessionCount_many": "{{formatted}} сессий",
               "turnCount_one": "{{formatted}} ответ",
               "turnCount_other": "{{formatted}} ответа",
               "turnCount_few": "{{formatted}} ответа",
-              "turnCount_many": "{{formatted}} ответа",
+              "turnCount_many": "{{formatted}} ответов",
               "eventCount_one": "{{formatted}} событие",
               "eventCount_other": "{{formatted}} события",
               "eventCount_few": "{{formatted}} события",
-              "eventCount_many": "{{formatted}} события"
+              "eventCount_many": "{{formatted}} событий"
             }
           }
         },
@@ -8550,7 +8550,7 @@
           "update_one": "Доступно {{count}} обновление",
           "update_other": "Доступно {{count}} обновления",
           "update_few": "Доступно {{count}} обновления",
-          "update_many": "Доступно {{count}} обновления",
+          "update_many": "Доступно {{count}} обновлений",
           "current_one": "{{count}} навык актуален",
           "current_other": "Актуальных навыков: {{count}}",
           "current_few": "Актуальных навыков: {{count}}",
@@ -8558,11 +8558,11 @@
           "updated_one": "Обновлён {{count}} навык",
           "updated_other": "Обновлено {{count}} навыка",
           "updated_few": "Обновлено {{count}} навыка",
-          "updated_many": "Обновлено {{count}} навыка",
+          "updated_many": "Обновлено {{count}} навыков",
           "updateAction_one": "Обновить {{count}} навык",
           "updateAction_other": "Обновить {{count}} навыка",
           "updateAction_few": "Обновить {{count}} навыка",
-          "updateAction_many": "Обновить {{count}} навыка"
+          "updateAction_many": "Обновить {{count}} навыков"
         },
         "SkillUpdateRow": {
           "replaceWithOrca": "Заменить копией из Orca (с резервной копией)"
@@ -8636,7 +8636,7 @@
           "placementsChecked_one": "Проверено {{count}} место установки.",
           "placementsChecked_other": "Проверено {{count}} места установки.",
           "placementsChecked_few": "Проверено {{count}} места установки.",
-          "placementsChecked_many": "Проверено {{count}} места установки."
+          "placementsChecked_many": "Проверено {{count}} мест установки."
         },
         "SkillInstallTargetFields": {
           "8e6a972229": "На этом компьютере нет известных рабочих пространств.",
@@ -8687,8 +8687,8 @@
           "01c5a12e10": "Нужна повторная попытка",
           "selectedChecked_one": "Проверен {{count}} выбранный навык.",
           "selectedChecked_other": "Проверено {{count}} выбранного навыка.",
-          "selectedChecked_few": "Проверено {{count}} выбранного навыка.",
-          "selectedChecked_many": "Проверено {{count}} выбранного навыка."
+          "selectedChecked_few": "Проверено {{count}} выбранных навыка.",
+          "selectedChecked_many": "Проверено {{count}} выбранных навыков."
         },
         "SkillBundleInstallReview": {
           "01c5a11e09": "Примечания к выпуску:",
@@ -8740,35 +8740,35 @@
           "delete_one": "Удалить {{count}} навык",
           "delete_other": "Удалить {{count}} навыка",
           "delete_few": "Удалить {{count}} навыка",
-          "delete_many": "Удалить {{count}} навыка",
+          "delete_many": "Удалить {{count}} навыков",
           "deleteFolder_one": "{{count}} папка",
           "deleteFolder_other": "{{count}} папки",
           "deleteFolder_few": "{{count}} папки",
-          "deleteFolder_many": "{{count}} папки",
+          "deleteFolder_many": "{{count}} папок",
           "deleteLink_one": "{{count}} ссылка",
           "deleteLink_other": "{{count}} ссылки",
           "deleteLink_few": "{{count}} ссылки",
-          "deleteLink_many": "{{count}} ссылки",
+          "deleteLink_many": "{{count}} ссылок",
           "skill_one": "{{count}} навык",
           "skill_other": "{{count}} навыка",
           "skill_few": "{{count}} навыка",
-          "skill_many": "{{count}} навыка",
+          "skill_many": "{{count}} навыков",
           "source_one": "{{count}} источник",
           "source_other": "{{count}} источника",
           "source_few": "{{count}} источника",
-          "source_many": "{{count}} источника",
+          "source_many": "{{count}} источников",
           "file_one": "{{count}} файл",
           "file_other": "{{count}} файла",
           "file_few": "{{count}} файла",
-          "file_many": "{{count}} файла",
+          "file_many": "{{count}} файлов",
           "link_one": "{{count}} ссылка",
           "link_other": "{{count}} ссылки",
           "link_few": "{{count}} ссылки",
-          "link_many": "{{count}} ссылки",
+          "link_many": "{{count}} ссылок",
           "result_one": "{{count}} результат",
           "result_other": "{{count}} результата",
           "result_few": "{{count}} результата",
-          "result_many": "{{count}} результата",
+          "result_many": "{{count}} результатов",
           "share_one": "Поделиться {{count}} навыком",
           "share_other": "Поделиться навыками: {{count}}",
           "share_few": "Поделиться навыками: {{count}}",
@@ -8776,15 +8776,15 @@
           "install_one": "Установить {{count}} навык",
           "install_other": "Установить {{count}} навыка",
           "install_few": "Установить {{count}} навыка",
-          "install_many": "Установить {{count}} навыка",
+          "install_many": "Установить {{count}} навыков",
           "retry_one": "Повторить для {{count}} навыка",
           "retry_other": "Повторить для {{count}} навыка",
-          "retry_few": "Повторить для {{count}} навыка",
-          "retry_many": "Повторить для {{count}} навыка",
+          "retry_few": "Повторить для {{count}} навыков",
+          "retry_many": "Повторить для {{count}} навыков",
           "deleted_one": "Удалён {{count}} навык",
           "deleted_other": "Удалено {{count}} навыка",
           "deleted_few": "Удалено {{count}} навыка",
-          "deleted_many": "Удалено {{count}} навыка"
+          "deleted_many": "Удалено {{count}} навыков"
         },
         "host": {
           "local": "Этот компьютер",
@@ -8805,11 +8805,11 @@
           "script_one": "{{count}} скрипт",
           "script_other": "{{count}} скрипта",
           "script_few": "{{count}} скрипта",
-          "script_many": "{{count}} скрипта",
+          "script_many": "{{count}} скриптов",
           "executable_one": "{{count}} исполняемый файл",
           "executable_other": "{{count}} исполняемого файла",
-          "executable_few": "{{count}} исполняемого файла",
-          "executable_many": "{{count}} исполняемого файла"
+          "executable_few": "{{count}} исполняемых файла",
+          "executable_many": "{{count}} исполняемых файлов"
         },
         "description": {
           "showLess": "Свернуть",
@@ -8862,7 +8862,7 @@
           "agentCount_one": "{{count}} агент",
           "agentCount_other": "{{count}} агента",
           "agentCount_few": "{{count}} агента",
-          "agentCount_many": "{{count}} агента",
+          "agentCount_many": "{{count}} агентов",
           "runnableWarningOfSelected_one": "Выбранные навыки со скриптами или двоичными файлами: {{affectedCount}} из {{count}} ({{affected}}).",
           "runnableWarningOfSelected_other": "Выбранные навыки со скриптами или двоичными файлами: {{affectedCount}} из {{count}} ({{affected}}).",
           "runnableWarningOfSelected_few": "Выбранные навыки со скриптами или двоичными файлами: {{affectedCount}} из {{count}} ({{affected}}).",
@@ -9006,8 +9006,8 @@
           "removed": "Удалено: {{removed}}.",
           "removedPreserved_one": "Удалено: {{removed}} · {{count}} изменённый навык сохранён.",
           "removedPreserved_other": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",
-          "removedPreserved_few": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",
-          "removedPreserved_many": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено."
+          "removedPreserved_few": "Удалено: {{removed}} · {{count}} изменённых навыка сохранено.",
+          "removedPreserved_many": "Удалено: {{removed}} · {{count}} изменённых навыков сохранено."
         },
         "skillFreshnessAutoUpdate": {
           "strandedTitle": "Orca не удалось сохранить резервную копию ваших правок в {{value0}}",
@@ -18532,7 +18532,7 @@
             "transcriptsSkippedCount_one": "Пропущена {{count}} история",
             "transcriptsSkippedCount_other": "Пропущено {{count}} истории",
             "transcriptsSkippedCount_few": "Пропущено {{count}} истории",
-            "transcriptsSkippedCount_many": "Пропущено {{count}} истории"
+            "transcriptsSkippedCount_many": "Пропущено {{count}} историй"
           },
           "AiVaultPanelControls": {
             "scanningSessions": "Сканирование сессий",
@@ -18597,15 +18597,15 @@
             "recoverableEmptyDetailCount_one": "В этой сессии нет сохранённой переписки, но сохранился {{count}} элемент для восстановления.",
             "recoverableEmptyDetailCount_other": "В этой сессии нет сохранённой переписки, но сохранилось {{count}} элемента для восстановления.",
             "recoverableEmptyDetailCount_few": "В этой сессии нет сохранённой переписки, но сохранилось {{count}} элемента для восстановления.",
-            "recoverableEmptyDetailCount_many": "В этой сессии нет сохранённой переписки, но сохранилось {{count}} элемента для восстановления.",
+            "recoverableEmptyDetailCount_many": "В этой сессии нет сохранённой переписки, но сохранилось {{count}} элементов для восстановления.",
             "queuedMessageCount_one": "{{count}} сообщение в очереди",
             "queuedMessageCount_other": "{{count}} сообщения в очереди",
             "queuedMessageCount_few": "{{count}} сообщения в очереди",
-            "queuedMessageCount_many": "{{count}} сообщения в очереди",
+            "queuedMessageCount_many": "{{count}} сообщений в очереди",
             "subagentTranscriptCount_one": "{{count}} история субагента",
             "subagentTranscriptCount_other": "{{count}} истории субагентов",
             "subagentTranscriptCount_few": "{{count}} истории субагентов",
-            "subagentTranscriptCount_many": "{{count}} истории субагентов"
+            "subagentTranscriptCount_many": "{{count}} историй субагентов"
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Предпросмотр разговора недоступен",
@@ -18817,17 +18817,17 @@
             "fileCount_one": "{{value0}} файл",
             "fileCount_other": "{{value0}} файла",
             "fileCount_few": "{{value0}} файла",
-            "fileCount_many": "{{value0}} файла",
+            "fileCount_many": "{{value0}} файлов",
             "databaseCount_one": "{{value0}} база данных",
             "databaseCount_other": "{{value0}} базы данных",
             "databaseCount_few": "{{value0}} базы данных",
-            "databaseCount_many": "{{value0}} базы данных",
+            "databaseCount_many": "{{value0}} баз данных",
             "scanning": "Сканирование ({{value0}})",
             "checking": "Проверка ({{value0}})",
             "agentCheckedCount_one": "{{agent}}: проверено {{settled}} из {{total}} возможной записи истории",
             "agentCheckedCount_other": "{{agent}}: проверено {{settled}} из {{total}} возможной записи истории",
-            "agentCheckedCount_few": "{{agent}}: проверено {{settled}} из {{total}} возможной записи истории",
-            "agentCheckedCount_many": "{{agent}}: проверено {{settled}} из {{total}} возможной записи истории",
+            "agentCheckedCount_few": "{{agent}}: проверено {{settled}} из {{total}} возможных записей истории",
+            "agentCheckedCount_many": "{{agent}}: проверено {{settled}} из {{total}} возможных записей истории",
             "historyRefreshed": "История обновлена"
           },
           "run": {
@@ -18885,15 +18885,15 @@
           "seconds_one": "{{count}} секунда",
           "seconds_other": "{{count}} секунды",
           "seconds_few": "{{count}} секунды",
-          "seconds_many": "{{count}} секунды",
+          "seconds_many": "{{count}} секунд",
           "folderLevels_one": "{{count}} уровень папок",
           "folderLevels_other": "{{count}} уровня папок",
           "folderLevels_few": "{{count}} уровня папок",
-          "folderLevels_many": "{{count}} уровня папок",
+          "folderLevels_many": "{{count}} уровней папок",
           "repositories_one": "{{count}} репозиторий",
           "repositories_other": "{{count}} репозитория",
           "repositories_few": "{{count}} репозитория",
-          "repositories_many": "{{count}} репозитория",
+          "repositories_many": "{{count}} репозиториев",
           "limitText": "Сканирование остановится при достижении одного из лимитов: {{depth}} или {{repos}}. Вы можете остановить его раньше и импортировать уже найденные репозитории.",
           "limitTextWithTimeout": "Сканирование остановится при достижении одного из лимитов: {{depth}}, {{repos}} или {{timeout}}. Вы можете остановить его раньше и импортировать уже найденные репозитории."
         },
@@ -18975,8 +18975,8 @@
           "yoloPermissionsDescription": "Агенты выполняют команды и меняют файлы без запроса, а некоторые также обходят свою песочницу. Используйте только в проектах, которым доверяете.",
           "showMoreAgents_one": "Показать ещё {{count}} агента →",
           "showMoreAgents_other": "Показать ещё {{count}} агента →",
-          "showMoreAgents_few": "Показать ещё {{count}} агента →",
-          "showMoreAgents_many": "Показать ещё {{count}} агента →",
+          "showMoreAgents_few": "Показать ещё {{count}} агентов →",
+          "showMoreAgents_many": "Показать ещё {{count}} агентов →",
           "agentNotOnPath": "<agent>{{agent}}</agent> пока нет в PATH. Orca выберет его по умолчанию, а установить его можно в любое время.",
           "showMoreAgents": "Показать ещё агентов: {{value0}} →"
         },
@@ -20128,8 +20128,8 @@
           "da539359b6": "Для этого конфликта нет файла в рабочем дереве, доступного для редактирования.",
           "unresolvedConflicts_one": "{{count}} неразрешённый конфликт",
           "unresolvedConflicts_other": "{{count}} неразрешённого конфликта",
-          "unresolvedConflicts_few": "{{count}} неразрешённого конфликта",
-          "unresolvedConflicts_many": "{{count}} неразрешённого конфликта"
+          "unresolvedConflicts_few": "{{count}} неразрешённых конфликта",
+          "unresolvedConflicts_many": "{{count}} неразрешённых конфликтов"
         },
         "ConflictReviewFileTree": {
           "3449521a8c": "В этом снимке нет конфликтов.",
@@ -20149,11 +20149,11 @@
           "rowCount_one": "{{formatted}} строка",
           "rowCount_other": "{{formatted}} строки",
           "rowCount_few": "{{formatted}} строки",
-          "rowCount_many": "{{formatted}} строки",
+          "rowCount_many": "{{formatted}} строк",
           "columnCount_one": "{{formatted}} столбец",
           "columnCount_other": "{{formatted}} столбца",
           "columnCount_few": "{{formatted}} столбца",
-          "columnCount_many": "{{formatted}} столбца"
+          "columnCount_many": "{{formatted}} столбцов"
         },
         "DiffNotesSendMenu": {
           "f1aa04b5cf": "Этот файл",
@@ -20310,7 +20310,7 @@
           "cellCount_one": "{{count}} ячейка",
           "cellCount_other": "{{count}} ячейки",
           "cellCount_few": "{{count}} ячейки",
-          "cellCount_many": "{{count}} ячейки",
+          "cellCount_many": "{{count}} ячеек",
           "outputNotDrawn": "Вывод не показан: в этом блокноте слишком большой объём вывода для отрисовки. Он сохранён в файле."
         },
         "MarkdownPreview": {
@@ -21040,12 +21040,12 @@
         "DashboardAgentChildDisclosure": {
           "hideChildAgents_one": "Скрыть {{count}} дочернего агента",
           "hideChildAgents_other": "Скрыть {{count}} дочернего агента",
-          "hideChildAgents_few": "Скрыть {{count}} дочернего агента",
-          "hideChildAgents_many": "Скрыть {{count}} дочернего агента",
+          "hideChildAgents_few": "Скрыть {{count}} дочерних агентов",
+          "hideChildAgents_many": "Скрыть {{count}} дочерних агентов",
           "showChildAgents_one": "Показать {{count}} дочернего агента",
           "showChildAgents_other": "Показать {{count}} дочернего агента",
-          "showChildAgents_few": "Показать {{count}} дочернего агента",
-          "showChildAgents_many": "Показать {{count}} дочернего агента"
+          "showChildAgents_few": "Показать {{count}} дочерних агентов",
+          "showChildAgents_many": "Показать {{count}} дочерних агентов"
         },
         "DashboardAgentRow": {
           "912e136cd9": "Отправить",
@@ -21059,7 +21059,7 @@
           "dispatchedAgents_one": "{{agentType}} - отправлен {{count}} агент",
           "dispatchedAgents_other": "{{agentType}} - отправлено {{count}} агента",
           "dispatchedAgents_few": "{{agentType}} - отправлено {{count}} агента",
-          "dispatchedAgents_many": "{{agentType}} - отправлено {{count}} агента",
+          "dispatchedAgents_many": "{{agentType}} - отправлено {{count}} агентов",
           "startedAgo": "запущен {{time}}",
           "doneAgo": "завершён {{time}}",
           "noUpdateIn": "Нет обновлений уже {{duration}}"
@@ -22243,19 +22243,19 @@
           "groupAgentActivityBy": "Группировать события агентов по",
           "threadListOptionsActiveFilters_one": "Параметры списка обсуждений ({{count}} активный фильтр)",
           "threadListOptionsActiveFilters_other": "Параметры списка обсуждений ({{count}} активного фильтра)",
-          "threadListOptionsActiveFilters_few": "Параметры списка обсуждений ({{count}} активного фильтра)",
-          "threadListOptionsActiveFilters_many": "Параметры списка обсуждений ({{count}} активного фильтра)",
+          "threadListOptionsActiveFilters_few": "Параметры списка обсуждений ({{count}} активных фильтра)",
+          "threadListOptionsActiveFilters_many": "Параметры списка обсуждений ({{count}} активных фильтров)",
           "activityOptionsFilterCount_one": "Параметры событий ({{count}} фильтр)",
           "activityOptionsFilterCount_other": "Параметры событий ({{count}} фильтра)",
           "activityOptionsFilterCount_few": "Параметры событий ({{count}} фильтра)",
-          "activityOptionsFilterCount_many": "Параметры событий ({{count}} фильтра)"
+          "activityOptionsFilterCount_many": "Параметры событий ({{count}} фильтров)"
         },
         "clearCompleted": {
           "undo": "Отменить действие",
           "cleared_one": "Убран {{count}} завершённый агент",
           "cleared_other": "Убрано {{count}} завершённого агента",
-          "cleared_few": "Убрано {{count}} завершённого агента",
-          "cleared_many": "Убрано {{count}} завершённого агента"
+          "cleared_few": "Убрано {{count}} завершённых агента",
+          "cleared_many": "Убрано {{count}} завершённых агентов"
         },
         "standaloneWorktree": {
           "floatingTerminal": "Плавающий терминал",
@@ -22759,7 +22759,7 @@
           "deleteManyDescription_one": "{{count}} артефакт больше не будет доступен по публичной ссылке.",
           "deleteManyDescription_other": "{{count}} артефакта больше не будут доступны по публичным ссылкам.",
           "deleteManyDescription_few": "{{count}} артефакта больше не будут доступны по публичным ссылкам.",
-          "deleteManyDescription_many": "{{count}} артефакта больше не будут доступны по публичным ссылкам.",
+          "deleteManyDescription_many": "{{count}} артефактов больше не будут доступны по публичным ссылкам.",
           "deleteNamedFailed": "Не удалось удалить «{{name}}».",
           "deleteBatchStopped_one": "Не удалось удалить «{{name}}». Ещё {{count}} артефакт не удалён.",
           "deleteBatchStopped_other": "Не удалось удалить «{{name}}». Ещё {{count}} артефакта не удалено.",
@@ -22768,7 +22768,7 @@
           "deleted_few": "{{count}} артефакта удалено",
           "deleted_many": "{{count}} артефактов удалено",
           "deleteBatchStopped_few": "Не удалось удалить «{{name}}». Ещё {{count}} артефакта не удалено.",
-          "deleteBatchStopped_many": "Не удалось удалить «{{name}}». Ещё {{count}} артефакта не удалено.",
+          "deleteBatchStopped_many": "Не удалось удалить «{{name}}». Ещё {{count}} артефактов не удалено.",
           "shareSignInCopy": "Используйте свою учётную запись Orca, чтобы загружать артефакты и управлять их публичными ссылками.",
           "shareSignInHeading": "Войдите, чтобы делиться артефактами"
         },
@@ -27509,27 +27509,27 @@
         "sendCommentsToAgent_one": "Отправить агенту {{count}} комментарий",
         "sendCommentsToAgent_other": "Отправить агенту {{count}} комментария",
         "sendCommentsToAgent_few": "Отправить агенту {{count}} комментария",
-        "sendCommentsToAgent_many": "Отправить агенту {{count}} комментария",
+        "sendCommentsToAgent_many": "Отправить агенту {{count}} комментариев",
         "sendNotes_one": "Отправить {{count}} заметку",
         "clearPageNotes_one": "Удалить {{count}} заметку с этой страницы?",
         "sendShort": "Отправить {{count}}",
         "clearNotes": "Удалить заметки…",
         "sendNotes_other": "Отправить {{count}} заметки",
         "sendNotes_few": "Отправить {{count}} заметки",
-        "sendNotes_many": "Отправить {{count}} заметки",
+        "sendNotes_many": "Отправить {{count}} заметок",
         "sendComments_one": "Отправить {{count}} комментарий",
         "copyNotes": "Копировать заметки",
         "sendComments_other": "Отправить {{count}} комментария",
         "sendComments_few": "Отправить {{count}} комментария",
-        "sendComments_many": "Отправить {{count}} комментария",
+        "sendComments_many": "Отправить {{count}} комментариев",
         "sending": "Отправка…",
         "sendNotesToAgent_one": "Отправить агенту {{count}} заметку",
         "clearPageNotes_other": "Удалить {{count}} заметки с этой страницы?",
         "clearPageNotes_few": "Удалить {{count}} заметки с этой страницы?",
-        "clearPageNotes_many": "Удалить {{count}} заметки с этой страницы?",
+        "clearPageNotes_many": "Удалить {{count}} заметок с этой страницы?",
         "sendNotesToAgent_other": "Отправить агенту {{count}} заметки",
         "sendNotesToAgent_few": "Отправить агенту {{count}} заметки",
-        "sendNotesToAgent_many": "Отправить агенту {{count}} заметки",
+        "sendNotesToAgent_many": "Отправить агенту {{count}} заметок",
         "sentNotesStillListed": "Заметки отправлены, но остались в списке.",
         "removeSentNotes": "Убрать"
       }
@@ -28345,11 +28345,11 @@
       "unreadable_one": "Не удалось прочитать {{count}} сессию. Попытка будет повторена.",
       "unreadable_other": "Не удалось прочитать {{count}} сессии. Попытка будет повторена.",
       "unreadable_few": "Не удалось прочитать {{count}} сессии. Попытка будет повторена.",
-      "unreadable_many": "Не удалось прочитать {{count}} сессии. Попытка будет повторена.",
+      "unreadable_many": "Не удалось прочитать {{count}} сессий. Попытка будет повторена.",
       "roots_one": "Не удалось проверить {{count}} папку сессий.",
       "roots_other": "Не удалось проверить {{count}} папки сессий.",
       "roots_few": "Не удалось проверить {{count}} папки сессий.",
-      "roots_many": "Не удалось проверить {{count}} папки сессий.",
+      "roots_many": "Не удалось проверить {{count}} папок сессий.",
       "searchable": "Доступно для поиска: сессий — {{sessions}}, сообщений — {{messages}}",
       "searchableSessions": "Доступно для поиска сессий: {{sessions}}",
       "catchingUp": "Доступно для поиска: сессий — {{indexed}} из {{total}}, сообщений — {{messages}}",
@@ -28428,8 +28428,8 @@
       "scopePathsTruncated": "Сканирование выполнено только для первых {{limit}} путей к проектам.",
       "invalidResultsSkipped_one": "Пропущена {{count}} некорректная запись в результатах истории сессий агентов.",
       "invalidResultsSkipped_other": "Пропущено {{count}} некорректной записи в результатах истории сессий агентов.",
-      "invalidResultsSkipped_few": "Пропущено {{count}} некорректной записи в результатах истории сессий агентов.",
-      "invalidResultsSkipped_many": "Пропущено {{count}} некорректной записи в результатах истории сессий агентов.",
+      "invalidResultsSkipped_few": "Пропущено {{count}} некорректные записи в результатах истории сессий агентов.",
+      "invalidResultsSkipped_many": "Пропущено {{count}} некорректных записей в результатах истории сессий агентов.",
       "scanTimedOutOnSshHost": "Время сканирования сессий на этом SSH-сервере истекло через {{seconds}} с. Обновите, чтобы повторить попытку.",
       "scanTimedOut": "Время сканирования сессий истекло через {{seconds}} с — возможно, компьютер занят. Обновите, чтобы повторить попытку.",
       "scannerPaused": "После повторных сбоев сканирование сессий приостановлено. Обновите, чтобы повторить попытку.",
@@ -30544,13 +30544,13 @@
       "sessions_one": "{{count}} сессия",
       "events_other": "{{count}} события",
       "events_few": "{{count}} события",
-      "events_many": "{{count}} события",
+      "events_many": "{{count}} событий",
       "sessions_other": "{{count}} сессии",
       "sessions_few": "{{count}} сессии",
-      "sessions_many": "{{count}} сессии",
+      "sessions_many": "{{count}} сессий",
       "turns_other": "{{count}} ответа",
       "turns_few": "{{count}} ответа",
-      "turns_many": "{{count}} ответа"
+      "turns_many": "{{count}} ответов"
     }
   },
   "editorConflicts": {
@@ -35950,7 +35950,7 @@
     "rowCount_one": "{{count}} элемент",
     "rowCount_other": "{{count}} элемента",
     "rowCount_few": "{{count}} элемента",
-    "rowCount_many": "{{count}} элемента",
+    "rowCount_many": "{{count}} элементов",
     "clear": "Очистить",
     "clearFilters": "Сбросить фильтры",
     "clearSearch": "Очистить поиск",

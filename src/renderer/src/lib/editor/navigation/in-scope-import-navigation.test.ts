@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
-  type DefinitionSearchHost
+  type DefinitionSearchHost,
+  type ResolveDefinitionRequest
 } from './symbol-definition-resolver'
+import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 
 const FILES: Record<string, string> = {
   '/repo/src/old.ts': 'export function pay() {}\n',
-  '/repo/src/live.ts': 'export function pay() {}\n',
+  '/repo/src/live.ts': 'export function pay() {}\nexport default function fallbackPay() {}\n',
+  '/repo/src/tools.ts': "// tools\nimport { pay } from './live'\nexport const tool = pay\n",
   '/repo/app/old.py': 'def charge(amount):\n    return amount\n',
-  '/repo/app/live.py': 'def charge(amount):\n    return amount\n'
+  '/repo/app/live.py': 'def charge(amount):\n    return amount\n',
+  '/repo/app/utils.py': 'import os\n'
 }
 
 const host: DefinitionSearchHost = {
@@ -18,30 +22,40 @@ const host: DefinitionSearchHost = {
   readFile: async (p) => (p in FILES ? { content: FILES[p] } : null)
 }
 
-/** Resolves F12 on the last `symbol` of 1-based `line` and returns `relativePath:line` targets. */
-async function resolveAt(
+/** Builds a request for the last `symbol` of 1-based `line`, with fresh resolver caches. */
+function requestAt(
   relativePath: string,
   lines: string[],
   line: number,
   symbol: string
-): Promise<string[]> {
+): ResolveDefinitionRequest {
   clearDefinitionResolutionCache()
   const lineText = lines[line - 1]
-  const results = await resolveSymbolDefinitions(
-    {
-      worktreePath: '/repo',
-      filePath: `/repo/${relativePath}`,
-      relativePath,
-      languageId: relativePath.endsWith('.py') ? 'python' : 'typescript',
-      sourceText: lines.join('\n'),
-      lineText,
-      lineNumber: line,
-      column: lineText.lastIndexOf(symbol) + 2,
-      symbolName: symbol
-    },
-    host
-  )
+  return {
+    worktreePath: '/repo',
+    filePath: `/repo/${relativePath}`,
+    relativePath,
+    languageId: relativePath.endsWith('.py') ? 'python' : 'typescript',
+    sourceText: lines.join('\n'),
+    lineText,
+    lineNumber: line,
+    column: lineText.lastIndexOf(symbol) + 2,
+    symbolName: symbol
+  }
+}
+
+/** Resolves F12 on the last `symbol` of 1-based `line` and returns `relativePath:line` targets. */
+async function resolveAt(...args: Parameters<typeof requestAt>): Promise<string[]> {
+  const results = await resolveSymbolDefinitions(requestAt(...args), host)
   return results.map((r) => `${r.relativePath}:${r.line}`)
+}
+
+/** Resolves the hover preview on the last `symbol` of 1-based `line`. */
+function hoverAt(
+  ...args: Parameters<typeof requestAt>
+): ReturnType<typeof resolveSymbolHoverPreview> {
+  const request = requestAt(...args)
+  return resolveSymbolHoverPreview(request, host, () => request.languageId)
 }
 
 describe('TS/JS import bindings come from the syntax tree', () => {
@@ -91,6 +105,29 @@ describe('TS/JS import bindings come from the syntax tree', () => {
     ]
     expect(await resolveAt('src/main.ts', lines, 5, 'pay')).toEqual(['src/main.ts:3'])
   })
+
+  it('resolves a namespace import binding to the module', async () => {
+    const lines = ["import * as live from './live'", 'live.pay()']
+    expect(await resolveAt('src/main.ts', lines, 2, 'live')).toEqual(['src/live.ts:1'])
+    expect(await resolveAt('src/main.ts', lines, 1, 'live')).toEqual(['src/live.ts:1'])
+  })
+
+  it('resolves a type-only namespace import binding to the module', async () => {
+    const lines = ["import type * as LiveTypes from './live'", 'type Fn = typeof LiveTypes.pay']
+    expect(await resolveAt('src/main.ts', lines, 2, 'LiveTypes')).toEqual(['src/live.ts:1'])
+  })
+
+  it('resolves both bindings of a default+namespace import', async () => {
+    const lines = ["import fallback, * as live from './live'", 'fallback()', 'live.pay()']
+    expect(await resolveAt('src/main.ts', lines, 2, 'fallback')).toEqual(['src/live.ts:2'])
+    expect(await resolveAt('src/main.ts', lines, 3, 'live')).toEqual(['src/live.ts:1'])
+  })
+
+  it('shows no hover signature for a namespace import whose module starts with an import', async () => {
+    const lines = ["import * as tools from './tools'", 'tools.tool()']
+    expect(await resolveAt('src/main.ts', lines, 2, 'tools')).toEqual(['src/tools.ts:1'])
+    expect(await hoverAt('src/main.ts', lines, 2, 'tools')).toBeNull()
+  })
 })
 
 describe('Python import bindings come from the syntax tree', () => {
@@ -138,5 +175,11 @@ describe('Python import bindings come from the syntax tree', () => {
 
   it('lets the nested def win inside its enclosing function', async () => {
     expect(await resolveAt('app/main.py', nestedDefinition, 5, 'charge')).toEqual(['app/main.py:3'])
+  })
+
+  it('shows no hover signature for a submodule imported from its package', async () => {
+    const lines = ['from app import utils', 'utils.run()']
+    expect(await resolveAt('app/main.py', lines, 2, 'utils')).toEqual(['app/utils.py:1'])
+    expect(await hoverAt('app/main.py', lines, 2, 'utils')).toBeNull()
   })
 })

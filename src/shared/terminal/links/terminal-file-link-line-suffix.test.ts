@@ -27,12 +27,97 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['---- src/lib.rs - add_one (line 12) stdout ----', 8, 'src/lib.rs', 12, null],
+    ['---- src/lib.rs - add_one (line 12) stderr ----', 8, 'src/lib.rs', 12, null],
+    ['test src/lib.rs - add_one (line 12) ... FAILED', 8, 'src/lib.rs', 12, null],
+    ['    src/lib.rs - Counter<T>::add (line 12)', 8, 'src/lib.rs', 12, null],
+    ['---- src/lib.rs - (line 1) stdout ----', 8, 'src/lib.rs', 1, null]
+  ])(
+    'reads the line in the Rust doc test name in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['Error: src/main.f90, line 12: bad', 10, 'src/main.f90', 12, null],
+    ['PGF90-S-0034-Syntax error at or near "x" (src/main.f90: 12)', 45, 'src/main.f90', 12, null]
+  ])(
+    'reads the line NAG and PGI Fortran print after the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['see src/main.ts, line 12 here', 8, 'src/main.ts', null, null],
+    ['see src/lib.rs - the notes (line 12)', 8, 'src/lib.rs', null, null],
+    ['PGF90-S-0034-Syntax error (src/main.c: 12)', 30, 'src/main.c', null, null]
+  ])(
+    'leaves a non-Fortran comma, a spaced name before a line or a non-Fortran paren unread in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['see a.ts[12, 5] here', 5, 'a.ts', null, null],
     ['config.yaml[3]: invalid', 5, 'config.yaml', null, null],
     ['a.ts[12]: msg', 2, 'a.ts', null, null],
     ['see src/a.ts:12.5: switch statement', 5, 'src/a.ts', 12, null]
   ])(
     'leaves a prose bracket or a non-Fortran decimal unread in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['Error (file: /path/a.pp, line: 12, column: 5)', 15, '/path/a.pp', 12, 5],
+    ['Error (file: C:\\src\\a.pp, line: 3, column: 7)', 16, 'C:\\src\\a.pp', 3, 7],
+    ['Error (file: /path/a.pp, line: 12)', 15, '/path/a.pp', 12, null],
+    ['see /path/a.pp, line: 12, column: 5', 6, '/path/a.pp', null, null],
+    ['(file: /path/a.pp, line: 12, column: 5', 9, '/path/a.pp', null, null]
+  ])(
+    'reads the location Puppet prints as (file: path, line, column) in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/main.odin(45:3) Error: Undeclared name: foo', 5, 'src/main.odin', 45, 3],
+    ['/home/u/proj/game.odin(7:12): Error: bad', 10, '/home/u/proj/game.odin', 7, 12],
+    ['C:\\work\\main.ODIN(3:1) Error: bad', 10, 'C:\\work\\main.ODIN', 3, 1],
+    ['main.odin(45:3) Error: Undeclared name: foo', 3, 'main.odin', 45, 3],
+    ['/Users/u/My Proj/main.odin(45:3) Error: bad', 3, '/Users/u/My Proj/main.odin', 45, 3],
+    [
+      'C:\\Users\\First Last\\proj\\main.odin(3:1) Error: bad',
+      5,
+      'C:\\Users\\First Last\\proj\\main.odin',
+      3,
+      1
+    ],
+    ['see notes.txt(12:5) here', 8, 'notes.txt', null, null]
+  ])(
+    'reads the line and column Odin prints after a path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['"src/main.c", line 12.5: 1506-068 (W) Operation between types', 3, 'src/main.c', 12, 5],
+    [
+      '"C:\\src\\a.cpp", line 4.3: 1540-0590 (I) Dereference may not conform',
+      4,
+      'C:\\src\\a.cpp',
+      4,
+      3
+    ],
+    ['"src/main.f90", line 12.5: 1515-019 (S) Syntax error', 5, 'src/main.f90', 12, 5]
+  ])(
+    'reads the column IBM XL prints after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }

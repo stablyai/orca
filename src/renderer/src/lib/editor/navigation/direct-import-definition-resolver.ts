@@ -1,5 +1,9 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
-import { joinWorktreePath, resolveFirstExistingCandidatePaths } from './import-candidate-paths'
+import {
+  joinWorktreePath,
+  resolveFirstExistingCandidatePaths,
+  toModuleStartTarget
+} from './import-candidate-paths'
 import {
   findLocalSymbolImport,
   MAX_PASSIVE_PROBES,
@@ -92,6 +96,9 @@ export async function resolveDirectImportDefinitions(
     const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
     if (signal?.aborted) {
       return []
+    }
+    if (resolvedImport && localImport.isNamespace) {
+      return [toModuleStartTarget(resolvedImport)]
     }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
     if (resolvedImport && targetGrammar) {
@@ -267,14 +274,7 @@ async function resolveLanguageImportCandidates(
         !pythonModuleFallback &&
         isPythonSubmodulePath(relPath, langImport.importedName)
       ) {
-        pythonModuleFallback = {
-          filePath,
-          relativePath: relPath,
-          line: 1,
-          column: 1,
-          endLine: 1,
-          endColumn: 1
-        }
+        pythonModuleFallback = toModuleStartTarget({ filePath, relativePath: relPath })
       }
     }
     return signal?.aborted ? [] : pythonModuleFallback ? [pythonModuleFallback] : []
@@ -290,7 +290,7 @@ async function resolveLanguageImportCandidates(
     return []
   }
   if (langImport.isModuleTarget) {
-    return [{ ...resolved, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+    return [toModuleStartTarget(resolved)]
   }
   const grammarId = resolveGrammarForFile(resolved.relativePath)?.id ?? fallbackGrammarId
   if (!grammarId) {

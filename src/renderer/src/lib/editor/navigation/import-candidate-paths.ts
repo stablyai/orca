@@ -1,4 +1,5 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 const ECMASCRIPT_SUFFIXES = [
   '.ts',
@@ -193,6 +194,22 @@ export function joinWorktreePath(worktreePath: string, relativePath: string): st
   const trimmedRel = relativePath.replace(/^[\\/]+/, '')
   const normalizedRel = useBackslash ? trimmedRel.replace(/\//g, '\\') : trimmedRel
   return `${trimmedRoot}${sep}${normalizedRel}`
+}
+
+/** Target for the start of a whole module, which has no declaration line to preview. */
+export function toModuleStartTarget(module: {
+  filePath: string
+  relativePath: string
+}): SymbolDefinitionTarget {
+  return {
+    filePath: module.filePath,
+    relativePath: module.relativePath,
+    line: 1,
+    column: 1,
+    endLine: 1,
+    endColumn: 1,
+    isModule: true
+  }
 }
 
 export async function resolveFirstExistingCandidatePaths(
