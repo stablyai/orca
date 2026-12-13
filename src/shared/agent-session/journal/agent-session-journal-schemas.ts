@@ -5,11 +5,12 @@
 // Older rewind replaces unknown turn/tool/resolution states with placeholders and blocks with raw-JSON text, retaining unknown bodies.
 // History pages lack row v: extensions must also remain safe for older clients.
 
+import { salvagedOptional } from '../../validation/zod-salvage'
 import * as compactionSchemas from '../conversation-context/agent-session-compaction'
 import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
 import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
 import * as z from 'zod'
-import { AgentSessionContextUsageSchema } from '../conversation-context/agent-session-context-usage-schema'
+import * as ContextUsageSchemas from '../conversation-context/agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
@@ -144,7 +145,8 @@ const TurnLifecycleFields = {
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional()
+  durationMs: z.number().finite().nonnegative().optional(),
+  tokenUsage: salvagedOptional('tokenUsage', ContextUsageSchemas.AgentSessionTokenUsageSchema)
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [
@@ -237,7 +239,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
-    contextUsage: AgentSessionContextUsageSchema.optional(),
+    contextUsage: ContextUsageSchemas.AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
     originTurnItemId: z.string().min(1).optional()
   }),

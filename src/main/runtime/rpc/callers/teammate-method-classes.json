@@ -880,6 +880,7 @@
     "bots.tidyUp.undo",
     "bots.upNext.seen",
     "bots.upNext.unseen",
+    "bots.wakeUsage",
     "bots.work.forget",
     "bots.work.list",
     "browser.extensionList",

@@ -4,6 +4,7 @@ import type { CodexHistoryRead } from './journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import type { JournalOutlineCache } from './journal-domain-outline'
+import type { JournalBotWakeUsage, JournalBotWakeUsageRange } from './journal-bot-wake-usage'
 import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { JournalMailAttempt, JournalMailObservation } from './journal-mail-observation'
 import type { JournalRequestFailureRead } from './journal-request-failure'
@@ -76,6 +77,7 @@ export type JournalSqlPointRead = {
     | { kind: 'rewind-target'; itemId: string }
     | { kind: 'rewind-cut'; target: JournalRewindSelection }
     | { kind: 'history-source-items'; clientMessageIds: readonly string[] }
+    | { kind: 'bot-wake-usage'; range: JournalBotWakeUsageRange }
     | { kind: 'bot-asks'; limit: number }
     | { kind: 'provider-turn-in-namespace'; namespace: string; sinceFence?: number }
     | { kind: 'saved-item-ids'; itemIds: readonly string[] }
@@ -140,6 +142,7 @@ export type JournalSqlPointReadResult =
   | JournalRequestFailureResult
   | { kind: 'rewind-target'; target: JournalRewindTarget }
   | { kind: 'history-source-items'; items: AgentJournalRenderItem[] }
+  | { kind: 'bot-wake-usage'; usage: JournalBotWakeUsage | null }
   | { kind: 'bot-asks'; asks: JournalBotAsk[] }
   | { kind: 'provider-turn-in-namespace'; present: boolean }
   | { kind: 'saved-item-ids'; itemIds: string[] }

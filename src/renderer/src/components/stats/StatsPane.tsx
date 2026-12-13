@@ -8,6 +8,7 @@ import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
+import { BotWakeUsagePane } from './BotWakeUsagePane'
 import {
   StatsHostCaption,
   StatsHostScope,
@@ -71,13 +72,19 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'bot-wakes' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
     id: 'overview',
     get label() {
       return translate('auto.components.stats.StatsPane.b2cf4310ce', 'Overview')
+    }
+  },
+  {
+    id: 'bot-wakes',
+    get label() {
+      return translate('auto.components.stats.BotWakeUsagePane.tab', 'Bot wakes')
     }
   },
   {
@@ -116,7 +123,11 @@ function UsageAnalyticsOptionIcon({ tab }: { tab: UsageTab }): React.JSX.Element
   if (tab === 'overview') {
     return <BarChart3 className="size-3.5 text-muted-foreground" />
   }
-  return <AgentIcon agent={tab} size={14} />
+  return tab === 'bot-wakes' ? (
+    <Bot className="size-3.5 text-muted-foreground" />
+  ) : (
+    <AgentIcon agent={tab} size={14} />
+  )
 }
 
 const LOCAL_STATS_HOST: StatsHost = { target: { kind: 'local' }, name: null }
@@ -263,6 +274,8 @@ function StatsPaneContent({
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
             <UsageOverviewPane />
+          ) : activeUsageTab === 'bot-wakes' ? (
+            <BotWakeUsagePane />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (
