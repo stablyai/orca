@@ -13,6 +13,10 @@ import {
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 import {
+  toWslDistroUncPath,
+  type WslMappedDrive
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -106,10 +110,26 @@ export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string)
  * host's rows) or that another project of the move names first: the move never takes those.
  */
 export function wslBridgeMovableProjectCount(
-  catalog: WslBridgeCatalog,
+  bridgeCatalog: WslBridgeCatalog,
   distro: string,
-  hostIds: ReadonlySet<string>
+  hostIds: ReadonlySet<string>,
+  /** Drives mapped into a distro: a project saved under one counts by its share path. */
+  mappedDrives: readonly WslMappedDrive[] = []
 ): number {
+  const catalog: WslBridgeCatalog =
+    mappedDrives.length === 0
+      ? bridgeCatalog
+      : {
+          ...bridgeCatalog,
+          repos: bridgeCatalog.repos.map((repo) => ({
+            ...repo,
+            path: toWslDistroUncPath(repo.path, mappedDrives)
+          })),
+          folders: bridgeCatalog.folders.map((folder) => ({
+            ...folder,
+            folderPath: toWslDistroUncPath(folder.folderPath, mappedDrives)
+          }))
+        }
   const candidates = wslMoveCatalogCandidates(catalog, distro)
   const hostRepos = catalog.repos.filter(
     (repo) => repo.executionHostId && hostIds.has(repo.executionHostId) && !repo.connectionId

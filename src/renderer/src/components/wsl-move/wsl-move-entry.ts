@@ -7,7 +7,8 @@ import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -24,6 +25,8 @@ import {
   wslMappedDriveLetterOf
 } from './wsl-mapped-drive-share-store'
 import { openWslMoveDialog } from './wsl-move-dialog-store'
+import { wslBridgeMovableProjectCount } from './wsl-bridge-move-prompt-eligibility'
+import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   findWslHostForDistro,
@@ -110,13 +113,16 @@ export function useWslMoveTargetForRepo(
 }
 
 /**
- * How many local projects open this distro's files from Windows, as main's whole-distro preview
- * counts them: `\\wsl.localhost` paths, and drive-letter paths whose drive maps into the distro.
- * Reads the catalog and the stored drive answers only; never touches the distro.
+ * How many local projects a move from this distro would take, as the sidebar prompt counts them:
+ * `\\wsl.localhost` paths and drive-letter paths whose drive maps into the distro, less the ones
+ * the planner leaves behind (a folder already another project on the host, a pre-rollout repo).
+ * Reads the catalog, host statuses and stored drive answers only; never touches the distro.
  */
-export function useWslMoveCandidateCount(distro: string): number {
+export function useWslMoveMovableCount(distro: string): number {
   const repos = useAppStore((s) => s.repos)
   const folders = useAppStore(selectFolderWorkspaces)
+  const statuses = useAppStore((s) => s.wslHostStatuses)
+  const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds)
   const paths = useMemo(() => wslMoveLocalProjectPaths({ repos, folders }), [repos, folders])
   const letters = useMemo(
     () =>
@@ -127,12 +133,20 @@ export function useWslMoveCandidateCount(distro: string): number {
   )
   const shares = useWslMappedDriveShares(letters)
   return useMemo(() => {
-    const wanted = distro.toLowerCase()
-    return paths.filter((path) => {
-      const letter = wslMappedDriveLetterOf(path)
-      const share = letter ? shares.get(letter) : null
-      const sharePath = letter && share ? wslMappedDrivePathToShare(path, { letter, share }) : null
-      return wslHostMovableDistroOfPath(sharePath ?? path)?.toLowerCase() === wanted
-    }).length
-  }, [paths, shares, distro])
+    const key = wslMoveOrchestratorDistroKey(distro)
+    const hostIds = new Set(
+      Object.values(statuses)
+        .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
+        .map((status) => toRuntimeExecutionHostId(status.environmentId))
+    )
+    const mappedDrives = [...shares].flatMap(([letter, share]) =>
+      share ? [{ letter, share }] : []
+    )
+    return wslBridgeMovableProjectCount(
+      { repos, folders: folders ?? [], settings: { wslDriveLegacyGitRepoIds: legacyIds } },
+      distro,
+      hostIds,
+      mappedDrives
+    )
+  }, [repos, folders, statuses, legacyIds, shares, distro])
 }
