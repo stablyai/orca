@@ -149,6 +149,11 @@ export type AcpSessionModelDiscovery = {
   listsCommandsInChatFolder?: true
   /** Rows offered when the agent lists no models but still runs on its own default. */
   emptyListingModels?: readonly AgentSessionModelOption[]
+  /** The model a saved session last ran on, read from the agent's own records when ACP omits it. */
+  resumedSessionModel?(input: {
+    accountHomePath: string
+    sessionId: string
+  }): Promise<string | undefined>
 }
 
 export type AcpListingSession = {

@@ -278,7 +278,6 @@ export async function initializeAcpStructuredSession(
     reading.apply(warnings)
   }
   assertStarting()
-  child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
   bindAcpResumeCursor(child, deps, resumeCursor)

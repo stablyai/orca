@@ -13,6 +13,7 @@ import {
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
 import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
+import { readCopilotSessionModel } from './copilot-session-model'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
 const COPILOT_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -78,7 +79,8 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
         efforts: [],
         effortsKnown: false
       }
-    ]
+    ],
+    resumedSessionModel: readCopilotSessionModel
   },
   skillRoots: loadCopilotSkillRoots,
   instructions: deliverCopilotInstructions,

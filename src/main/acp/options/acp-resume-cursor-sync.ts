@@ -17,6 +17,7 @@ import {
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
+import { readResumedSessionModel } from '../session/start/acp-resumed-session-model'
 
 type AcpResumeCursorSession = Pick<
   AcpStructuredChild,
@@ -43,11 +44,12 @@ export async function completeAcpHandshakeLink(
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
     >
     signal: AbortSignal
+    child?: Pick<AcpStructuredChild, 'resumed' | 'resumedModel'>
   },
   started: AcpSessionStarted,
   takeover: Parameters<typeof buildAcpHandshakeLink>[0]['takeover']
 ): Promise<ReturnType<typeof buildAcpHandshakeLink>> {
-  const { launch, connection, options, acquire, deps, signal } = input
+  const { launch, connection, options, acquire, deps, signal, child } = input
   const { spec } = launch
   const backend = spec.conversationBackend
   const kept = Boolean(connection.kept)
@@ -73,6 +75,12 @@ export async function completeAcpHandshakeLink(
     if (options.concreteModelId() !== restoredModel) {
       throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
     }
+  }
+  if (child) {
+    child.resumed = started.kind !== 'new'
+    child.resumedModel = child.resumed
+      ? await readResumedSessionModel(launch, started.sessionId)
+      : undefined
   }
   return buildAcpHandshakeLink({
     backend,

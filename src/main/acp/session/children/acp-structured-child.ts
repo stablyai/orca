@@ -45,6 +45,8 @@ export type AcpStructuredChild = Pick<
   ) => Promise<StructuredAgentSessionProviderOpenResult>
   autoUnavailableByPolicy?: boolean
   resumed?: boolean
+  /** The model a resumed session last ran on, per the agent's own records. */
+  resumedModel?: string
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
   closing?: Promise<boolean>

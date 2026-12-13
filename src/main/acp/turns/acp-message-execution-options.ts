@@ -133,10 +133,11 @@ export async function prepareAcpMessageOptions(
     try {
       if (key === 'model' && !write) {
         if (!modelCommand) {
-          // 空一覧の代替行は新規セッションの既定モデルなので書き込み不要。再開チャットは保存時のモデルで動くため対象外
+          // 空一覧の代替行はエージェント自身の既定モデルなので書き込み不要。
+          // 再開チャットは、エージェントの記録上そのモデルで動いている場合に限る
           const discovery = session.spec.modelDiscovery
           const isFallback =
-            session.resumed !== true &&
+            (session.resumed !== true || session.resumedModel === value) &&
             discovery?.kind === 'session' &&
             discovery.emptyListingModels?.some((row) => row.id === value)
           if (isFallback) {
