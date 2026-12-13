@@ -334,6 +334,12 @@ describe('the host list in an agent terminal', () => {
       command: 'cd ../project && XDG_CONFIG_HOME=/home/guest/xdg opencode',
       configDir: null,
       delivered: ['user-db']
+    },
+    {
+      scenario: 'a guest config override passed through env --',
+      command: 'cd ../project && env -- XDG_CONFIG_HOME=/home/guest/xdg opencode',
+      configDir: null,
+      delivered: ['user-db']
     }
   ])(
     'filters active WSL configs with $scenario',

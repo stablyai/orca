@@ -30,7 +30,10 @@ const CONFIG_PATH_KEYS: Readonly<Record<string, readonly string[]>> = {
   pi: ['PI_CODING_AGENT_DIR']
 }
 
-function startupEnv(prefix: string, invocation: readonly string[]): Map<string, string | null> {
+function startupEnv(
+  prefix: string,
+  invocation: readonly string[]
+): Map<string, string | null> | null {
   const parsed = tokenizeStartupCommand(prefix, 'posix')
   const tokens = parsed.ok
     ? [...parsed.tokens.slice(parsed.tokens.lastIndexOf('&&') + 1), ...invocation]
@@ -38,18 +41,24 @@ function startupEnv(prefix: string, invocation: readonly string[]): Map<string, 
   const env = new Map<string, string | null>()
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]
-    if (token === 'env' && tokens[index + 1] === '-u') {
+    const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(token)
+    if (assignment) {
+      env.set(assignment[1], assignment[2])
+      continue
+    }
+    if (posix.basename(token) === 'env') {
       while (tokens[index + 1] === '-u' && tokens[index + 2]) {
         env.set(tokens[index + 2], null)
         index += 2
       }
+      if (tokens[index + 1] === '--') {
+        index += 1
+      } else if (tokens[index + 1]?.startsWith('-')) {
+        return null
+      }
       continue
     }
-    const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(token)
-    if (!assignment) {
-      break
-    }
-    env.set(assignment[1], assignment[2])
+    break
   }
   return env
 }
@@ -135,8 +144,11 @@ export async function wslAgentOwnMcpConfig(
   ) {
     return null
   }
-  const userEnv: NodeJS.ProcessEnv = {}
   const commandEnv = startupEnv(prefix, tokens)
+  if (!commandEnv) {
+    return null
+  }
+  const userEnv: NodeJS.ProcessEnv = {}
   const forwarded = new Map(
     (readEnvironmentVariable(env, 'WSLENV', 'win32') ?? '').split(':').map((entry) => {
       const [name, flags = ''] = entry.split('/')
