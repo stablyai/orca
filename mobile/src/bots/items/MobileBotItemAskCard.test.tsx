@@ -119,9 +119,7 @@ function Card({ itemKey, ask, host, send }: { itemKey: string; ask: Ask; host: H
     ask,
     online: true,
     replying: false,
-    loaded: true,
     host,
-    onOpenWithCard: () => {},
     send
   }).card
 }

@@ -1,5 +1,5 @@
 import type { PaneStartFactOf } from './pane-start-statuses'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
@@ -19,7 +19,7 @@ export type MainTerminalSurfacesHost = {
     | null
   /** Main's one layout projection. */
   reads: () => WorkspaceLayoutReads
-  homeHostId: (key: string) => ExecutionHostId | null
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   /** Identity token of the cached worktree listing; a change may alter twin-repo routing. */
   routeListingToken?: () => unknown
   /** The PTY registry's terminal of that id, or null. */

@@ -16,7 +16,10 @@ import {
   resolveAttention,
   IDLE
 } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
-import { classifyPaneKeyLiveness } from '../live-status/agent-status-capacity-eviction'
+import {
+  classifyEvictionCandidate,
+  classifyPaneKeyLiveness
+} from '../live-status/agent-status-capacity-eviction'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { legacyStatusTitleRowKey } from '@/components/sidebar/workspace-card/activity/legacy-status-title-row-key'
 import {
@@ -186,15 +189,13 @@ export function stageProjectionRows(
         titleState: rows[0].state
       }
     }
-    const liveness = accepted ? classifier(key) : 'live'
+    const candidate = accepted ? classifyEvictionCandidate(accepted, classifier(key)) : null
     prepared.set(key, {
       rows,
       worktreeId,
       contribution,
       tabId,
-      ...(accepted && liveness !== 'live'
-        ? { candidate: { updatedAt: accepted.updatedAt, dead: liveness === 'dead' } }
-        : {})
+      ...(candidate ? { candidate } : {})
     })
   }
   return { prepared, nextSuppressions, suppressionDeltas }

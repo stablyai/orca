@@ -11,7 +11,6 @@ import type {
 import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../../profile-state/legacy-json/profile-state-versioned-export'
 import type {
   AsyncProfileStateAuthority,
   ProfileStateDomainReplacement
@@ -150,12 +149,6 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
         }),
       true
     )
-  }
-  async writeJsonExport(path: string) {
-    return this.inner.writeJsonExport(path)
-  }
-  async writeLatestJsonExport(path: string) {
-    return writeVersionedProfileStateExport(path, this.inner.writeJsonExport.bind(this.inner))
   }
   async quarantineDatabase(root?: string, reason?: string) {
     return this.inner.quarantineDatabase(root, reason)

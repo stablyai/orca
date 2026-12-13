@@ -50,7 +50,10 @@ export function listenWslOrcadStdioBridge(
       openChannel: async (conn, bridge) => {
         // A dial (a client's reconnect, a runtime call, the watch) is never a user act, and each
         // spawns wsl.exe, which boots a stopped distro. A user act boots it by connecting first.
-        await assertWslUncPathRunning('', distro)
+        // Read now, not trusted from the last 15 s: a redial just after any stop (idle, 1012,
+        // 1006, or one the user started) must see it. One `wsl -l --running` per accepted socket,
+        // shared by dials that land together; a dial's own wsl.exe costs more.
+        await assertWslUncPathRunning('', distro, { fresh: true })
         const channel = await dependencies.openChannel(conn, bridge)
         return events ? observeWslOrcadBridgeChannel(channel, events) : channel
       }

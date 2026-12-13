@@ -249,7 +249,12 @@ export async function startBasePoller(
 
   const poll = async (forceFullScan = false): Promise<void> => {
     tickCount++
-    if (forceFullScan || tickCount % WORKTREE_BASE_BACKSTOP_TICKS === 0) {
+    // A reveal re-probes every marker: one removed while hidden must read absent so its re-creation emits create.
+    if (forceFullScan) {
+      await fullScan(false)
+      return
+    }
+    if (tickCount % WORKTREE_BASE_BACKSTOP_TICKS === 0) {
       await fullScan(true)
       return
     }

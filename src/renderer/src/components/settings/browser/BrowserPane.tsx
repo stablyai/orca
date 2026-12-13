@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
@@ -15,6 +16,7 @@ import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
 import { BrowserLinkRoutingSetting } from './routing/BrowserLinkRoutingSetting'
 import { BrowserLinkRoutingModifierSetting } from './routing/BrowserLinkRoutingModifierSetting'
 import { BrowserLinkRoutingBackgroundSetting } from './routing/BrowserLinkRoutingBackgroundSetting'
+import { BrowserLinkPlacementSetting } from './routing/BrowserLinkPlacementSetting'
 import { BrowserTerminalLinkActionsSetting } from './routing/BrowserTerminalLinkActionsSetting'
 import { BrowserLocalhostWorktreeLabelsSetting } from './routing/BrowserLocalhostWorktreeLabelsSetting'
 import { BrowserClientHostedRemoteSetting } from './routing/BrowserClientHostedRemoteSetting'
@@ -24,6 +26,7 @@ import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
 import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BrowserSessionCookiesSection } from './profiles/BrowserSessionCookiesSection'
+import { cancelBrowserSessionCookieScrollFrames } from './profiles/browser-session-cookie-scroll-frames'
 import { BrowserNewProfileDialog } from './profiles/BrowserNewProfileDialog'
 import { BrowserExtensionsSection } from './extensions/BrowserExtensionsSection'
 import { getBrowserExtensionsSearchEntry } from './extensions/browser-extensions-search'
@@ -51,18 +54,12 @@ import {
 } from './profiles/browser-session-host-selection'
 import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   onOpenComputerUse?: () => void
-}
-
-function cancelBrowserSessionCookieScrollFrames(frameIds: MutableRefObject<number[]>): void {
-  for (const frameId of frameIds.current) {
-    cancelAnimationFrame(frameId)
-  }
-  frameIds.current = []
 }
 
 export function BrowserPane({
@@ -74,22 +71,22 @@ export function BrowserPane({
   const languageRevision = useUiLanguageRevision()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const browserDefaultUrl = useAppStore((s) => s.browserDefaultUrl)
-  const setBrowserDefaultUrl = useAppStore((s) => s.setBrowserDefaultUrl)
+  const setBrowserDefaultUrl = appStoreActions.setBrowserDefaultUrl
   const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
-  const setBrowserDefaultSearchEngine = useAppStore((s) => s.setBrowserDefaultSearchEngine)
+  const setBrowserDefaultSearchEngine = appStoreActions.setBrowserDefaultSearchEngine
   const browserDefaultZoomLevel = useAppStore((s) => s.browserDefaultZoomLevel)
-  const setBrowserDefaultZoomLevel = useAppStore((s) => s.setBrowserDefaultZoomLevel)
+  const setBrowserDefaultZoomLevel = appStoreActions.setBrowserDefaultZoomLevel
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
-  const repos = useAppStore((s) => s.repos)
+  const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const browserSessionHostIdOverride = useAppStore((s) => s.browserSessionHostIdOverride)
-  const setBrowserSessionHostId = useAppStore((s) => s.setBrowserSessionHostId)
+  const setBrowserSessionHostId = appStoreActions.setBrowserSessionHostId
   const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const setDefaultBrowserSessionProfileId = useAppStore((s) => s.setDefaultBrowserSessionProfileId)
+  const setDefaultBrowserSessionProfileId = appStoreActions.setDefaultBrowserSessionProfileId
   const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
   const nonDefaultProfiles = browserSessionProfiles.filter((p) => p.scope !== 'default')
   const persistedHomePageDraft = browserDefaultUrl ?? ''
@@ -135,6 +132,7 @@ export function BrowserPane({
   const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[11]])
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
+  const showLinkPlacement = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
   const showPasswords = matchesSettingsSearch(searchQuery, [getBrowserPasswordsSearchEntry(t)])
   // Browser tabs run in this desktop app; the web client has none to free.
   const showMemorySaver =
@@ -265,7 +263,8 @@ export function BrowserPane({
       showSitePermissions ||
       showLinkRouting ||
       showLinkRoutingModifier ||
-      showLinkRoutingBackground ? (
+      showLinkRoutingBackground ||
+      showLinkPlacement ? (
         <SettingsGroup>
           {showHomePage ? (
             <BrowserHomePageSetting
@@ -324,6 +323,10 @@ export function BrowserPane({
               settings={settings}
               updateSettings={updateSettings}
             />
+          ) : null}
+
+          {showLinkPlacement ? (
+            <BrowserLinkPlacementSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
         </SettingsGroup>
       ) : null}
@@ -387,6 +390,12 @@ export function BrowserPane({
               onSelectHost={selectBrowserSessionHost}
               onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
               onSelectProfile={setDefaultBrowserSessionProfileId}
+              suggestSignInImport={settings.browserSuggestSignInImport !== false}
+              onToggleSuggestSignInImport={() =>
+                updateSettings({
+                  browserSuggestSignInImport: settings.browserSuggestSignInImport === false
+                })
+              }
             />
           ) : null}
 

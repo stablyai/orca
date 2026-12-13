@@ -16,6 +16,7 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session/works
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
+import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
 export type AppApi = {
   getSystemLanguageDetection?: (
@@ -32,12 +33,26 @@ export type AppApi = {
   restartAsAdministrator: () => Promise<void>
   /** Append filenames to this base: Vite /@fs in dev, file:// resources when packaged. */
   getFeatureWallAssetBaseUrl: () => Promise<string>
+  /** Read per call: the OS may rename this machine while Orca runs. Empty in the web client. */
+  getLocalHostname: () => Promise<string>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void>
+  /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
+  bunAotRuntime?: {
+    getStatus: () => Promise<BunAotRuntimeStatus>
+    install: () => Promise<BunAotRuntimeStatus>
+    cancel: () => Promise<BunAotRuntimeStatus>
+    remove: () => Promise<BunAotRuntimeStatus>
+    onProgress: (callback: (status: BunAotRuntimeStatus) => void) => () => void
+  }
+  /** Whether the installed app bundle differs from the one this process launched from. */
+  isInstalledBundleReplaced: () => Promise<boolean>
+  /** Main window only: a space or pop-out window asked to restart. */
+  onRestartRequested: (callback: () => void) => () => void
   /** Ordinary user quit, like the app menu Quit; close guards may cancel it. */
   quit: () => Promise<void>
   /** Main classifies teardown before Electron emits process-gone events. */

@@ -11,15 +11,17 @@ export function sendSharedControlRequest(args: {
   requestId: string
   send: (serializedRequest: string) => boolean
   reject: (requestId: string, error: Error) => void
-}): void {
+}): boolean {
   const pending = args.pendingRequests.get(args.requestId)
   if (!pending) {
-    return
+    return false
   }
   const serializedRequest = takeRemoteRuntimePreparedRequest(pending)
   if (serializedRequest === null || !args.send(serializedRequest)) {
     args.reject(args.requestId, remoteRuntimeUnavailableError())
+    return false
   }
+  return true
 }
 
 export function sendSharedControlSubscription(args: {
@@ -36,7 +38,17 @@ export function sendSharedControlSubscription(args: {
       id: args.subscription.requestId,
       deviceToken: args.deviceToken,
       method: args.subscription.method,
-      params: args.subscription.params
+      params: args.subscription.params,
+      ...(args.subscription.executionHost
+        ? { executionHost: args.subscription.executionHost }
+        : {}),
+      ...(args.subscription.binaryChannel === undefined
+        ? {}
+        : {
+            binaryChannel: args.subscription.binaryChannel,
+            binaryChannelCapabilities: args.subscription.channelCapabilities,
+            ...(args.subscription.idlePassive ? { idlePassive: true } : {})
+          })
     })
   ) {
     args.subscription.sent = true

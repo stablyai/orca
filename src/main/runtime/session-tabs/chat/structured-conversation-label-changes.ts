@@ -1,12 +1,12 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { partitionHoldsWorktree } from '../../workspaces/session-hosts/twin-repo-session-host'
 
 type LabelBaseline = {
-  hostId: ExecutionHostId | null
-  claims: Map<ExecutionHostId, number>
+  hostId: WorkspaceSessionPartitionId | null
+  claims: Map<WorkspaceSessionPartitionId, number>
   aliases: Map<string, string | null>
   /** Last unifiedTabs array read for this workspace from its owning host, to skip unchanged workspaces. */
   unifiedTabsRef?: readonly unknown[] | undefined
@@ -35,7 +35,7 @@ export class StructuredConversationLabelChanges {
 
   constructor(
     private readonly store: RuntimeStore | null,
-    private readonly resolveHost: (workspaceId: string) => ExecutionHostId | null
+    private readonly resolveHost: (workspaceId: string) => WorkspaceSessionPartitionId | null
   ) {}
 
   seed(workspaceId: string): void {
@@ -43,10 +43,10 @@ export class StructuredConversationLabelChanges {
       return
     }
     const hostId = this.resolveHost(workspaceId)
-    const claims = new Map<ExecutionHostId, number>()
-    for (const id of new Set<ExecutionHostId>([
+    const claims = new Map<WorkspaceSessionPartitionId, number>()
+    for (const id of new Set<WorkspaceSessionPartitionId>([
       'local',
-      ...(this.store?.getWorkspaceSessionHostIds?.() ?? [])
+      ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
     ])) {
       const claim = routeClaim(this.store?.getWorkspaceSession?.(id), workspaceId)
       if (claim !== 0) {
@@ -71,7 +71,7 @@ export class StructuredConversationLabelChanges {
   }
 
   reconcile(
-    writtenHost: ExecutionHostId | null,
+    writtenHost: WorkspaceSessionPartitionId | null,
     routesDirty: boolean,
     writtenWorkspaces?: ReadonlySet<string>,
     _writtenRefs?: ReadonlySet<string>
@@ -80,16 +80,16 @@ export class StructuredConversationLabelChanges {
     if (this.workspaces.size === 0) {
       return changes
     }
-    const sessions = new Map<ExecutionHostId, WorkspaceSessionState | undefined>()
-    const sessionFor = (id: ExecutionHostId) => {
+    const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState | undefined>()
+    const sessionFor = (id: WorkspaceSessionPartitionId) => {
       if (!sessions.has(id)) {
         sessions.set(id, this.store?.getWorkspaceSession?.(id))
       }
       return sessions.get(id)
     }
-    const allHosts = new Set<ExecutionHostId>([
+    const allHosts = new Set<WorkspaceSessionPartitionId>([
       'local',
-      ...(this.store?.getWorkspaceSessionHostIds?.() ?? [])
+      ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
     ])
     const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
     // On a single-partition store with a scoped write and clean routes, only the written workspaces can change.

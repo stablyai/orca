@@ -14,11 +14,16 @@ import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  selectSidebarCycleOrigin,
+  useSidebarKeyboardPreview
+} from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
+import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
+import { appStoreActions } from '@/store/actions'
 
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
@@ -50,15 +55,17 @@ export function AttachedWorktreeCards({
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  const openHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  // A held Previous/Next key's preview stands for the open workspace, as in Projects: the open line
+  // under a bot goes dark while the hold previews another row, so only one row is lit.
+  const keyboardPreview = useSidebarKeyboardPreview()
+  const preview = compactLine ? keyboardPreview : null
+  const activeWorktreeId = preview ? preview.worktreeId : openWorktreeId
+  const activeHostId = preview ? preview.executionHostId : openHostId
   const repos = useAppStore((s) => s.repos)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
   const { lanes, childLaneIds } = useMemo(() => {
     const found: Worktree[] = []
@@ -85,30 +92,41 @@ export function AttachedWorktreeCards({
     }
     return { lanes: found, childLaneIds: childIds }
   }, [compactLine, stableRoots, lineageChildrenByParentIdentity])
-  const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\n'), [lanes])
-  const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
+  // Filesystem paths can include newlines, but no workspace path can contain NUL.
+  const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\0'), [lanes])
+  const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\0') : []), [laneIdsKey])
   const laneStatuses = useWorktreeActivityStatuses(laneIds)
   // Only these lines' own collapsed and waiting states reshape their layout.
-  const layoutStates = useMemo(
+  const collapsedKey = useMemo(
     () =>
-      JSON.stringify({
-        collapsed: lanes.map(getWorktreeLineageGroupKey).filter((key) => collapsedGroups.has(key)),
-        waiting: childLaneIds.filter((id) => laneStatuses.get(id) === 'permission')
-      }),
-    [lanes, childLaneIds, collapsedGroups, laneStatuses]
+      lanes
+        .map(getWorktreeLineageGroupKey)
+        .filter((key) => collapsedGroups.has(key))
+        .join('\0'),
+    [lanes, collapsedGroups]
   )
+  const waitingKey = useMemo(
+    () => childLaneIds.filter((id) => laneStatuses.get(id) === 'permission').join('\0'),
+    [childLaneIds, laneStatuses]
+  )
+  const repoById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const families = useMemo(() => {
     if (!compactLine) {
       return []
     }
-    const { collapsed, waiting }: { collapsed: string[]; waiting: string[] } =
-      JSON.parse(layoutStates)
     return buildBotLineFamilies(stableRoots, lineageChildrenByParentIdentity, {
-      collapsedGroups: new Set(collapsed),
-      waitingIds: new Set(waiting),
-      repoById: new Map(repos.map((repo) => [repo.id, repo]))
+      collapsedGroups: new Set(collapsedKey ? collapsedKey.split('\0') : []),
+      waitingIds: new Set(waitingKey ? waitingKey.split('\0') : []),
+      repoById
     })
-  }, [compactLine, stableRoots, lineageChildrenByParentIdentity, layoutStates, repos])
+  }, [
+    compactLine,
+    stableRoots,
+    lineageChildrenByParentIdentity,
+    collapsedKey,
+    waitingKey,
+    repoById
+  ])
 
   const isActive = (worktree: Worktree) =>
     isActiveSidebarWorkspace(worktree, { worktreeId: activeWorktreeId, hostId: activeHostId })
@@ -157,7 +175,7 @@ export function AttachedWorktreeCards({
                     flushSurface
                     contentIndent={frame.contentIndent}
                     lineageChildCount={row.lineageChildCount}
-                    lineageChildWorktreeIds={row.lineageChildWorktreeIds}
+                    lineageChildRefs={row.lineageChildRefs}
                     lineageCollapsed={row.lineageCollapsed}
                     onLineageToggle={
                       row.lineageChildCount > 0 && row.lineageGroupKey
@@ -177,7 +195,6 @@ export function AttachedWorktreeCards({
     )
   }
 
-  const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   const ancestors = new Set<string>()
   const childrenOf = (line: Worktree) =>
     (lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? []).filter(
@@ -285,7 +302,9 @@ function buildBotLineFamilies(
         groupDepth: 0,
         isLastLineageChild: false,
         lineageChildCount: children.length,
-        lineageChildWorktreeIds: summaryChildren.map((child) => child.id),
+        lineageChildRefs: summaryChildren.map((child) =>
+          lineageChildRef(child, repoById.get(child.repoId))
+        ),
         lineageGroupKey,
         lineageCollapsed
       })

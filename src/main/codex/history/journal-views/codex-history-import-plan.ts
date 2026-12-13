@@ -217,7 +217,7 @@ export function createCodexHistoryImportPlan(input: {
           clientMessageId: `codex-compaction:${codexCompactionKey(input.threadId, turn.id)}`
         }
         saved = journal.item(agentJournalItemKey(chosenIdentity))
-        translated = { kind: 'status', text: 'Context compacted', presentation: 'compaction' }
+        translated = projectCodexHistoryItem(item, saved)
       } else if (item.type === 'subAgentActivity' || (helper && item.type === 'userMessage')) {
         // A helper's prompt is its parent's message, never a row of its own (as live).
         continue

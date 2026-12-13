@@ -18,19 +18,31 @@ export type ClaudeTranscriptInput = {
   operation?: () => void
 }
 const fields: Record<Scope, readonly string[]> = {
-  root: ['type', 'subtype', 'timestamp', 'isMeta', 'isCompactSummary', 'message', 'toolUseResult'],
+  root: [
+    'type',
+    'subtype',
+    'operation',
+    'timestamp',
+    'isMeta',
+    'isCompactSummary',
+    'message',
+    'toolUseResult',
+    'content'
+  ],
   message: ['content'],
   block: ['type', 'name', 'id', 'tool_use_id', 'is_error', 'text'],
   result: ['isAsync', 'agentId'],
   content: [],
   discard: []
 }
+/** A queued task notification names its task and status ahead of its unbounded result text. */
+const ROOT_CONTENT_HEAD_CHARS = 4096
 
 /** A frame is provisional until grammar finalization AND its physical LF. */
 export class ClaudeTranscriptDecoder {
   private readonly parse = exec(parser({ packValues: false }))
   private readonly stack: Frame[] = []
-  private scalar: 'key' | 'text' | 'selected' | 'discard' = 'discard'
+  private scalar: 'key' | 'text' | 'rootContent' | 'selected' | 'discard' = 'discard'
   private parts: string[] = []
   private head = ''
   private nonblank = false
@@ -128,11 +140,20 @@ export class ClaudeTranscriptDecoder {
             ? 'discard'
             : (scope === 'block' && key === 'text') || (scope === 'message' && key === 'content')
               ? 'text'
-              : ['type', 'subtype', 'timestamp', 'name', 'id', 'tool_use_id', 'agentId'].includes(
-                    key
-                  ) && fields[scope].includes(key)
-                ? 'selected'
-                : 'discard'
+              : scope === 'root' && key === 'content'
+                ? 'rootContent'
+                : [
+                      'type',
+                      'subtype',
+                      'operation',
+                      'timestamp',
+                      'name',
+                      'id',
+                      'tool_use_id',
+                      'agentId'
+                    ].includes(key) && fields[scope].includes(key)
+                  ? 'selected'
+                  : 'discard'
       const parts: string[] = []
       return () => {
         this.scalar = scalar
@@ -149,9 +170,11 @@ export class ClaudeTranscriptDecoder {
           this.parts.length = index + 1
         }
       }
+      const headChars =
+        this.scalar === 'text' ? 320 : this.scalar === 'rootContent' ? ROOT_CONTENT_HEAD_CHARS : 0
       const head =
-        this.scalar === 'text'
-          ? this.head + token.value.slice(0, Math.max(0, 320 - this.head.length))
+        headChars > 0
+          ? this.head + token.value.slice(0, Math.max(0, headChars - this.head.length))
           : this.scalar === 'key'
             ? (this.head + token.value).slice(0, 32)
             : this.head
@@ -175,11 +198,13 @@ export class ClaudeTranscriptDecoder {
       const value =
         this.scalar === 'selected'
           ? this.parts.join('')
-          : this.scalar === 'text' &&
-              this.nonblank &&
-              !isKnownHarnessInjectedUserTurnText(this.head)
-            ? 'x'
-            : undefined
+          : this.scalar === 'rootContent'
+            ? this.head
+            : this.scalar === 'text' &&
+                this.nonblank &&
+                !isKnownHarnessInjectedUserTurnText(this.head)
+              ? 'x'
+              : undefined
       const assign = this.assignment(value)
       const parts: string[] = []
       return () => {

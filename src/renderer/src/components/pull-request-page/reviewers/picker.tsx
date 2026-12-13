@@ -171,7 +171,7 @@ export function ReviewerPicker({
               )}
             </>
           ) : (
-            <div className="px-3 py-2 text-[13px] text-muted-foreground">
+            <div className="px-3 py-2 text-[13px] text-muted-foreground wrap-anywhere">
               {reviewerMetadataError ??
                 (hasReviewerMetadata
                   ? t('auto.components.PullRequestPage.5ad00c7a0e', 'No matching reviewers.')

@@ -25,11 +25,34 @@ export function createStructuredAgentSessionReadSnapshotStore({
     initialHistoryAutoLoad: true,
     current: false
   }
+  let published = snapshot
+  let staging = false
   const setSnapshot = (next: StructuredAgentSessionReadSnapshot): void => {
     if (next === snapshot) {
       return
     }
     snapshot = next
+    if (!staging) {
+      published = next
+      emit()
+    }
+  }
+  const beginStaging = (): void => {
+    staging = true
+  }
+  const release = (onStatePublish?: () => void): void => {
+    if (!staging) {
+      return
+    }
+    staging = false
+    if (published === snapshot) {
+      return
+    }
+    const stateChanged = published.state !== snapshot.state
+    published = snapshot
+    if (stateChanged) {
+      onStatePublish?.()
+    }
     emit()
   }
   const apply = (action: StructuredAgentSessionAction): void => {
@@ -86,9 +109,13 @@ export function createStructuredAgentSessionReadSnapshotStore({
     })
   }
   return {
-    getSnapshot: () => snapshot,
+    getSnapshot: () => published,
+    getWorkingSnapshot: () => snapshot,
     setSnapshot,
     apply,
+    beginStaging,
+    isStaging: () => staging,
+    release,
     markStale,
     setProviderSession,
     invalidateOlderPages,

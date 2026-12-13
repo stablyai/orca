@@ -874,4 +874,21 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       service.stop()
     }
   })
+
+  it('marks Kimi unavailable when disabled and Cursor unavailable when unchecked in the status bar', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, {
+      disabledTuiAgents: ['kimi'],
+      statusBarVisible: true,
+      statusBarItems: DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'cursor')
+    })
+
+    try {
+      const state = await service.refresh()
+      expect(state.kimi?.status).toBe('unavailable')
+      expect(state.cursor?.status).toBe('unavailable')
+    } finally {
+      service.stop()
+    }
+  })
 })

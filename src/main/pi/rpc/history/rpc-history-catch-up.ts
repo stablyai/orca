@@ -69,7 +69,7 @@ export async function catchUpPiSession(input: {
     timeoutMs: input.timeoutMs ?? PI_HISTORY_CATCH_UP_TIMEOUT_MS,
     logger: input.logger,
     readView: (history) => readPiHistoryJournalView(history, input.lineage),
-    prepare: async ({ view: readView, history, signal, deadline, check, warn }) => {
+    prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
       const view = await readView()
       const read = async (since: string | null) => {
         check()
@@ -111,7 +111,8 @@ export async function catchUpPiSession(input: {
         path: branch.path.filter((entry) => !view.accounted.has(entry.id)),
         rewound: branch.rewound,
         divider: view.hasRows,
-        check
+        check,
+        yieldTurn
       })
     }
   })

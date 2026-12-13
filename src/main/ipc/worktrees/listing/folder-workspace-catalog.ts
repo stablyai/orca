@@ -23,6 +23,7 @@ import {
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import { getProjectHostSetupMetaUpdates } from './worktree-discovery-metadata'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
+import { getIndexedFolderWorkspaceInstanceIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import {
   getFolderWorkspaceInstanceIdentity,
   getFolderWorkspaceRootId,
@@ -53,12 +54,19 @@ function folderMetaWriter(
 export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo)
   const rootId = getFolderWorkspaceRootId(repo)
-  const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
   const allMeta = store.getAllWorktreeMeta()
   const ids: string[] = [rootId]
-  for (const worktreeId in allMeta) {
-    if (worktreeId.startsWith(instancePrefix) && Object.hasOwn(allMeta, worktreeId)) {
-      ids.push(worktreeId)
+  const indexed = getIndexedFolderWorkspaceInstanceIds(allMeta, rootId)
+  if (indexed) {
+    for (let i = 0; i < indexed.length; i += 1) {
+      ids.push(indexed[i])
+    }
+  } else {
+    const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+    for (const worktreeId in allMeta) {
+      if (worktreeId.startsWith(instancePrefix) && Object.hasOwn(allMeta, worktreeId)) {
+        ids.push(worktreeId)
+      }
     }
   }
 

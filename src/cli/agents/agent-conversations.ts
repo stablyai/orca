@@ -1,14 +1,12 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   annotateOmittedHostScope,
   formatListingHostScope,
@@ -59,12 +57,12 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   },
   'agent show': async ({ flags, client, json }) => {
     const result = await callAgentMethod<AgentShowResult>(client, 'agent.show', {
-      id: resolveAgentId(getRequiredStringFlag(flags, 'id'))
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
     printResult(result, json, formatAgentShow)
   },
   'agent read': async ({ flags, client, json }) => {
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     if (limit !== undefined && limit > AGENT_READ_MAX_LIMIT) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -72,15 +70,11 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const result = await callAgentMethod<AgentReadResult>(client, 'agent.read', {
-      id: resolveAgentId(getRequiredStringFlag(flags, 'id')),
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
   }
-}
-
-function resolveAgentId(id: string): string {
-  return chatSessionForTabId(id) ?? id
 }
 
 async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {
@@ -123,7 +117,9 @@ function formatAgentRow(row: AgentConversationRow): string {
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage
-      ? [`  last reply: ${row.lastAssistantMessage.replace(/\s+/g, ' ').slice(0, 200)}`]
+      ? [
+          `  last reply: ${sliceAtCodeUnitLimit(row.lastAssistantMessage.replace(/\s+/g, ' '), 200)}`
+        ]
       : [])
   ].join('\n')
 }

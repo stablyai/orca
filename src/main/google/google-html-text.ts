@@ -30,6 +30,11 @@ function tagToText(tagName: string, isEndTag: boolean): string {
   if (tagName === 'br') {
     return '\n'
   }
+  if (tagName === 'td' || tagName === 'th') {
+    // NUL marks a cell edge until entities are decoded, so htmlToText can space cells apart only
+    // between visible text. Mail text has no use for NUL, so a NUL in the message reads the same way.
+    return '\0'
+  }
   if (isEndTag) {
     return BLOCK_END.test(tagName) ? '\n' : ''
   }
@@ -67,12 +72,18 @@ function markupToText(html: string): string {
 
 // An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
 export function htmlToText(html: string): string {
-  return decodeHtmlEntities(
-    markupToText(html)
-      // A plain space, not U+00A0, so the line-end trim below strips it.
-      .replace(/&nbsp;/gi, ' ')
+  return (
+    decodeHtmlEntities(
+      markupToText(html)
+        // A plain space, not U+00A0, so the line-end trim below strips it.
+        .replace(/&nbsp;/gi, ' ')
+    )
+      // One space between cells' visible text; empty spacer cells and cells that end a line add none.
+      .replace(/(?<=[^\s\0])\0+(?=[^\s\0])/g, ' ')
+      .replaceAll('\0', '')
+      // Only from the first space or tab of a run, so a long run that ends in text stays linear.
+      .replace(/(?<![ \t])[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
   )
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
 }

@@ -4,7 +4,7 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { registerBoundPty, withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import { storeOf } from '../layout/profile-session-store.test-fixture'
 
 it('publishes a rename and reset for a live terminal the open host window holds no pane for', async () => {
@@ -86,3 +86,72 @@ it('publishes a rename and reset for a live terminal the open host window holds 
     setRuntimeDesktopSurface(null)
   }
 })
+
+it.each([
+  { tab: {}, processTitle: null, expected: 'workspace' },
+  { tab: {}, processTitle: 'vim', expected: 'vim' },
+  { tab: { quickCommandLabel: 'Dev server' }, processTitle: 'vim', expected: 'Dev server' },
+  { tab: { customTitle: 'Build server' }, processTitle: 'vim', expected: 'Build server' },
+  {
+    tab: { customTitle: 'Build server' },
+    processTitle: 'vim',
+    rename: 'Renamed',
+    expected: 'Renamed'
+  },
+  // A PTY reattached without its pane binding keeps its rename on itself, not on the saved tab.
+  {
+    tab: { customTitle: 'Build server' },
+    processTitle: 'vim',
+    rename: 'Renamed',
+    unbound: true,
+    expected: 'Renamed'
+  }
+])(
+  "lists a terminal the window has not shown by its saved tab's name ($expected)",
+  async ({ tab: savedTab, processTitle, rename, unbound, expected }) => {
+    const { runtime, store, session } = setupLayoutOwnerRuntime()
+    Object.assign(store, {
+      getWorkspaceSessionHostIds: () => ['local'],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({})
+    })
+    const pane = {
+      tabId: 'tab-unshown',
+      leafId: '33333333-3333-4333-8333-333333333333',
+      ptyId: `${WORKTREE_ID}@@unshown`,
+      worktreeId: WORKTREE_ID
+    }
+    const bound = withBoundPane(session(), pane)
+    store.setWorkspaceSession({
+      ...bound,
+      tabsByWorktree: {
+        ...bound.tabsByWorktree,
+        [WORKTREE_ID]: (bound.tabsByWorktree[WORKTREE_ID] ?? []).map((tab) =>
+          tab.id === pane.tabId ? { ...tab, ...savedTab } : tab
+        )
+      }
+    })
+    runtime.registerPty(pane.ptyId, WORKTREE_ID, null, unbound ? undefined : pane)
+    try {
+      if (processTitle) {
+        runtime.onPtyData(pane.ptyId, `\x1b]0;${processTitle}\x07`, 1)
+      }
+      runtime.attachWindow(1)
+      // The first graph may predate the spawn (#7587); the second shows the window holds no pane.
+      await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+      await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+
+      const listed = async () =>
+        (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.find(
+          (terminal) => terminal.ptyId === pane.ptyId
+        )
+      const handle = (await listed())?.handle
+      if (rename && handle) {
+        await runtime.renameTerminal(handle, rename)
+      }
+      expect(await listed()).toMatchObject({ orphaned: true, title: expected })
+    } finally {
+      await runtime.onPtyExit(pane.ptyId, 0)
+    }
+  }
+)

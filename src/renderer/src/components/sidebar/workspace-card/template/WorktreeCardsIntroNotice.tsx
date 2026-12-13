@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { PopoverArrow, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectSavedWorktreeCardStyle
@@ -39,23 +40,25 @@ type IntroNoticeState =
  */
 function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
   // Why no hydration check: the flags default to true until persisted values arrive.
-  const classicSeen = useAppStore((s) => s.worktreeCardsIntroNoticeSeen)
-  const v2Seen = useAppStore((s) => s.worktreeCardsV2IntroNoticeSeen)
-  const minimalDisplaySeen = useAppStore((s) => s.worktreeCardsMinimalDisplayIntroSeen)
-  const savedStyle = useAppStore((s) =>
-    s.settings ? selectSavedWorktreeCardStyle(s.settings) : null
+  const classicSeen = useAppStoreKey('worktreeCardsIntroNoticeSeen')
+  const v2Seen = useAppStoreKey('worktreeCardsV2IntroNoticeSeen')
+  const minimalDisplaySeen = useAppStoreKey('worktreeCardsMinimalDisplayIntroSeen')
+  const savedStyle = useAppStoreKey('settings', (settings) =>
+    settings ? selectSavedWorktreeCardStyle(settings) : null
   )
-  const canSwitchCardStyle = useAppStore((s) =>
-    s.settings ? isWorktreeCardStyleInSettings(s.settings) : null
+  const canSwitchCardStyle = useAppStoreKey('settings', (settings) =>
+    settings ? isWorktreeCardStyleInSettings(settings) : null
   )
   const hasProjects = useAppStore((s) => s.repos.length > 0 || selectFolderWorkspaces(s).length > 0)
-  const hasRanAgent = useAppStore(
-    (s) =>
-      s.agentStatusByPaneKey.size > 0 ||
-      s.settings?.telemetry?.protectedMilestones?.firstAgentInteractionDay !== undefined
+  const hasRanAgent = useAppStoreKeys2(
+    'agentStatusByPaneKey',
+    'settings',
+    (agentStatusByPaneKey, settings) =>
+      agentStatusByPaneKey.size > 0 ||
+      settings?.telemetry?.protectedMilestones?.firstAgentInteractionDay !== undefined
   )
-  const choice = useAppStore((s) => s.worktreeCardsIntroChoice)
-  const minimalDisplayOpen = useAppStore((s) => s.worktreeCardsMinimalDisplayIntroOpen)
+  const choice = useAppStoreKey('worktreeCardsIntroChoice')
+  const minimalDisplayOpen = useAppStoreKey('worktreeCardsMinimalDisplayIntroOpen')
 
   useEffect(() => {
     // Why skip paired web clients: local defaults can land before the host's setting; the desktop window decides.
@@ -371,7 +374,7 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
 /** Shown under Workspace options once someone finishes the card intro, so they know where to adjust it later. */
 export function WorktreeCardsKeptHintContent(): React.JSX.Element {
   const t = useTranslate()
-  const showCardStyle = useAppStore((s) => isWorktreeCardStyleInSettings(s.settings))
+  const showCardStyle = useAppStoreKey('settings', isWorktreeCardStyleInSettings)
   const close = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
   useEffect(() => {
     const timer = window.setTimeout(close, KEPT_HINT_MS)

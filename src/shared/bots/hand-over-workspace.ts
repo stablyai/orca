@@ -18,7 +18,7 @@ export function suggestedBotName(workspaceName: string): string {
   const all = words(workspaceName)
   const kept = all.length > 1 && BRANCH_KIND.test(all[0]!) ? all.slice(1) : all
   const name = kept.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
-  return name.slice(0, BOT_NAME_MAX_LENGTH)
+  return sliceAtCodeUnitLimit(name, BOT_NAME_MAX_LENGTH)
 }
 
 /** Its task's first line (the workspace's note), else its branch in words. */

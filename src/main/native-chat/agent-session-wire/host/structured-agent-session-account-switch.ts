@@ -1,9 +1,34 @@
+import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 
 type AccountSwitchHost = Pick<
   StructuredAgentSessionHost,
   'loadedSessionIds' | 'sessionAgent' | 'childAccountHome' | 'releaseOffAccount'
 >
+
+/** Account home paths currently held by live chats of `agent`. */
+export function liveProviderAccountHomes(
+  host: Pick<
+    StructuredAgentSessionHost,
+    'loadedSessionIds' | 'sessionAgent' | 'childAccountHome'
+  > | null,
+  agent: string
+): string[] {
+  if (!host) {
+    return []
+  }
+  const homes: string[] = []
+  for (const id of host.loadedSessionIds()) {
+    if (host.sessionAgent(id) !== agent) {
+      continue
+    }
+    const home = host.childAccountHome(id, true)
+    if (home && isLegacyAgentSessionAccountHome(home)) {
+      homes.push(home.path)
+    }
+  }
+  return homes
+}
 
 /** A running agent keeps the account it launched with, so after an account switch each idle chat of
  *  `agent` whose agent runs on another account than the committed selection stops; its next turn

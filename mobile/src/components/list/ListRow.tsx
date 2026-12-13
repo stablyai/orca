@@ -27,6 +27,8 @@ type ListRowProps = {
   title: string
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** With wrapTitle, the most lines it wraps to before it cuts off. */
+  titleLines?: number
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
@@ -96,6 +98,7 @@ type ListRowProps = {
 export function ListRow({
   title,
   wrapTitle = false,
+  titleLines,
   titleEllipsis,
   subtitle,
   subtitleMono = false,
@@ -153,7 +156,7 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}

@@ -62,6 +62,8 @@ export type OrcaUninstallSimpleEntry = {
   location: string
   state: OrcaUninstallEntryState
   detail: string | null
+  /** Internal, not rendered: the directory the background service units were found in when planned. */
+  unitDirectory?: string
 }
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */

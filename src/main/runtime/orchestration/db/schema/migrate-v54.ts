@@ -1,12 +1,11 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import { SHARED_RUN_COORDINATORS_SQL } from '../runs/shared-run-coordinators'
 
+/** Whom a Dispatch acts for, stamped once when it is made. Skipped when present. */
 export function migrateV54(this: OrchestrationDb, current: number): void {
   if (current >= 54) {
     return
   }
-  if (!this.hasColumn('runs', 'shared')) {
-    this.db.exec('ALTER TABLE runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0')
+  if (!this.hasColumn('dispatch_contexts', 'acts_for')) {
+    this.db.exec('ALTER TABLE dispatch_contexts ADD COLUMN acts_for TEXT')
   }
-  this.db.exec(SHARED_RUN_COORDINATORS_SQL)
 }

@@ -1,6 +1,11 @@
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
-import type { AgentSessionTurnActivity } from '../../../agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnActivity,
+  AgentSessionTurnRetryActivity
+} from '../../../agent-session/agent-session-wire'
+import type { StructuredAgentHostClock } from '../../../agent-session/view/live-read/structured-agent-session-reducer'
+import { formatNativeChatRetryLabel } from './native-chat-retry-status'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { normalizePromptField } from '../../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -8,7 +13,28 @@ import {
   formatActiveToolLabel
 } from '../../tools/native-chat-tool-activity'
 
-export type NativeChatTurnActivity = { kind: 'description'; text: string }
+export type NativeChatTurnActivity = {
+  kind: 'description'
+  text: string
+  retry?: AgentSessionTurnRetryActivity
+}
+
+const HOST_CLOCK_SKEW_THRESHOLD_MS = 1_000
+
+/** Correct remote host wall-clock skew without introducing sub-second transport jitter. */
+function retryInClientClock(
+  retry: AgentSessionTurnRetryActivity,
+  hostClock: StructuredAgentHostClock | null | undefined
+): AgentSessionTurnRetryActivity {
+  if (retry.retryAt === undefined || !hostClock) {
+    return retry
+  }
+  const offsetMs = hostClock.receivedAt - hostClock.hostNow
+  if (Math.abs(offsetMs) < HOST_CLOCK_SKEW_THRESHOLD_MS) {
+    return retry
+  }
+  return { ...retry, retryAt: retry.retryAt + offsetMs }
+}
 
 function activityLine(text: string): string | null {
   let end = text.length
@@ -82,10 +108,19 @@ function repeatsRecentToolLabel(text: string, labels: ReadonlySet<string>): bool
 export function selectStructuredAgentTurnActivity(
   items: readonly AgentJournalRenderItem[],
   turnId: string | null,
-  providerActivity?: AgentSessionTurnActivity | null
+  providerActivity?: AgentSessionTurnActivity | null,
+  hostClock?: StructuredAgentHostClock | null
 ): NativeChatTurnActivity | null {
   if (!turnId || providerActivity?.turnId !== turnId) {
     return null
+  }
+  if (providerActivity.retry) {
+    const retry = retryInClientClock(providerActivity.retry, hostClock)
+    return {
+      kind: 'description',
+      text: activityLine(providerActivity.text) ?? formatNativeChatRetryLabel(retry),
+      retry
+    }
   }
   const text = activityLine(providerActivity.text)
   if (!text) {

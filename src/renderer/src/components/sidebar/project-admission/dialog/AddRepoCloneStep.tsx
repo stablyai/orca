@@ -184,7 +184,9 @@ export function CloneStep({
           />
         )}
 
-        {cloneError && <p className="text-[11px] text-destructive">{cloneError}</p>}
+        {cloneError && (
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{cloneError}</p>
+        )}
 
         <Button onClick={onClone} disabled={!canClone || submitDisabled} className="w-full">
           {isCloning

@@ -106,6 +106,9 @@ describe('orchestration.check audience isolation on bound external conversations
       publishBackgroundTasks: () => {},
       publishedWork: (sessionId: string) =>
         sessionId === SESSION ? { activeTurnOpener: activeOpener } : undefined,
+      conversation: async () => ({
+        journal: { queuedMessages: { get: async () => ({ state: 'waiting' as const }) } }
+      }),
       queuedMessageDelete: async (
         _caller: unknown,
         input: { envelope: { sessionId: string }; messageId: string }
@@ -125,7 +128,7 @@ describe('orchestration.check audience isolation on bound external conversations
         release: () => {}
       })
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host stub supplying publishedWork and queuedMessageDelete.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host stub supplying publishedWork, conversation and queuedMessageDelete.
     setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)
 
     const caller: OrchestrationSessionCaller = {

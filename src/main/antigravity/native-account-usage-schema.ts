@@ -1,19 +1,21 @@
 import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
-  AntigravityQuotaReading,
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitRuntimeTarget,
   RateLimitWindow
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
-import type { AntigravityNativeCredential } from './native-credential-codec'
+import {
+  resolveAntigravityLoginEmail,
+  resolveStoredAntigravityEmail,
+  type AntigravityNativeCredential
+} from './native-credential-codec'
 
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
   rateLimits: ProviderRateLimits
-  quotaEvidence?: AntigravityQuotaReading & { accountId: string; grant: string }
 }
 
 export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
@@ -51,6 +53,7 @@ function isBucket(value: unknown): value is RateLimitBucket {
   }
   const record: Record<string, unknown> = value
   return (
+    (record.id === undefined || typeof record.id === 'string') &&
     typeof record.name === 'string' &&
     (record.group === undefined || typeof record.group === 'string') &&
     (record.windowName === undefined || typeof record.windowName === 'string')
@@ -62,23 +65,6 @@ function isRuntimeTarget(value: unknown): value is RateLimitRuntimeTarget {
     isRecord(value) &&
     (value.runtime === 'host' || value.runtime === 'wsl') &&
     (value.wslDistro === null || typeof value.wslDistro === 'string')
-  )
-}
-
-function isQuotaEvidence(
-  value: unknown
-): value is NonNullable<StoredAntigravityUsage['quotaEvidence']> {
-  return (
-    isRecord(value) &&
-    value.pool === 'gemini-weekly' &&
-    typeof value.accountId === 'string' &&
-    typeof value.grant === 'string' &&
-    /^[a-f0-9]{64}$/.test(value.grant) &&
-    typeof value.remainingFraction === 'number' &&
-    value.remainingFraction >= 0 &&
-    value.remainingFraction <= 1 &&
-    typeof value.resetsAt === 'number' &&
-    Number.isFinite(value.resetsAt)
   )
 }
 
@@ -127,18 +113,12 @@ export function sanitizeStoredAntigravityUsage(
     }
     const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)
     if (rateLimits) {
-      const evidence = entry.quotaEvidence
       valid.push({
         target: {
           runtime: entry.target.runtime,
           wslDistro: entry.target.runtime === 'wsl' ? entry.target.wslDistro : null
         },
-        rateLimits,
-        ...(entry.target.runtime === 'host' &&
-        entry.target.wslDistro === null &&
-        isQuotaEvidence(evidence)
-          ? { quotaEvidence: evidence }
-          : {})
+        rateLimits
       })
     }
   }
@@ -215,8 +195,7 @@ export function storedAntigravityReading(
 export function withStoredAntigravityReading(
   account: StoredAntigravityAccount,
   target: RateLimitRuntimeTarget,
-  rateLimits: ProviderRateLimits,
-  quotaEvidence?: StoredAntigravityUsage['quotaEvidence']
+  rateLimits: ProviderRateLimits
 ): StoredAntigravityUsage[] {
   const normalizedTarget: RateLimitRuntimeTarget =
     target.runtime === 'wsl'
@@ -224,7 +203,7 @@ export function withStoredAntigravityReading(
       : { runtime: 'host', wslDistro: null }
   return [
     ...(account.usage ?? []).filter((entry) => !isSameAntigravityUsageTarget(entry.target, target)),
-    { target: normalizedTarget, rateLimits, ...(quotaEvidence ? { quotaEvidence } : {}) }
+    { target: normalizedTarget, rateLimits }
   ]
 }
 
@@ -235,9 +214,59 @@ export function buildAntigravityAccountUsageList(
 ): AntigravityAccountUsage[] {
   return vault.accounts.map((account) => ({
     accountId: account.id,
-    email: account.email,
+    email: resolveStoredAntigravityEmail(account),
+    ...(account.displayName ? { displayName: account.displayName } : {}),
     active: activeAccountId === account.id,
     ...(vault.selectedAccountId === account.id ? { selected: true as const } : {}),
     rateLimits: storedAntigravityReading(account, target)
   }))
+}
+
+export function resolveRecordedAntigravityAccount(
+  vault: AntigravityAccountVault,
+  before:
+    | {
+        kind: 'credential'
+        credential: AntigravityNativeCredential
+        accountId: string | null
+        email: string | null
+      }
+    | { kind: 'keychain'; accountId: string | null; email: string | null },
+  after: {
+    activeAccountId: string | null
+    subjectKnown?: boolean
+    login:
+      | { kind: 'credential'; credential: AntigravityNativeCredential }
+      | { kind: 'keychain'; email: string | null }
+  }
+): { id: string | null; email: string | null } {
+  const saved =
+    (after.activeAccountId
+      ? vault.accounts.find((e) => e.id === after.activeAccountId)
+      : undefined) ??
+    (before.accountId ? vault.accounts.find((e) => e.id === before.accountId) : undefined)
+  const id = saved?.id ?? null
+  if (after.login.kind === 'credential') {
+    const beforeIdentity = before.kind === 'credential' ? before.credential.identity : null
+    const hasSubject =
+      after.login.credential.identity !== null || beforeIdentity !== null || Boolean(saved?.subject)
+    if (hasSubject) {
+      return {
+        id,
+        email:
+          after.login.credential.identity?.email ?? saved?.email ?? beforeIdentity?.email ?? null
+      }
+    }
+    return {
+      id,
+      email: resolveAntigravityLoginEmail(after.login.credential, saved) ?? before.email
+    }
+  }
+  const hasSubject = after.subjectKnown === true || Boolean(saved?.subject)
+  const savedEmail = saved
+    ? hasSubject
+      ? saved.email
+      : resolveStoredAntigravityEmail(saved)
+    : null
+  return { id, email: after.login.email ?? savedEmail ?? (hasSubject ? null : before.email) }
 }

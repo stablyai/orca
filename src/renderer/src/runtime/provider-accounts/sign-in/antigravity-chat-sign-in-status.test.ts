@@ -26,6 +26,7 @@ vi.mock('./runtime-antigravity-accounts-client', () => ({
 import {
   observeAntigravityChatSignIn,
   readAntigravityChatAuthVersion,
+  readAntigravityChatCatalogVersion,
   readAntigravityChatSignIn,
   startAntigravityChatSignIn
 } from './antigravity-chat-sign-in-status'
@@ -92,14 +93,16 @@ it('bumps authVersion and forgets cached Antigravity catalogs on settled sign-in
     ]
   })
 
-  // Baseline signed-out snapshot and in-flight/failed sign-in phases do not bump authVersion.
+  // Baseline signed-out snapshot and in-flight/failed sign-in phases bump neither version.
   emit({ revision: 1, auth: 'signedOut', flow: null })
   const baseline = readAntigravityChatAuthVersion(remote)
+  const catalogBaseline = readAntigravityChatCatalogVersion(remote)
   emit({ revision: 2, auth: 'signedOut', flow: { flowId: 'f1', phase: 'starting' } })
   emit({ revision: 3, auth: 'signedOut', flow: { flowId: 'f1', phase: 'waiting', url: URL } })
   emit({ revision: 4, auth: 'signedOut', flow: { flowId: 'f1', phase: 'verifying' } })
   emit({ revision: 5, auth: 'signedOut', flow: { flowId: 'f1', phase: 'failed', error: 'bad' } })
   expect(readAntigravityChatAuthVersion(remote)).toBe(baseline)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline)
   expect(
     readHostModelCatalogSnapshot(remote, 'antigravity', {
       worktree: '',
@@ -108,9 +111,29 @@ it('bumps authVersion and forgets cached Antigravity catalogs on settled sign-in
     })
   ).toBeDefined()
 
-  // Settled sign-in bumps authVersion and drops the cached signed-out snapshot.
-  emit({ revision: 6, auth: 'signedIn', flow: { flowId: 'f2', phase: 'signedIn' } })
+  // Unverified signedOut -> unknown re-probes catalogs without advancing authVersion.
+  emit({ revision: 6, auth: 'unknown', flow: { flowId: 'f1', phase: 'failed', error: 'bad' } })
+  expect(readAntigravityChatAuthVersion(remote)).toBe(baseline)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 1)
+  expect(
+    readHostModelCatalogSnapshot(remote, 'antigravity', {
+      worktree: '',
+      newLaunch: true,
+      seedsModel: false
+    })
+  ).toBeUndefined()
+
+  // Settled sign-in bumps authVersion and drops any cached snapshot.
+  recordHostModelCatalogSnapshot(remote, 'antigravity', '', {
+    origin: 'probe',
+    fetchedAt: 2,
+    models: [
+      { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon High', isDefault: true, efforts: [] }
+    ]
+  })
+  emit({ revision: 7, auth: 'signedIn', flow: { flowId: 'f2', phase: 'signedIn' } })
   expect(readAntigravityChatAuthVersion(remote)).toBe(baseline + 1)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 2)
   expect(
     readHostModelCatalogSnapshot(remote, 'antigravity', {
       worktree: '',
@@ -120,7 +143,44 @@ it('bumps authVersion and forgets cached Antigravity catalogs on settled sign-in
   ).toBeUndefined()
 
   // A subsequent auth-method or account switch (new revision with unchanged settled flow) bumps again.
-  emit({ revision: 7, auth: 'signedIn', flow: { flowId: 'f2', phase: 'signedIn' } })
+  emit({ revision: 8, auth: 'signedIn', flow: { flowId: 'f2', phase: 'signedIn' } })
   expect(readAntigravityChatAuthVersion(remote)).toBe(baseline + 2)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 3)
+
+  // Explicit invalidations (e.g. API-key clear or external logout) re-probe catalogs without bumping authVersion.
+  emit({
+    revision: 9,
+    auth: 'signedIn',
+    flow: { flowId: 'f2', phase: 'signedIn' },
+    invalidation: 1
+  })
+  expect(readAntigravityChatAuthVersion(remote)).toBe(baseline + 2)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 4)
+
+  // Dropping from signedIn to unverified unknown (e.g. older host logout) also keeps authVersion unchanged.
+  emit({
+    revision: 10,
+    auth: 'unknown',
+    flow: { flowId: 'f2', phase: 'signedIn' },
+    invalidation: 1
+  })
+  expect(readAntigravityChatAuthVersion(remote)).toBe(baseline + 2)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 5)
+
+  // An invalidation mid-flow must not swallow the settled sign-in that finishes the flow.
+  emit({
+    revision: 11,
+    auth: 'unknown',
+    flow: { flowId: 'f3', phase: 'waiting', url: URL },
+    invalidation: 2
+  })
+  emit({
+    revision: 12,
+    auth: 'signedIn',
+    flow: { flowId: 'f3', phase: 'signedIn' },
+    invalidation: 2
+  })
+  expect(readAntigravityChatAuthVersion(remote)).toBe(baseline + 3)
+  expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 6)
   release()
 })

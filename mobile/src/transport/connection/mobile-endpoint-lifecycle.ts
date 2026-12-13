@@ -6,7 +6,7 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
-import { resolveMobileRelayEndpoint } from '../relay/mobile-relay-resume-director'
+import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   readMobileRelayCredentialBundle,
   writeMobileRelayCredentialBundle
@@ -59,6 +59,7 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
+    onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -180,13 +181,15 @@ function createSupervisor(
             deviceToken: host.deviceToken
           })
       }),
-    resolveRelay: resolveMobileRelayEndpoint,
+    resolveRelay: resolveRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
     writeBundle: writeMobileRelayCredentialBundle,
     setRelayRouting,
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
     randomBytes: ExpoCrypto.getRandomBytes,

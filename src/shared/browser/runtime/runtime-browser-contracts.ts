@@ -218,7 +218,7 @@ export type BrowserProfileListResult = {
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
-export type BrowserDetectedProfileInfo = { name: string; directory: string }
+export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -267,6 +267,8 @@ export type BrowserViewportResult = {
   deviceScaleFactor: number
   mobile: boolean
 }
+
+export type BrowserViewportResetResult = { reset: true }
 
 export type BrowserGeolocationResult = {
   latitude: number

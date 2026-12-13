@@ -69,7 +69,8 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
   materializedServeSimPackageDir = materializeServeSimRuntime({
     bundledPackageDir,
     targetRootDir: join(getAppEnvironment().getPath('userData'), 'serve-sim-runtime'),
-    version: getAppEnvironment().getVersion()
+    version: getAppEnvironment().getVersion(),
+    arch: process.arch
   })
   if (materializedServeSimPackageDir === null) {
     console.warn(

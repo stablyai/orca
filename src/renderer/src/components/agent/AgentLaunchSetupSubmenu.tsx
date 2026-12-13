@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { submenuArrowLeftOwnedByTarget } from './agent-launch-submenu-keys'
 import { ChevronRight } from 'lucide-react'
 import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
@@ -132,7 +133,7 @@ export function AgentLaunchSetupSubmenu({
         {renderAnchor(
           <Button
             ref={segment}
-            variant="menu-segment"
+            variant="menu-segment-flush"
             size="icon"
             // Why: stretch to the row so compact omnibox rows keep their height.
             className="h-auto min-h-6 self-stretch"
@@ -225,12 +226,6 @@ export function AgentLaunchSetupSubmenu({
         }}
         onKeyDownCapture={(event) => {
           const target = event.target
-          const emptySearch =
-            target instanceof HTMLInputElement && target.matches('[cmdk-input]') && !target.value
-          const editing =
-            target instanceof HTMLInputElement ||
-            target instanceof HTMLTextAreaElement ||
-            (target instanceof HTMLElement && target.isContentEditable)
           if (
             event.key === 'ArrowLeft' &&
             !event.nativeEvent.isComposing &&
@@ -240,7 +235,7 @@ export function AgentLaunchSetupSubmenu({
             !event.shiftKey &&
             target instanceof Element &&
             target.closest('[role="menu"]') === event.currentTarget &&
-            (emptySearch || !editing)
+            !submenuArrowLeftOwnedByTarget(target)
           ) {
             event.preventDefault()
             event.stopPropagation()

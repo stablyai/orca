@@ -38,6 +38,9 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       terminals.push(selector)
       return { handle: terminalId }
     },
+    tabListHolderOf: async () => undefined,
+    teammateChatList: () => undefined,
+    bots: { list: () => [] },
     waitForFreshWorkerComposer: async () => {
       if (pauseBeforePrompt) {
         paused.resolve()

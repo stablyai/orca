@@ -4,6 +4,7 @@ import { CLAUDE_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/
 import type { CatalogModel } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import {
   claudeAliasLabel,
+  claudeCliModelLabel,
   claudeListedModelLabel
 } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 
@@ -39,6 +40,11 @@ export function isCompleteClaudeModelListing(value: unknown): boolean {
     rows.length > 0 &&
     rows.every((value) => text(record(value)?.value) !== null)
   )
+}
+
+function cliLabel(row: Record<string, unknown>, fallback: string): string {
+  const displayName = text(row.displayName)
+  return displayName ? claudeCliModelLabel(displayName) : fallback
 }
 
 function listedRow(row: Record<string, unknown>, id: string, label: string): ListedModel {
@@ -87,7 +93,7 @@ export function listedModels(value: unknown): ListedModel[] {
     if (id === 'default' || primary.some((model) => model.id === id)) {
       continue
     }
-    const label = id === value ? (text(row.displayName) ?? id) : claudeListedModelLabel(id)
+    const label = id === value ? cliLabel(row, id) : claudeListedModelLabel(id)
     primary.push(listedRow(row, id, label))
   }
   const aliases: ListedModel[] = []
@@ -97,7 +103,7 @@ export function listedModels(value: unknown): ListedModel[] {
     if (value === 'default' || listed.some((model) => model.id === value)) {
       continue
     }
-    const label = claudeAliasLabel(value, text(row.displayName) ?? value, listed)
+    const label = claudeAliasLabel(value, cliLabel(row, value), listed)
     aliases.push(listedRow(row, value, label))
   }
   return [

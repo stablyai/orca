@@ -15,11 +15,14 @@ const ALL_METHODS: readonly AntigravityChatAuthConfig['method'][] = [
 
 export function antigravityChatAuthMethodLabel(
   method: string,
-  t: Translate = translate
+  t: Translate = translate,
+  options?: { gateway?: boolean }
 ): string | null {
   switch (method) {
     case 'oauth-personal':
-      return t('accounts.antigravity.personal', 'Google account')
+      return options?.gateway
+        ? t('accounts.antigravity.gateway', 'Configured gateway')
+        : t('accounts.antigravity.personal', 'Google account')
     case 'oauth-business':
       return t('accounts.antigravity.enterprise', 'Gemini Enterprise')
     case 'gemini-api-key':
@@ -31,10 +34,16 @@ export function antigravityChatAuthMethodLabel(
   }
 }
 
-function methodDescription(method: AntigravityChatAuthConfig['method'], t: Translate): string {
+function methodDescription(
+  method: AntigravityChatAuthConfig['method'],
+  t: Translate,
+  gatewayAvailable: boolean
+): string {
   switch (method) {
     case 'oauth-personal':
-      return t('accounts.antigravity.personalOption', 'Your personal Google AI plan')
+      return gatewayAvailable
+        ? t('accounts.antigravity.gatewayOption', 'Your configured Antigravity gateway')
+        : t('accounts.antigravity.personalOption', 'Your personal Google AI plan')
     case 'oauth-business':
       return t('accounts.antigravity.enterpriseOption', "Your organization's license")
     case 'gemini-api-key':
@@ -46,16 +55,22 @@ function methodDescription(method: AntigravityChatAuthConfig['method'], t: Trans
 
 /** The account types the host's Antigravity chat can sign in with; older hosts offer only Google's. */
 export function AntigravityChatAuthMethodItems({
-  keyAndAdc
+  keyAndAdc,
+  gatewayAvailable = false
 }: {
   keyAndAdc: boolean
+  gatewayAvailable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
       {(keyAndAdc ? ALL_METHODS : GOOGLE_METHODS).map((method) => (
-        <SelectItem key={method} value={method} description={methodDescription(method, t)}>
-          {antigravityChatAuthMethodLabel(method, t)}
+        <SelectItem
+          key={method}
+          value={method}
+          description={methodDescription(method, t, gatewayAvailable)}
+        >
+          {antigravityChatAuthMethodLabel(method, t, { gateway: gatewayAvailable })}
         </SelectItem>
       ))}
     </>

@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   actOnRuntimeBrowserInitialization,
   captureRuntimeBrowserInitializationAction
@@ -29,6 +30,12 @@ import { canPlacePairedPage } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
 import { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
+import {
+  ownsBrowserTabBarWorkspace,
+  resolveBrowserHostWorkspaceSelector
+} from '../tabs/browser-host-workspaces'
+import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
+import { readBrowserTabBar } from '../tabs/browser-tab-listing'
 
 export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntimeWithTransitionGraphReloadToTerminalState {
   async actOnClientPageInitialization(
@@ -44,7 +51,7 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     )
     const workspace = await this.resolveBrowserWorkspace(params.worktree)
     const page = current()
-    if (page.workspaceId !== workspace.id) {
+    if (toWireWorkspaceId(page.workspaceId) !== workspace.id) {
       throw new Error('browser_page_workspace_mismatch')
     }
     const completion = actOnRuntimeBrowserInitialization({
@@ -54,7 +61,7 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
       action: params.action,
       explicitUrl: true,
       resolveExecutionHostKey: (id) => this.resolveBrowserExecutionHostKeyForWorkspace(id),
-      notifyWorkspace: (id) => this.notifyMobileSessionTabsChanged(id)
+      notifyPageList: (page) => this.notifyBrowserPageList(page)
     })
     // This UI action acknowledges accepted intent; the command owns load completion.
     void completion.catch(() => {})
@@ -82,6 +89,29 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     }
   }
 
+  /** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`, matching browser command resolution. */
+  async resolveBrowserPageReference(page: string, worktreeSelector?: string): Promise<string> {
+    const resolved = await resolveBrowserPageReference(
+      {
+        getAgentBrowserBridge: () => this.agentBrowserBridge,
+        getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+        resolveWorkspaceSelector: (selector) =>
+          resolveBrowserHostWorkspaceSelector(
+            selector,
+            (s) => this.resolveWorkspaceSelector(s),
+            this.mobileSessionTabsByWorktree
+          ),
+        readBrowserTabBar: (worktreeId) =>
+          readBrowserTabBar(this.mobileSessionTabsByWorktree, worktreeId, (id) =>
+            ownsBrowserTabBarWorkspace(this.store, id)
+          )
+      },
+      page,
+      worktreeSelector
+    )
+    return resolved ?? page
+  }
+
   routeClientHostedBrowserRpc(
     method: string,
     params: unknown,
@@ -105,9 +135,10 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
           getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this)
         }),
       resolveExecutionHostKey: (id) => this.resolveBrowserExecutionHostKeyForWorkspace(id),
-      notifyWorkspace: (id) => this.notifyMobileSessionTabsChanged(id),
+      notifyPageList: (page) => this.notifyBrowserPageList(page),
       resolveWorkspace: (selector) =>
-        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector)
+        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
+      resolvePageAlias: (page, worktree) => this.resolveBrowserPageReference(page, worktree)
     })
   }
 
@@ -127,7 +158,7 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
       // This runtime lists/retires desktop-hosted pages even while their desktop is gone, so those commands need no bridge.
       localBrowserAvailable: () =>
         runtimeBrowserCommandsFactoryIsAvailable() ||
-        getRuntimeBrowserPageRegistry(this).listPages().length > 0 ||
+        getRuntimeBrowserPageRegistry(this).everyPage().length > 0 ||
         canPlacePairedPage({
           getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
           getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this)

@@ -137,8 +137,9 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     clientNavigationId?: string,
     options?: { includeAgentSenders?: boolean }
   ): Promise<RuntimeMobileSessionTabsResult[]> {
-    return (await this.listAllMobileSessionTabsWithChangeSequence(clientNavigationId, options))
-      .snapshots
+    return (
+      await this.collectAllMobileSessionTabs(clientNavigationId, { ...options, redoOnChange: true })
+    ).snapshots
   }
 
   async listAllMobileSessionTabsWithChangeSequence(
@@ -154,7 +155,8 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
 
   protected async collectAllMobileSessionTabs(
     clientNavigationId?: string,
-    options?: { includeAgentSenders?: boolean }
+    options?: { includeAgentSenders?: boolean; redoOnChange?: boolean },
+    signal?: AbortSignal
   ): Promise<{
     snapshots: RuntimeMobileSessionTabsResult[]
     ptyInventory: PtyControllerInventory | null
@@ -170,9 +172,10 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     const ptyInventory = await this.refreshMobileSessionPtyInventory()
     this.restoreLivePairedRendererSessionOwnedMobileTerminals(null)
     const { snapshots, changeSequence } = await this.collectMobileSessionTabsFrames(
-      this.mobileSessionTabsByWorktree.values(),
+      () => this.mobileSessionTabsByWorktree.values(),
       options?.includeAgentSenders,
-      clientNavigationId
+      clientNavigationId,
+      { signal, redoOnChange: options?.redoOnChange }
     )
     return { snapshots, ptyInventory, changeSequence }
   }
@@ -182,12 +185,11 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     signal?: AbortSignal,
     options?: { includeAgentSenders?: boolean }
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: true }> {
-    const { snapshots, authoritative } =
-      await this.listAllMobileSessionTabsInventoryWithChangeSequence(
-        clientNavigationId,
-        signal,
-        options
-      )
+    const { snapshots, authoritative } = await this.collectSessionTabsInventoryWithEpoch(
+      clientNavigationId,
+      signal,
+      { ...options, redoOnChange: true }
+    )
     return { snapshots, ...(authoritative ? { authoritative } : {}) }
   }
 
@@ -200,9 +202,21 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     authoritative?: true
     changeSequence: number
   }> {
+    return await this.collectSessionTabsInventoryWithEpoch(clientNavigationId, signal, options)
+  }
+
+  private async collectSessionTabsInventoryWithEpoch(
+    clientNavigationId?: string,
+    signal?: AbortSignal,
+    options?: { includeAgentSenders?: boolean; redoOnChange?: boolean }
+  ): Promise<{
+    snapshots: RuntimeMobileSessionTabsResult[]
+    authoritative?: true
+    changeSequence: number
+  }> {
     this.assertSessionTabsInventoryRequestActive(signal)
     const primedPublicationEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
-    const primed = await this.collectAllMobileSessionTabs(clientNavigationId, options)
+    const primed = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
     this.assertSessionTabsInventoryRequestActive(signal)
     if (
       primedPublicationEpoch !== null &&
@@ -216,7 +230,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
         await this.waitForSessionTabsInventoryPublication(signal)
         continue
       }
-      const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options)
+      const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
       this.assertSessionTabsInventoryRequestActive(signal)
       if (this.getAuthoritativeSessionTabsInventoryEpoch() === publicationEpoch) {
         return await this.settleSessionTabsInventory(inventory, clientNavigationId, signal, options)
@@ -232,7 +246,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     },
     clientNavigationId?: string,
     signal?: AbortSignal,
-    options?: { includeAgentSenders?: boolean }
+    options?: { includeAgentSenders?: boolean; redoOnChange?: boolean }
   ): Promise<{
     snapshots: RuntimeMobileSessionTabsResult[]
     authoritative?: true
@@ -245,7 +259,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
         changeSequence: inventory.changeSequence
       }
     }
-    const retried = await this.collectAllMobileSessionTabs(clientNavigationId, options)
+    const retried = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
     this.assertSessionTabsInventoryRequestActive(signal)
     return { snapshots: retried.snapshots, changeSequence: retried.changeSequence }
   }

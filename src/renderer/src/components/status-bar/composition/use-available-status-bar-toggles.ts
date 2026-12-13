@@ -15,6 +15,9 @@ export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
   const antigravity = useAppStore((s) => s.rateLimits.antigravity)
   const antigravityTarget = useAppStore((s) => s.rateLimits.antigravityTarget)
+  const hasAntigravityAccounts = useAppStore(
+    (s) => (s.rateLimits.antigravityAccounts?.length ?? 0) > 0
+  )
   const zcodePlanApiKeyConfigured = useAppStore((s) => s.rateLimits.zcodePlanApiKeyConfigured)
   const webClient = isWebClientLocation()
   const hasRemoteEnvironments = useAppStore(
@@ -30,7 +33,8 @@ export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
       return isAntigravityStatusBarItemAvailable(
         effectiveDetectedAgentIds,
         antigravity,
-        antigravityTarget
+        antigravityTarget,
+        hasAntigravityAccounts
       )
     }
     if (t.id === 'zcode') {

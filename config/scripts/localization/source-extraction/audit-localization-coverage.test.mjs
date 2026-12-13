@@ -77,4 +77,129 @@ describe('localization coverage audit', () => {
       findNewCandidates(reports, [{ filePath: 'src/shared/bots/agent.ts', reason: 'agent text' }])
     ).toEqual([reports[1]])
   })
+
+  it('flags raw string literals in array-valued JSX attributes and searchKeywords calls', () => {
+    const source = [
+      'export function Demo({ isMac, t }: { isMac: boolean; t: (k: string, f: string) => string }) {',
+      '  return (',
+      '    <SearchableSetting',
+      '      className={["ignored-class"]}',
+      '      keywords={[',
+      "        'word wrap',",
+      "        ...(isMac ? ['option key'] : ['alt key']),",
+      "        ...(['as const keyword'] as const),",
+      "        ...translateSearchKeyword('settings.demo.ok', 'ok'),",
+      "        t('settings.demo.translated', 'translated')",
+      '      ]}',
+      '    />',
+      '  )',
+      '}'
+    ].join('\n')
+    expect(scan('src/renderer/src/components/settings/Demo.tsx', source)).toEqual([
+      'jsx-attribute:keywords: word wrap',
+      'jsx-attribute:keywords: option key',
+      'jsx-attribute:keywords: alt key',
+      'jsx-attribute:keywords: as const keyword'
+    ])
+
+    const searchKeywordsSource = [
+      'export function Demo({ name, t }: { name: string; t: (k: string, f: string) => string }) {',
+      '  return (',
+      '    <SearchableSetting',
+      '      keywords={searchKeywords([',
+      '        name,',
+      "        'raw keyword',",
+      "        { key: 'settings.demo.ok', fallback: 'ok', aliases: ['ok-alias'] }",
+      '      ], t)}',
+      '    />',
+      '  )',
+      '}'
+    ].join('\n')
+    expect(scan('src/renderer/src/components/settings/Demo.tsx', searchKeywordsSource)).toEqual([
+      'user-visible-call: raw keyword'
+    ])
+
+    const objectPropSearchKeywordsSource = [
+      'export const ENTRY = {',
+      "  cmdJKeywords: searchKeywords(['new raw keyword', { key: 'auto.x', fallback: 'ok' }]),",
+      "  otherKeywords: searchKeywords([{ key: 'auto.y', fallback: 'ok' }])",
+      '}'
+    ].join('\n')
+    expect(
+      scan(
+        'src/renderer/src/components/settings/general/general-search.ts',
+        objectPropSearchKeywordsSource
+      )
+    ).toEqual(['user-visible-call: new raw keyword'])
+
+    const conditionalSearchKeywordsSource = [
+      'export function keywords(flags: Record<string, boolean>, isValid: (k: string) => boolean, removeAccount: () => void) {',
+      "  const a = searchKeywords([flags['advanced'] ? 'power tools' : 'basic tools'])",
+      "  const b = searchKeywords([isValid('beta') ? 'beta tools' : 'stable tools'])",
+      "  const c = confirm('Delete this account?') ? removeAccount() : undefined",
+      "  const d = confirm(flags['advanced']) ? removeAccount() : undefined",
+      "  const e = searchKeywords([] satisfies ('type-only keyword')[])",
+      "  const f = searchKeywords([] as ('type-only as')[])",
+      "  const g = searchKeywords(['typed keyword'] satisfies readonly string[])",
+      "  const h = searchKeywords(['const keyword'] as const)",
+      '  return [a, b, c, d, e, f, g, h]',
+      '}'
+    ].join('\n')
+    expect(
+      scan(
+        'src/renderer/src/components/settings/general/general-search.ts',
+        conditionalSearchKeywordsSource
+      )
+    ).toEqual([
+      'user-visible-call: power tools',
+      'user-visible-call: basic tools',
+      'user-visible-call: beta tools',
+      'user-visible-call: stable tools',
+      'user-visible-call: Delete this account?',
+      'user-visible-call: typed keyword',
+      'user-visible-call: const keyword'
+    ])
+  })
+
+  it('enforces file+kind count-capped allowlist entries without covering other kinds', () => {
+    const allowlist = [
+      {
+        filePath: 'src/renderer/src/components/settings/Demo.tsx',
+        kind: 'jsx-attribute:keywords',
+        count: 2
+      }
+    ]
+    const atCap = [
+      {
+        filePath: 'src/renderer/src/components/settings/Demo.tsx',
+        kind: 'jsx-attribute:keywords',
+        text: 'first',
+        dynamic: false
+      },
+      {
+        filePath: 'src/renderer/src/components/settings/Demo.tsx',
+        kind: 'jsx-attribute:keywords',
+        text: 'second',
+        dynamic: false
+      }
+    ]
+    expect(findNewCandidates(atCap, allowlist)).toEqual([])
+
+    const extraKeyword = {
+      filePath: 'src/renderer/src/components/settings/Demo.tsx',
+      kind: 'jsx-attribute:keywords',
+      text: 'third',
+      dynamic: false
+    }
+    const otherKind = {
+      filePath: 'src/renderer/src/components/settings/Demo.tsx',
+      kind: 'jsx-text',
+      text: 'Visible heading',
+      dynamic: false
+    }
+    expect(findNewCandidates([...atCap, extraKeyword, otherKind], allowlist)).toEqual([
+      extraKeyword,
+      otherKind
+    ])
+  })
 })

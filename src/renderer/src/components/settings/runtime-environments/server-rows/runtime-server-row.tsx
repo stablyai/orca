@@ -157,7 +157,8 @@ export function RuntimeServerRow({
       connecting,
       disconnecting,
       remoteUpdate,
-      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion)
+      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion),
+      managedUpdating: managed?.busy === 'update' || managed?.busy === 'forceUpdate'
     },
     t
   )
@@ -175,6 +176,7 @@ export function RuntimeServerRow({
       remoteUpdate,
       managedStatusError: managed?.statusError ?? null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
+      managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
       duplicateOfNames
     },

@@ -15,8 +15,20 @@ import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 
 export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 
-/** Terse cards that report rather than ask: they fold as updates. */
-const UPDATE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set(['memoryUpdated', 'toolAdded'])
+/** Fold rule for every card kind: reports fold as updates; cards asking the owner to act stay. */
+export const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
+  memoryUpdated: 'update',
+  toolAdded: 'update',
+  importDone: 'update',
+  botRequest: 'update',
+  sentSessionRequest: 'update',
+  connectorOffer: 'kept',
+  importPlan: 'kept',
+  googleSetup: 'kept',
+  composioSetup: 'kept',
+  createOffer: 'kept',
+  webhook: 'kept'
+}
 
 function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
   const items = new Map<string, BotItemNoteEntry[]>()
@@ -100,7 +112,7 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
   }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {
-    return UPDATE_CARDS.has(card.kind) ? 'update' : 'kept'
+    return NATIVE_CHAT_BOT_CARD_ROW_KIND[card.kind]
   }
   if (message.role !== 'system') {
     return 'kept'
@@ -111,7 +123,14 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
   }
   const noticeCard = nativeChatBotCardOf(notice)
   if (noticeCard) {
-    return UPDATE_CARDS.has(noticeCard.kind) ? 'update' : 'kept'
+    // A refused/unsent request is a failure, so it stays on its own row.
+    if (
+      noticeCard.kind === 'botRequest' &&
+      (!noticeCard.value.messageId || noticeCard.value.refusal)
+    ) {
+      return 'kept'
+    }
+    return NATIVE_CHAT_BOT_CARD_ROW_KIND[noticeCard.kind]
   }
   // A run that couldn't finish is a failure, which stays on its own row.
   return notice.automationResult?.outcome === 'finished' ? 'update' : 'kept'

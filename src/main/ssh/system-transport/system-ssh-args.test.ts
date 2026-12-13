@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { buildSshArgs } from './system-ssh-args'
+import { buildForwardProcessSshArgs, buildSshArgs } from './system-ssh-args'
 
 function unclaimedAlias(host: string): SshTarget {
   return {
@@ -29,5 +29,22 @@ describe('unclaimed alias Hostname override', () => {
       'Hostname=%h.corp.example.com'
     )
     expect(hostnameOverride(unclaimedAlias('100%%.example.com'))).toBe('Hostname=100%%.example.com')
+  })
+})
+
+describe('server-alive probes', () => {
+  const target: SshTarget = {
+    id: 't2',
+    label: 'box',
+    source: 'manual',
+    host: 'box.example.com',
+    port: 22,
+    username: 'dev'
+  }
+
+  it('run from forward processes', () => {
+    expect(buildForwardProcessSshArgs(target).join(' ')).toContain(
+      '-S none -o ServerAliveInterval=15 -o ServerAliveCountMax=3'
+    )
   })
 })

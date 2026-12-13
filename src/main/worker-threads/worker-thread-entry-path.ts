@@ -1,6 +1,9 @@
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import {
+  isBunCompiledExecutable,
+  isBunVirtualPath
+} from '../../shared/runtime/bun-compiled-executable'
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
 export type WorkerEntryLayout = {
@@ -68,13 +71,7 @@ export function resolveEntryScriptDir(
   scriptArg: string | undefined = process.argv[1],
   isElectron: boolean = typeof process.versions.electron === 'string'
 ): string | null {
-  if (
-    isElectron ||
-    !scriptArg ||
-    !isAbsolute(scriptArg) ||
-    scriptArg.startsWith('/$bunfs/') ||
-    /^[A-Za-z]:\\~BUN\\/.test(scriptArg)
-  ) {
+  if (isElectron || !scriptArg || !isAbsolute(scriptArg) || isBunVirtualPath(scriptArg)) {
     return null
   }
   return dirname(scriptArg)

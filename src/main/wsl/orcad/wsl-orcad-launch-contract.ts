@@ -2,7 +2,7 @@ import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile
 import type {
   WslHostAddStage,
   WslHostDeferredUpdate,
-  WslHostPastUncountedTerminals
+  WslHostPastLiveTerminals
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
@@ -43,8 +43,8 @@ export type WslOrcadDeployOptions = {
   label?: string
   /** Defaults to a connect. */
   intent?: OrcadUpdateIntent
-  /** With intent `update`: force past an uncounted census, but only over this confirmed build. */
-  pastUncountedTerminals?: WslHostPastUncountedTerminals
+  /** With intent `update`: pass live terminals (or a confirmed uncounted census), only over this build. */
+  pastLiveTerminals?: WslHostPastLiveTerminals
   signal?: AbortSignal
   /** Defaults to one created over `userData`; the app should pass its shared instance. */
   holder?: WslDistroHolder
@@ -55,9 +55,17 @@ export type WslOrcadDeployOptions = {
   pairedOffer?: PairingOffer | null
   /** The orcad template to deploy from; defaults to the packaged one (the C10 lane swaps it). */
   templateDir?: string
+  /** Refuse (quietly) rather than install a server the distro lacks: the launch connect. */
+  requireInstalled?: boolean
   /** A no-boot connect's running check (E9), re-read before any further wake. */
   requireRunning?: () => Promise<boolean>
   onInstallLockWait?: (wait: InstallLockWait | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */
   onStage?: (stage: WslHostAddStage) => void
 }
+
+/** What a bridge connect passes straight through to its deploy. */
+export type WslOrcadConnectDeployOptions = Pick<
+  WslOrcadDeployOptions,
+  'pastLiveTerminals' | 'requireInstalled'
+>

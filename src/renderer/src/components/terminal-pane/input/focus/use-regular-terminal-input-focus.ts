@@ -5,7 +5,6 @@ import {
   releaseTerminalFocusForOutsidePointerDown,
   releaseTerminalFocusForWindowBlur,
   resyncTerminalFocusForWindowFocus,
-  setRegularTerminalInputFocusAttribute,
   syncFocusAfterFailedReclaim,
   trackPageFocusLossForTerminalIme
 } from './regular-terminal-focus-ownership'
@@ -34,7 +33,6 @@ export function useRegularTerminalInputFocus({
       if (focused) {
         releasedHelperOnWindowBlur = null
       }
-      setRegularTerminalInputFocusAttribute(focused)
       window.api.ui.setTerminalInputFocused?.(focused)
     }
     const onFocusIn = (event: FocusEvent): void => {

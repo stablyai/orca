@@ -1,11 +1,9 @@
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { setMigrationUnsupportedPty } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { pruneLocalTerminalScrollbackBuffers } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
@@ -23,11 +21,7 @@ import {
   remapSshRemotePtyLeaseLeafIds,
   type WorkspaceSessionPaneIdentityRemap
 } from '../../restoring-sessions/workspace-pane-normalization'
-import {
-  remapAcknowledgedAgentPaneKeys,
-  remapActivityClearedAtPaneKeys,
-  remapManuallyUnreadTurnPaneKeys
-} from '../../restoring-sessions/pane-key-remapping'
+import { remapActivityMarkPaneKeys } from '../../restoring-sessions/pane-key-remapping'
 import { deleteRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
 import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-session-terminal-binding-replay'
 import type { SessionSnapshotOperations } from './session-snapshot-operations'
@@ -75,41 +69,19 @@ export function setLocalWorkspaceSession(
   for (const entry of normalized.migrationUnsupportedEntries) {
     setMigrationUnsupportedPty(entry)
   }
-  const remappedAcknowledgements = remapAcknowledgedAgentPaneKeys(
-    context.runtime.state.ui?.acknowledgedAgentsByPaneKey,
+  const remappedUi = remapActivityMarkPaneKeys(
+    context.runtime.state.ui,
     normalized.leafIdByInputLeafIdByTabId
   )
-  const remappedActivityCutoffs = remapActivityClearedAtPaneKeys(
-    context.runtime.state.ui?.activityClearedAtByPaneKey,
-    normalized.leafIdByInputLeafIdByTabId
-  )
-  const remappedManualUnread = remapManuallyUnreadTurnPaneKeys(
-    context.runtime.state.ui?.manuallyUnreadTurnsByPaneKey,
-    normalized.leafIdByInputLeafIdByTabId
-  )
-  if (
-    remappedAcknowledgements.changed ||
-    remappedActivityCutoffs.changed ||
-    remappedManualUnread.changed
-  ) {
-    context.runtime.state.ui = {
-      ...context.runtime.state.ui,
-      ...(remappedAcknowledgements.changed
-        ? { acknowledgedAgentsByPaneKey: remappedAcknowledgements.acknowledgements }
-        : {}),
-      ...(remappedActivityCutoffs.changed
-        ? { activityClearedAtByPaneKey: remappedActivityCutoffs.cutoffs }
-        : {}),
-      ...(remappedManualUnread.changed
-        ? { manuallyUnreadTurnsByPaneKey: remappedManualUnread.turns }
-        : {})
-    }
+  const uiRemapped = remappedUi !== undefined && remappedUi !== context.runtime.state.ui
+  if (uiRemapped) {
+    context.runtime.state.ui = remappedUi
   }
   for (const entry of normalized.legacyPaneKeyAliasEntries) {
     registerPersistedPaneKeyAlias(entry)
   }
   session = normalized.session
-  const remapsByHostId = new Map<ExecutionHostId, WorkspaceSessionPaneIdentityRemap>([
+  const remapsByHostId = new Map<WorkspaceSessionPartitionId, WorkspaceSessionPaneIdentityRemap>([
     [LOCAL_EXECUTION_HOST_ID, normalized]
   ])
   const remappedLeases = remapSshRemotePtyLeaseLeafIds(
@@ -150,11 +122,7 @@ export function setLocalWorkspaceSession(
   if (deferSnapshotFiles) {
     enqueueTerminalScrollbackSnapshotWork(owner, prior, session)
   }
-  if (
-    remappedAcknowledgements.changed ||
-    remappedActivityCutoffs.changed ||
-    remappedManualUnread.changed
-  ) {
+  if (uiRemapped) {
     // UI remaps include protected fields, so keep the complete serializer boundary.
     scheduleSave(
       context.scheduling,

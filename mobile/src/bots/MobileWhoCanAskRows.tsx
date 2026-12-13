@@ -2,17 +2,7 @@
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
-import {
-  Bot,
-  Eye,
-  Server,
-  ServerOff,
-  UserMinus,
-  UserPlus,
-  UserRound,
-  X,
-  type LucideIcon
-} from 'lucide-react-native'
+import { Bot, Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
@@ -198,45 +188,6 @@ export function MobileWhoCanAskPersonRow(props: {
           {...press}
           leading={<MobileWhoCanAskMemberFace member={member} />}
           title={name}
-          busy={props.busy}
-        />
-      )}
-    </RowWithActions>
-  )
-}
-
-/** A paired server always allowed to ask; Remove is in its menu and behind a swipe. */
-export function MobileWhoCanAskServerRow(props: {
-  name: string
-  busy: boolean
-  onRemove: () => void
-}) {
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
-  return (
-    <RowWithActions
-      busy={props.busy}
-      actions={[
-        {
-          label: t('bots.pairedServers.remove', 'Remove'),
-          accessibilityLabel: t('bots.pairedServers.removeServer', 'Remove {{server}}', {
-            server: props.name
-          }),
-          icon: ServerOff,
-          destructive: true,
-          onPress: props.onRemove
-        }
-      ]}
-    >
-      {(press) => (
-        <ListRow
-          {...press}
-          leading={
-            <MobileFaceSlot>
-              <Server size={20} color={colors.textSecondary} />
-            </MobileFaceSlot>
-          }
-          title={props.name}
           busy={props.busy}
         />
       )}
