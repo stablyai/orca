@@ -12,3 +12,12 @@ export function setLastMacDaemonForkReason(reason: MacDaemonForkReason | null): 
 export function getLastMacDaemonForkReason(): MacDaemonForkReason | null {
   return lastMacForkReason
 }
+
+/** True when launchd was eligible on this Mac but declined/failed, so staged handover must not downgrade to Electron fork. */
+export function macDaemonForkDowngradesLaunchd(): boolean {
+  return (
+    lastMacForkReason !== null &&
+    lastMacForkReason !== 'not-eligible' &&
+    lastMacForkReason !== 'os-too-old'
+  )
+}

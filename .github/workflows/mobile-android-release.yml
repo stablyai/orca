@@ -72,7 +72,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          check-latest: true
+          package-manager-cache: false
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -113,7 +113,7 @@ jobs:
           ORCA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORCA_ANDROID_KEYSTORE_PASSWORD }}
           ORCA_ANDROID_KEY_ALIAS: ${{ secrets.ORCA_ANDROID_KEY_ALIAS }}
           ORCA_ANDROID_KEY_PASSWORD: ${{ secrets.ORCA_ANDROID_KEY_PASSWORD }}
-        run: cd android && ./gradlew bundleRelease
+        run: cd android && ./gradlew bundleRelease --parallel --build-cache
 
       - name: Remove upload keystore
         if: always()

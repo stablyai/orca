@@ -13,7 +13,12 @@ import type {
 
 type CodexTerminalRpc = Pick<CodexAppServerConnection, 'request'>
 
-export type CodexBackgroundTerminal = { threadId: string; processId: string }
+export type CodexBackgroundTerminal = {
+  threadId: string
+  processId: string
+  /** The command item the terminal runs, when Codex's list names it. */
+  itemId?: string
+}
 
 // Bound unanswered stops so other session actions can proceed.
 const CODEX_BACKGROUND_TERMINAL_TIMEOUT_MS = 10_000
@@ -55,12 +60,12 @@ function terminalsAreGone(error: unknown): boolean {
   )
 }
 
-async function stillRunning(
+async function readBackgroundTerminals(
   rpc: CodexTerminalRpc,
   threadId: string,
   timeoutMs: number
-): Promise<Set<string>> {
-  const running = new Set<string>()
+): Promise<CodexBackgroundTerminal[]> {
+  const terminals: CodexBackgroundTerminal[] = []
   let cursor: string | null = null
   for (let page = 0; page < MAX_LIST_PAGES; page++) {
     const reply = readRecord(
@@ -71,17 +76,26 @@ async function stillRunning(
       )
     )
     for (const terminal of Array.isArray(reply.data) ? reply.data : []) {
-      const processId = readRecord(terminal).processId
+      const { processId, itemId } = readRecord(terminal)
       if (typeof processId === 'string') {
-        running.add(processId)
+        terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
       }
     }
     cursor = typeof reply.nextCursor === 'string' ? reply.nextCursor : null
     if (cursor === null) {
-      return running
+      return terminals
     }
   }
   throw new Error('codex app-server listed more background terminals than Orca reads')
+}
+
+async function stillRunning(
+  rpc: CodexTerminalRpc,
+  threadId: string,
+  timeoutMs: number
+): Promise<Set<string>> {
+  const terminals = await readBackgroundTerminals(rpc, threadId, timeoutMs)
+  return new Set(terminals.map(({ processId }) => processId))
 }
 
 /** Every background terminal a thread still runs; none once the thread is unloaded (which ends
@@ -92,8 +106,7 @@ export async function listCodexThreadBackgroundTerminals(
   timeoutMs: number | undefined
 ): Promise<CodexBackgroundTerminal[] | null> {
   try {
-    const running = await stillRunning(rpc, threadId, boundedTimeout(timeoutMs))
-    return [...running].map((processId) => ({ threadId, processId }))
+    return await readBackgroundTerminals(rpc, threadId, boundedTimeout(timeoutMs))
   } catch (error) {
     if (terminalsAreGone(error)) {
       return []
@@ -198,4 +211,36 @@ export function startCodexTerminalStopProbe(
       })
     }
   })
+}
+
+/** Ends backgrounded commands without a process ID that Codex no longer lists (openai/codex#53488). */
+export function settleCodexUnprovenCommands(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  session: CodexSession,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): void {
+  for (const [threadId, itemIds] of session.backgroundTasks.takeUnprovenCommands()) {
+    void listCodexThreadBackgroundTerminals(session.connection, threadId, deps.requestTimeoutMs)
+      .then((terminals) => {
+        // A Codex that can't list terminals can't prove any command ended.
+        if (terminals && sessions.get(sessionId) === session && !session.ended) {
+          const listed = new Set(terminals.flatMap(({ itemId }) => itemId ?? []))
+          session.backgroundTasks.endUnlisted(threadId, itemIds, listed)
+          session.backgroundTasks.publishChildWork()
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof CodexAppServerTimeoutError) {
+          // A slow answer proves nothing; the session's next frame asks again.
+          session.backgroundTasks.markUnprovenCommands(threadId, itemIds)
+        } else {
+          deps.logger?.warn('Codex background commands could not be checked', {
+            scope: 'codex-background-terminals',
+            sessionId,
+            error
+          })
+        }
+      })
+  }
 }

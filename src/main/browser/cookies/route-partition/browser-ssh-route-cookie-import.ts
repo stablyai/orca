@@ -10,6 +10,8 @@ import {
   recordClientRouteCookieImportSource,
   sshCookieImportRoute
 } from '../client-route/client-route-cookie-import-source-store'
+import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -26,7 +28,12 @@ export type SshRouteCookieImportTarget = {
 }
 
 export function importCookiesIntoSshRoutePartition(
-  request: SshRouteCookieImportTarget & { browserFamily: string; browserProfile?: string }
+  request: SshRouteCookieImportTarget & {
+    browserFamily: string
+    browserProfile?: string
+    detectedBrowser?: DetectedBrowser
+    cookieImportOptions?: CookieImportOptions
+  }
 ): Promise<BrowserCookieImportResult> {
   return importIntoSshRoutePartition(request, async () => browserCookieImportSource(request))
 }

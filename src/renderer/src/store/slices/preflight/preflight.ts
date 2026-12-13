@@ -23,7 +23,7 @@ export type PreflightSlice = {
   preflightStatusError: string | null
   preflightStatusHost: PreflightStatusHost | null
 
-  /** `wakeWslDistro`: a user act (window focus, a click) that may start the focused workspace's stopped WSL distro. */
+  /** `wakeWslDistro`: a click meant to start the focused workspace's stopped WSL distro; focus is not one. */
   refreshPreflightStatus: (options?: { force?: boolean; wakeWslDistro?: boolean }) => Promise<void>
   invalidatePreflightStatus: () => void
 }
