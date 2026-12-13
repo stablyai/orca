@@ -27,3 +27,12 @@ describe('old Orca Cloud › MCP servers links', () => {
     expect(mcpServerSubPageFromNavigation({ sectionId: 'srv-1' }, local)?.id).toBe('srv-1')
   })
 })
+
+describe('old Orca Cloud › Skills, agents & memory links', () => {
+  it('land on the Orca Cloud part of Settings › Skills', () => {
+    expect(resolveCloudSettingsNavigationTarget({ pane: 'cloud-skills' }, true)).toEqual({
+      pane: 'share-skills',
+      sectionId: 'share-skills-orca-cloud'
+    })
+  })
+})

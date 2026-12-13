@@ -11,7 +11,10 @@ import {
   getOrcaCloudWorkspacesSearchEntries
 } from '@/components/settings/orca-cloud/orca-cloud-settings-search'
 import { getCloudAgentSignInsSearchEntries } from '@/components/settings/agent-accounts/agent-accounts-search'
-import { AGENT_ACCOUNTS_ORCA_CLOUD_PART } from '@/components/settings/orca-cloud/orca-cloud-settings-anchors'
+import {
+  AGENT_ACCOUNTS_ORCA_CLOUD_PART,
+  SKILLS_ORCA_CLOUD_PART
+} from '@/components/settings/orca-cloud/orca-cloud-settings-anchors'
 import { translate } from '@/i18n/i18n'
 import { canChoosePlan } from '@/lib/orca-cloud/orca-cloud-team-role'
 import type { Translate } from '@/i18n/use-translate'
@@ -20,15 +23,7 @@ import type {
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
-import {
-  BookOpenText,
-  Boxes,
-  Cloud,
-  CreditCard,
-  KeySquare,
-  LockKeyhole,
-  SquareTerminal
-} from 'lucide-react'
+import { Boxes, Cloud, CreditCard, KeySquare, LockKeyhole, SquareTerminal } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
 
 /** One home for everything Orca Cloud; only builds with a control plane show it. */
@@ -82,17 +77,6 @@ export function buildOrcaCloudSettingsSections(
       group
     },
     {
-      id: 'cloud-skills',
-      title: t('cloudAgentConfig.title', 'Skills, agents & memory'),
-      description: t(
-        'settings.orcaCloud.agentConfig.description',
-        'Skills, slash commands, subagents, output styles and memory from Claude and Codex on this computer, synced to your cloud workspaces.'
-      ),
-      icon: BookOpenText,
-      searchEntries: getOrcaCloudSkillsSearchEntries(),
-      group
-    },
-    {
       id: 'cloud-environments',
       title: t('settings.orcaCloud.environments.title', 'Cloud environments'),
       description: t(
@@ -131,6 +115,28 @@ export function buildOrcaCloudSettingsSections(
 }
 
 const ORCA_CLOUD_LEAD_IDS: readonly string[] = ['orca-account']
+
+/**
+ * One Skills page: Share skills (this computer's links) gains an Orca Cloud part, what this computer's
+ * skills, agents and memory sync to cloud workspaces (it was Orca Cloud › Skills, agents & memory).
+ */
+function skillsPage(section: SettingsNavSection): SettingsNavSection {
+  return {
+    ...section,
+    title: translate('settings.skills.oneTitle', 'Skills'),
+    description: translate(
+      'settings.skills.oneDescription',
+      'Share skills with an unlisted link, and choose which of this computer’s skills reach your cloud workspaces.'
+    ),
+    searchEntries: [
+      ...section.searchEntries,
+      ...getOrcaCloudSkillsSearchEntries().map((entry) => ({
+        ...entry,
+        targetSectionId: SKILLS_ORCA_CLOUD_PART
+      }))
+    ]
+  }
+}
 
 /** Where Plan & billing lives inside the combined Account + Billing page (scroll anchor). */
 export const ACCOUNT_BILLING_PLAN_ANCHOR = 'orca-account-plan-billing'
@@ -198,7 +204,9 @@ export function gatherOrcaCloudSettingsGroup(
           }
         : section.id === 'accounts'
           ? { ...section, searchEntries: [...section.searchEntries, ...cloudSignInEntries] }
-          : section
+          : section.id === 'share-skills'
+            ? skillsPage(section)
+            : section
     )
   const firstCloud = rest.findIndex((section) => section.group === 'orca-cloud')
   const at = firstCloud === -1 ? rest.length : firstCloud

@@ -14,7 +14,10 @@ import {
   ACCOUNT_BILLING_PLAN_ANCHOR,
   ACCOUNT_TEAM_ADMIN_ANCHOR
 } from './settings-navigation-orca-cloud-sections'
-import { AGENT_ACCOUNTS_ORCA_CLOUD_PART } from '../components/settings/orca-cloud/orca-cloud-settings-anchors'
+import {
+  AGENT_ACCOUNTS_ORCA_CLOUD_PART,
+  SKILLS_ORCA_CLOUD_PART
+} from '../components/settings/orca-cloud/orca-cloud-settings-anchors'
 
 function options(patch: Partial<SettingsNavigationBuildOptions>): SettingsNavigationBuildOptions {
   return {
@@ -47,7 +50,6 @@ describe('Orca Cloud settings group', () => {
     expect(sections.map((section) => section.id)).toEqual([
       'cloud-billing',
       'cloud-secrets',
-      'cloud-skills',
       'cloud-environments',
       'cloud-local-commands',
       'cloud-api-keys'
@@ -257,6 +259,21 @@ describe('one Orca Cloud group', () => {
     expect(cloud?.flatMap((entry) => entry.keywords ?? [])).toEqual(
       expect.arrayContaining(['subscription', 'chatgpt', 'setup-token', 'renew', 'agent accounts'])
     )
+  })
+
+  it('makes Share skills the one Skills page, finding the Orca Cloud sync on its part', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-skills'
+    )
+    const skills = gatherOrcaCloudSettingsGroup(
+      [...all, nav('share-skills', 'workflows')],
+      options({})
+    ).find((section) => section.id === 'share-skills')
+    expect(skills?.title).toBe('Skills')
+    expect(skills?.group).toBe('workflows')
+    expect(
+      skills?.searchEntries.some((entry) => entry.targetSectionId === SKILLS_ORCA_CLOUD_PART)
+    ).toBe(true)
   })
 
   it('finds Orca Cloud MCP servers on Settings › MCP servers, which has no Orca Cloud twin', () => {
