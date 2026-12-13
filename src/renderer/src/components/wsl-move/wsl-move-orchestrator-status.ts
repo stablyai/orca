@@ -8,6 +8,9 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
+import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
+import { showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
@@ -48,6 +51,10 @@ function announce(
     if (record.state.kind === before) {
       continue
     }
+    // Orca's own moves have a notice that stays until dismissed instead.
+    if (wslMoveVisibleNotice(record)) {
+      continue
+    }
     if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
@@ -73,10 +80,13 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     const next = byDistro(list)
     if (loaded) {
-      announce(useWslMoveOrchestratorStatus.getState().records, next)
+      const previous = useWslMoveOrchestratorStatus.getState().records
+      announce(previous, next)
+      refreshWslMoveHostCatalogs(previous, next)
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
+    showWslAutoMoveNotices(list)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
@@ -84,6 +94,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
       loaded = true
       // Main answers a list only once the saved choices are read.
       useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
+      showWslAutoMoveNotices(list)
     }
   })
   return () => {

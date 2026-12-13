@@ -48,6 +48,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       verifyDeferredPointerInComposer: (ptyId, pointer) =>
         this.verifyDeferredMailPointerInComposer(ptyId, pointer),
       canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+      readTypedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
       armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
         this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),

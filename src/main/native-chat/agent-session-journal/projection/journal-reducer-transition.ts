@@ -124,7 +124,6 @@ class JournalDraft {
       const proxy = new Proxy(target, {
         get: (_target, key, receiver) =>
           this.wrap(
-            // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: only Reflect.get forwards a raw string|symbol key with the proxy receiver.
             Reflect.get(current(), key, receiver),
             mark,
             path ? `${path}.${String(key)}` : String(key)

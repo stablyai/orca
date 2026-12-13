@@ -9,6 +9,7 @@ const POSIX_VERSION_MANAGER_BIN_DIRS = [
   '"$HOME/.bun/bin"',
   '"$HOME/.volta/bin"',
   '"$HOME/.asdf/shims"',
+  '"$HOME/.local/share/fnm/aliases/default/bin"',
   '"$HOME/.fnm/aliases/default/bin"',
   '"$HOME/.local/share/mise/shims"',
   '"$HOME"/.nvm/versions/node/*/bin',

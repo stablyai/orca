@@ -22,15 +22,13 @@ import {
 } from '../../../../../bots/bot-request-policy'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { RpcContext } from '../../../core'
 import {
   botAddressReach,
   readActingSender,
   receivingBot,
   refuse,
-  toOtherChat,
-  type ActingMail
+  toOtherChat
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
 import { botChatMailReachNow } from '../../bots-chats'
@@ -43,32 +41,12 @@ import { sessionCallerOf } from '../../../../orchestration/addressing/orchestrat
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
 import { groupRequestChat } from './bot-group-request-chat'
-import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import type { SendBotRequestArgs, SendToBotMail } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: RpcContext,
-  mail: ActingMail & {
-    params: SendParamsInput
-    from: string
-    to: string
-    routing: { run: RunRow | undefined }
-    /** `--chat new`: the request opens a new chat on the receiving bot. */
-    newChat?: boolean
-    /** Chosen by the sender (an item made for another bot), so it can find the mail it sent. */
-    messageId?: string
-    /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
-    holdNudge?: boolean
-  } & Pick<
-      SendBotRequestArgs,
-      | 'senderSnapshot'
-      | 'pairedSender'
-      | 'images'
-      | 'beforeAdmission'
-      | 'onAdmitted'
-      | 'chatPicked'
-      | 'homeOnceClosed'
-    >
+  mail: SendToBotMail
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -128,14 +106,14 @@ async function admitBotRequestMail(
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
-  const check = () => {
+  const check = (landsInOtherChat: boolean) => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
           enabled: runtime.bots.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
-          toOtherChat: toOtherChat(receiving, acting.sessionId),
+          toOtherChat: landsInOtherChat,
           type: params.type,
           fromWorker: acting.worker !== undefined,
           inGroup
@@ -146,11 +124,22 @@ async function admitBotRequestMail(
     }
     return { bot, purpose: params.type }
   }
-  const { bot: target, purpose } = check()
+  const namesOtherChat = toOtherChat(receiving, acting.sessionId)
+  const { bot: target, purpose } = check(namesOtherChat)
+  // Lets the asking worker's turn stop wait for the bot's answer.
+  const senderDispatchId =
+    purpose === 'question' && !args.pairedSender && !args.pairedDevice
+      ? acting.dispatchId
+      : undefined
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
   const landsIn = groupRequestChat(groupScope, args, target.name)
+  // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
+  const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
+  if (groupScope) {
+    check(landsInOtherChat)
+  }
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -212,7 +201,13 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const payload = botRequestPayload(record, messageId, args.from, args.images)
+  const questionLinked =
+    record.fromBotId !== null &&
+    record.fromBotId === record.toBotId &&
+    record.purpose === 'handoff' &&
+    record.answersRequest !== undefined &&
+    db.getBotRequest(record.answersRequest)?.purpose === 'question'
+  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -236,7 +231,7 @@ async function admitBotRequestMail(
       throw new OrchestrationError(recipient.code, recipient.message)
     }
     // The bot may have been paused or removed while the Chat was found.
-    check()
+    check(landsInOtherChat)
     runtimeBotGroups(runtime).assertPeerScope(groupScope)
     const mail = {
       id: messageId,
@@ -249,6 +244,7 @@ async function admitBotRequestMail(
       threadId: params.threadId,
       payload,
       orcaAuthored: 'bot-request' as const,
+      senderDispatchId,
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
@@ -271,7 +267,10 @@ async function admitBotRequestMail(
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
-      { message: exposeMessage(message), next: heldChatSentNext(record, held) },
+      {
+        message: exposeMessage(message),
+        next: heldChatSentNext(record, held, questionLinked)
+      },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {

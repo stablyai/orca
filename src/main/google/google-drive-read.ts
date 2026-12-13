@@ -9,12 +9,15 @@ import {
   DOC_TYPE,
   DRIVE,
   type DriveFile,
+  type DriveRef,
+  driveRef,
   EXPORTS,
   fileUrl,
   FOLDER_TYPE,
   getDriveFile,
-  requireDriveId,
+  requireDriveRef,
   SHEET_TYPE,
+  SHORTCUT_TYPE,
   SLIDES_TYPE,
   summarize
 } from './google-drive-files'
@@ -38,6 +41,20 @@ function mediaUrl(id: string): string {
   return url.toString()
 }
 
+/** The file whose content `ref` names: for a shortcut, its target, one hop as Drive resolves it. */
+async function contentFile(
+  api: GoogleApi,
+  ref: DriveRef
+): Promise<{ file: DriveFile; ref: DriveRef }> {
+  const file = await getDriveFile(api, ref.id, ref.headers)
+  const targetId = file.mimeType === SHORTCUT_TYPE ? file.shortcutDetails?.targetId : undefined
+  if (!targetId) {
+    return { file, ref }
+  }
+  const target = driveRef(targetId, file.shortcutDetails?.targetResourceKey)
+  return { file: await getDriveFile(api, target.id, target.headers), ref: target }
+}
+
 /** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
 function decodeFileText(data: Buffer): string {
   const text = decodeTextWithByteOrderMark(data)
@@ -51,10 +68,11 @@ function decodeFileText(data: Buffer): string {
 
 async function fileText(
   api: GoogleApi,
-  file: DriveFile
+  file: DriveFile,
+  { link, headers }: DriveRef
 ): Promise<{ text: string; source: string }> {
   const bytes = async (url: string) => ({
-    data: Buffer.from(await api.bytes('drive', url, DRIVE_READ_MAX_BYTES))
+    data: Buffer.from(await api.bytes('drive', url, { maxBytes: DRIVE_READ_MAX_BYTES, headers }))
   })
   if (file.mimeType === DOC_TYPE) {
     const { data } = await bytes(exportUrl(file.id, 'text/markdown'))
@@ -93,7 +111,7 @@ async function fileText(
   throw new GoogleToolError(
     file.mimeType === FOLDER_TYPE
       ? 'That is a folder. `orca drive list <folder>` shows what is in it.'
-      : `Orca can't show a ${file.mimeType} file as text. Save it with \`orca drive read ${file.id} --download\`.`
+      : `Orca can't show a ${file.mimeType} file as text. Save it with \`orca drive read ${link ? `"${link}"` : file.id} --download\`.`
   )
 }
 
@@ -101,19 +119,20 @@ export async function readDrive(
   api: GoogleApi,
   args: { ref: string; offset?: number }
 ): Promise<DriveReadView> {
-  const file = await getDriveFile(api, requireDriveId(args.ref))
+  const { file, ref } = await contentFile(api, requireDriveRef(args.ref))
   const { text, source } = await cachedFileText(
     {
       account: api.email,
       id: file.id,
       ...(file.modifiedTime ? { modifiedTime: file.modifiedTime } : {})
     },
-    () => fileText(api, file)
+    () => fileText(api, file, ref)
   )
   const page = pageOfText(text, args.offset)
   return {
     account: api.email,
     file: summarize(file),
+    ...(ref.link ? { ref: ref.link } : {}),
     source,
     text: page.text,
     ...(page.nextOffset !== undefined || (args.offset ?? 0) > 0
@@ -130,14 +149,19 @@ export async function readDrive(
 }
 
 export async function downloadDrive(api: GoogleApi, ref: string): Promise<DriveDownload> {
-  const file = await getDriveFile(api, requireDriveId(ref))
+  const {
+    file,
+    ref: { headers }
+  } = await contentFile(api, requireDriveRef(ref))
   const exported = EXPORTS[file.mimeType]
   if (!exported && file.mimeType.startsWith('application/vnd.google-apps.')) {
     throw new GoogleToolError(`Google can't save a ${file.mimeType} file as a download.`)
   }
   // The file itself goes back in the answer, so the answer's own cap applies.
   const data = Buffer.from(
-    await api.bytes('drive', exported ? exportUrl(file.id, exported.type) : mediaUrl(file.id))
+    await api.bytes('drive', exported ? exportUrl(file.id, exported.type) : mediaUrl(file.id), {
+      headers
+    })
   )
   const name =
     exported && !file.name.toLowerCase().endsWith(`.${exported.extension}`)

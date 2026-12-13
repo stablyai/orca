@@ -379,9 +379,15 @@ export function UsageLimitAutoContinueTool({
       </UsageLimitToolButton>
     )
   }
-  // Off with the setting off: the clock turns it on here, and the host schedules this chat. The
-  // host also says off for a chat it can't continue while the setting is on; that opens Settings.
-  if (auto.kind === 'off' && !settingOn) {
+  // Why resume: the global setting can't clear this chat's own cancel.
+  const resume = auto.kind === 'cancelled' ? auto.resume : undefined
+  if (resume || (auto.kind === 'off' && !settingOn)) {
+    const turnOn = (): void => {
+      if (!settingOn) {
+        turnOnUsageLimitAutoContinue()
+      }
+      resume?.()
+    }
     return (
       <UsageLimitToolButton
         label={t(
@@ -389,8 +395,8 @@ export function UsageLimitAutoContinueTool({
           'Auto-continue on reset'
         )}
         pressed={false}
-        disabled={disabled}
-        onClick={turnOnUsageLimitAutoContinue}
+        disabled={disabled || auto.resumeDisabled}
+        onClick={turnOn}
       >
         <Clock className="size-3.5" />
       </UsageLimitToolButton>

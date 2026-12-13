@@ -7,14 +7,7 @@ import {
 import type { Code, List, Nodes, RootContent, Table } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import { Square, SquareCheck } from 'lucide-react-native'
-import {
-  Pressable,
-  ScrollView,
-  Text as NativeText,
-  View,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
+import { Pressable, Text as NativeText, View, type StyleProp, type TextStyle } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
@@ -43,6 +36,7 @@ import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
+import { MobileMarkdownTable } from './MobileMarkdownTable'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -170,12 +164,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
   // A table keeps its own dark surface, so its spans keep the default palette.
   const cellCtx = { ...ctx, tone: DEFAULT_MARKDOWN_TONE }
   return (
-    <ScrollView
-      key={key}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.tableScroll}
-    >
+    <MobileMarkdownTable key={key} styles={styles}>
       <View style={styles.table}>
         {rows.map((cells, rowIndex) => (
           <View key={rowIndex} style={styles.tableRow}>
@@ -186,6 +175,8 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
                 style={[
                   styles.tableCell,
                   rowIndex === 0 ? styles.tableHeader : null,
+                  cellIndex === columnWidths.length - 1 ? styles.tableCellLastColumn : null,
+                  rowIndex === rows.length - 1 ? styles.tableCellLastRow : null,
                   scaledMarkdownText(styles.tableCell, ctx.textScale, ctx.lineSpacing),
                   ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
                   { width, textAlign: node.align?.[cellIndex] ?? 'left' }
@@ -197,7 +188,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
           </View>
         ))}
       </View>
-    </ScrollView>
+    </MobileMarkdownTable>
   )
 }
 

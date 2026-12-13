@@ -39,6 +39,8 @@ export function bindRun(
   const changed = new Set<string>()
   let movedLegacyMail = false
   let coordinatorBound = false
+  // Chats whose Other chats rows count workers on the Runs this call rebinds or unbinds.
+  const coordinatorSources = new Set<OrcaSessionId>()
   const runMailbox = `run:${params.runId}`
   this.db.exec('BEGIN IMMEDIATE')
   try {
@@ -48,6 +50,14 @@ export function bindRun(
       return undefined
     }
     const sameBinding = runBoundToCoordinator(run, coordinator)
+    const previous = runCoordinatorKey(run)
+    if (previous.orcaSessionId !== coordinator.orcaSessionId) {
+      for (const source of [previous.orcaSessionId, coordinator.orcaSessionId]) {
+        if (source !== null) {
+          coordinatorSources.add(source)
+        }
+      }
+    }
     const peerRun = this.getPeerRun(params.runId)
     if (peerRun && !sameBinding) {
       // A paired Orca's Run has that Orca as its only consumer; it never binds anything here.
@@ -154,13 +164,14 @@ export function bindRun(
         }
       )
     }
-    for (const address of this.unbindOtherRunsForCoordinator(coordinator, params.runId)) {
+    const unbound = this.unbindOtherRunsForCoordinator(coordinator, params.runId)
+    for (const address of unbound) {
       changed.add(address)
     }
-    for (const address of new Set([
-      mailboxAddressOf(runCoordinatorKey(run)),
-      mailboxAddressOf(coordinator)
-    ])) {
+    if (unbound.length > 0 && coordinator.orcaSessionId !== null) {
+      coordinatorSources.add(coordinator.orcaSessionId)
+    }
+    for (const address of new Set([mailboxAddressOf(previous), mailboxAddressOf(coordinator)])) {
       if (address === null) {
         continue
       }
@@ -206,7 +217,6 @@ export function bindRun(
         coordinator.paneKey !== null ||
         coordinator.orcaSessionId !== null
       this.fenceUnacknowledgedMailboxDeliveries(`run:${params.runId}`)
-      const previous = runCoordinatorKey(run)
       if (
         previous.orcaSessionId !== coordinator.orcaSessionId ||
         previous.terminalHandle !== coordinator.terminalHandle
@@ -218,7 +228,7 @@ export function bindRun(
         this.promoteLegacyCoordinatorMailForTakeover(params.runId, retainedCoordinatorHandle)
         movedLegacyMail = true
       }
-    } else if (runCoordinatorKey(run).orcaSessionId !== coordinator.orcaSessionId) {
+    } else if (previous.orcaSessionId !== coordinator.orcaSessionId) {
       // Same consumer: backfill the session id omitted by an older writer.
       changed.add(runMailbox)
       coordinatorBound = coordinator.orcaSessionId !== null
@@ -234,6 +244,9 @@ export function bindRun(
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error
+  }
+  for (const source of coordinatorSources) {
+    this.workerDockSources.invalidate(source)
   }
   if (movedLegacyMail) {
     // Legacy takeover moves mail between handles this call does not enumerate.

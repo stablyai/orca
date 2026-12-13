@@ -5,8 +5,8 @@ import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { useAppStore } from '@/store/index'
 import type { ConfirmationDialogRequest } from './ConfirmationDialogSurface'
+import { appStoreActions } from '@/store/actions'
 
 const LazyConfirmationDialogSurface = lazyWithRetry(
   () =>
@@ -25,9 +25,8 @@ export function ConfirmationDialogProvider({
   const [queue, setQueue] = useState<ConfirmationDialogRequest[]>([])
   const activeRequest = queue[0] ?? null
   const hasOpened = useLatchedOpen(activeRequest !== null)
-  const setContextualToursBlockingSurfaceVisible = useAppStore(
-    (s) => s.setContextualToursBlockingSurfaceVisible
-  )
+  const setContextualToursBlockingSurfaceVisible =
+    appStoreActions.setContextualToursBlockingSurfaceVisible
 
   useEffect(() => {
     // This dialog bypasses activeModal; block contextual tours explicitly while it is open.

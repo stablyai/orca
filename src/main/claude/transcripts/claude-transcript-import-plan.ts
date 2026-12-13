@@ -58,6 +58,7 @@ export function createClaudeTranscriptImportPlan(input: {
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
   runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
+  externalAuth?: () => boolean
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
@@ -135,7 +136,8 @@ export function createClaudeTranscriptImportPlan(input: {
   }
   const translator = createClaudeJournalTranslator({
     sink,
-    fallbackIdPrefix: `history:${input.providerSessionId}`
+    fallbackIdPrefix: `history:${input.providerSessionId}`,
+    ...(input.externalAuth ? { externalAuth: input.externalAuth } : {})
   })
   const idle = (observedAt = workAt) => {
     workAt = observedAt

@@ -13,6 +13,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -48,7 +49,7 @@ export const AUTOMATION_EVENT_TRIGGER_HANDLERS: Record<string, CommandHandler> =
   // The same on every host, so it answers without one unless --bot asks which connectors a bot has.
   'automations trigger-options': async ({ flags, client, json }) => {
     const source = parseAutomationEventSource(getOptionalStringFlag(flags, 'source'))
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const bot = selector ? await findBot(client, selector) : undefined
     const events = Object.fromEntries(
       offeredEventSources(source, bot).map((offered) => [offered, offeredEvents(offered, bot)])
