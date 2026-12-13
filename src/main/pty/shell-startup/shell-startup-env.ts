@@ -136,8 +136,11 @@ function expandShellWord(value: string, home: string): string {
   const segments = trimmed.match(SHELL_WORD_SEGMENT) ?? []
   if (segments.length < 2 || segments.join('') !== trimmed) {
     const { text, quoted } = unquoteShellValue(trimmed)
-    // Single quotes preserve HOME/tilde literally.
-    return quoted === "'" ? text : expandHome(text, home)
+    // Single quotes keep HOME and tilde literally; double quotes keep only the tilde.
+    if (quoted === "'") {
+      return text
+    }
+    return quoted === '"' ? expandHomeVariable(text, home) : expandHome(text, home)
   }
   // Adjacent quoted and bare parts form one word, e.g. "$HOME"/.config.
   return segments

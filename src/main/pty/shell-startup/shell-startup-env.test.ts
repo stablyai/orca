@@ -32,4 +32,11 @@ describe('readBashStartupEnvVar', () => {
     })
     expect(resolved).toEqual(values.map(() => `${dir}/.config`))
   })
+
+  it('keeps a tilde inside double quotes literal, as the shell does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    writeFileSync(join(dir, '.bash_profile'), 'export XDG_CONFIG_HOME="~/.config"\n')
+    expect(readBashStartupEnvVar('XDG_CONFIG_HOME', dir)).toBe('~/.config')
+  })
 })
