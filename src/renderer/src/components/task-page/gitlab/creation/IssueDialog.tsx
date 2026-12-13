@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   Dialog,
@@ -21,6 +22,7 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { LoaderCircle } from 'lucide-react'
+import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
 
 export function TaskPageGitLabIssueDialog({
   model
@@ -28,6 +30,9 @@ export function TaskPageGitLabIssueDialog({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const projectSelectId = useId()
+  const titleInputId = useId()
+  const descriptionInputId = useId()
   const {
     submitShortcutLabel,
     selectedRepos,
@@ -38,7 +43,7 @@ export function TaskPageGitLabIssueDialog({
     newGitLabIssueBody,
     setNewGitLabIssueBody,
     newGitLabIssueSubmitting,
-    setNewGitLabIssueRepoId,
+    setNewGitLabIssueRepoKey,
     newGitLabIssueTargetRepo,
     handleCreateNewGitLabIssue
   } = model
@@ -57,7 +62,8 @@ export function TaskPageGitLabIssueDialog({
       <DialogContent
         className="sm:max-w-2xl"
         onKeyDown={(event) => {
-          if (isScreenSubmitShortcut(event)) {
+          // Why: the title's Enter handler already submitted when it prevented the default.
+          if (!event.defaultPrevented && isScreenSubmitShortcut(event)) {
             event.preventDefault()
             submit()
           }
@@ -78,20 +84,30 @@ export function TaskPageGitLabIssueDialog({
         <div className="flex flex-col gap-3">
           {selectedRepos.length > 1 ? (
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-muted-foreground">
+              <label
+                htmlFor={projectSelectId}
+                className="text-[11px] font-medium text-muted-foreground"
+              >
                 {t('auto.components.TaskPage.00022ec0ba', 'Project')}
               </label>
               <Select
-                value={newGitLabIssueTargetRepo?.id}
-                onValueChange={setNewGitLabIssueRepoId}
+                value={
+                  newGitLabIssueTargetRepo
+                    ? getRepoHostIdentity(newGitLabIssueTargetRepo)
+                    : undefined
+                }
+                onValueChange={(key) => {
+                  const repo = selectedRepos.find((r) => getRepoHostIdentity(r) === key)
+                  setNewGitLabIssueRepoKey(repo ? getRepoHostIdentity(repo) : null)
+                }}
                 disabled={newGitLabIssueSubmitting}
               >
-                <SelectTrigger>
+                <SelectTrigger id={projectSelectId}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {selectedRepos.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
+                    <SelectItem key={getRepoHostIdentity(r)} value={getRepoHostIdentity(r)}>
                       <RepoBadgeLabel name={r.displayName} color={r.badgeColor} repo={r} />
                     </SelectItem>
                   ))}
@@ -100,10 +116,13 @@ export function TaskPageGitLabIssueDialog({
             </div>
           ) : null}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label htmlFor={titleInputId} className="text-[11px] font-medium text-muted-foreground">
               {t('auto.components.TaskPage.16cba35bee', 'Title')}
             </label>
             <Input
+              id={titleInputId}
+              required
+              aria-required
               autoFocus
               value={newGitLabIssueTitle}
               onChange={(e) => setNewGitLabIssueTitle(e.target.value)}
@@ -118,10 +137,14 @@ export function TaskPageGitLabIssueDialog({
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label
+              htmlFor={descriptionInputId}
+              className="text-[11px] font-medium text-muted-foreground"
+            >
               {t('auto.components.TaskPage.7f3f7b4c18', 'Description (optional, markdown)')}
             </label>
             <ImeTextarea
+              id={descriptionInputId}
               value={newGitLabIssueBody}
               onChange={(e) => setNewGitLabIssueBody(e.target.value)}
               placeholder={t('auto.components.TaskPage.34d97ca682', "What's going on?")}

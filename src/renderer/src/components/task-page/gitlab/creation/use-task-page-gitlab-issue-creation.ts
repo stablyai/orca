@@ -8,7 +8,9 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { HostScopedRepoKey } from '../../../../../../shared/repository/repo-host-identity'
 import { gitLabTaskRepoSelector } from '../use-task-page-gitlab-loading'
+import { pickGitLabIssueTargetRepo } from './gitlab-issue-target-repo'
 
 type GitLabIssueCreationInput = Pick<
   TaskPageJiraSummaryGenerationModel,
@@ -35,16 +37,11 @@ export function useTaskPageGitLabIssueCreation<Model extends GitLabIssueCreation
   const [newGitLabIssueTitle, setNewGitLabIssueTitle] = useState('')
   const [newGitLabIssueBody, setNewGitLabIssueBody] = useState('')
   const [newGitLabIssueSubmitting, setNewGitLabIssueSubmitting] = useState(false)
-  const [newGitLabIssueRepoId, setNewGitLabIssueRepoId] = useState<string | null>(null)
+  const [newGitLabIssueRepoKey, setNewGitLabIssueRepoKey] = useState<HostScopedRepoKey | null>(null)
 
-  // Why: mixed selections can include GitHub repos; prefer one that already listed GitLab rows.
   const newGitLabIssueTargetRepo = useMemo(
-    () =>
-      selectedRepos.find((r) => r.id === newGitLabIssueRepoId) ??
-      selectedRepos.find((r) => gitlabItems.some((item) => item.repoId === r.id)) ??
-      selectedRepos[0] ??
-      null,
-    [gitlabItems, newGitLabIssueRepoId, selectedRepos]
+    () => pickGitLabIssueTargetRepo(selectedRepos, gitlabItems, newGitLabIssueRepoKey),
+    [gitlabItems, newGitLabIssueRepoKey, selectedRepos]
   )
 
   const handleCreateNewGitLabIssue = useCallback(async (): Promise<void> => {
@@ -111,8 +108,8 @@ export function useTaskPageGitLabIssueCreation<Model extends GitLabIssueCreation
     newGitLabIssueBody,
     setNewGitLabIssueBody,
     newGitLabIssueSubmitting,
-    newGitLabIssueRepoId,
-    setNewGitLabIssueRepoId,
+    newGitLabIssueRepoKey,
+    setNewGitLabIssueRepoKey,
     newGitLabIssueTargetRepo,
     handleCreateNewGitLabIssue
   })
