@@ -135,7 +135,8 @@ function formatMessageTypeLabel(type: string | null): string | null {
 function extractMailItemFields(
   text: string | null,
   member: OrchestrationMailMessage,
-  shortened: boolean
+  shortened: boolean,
+  showJson: boolean
 ): { type: string | null; subject: string; body: string } {
   if (!text || !member.content) {
     return { type: null, subject: '', body: '' }
@@ -150,7 +151,9 @@ function extractMailItemFields(
     bodyParts.push(rawBody)
   }
   const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
-  const payload = rawPayload?.trim() ? mailPayloadDisplayText(rawPayload) : null
+  const payload = rawPayload?.trim()
+    ? mailPayloadDisplayText(rawPayload, showJson, (member.content.payload?.[1] ?? 0) > limit)
+    : null
   if (payload) {
     bodyParts.push(payload)
   }
@@ -177,7 +180,8 @@ function fallbackSender(address: string): AgentMessageSender {
 export function foldedMailCard(
   blocks: readonly NativeChatBlock[],
   from: AgentMessageSource,
-  shortened = false
+  shortened = false,
+  showJson = false
 ): FoldedMailCardModel | null {
   if (from.orchestration?.message !== 'mail-notice') {
     return null
@@ -201,7 +205,7 @@ export function foldedMailCard(
       seenAddresses.add(member.from)
       distinctSenders.push(sender)
     }
-    const fields = extractMailItemFields(rawText, member, shortened)
+    const fields = extractMailItemFields(rawText, member, shortened, showJson)
     return {
       messageId: member.messageId,
       from: member.from,

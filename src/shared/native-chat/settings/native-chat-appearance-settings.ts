@@ -45,6 +45,7 @@ export type NativeChatGlobalSettings = {
   nativeChatPromptSuggestions?: boolean
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
+  nativeChatShowMailJson?: boolean
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */

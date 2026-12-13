@@ -33,7 +33,8 @@ function historicalMailText(text: string, mail: OrchestrationMailMessage): strin
 export function orchestrationMailDisplayText(
   text: string,
   mail: OrchestrationMailMessage,
-  shortened: boolean
+  shortened: boolean,
+  showJson = false
 ): string | undefined {
   if (!mail.content) {
     return historicalMailText(text, mail)
@@ -62,7 +63,8 @@ export function orchestrationMailDisplayText(
     }
     const fieldText = text.slice(start, Math.min(end, limit))
     const value = field === 'subject' ? collapseRepeatedReplyPrefixes(fieldText) : fieldText
-    const shown = value && field === 'payload' ? mailPayloadDisplayText(value) : value
+    const shown =
+      value && field === 'payload' ? mailPayloadDisplayText(value, showJson, end > limit) : value
     if (shown) {
       parts.push(shown)
     }

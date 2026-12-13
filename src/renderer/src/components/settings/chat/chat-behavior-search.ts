@@ -215,6 +215,18 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  mailJson: {
+    targetSectionId: 'chat-mail-json',
+    title: translate('components.settings.nativeChat.mailJsonTitle', 'Show agent message JSON'),
+    description: translate(
+      'components.settings.nativeChat.mailJsonCopy',
+      'Show JSON payloads attached to agent messages. JSON in the message body is always visible.'
+    ),
+    keywords: translateSearchKeyword(
+      'components.settings.nativeChat.mailJsonSearchPayload',
+      'payload'
+    )
+  },
   promptSuggestions: {
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),

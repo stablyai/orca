@@ -283,6 +283,22 @@ export function ChatBehaviorSetting({
         />
       </SearchableSetting>
       <SearchableSetting
+        {...entries.mailJson}
+        id={entries.mailJson.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.mailJson.title}
+          description={entries.mailJson.description}
+          checked={settings.nativeChatShowMailJson === true}
+          ariaLabel={entries.mailJson.title}
+          onChange={() =>
+            updateSettings({ nativeChatShowMailJson: settings.nativeChatShowMailJson !== true })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
         {...entries.promptSuggestions}
         id={entries.promptSuggestions.targetSectionId}
         forceVisible={forceVisible}

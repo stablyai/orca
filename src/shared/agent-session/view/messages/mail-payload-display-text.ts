@@ -1,7 +1,6 @@
-/** Orca's instructions to the receiving agent travel as the payload; they are not for people. */
-function isAgentRequestPayload(payload: string): boolean {
-  if (!payload.startsWith('{"botRequest":')) {
-    return false
+function isJsonPayload(payload: string, truncated: boolean): boolean {
+  if (truncated) {
+    return /^\s*[[{]/.test(payload)
   }
   try {
     JSON.parse(payload)
@@ -12,8 +11,12 @@ function isAgentRequestPayload(payload: string): boolean {
 }
 
 /** A mail payload as a fenced block, or null when it is not shown. */
-export function mailPayloadDisplayText(payload: string): string | null {
-  if (isAgentRequestPayload(payload)) {
+export function mailPayloadDisplayText(
+  payload: string,
+  showJson: boolean,
+  truncated: boolean
+): string | null {
+  if (!showJson && isJsonPayload(payload, truncated)) {
     return null
   }
   let length = 3

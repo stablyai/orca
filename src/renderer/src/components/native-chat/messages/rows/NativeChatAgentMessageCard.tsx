@@ -21,11 +21,8 @@ import {
   agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
-import {
-  foldedMailCard,
-  foldedMailSenderLabel
-} from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
+import { foldedMailSenderLabel } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
+import { useFoldedMail, useAgentMessageText } from './use-agent-message-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
@@ -97,10 +94,7 @@ export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.
   const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
   const target = owner?.target ?? runtimeContext?.target
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
-  const folded = useMemo(
-    () => (unfoldedForFind ? null : foldedMailCard(message.blocks, from, message.shortened)),
-    [message.blocks, from, message.shortened, unfoldedForFind]
-  )
+  const folded = useFoldedMail(message, from, unfoldedForFind)
   if (folded) {
     return (
       <NativeChatFoldedMailCard
@@ -131,10 +125,7 @@ function SingleAgentMessageCard({
 }): React.JSX.Element {
   const t = useTranslate()
   // A sender's status change redraws the row; the body's text and first line are read once per body.
-  const text = useMemo(
-    () => agentMessageTranscriptText(message.blocks, from, message.shortened),
-    [message.blocks, from, message.shortened]
-  )
+  const text = useAgentMessageText(message, from)
   const worker = agentMessageSessionWorker(message, useNativeChatWorkers())
   const sender = agentMessagePrimarySender(from)
   const dispatchId = message.agentStartDispatchId ?? worker?.dispatchId
@@ -329,7 +320,7 @@ function MergedAgentMessage({
   const t = useTranslate()
   const from = message.from
   const heading = from && agentMessageHeading(from, message)
-  const text = agentMessageTranscriptText(message.blocks, from, message.shortened)
+  const text = useAgentMessageText(message, from)
   return (
     <>
       <p className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground-faint">
