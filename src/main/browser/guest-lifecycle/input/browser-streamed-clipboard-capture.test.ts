@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent, WebContents } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
 import {
   addBrowserClipboardViewer,
   beginStreamedBrowserClipboardCapture,
@@ -9,6 +9,12 @@ import {
   handleStreamedBrowserClipboardIpc,
   STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS
 } from './browser-streamed-clipboard-capture'
+import { runWithViewerClipboardCapture } from './browser-streamed-clipboard-rpc'
+import {
+  handleStreamedBrowserClipboardAckIpc,
+  setBrowserClipboardServerPageCheck,
+  shouldEnableStreamedBrowserClipboardOnFrameQuery
+} from './browser-streamed-clipboard-arming'
 
 const makeGuest = (id: number) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies id and EventEmitter methods used by clipboard capture.
@@ -134,5 +140,83 @@ describe('streamed browser clipboard capture boundaries', () => {
     expect(viewer.mock.calls).toEqual([['before alert'], ['late alert']])
     stop()
     g.emit('destroyed')
+  })
+
+  it('binds arm acks to sender frame, bounds stalled frames once, skips unviewed desktop tabs, and disarms on last-viewer detach', async () => {
+    const makeFrame = (url: string) => {
+      const sent: unknown[][] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies WebFrameMain fields read by clipboard arming.
+      const frame = {
+        url,
+        isDestroyed: () => false,
+        send: (_channel: string, ...args: unknown[]) => sent.push(args)
+      } as unknown as WebFrameMain
+      return { frame, sent }
+    }
+    const desktopA = makeFrame('https://example.com')
+    const desktopB = makeFrame('https://example.com/sub')
+    const desktopMain = Object.assign(desktopA.frame, {
+      framesInSubtree: [desktopA.frame, desktopB.frame]
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies id, isDestroyed, mainFrame, and EventEmitter methods.
+    const guest = Object.assign(new EventEmitter(), {
+      id: 1004,
+      isDestroyed: () => false,
+      mainFrame: desktopMain
+    }) as unknown as WebContents & EventEmitter
+    const serverPages = new Set<number>()
+    setBrowserClipboardServerPageCheck((id) => serverPages.has(id))
+    try {
+      shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopA.frame)
+      shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopB.frame)
+
+      // Unviewed desktop tab does not arm on capture input.
+      await runWithViewerClipboardCapture(guest, true, async () => ({}))
+      expect([desktopA.sent, desktopB.sent]).toEqual([[], []])
+
+      const sendAck = (sender: { id: number }, senderFrame: WebFrameMain, ackId: unknown): void => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies sender and senderFrame for ack verification.
+        const event = { sender, senderFrame } as unknown as IpcMainEvent
+        handleStreamedBrowserClipboardAckIpc(event, ackId)
+      }
+      // Ack must match both guest and exact senderFrame; a stalled frame only waits once per document.
+      const stop = addBrowserClipboardViewer(guest.id, { pairedDeviceId: 'v1', write: () => {} })
+      vi.useFakeTimers()
+      try {
+        let done = false
+        const firstRun = runWithViewerClipboardCapture(guest, true, async () => ({
+          ok: true
+        })).then(() => {
+          done = true
+        })
+        const ackA = desktopA.sent[0]?.[1]
+        // Spoofed guest and spoofed sibling frame must be ignored.
+        sendAck({ id: 9999 }, desktopA.frame, ackA)
+        sendAck(guest, desktopB.frame, ackA)
+        // Real frame A ack resolves A; stalled frame B resolves at the timeout.
+        sendAck(guest, desktopA.frame, ackA)
+        await Promise.resolve()
+        expect(done).toBe(false)
+        await vi.advanceTimersByTimeAsync(150)
+        await firstRun
+        expect(done).toBe(true)
+
+        // Subsequent capture does not re-stall or re-send to already-sent frames.
+        await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
+        expect([desktopA.sent.length, desktopB.sent.length]).toEqual([1, 1])
+      } finally {
+        vi.useRealTimers()
+      }
+
+      // Disarm works for server pages as well as desktop tabs when the last viewer detaches.
+      serverPages.add(guest.id)
+      stop()
+      expect(desktopA.sent.at(-1)).toEqual([false])
+      expect(desktopB.sent.at(-1)).toEqual([false])
+      expect(shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopA.frame)).toBe(false)
+    } finally {
+      setBrowserClipboardServerPageCheck(null)
+      guest.emit('destroyed')
+    }
   })
 })
