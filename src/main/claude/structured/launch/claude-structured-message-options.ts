@@ -253,62 +253,68 @@ export async function dispatchClaudeMessage(
   logger: StructuredAgentSessionLogger = defaultLogger
 ): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
   let ranOptions: Record<string, string> = {}
-  const outcome = await dispatchClaudeTurn(session, input, async () => {
-    try {
-      input.signal?.throwIfAborted()
-      input.onInputPreparation?.()
-      let steers =
-        session.translator?.openTurnHasInputWork === true &&
-        input.body.from?.orchestration?.message !== 'mail-notice'
-      if (steers) {
-        await waitForPromiseWithSignal(
-          backgroundClaudeWorkForSteer(session, input, logger),
-          input.signal
-        )
-        // The turn can end during the wait; then this is a plain send with its own choices.
-        steers = session.translator?.openTurnHasInputWork === true
-      }
-      // Input joining a running turn runs on the choices Claude already has;
-      // new choices apply at the next new turn.
-      const messageOptions =
-        session.translator?.openTurnHasInputWork ||
-        session.translator?.commandTurnId ||
-        claudeStartedUnechoedSend(session)
-          ? undefined
-          : input.executionOptions
-      // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.
-      await (messageOptions !== undefined
-        ? applyClaudeMessageOptions(session, messageOptions, timeoutMs, input.signal)
-        : // A steer too: no input goes out in a looser mode than the one picked.
-          waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal).then(
-            () => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
-          ))
-      input.signal?.throwIfAborted()
-      await input.beforeDispatch?.()
-      input.onExecutionSnapshot?.()
-      ranOptions = claudeExecutionObservations(session)
-      if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
-        delete ranOptions.model
-      }
-      return { steers }
-    } catch (error) {
-      neverThrowingStructuredAgentSessionLogger(logger).warn(
-        'applying Claude message choices failed',
-        {
-          scope: 'claude-message-options',
-          sessionId: input.sessionId,
-          clientMessageId: input.clientMessageId,
-          error
+  const outcome = await dispatchClaudeTurn(
+    session,
+    input,
+    async () => {
+      try {
+        input.signal?.throwIfAborted()
+        input.onInputPreparation?.()
+        let steers =
+          session.translator?.openTurnHasInputWork === true &&
+          input.body.from?.orchestration?.message !== 'mail-notice'
+        if (steers) {
+          await waitForPromiseWithSignal(
+            backgroundClaudeWorkForSteer(session, input, logger),
+            input.signal
+          )
+          // The turn can end during the wait; then this is a plain send with its own choices.
+          steers = session.translator?.openTurnHasInputWork === true
         }
-      )
-      throw error instanceof AgentSessionOptionRejectedError ||
-        error instanceof AgentSessionPreDispatchError ||
-        error instanceof StructuredAgentSessionInputNotAdmitted ||
-        isAbortSignalReason(input.signal, error)
-        ? error
-        : new AgentSessionOptionRejectedError(error)
-    }
-  })
+        // Input joining a running turn runs on the choices Claude already has;
+        // new choices apply at the next new turn.
+        const messageOptions =
+          session.translator?.openTurnHasInputWork ||
+          session.translator?.commandTurnId ||
+          claudeStartedUnechoedSend(session)
+            ? undefined
+            : input.executionOptions
+        // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.
+        await (messageOptions !== undefined
+          ? applyClaudeMessageOptions(session, messageOptions, timeoutMs, input.signal)
+          : // A steer too: no input goes out in a looser mode than the one picked.
+            waitForPromiseWithSignal(
+              applyKeptClaudeModeOwed(session, timeoutMs),
+              input.signal
+            ).then(() => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)))
+        input.signal?.throwIfAborted()
+        await input.beforeDispatch?.()
+        input.onExecutionSnapshot?.()
+        ranOptions = claudeExecutionObservations(session)
+        if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
+          delete ranOptions.model
+        }
+        return { steers }
+      } catch (error) {
+        neverThrowingStructuredAgentSessionLogger(logger).warn(
+          'applying Claude message choices failed',
+          {
+            scope: 'claude-message-options',
+            sessionId: input.sessionId,
+            clientMessageId: input.clientMessageId,
+            error
+          }
+        )
+        throw error instanceof AgentSessionOptionRejectedError ||
+          error instanceof AgentSessionPreDispatchError ||
+          error instanceof StructuredAgentSessionInputNotAdmitted ||
+          isAbortSignalReason(input.signal, error)
+          ? error
+          : new AgentSessionOptionRejectedError(error)
+      }
+    },
+    { logger }
+  )
   // Keep an explicit snapshot, even empty, to prevent fallback to configured choices.
   return outcome.state === 'accepted' || outcome.state === 'admitted'
     ? { ...outcome, ranOptions }

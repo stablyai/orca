@@ -1,5 +1,4 @@
 import { finished } from 'node:stream/promises'
-import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
   openClaudeStreamJsonConnection,
   type ClaudeStreamJsonConnection,
@@ -53,23 +52,10 @@ export function keptClaudeAgentRelay(
   return isKeptConnection(connection) ? connection.kept : null
 }
 
-/** The one note a chat shows when its kept agent couldn't take a message and a new one did; every
- *  message that agent turned away shares it. */
-export function noteKeptClaudeAgentReplaced(session: {
-  events: StructuredAgentSessionEventSink | undefined
-  acquisitionGeneration: string
-}): void {
-  session.events?.appendItem(
-    { provider: 'orca', clientMessageId: `kept-agent-replaced:${session.acquisitionGeneration}` },
-    {
-      kind: 'status',
-      tone: 'neutral',
-      text: 'Orca restarted this chat\u2019s agent to send your message.'
-    },
-    { turnScope: { kind: 'thread' } }
-  )
-  session.events?.publish()
-}
+export {
+  noteFaultedClaudeAgentReplaced,
+  noteKeptClaudeAgentReplaced
+} from './claude-agent-replacement-note'
 
 function isKeptConnection(
   connection: ClaudeStreamJsonConnection
@@ -188,10 +174,14 @@ export async function openKeptClaudeAgentConnection(
   // A broken input leaves the agent waiting on answers it will never get: end it, so the chat's
   // next message starts a new one, rather than leave a turn stuck. Its end is a fault, not a close.
   let inputBroken = false
-  const inputBroke = (): void => {
+  let inputError: Error | null = null
+  const inputBroke = (error?: unknown): void => {
+    if (error instanceof Error) {
+      inputError ??= error
+    }
     if (!closing && terminalError === null) {
       inputBroken = true
-      void close().catch(() => false)
+      void closeConnection().catch(() => false)
     }
   }
   child.stdin.on('error', inputBroke)
@@ -240,7 +230,7 @@ export async function openKeptClaudeAgentConnection(
     readingBarrier = null
     responder.dispose()
     terminalError = withLostProviderOutcome(
-      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus),
+      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, inputError ?? undefined),
       child
     )
     keptQuery.close()
@@ -262,7 +252,7 @@ export async function openKeptClaudeAgentConnection(
       .finally(onEnd)
   })
 
-  const close: ClaudeStreamJsonConnection['close'] = (options) => {
+  const closeConnection: ClaudeStreamJsonConnection['close'] = (options) => {
     closePromise ??= (async () => {
       closing = true
       readingBarrier?.resolve()
@@ -280,6 +270,13 @@ export async function openKeptClaudeAgentConnection(
       return true
     })()
     return closePromise
+  }
+
+  // An explicit close (replacement or Stop) after an earlier input-fault close failed settles as
+  // requested so replacement handover can acquire a fresh agent.
+  const close: ClaudeStreamJsonConnection['close'] = (options) => {
+    inputBroken = false
+    return closeConnection(options)
   }
 
   // A message the agent provably never took is unwritten: the dispatch hands it to a new agent.
@@ -337,7 +334,7 @@ export async function openKeptClaudeAgentConnection(
       if (closing || terminalError || managed.rootVerdict === 'exited') {
         return Promise.reject(
           claudeUnwrittenUserMessageError(
-            terminalError ?? new Error('claude stream-json connection is closed')
+            terminalError ?? inputError ?? new Error('claude stream-json connection is closed')
           )
         )
       }

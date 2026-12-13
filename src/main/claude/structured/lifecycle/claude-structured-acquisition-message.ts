@@ -1,4 +1,8 @@
-import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
+import type {
+  ClaudeStreamJsonConnectionHandlers,
+  ClaudeStreamJsonLaunch
+} from '../../claude-stream-json-connection'
+import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
@@ -119,5 +123,19 @@ export function withoutKeptClaudeUsage<
       delete launch?.reportUsage
       return handlers.onReattach?.()
     }
+  }
+}
+
+export function claudeAcquisitionConnectionLaunch(
+  launch: ClaudeStructuredLaunch
+): ClaudeStreamJsonLaunch {
+  return {
+    pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+    ...(launch.prefixArgs ? { prefixArgs: launch.prefixArgs } : {}),
+    options: launch.options,
+    cwd: launch.cwd,
+    env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
+    ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
+    ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
   }
 }

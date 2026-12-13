@@ -7,7 +7,6 @@ import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
@@ -25,11 +24,13 @@ import * as journal from '../journal/claude-structured-session-journal-control'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
+import { logClaudeConnectionFault } from '../dispatch/claude-structured-dispatch-recovery'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
+  claudeAcquisitionConnectionLaunch,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-message'
@@ -190,35 +191,27 @@ export async function acquireClaudeSession({
     observedLeafUuid = launch.resumeLeafUuid
     const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
-      openChat(
-        {
-          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
-          cwd: launch.cwd,
-          env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
-          ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
+      openChat(claudeAcquisitionConnectionLaunch(launch), {
+        onMessage,
+        ...withoutKeptClaudeUsage(permissions.handlers, launched),
+        onFault: (error) => {
+          logClaudeConnectionFault(sessionId, error, deps.logger)
+          childFailed(error)
         },
-        {
-          onMessage,
-          ...withoutKeptClaudeUsage(permissions.handlers, launched),
-          onFault: childFailed,
-          onExit: permissions.closeThen((error, exit) => {
-            if (exit?.expected) {
-              naming?.failed()
-              callbacks.finishClose(sessionId, attempt)
-              return
-            }
-            childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
-            if (exits.get(sessionId)?.connection === attempt.connection) {
-              callbacks.finishClose(sessionId, attempt)
-            } else {
-              callbacks.handleExit(sessionId, attempt, error)
-            }
-          })
-        }
-      )
+        onExit: permissions.closeThen((error, exit) => {
+          if (exit?.expected) {
+            naming?.failed()
+            callbacks.finishClose(sessionId, attempt)
+            return
+          }
+          childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
+          if (exits.get(sessionId)?.connection === attempt.connection) {
+            callbacks.finishClose(sessionId, attempt)
+          } else {
+            callbacks.handleExit(sessionId, attempt, error)
+          }
+        })
+      })
     )
     attempt.connection = connection
     naming?.attach(connection)

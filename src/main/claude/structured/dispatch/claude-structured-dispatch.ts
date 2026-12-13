@@ -33,7 +33,6 @@ import {
   providerDiagnostic,
   type SubmissionRejectionFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   claudeUnwrittenUserMessageError,
   claudeUserMessageWasProvablyUnwritten
@@ -44,15 +43,20 @@ import {
   isAgentSessionOptionRejectedError
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
-import {
-  keptClaudeAgentRelay,
-  noteKeptClaudeAgentReplaced
-} from '../../relay/claude-kept-agent-connection'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   admitStructuredAgentSessionInput,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  claudeAgentCannotTake,
+  claudeWriteFailureContext,
+  claudeWriteFailureRejection,
+  faultedLiveClaudeAgent,
+  replaceUnusableClaudeAgent
+} from './claude-structured-dispatch-recovery'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -126,11 +130,6 @@ export function retireClaudeDispatchWaiters(session: ClaudeSession): void {
   }
 }
 
-function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchRejection {
-  console.warn('[claude-dispatch] message could not be handed to Claude:', error)
-  return claudeDispatchRejection(agentSessionFailureFact('writeFailed'))
-}
-
 export async function dispatchClaudeTurn(
   session: ClaudeSession,
   input: {
@@ -142,8 +141,14 @@ export async function dispatchClaudeTurn(
     signal?: AbortSignal
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   },
-  beforeDispatch?: () => Promise<{ steers: boolean }>
+  beforeDispatch?: () => Promise<{ steers: boolean }>,
+  options: {
+    logger?: StructuredAgentSessionLogger
+    replaceOnUnwritten?: boolean
+  } = {}
 ): Promise<AgentSessionDispatchOutcome> {
+  const failureContext = claudeWriteFailureContext(session, input, options.logger)
+  const replaceOnUnwritten = options.replaceOnUnwritten ?? true
   let content: unknown[]
   try {
     content = await claudeDispatchMessageContent(input.body)
@@ -241,9 +246,9 @@ export async function dispatchClaudeTurn(
       ) {
         throw error
       }
-      // A choice or message that never reached the kept agent; a CLI control error is reported as is.
-      if (keptClaudeAgentCannotTake(session, error)) {
-        return await replaceKeptClaudeAgent(session, error)
+      // A choice or message that never reached a kept or faulted live agent; a CLI control error is reported as is.
+      if (claudeAgentCannotTake(session, error)) {
+        return await replaceUnusableClaudeAgent(session, error, failureContext, replaceOnUnwritten)
       }
       if (error instanceof ClaudeEffortValidationError) {
         return {
@@ -264,7 +269,7 @@ export async function dispatchClaudeTurn(
           )
         }
       }
-      return { state: 'rejected', ...claudeWriteFailureRejection(error) }
+      return { state: 'rejected', ...claudeWriteFailureRejection(error, failureContext) }
     }
     const waiter = replay.waiter
     if (waiter.settledUuid) {
@@ -281,11 +286,11 @@ export async function dispatchClaudeTurn(
       forgetWaiter(session, waiter)
       forgetRetiredWaiter(session, waiter)
       waiter.resolve(null)
-      if (keptClaudeAgentRelay(session.connection)) {
-        return await replaceKeptClaudeAgent(session, error)
+      if (keptClaudeAgentRelay(session.connection) || faultedLiveClaudeAgent(session)) {
+        return await replaceUnusableClaudeAgent(session, error, failureContext, replaceOnUnwritten)
       }
       // Proven unwritten frames are rejected; ambiguous writes remain unknown.
-      return { state: 'rejected', ...claudeWriteFailureRejection(error) }
+      return { state: 'rejected', ...claudeWriteFailureRejection(error, failureContext) }
     }
     if (!waiter.retired) {
       retireWaiter(session, waiter)
@@ -297,27 +302,4 @@ export async function dispatchClaudeTurn(
   appContext?.delivered()
   // Admit on write: an echo may wait for the current turn; replay settles delivery later.
   return { state: 'admitted' }
-}
-
-/** Never written to the kept agent: it ended, or a write before the message never reached it. */
-function keptClaudeAgentCannotTake(session: ClaudeSession, error: unknown): boolean {
-  return (
-    keptClaudeAgentRelay(session.connection) !== null &&
-    (session.connection.closed ||
-      claudeUserMessageWasProvablyUnwritten(error) ||
-      (error instanceof Error && claudeUserMessageWasProvablyUnwritten(error.cause)))
-  )
-}
-
-/** The agent kept from before the restart can't take it: once it is proven ended, a new one does. */
-async function replaceKeptClaudeAgent(
-  session: ClaudeSession,
-  error: unknown
-): Promise<{ state: 'rejected' } & ReturnType<typeof claudeWriteFailureRejection>> {
-  if (!(await session.connection.close().catch(() => false))) {
-    // Still possibly running: a second agent beside it would split the conversation.
-    return { state: 'rejected', ...claudeWriteFailureRejection(error) }
-  }
-  noteKeptClaudeAgentReplaced(session)
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }

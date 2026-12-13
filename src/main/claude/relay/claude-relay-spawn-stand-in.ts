@@ -50,7 +50,8 @@ class StandInInput extends Writable {
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-    this.target?.destroy()
+    // Forward any write error so Node does not suppress target's 'error' event before listeners see it.
+    this.target?.destroy(error ?? undefined)
     callback(error)
   }
 }

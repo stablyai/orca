@@ -3,95 +3,43 @@ import { loadClaudeAgentSdk } from './claude-agent-sdk-loader'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
-import type { CanUseTool, OnUserDialog, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
 import { buildClaudeChildProcessEnv } from './child-process/claude-child-process-environment'
 import { withoutInheritedClaudeConfigDir } from './structured/launch/claude-config-dir-pin'
 import { withoutRejectedClaudeApiKey } from './configuration/claude-rejected-api-key'
-import {
-  createClaudeControlSurface,
-  type ClaudeControlSurface
-} from './sdk-transport/claude-agent-sdk-control-requests'
+import { createClaudeControlSurface } from './sdk-transport/claude-agent-sdk-control-requests'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { claudeChildCloseProven } from './child-process/claude-child-exit-proof-ladder'
 import { createClaudeCodeProcessSpawn } from './child-process/claude-agent-sdk-process-spawn'
 import {
   claudeUnwrittenUserMessageError,
   createClaudeUserMessageQueue
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
-import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import type {
+  ClaudeChildExitVerdict,
+  ClaudeStreamJsonConnection,
+  ClaudeStreamJsonConnectionHandlers,
+  ClaudeStreamJsonLaunch
+} from './claude-stream-json-connection-types'
+
+export type {
+  ClaudeChildExitVerdict,
+  ClaudeStreamJsonConnection,
+  ClaudeStreamJsonConnectionHandlers,
+  ClaudeStreamJsonLaunch
+}
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
-}
-
-export type ClaudeStreamJsonLaunch = {
-  /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
-  pathToClaudeCodeExecutable: string
-  prefixArgs?: readonly string[]
-  options: ClaudeStructuredSdkOptions
-  cwd: string
-  env?: Record<string, string>
-  /** Delete these keys after merging inherited and launch env. */
-  envToDelete?: readonly string[]
-  /** Runs with the child's final cwd and env just before it spawns. */
-  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
-  /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
-  relayChatKey?: string
-}
-
-export type ClaudeStreamJsonConnectionHandlers = {
-  onMessage?: (message: Record<string, unknown>) => void
-  /** Raw stdout before the SDK reads it, for state that must keep wire order with permission requests. */
-  onStdout?: (chunk: Buffer | string) => void
-  /** The connection is to an agent kept from before this app, ahead of any of its output; may
-   *  return a raw stdout observer for the kept connection. */
-  onReattach?: () => ((chunk: string) => void) | void
-  /** The SDK handles request IDs, aborts and deduplication; cannot combine with permissionPromptToolName. */
-  canUseTool?: CanUseTool
-  /** `request_user_dialog` control; the CLI only emits kinds declared in `supportedDialogKinds`. */
-  onUserDialog?: OnUserDialog
-  /** A transport/process fault; a physical root exit arrives marked observed and is followed by onExit. */
-  onFault?: (error: Error) => void
-  /** Report observed root exit once; expected stays true even after an unproven close attempt. */
-  onExit?: (error: Error, exit?: { expected: boolean }) => void
-}
-
-/** Root proof comes from our child handle or processless settlement; tree proof is independently verified. */
-export type ClaudeChildExitVerdict = {
-  root: DescendantTreeVerdict
-  tree: DescendantTreeVerdict
-  processless?: boolean
-  killDelivered?: true
-  outcomeLost?: true
-}
-
-export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
-  readonly pid: number | undefined
-  /** Settles once the CLI starts or its launch fails. */
-  readonly spawned?: Promise<void>
-  readonly closed: boolean
-  /** What the ladder has observed so far; read after a `close()` that returned false. */
-  readonly exitVerdict: ClaudeChildExitVerdict
-  readonly executableMissing?: boolean
-  /** Handed to the terminal host at quit, where the agent keeps running. */
-  readonly handedOff?: boolean
-  exited?: Promise<Error>
-  startupFailure?: () => Error | undefined
-  pauseReading?: () => void
-  resumeReading?: () => void
-  send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
-  /** Resolves true after processless settlement, or root exit plus observed tree exit. */
-  close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
 }
 
 export async function openClaudeStreamJsonConnection(
@@ -132,6 +80,7 @@ export async function openClaudeStreamJsonConnection(
   const exited = Promise.withResolvers<Error>()
   let closing = false
   let terminalError: Error | null = null
+  let transportFailure: Error | null = null
   let faultReported = false
   let exitReported = false
   let closePromise: Promise<boolean> | null = null
@@ -194,8 +143,15 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const handleTransportFailure = async (error: Error): Promise<void> => {
+    transportFailure ??= error
     if (!closing && managed.rootVerdict !== 'exited') {
-      await tree.reap()
+      if (spawner.relayed) {
+        // The daemon owns a relayed agent's process group, so tree.reap() is a no-op; ask the
+        // daemon to stop the agent without marking this fault as an expected close.
+        void managed.close().catch(() => undefined)
+      } else {
+        await tree.reap()
+      }
     }
     // A broken pipe can precede the same child's spawn failure or drained exit diagnostic.
     await withTimeout(managed.exitPromise, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, undefined)
@@ -231,14 +187,14 @@ export async function openClaudeStreamJsonConnection(
     }
   })()
 
-  managed.onExit(() => handleUnexpectedEnd())
+  managed.onExit(() => handleUnexpectedEnd(transportFailure ?? undefined))
   child.on('error', (error) => {
     if (!closing && managed.rootVerdict !== 'exited') {
       void tree.reap()
     }
     handleUnexpectedEnd(error)
   })
-  child.on('close', () => handleUnexpectedEnd(undefined, true))
+  child.on('close', () => handleUnexpectedEnd(transportFailure ?? undefined, true))
   child.stdin.on('error', (error) => {
     if (!closing) {
       void handleTransportFailure(error)
@@ -250,12 +206,13 @@ export async function openClaudeStreamJsonConnection(
       closing ||
       managed.rootVerdict === 'exited' ||
       terminalError ||
+      transportFailure ||
       child.stdin.destroyed ||
       !child.stdin.writable
     ) {
       return Promise.reject(
         claudeUnwrittenUserMessageError(
-          terminalError ?? new Error('claude stream-json connection is closed')
+          terminalError ?? transportFailure ?? new Error('claude stream-json connection is closed')
         )
       )
     }
@@ -309,7 +266,15 @@ export async function openClaudeStreamJsonConnection(
       return spawner.pid
     },
     get closed() {
-      return closing || managed.rootVerdict === 'exited' || terminalError !== null
+      return (
+        closing ||
+        managed.rootVerdict === 'exited' ||
+        terminalError !== null ||
+        transportFailure !== null
+      )
+    },
+    get faulted() {
+      return transportFailure !== null
     },
     get executableMissing() {
       return managed.executableMissing

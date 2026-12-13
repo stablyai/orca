@@ -193,13 +193,14 @@ export async function beginStructuredAgentSessionInputHandover(
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
               const ended = session.lastEndedChild
+              const replacedAfterExit = reason === 'replaced' && ended?.cause === 'exit'
               if (
                 !ownsInput() ||
                 session.child ||
                 !ended ||
                 !sameProviderChild(ended, binding) ||
                 !ended.rootGone ||
-                ended.cause !== 'evict'
+                (ended.cause !== 'evict' && !replacedAfterExit)
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
