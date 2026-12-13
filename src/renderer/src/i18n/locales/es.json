@@ -8254,6 +8254,7 @@
           "automationCreated": "Ocultar creados por automatizaciones",
           "cliCreated": "Hide CLI-created",
           "detachedHead": "Ocultar HEAD desacoplado",
+          "merged": "Ocultar fusionados",
           "keepDefaultBranch": "Excepto la rama predeterminada",
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo"
         },
@@ -8321,6 +8322,7 @@
           "automationCreated": "Ocultar creados por automatizaciones",
           "cliCreated": "Hide CLI-created",
           "detachedHead": "Ocultar HEAD desacoplado",
+          "merged": "Ocultar fusionados",
           "keepDefaultBranch": "Excepto la rama predeterminada",
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo",
           "otherClients": "Ocultar espacios de trabajo de otros clientes",

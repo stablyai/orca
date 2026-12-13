@@ -6,6 +6,10 @@ import {
   isCliCreatedWorkspace,
   isDetachedHeadWorkspace
 } from '../../../../../shared/worktree/visibility/workspace-kinds'
+import {
+  isMergedReviewFact,
+  readWorkspaceReviewFact
+} from '../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { revealRepoInProjectFilter } from '@/components/sidebar/worktree-list/controls/project-filter-reveal'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
@@ -37,5 +41,13 @@ export function liftSidebarFiltersHidingWorktree(wt: Worktree): void {
   }
   if (state.hideDetachedHeadWorkspaces && isDetachedHeadWorkspace(wt)) {
     state.setHideDetachedHeadWorkspaces(false)
+  }
+  if (
+    state.hideMergedWorkspaces &&
+    isMergedReviewFact(
+      readWorkspaceReviewFact(wt, getIndexedRepoMap(state.repos).get(wt.repoId), state.prCache)
+    )
+  ) {
+    state.setHideMergedWorkspaces(false)
   }
 }

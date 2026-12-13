@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { getGitHubPRCacheKeyCandidates } from '../../../../../../shared/github/cache/github-cache-key'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import {
   indexPendingVmCheckouts,
@@ -61,6 +62,7 @@ function makeVisibleOptions(
     hideAutomationGeneratedWorkspaces: false,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
+    hideMergedWorkspaces: false,
     hideWorkspacesFromOtherDevices: false,
     pairedDeviceIdsByEnvironment: EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: true,
@@ -89,6 +91,44 @@ function fullExpectedVisible(
 }
 
 describe('advanceIncrementalVisibleWorktrees', () => {
+  it('recomputes merged visibility as cached reviews and workspace branches change', () => {
+    const repo = makeRepo('r1', 'Repo One')
+    const reviewed = makeWorktree({
+      id: 'reviewed',
+      repoId: repo.id,
+      branch: 'refs/heads/reviewed'
+    })
+    const closed = makeWorktree({ id: 'closed', repoId: repo.id, branch: 'refs/heads/closed' })
+    const [reviewedKey] = getGitHubPRCacheKeyCandidates(repo, 'reviewed')
+    const [closedKey] = getGitHubPRCacheKeyCandidates(repo, 'closed')
+    const options = makeVisibleOptions(new Map([[repo.id, repo]]), {
+      hideMergedWorkspaces: true,
+      prCache: { [closedKey]: { data: { state: 'closed' } } }
+    })
+    const rows = { [repo.id]: [reviewed, closed] }
+    const sortedIds = ['|reviewed', '|closed']
+    const advance = (
+      previous: IncrementalVisibleWorktreesState | null,
+      worktrees = rows,
+      view = options
+    ) => advanceIncrementalVisibleWorktrees(previous, worktrees, sortedIds, view, EMPTY_HIDDEN_VM)
+
+    const initial = advance(null)
+    expect(initial.visibleWorktrees).toEqual([reviewed, closed])
+
+    const mergedOptions = {
+      ...options,
+      prCache: { ...options.prCache, [reviewedKey]: { data: { state: 'merged' } } }
+    }
+    const merged = advance(initial, rows, mergedOptions)
+    expect(merged.visibleWorktrees).toEqual([closed])
+
+    const switched = { ...reviewed, branch: 'refs/heads/new-branch' }
+    expect(
+      advance(merged, { [repo.id]: [switched, closed] }, mergedOptions).visibleWorktrees
+    ).toEqual([switched, closed])
+  })
+
   it('swaps updated visible rows in place, reuses array for hidden updates, and reorders without lineage', () => {
     const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
     const options = makeVisibleOptions(repoMap)

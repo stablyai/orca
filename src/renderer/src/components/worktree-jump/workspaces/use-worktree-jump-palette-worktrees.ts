@@ -42,6 +42,7 @@ export function useWorktreeJumpPaletteWorktrees({
   hideAutomationGeneratedWorkspaces,
   hideCliCreatedWorkspaces,
   hideDetachedHeadWorkspaces,
+  hideMergedWorkspaces,
   hideWorkspacesFromOtherDevices,
   showSleepingWorkspaces,
   alwaysShowDefaultBranchWorkspace,
@@ -109,6 +110,7 @@ export function useWorktreeJumpPaletteWorktrees({
         hideCliCreatedWorkspaces,
         hideDetachedHeadWorkspaces,
         hideWorkspacesFromOtherDevices,
+        hideMergedWorkspaces,
         filterRepoIds: [],
         visibleHostIds: null
       },
@@ -121,7 +123,8 @@ export function useWorktreeJumpPaletteWorktrees({
         ptyIdsByTabId,
         browserTabsByWorktree,
         worktreeIdsWithLiveAgent,
-        worktreeIdsWithStructuredChat
+        worktreeIdsWithStructuredChat,
+        prCache: hideMergedWorkspaces ? prCache : null
       })
     )
     return filterPredicate ? visible.filter(filterPredicate.matchesWorktree) : visible
@@ -134,6 +137,8 @@ export function useWorktreeJumpPaletteWorktrees({
     hideCliCreatedWorkspaces,
     hideDefaultBranchWorkspace,
     hideDetachedHeadWorkspaces,
+    hideMergedWorkspaces,
+    prCache,
     hideWorkspacesFromOtherDevices,
     pairedDeviceIdsByEnvironment,
     ptyIdsByTabId,

@@ -130,6 +130,7 @@ export const WORKSPACE_VIEW_OPTIONS = [
     section: 'filters',
     label: 'Except default branch'
   },
+  { key: 'hideMergedWorkspaces', section: 'filters', label: 'Hide merged' },
   { key: 'hideDefaultBranchWorkspace', section: 'filters', label: 'Hide default branch' },
   {
     key: 'hideAutomationGeneratedWorkspaces',
@@ -172,6 +173,7 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   hideSleepingWorkspaces: () => true,
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
+  hideMergedWorkspaces: () => true,
   hideDefaultBranchWorkspace: () => true,
   hideAutomationGeneratedWorkspaces: () => true,
   hideCliCreatedWorkspaces: () => true,

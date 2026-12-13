@@ -9080,6 +9080,7 @@
           "automationCreated": "Durch Automatisierungen erstellte Arbeitsbereiche ausblenden",
           "cliCreated": "Per CLI erstellte Arbeitsbereiche ausblenden",
           "detachedHead": "Losgelösten HEAD ausblenden",
+          "merged": "Zusammengeführte Arbeitsbereiche ausblenden",
           "keepDefaultBranch": "Außer Standard-Branch",
           "keepDefaultBranchAria": "Standard-Branch sichtbar lassen, während ruhende Arbeitsbereiche ausgeblendet werden"
         },
@@ -9146,6 +9147,7 @@
           "automationCreated": "Durch Automatisierungen erstellte Arbeitsbereiche ausblenden",
           "cliCreated": "Per CLI erstellte Arbeitsbereiche ausblenden",
           "detachedHead": "Losgelösten HEAD ausblenden",
+          "merged": "Zusammengeführte Arbeitsbereiche ausblenden",
           "keepDefaultBranch": "Außer Standard-Branch",
           "keepDefaultBranchAria": "Standard-Branch sichtbar lassen, während ruhende Arbeitsbereiche ausgeblendet werden",
           "otherClients": "Arbeitsbereiche anderer Clients ausblenden",

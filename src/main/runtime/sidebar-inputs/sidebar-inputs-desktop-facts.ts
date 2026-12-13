@@ -43,6 +43,7 @@ export const SIDEBAR_VIEW_UI_FIELDS = [
   'hideAutomationGeneratedWorkspaces',
   'hideCliCreatedWorkspaces',
   'hideDetachedHeadWorkspaces',
+  'hideMergedWorkspaces',
   'hideWorkspacesFromOtherDevices',
   'filterRepoIds',
   'collapsedGroups',

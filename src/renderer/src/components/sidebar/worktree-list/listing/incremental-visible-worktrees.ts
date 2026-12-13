@@ -3,11 +3,11 @@ import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidde
 import type { PendingVmCheckoutIndex } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
 import { countRepoStats } from './incremental-stamp-sort-delta'
+import { haveSameVisibilityFields } from './incremental-visible-worktree-fields'
 
 export type IncrementalVisibleWorktreesState = {
   readonly rowsByRepo: Record<string, Worktree[]>
@@ -48,6 +48,8 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
     a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
     a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
+    a.hideMergedWorkspaces === b.hideMergedWorkspaces &&
+    a.prCache === b.prCache &&
     a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
     a.repoMap === b.repoMap &&
@@ -61,29 +63,6 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
     a.sortedByHostIdentity === b.sortedByHostIdentity &&
     sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
-  )
-}
-
-function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: boolean): boolean {
-  return (
-    a.id === b.id &&
-    a.instanceId === b.instanceId &&
-    a.hostId === b.hostId &&
-    a.repoId === b.repoId &&
-    a.path === b.path &&
-    a.isArchived === b.isArchived &&
-    a.removing === b.removing &&
-    a.removalRecorded === b.removalRecorded &&
-    a.isMainWorktree === b.isMainWorktree &&
-    a.ephemeralVmCheckoutMode === b.ephemeralVmCheckoutMode &&
-    a.automationProvenance === b.automationProvenance &&
-    a.cliProvenance === b.cliProvenance &&
-    a.creatorProvenance === b.creatorProvenance &&
-    a.runtimeOwnerEnvironmentId === b.runtimeOwnerEnvironmentId &&
-    a.taskFolderMembers === b.taskFolderMembers &&
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolved rows may carry inline lineage read by getSameStoreLineageParent.
-    (a as WorktreeWithInlineLineage).lineage === (b as WorktreeWithInlineLineage).lineage &&
-    (!checkBranchAndHead || (a.branch === b.branch && a.head === b.head))
   )
 }
 
@@ -101,7 +80,8 @@ function collectVisibilitySafeReplacements(
   prevByRepo: Record<string, Worktree[]>,
   prevRepoKeyCount: number,
   nextByRepo: Record<string, Worktree[]>,
-  checkBranchAndHead: boolean
+  checkBranchAndHead: boolean,
+  checkLinkedPR: boolean
 ): WorktreeReplacement[] | 'fallback' {
   if (prevByRepo === nextByRepo) {
     return []
@@ -130,7 +110,7 @@ function collectVisibilitySafeReplacements(
       if (prevW === nextW) {
         continue
       }
-      if (!haveSameVisibilityFields(prevW, nextW, checkBranchAndHead)) {
+      if (!haveSameVisibilityFields(prevW, nextW, checkBranchAndHead, checkLinkedPR)) {
         return 'fallback'
       }
       replacements.push({ prev: prevW, next: nextW })
@@ -267,12 +247,15 @@ export function advanceIncrementalVisibleWorktrees(
   }
 
   const checkBranchAndHead =
-    options.hideDefaultBranchWorkspace || options.hideDetachedHeadWorkspaces
+    options.hideDefaultBranchWorkspace ||
+    options.hideDetachedHeadWorkspaces ||
+    options.hideMergedWorkspaces
   const replacements = collectVisibilitySafeReplacements(
     prev.rowsByRepo,
     prev.repoKeyCount,
     worktreesByRepo,
-    checkBranchAndHead
+    checkBranchAndHead,
+    options.hideMergedWorkspaces
   )
   if (replacements === 'fallback') {
     return fullComputeVisibleWorktrees(worktreesByRepo, sortedIds, options, hiddenVmCheckouts)

@@ -15313,6 +15313,7 @@
           "automationCreated": "Ocultar criados por automação",
           "cliCreated": "Ocultar criados por CLI",
           "detachedHead": "Ocultar HEAD desanexado",
+          "merged": "Ocultar mesclados",
           "keepDefaultBranch": "Exceto a branch padrão",
           "keepDefaultBranchAria": "Manter a branch padrão visível ao ocultar espaços de trabalho em suspensão"
         },
@@ -15623,6 +15624,7 @@
           "automationCreated": "Ocultar criados por automação",
           "cliCreated": "Ocultar criados por CLI",
           "detachedHead": "Ocultar HEAD desanexado",
+          "merged": "Ocultar mesclados",
           "keepDefaultBranch": "Exceto a branch padrão",
           "keepDefaultBranchAria": "Manter a branch padrão visível ao ocultar espaços de trabalho em suspensão",
           "otherClients": "Ocultar espaços de trabalho de outros clientes",

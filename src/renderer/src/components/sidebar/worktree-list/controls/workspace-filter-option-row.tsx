@@ -3,6 +3,7 @@ import {
   CalendarClock,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   MonitorSmartphone,
   Moon,
   SquareTerminal
@@ -23,6 +24,7 @@ export type WorkspaceFilterOptionKey = Extract<
   | 'hideCliCreatedWorkspaces'
   | 'hideWorkspacesFromOtherDevices'
   | 'hideDetachedHeadWorkspaces'
+  | 'hideMergedWorkspaces'
 >
 
 type FilterRow = {
@@ -60,6 +62,13 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
     indented: true,
     checked: (state) => state.alwaysShowDefaultBranchWorkspace,
     set: (next) => useAppStore.getState().setAlwaysShowDefaultBranchWorkspace(next)
+  },
+  hideMergedWorkspaces: {
+    icon: <GitMerge className="size-3.5" />,
+    label: () =>
+      translate('auto.components.sidebar.SidebarWorkspaceFilterSection.merged', 'Hide merged'),
+    checked: (state) => state.hideMergedWorkspaces,
+    set: (next) => useAppStore.getState().setHideMergedWorkspaces(next)
   },
   hideDefaultBranchWorkspace: {
     icon: <GitBranch className="size-3.5" />,

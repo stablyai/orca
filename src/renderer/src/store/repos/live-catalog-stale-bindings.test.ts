@@ -86,6 +86,7 @@ function sidebarRowIds(state: AppState): string[] {
     hideAutomationGeneratedWorkspaces: false,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
+    hideMergedWorkspaces: false,
     hideWorkspacesFromOtherDevices: false,
     pairedDeviceIdsByEnvironment: EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     repoMap: new Map(state.repos.map((repo) => [repo.id, repo])),
