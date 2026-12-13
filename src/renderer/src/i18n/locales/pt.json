@@ -18522,6 +18522,7 @@
         "b15ceb409d": "Buscar issues do GitHub...",
         "eee4df4c66": "Buscar PRs do GitHub...",
         "e592d99051": "Todos os sites do Jira",
+        "jiraSiteLabel": "Site do Jira",
         "d09b7631b7": "Falha ao mudar de site do Jira.",
         "8029e2bd4d": "Selecione uma equipe do Linear para abrir no Linear",
         "609532fae7": "Falha ao salvar a origem de tarefa padrão.",

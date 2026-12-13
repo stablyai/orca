@@ -4620,6 +4620,7 @@
         "b15ceb409d": "GitHub 이슈 검색...",
         "eee4df4c66": "GitHub PR 검색...",
         "e592d99051": "모든 Jira 사이트",
+        "jiraSiteLabel": "Jira 사이트",
         "d09b7631b7": "Jira 사이트를 전환하지 못했습니다.",
         "8029e2bd4d": "Linear에서 열려면 하나의 Linear 팀을 선택하세요.",
         "609532fae7": "기본 작업 소스를 저장하지 못했습니다.",

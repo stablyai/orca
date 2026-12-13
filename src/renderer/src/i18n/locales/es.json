@@ -4702,6 +4702,7 @@
         "b15ceb409d": "Buscar issues de GitHub...",
         "eee4df4c66": "Buscar PRs de GitHub...",
         "e592d99051": "Todos los sitios de Jira",
+        "jiraSiteLabel": "Sitio de Jira",
         "d09b7631b7": "No se pudo cambiar el sitio de Jira.",
         "8029e2bd4d": "Selecciona un equipo de Linear para abrirlo en Linear",
         "609532fae7": "No se pudo guardar la fuente de tarea predeterminada.",
