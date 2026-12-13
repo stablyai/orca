@@ -57,6 +57,8 @@ export const EXECUTION_HOST_METHODS = [
   'automation.runNow',
   'automation.runs',
   'browser.back',
+  // Reads the page's selection for the phone's clipboard; gated on browser.copy-selection.v1. Phones never get browser.eval.
+  'browser.copySelection',
   // Gated on browser.certificate-trust.v1; older hosts refuse it here, which the phone treats as unavailable.
   'browser.certificate.proceed',
   'browser.dialogAccept',

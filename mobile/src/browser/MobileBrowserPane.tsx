@@ -35,6 +35,7 @@ import {
   browserReload,
   browserStop
 } from './page-interaction/mobile-browser-command-operations'
+import { useMobileBrowserCopySelection } from './page-interaction/use-mobile-browser-copy-selection'
 import { resolveMobileBrowserAddressSync } from './pane-view/mobile-browser-address-sync'
 import { MobileBrowserPaneView } from './pane-view/MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './page-interaction/use-mobile-browser-interactions'
@@ -45,6 +46,7 @@ import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary
 import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
+  BROWSER_COPY_SELECTION_RUNTIME_CAPABILITY,
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
 } from '../../../src/shared/browser/runtime/browser-runtime-capabilities'
@@ -309,6 +311,10 @@ export function MobileBrowserPane({
       browserReload.interpret(await browserReload.request(rpc, page, options))
     )
   }, [controlsDisabled, runPageCommand])
+  // An older paired desktop relaying to a newer server refuses browser.copySelection from a phone.
+  const copySelectionRelayed = useRouteRelaysCapability(BROWSER_COPY_SELECTION_RUNTIME_CAPABILITY)
+  const copySelection = useMobileBrowserCopySelection({ sendBrowserRequest, onToast })
+
   // As on desktop, the reload button doubles as Stop while the page loads.
   // An older paired desktop relaying to a newer server refuses browser.stop from a phone.
   const stopRelayed = useRouteRelaysCapability(BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY)
@@ -375,6 +381,7 @@ export function MobileBrowserPane({
       proceedCertificate={proceedCertificate}
       reconnectStream={reconnectStream}
       reloadPage={reloadPage}
+      copySelection={hostSupport.copySelection && copySelectionRelayed ? copySelection : null}
       showStop={showStop}
       stopPage={stopPage}
       streamStopped={streamStopped}

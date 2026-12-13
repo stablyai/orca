@@ -69,6 +69,7 @@ export class RuntimeBrowserCommands {
   readonly browserCaptureStop: RuntimeBrowserCapture['browserCaptureStop']
   readonly browserConsoleLog: RuntimeBrowserCapture['browserConsoleLog']
   readonly browserEval: RuntimeBrowserCapture['browserEval']
+  readonly browserCopySelection: RuntimeBrowserCapture['browserCopySelection']
   readonly browserNetworkLog: RuntimeBrowserNetwork['browserNetworkLog']
   readonly browserForward: RuntimeBrowserNavigation['browserForward']
   readonly browserCookieGet: RuntimeBrowserNetwork['browserCookieGet']
@@ -220,6 +221,7 @@ export class RuntimeBrowserCommands {
     this.browserCaptureStop = capture.browserCaptureStop.bind(capture)
     this.browserConsoleLog = capture.browserConsoleLog.bind(capture)
     this.browserEval = capture.browserEval.bind(capture)
+    this.browserCopySelection = capture.browserCopySelection.bind(capture)
     this.browserNetworkLog = network.browserNetworkLog.bind(network)
     this.browserForward = navigation.browserForward.bind(navigation)
     this.browserCookieGet = network.browserCookieGet.bind(network)

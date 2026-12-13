@@ -2534,7 +2534,12 @@
       "addressPlaceholder": "Search or enter address"
     },
     "pageMenu": {
-      "desktopSite": "Desktop site"
+      "desktopSite": "Desktop site",
+      "copySelection": "Copy selection",
+      "selectionCopied": "Selection copied",
+      "noSelection": "Select text on the page first.",
+      "selectionTooLarge": "The selection is too large to copy.",
+      "copySelectionFailed": "Couldn't copy the selection"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

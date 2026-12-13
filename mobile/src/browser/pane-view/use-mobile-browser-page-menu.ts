@@ -1,4 +1,11 @@
-import { ArrowRight, Copy, ExternalLink, Monitor, ShieldAlert } from 'lucide-react-native'
+import {
+  ArrowRight,
+  ClipboardCopy,
+  Copy,
+  ExternalLink,
+  Monitor,
+  ShieldAlert
+} from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -16,6 +23,7 @@ export function useMobileBrowserPageMenu({
   browserViewMode,
   selectBrowserViewMode,
   goForward,
+  copySelection,
   proceedUnsafe,
   onToast
 }: {
@@ -25,6 +33,8 @@ export function useMobileBrowserPageMenu({
   browserViewMode: MobileBrowserViewMode
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
   goForward: () => void
+  /** Null when the host cannot copy a page's selection. */
+  copySelection: (() => void) | null
   proceedUnsafe: (() => void) | null
   onToast: (message: string, durationMs?: number) => void
 }): ActionSheetAction[][] {
@@ -51,7 +61,17 @@ export function useMobileBrowserPageMenu({
       checked: browserViewMode === 'web',
       disabled: controlsDisabled,
       onPress: () => selectBrowserViewMode(browserViewMode === 'web' ? 'mobile' : 'web')
-    }
+    },
+    ...(copySelection
+      ? [
+          {
+            id: 'copySelection',
+            label: t('browser.pageMenu.copySelection', 'Copy selection'),
+            icon: ClipboardCopy,
+            onPress: copySelection
+          }
+        ]
+      : [])
   ]
   const link: ActionSheetAction[] = [
     ...(blank

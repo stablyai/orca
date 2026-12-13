@@ -99,6 +99,12 @@ export const BROWSER_CORE_METHODS = [
     handler: async (params, { runtime, signal }) => runtime.browserEval(params, signal)
   }),
   defineMethod({
+    name: 'browser.copySelection',
+    ...notShared('workspace'),
+    params: BrowserTarget,
+    handler: async (params, { runtime, signal }) => runtime.browserCopySelection(params, signal)
+  }),
+  defineMethod({
     name: 'browser.tabList',
     ...notShared('workspace'),
     params: TabList,

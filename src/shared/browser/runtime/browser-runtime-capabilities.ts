@@ -61,6 +61,8 @@ export const BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY = 'browser.site-fit-width
 export const BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY = 'browser.stop-hard-reload.v1' as const
 // Older hosts refuse browser.stop from a phone, so the phone keeps Reload while a page loads.
 export const BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY = 'browser.mobile-stop.v1' as const
+// Older hosts have no browser.copySelection, so the phone cannot copy a streamed page's selection and hides the action.
+export const BROWSER_COPY_SELECTION_RUNTIME_CAPABILITY = 'browser.copy-selection.v1' as const
 // Older hosts refuse browser.tabCreate in the Floating Workspace, so the phone hides Browser there.
 export const BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY =
   'browser.floating-workspace.v1' as const

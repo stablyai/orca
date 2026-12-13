@@ -76,6 +76,8 @@ type MobileBrowserPaneViewProps = {
   setAddressValue: Dispatch<SetStateAction<string>>
   setLayout: Dispatch<SetStateAction<BrowserTouchLayout | null>>
   setViewportSurfaceNode: (node: HTMLDivElement | null) => void
+  /** Null while the host cannot copy a page's selection. */
+  copySelection: (() => void) | null
   showStop: boolean
   stopPage: () => void
   /** Why the host stopped the stream; the frame on screen is the last one it sent. */
@@ -124,6 +126,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     setAddressValue,
     setLayout,
     setViewportSurfaceNode,
+    copySelection,
     showStop,
     stopPage,
     streamStopped,
@@ -155,6 +158,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     browserViewMode,
     selectBrowserViewMode,
     goForward,
+    copySelection: copySelection && !controlsDisabled ? copySelection : null,
     proceedUnsafe: loadFailure?.proceedUnsafe ?? null,
     onToast
   })

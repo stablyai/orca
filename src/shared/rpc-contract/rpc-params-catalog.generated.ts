@@ -1682,6 +1682,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.cookie.delete': CookieDelete,
   'browser.cookie.get': CookieGet,
   'browser.cookie.set': CookieSet,
+  'browser.copySelection': BrowserTarget,
   'browser.dblclick': Element,
   'browser.dialogAccept': DialogAccept,
   'browser.dialogDismiss': ExpectUrlBrowserTarget,
