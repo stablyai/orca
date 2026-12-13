@@ -16668,6 +16668,16 @@
           "terminalUseSeparateLightTheme": "Separate Light Theme",
           "terminalWordSeparator": "Word Separator",
           "windowMaterial": "Window Material"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Customized for this repository",
+          "usingGlobalSettings": "Using global settings",
+          "repoCustomPrompt": "Repository custom prompt",
+          "orcaDefaultPrompt": "Orca default prompt",
+          "globalCustomPrompt": "Global custom prompt",
+          "noArgs": "No args",
+          "repoCustomArgs": "Repository custom args",
+          "globalCustomArgs": "Global custom args"
         }
       },
       "right": {
@@ -21735,6 +21745,16 @@
           "createWorktree": "Create worktree",
           "created": "Created worktree {{name}} in {{repo}}",
           "createFailed": "Could not create a worktree in {{repo}}."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "justNow": "just now",
+            "minutesAgo": "{{count}}m ago",
+            "hoursAgo": "{{count}}h ago",
+            "daysAgo": "{{count}}d ago",
+            "monthsAgo": "{{count}}mo ago",
+            "yearsAgo": "{{count}}y ago"
+          }
         }
       },
       "link": {
@@ -34886,6 +34906,11 @@
       "grok47": "xAI's latest frontier model",
       "grok46": "xAI's previous frontier model",
       "grok45": "An earlier xAI frontier model"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL host"
     }
   }
 }
