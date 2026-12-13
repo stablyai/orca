@@ -8,6 +8,7 @@ import {
   explorerBrowseWorktreeLabel,
   explorerBrowseWorktreePath,
   explorerBrowseWorktreeSameHost,
+  explorerBrowseWorktreeSubtitleHint,
   resolveExplorerBrowseWorktree,
   type WorktreeRowLike
 } from './file-explorer-browse-worktree'
@@ -116,6 +117,22 @@ describe('explorerBrowseWorktreePath', () => {
     expect(explorerBrowseWorktreePath({ path: '/p' })).toBe('/p')
     expect(explorerBrowseWorktreePath({ taskFolderRoot: undefined, path: undefined })).toBeNull()
     expect(explorerBrowseWorktreePath(null)).toBeNull()
+  })
+})
+
+describe('explorerBrowseWorktreeSubtitleHint', () => {
+  it('keeps the tail segments so the project folder stays visible', () => {
+    expect(
+      explorerBrowseWorktreeSubtitleHint('/home/yewenbin/work/data-platform/datav-engine')
+    ).toBe('…/data-platform/datav-engine')
+    expect(explorerBrowseWorktreeSubtitleHint('/repos/demo-repo')).toBe('/repos/demo-repo')
+    expect(explorerBrowseWorktreeSubtitleHint('/repos/a/b/c')).toBe('…/b/c')
+  })
+
+  it('tolerates blank and missing paths', () => {
+    expect(explorerBrowseWorktreeSubtitleHint('   ')).toBeUndefined()
+    expect(explorerBrowseWorktreeSubtitleHint(null)).toBeUndefined()
+    expect(explorerBrowseWorktreeSubtitleHint(undefined)).toBeUndefined()
   })
 })
 

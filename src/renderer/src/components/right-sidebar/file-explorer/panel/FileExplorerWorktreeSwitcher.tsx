@@ -12,6 +12,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BROWSE_WORKTREE_SEARCH_FROM,
+  explorerBrowseWorktreeSubtitleHint,
   type ExplorerBrowseWorktreeChoice
 } from '../navigation/file-explorer-browse-worktree'
 
@@ -87,7 +88,7 @@ export function FileExplorerWorktreeSwitcher({
           {triggerLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" sideOffset={4} className="w-64">
+      <DropdownMenuContent align="start" sideOffset={4} className="w-80">
         <div className="max-h-80 overflow-y-auto scrollbar-sleek">
           {searchable ? (
             <div className="sticky top-0 z-10 bg-popover p-1">
@@ -118,10 +119,15 @@ export function FileExplorerWorktreeSwitcher({
                 }}
               >
                 <Check className={cn('size-3 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
-                <span className="min-w-0 flex-1 truncate">
-                  {itemLabel}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{itemLabel}</span>
                   {choice.subtitle ? (
-                    <span className="ml-1 text-muted-foreground">{choice.subtitle}</span>
+                    <span
+                      className="truncate text-[11px] leading-4 text-muted-foreground"
+                      title={choice.subtitle}
+                    >
+                      {explorerBrowseWorktreeSubtitleHint(choice.subtitle)}
+                    </span>
                   ) : null}
                 </span>
               </DropdownMenuItem>
@@ -130,10 +136,15 @@ export function FileExplorerWorktreeSwitcher({
                 <TooltipTrigger asChild>
                   <DropdownMenuItem disabled>
                     <Check className="size-3 shrink-0 opacity-0" />
-                    <span className="min-w-0 flex-1 truncate">
-                      {choice.label}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{choice.label}</span>
                       {choice.subtitle ? (
-                        <span className="ml-1 text-muted-foreground">{choice.subtitle}</span>
+                        <span
+                          className="truncate text-[11px] leading-4 text-muted-foreground"
+                          title={choice.subtitle}
+                        >
+                          {explorerBrowseWorktreeSubtitleHint(choice.subtitle)}
+                        </span>
                       ) : null}
                     </span>
                     <span className="shrink-0 text-[10px] text-muted-foreground">

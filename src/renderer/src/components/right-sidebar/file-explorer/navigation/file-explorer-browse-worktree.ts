@@ -53,6 +53,23 @@ function hostIdOf(worktree: { hostId?: ExecutionHostId } | null | undefined): Ex
   return worktree?.hostId ?? LOCAL_EXECUTION_HOST_ID
 }
 
+/** A readable directory hint: the path's last segments, led by an ellipsis when cut, so the
+ *  project folder at the tail stays visible even in a narrow menu. */
+export function explorerBrowseWorktreeSubtitleHint(
+  path: string | null | undefined,
+  maxSegments = 2
+): string | undefined {
+  const value = path?.trim()
+  if (!value) {
+    return undefined
+  }
+  const segments = value.split('/').filter(Boolean)
+  if (segments.length <= maxSegments) {
+    return value
+  }
+  return `…/${segments.slice(-maxSegments).join('/')}`
+}
+
 /** Same execution host as the bot's worktree, so the panel's file owner serves both roots. */
 export function explorerBrowseWorktreeSameHost(
   worktree: { hostId?: ExecutionHostId } | null | undefined,
