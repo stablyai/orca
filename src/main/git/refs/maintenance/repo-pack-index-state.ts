@@ -67,11 +67,12 @@ export async function probeRepoPackIndexDirectoryCached(
 }
 
 /** Filesystem-only gate on an already-resolved common dir so small stores skip every Git probe. */
-export async function isPackStoreBelowThreshold(
+export async function readPackStoreCount(
   commonDir: string,
   packThreshold: number,
-  signal: AbortSignal
-): Promise<boolean> {
+  signal: AbortSignal,
+  kind: 'all' | 'eligible'
+): Promise<number | undefined> {
   const directory = (isWindowsAbsolutePathLike(commonDir) ? win32 : posix).join(
     commonDir,
     'objects',
@@ -79,10 +80,22 @@ export async function isPackStoreBelowThreshold(
   )
   const stamp = await readRepoPackDirectoryStamp(directory)
   if (!stamp) {
-    return true
+    return 0
   }
   const probe = await probeRepoPackIndexDirectoryCached(directory, stamp, packThreshold, signal)
-  return !probe.timedOut && !probe.protected && probe.packCountFloor < packThreshold
+  if (probe.timedOut || probe.protected) {
+    return undefined
+  }
+  return kind === 'eligible' ? probe.eligiblePackCountExact : probe.packCountFloor
+}
+
+export async function isPackStoreBelowThreshold(
+  commonDir: string,
+  packThreshold: number,
+  signal: AbortSignal
+): Promise<boolean> {
+  const count = await readPackStoreCount(commonDir, packThreshold, signal, 'all')
+  return count !== undefined && count < packThreshold
 }
 
 export function isMissingPackIndexPath(error: unknown): boolean {

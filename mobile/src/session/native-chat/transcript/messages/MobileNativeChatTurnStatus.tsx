@@ -22,7 +22,8 @@ import {
   scaledType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  turnLineHit
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
@@ -83,9 +84,10 @@ export function MobileNativeChatTurnStatus({
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
-  ) : (
+  ) : spinner ? (
     <View style={styles.identity}>{spinner}</View>
-  )
+  ) : // With no face and nothing spinning, an empty slot would indent the words off the prose edge.
+  null
 
   if (settled && onToggleExpanded) {
     return (
@@ -93,7 +95,7 @@ export function MobileNativeChatTurnStatus({
         style={({ pressed }) => [
           styles.row,
           styles.hit,
-          workedSeconds != null && styles.worked,
+          workedSeconds != null && (expanded ? styles.workedOpen : styles.worked),
           pressed && styles.pressed
         ]}
         onPress={onToggleExpanded}
@@ -118,14 +120,18 @@ export function MobileNativeChatTurnStatus({
           {label}
         </Text>
         <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight
+            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
       </Pressable>
     )
   }
 
   return (
-    <View style={[styles.row, workedSeconds != null && styles.worked]}>
+    <View style={[styles.row, styles.apart, workedSeconds != null && styles.worked]}>
       {identity}
       {bot ? spinner : null}
       {bot?.showName ? (
@@ -144,8 +150,8 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-// One 32 pt turn line on the prose edge. A bot's 20 pt face fills the glyph slot, so the name sits
-// on the same text column as the event lines under it.
+// One 32 pt turn line on the prose edge. A bot's 20 pt face or the live spinner fills the glyph slot, so
+// the words sit on the event lines' text column; with neither, they start on the prose edge like a reply.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
@@ -156,7 +162,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
   hit: turnLineHit,
-  worked: { paddingVertical: spacing.lg, marginVertical: 0 },
+  // Set apart from the message above it, live or settled.
+  apart: { paddingTop: spacing.sm },
+  // Collapsed, the reply comes next: 16 pt before it. Open, its own rows follow as one tight block, the way
+  // the activity rows under it stack.
+  worked: { paddingTop: spacing.sm, paddingBottom: spacing.lg, marginVertical: 0 },
+  workedOpen: { paddingTop: spacing.sm },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
     width: TRANSCRIPT_GLYPH_SLOT,

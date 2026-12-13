@@ -61,14 +61,30 @@ function subscribePreview(listener: () => void): () => void {
   return () => previewListeners.delete(listener)
 }
 
-const readPreview = (): SidebarKeyboardPreview | null => keyboardPreview
+// A valid preview elsewhere suppresses the open row without changing on every repeat.
+const elsewhere = Object.freeze({ worktreeId: null, executionHostId: null, botEntryKey: undefined })
 
-/** The held key's preview while it still holds: another input switching workspaces mid-hold voids it. */
 export function useSidebarKeyboardPreview(): SidebarKeyboardPreview | null {
-  const preview = useSyncExternalStore(subscribePreview, readPreview, readPreview)
+  return usePreviewSelection((preview) => preview)
+}
+
+export function useRowKeyboardPreview(
+  includes: ((preview: SidebarKeyboardPreview) => boolean) | null
+): SidebarKeyboardPreview | typeof elsewhere | null {
+  return usePreviewSelection((preview) =>
+    !preview || !includes ? null : includes(preview) ? preview : elsewhere
+  )
+}
+
+function usePreviewSelection<T>(select: (preview: SidebarKeyboardPreview | null) => T): T {
   const worktreeId = useAppStore(selectSidebarCycleOrigin)
   const executionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  return preview && isSidebarCycleOriginCurrent(preview.from, { worktreeId, executionHostId })
-    ? preview
-    : null
+  const read = (): T =>
+    select(
+      keyboardPreview &&
+        isSidebarCycleOriginCurrent(keyboardPreview.from, { worktreeId, executionHostId })
+        ? keyboardPreview
+        : null
+    )
+  return useSyncExternalStore(subscribePreview, read, read)
 }

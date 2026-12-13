@@ -9,6 +9,7 @@ import {
 } from './native-credential-codec'
 import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { markPublishedError } from './native-file-credential-stage'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -69,10 +70,13 @@ const NO_DIALOG = 36 // errSecInteractionNotAllowed: a locked keychain with no d
 
 /** The keychain refused agy's login or didn't answer: a dialog was denied, cancelled, left
  *  unanswered or couldn't be shown. */
-export class AntigravityKeychainAccessError extends Error {}
+export class AntigravityKeychainAccessError extends HostCopyError {
+  constructor(code: 'antigravityKeychainUnanswered' | 'antigravityKeychainDenied') {
+    super(code)
+  }
+}
 
-const unanswered = () =>
-  new AntigravityKeychainAccessError("The keychain didn't answer. Unlock it and try again.")
+const unanswered = () => new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
 
 /** A refused or unanswered keychain call, or null when the failure was something else. */
 function accessFailure(
@@ -82,9 +86,7 @@ function accessFailure(
     return unanswered()
   }
   if (result.code !== null && ACCESS_REFUSED.has(result.code)) {
-    return new AntigravityKeychainAccessError(
-      "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts."
-    )
+    return new AntigravityKeychainAccessError('antigravityKeychainDenied')
   }
   return null
 }
