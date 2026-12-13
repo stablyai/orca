@@ -788,6 +788,7 @@
     "bots.groups.stop",
     "bots.groups.turnRows",
     "bots.groups.update",
+    "bots.homeRotation.set",
     "bots.import.done",
     "bots.import.plan",
     "bots.import.sources",
