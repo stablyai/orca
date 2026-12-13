@@ -46,7 +46,7 @@ import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import { boardDrawerState } from './board-drawer-state'
+import { createBoardDrawerActions } from './board-drawer-state'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
@@ -271,13 +271,10 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       }
     },
 
-    agentDashboardDrawerOpen: false,
-    setAgentDashboardDrawerOpen: (open) => set(boardDrawerState('agentDashboardDrawerOpen', open)),
+    ...createBoardDrawerActions(set),
     agentDashboardDialogWorktreeId: null,
     setAgentDashboardDialogWorktreeId: (worktreeId) =>
       set({ agentDashboardDialogWorktreeId: worktreeId }),
-    botDashboardDrawerOpen: false,
-    setBotDashboardDrawerOpen: (open) => set(boardDrawerState('botDashboardDrawerOpen', open)),
     statusBarVisible: true,
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)
