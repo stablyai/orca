@@ -60,10 +60,6 @@ export type AntigravityAccountState = {
   /** Host only: new Gemini API key chats run on agy (in a home Orca owns) with the
    *  method and credential saved here. Absent from older hosts, which run them on the server. */
   chatKeyOnAgy?: boolean
-  /** Host only: chats sign in with this instead of agy's Google login, so they bill a key or a
-   *  Google Cloud project and spend none of these accounts' quota. Absent under Google sign-in,
-   *  from older hosts and WSL. */
-  chatBilledMethod?: 'gemini-api-key' | 'agent-platform'
   /** Host only: agy launches with AGY_ADC_AUTH, so it signs in with gcloud and leaves its Google
    *  login unrefreshed. Absent when unset and from older hosts. */
   agyAdcAuth?: true

@@ -122,7 +122,12 @@ export type UsageRateLimitMetadata = {
   signedOutAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
+  /** Antigravity: chats on this host sign in with this, so they bill a key or a Google Cloud
+   *  project and spend none of the plan these windows show. Older hosts omit it. */
+  chatBilledMethod?: AntigravityChatBilledMethod
 }
+
+export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'
 
 /** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */
 export type ProviderApiSpend = {

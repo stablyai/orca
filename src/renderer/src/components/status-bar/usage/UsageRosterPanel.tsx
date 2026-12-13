@@ -33,6 +33,9 @@ import { UsageNoteInfo } from './UsageNoteInfo'
 
 type ProviderId = ProviderRateLimits['provider']
 
+const DETAIL_CLASS = 'pl-[30px] text-[11px] break-words text-muted-foreground'
+const CAUTION_DETAIL_CLASS = 'pl-[30px] text-[11px] break-words text-status-warning-text'
+
 export function UsageRow({
   p,
   display,
@@ -176,7 +179,7 @@ export function UsageRow({
         )}
       </div>
       {state.detail ? (
-        <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
+        <span className={state.detailCaution ? CAUTION_DETAIL_CLASS : DETAIL_CLASS}>
           {state.detail}
         </span>
       ) : null}

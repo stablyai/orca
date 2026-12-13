@@ -20,6 +20,10 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/ho
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import {
+  onAntigravityChatAuthChanged,
+  savedChatAuthOverridesAgyHost
+} from '../../antigravity/antigravity-chat-route'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
@@ -49,6 +53,10 @@ export function createProviderAccountServices(
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
+  rateLimits.followAntigravityChatBilling(() => {
+    const chatAuth = store.getSettings().antigravityChatAuth
+    return savedChatAuthOverridesAgyHost(chatAuth) ? chatAuth.method : undefined
+  }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(

@@ -10,12 +10,15 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { formatApiSpendText } from './usage-chip-title'
+import { antigravityChatBillingWords } from '@/components/provider-accounts/antigravity-chat-billing-words'
 
 export type UsageRosterRowState = {
   kind: 'usage' | 'loading' | 'sign-in' | 'unavailable' | 'error' | 'empty'
   statusLabel: string | null
   /** A second line under the row, for context the label cannot fit. */
   detail?: string | null
+  /** The detail is a caution, not background. */
+  detailCaution?: true
   /** Longer explanation shown behind an info icon after the status label. */
   note?: string | null
 }
@@ -68,6 +71,20 @@ export function getUsageRosterRowState(
   provider: ProviderRateLimits,
   hasUsage: boolean,
   t: Translate = translate,
+  mode?: StatusBarUsageMode
+): UsageRosterRowState {
+  const state = getProviderRowState(provider, hasUsage, t, mode)
+  // Why every state: the plan's windows, or their absence, never say chats bill something else.
+  const chatBilling = antigravityChatBillingWords(provider.usageMetadata?.chatBilledMethod, t)
+  return chatBilling && !state.detail
+    ? { ...state, detail: chatBilling.sentence, detailCaution: true }
+    : state
+}
+
+function getProviderRowState(
+  provider: ProviderRateLimits,
+  hasUsage: boolean,
+  t: Translate,
   mode?: StatusBarUsageMode
 ): UsageRosterRowState {
   if (hasUsage) {

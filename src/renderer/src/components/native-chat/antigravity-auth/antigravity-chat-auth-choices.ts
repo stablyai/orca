@@ -41,17 +41,6 @@ export function antigravityChatAuthAlternatives(
   return alternatives
 }
 
-/** Whether a switch to `method` asks first: it restarts running chats (or can't rule them out), or
- *  it moves every chat on the host from a Google plan to pay-per-use billing. */
-export function antigravityAuthSwitchAsksFirst(
-  method: Method,
-  current: Pick<AntigravityChatAuthDetection, 'liveChats'> | null
-): boolean {
-  return (
-    !current || current.liveChats > 0 || method === 'gemini-api-key' || method === 'agent-platform'
-  )
-}
-
 export type AntigravityChatAuthMenuItem = {
   method: Method
   active: boolean

@@ -30,6 +30,7 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
+import { antigravityChatBillingWords } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
 import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
@@ -298,19 +299,7 @@ function AntigravitySwitcherForOwner({
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />
   }
 
-  // These meters are the Google accounts'; chats on a key or gcloud spend none of them.
-  const chatBilledNote =
-    state?.chatBilledMethod === 'gemini-api-key'
-      ? t(
-          'accounts.antigravity.chatsBilledToApiKey',
-          'Chats on this host are billed to your Gemini API key, not to these accounts.'
-        )
-      : state?.chatBilledMethod === 'agent-platform'
-        ? t(
-            'accounts.antigravity.chatsBilledToGcloud',
-            'Chats on this host are billed to your Google Cloud project, not to these accounts.'
-          )
-        : null
+  const chatBilling = antigravityChatBillingWords(antigravity.usageMetadata?.chatBilledMethod, t)
 
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0
   const resetCreditsFooter =
@@ -341,11 +330,11 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        changed || resetCreditsFooter || chatBilledNote ? (
+        changed || resetCreditsFooter || chatBilling ? (
           <div className="space-y-2">
             {resetCreditsFooter}
-            {chatBilledNote ? (
-              <p className="text-[11px] text-muted-foreground">{chatBilledNote}</p>
+            {chatBilling ? (
+              <p className="text-[11px] text-status-warning-text">{chatBilling.sentence}</p>
             ) : null}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">

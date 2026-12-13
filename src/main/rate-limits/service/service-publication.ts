@@ -1,4 +1,8 @@
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  AntigravityChatBilledMethod,
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
 import { RateLimitServiceReadings } from './service-readings'
@@ -12,6 +16,39 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
 
   setAccountUsageDeltasEnabled(read: () => boolean): void {
     this.accountUsageDeltasEnabled = read
+  }
+
+  private antigravityChatBilledMethod: () => AntigravityChatBilledMethod | undefined = () =>
+    undefined
+  private billedAntigravity: { source: ProviderRateLimits; published: ProviderRateLimits } | null =
+    null
+
+  /** Chats can bill a key or gcloud instead of the account whose plan the windows show. */
+  followAntigravityChatBilling(
+    read: () => AntigravityChatBilledMethod | undefined,
+    onChanged: (listener: () => void) => unknown
+  ): void {
+    this.antigravityChatBilledMethod = read
+    onChanged(() => this.pushToRenderer())
+  }
+
+  /** The Antigravity reading clients get; one object per reading, so republishing re-renders nothing. */
+  protected publishedAntigravity(): ProviderRateLimits | null {
+    const source = this.state.antigravity
+    const method = this.antigravityChatBilledMethod()
+    if (!source || !method) {
+      return source
+    }
+    const kept = this.billedAntigravity
+    if (kept?.source === source && kept.published.usageMetadata?.chatBilledMethod === method) {
+      return kept.published
+    }
+    const published = {
+      ...source,
+      usageMetadata: { ...source.usageMetadata, chatBilledMethod: method }
+    }
+    this.billedAntigravity = { source, published }
+    return published
   }
 
   private publicationPending = false
