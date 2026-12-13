@@ -4,20 +4,38 @@ import { join } from 'node:path'
 
 /**
  * Fails unless the commit holds each file and the checkout's copy of it is the commit's. A diff alone
- * would let an untracked file through: it shows no change against a commit that lacks it.
+ * would let an untracked file through: it shows no change against a commit that lacks it. It would also
+ * let a changed one through whose index entry is marked assume-unchanged or skip-worktree, so what is on
+ * disk is hashed and compared with the commit's blob, the index left out of it.
  */
 export function assertHeldUnchanged(upstream, revision, files) {
-  const held = new Set(
-    execFileSync('git', ['ls-tree', '-r', '-z', '--name-only', revision, '--', ...files], {
+  // Each row is `<mode> <type> <object>\t<file>`.
+  const held = new Map(
+    execFileSync('git', ['ls-tree', '-r', '-z', revision, '--', ...files], {
       cwd: upstream,
       encoding: 'utf8'
-    }).split('\0')
+    })
+      .split('\0')
+      .filter(Boolean)
+      .map((row) => {
+        const [meta, file] = row.split('\t')
+        return [file, meta.split(' ')[2]]
+      })
   )
   const unheld = files.filter((file) => !held.has(file))
   if (unheld.length > 0) {
     throw new Error(`Not held by ${revision}:\n${unheld.join('\n')}`)
   }
-  execFileSync('git', ['diff', '--quiet', revision, '--', ...files], { cwd: upstream })
+  const onDisk = execFileSync('git', ['hash-object', '--', ...files], {
+    cwd: upstream,
+    encoding: 'utf8'
+  })
+    .trim()
+    .split('\n')
+  const changed = files.filter((file, index) => onDisk[index] !== held.get(file))
+  if (changed.length > 0) {
+    throw new Error(`Changed since ${revision}:\n${changed.join('\n')}`)
+  }
 }
 
 /**

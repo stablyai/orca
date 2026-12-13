@@ -53,7 +53,19 @@ test('a bundled input is held by the revision, and the checkout holds the revisi
     /untracked\.ts/
   )
   fs.writeFileSync(path.join(root, 'mobile/src/tracked.ts'), 'export const a = 2\n')
-  assert.throws(() => assertHeldUnchanged(root, revision, ['mobile/src/tracked.ts']))
+  assert.throws(
+    () => assertHeldUnchanged(root, revision, ['mobile/src/tracked.ts']),
+    /Changed since/
+  )
+  // An index entry told to expect no change hides it from a diff. The file on disk is what is read.
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    git('update-index', flag, 'mobile/src/tracked.ts')
+    assert.throws(
+      () => assertHeldUnchanged(root, revision, ['mobile/src/tracked.ts']),
+      /Changed since[\s\S]*tracked\.ts/
+    )
+    git('update-index', '--no-assume-unchanged', '--no-skip-worktree', 'mobile/src/tracked.ts')
+  }
 })
 
 test('the bundles and their manifest are replaced together or not at all', (t) => {
