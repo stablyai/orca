@@ -112,7 +112,7 @@ export function OrcaCloudAccountsView({
     return (
       <section id={ORCA_CLOUD_ACCOUNTS_SECTION_ID} className="space-y-3">
         {header}
-        <OrcaCloudSignedOutNotice onConnected={actions.retryLoad} />
+        <OrcaCloudSignedOutNotice scope="agent-sign-ins" onConnected={actions.retryLoad} />
       </section>
     )
   }

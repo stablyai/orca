@@ -187,8 +187,9 @@ const SIGNED_OUT: OrcaProfileAuthStatus = {
   persistence: 'encrypted'
 }
 
+/** Signed out: each page's row says what it shows once signed in; one sign-in button. */
 export const signedOut = defineFixture({
-  width: 784,
+  width: 780,
   store: { orcaProfileAuthStatus: SIGNED_OUT },
   render: () => (
     <Page
@@ -196,13 +197,42 @@ export const signedOut = defineFixture({
       title="MCP servers"
       description="MCP servers from Claude and Codex on this computer, synced to your cloud workspaces."
     >
-      <OrcaCloudSignedOutNotice />
+      <OrcaCloudSignedOutNotice scope="mcp" />
+    </Page>
+  )
+})
+
+export const signedOutEnvironments = defineFixture({
+  width: 780,
+  store: { orcaProfileAuthStatus: SIGNED_OUT },
+  render: () => (
+    <Page
+      id="cloud-environments"
+      title="Cloud environments"
+      description="Your team’s repos and install script, built once into a saved environment so every cloud workspace starts with dependencies installed."
+    >
+      <OrcaCloudSignedOutNotice scope="environments" />
+    </Page>
+  )
+})
+
+/** A narrow settings column: the button wraps under the line instead of squeezing it. */
+export const signedOutNarrow = defineFixture({
+  width: 420,
+  store: { orcaProfileAuthStatus: SIGNED_OUT },
+  render: () => (
+    <Page
+      id="cloud-secrets"
+      title="Cloud secrets"
+      description="Model keys and agent sign-ins never enter the workspace."
+    >
+      <OrcaCloudSignedOutNotice scope="secrets" />
     </Page>
   )
 })
 
 export const sessionExpired = defineFixture({
-  width: 784,
+  width: 780,
   store: { orcaProfileAuthStatus: { ...SIGNED_OUT, state: 'reconnect-required' } },
   render: () => (
     <Page
@@ -210,7 +240,21 @@ export const sessionExpired = defineFixture({
       title="Cloud secrets"
       description="Orca swaps model API keys and agent sign-ins in at the network edge, so the sandbox never sees them. Other secrets reach cloud workspaces as environment variables that anything in the sandbox can read."
     >
-      <OrcaCloudSignedOutNotice />
+      <OrcaCloudSignedOutNotice scope="secrets" />
+    </Page>
+  )
+})
+
+export const sessionExpiredNarrow = defineFixture({
+  width: 360,
+  store: { orcaProfileAuthStatus: { ...SIGNED_OUT, state: 'reconnect-required' } },
+  render: () => (
+    <Page
+      id="cloud-agent-sign-ins"
+      title="Cloud agent sign-ins"
+      description="Set up once. Every cloud workspace uses it."
+    >
+      <OrcaCloudSignedOutNotice scope="agent-sign-ins" />
     </Page>
   )
 })
