@@ -22713,7 +22713,8 @@
         },
         "declarative": {
           "PluginDeclarativeView": {
-            "unsupported": "{{value0}}, Orca’nın bu sürümünde kullanılamıyor"
+            "unsupported": "{{value0}}, Orca’nın bu sürümünde kullanılamıyor",
+            "invalidProps": "{{value0}} gösterilemedi: {{value1}}"
           },
           "KeyValue": {
             "yes": "Evet",
