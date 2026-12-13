@@ -115,6 +115,7 @@ export type RuntimeStore = {
   assertAutomationOwnerFence?: Store['assertAutomationOwnerFence']
   automationOwnerPrecondition?: Store['automationOwnerPrecondition']
   automationChangeSelector?: Store['automationChangeSelector']
+  getAutomationRunsSnapshot?: Store['getAutomationRunsSnapshot']
   listAutomationRuns?: Store['listAutomationRuns']
   isAutomationStorageUnverified?: Store['isAutomationStorageUnverified']
   listAutomationRunsByAutomation?: Store['listAutomationRunsByAutomation']

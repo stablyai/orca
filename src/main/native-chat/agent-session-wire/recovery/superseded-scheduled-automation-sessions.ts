@@ -61,25 +61,23 @@ export type SupersededRunCheck = (
 
 /** A session check over the run history, cached between sweeps unless a switch is committing; false while runs are unreadable. */
 export function createSupersededRunCheck(
-  listRuns: () => readonly ScheduledAutomationRunSummary[] | undefined,
-  ttlMs = 5_000,
-  now: () => number = Date.now
+  getSnapshot: () => readonly ScheduledAutomationRunSummary[] | undefined
 ): SupersededRunCheck {
-  let cache: { expiresAt: number; sessions: Map<string, number> } | null = null
+  const cache = new WeakMap<readonly ScheduledAutomationRunSummary[], Map<string, number>>()
   return (sessionId, turnEndedAt, mode) => {
-    const at = now()
-    if (mode === 'refresh' || !cache || at >= cache.expiresAt) {
-      const runs = listRuns()
-      if (!runs) {
-        cache = null
-        return false
-      }
-      cache = {
-        expiresAt: at + ttlMs,
-        sessions: scheduledReplacementTimes(runs)
-      }
+    if (turnEndedAt === undefined) {
+      return false
     }
-    const replacement = cache.sessions.get(sessionId)
-    return replacement !== undefined && turnEndedAt !== undefined && turnEndedAt < replacement
+    const runs = getSnapshot()
+    if (!runs) {
+      return false
+    }
+    let sessions = mode === 'refresh' ? undefined : cache.get(runs)
+    if (!sessions) {
+      sessions = scheduledReplacementTimes(runs)
+      cache.set(runs, sessions)
+    }
+    const replacement = sessions.get(sessionId)
+    return replacement !== undefined && turnEndedAt < replacement
   }
 }
