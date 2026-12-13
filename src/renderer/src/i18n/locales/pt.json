@@ -15614,9 +15614,9 @@
           "38c947f7c5": "Selecionar todas",
           "676db406fd": "Head indisponível",
           "285e1e4882": "Cancelar",
-          "deleteUnmergedBranchTitle": "Excluir branch sem merge",
-          "deleteUnmergedBranchesTitle": "Excluir branches sem merge",
-          "unmergedCommitsLost": "Os commits sem merge serão perdidos.",
+          "deleteUnmergedBranchTitle": "Excluir branch não mesclada",
+          "deleteUnmergedBranchesTitle": "Excluir branches não mescladas",
+          "unmergedCommitsLost": "Os commits não mesclados serão perdidos.",
           "selectedCount": "{{value0}} selecionada(s)",
           "deleteCount": "Excluir {{value0}}"
         },
@@ -34720,7 +34720,10 @@
       "copyAddress": "Copiar endereço",
       "prefix": "As respostas começam com <code>[{{name}}]</code>.",
       "loginActive": "Mantenha {{host}} ativo e o login do Mac de {{name}} conectado.",
-      "listens": "Fica ouvindo enquanto {{host}} estiver ativo."
+      "listens": "Fica ouvindo enquanto {{host}} estiver ativo.",
+      "ownerPlaceholder": "+1 415 555 0123 ou maya@example.com",
+      "invalidOwner": "Digite um e-mail ou um número de telefone com + e o código do país.",
+      "sameOwner": "Use um endereço diferente das contas neste Mac."
     }
   },
   "speechModelUpdate": {

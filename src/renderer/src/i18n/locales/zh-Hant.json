@@ -34081,10 +34081,13 @@
       "message": "傳訊息給 {{name}}：",
       "messageSelf": "傳訊息給自己：",
       "address": "<code>{{address}}</code>",
-      "copyAddress": "複製位址",
+      "copyAddress": "複製地址",
       "prefix": "回覆將以 <code>[{{name}}]</code> 開頭。",
       "loginActive": "保持 {{host}} 喚醒，並維持 {{name}} 的 Mac 登入狀態。",
-      "listens": "在 {{host}} 處於喚醒狀態時監聽。"
+      "listens": "在 {{host}} 處於喚醒狀態時監聽。",
+      "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
+      "invalidOwner": "請輸入電子郵件地址，或加上 + 與國碼的電話號碼。",
+      "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
     }
   },
   "plugins": {

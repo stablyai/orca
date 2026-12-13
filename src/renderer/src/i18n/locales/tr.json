@@ -33996,7 +33996,10 @@
       "copyAddress": "Adresi kopyala",
       "prefix": "Yanıtlar <code>[{{name}}]</code> ile başlar.",
       "loginActive": "{{host}} aygıtını uyanık ve {{name}} için Mac oturumunu etkin tutun.",
-      "listens": "{{host}} uyanıkken dinler."
+      "listens": "{{host}} uyanıkken dinler.",
+      "ownerPlaceholder": "+1 415 555 0123 veya maya@example.com",
+      "invalidOwner": "Bir e-posta adresi veya + ve ülke koduyla bir telefon numarası girin.",
+      "sameOwner": "Bu Mac’teki hesaplardan farklı bir adres kullanın."
     }
   },
   "plugins": {

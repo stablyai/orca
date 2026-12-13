@@ -34133,8 +34133,11 @@
       "address": "<code>{{address}}</code>",
       "copyAddress": "复制地址",
       "prefix": "回复将以 <code>[{{name}}]</code> 开头。",
-      "loginActive": "保持 {{host}} 处于唤醒状态，并使 {{name}} 的 Mac 登录保持活跃。",
-      "listens": "在 {{host}} 处于唤醒状态时监听。"
+      "loginActive": "保持 {{host}} 处于唤醒状态，并维持 {{name}} 的 Mac 登录状态。",
+      "listens": "在 {{host}} 处于唤醒状态时监听。",
+      "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
+      "invalidOwner": "请输入电子邮件地址，或带 + 和国家/地区代码的电话号码。",
+      "sameOwner": "请使用与这台 Mac 上账号不同的地址。"
     }
   },
   "speechModelUpdate": {

@@ -34037,7 +34037,7 @@
       "copy": "Code kopieren",
       "expired": "Dieser Code ist nicht mehr gültig.",
       "ready": "Schreibe {{login}} von {{owner}}.",
-      "try": "Schreibe dir selbst an {{login}}. Probiere „Wie lief der Build?“",
+      "try": "Schreibe dir selbst unter {{login}}. Probiere „Wie lief der Build?“",
       "awake": "Verhindere den Ruhezustand auf {{host}}, während diese Anmeldung aktiv ist.",
       "error": "Nachrichten konnte auf diesem Mac nicht verifiziert werden. Öffne Nachrichten und versuche es erneut.",
       "disconnect": "Trennen",
@@ -34066,13 +34066,16 @@
       "actionError": "iMessage konnte nicht aktualisiert werden. Erneut versuchen.",
       "openIn": "In Nachrichten öffnen",
       "pause": "Pausieren",
-      "message": "Schreibe {{name}} an",
-      "messageSelf": "Schreibe dir selbst an",
+      "message": "Schreibe {{name}} unter",
+      "messageSelf": "Schreibe dir selbst unter",
       "address": "<code>{{address}}</code>",
       "copyAddress": "Adresse kopieren",
       "prefix": "Antworten beginnen mit <code>[{{name}}]</code>.",
       "loginActive": "Verhindere den Ruhezustand auf {{host}} und halte die Mac-Anmeldung von {{name}} aktiv.",
-      "listens": "Lauscht, solange {{host}} aktiv ist."
+      "listens": "Empfängt Nachrichten, solange auf {{host}} kein Ruhezustand aktiv ist.",
+      "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
+      "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
+      "sameOwner": "Verwende eine andere Adresse als die Accounts auf diesem Mac."
     }
   },
   "plugins": {
