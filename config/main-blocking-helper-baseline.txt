@@ -19,7 +19,6 @@
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
-1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 1 src/main/agent-hooks/server/server-runtime-env.ts
@@ -281,7 +280,7 @@
 3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
 13 src/main/codex/history/bridges/codex-session-bridge.ts
 2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
-2 src/main/codex/history/codex-session-marker-publication.ts # moved guarded rename and Windows ACL repair from codex-session-backfill-marker.ts
+1 src/main/codex/history/codex-session-marker-publication.ts # moved guarded rename and Windows ACL repair from codex-session-backfill-marker.ts
 1 src/main/codex/history/index/codex-account-session-index-heal.ts
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
 5 src/main/codex/history/index/codex-session-index-heal.ts
