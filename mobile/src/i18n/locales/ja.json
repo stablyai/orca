@@ -4493,9 +4493,9 @@
     "workerAutoClose": {
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
-      "keepOpen": "開いたままにする",
-      "running": "完了の 2 分後に閉じます",
-      "finished": "{{countdown}} 後に閉じます"
+      "keepOpen": "開いたまま",
+      "running": "完了2分後に閉じる",
+      "finished": "{{countdown}}後に閉じる"
     },
     "terminalLayoutSheet": {
       "title": "ターミナルのレイアウト",

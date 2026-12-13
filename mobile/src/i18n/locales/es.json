@@ -4621,9 +4621,9 @@
     "workerAutoClose": {
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestación",
-      "keepOpen": "Mantener abierto",
-      "running": "Se cierra 2 min después de terminar",
-      "finished": "Se cierra en {{countdown}}"
+      "keepOpen": "Dejar abierto",
+      "running": "Cierra 2 min tras terminar",
+      "finished": "Cierra en {{countdown}}"
     },
     "terminalLayoutSheet": {
       "title": "Diseño del terminal",

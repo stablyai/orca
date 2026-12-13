@@ -4498,7 +4498,7 @@
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",
-      "running": "Schließt 2 Min. nach Abschluss",
+      "running": "Schließt 2 Min. nach Ende",
       "finished": "Schließt in {{countdown}}"
     },
     "terminalLayoutSheet": {

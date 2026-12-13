@@ -115,7 +115,7 @@ describe('MobileWorkerAutoCloseStrip', () => {
       })
 
       const texts = tree!.root.findAll((node) => isHost(node, 'Text')).map((n) => n.props.children)
-      expect(texts).toEqual(['Worker', 'Closes 2 min after it finishes', 'Keep open'])
+      expect(texts).toEqual(['Worker', 'Closes 2m after finishing', 'Keep open'])
 
       const body = tree!.root.find(
         (node) => isHost(node, 'View') && styleOf(node).flexWrap === 'wrap'

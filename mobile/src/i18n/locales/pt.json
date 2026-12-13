@@ -4622,7 +4622,7 @@
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestração",
       "keepOpen": "Manter aberto",
-      "running": "Fecha 2 min após terminar",
+      "running": "Fecha 2 min após o fim",
       "finished": "Fecha em {{countdown}}"
     },
     "terminalLayoutSheet": {

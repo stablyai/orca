@@ -21,7 +21,7 @@ export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStr
     activeState === null
       ? null
       : activeState.closesAt === null
-        ? t('session.workerAutoClose.running', 'Closes 2 min after it finishes')
+        ? t('session.workerAutoClose.running', 'Closes 2m after finishing')
         : t('session.workerAutoClose.finished', 'Closes in {{countdown}}', {
             countdown: formatWorkerAutoCloseCountdown(activeState.closesAt, nowMs)
           })

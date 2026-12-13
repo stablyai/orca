@@ -4494,8 +4494,8 @@
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
-      "running": "完成後 2 分鐘關閉",
-      "finished": "{{countdown}} 後關閉"
+      "running": "完成後2分鐘關閉",
+      "finished": "{{countdown}}後關閉"
     },
     "terminalLayoutSheet": {
       "title": "終端機版面配置",

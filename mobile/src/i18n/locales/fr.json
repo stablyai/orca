@@ -4622,8 +4622,8 @@
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",
-      "running": "Fermeture 2 min après la fin",
-      "finished": "Fermeture dans {{countdown}}"
+      "running": "Ferme 2 min après la fin",
+      "finished": "Ferme dans {{countdown}}"
     },
     "terminalLayoutSheet": {
       "title": "Disposition du terminal",

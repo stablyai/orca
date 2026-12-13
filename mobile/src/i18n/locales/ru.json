@@ -4745,8 +4745,8 @@
     "workerAutoClose": {
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
-      "keepOpen": "Оставить открытым",
-      "running": "Закроется через 2 мин после завершения",
+      "keepOpen": "Не закрывать",
+      "running": "Закроется через 2 мин после работы",
       "finished": "Закроется через {{countdown}}"
     },
     "terminalLayoutSheet": {
