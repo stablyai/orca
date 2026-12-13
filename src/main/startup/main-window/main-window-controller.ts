@@ -25,11 +25,14 @@ import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { attachMainWindowCoreServices } from './main-window-core-services'
-import {
-  clearMainWindowAgentStatusListeners,
-  installMainWindowAgentStatusListeners
-} from './main-window-agent-status'
+import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
+import {
+  hasFullTrustWindow,
+  isFullTrustWindowSender,
+  mainWindow
+} from '../../window/app-window-registry'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -114,6 +117,13 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     onQuitAborted: () => {
       state.isQuitting = false
       clearExpectedRendererReload()
+      appWindowList.resumeAfterQuitAborted()
+      state.core.runtime?.windowOwnership.resumeAfterQuitAborted()
+      state.store?.resumeAfterQuitAborted()
+    },
+    onSessionEnd: () => {
+      state.core.runtime?.windowOwnership.freezeForQuit()
+      state.store?.markQuitPending()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(
@@ -166,7 +176,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getFloatingWorkspaceShortcutsActive: () =>
       keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (state.mainWindow?.webContents.id === webContentsId) {
+      if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -213,17 +223,18 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
-  state.mainWindow = window
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
-    if (state.mainWindow === window) {
-      state.mainWindow = null
+    // The registry already dropped this window; a replacement may have registered since.
+    if (!mainWindow()) {
       if (state.isServeMode) {
         applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
       }
     }
     clearExpectedRendererReload(rendererWebContentsId)
-    clearMainWindowAgentStatusListeners()
+    if (!hasFullTrustWindow()) {
+      stopSyntheticTitleSpinnerTimer()
+    }
   })
   const hostInitialization = Promise.withResolvers<void>()
   if (!backendOwned) {
@@ -234,7 +245,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         recordRendererReload: (ignoreCache) =>
           recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
       })
-      if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+      if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
         throw new Error('Main window closed while preparing services')
       }
     } catch (error) {
@@ -268,7 +279,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
   installMainWindowAgentStatusListeners({
-    window,
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({
         name: 'agent_state_changed',

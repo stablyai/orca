@@ -16,6 +16,10 @@ import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/bro
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { printForBrowserViewer } from '../prompts/browser-print-viewers'
+import {
+  clearStreamedBrowserClipboardCreditForCaller,
+  clearStreamedBrowserClipboardCreditOnAgentWithdraw
+} from '../input/browser-streamed-clipboard-capture'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   protected readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
@@ -73,6 +77,10 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     const ownerTabId =
       pageGuestId === null ? null : this.resolveBrowserTabIdForGuestWebContentsId(pageGuestId)
     this.pageInputCredit.withdraw(ownerTabId ?? browserPageId)
+    const guests = [pageGuestId, ...(ownerTabId ? this.guestIdsInTab(ownerTabId) : [])]
+    clearStreamedBrowserClipboardCreditOnAgentWithdraw(guests, ownerTabId, (id) =>
+      this.resolveBrowserTabIdForGuestWebContentsId(id)
+    )
   }
 
   private leadAgentOnPage(browserPageId: string): void {
@@ -141,6 +149,10 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
 
   /** Credits a guest's activating input (or a DOM-activated tap) to the command delivering it, under the tab a link it opens would join. */
   creditPageInput(guestWebContentsId: number): void {
+    clearStreamedBrowserClipboardCreditForCaller(
+      guestWebContentsId,
+      this.isPersonCommandRunning(guestWebContentsId)
+    )
     if (this.pageInputCredit.idle) {
       return
     }

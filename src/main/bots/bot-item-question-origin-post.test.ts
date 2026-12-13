@@ -9,6 +9,7 @@ import type { ConnectorActionRequest } from '../connector-cloud/connector-action
 import { postConnectorReply } from '../connector-cloud/connector-replies'
 import { ConnectorAccountTransport } from '../connector-cloud/connector-transport'
 import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
+import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   botItemQuestionCardText,
   botItemQuestionChoices,
@@ -69,6 +70,7 @@ function harness(
   let factStatus: 'needs_you' | 'working' | 'done' | 'canceled' = 'needs_you'
   let factQuestionEvent: number | null = record.questionEvent
   const deps: BotItemQuestionOriginDeps = {
+    enabled: true,
     linkOfChat: async () => link,
     reportFact: async () => ({
       item: { status: factStatus, questionEvent: factQuestionEvent },
@@ -421,6 +423,23 @@ describe('postBotItemQuestionToOrigin', () => {
     const otherWrite = harness(threadLink)
     await postBotItemQuestionToOrigin(otherWrite.deps, bot, singleChoiceItem, record, asked(3))
     expect(otherWrite.acts).toEqual([])
+  })
+
+  it('posts nothing when the switch is off by default for both Slack threads and DMs', async () => {
+    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
+    const dmLink: Link = { ...threadLink, externalId: 'T1:D7:D7:U5' }
+    for (const [link, startedIn] of [
+      [threadLink, 'https://app.slack.com/client/T1/C9/thread/C9-1792.9'],
+      [dmLink, 'https://app.slack.com/client/T1/D7']
+    ] as const) {
+      const { fake, deps, acts, notes, posted } = harness(link, undefined, startedIn)
+      const { enabled: _enabled, ...defaultDeps } = deps
+      await postBotItemQuestionToOrigin(defaultDeps, bot, singleChoiceItem, record, asked(6))
+      expect(acts).toEqual([])
+      expect(fake.requests).toEqual([])
+      expect(notes).toEqual([])
+      expect(posted.size).toBe(0)
+    }
   })
 
   it('accepts optional delivery choice and clearChoices in machine schemas', () => {

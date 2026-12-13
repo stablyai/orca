@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getGitPaneSearchEntries } from './git-search'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
@@ -65,7 +66,7 @@ export function BranchPrefixSetting({
         'auto.components.settings.GitPane.1ffaadf0a0',
         'Prefix added to branch names when creating worktrees.'
       )}
-      keywords={['branch naming', 'git username', 'custom']}
+      keywords={getGitPaneSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="space-y-0.5">

@@ -15,6 +15,7 @@ import {
   revokeDocPreviewGrant,
   type DocPreviewOwner
 } from '../browser/document-preview/doc-preview-grant-registry'
+import { trackDocPreviewGrantOwner } from '../browser/document-preview/doc-preview-grant-owners'
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 
 export type DocPreviewGrantRequest = {
@@ -69,6 +70,7 @@ export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMai
         entryRelativePath: request.entryRelativePath,
         browserPageId: request.browserPageId
       })
+      trackDocPreviewGrantOwner(grant.id, event.sender.id)
       return {
         grantId: grant.id,
         url: buildDocPreviewUrl(grant.id, grant.entryRelativePath)

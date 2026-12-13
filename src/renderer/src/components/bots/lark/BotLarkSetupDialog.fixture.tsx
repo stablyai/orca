@@ -6,12 +6,12 @@ import { base } from '../bot-connectors-host-fixture'
 import { BotLarkSetupDialog } from './BotLarkSetupDialog'
 import type { LarkSetupStep } from './lark-setup-step'
 
-const BOT = { ...base, id: 'bot-scout', name: 'Scout' }
+const BOT = { ...base, id: 'bot-scout', name: "Maya's agent" }
 const APP = {
   appId: 'cli_a1b2c3d4e5f60001',
   region: 'feishu' as const,
   botId: 'bot-scout',
-  botName: 'Scout',
+  botName: 'LarkScout',
   tenantName: 'Northstar Labs',
   ownerOpenId: 'ou_owner_maya',
   ownerName: 'Maya Lin',
@@ -47,12 +47,44 @@ function Stage({ step, height }: { step: LarkSetupStep; height: number }) {
   )
 }
 
+export const regionFeishu = defineFixture({
+  width: 560,
+  render: () => <Stage height={320} step={{ kind: 'region', region: 'feishu', error: null }} />
+})
+export const regionLark = defineFixture({
+  width: 560,
+  render: () => <Stage height={320} step={{ kind: 'region', region: 'lark', error: null }} />
+})
 export const qr = defineFixture({
   width: 560,
   render: () => (
     <Stage
-      height={580}
+      height={440}
       step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: false, error: null }}
+    />
+  )
+})
+export const qrExpired = defineFixture({
+  width: 560,
+  render: () => (
+    <Stage
+      height={440}
+      step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: true, error: null }}
+    />
+  )
+})
+export const qrDenied = defineFixture({
+  width: 560,
+  render: () => (
+    <Stage
+      height={440}
+      step={{
+        kind: 'qr',
+        region: 'feishu',
+        session: makeSession(),
+        expired: false,
+        error: 'denied'
+      }}
     />
   )
 })
@@ -60,5 +92,24 @@ export const connected = defineFixture({
   width: 560,
   render: () => (
     <Stage height={470} step={{ kind: 'connected', region: 'feishu', app: APP, error: null }} />
+  )
+})
+export const connectedManual = defineFixture({
+  width: 560,
+  render: () => (
+    <Stage
+      height={440}
+      step={{
+        kind: 'connected',
+        region: 'lark',
+        app: {
+          ...APP,
+          region: 'lark',
+          ownerName: undefined,
+          tenantName: undefined
+        },
+        error: null
+      }}
+    />
   )
 })
