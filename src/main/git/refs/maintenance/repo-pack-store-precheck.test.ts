@@ -47,6 +47,24 @@ describe('pack maintenance small-store gate', () => {
     expect(gitExecFileAsync).not.toHaveBeenCalled()
   })
 
+  it('skips severe probes for 128 eligible packs even with 512 pack files', async () => {
+    const packDir = join(commonDir, 'objects', 'pack')
+    for (let i = 3; i < 512; i++) {
+      writeFileSync(join(packDir, `pack-extra-${i}.pack`), '')
+      if (i < 128) {
+        writeFileSync(join(packDir, `pack-extra-${i}.idx`), '')
+      }
+    }
+    const target = createLocalRepoRefMaintenanceTarget({ key: 'k', repoPath })
+    const signal = new AbortController().signal
+    expect(await target.repackSeverePacks?.(signal, span, () => true)).toBe(
+      'below_severe_threshold'
+    )
+    expect(gitExecFileAsync).not.toHaveBeenCalled()
+    await target.repackPacks?.(signal, span, () => true)
+    expect(gitExecFileAsync).toHaveBeenCalled()
+  })
+
   it('skips the index phase without launching Git for a small pack store', async () => {
     const outcome = await maintainRepoPackIndex({
       repoPath,

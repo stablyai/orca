@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  PACK_INDEX_MAINTENANCE_COOLDOWN_MS,
   PACK_INDEX_MAINTENANCE_FAILURE_COOLDOWN_MS,
   PACK_REPACK_COOLDOWN_MS,
   PACK_REPACK_FAILURE_COOLDOWN_MS
@@ -478,7 +479,7 @@ describe('RepoRefMaintenance pack-index admission', () => {
     maintenance.dispose()
   })
 
-  it('runs severe repack while a repo agent is active, defers moderate fragmentation without clean cooldown, and keeps hard busy gated', async () => {
+  it.each(['idle', 'active'])('cools severe checks while %s', async (activity) => {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-ref-maint-'))
     writeFileSync(join(tempDir, 'ref-a'), '0000000000000000000000000000000000000000\n')
     let repoAgentBusy = true
@@ -504,8 +505,8 @@ describe('RepoRefMaintenance pack-index admission', () => {
         return 'repacked' as const
       },
       repackSeverePacks: async () => {
-        calls.push(severeReady ? 'repack-severe-run' : 'repack-severe-defer')
-        return severeReady ? ('repacked' as const) : ('deferred' as const)
+        calls.push(severeReady ? 'repack-severe-run' : 'repack-severe-skip')
+        return severeReady ? ('repacked' as const) : ('below_severe_threshold' as const)
       },
       maintainPackIndex: async () => {
         calls.push('midx')
@@ -522,23 +523,25 @@ describe('RepoRefMaintenance pack-index admission', () => {
     await maintenance.whenAttemptSettled()
     expect(calls).toEqual([])
 
-    // Agent active on this repo + moderate fragmentation (128..511): severe probe defers without 6h cooldown; MIDX runs.
+    // Moderate fragmentation still permits MIDX.
     hardBusy = false
     await vi.advanceTimersByTimeAsync(2_000)
     await maintenance.whenAttemptSettled()
-    expect(calls).toEqual(['repack-severe-defer', 'midx'])
+    expect(calls).toEqual(['repack-severe-skip', 'midx'])
 
-    // Fragmentation crosses >= 512 while agent is STILL active: severe fallback repacks immediately!
     severeReady = true
     await vi.advanceTimersByTimeAsync(4_000)
     await maintenance.whenAttemptSettled()
-    expect(calls).toEqual(['repack-severe-defer', 'midx', 'repack-severe-run'])
+    expect(calls).toEqual(['repack-severe-skip', 'midx'])
 
-    // Agent goes idle / pseudo-inactive -> pending pack-refs finishes cleanly.
-    repoAgentBusy = false
-    await vi.advanceTimersByTimeAsync(8_000)
+    repoAgentBusy = activity === 'active'
+    await vi.advanceTimersByTimeAsync(repoAgentBusy ? PACK_INDEX_MAINTENANCE_COOLDOWN_MS : 8_000)
     await maintenance.whenAttemptSettled()
-    expect(calls).toEqual(['repack-severe-defer', 'midx', 'repack-severe-run', 'pack-refs'])
+    expect(calls).toEqual([
+      'repack-severe-skip',
+      'midx',
+      ...(repoAgentBusy ? ['repack-severe-run'] : ['repack-normal', 'pack-refs'])
+    ])
 
     maintenance.dispose()
   })
