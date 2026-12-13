@@ -7,6 +7,7 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import type { RuntimeHostStatusSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 const { create, notify, rpc, relist } = vi.hoisted(() => ({
@@ -160,6 +161,45 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
       message: expect.stringMatching(/Orca on hostbox isn’t connected/)
     })
   })
+
+  it.each([
+    ['checking', { verification: 'checking', transport: 'connecting' }],
+    ['transport-connecting', { verification: 'unavailable', transport: 'connecting' }]
+  ] as const)(
+    'keeps reading the list while its machine is still %s, then opens the terminal',
+    async (_reason, machine) => {
+      vi.useFakeTimers()
+      const setMachine = (checkedAt: number, patch: Partial<RuntimeHostStatusSnapshot>) => {
+        const snapshot: RuntimeHostStatusSnapshot = {
+          environmentId: 'windows',
+          pairingRevision: 1,
+          sequence: checkedAt,
+          checkedAt,
+          status: null,
+          verification: 'verified',
+          transport: 'ready',
+          ...patch
+        }
+        useAppStore
+          .getState()
+          .setRuntimeEnvironmentStatus('windows', { status: snapshot.status, checkedAt, snapshot })
+      }
+      relist
+        .mockImplementationOnce(async () => {
+          // A check in flight on its machine is not a drop: the poll keeps going.
+          listIdle({ idle: undefined })
+          setMachine(2, machine)
+        })
+        .mockImplementation(async () => {
+          setMachine(3, { status: machineStatus })
+          listAwake()
+        })
+      const outcome = await settle(terminal(true))
+      expect(relist.mock.calls.length).toBeGreaterThan(1)
+      expect(create).toHaveBeenCalledOnce()
+      expect(outcome).toMatchObject({ status: 'created' })
+    }
+  )
 
   it('refuses it as asleep when its list still says idle after a bounded wait', async () => {
     vi.useFakeTimers()
