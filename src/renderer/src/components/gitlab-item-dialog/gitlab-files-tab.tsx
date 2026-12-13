@@ -43,6 +43,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
               <select
                 value={inlineCommentFilePath}
                 onChange={(event) => setInlineCommentFilePath(event.target.value)}
+                aria-label={t('auto.components.GitLabItemDialog.ceb08a733d', 'File')}
                 className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
                 <option value="">{t('auto.components.GitLabItemDialog.ceb08a733d', 'File')}</option>

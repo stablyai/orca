@@ -13,7 +13,8 @@
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
-2 src/main/agent-hooks/installation/configuration/hooks-json-read.ts
+2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
+3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
@@ -275,14 +276,16 @@
 3 src/main/codex/configuration/shared-server/codex-shared-server-pane.ts
 2 src/main/codex/configuration/shared-server/codex-shared-server-probe.ts
 8 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Orca read it is never overwritten (moved here from the worker-only trust transaction); +1 resolvesIntoWslShare only with refuseWslTarget (promotion write-back), realpath.native only for a Windows drive-letter target (#45247)
-9 src/main/codex/history/backfill/codex-session-backfill-marker.ts
-6 src/main/codex/history/backfill/codex-session-backfill.ts
+7 src/main/codex/history/backfill/codex-session-backfill-marker.ts
+1 src/main/codex/history/backfill/codex-session-backfill-paths.ts # moved managed-home creation from codex-session-backfill.ts for launch and resume only
+3 src/main/codex/history/backfill/codex-session-backfill.ts
 3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
 13 src/main/codex/history/bridges/codex-session-bridge.ts
 2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
+2 src/main/codex/history/codex-session-marker-publication.ts # moved guarded rename and Windows ACL repair from codex-session-backfill-marker.ts
 1 src/main/codex/history/index/codex-account-session-index-heal.ts
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
-9 src/main/codex/history/index/codex-session-index-heal.ts
+5 src/main/codex/history/index/codex-session-index-heal.ts
 3 src/main/codex/history/index/codex-state-db-backfill-recovery-process.ts
 2 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
@@ -435,8 +438,10 @@
 1 src/main/daemon/transport/stream/daemon-stream-data-batcher.ts
 2 src/main/daemon/transport/stream/daemon-stream-droppable-membership.ts
 1 src/main/daemon/transport/stream/daemon-stream-keep-tail-drop.ts
+2 src/main/devin/hook-config-json.ts # readDevinHooksConfig delegates to readDevinHooksSource (main-sync-fs 4 -> 2); the .bak is read only when a crash NUL-filled the hook config (#53927)
 6 src/main/devin/hook-service.ts
 2 src/main/diagnostics/main-thread-churn-probe.ts
+1 src/main/droid/droid-session-compaction.ts # one-shot per /compact: spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 2 src/main/droid/droid-hook-config-files.ts # hooks.json, or legacy hooks/hooks.json while it is absent, is read on the same one-shot startup install, toggle, status and uninstall paths as settings.json
 6 src/main/droid/hook-service.ts
 9 src/main/dsh/hook-service.ts
@@ -542,17 +547,15 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
-15 src/main/ipc/filesystem/access/filesystem-auth.ts
-20 src/main/ipc/filesystem/access/local-file-access-resolution.ts
+13 src/main/ipc/filesystem/access/local-file-access-resolution.ts
 3 src/main/ipc/filesystem/filesystem.ts
-6 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
-3 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
+2 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
+2 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
 1 src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
-8 src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
+5 src/main/ipc/filesystem/reads/filesystem-read-handlers.ts
 2 src/main/ipc/filesystem/reads/local-log-tail.ts
-1 src/main/ipc/filesystem/search/filesystem-content-search-handler.ts
-2 src/main/ipc/filesystem/search/filesystem-list-files.ts
-2 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
+1 src/main/ipc/filesystem/search/filesystem-list-files.ts
+1 src/main/ipc/filesystem/search/filesystem-search-file-paths.ts
 1 src/main/ipc/filesystem/search/markdown-documents.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
@@ -561,7 +564,7 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
-2 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
+1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
 3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
@@ -572,7 +575,7 @@
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
-7 src/main/ipc/notebook.ts
+6 src/main/ipc/notebook.ts
 4 src/main/ipc/orca-uninstall.ts
 3 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
@@ -601,7 +604,7 @@
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 2 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
 2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
-5 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
+4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 5 src/main/ipc/repos.ts
 1 src/main/ipc/repos/local-repo-registration.ts
 1 src/main/ipc/repos/nested-repo-import-handler.ts
@@ -629,14 +632,11 @@
 1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
-3 src/main/ipc/worktrees/floating-workspace-directory.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
 11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/worktrees/removal/registered-worktree-root-match.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
-3 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
@@ -716,6 +716,7 @@
 13 src/main/mimo/hook-service.ts
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
+1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
@@ -1058,14 +1059,9 @@
 1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
-2 src/main/runtime/files/chat-scratch-file-root.ts
-4 src/main/runtime/files/file-mutations.ts
-4 src/main/runtime/files/file-reads.ts
-1 src/main/runtime/files/file-target.ts
+1 src/main/runtime/files/file-reads.ts
 1 src/main/runtime/files/paths/orca-runtime-read-kitty-file.ts
-1 src/main/runtime/files/staged-file-save-commands.ts
 1 src/main/runtime/files/staged-file-saves.ts
-2 src/main/runtime/files/watch/file-watches.ts
 16 src/main/runtime/host-instance-identity.ts
 1 src/main/runtime/hosts/platform-probe/host-descriptor.ts
 3 src/main/runtime/hosts/runtime-status.ts
@@ -1098,7 +1094,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-15 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, and installs cache revision triggers
+17 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
@@ -1240,7 +1236,9 @@
 2 src/main/ssh/config/ssh-config-parser.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
-6 src/main/ssh/connection/ssh-connection.ts
+2 src/main/ssh/connection/ssh-connection-attempt.ts
+2 src/main/ssh/connection/ssh-connection-base.ts
+2 src/main/ssh/connection/ssh-connection-system-transport.ts
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
 1 src/main/ssh/host-server/managed-server-update-deps.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts
@@ -1430,6 +1428,7 @@
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
 1 src/main/wsl/orcad/wsl-orcad-liveness-wiring.ts
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
+1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts

@@ -42,6 +42,7 @@ vi.mock('../orca-profiles/cloud-auth/profile-cloud-auth-config', () => ({
   })
 }))
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+  hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ isPackaged: () => false, getVersion: () => '1.0.0' })
 }))
 vi.mock('./connector-origin', () => ({

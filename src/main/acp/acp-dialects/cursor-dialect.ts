@@ -157,8 +157,8 @@ function settleRequest(method: string, params: unknown): AcpRequestSettlement | 
   }
 }
 
-// Older Claude ids lead with the version and end with `-thinking`: claude-4.6-opus-high-thinking.
-const LEGACY_CLAUDE_ID = /^claude-(\d+(?:\.\d+)?)-([a-z]+)(-[a-z-]+?)??(-thinking)?$/
+// Older Claude ids lead with the version: claude-4.6-opus-high-thinking-fast.
+const LEGACY_CLAUDE_ID = /^claude-(\d+(?:\.\d+)?)-([a-z]+)(-[a-z-]+?)??(-thinking)?(-fast)?$/
 
 function cliModelChoices(value: string, listed: readonly string[]): AcpListedChatModel | null {
   const id = value.replace(/^cursor-/, '')
@@ -189,11 +189,15 @@ function unlistedChatModel(
   models: readonly { id: string }[]
 ): AcpListedChatModel | null {
   const listed = models.map((model) => model.id)
-  const [, version, name, effort = '', thinking = ''] = LEGACY_CLAUDE_ID.exec(value) ?? []
+  const [, version, name, effort = '', thinking = '', fast = ''] =
+    LEGACY_CLAUDE_ID.exec(value) ?? []
   return (
     cliModelChoices(value, listed) ??
     (version && name
-      ? cliModelChoices(`claude-${name}-${version.replace('.', '-')}${thinking}${effort}`, listed)
+      ? cliModelChoices(
+          `claude-${name}-${version.replace('.', '-')}${thinking}${effort}${fast}`,
+          listed
+        )
       : null)
   )
 }

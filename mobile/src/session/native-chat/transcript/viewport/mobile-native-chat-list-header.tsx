@@ -1,13 +1,10 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { ActivityIndicator, Animated, Easing, Platform, Pressable, Text, View } from 'react-native'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { stylesSheet } from '../../mobile-native-chat-view-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { OlderPagePhase } from '../ingestion/use-mobile-older-page-loader'
 
-const LOAD_EARLIER_FAILED = "Couldn't load earlier messages"
-const LOAD_EARLIER_RETRY = 'Try Again'
-const EARLIER_UNAVAILABLE = "Earlier messages can't be loaded."
-const LOADING_EARLIER = 'Loading earlier messages'
 /** A page that lands this fast never shows its spinner. */
 const SPINNER_DELAY_MS = 200
 const FADE_MS = 180
@@ -28,11 +25,9 @@ function FadeIn({ delay, children }: { delay: number; children: ReactNode }): Re
   return <Animated.View style={{ opacity }}>{children}</Animated.View>
 }
 
-function LoadingEarlierSpinner(): ReactElement {
+function LoadingEarlierSpinner({ label }: { label: string }): ReactElement {
   const colors = useMobileColors()
-  return (
-    <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={LOADING_EARLIER} />
-  )
+  return <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={label} />
 }
 
 // Delay fast-page spinners and require explicit retry after failure; near-top scrolling must not loop retries.
@@ -40,13 +35,16 @@ export function mobileNativeChatListHeader(
   hasMore: boolean | undefined,
   olderPages: OlderPagePhase | undefined,
   loadEarlier: () => void,
-  styles: ReturnType<typeof stylesSheet.resolve>
+  styles: ReturnType<typeof stylesSheet.resolve>,
+  t: Translate
 ): ReactElement | null {
   if (olderPages === 'unavailable') {
     return (
       <View style={styles.loadEarlier}>
         <FadeIn delay={0}>
-          <Text style={styles.loadEarlierFailedText}>{EARLIER_UNAVAILABLE}</Text>
+          <Text style={styles.loadEarlierFailedText}>
+            {t('chat.listHeader.earlierUnavailable', "Earlier messages can't be loaded.")}
+          </Text>
         </FadeIn>
       </View>
     )
@@ -60,14 +58,16 @@ export function mobileNativeChatListHeader(
         <FadeIn delay={0}>
           <View style={styles.loadEarlierFailed}>
             <Text style={styles.loadEarlierFailedText} numberOfLines={1}>
-              {LOAD_EARLIER_FAILED}
+              {t('chat.listHeader.loadEarlierFailed', "Couldn't load earlier messages")}
             </Text>
             <Pressable
               accessibilityRole="button"
               onPress={loadEarlier}
               style={({ pressed }) => [styles.retryPill, pressed && styles.retryPillPressed]}
             >
-              <Text style={styles.retryPillLabel}>{LOAD_EARLIER_RETRY}</Text>
+              <Text style={styles.retryPillLabel}>
+                {t('chat.listHeader.tryAgain', 'Try Again')}
+              </Text>
             </Pressable>
           </View>
         </FadeIn>
@@ -77,7 +77,9 @@ export function mobileNativeChatListHeader(
   return (
     <View style={styles.loadEarlier}>
       <FadeIn key="loading" delay={SPINNER_DELAY_MS}>
-        <LoadingEarlierSpinner />
+        <LoadingEarlierSpinner
+          label={t('chat.listHeader.loadingEarlier', 'Loading earlier messages')}
+        />
       </FadeIn>
     </View>
   )

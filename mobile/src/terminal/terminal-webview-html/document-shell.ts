@@ -1,4 +1,4 @@
-import { TERMINAL_DOCUMENT_MARKUP } from './document-markup'
+import { terminalDocumentMarkup, type TerminalSelectionMenuLabels } from './document-markup'
 import { TERMINAL_DOCUMENT_STYLE } from './document-style'
 import {
   TERMINAL_NERD_FONT_CSS,
@@ -7,7 +7,8 @@ import {
 } from '../document/terminal-webview-engine-css.generated'
 import { XTERM_ENGINE_JS } from '../document/terminal-webview-engine.generated'
 
-export const TERMINAL_HTML_DOCUMENT_SHELL = `<!DOCTYPE html>
+export function terminalHtmlDocumentShell(labels?: TerminalSelectionMenuLabels): string {
+  return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -28,7 +29,10 @@ ${TERMINAL_DOCUMENT_STYLE}
 </style>
 </head>
 <body>
-${TERMINAL_DOCUMENT_MARKUP}
+${terminalDocumentMarkup(labels)}
 <script>${XTERM_ENGINE_JS}</script>
 <script>
 `
+}
+
+export const TERMINAL_HTML_DOCUMENT_SHELL = terminalHtmlDocumentShell()

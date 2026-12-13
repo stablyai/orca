@@ -8,6 +8,7 @@ import {
   preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '../source-scanning/markdown-frontmatter'
 import {
   canRenderMarkdownAtSize,
@@ -232,7 +233,7 @@ function stripMarkdownCode(content: string): string {
     const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
     if (!wasInside && !isFenceLine) {
       const line = content.slice(lineStart, lineEnd)
-      sanitized += line.includes('`') ? line.replace(/`+[^`\n]*`+/g, '') : line
+      sanitized += stripInlineCode(line)
     }
 
     if (index < content.length) {
@@ -242,4 +243,14 @@ function stripMarkdownCode(content: string): string {
   }
 
   return sanitized
+}
+
+function stripInlineCode(line: string): string {
+  if (!line.includes('`')) {
+    return line
+  }
+  // With only single-backtick runs this regex pairs spans exactly as CommonMark does.
+  return line.includes('``')
+    ? replaceInlineCodeSpans(line, () => '')
+    : line.replace(/`[^`\n]*`/g, '')
 }
