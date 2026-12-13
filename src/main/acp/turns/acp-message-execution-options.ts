@@ -133,6 +133,15 @@ export async function prepareAcpMessageOptions(
     try {
       if (key === 'model' && !write) {
         if (!modelCommand) {
+          // An empty-listing fallback row is the agent's own default, which needs no write.
+          const discovery = session.spec.modelDiscovery
+          const isFallback =
+            discovery?.kind === 'session' &&
+            discovery.emptyListingModels?.some((row) => row.id === value)
+          if (isFallback) {
+            session.options.adoptLaunchModel(value)
+            continue
+          }
           if (session.spec.dialect.requiresModelWrite) {
             throw modelConfirmationRejected(
               'the selected model cannot be applied in this chat. Reopen the chat and try again'
