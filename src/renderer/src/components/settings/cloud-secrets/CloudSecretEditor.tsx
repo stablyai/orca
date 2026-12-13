@@ -88,7 +88,8 @@ export function CloudSecretEditor({
           onCancel()
         }
       }}
-      className={cn('space-y-3', !inline && 'rounded-lg border border-border bg-background/60 p-3')}
+      // Drawn inside a SettingsGroup (CloudSecretList), or inline in a row: no card of its own.
+      className={cn('space-y-3', !inline && 'py-4')}
       aria-label={
         target.kind === 'add'
           ? t('cloudSecrets.editor.addLabel', 'Add a secret')

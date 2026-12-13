@@ -36,10 +36,7 @@ type CloudSkillsSyncPanelProps = {
 export function CloudSkillsSyncSkeleton(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      className="mt-2 flex min-h-6 items-center gap-1.5 border-t border-border/60 pt-2 text-xs"
-      aria-busy
-    >
+    <div className="flex min-h-6 items-center gap-1.5 py-2 text-xs" aria-busy>
       <span className="font-medium text-foreground">
         {t('cloudAgentConfig.title', 'Skills, agents & memory')}
       </span>
@@ -90,7 +87,7 @@ export function CloudSkillsSyncPanel({
     </>
   )
   return (
-    <div className="mt-2 border-t border-border/60 pt-2 text-xs">
+    <div className="py-2 text-xs">
       <div className="flex min-h-6 items-center gap-2">
         <Button
           type="button"

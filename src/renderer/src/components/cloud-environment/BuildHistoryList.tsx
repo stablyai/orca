@@ -16,6 +16,7 @@ import {
   stepLabel
 } from './cloud-environment-copy'
 import type { EnvironmentBuildView } from './cloud-environment-types'
+import { SettingsGroup } from '../settings/section-layout/SettingsGroup'
 
 const identityActor = (actor: string): string => actor
 
@@ -50,123 +51,128 @@ export function BuildHistoryList({
   const now = fixedNow ?? tickingNow
   if (builds.length === 0) {
     return (
-      <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-        {t('cloudEnvironment.history.empty', 'No builds yet.')}
-      </p>
+      <SettingsGroup>
+        <p data-settings-row="" className="py-3 text-sm text-muted-foreground">
+          {t('cloudEnvironment.history.empty', 'No builds yet.')}
+        </p>
+      </SettingsGroup>
     )
   }
   const multiRepo = builds.some((build) => build.repos.length > 1)
   return (
-    <ul
-      className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border"
-      aria-label={t('cloudEnvironment.history.aria', 'Build history')}
-    >
-      {builds.map((build) => {
-        const selected = build.id === selectedBuildId
-        const inProgress = isBuildInProgress(build.status)
-        const busy = busyBuildId === build.id
-        const duration =
-          build.durationMs ?? (inProgress ? Math.max(0, now - build.createdAt) : null)
-        return (
-          <li
-            key={build.id}
-            className={cn(
-              'group/build relative flex items-center gap-3 px-3 py-2 transition-colors motion-reduce:transition-none',
-              selected ? 'bg-accent/60' : 'hover:bg-accent/30'
-            )}
-          >
-            {selected ? (
-              <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-foreground/70" />
-            ) : null}
-            <button
-              type="button"
-              aria-current={selected ? 'true' : undefined}
-              onClick={() => onSelect(build)}
+    // Upstream's group card; rows span it (selection fill reaches its edges) with the 20px inset inside.
+    <SettingsGroup bodyClassName="px-0">
+      <ul
+        className="divide-y divide-border"
+        aria-label={t('cloudEnvironment.history.aria', 'Build history')}
+      >
+        {builds.map((build) => {
+          const selected = build.id === selectedBuildId
+          const inProgress = isBuildInProgress(build.status)
+          const busy = busyBuildId === build.id
+          const duration =
+            build.durationMs ?? (inProgress ? Math.max(0, now - build.createdAt) : null)
+          return (
+            <li
+              key={build.id}
               className={cn(
-                'flex min-w-0 flex-1 items-center gap-3 rounded-sm text-left',
-                FOCUS_RING
+                'group/build relative flex items-center gap-3 px-5 py-2.5 transition-colors motion-reduce:transition-none',
+                selected ? 'bg-accent/60' : 'hover:bg-accent/30'
               )}
             >
-              <BuildStatusIcon status={stepStatusFromBuild(build.status)} />
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="text-sm font-medium tabular-nums">#{build.number}</span>
-                  <span
-                    className={cn(
-                      'text-xs',
-                      build.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'
-                    )}
-                  >
-                    {buildStatusLabel(build.status, t)}
-                    {build.status === 'failed' && build.failedStep
-                      ? ` · ${stepLabel(build.failedStep, t)}`
-                      : ''}
-                  </span>
-                  {build.active ? (
-                    <Badge variant="tag">{t('cloudEnvironment.history.active', 'Active')}</Badge>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
-                  <span>{actorName(build.createdBy)}</span>
-                  <span aria-hidden>·</span>
-                  <time dateTime={new Date(build.createdAt).toISOString()}>
-                    {formatUiRelativeTime(build.createdAt - now, intlLocale)}
-                  </time>
-                  {duration !== null ? (
-                    <>
-                      <span aria-hidden>·</span>
-                      <span className="tabular-nums">{formatStepDuration(duration)}</span>
-                    </>
-                  ) : null}
-                  {build.repos.map((repo) =>
-                    repo.commit ? (
-                      <span key={repo.url} className="font-mono">
-                        <span aria-hidden>· </span>
-                        {multiRepo ? `${repoDisplayName(repo.url).split('/')[1]}@` : ''}
-                        {shortSha(repo.commit)}
-                      </span>
-                    ) : null
-                  )}
-                </div>
-              </div>
-            </button>
-            {canAdmin ? (
-              <div className="flex shrink-0 items-center gap-1">
-                {inProgress ? (
-                  <DisabledReason
-                    reason={
-                      build.status === 'snapshotting'
-                        ? t(
-                            'cloudEnvironment.history.cannotCancelSaving',
-                            'The environment is being saved; the build can no longer be canceled.'
-                          )
-                        : null
-                    }
-                  >
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      disabled={busy || build.status === 'snapshotting'}
-                      onClick={() => onCancel(build)}
-                    >
-                      {busy ? (
-                        <Loader2 className="animate-spin motion-reduce:animate-none" />
-                      ) : (
-                        <Square />
+              {selected ? (
+                <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-foreground/70" />
+              ) : null}
+              <button
+                type="button"
+                aria-current={selected ? 'true' : undefined}
+                onClick={() => onSelect(build)}
+                className={cn(
+                  'flex min-w-0 flex-1 items-center gap-3 rounded-sm text-left',
+                  FOCUS_RING
+                )}
+              >
+                <BuildStatusIcon status={stepStatusFromBuild(build.status)} />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="text-sm font-medium tabular-nums">#{build.number}</span>
+                    <span
+                      className={cn(
+                        'text-xs',
+                        build.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'
                       )}
-                      {t('cloudEnvironment.history.cancel', 'Cancel')}
-                    </Button>
-                  </DisabledReason>
-                ) : build.status === 'succeeded' && !build.active ? (
-                  <ActivateButton build={build} busy={busy} onActivate={onActivate} />
-                ) : null}
-              </div>
-            ) : null}
-          </li>
-        )
-      })}
-    </ul>
+                    >
+                      {buildStatusLabel(build.status, t)}
+                      {build.status === 'failed' && build.failedStep
+                        ? ` · ${stepLabel(build.failedStep, t)}`
+                        : ''}
+                    </span>
+                    {build.active ? (
+                      <Badge variant="tag">{t('cloudEnvironment.history.active', 'Active')}</Badge>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
+                    <span>{actorName(build.createdBy)}</span>
+                    <span aria-hidden>·</span>
+                    <time dateTime={new Date(build.createdAt).toISOString()}>
+                      {formatUiRelativeTime(build.createdAt - now, intlLocale)}
+                    </time>
+                    {duration !== null ? (
+                      <>
+                        <span aria-hidden>·</span>
+                        <span className="tabular-nums">{formatStepDuration(duration)}</span>
+                      </>
+                    ) : null}
+                    {build.repos.map((repo) =>
+                      repo.commit ? (
+                        <span key={repo.url} className="font-mono">
+                          <span aria-hidden>· </span>
+                          {multiRepo ? `${repoDisplayName(repo.url).split('/')[1]}@` : ''}
+                          {shortSha(repo.commit)}
+                        </span>
+                      ) : null
+                    )}
+                  </div>
+                </div>
+              </button>
+              {canAdmin ? (
+                <div className="flex shrink-0 items-center gap-1">
+                  {inProgress ? (
+                    <DisabledReason
+                      reason={
+                        build.status === 'snapshotting'
+                          ? t(
+                              'cloudEnvironment.history.cannotCancelSaving',
+                              'The environment is being saved; the build can no longer be canceled.'
+                            )
+                          : null
+                      }
+                    >
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        disabled={busy || build.status === 'snapshotting'}
+                        onClick={() => onCancel(build)}
+                      >
+                        {busy ? (
+                          <Loader2 className="animate-spin motion-reduce:animate-none" />
+                        ) : (
+                          <Square />
+                        )}
+                        {t('cloudEnvironment.history.cancel', 'Cancel')}
+                      </Button>
+                    </DisabledReason>
+                  ) : build.status === 'succeeded' && !build.active ? (
+                    <ActivateButton build={build} busy={busy} onActivate={onActivate} />
+                  ) : null}
+                </div>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </SettingsGroup>
   )
 }
 

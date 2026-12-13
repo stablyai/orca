@@ -59,9 +59,11 @@ export function RowShell({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <li
+    // A SettingsGroup row: the group draws the rules between rows and the side inset.
+    <div
+      data-settings-row=""
       data-orca-cloud-account={agent}
-      className="grid min-h-16 grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 border-t border-border py-3 first:border-t-0"
+      className="grid min-h-16 grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 py-3"
     >
       <h4 className="text-sm font-medium text-foreground">{agentName(agent, t)}</h4>
       <div className="flex min-w-0 flex-col gap-2">
@@ -92,7 +94,7 @@ export function RowShell({
         {/* Aligned with the text: icon (16px) + gap (8px). */}
         {children ? <div className="pl-6">{children}</div> : null}
       </div>
-    </li>
+    </div>
   )
 }
 

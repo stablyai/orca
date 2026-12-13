@@ -13,6 +13,7 @@ import { ReadOnlyNotice, ScopeTab } from './CloudSecretScopeTab'
 import { CloudSecretsEffectiveView } from './CloudSecretsEffectiveView'
 import { CloudSecretsProjectLinks } from './CloudSecretsProjectLinks'
 import { useCloudSecretsEffective, type CloudSecretsApi } from './use-cloud-secrets'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export type CloudSecretRepoChoice = {
   /** `github.com/owner/name`, what the control plane keys repo secrets by. */
@@ -262,7 +263,7 @@ export function CloudSecretsPane({
           <div className="space-y-5 pt-2">
             <CloudSecretsProjectLinks />
             {repos.length === 0 ? (
-              <div className="rounded-md border border-border/60">
+              <SettingsGroup>
                 <CloudEmptyState
                   icon={FolderPlus}
                   title={t('cloudSecrets.repo.noProjectsTitle', 'No projects on GitHub yet')}
@@ -278,7 +279,7 @@ export function CloudSecretsPane({
                     ) : null
                   }
                 />
-              </div>
+              </SettingsGroup>
             ) : (
               <>
                 <RepoPicker

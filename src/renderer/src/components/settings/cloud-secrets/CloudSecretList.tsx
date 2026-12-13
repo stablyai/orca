@@ -18,6 +18,7 @@ import { CloudSecretsPasteEnv } from './CloudSecretsPasteEnv'
 import { CloudSecretChips } from './CloudSecretVmBadge'
 import { CloudSecretHint } from './CloudSecretHint'
 import type { CloudSecretListModel } from './use-cloud-secrets'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export type CloudSecretPeople = {
   viewerUserId: string | null
@@ -63,8 +64,10 @@ function SecretRow({
   const when = formatUiRelativeTime(Math.min(0, secret.updatedAt - now))
 
   return (
-    <li
-      className="px-3 py-2"
+    // A SettingsGroup row: the group draws the rules between rows and the side inset.
+    <div
+      data-settings-row=""
+      className="py-2"
       data-cloud-secret={secret.name}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && confirming && !removing) {
@@ -175,7 +178,7 @@ function SecretRow({
           {cloudSecretsErrorCopy(error, t)}
         </p>
       ) : null}
-    </li>
+    </div>
   )
 }
 
@@ -236,15 +239,17 @@ export function CloudSecretList({
 
   if (model.list.status === 'loading') {
     return (
-      <div className="space-y-px rounded-md border border-border/60" aria-busy="true">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="flex items-center gap-3 px-3 py-2.5">
-            <Skeleton className="h-3 w-40" />
-            <Skeleton className="ml-auto h-3 w-12" />
-          </div>
-        ))}
-        <span className="sr-only">{t('cloudSecrets.list.loading', 'Loading secrets…')}</span>
-      </div>
+      <SettingsGroup>
+        <div aria-busy="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} data-settings-row="" className="flex items-center gap-3 py-3">
+              <Skeleton className="h-3 w-40" />
+              <Skeleton className="ml-auto h-3 w-12" />
+            </div>
+          ))}
+          <span className="sr-only">{t('cloudSecrets.list.loading', 'Loading secrets…')}</span>
+        </div>
+      </SettingsGroup>
     )
   }
 
@@ -296,8 +301,7 @@ export function CloudSecretList({
     <div ref={rootRef} className="space-y-3">
       <div className="flex min-h-8 items-center justify-between gap-3">
         {description ? (
-          // Inset like the rows below so the text lines up with their content.
-          <p className="pl-3 text-xs leading-5 text-muted-foreground">{description}</p>
+          <p className="text-settings-detail text-muted-foreground">{description}</p>
         ) : (
           <span />
         )}
@@ -312,19 +316,19 @@ export function CloudSecretList({
           : ''}
       </p>
       {secrets.length === 0 && mode.kind === 'idle' ? (
-        <div className="rounded-md border border-border/60">
+        <SettingsGroup>
           <CloudEmptyState
             icon={KeyRound}
             title={emptyTitle}
             description={emptyDetail}
             action={emptyAction}
           />
-        </div>
+        </SettingsGroup>
       ) : secrets.length > 0 ? (
-        <ul className="divide-y divide-border/60 rounded-md border border-border/60">
+        <SettingsGroup>
           {secrets.map((secret, index) =>
             replacing === secret.name ? (
-              <li key={secret.name} className="px-3 py-2.5">
+              <div key={secret.name} data-settings-row="" className="py-2.5">
                 <CloudSecretEditor
                   inline
                   onSetUpAgent={onSetUpAgent}
@@ -339,7 +343,7 @@ export function CloudSecretList({
                   }}
                   onCancel={() => closeTo(`[data-replace="${secret.name}"]`)}
                 />
-              </li>
+              </div>
             ) : (
               <SecretRow
                 key={secret.name}
@@ -368,40 +372,44 @@ export function CloudSecretList({
               />
             )
           )}
-        </ul>
+        </SettingsGroup>
       ) : null}
 
       {mode.kind === 'edit' && mode.target.kind === 'add' ? (
-        <CloudSecretEditor
-          onSetUpAgent={onSetUpAgent}
-          target={mode.target}
-          onSave={async (name, value) => {
-            const failure = await model.put(name, value)
-            if (!failure) {
-              markSaved([name])
-              closeTo(`[data-replace="${name}"]`)
-            }
-            return failure
-          }}
-          onCancel={() => closeTo('[data-action="add"]')}
-        />
+        <SettingsGroup>
+          <CloudSecretEditor
+            onSetUpAgent={onSetUpAgent}
+            target={mode.target}
+            onSave={async (name, value) => {
+              const failure = await model.put(name, value)
+              if (!failure) {
+                markSaved([name])
+                closeTo(`[data-replace="${name}"]`)
+              }
+              return failure
+            }}
+            onCancel={() => closeTo('[data-action="add"]')}
+          />
+        </SettingsGroup>
       ) : null}
 
       {mode.kind === 'paste' ? (
-        <CloudSecretsPasteEnv
-          existingNames={secrets.map((secret) => secret.name)}
-          onSave={async (set) => {
-            const result = await model.batch(set)
-            if (typeof result !== 'string') {
-              markSaved(result.secrets.map((secret) => secret.name))
-              if (result.errors.length === 0) {
-                closeTo('[data-action="paste"]')
+        <SettingsGroup>
+          <CloudSecretsPasteEnv
+            existingNames={secrets.map((secret) => secret.name)}
+            onSave={async (set) => {
+              const result = await model.batch(set)
+              if (typeof result !== 'string') {
+                markSaved(result.secrets.map((secret) => secret.name))
+                if (result.errors.length === 0) {
+                  closeTo('[data-action="paste"]')
+                }
               }
-            }
-            return result
-          }}
-          onCancel={() => closeTo('[data-action="paste"]')}
-        />
+              return result
+            }}
+            onCancel={() => closeTo('[data-action="paste"]')}
+          />
+        </SettingsGroup>
       ) : null}
     </div>
   )

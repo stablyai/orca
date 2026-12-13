@@ -196,7 +196,8 @@ export function CloudSecretsPasteEnv({
 
   return (
     <div
-      className="space-y-3 rounded-lg border border-border bg-background/60 p-3"
+      // Drawn inside a SettingsGroup (CloudSecretList): no card of its own.
+      className="space-y-3 py-4"
       onKeyDown={(event) => {
         // Rows already read are not thrown away by a stray Escape; Cancel still discards them.
         if (event.key === 'Escape' && !saving && rows.length === 0 && isOwnKeyEvent(event)) {
@@ -245,7 +246,7 @@ export function CloudSecretsPasteEnv({
         <ul
           ref={listRef}
           aria-label={t('cloudSecrets.paste.preview', 'Variables to save')}
-          className="max-h-80 divide-y divide-border/60 overflow-y-auto rounded-md border border-border/60 scrollbar-sleek"
+          className="max-h-80 divide-y divide-border overflow-y-auto rounded-md border border-border scrollbar-sleek"
         >
           {order.map(({ row, issue }) => (
             <PasteRowEditor

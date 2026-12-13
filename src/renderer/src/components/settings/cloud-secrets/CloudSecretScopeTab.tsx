@@ -1,6 +1,6 @@
 // One scope's tab in Cloud secrets. Personal and Team hide agents' model keys, which Settings › Agent API
 // keys lists as its Orca Cloud part (one page per resource); a line says where they went.
-import { Info } from 'lucide-react'
+import { InlineError } from '@/components/ui/inline-error'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CloudSecretScope } from '../../../../../shared/cloud-secrets/cloud-secrets-wire'
 import { CloudSecretList, type CloudSecretPeople } from './CloudSecretList'
@@ -9,10 +9,8 @@ import { useCloudSecretList, type CloudSecretsApi } from './use-cloud-secrets'
 
 export function ReadOnlyNotice({ text }: { text: string }): React.JSX.Element {
   return (
-    <div className="flex items-start gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground">
-      <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <p>{text}</p>
-    </div>
+    // The shared neutral notice, not a bespoke tinted box.
+    <InlineError tone="neutral" density="compact" title={text} />
   )
 }
 

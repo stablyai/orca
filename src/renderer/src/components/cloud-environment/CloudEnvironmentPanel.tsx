@@ -22,7 +22,9 @@ import type {
 import { draftFromEnvironment } from './environment-draft'
 import { EnvironmentForm, EnvironmentSummary, type EnvironmentFormProps } from './EnvironmentForm'
 import { StalenessBanner } from './StalenessBanner'
+import { SettingsGroup, SettingsGroupHeader } from '../settings/section-layout/SettingsGroup'
 
+/** Upstream's group heading (sentence case, settings heading size), not a small-caps label. */
 function SubsectionTitle({
   children,
   action
@@ -30,14 +32,7 @@ function SubsectionTitle({
   children: React.ReactNode
   action?: React.ReactNode
 }) {
-  return (
-    <div className="flex min-h-7 items-center justify-between gap-3">
-      <h4 className="text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
-        {children}
-      </h4>
-      {action}
-    </div>
-  )
+  return <SettingsGroupHeader title={children} action={action} />
 }
 
 type CloudEnvironmentPanelProps = {
@@ -102,94 +97,101 @@ export function CloudEnvironmentPanel(props: CloudEnvironmentPanelProps): React.
   const [configOpen, setConfigOpen] = useState(builds.length === 0)
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40">
-          <Boxes aria-hidden className="size-4 text-muted-foreground" />
-        </div>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-sm font-medium">
-            {activeBuild
-              ? t('cloudEnvironment.header.active', 'New workspaces start from build #{{number}}', {
-                  number: String(activeBuild.number)
-                })
-              : t(
-                  'cloudEnvironment.header.noActive',
-                  'No build yet: workspaces start from a fresh sandbox'
-                )}
-          </p>
-          <p className="truncate text-xs text-muted-foreground">
-            {environment.repos.map((repo) => repoDisplayName(repo.url)).join(', ')}
-          </p>
-          {activeBuild?.autoInstall ? (
-            <p className="text-xs text-muted-foreground" data-auto-install>
-              {activeBuild.autoInstall.outcome === 'installed'
+    <div className="space-y-8">
+      {/* The environment's status and actions as one SettingsGroup row, like upstream's pages. */}
+      <SettingsGroup>
+        <div data-settings-row="" className="flex flex-wrap items-start gap-3 py-3.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40">
+            <Boxes aria-hidden className="size-4 text-muted-foreground" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-medium">
+              {activeBuild
                 ? t(
-                    'cloudEnvironment.header.depsInstalled',
-                    'Dependencies installed with {{manager}}',
+                    'cloudEnvironment.header.active',
+                    'New workspaces start from build #{{number}}',
                     {
-                      manager: activeBuild.autoInstall.manager
+                      number: String(activeBuild.number)
                     }
                   )
                 : t(
-                    'cloudEnvironment.header.depsSkipped',
-                    'Dependencies weren’t installed because {{manager}} install failed. New workspaces start without them.',
-                    { manager: activeBuild.autoInstall.manager }
+                    'cloudEnvironment.header.noActive',
+                    'No build yet: workspaces start from a fresh sandbox'
                   )}
             </p>
-          ) : null}
-        </div>
-        {canAdmin ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!props.agentAvailable || props.agentLaunching}
-              onClick={props.onConfigureWithAgent}
-              title={
-                props.agentAvailable
+            <p className="truncate text-xs text-muted-foreground">
+              {environment.repos.map((repo) => repoDisplayName(repo.url)).join(', ')}
+            </p>
+            {activeBuild?.autoInstall ? (
+              <p className="text-xs text-muted-foreground" data-auto-install>
+                {activeBuild.autoInstall.outcome === 'installed'
                   ? t(
-                      'cloudEnvironment.agent.hint',
-                      'Starts your default agent in a local checkout. It writes the install script and builds until it succeeds.'
+                      'cloudEnvironment.header.depsInstalled',
+                      'Dependencies installed with {{manager}}',
+                      {
+                        manager: activeBuild.autoInstall.manager
+                      }
                     )
                   : t(
-                      'cloudEnvironment.agent.noRepo',
-                      'Add a local project for one of these repositories first.'
-                    )
-              }
-            >
-              {props.agentLaunching ? (
-                <Loader2 className="animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Bot />
-              )}
-              {t('cloudEnvironment.agent.button', 'Configure with an agent')}
-            </Button>
-            {/* One Rebuild per view: a staleness banner that offers one owns it. */}
-            {bannerOffersRebuild ? null : (
+                      'cloudEnvironment.header.depsSkipped',
+                      'Dependencies weren’t installed because {{manager}} install failed. New workspaces start without them.',
+                      { manager: activeBuild.autoInstall.manager }
+                    )}
+              </p>
+            ) : null}
+          </div>
+          {canAdmin ? (
+            <div className="flex shrink-0 items-center gap-2">
               <Button
                 type="button"
+                variant="outline"
                 size="sm"
-                variant={builds.length === 0 ? 'default' : 'outline'}
-                disabled={starting || inProgress}
-                onClick={props.onBuild}
+                disabled={!props.agentAvailable || props.agentLaunching}
+                onClick={props.onConfigureWithAgent}
+                title={
+                  props.agentAvailable
+                    ? t(
+                        'cloudEnvironment.agent.hint',
+                        'Starts your default agent in a local checkout. It writes the install script and builds until it succeeds.'
+                      )
+                    : t(
+                        'cloudEnvironment.agent.noRepo',
+                        'Add a local project for one of these repositories first.'
+                      )
+                }
               >
-                {starting ? (
+                {props.agentLaunching ? (
                   <Loader2 className="animate-spin motion-reduce:animate-none" />
-                ) : builds.length === 0 ? (
-                  <Hammer />
                 ) : (
-                  <RefreshCw />
+                  <Bot />
                 )}
-                {builds.length === 0
-                  ? t('cloudEnvironment.buildNow', 'Build now')
-                  : t('cloudEnvironment.rebuild', 'Rebuild')}
+                {t('cloudEnvironment.agent.button', 'Configure with an agent')}
               </Button>
-            )}
-          </div>
-        ) : null}
-      </div>
+              {/* One Rebuild per view: a staleness banner that offers one owns it. */}
+              {bannerOffersRebuild ? null : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={builds.length === 0 ? 'default' : 'outline'}
+                  disabled={starting || inProgress}
+                  onClick={props.onBuild}
+                >
+                  {starting ? (
+                    <Loader2 className="animate-spin motion-reduce:animate-none" />
+                  ) : builds.length === 0 ? (
+                    <Hammer />
+                  ) : (
+                    <RefreshCw />
+                  )}
+                  {builds.length === 0
+                    ? t('cloudEnvironment.buildNow', 'Build now')
+                    : t('cloudEnvironment.rebuild', 'Rebuild')}
+                </Button>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </SettingsGroup>
 
       {actionError ? <InlineError title={actionError} /> : null}
 
@@ -290,31 +292,33 @@ export function CloudEnvironmentEmptyState({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-10 text-center">
-      <div className="flex size-10 items-center justify-center rounded-full bg-muted">
-        <Boxes aria-hidden className="size-5 text-muted-foreground" />
+    <SettingsGroup>
+      <div className="flex flex-col items-center gap-3 px-6 py-9 text-center">
+        <div className="flex size-10 items-center justify-center rounded-full border border-border bg-muted/40">
+          <Boxes aria-hidden className="size-[18px] text-muted-foreground" />
+        </div>
+        <div className="max-w-md space-y-1">
+          <p className="text-sm font-medium">
+            {t('cloudEnvironment.empty.title', 'Create your environment')}
+          </p>
+          <p className="text-xs leading-5 text-muted-foreground">
+            {t(
+              'cloudEnvironment.empty.descriptionSaved',
+              'Install your repos’ dependencies once, save the sandbox as an environment, and every new cloud workspace starts ready to run in seconds.'
+            )}
+          </p>
+        </div>
+        {canAdmin ? (
+          <Button type="button" size="sm" onClick={onStart}>
+            {t('cloudEnvironment.empty.cta', 'Create environment')}
+          </Button>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {t('cloudEnvironment.empty.memberAsk', 'Ask an owner or admin to set it up.')}
+          </p>
+        )}
       </div>
-      <div className="max-w-md space-y-1">
-        <p className="text-sm font-medium">
-          {t('cloudEnvironment.empty.title', 'Create your environment')}
-        </p>
-        <p className="text-xs leading-5 text-muted-foreground">
-          {t(
-            'cloudEnvironment.empty.descriptionSaved',
-            'Install your repos’ dependencies once, save the sandbox as an environment, and every new cloud workspace starts ready to run in seconds.'
-          )}
-        </p>
-      </div>
-      {canAdmin ? (
-        <Button type="button" size="sm" onClick={onStart}>
-          {t('cloudEnvironment.empty.cta', 'Create environment')}
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {t('cloudEnvironment.empty.memberAsk', 'Ask an owner or admin to set it up.')}
-        </p>
-      )}
-    </div>
+    </SettingsGroup>
   )
 }
 
