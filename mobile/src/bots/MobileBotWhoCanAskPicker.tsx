@@ -6,12 +6,12 @@ import { memberSearchText } from '../../../src/shared/bots/bot-member-search-tex
 import { personStandingFields } from '../../../src/shared/bots/connector-person-name'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { ListGroup, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileWhoCanAskMemberFace, WHO_FACE_INSET } from './MobileWhoCanAskRows'
-import { MobileBotPersonTitle } from './MobileBotPersonTitle'
+import { MobileBotPersonRow } from './MobileBotPersonTitle'
 import { whoCanAskNameParts } from './who-can-ask-name'
 import type { WhoCanAskConnector, WhoCanAskFound } from './who-can-ask-connectors'
 
@@ -111,13 +111,11 @@ export function MobileBotWhoCanAskPicker(props: {
     // A long name shortens; a guest's or external person's label never does.
     const shown = whoCanAskNameParts(member, t)
     return (
-      <ListRow
+      <MobileBotPersonRow
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
         title={shown.name + shown.label}
-        titleContent={
-          shown.label ? <MobileBotPersonTitle name={shown.name} label={shown.label} /> : undefined
-        }
+        titleParts={shown.label ? shown : undefined}
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"
