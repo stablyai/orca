@@ -3353,7 +3353,9 @@
         "orcaCloud": "Orca Cloud",
         "orcaCloudDesc": "Run this project in Orca Cloud with the same setup",
         "orcaCloudOff": "Off",
-        "orcaCloudOn": "On"
+        "orcaCloudOn": "On",
+        "skills": "Skills",
+        "skillsDesc": "Skills in this project and which ones its bots load"
       },
       "general": {
         "identityDesc": "Name, icon, and project-wide defaults."
@@ -3419,6 +3421,14 @@
         "members": "members",
         "repositories": "repositories",
         "folders": "folders"
+      },
+      "skills": {
+        "saveFailed": "Couldn’t save the change. Try again.",
+        "title": "Skills",
+        "description": "Skills in this project’s folder. Bots that use this project load the ones that are on.",
+        "loading": "Reading this project’s skills…",
+        "notHere": "Skills are read on this computer; this project’s folder isn’t here.",
+        "none": "No skills in this project. Add them under .agents/skills or .claude/skills."
       }
     },
     "projectGroup": {
@@ -3497,6 +3507,10 @@
       "project": "Project",
       "cloudTeam": "Orca Cloud · Team",
       "cloudYou": "Orca Cloud · You"
+    },
+    "skills": {
+      "oneTitle": "Skills",
+      "oneDescription": "Share skills with an unlisted link, and choose which of this computer’s skills reach your cloud workspaces."
     }
   },
   "menu": {

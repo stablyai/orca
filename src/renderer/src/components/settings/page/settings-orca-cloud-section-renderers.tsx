@@ -2,7 +2,6 @@ import {
   OrcaCloudEnvironmentsPane,
   OrcaCloudLocalCommandsSettingsPane,
   OrcaCloudSecretsPane,
-  OrcaCloudSkillsSyncPane,
   OrcaCloudWorkspacesPane
 } from '../orca-cloud/OrcaCloudSettingsPanes'
 import { CloudConsoleLinkRow } from '../orca-cloud/CloudConsoleLinkRow'
@@ -31,7 +30,6 @@ export function renderOrcaCloudSettingsSections(
     // Listed in the nav for team owners and admins only; without the entry there is no page.
     { id: 'cloud-workspaces', pane: <OrcaCloudWorkspacesPane />, navOnly: true },
     { id: 'cloud-secrets', pane: <OrcaCloudSecretsPane /> },
-    { id: 'cloud-skills', pane: <OrcaCloudSkillsSyncPane /> },
     { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> },
     { id: 'cloud-local-commands', pane: <OrcaCloudLocalCommandsSettingsPane /> },
     // Managed in the web console; the desktop keeps one row that opens it.
