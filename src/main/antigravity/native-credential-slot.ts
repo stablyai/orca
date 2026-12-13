@@ -156,13 +156,18 @@ export async function writeSlottedAntigravityCredential(input: {
     beforeWrite?: () => void
   ) => Promise<void>
   /** Optional baseline capture run before `readActive` validates `expected` on a cross-slot switch. */
-  prepareCrossSlot?: (source: AntigravityCredentialSlot) => Promise<void>
+  prepareCrossSlot?: (
+    source: AntigravityCredentialSlot,
+    target: AntigravityCredentialSlot
+  ) => Promise<void>
   targetMedium: (
     target: AntigravityCredentialSlot,
     source: AntigravityCredentialSlot
   ) => Promise<AntigravitySlotMedium>
   /** Optional zero-prompt check right before flipping the session flag across slots. */
   verifyBeforeFlip?: () => Promise<void>
+  /** Optional post-flip check confirming the retired source slot did not change during the flip. */
+  verifyAfterFlip?: () => Promise<void>
 }): Promise<void> {
   const { contents, expected } = input
   const target = antigravityCredentialSlotOf(
@@ -185,11 +190,11 @@ export async function writeSlottedAntigravityCredential(input: {
     }
     return
   }
+  await input.prepareCrossSlot?.(source, target)
+  if (((await input.readActive())?.contents ?? null) !== expected) {
+    throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+  }
   try {
-    await input.prepareCrossSlot?.(source)
-    if (((await input.readActive())?.contents ?? null) !== expected) {
-      throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-    }
     await (await input.targetMedium(target, source)).write(contents)
   } catch (error) {
     // Only downgrade a published error if the active slot never moved off `source` onto `target`.
@@ -219,6 +224,7 @@ export async function writeSlottedAntigravityCredential(input: {
     if ((await input.readActive())?.contents !== contents) {
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
     }
+    await input.verifyAfterFlip?.()
   } catch (error) {
     throw markPublishedError(error)
   }
