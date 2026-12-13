@@ -3,6 +3,9 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalRunFactsRegister } from './terminal-run-facts'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-retirement'
 
 export type ExitedSplitPaneFacts = {
   exitCode: number
@@ -46,4 +49,20 @@ export function exitedSplitPaneFacts(
     outputSeen: pty?.lastOutputAt != null,
     shown: options.viewShown === true
   }
+}
+
+/** True while persisted workspace state still holds the pane leaf or its legacy tab row for this PTY. */
+export function persistenceHasTerminalSurface(
+  session: WorkspaceSessionState,
+  surface: Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId' | 'ptyId'>
+): boolean {
+  const layout = session.terminalLayoutsByTabId?.[surface.parentTabId]
+  if (layout) {
+    return collectTerminalLayoutPaneLeafIds(layout).includes(surface.leafId)
+  }
+  return Boolean(
+    session.tabsByWorktree[surface.worktreeId]?.some(
+      (tab) => tab.id === surface.parentTabId && tab.ptyId === surface.ptyId
+    )
+  )
 }

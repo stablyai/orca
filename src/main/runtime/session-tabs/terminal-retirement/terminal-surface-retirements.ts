@@ -7,7 +7,10 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { keepsExitedPane } from '../../terminal/lifecycle/exited-split-pane-layout-close'
-import type { ExitedSplitPaneFacts } from '../../terminal/lifecycle/exited-split-pane-rule'
+import {
+  persistenceHasTerminalSurface,
+  type ExitedSplitPaneFacts
+} from '../../terminal/lifecycle/exited-split-pane-rule'
 import {
   forgetClosedPaneOfExit,
   type ClosedPaneOfExit
@@ -19,6 +22,11 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import {
+  recordTerminalProcessExitCloseAttribution,
+  resolveExitedPtyTerminalHandle
+} from '../../rpc/terminal/terminal-close-attribution'
 
 export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
   protected abstract findHandleForPtyRecord(
@@ -32,10 +40,12 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     closedPane?: ClosedPaneOfExit
   ): {
     accepted: RetiredTerminalSurface[]
+    removed: RetiredTerminalSurface[]
     unpersisted: RetiredTerminalSurface[]
     kept: RetiredTerminalSurface[]
   } {
     const accepted: RetiredTerminalSurface[] = []
+    const removed: RetiredTerminalSurface[] = []
     const unpersisted: RetiredTerminalSurface[] = []
     const kept: RetiredTerminalSurface[] = []
     for (const surface of retiredSurfaces) {
@@ -55,8 +65,13 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         kept.push(surface)
         continue
       }
+      let removedFromPersistence = false
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
         const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        removedFromPersistence =
+          retired !== session &&
+          persistenceHasTerminalSurface(session, surface) &&
+          !persistenceHasTerminalSurface(retired, surface)
         return retired !== session &&
           closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)
@@ -73,6 +88,9 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
           continue
         }
         accepted.push(surface)
+        if (removedFromPersistence) {
+          removed.push(surface)
+        }
         if (exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
         }
@@ -82,7 +100,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         unpersisted.push(surface)
       }
     }
-    return { accepted, unpersisted, kept }
+    return { accepted, removed, unpersisted, kept }
   }
 
   // No rollback: failed writes retry retirement later, but the process is already gone.
@@ -109,7 +127,11 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     incarnationId: string,
     exactSurfaces: readonly Pick<RetiredTerminalSurface, 'worktreeId' | 'parentTabId' | 'leafId'>[],
     exit?: ExitedSplitPaneFacts,
-    closedPane?: ClosedPaneOfExit
+    closedPane?: ClosedPaneOfExit,
+    closeAttribution?: {
+      exitCode: number
+      exitCause: TerminalExitCause
+    }
   ): Promise<void> | undefined {
     const terminalHandle =
       this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId) ?? undefined
@@ -143,6 +165,18 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       return undefined
     }
     const staged = this.stageTerminalSurfaceRetirements(retiredSurfaces, exit, closedPane)
+    const closedSurfaces = retiredSurfaces.filter((surface) => !staged.kept.includes(surface))
+    const actuallyRemovedByKey = new Map<string, RetiredTerminalSurface>(
+      staged.removed.map((surface) => [
+        `${surface.worktreeId}\0${surface.parentTabId}\0${surface.leafId}`,
+        surface
+      ])
+    )
+    const unpersistedKeys = new Set(
+      staged.unpersisted.map(
+        (surface) => `${surface.worktreeId}\0${surface.parentTabId}\0${surface.leafId}`
+      )
+    )
     for (const surface of staged.unpersisted) {
       const repoId = getRepoIdFromWorktreeId(surface.worktreeId)
       this.terminalTopologyRevisionByRepoId.set(
@@ -163,10 +197,8 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
       // Exit itself attests retirement even if the renderer already removed persistence; withholding proof strands mirrors on quiet workspaces.
       const retirementProofs = terminalHandle
-        ? retiredSurfaces
-            .filter(
-              (surface) => surface.worktreeId === worktreeId && !staged.kept.includes(surface)
-            )
+        ? closedSurfaces
+            .filter((surface) => surface.worktreeId === worktreeId)
             .map((surface) => ({
               parentTabId: surface.parentTabId,
               leafId: surface.leafId,
@@ -192,9 +224,40 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       if (retired) {
         this.storeMobileSessionSnapshot(worktreeId, retired.snapshot)
         this.notifyMobileSessionTabsChanged(worktreeId)
+        for (const surface of retired.retired) {
+          const key = `${surface.worktreeId}\0${surface.parentTabId}\0${surface.leafId}`
+          if (!unpersistedKeys.has(key)) {
+            actuallyRemovedByKey.set(key, surface)
+          }
+        }
         continue
       }
       this.publishRetiredTerminalSurfaceProofs(worktreeId, retirementProofs)
+    }
+    if (closeAttribution && actuallyRemovedByKey.size > 0) {
+      const actuallyRemoved = [...actuallyRemovedByKey.values()]
+      recordTerminalProcessExitCloseAttribution({
+        runtimeId: this.getRuntimeId(),
+        ptyId,
+        terminal: resolveExitedPtyTerminalHandle({
+          runtimeId: this.runtimeId,
+          ptyId,
+          incarnationId,
+          removedSurfaces: actuallyRemoved,
+          handles: this.handles,
+          handleByPtyId: this.handleByPtyId,
+          handleByPtyIncarnation: this.handleByPtyIncarnation,
+          handleByLeafKey: this.handleByLeafKey,
+          leaves: this.leaves,
+          findHandleForPtyRecord: (id) => this.findHandleForPtyRecord(id),
+          getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId)
+        }),
+        tabId: actuallyRemoved[0].parentTabId,
+        worktreeId: actuallyRemoved[0].worktreeId,
+        exitCode: closeAttribution.exitCode,
+        exitCause: closeAttribution.exitCause,
+        retiredSurfaces: actuallyRemoved.length
+      })
     }
     return staged.accepted.length > 0 ? this.persistStagedTerminalSurfaceRetirements() : undefined
   }

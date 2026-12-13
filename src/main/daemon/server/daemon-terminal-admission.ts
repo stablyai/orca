@@ -87,6 +87,7 @@ export class DaemonTerminalAdmission {
     }
     this.createOrAttachInFlight++
     let routedSessionId = payload.sessionId
+    let resolvedTerminalHandle: string | undefined = payload.env?.ORCA_TERMINAL_HANDLE
     let result: CreateOrAttachResult
     let spawnPreparation: PendingPtySpawnPreparation | null = null
     try {
@@ -150,10 +151,17 @@ export class DaemonTerminalAdmission {
         },
         isCanceled: () => spawnPreparation?.canceled === true,
         cancelSignal: spawnPreparation.controller.signal,
-        onSessionResolved: (sessionId) => {
+        onSessionResolved: (sessionId, terminalHandle) => {
           routedSessionId = sessionId
+          if (terminalHandle !== undefined) {
+            resolvedTerminalHandle = terminalHandle ?? undefined
+          }
         },
-        streamClient: this.createStreamClient(clientId, () => routedSessionId)
+        streamClient: this.createStreamClient(
+          clientId,
+          () => routedSessionId,
+          () => resolvedTerminalHandle
+        )
       })
     } finally {
       if (spawnPreparation) {
@@ -164,6 +172,7 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    resolvedTerminalHandle = result.terminalHandle
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
@@ -184,6 +193,7 @@ export class DaemonTerminalAdmission {
     }
     this.options.log.log(result.isNew ? 'session-created' : 'session-attached', {
       sessionId: routedSessionId,
+      ...(resolvedTerminalHandle ? { terminalHandle: resolvedTerminalHandle } : {}),
       pid: result.pid
     })
     const rustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
@@ -218,7 +228,8 @@ export class DaemonTerminalAdmission {
 
   private createStreamClient(
     clientId: string,
-    sessionId: () => string
+    sessionId: () => string,
+    terminalHandle: () => string | undefined
   ): CreateOrAttachOptions['streamClient'] {
     return {
       onData: (data, rawLength = data.length, transformed = false, seq) => {
@@ -249,8 +260,10 @@ export class DaemonTerminalAdmission {
       },
       onExit: (code, incarnationId, cause) => {
         const routedSessionId = sessionId()
+        const handle = terminalHandle()
         this.options.log.log('session-exited', {
           sessionId: routedSessionId,
+          ...(handle ? { terminalHandle: handle } : {}),
           code,
           ...sessionExitCauseLogFields(cause)
         })

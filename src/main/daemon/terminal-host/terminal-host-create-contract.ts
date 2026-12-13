@@ -45,13 +45,14 @@ export type CreateOrAttachOptions = {
     onInputClosed?: (incarnationId: PtyIncarnationId) => void
   }
   /** Resolve the adopted owner’s canonical ID before stream callbacks can emit output. */
-  onSessionResolved?: (sessionId: string) => void
+  onSessionResolved?: (sessionId: string, terminalHandle?: string | null) => void
 }
 
 export type CreateOrAttachResult = {
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null
+  terminalHandle?: string
   shellState: ShellReadyState
   historySeeded?: boolean
   historySeedShellPosition?: string
