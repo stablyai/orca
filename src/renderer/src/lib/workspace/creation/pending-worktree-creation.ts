@@ -94,6 +94,8 @@ export type WorktreeCreationRequest = {
   agent: TuiAgent | null
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
+  /** Explicit chat/terminal surface chosen by the user in the new-workspace composer. */
+  requestedSurface?: 'chat' | 'terminal'
   launchInputs?: ReturnType<typeof agentPickerLaunchInputs>
   legacyLaunchInputs?: ReturnType<typeof agentPickerLaunchInputs>
   creationStartup?: {
