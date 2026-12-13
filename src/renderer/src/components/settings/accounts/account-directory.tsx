@@ -126,7 +126,7 @@ export function AccountDirectory({
     >
       <div className="flex flex-wrap items-center gap-3 pb-2">
         <h2 className="mr-auto text-2xl font-semibold leading-tight">
-          {t('auto.components.settings.AccountsPane.94d351af4a', 'Accounts')}
+          {t('auto.components.settings.AccountsPane.94d351af4a', 'AI Accounts')}
         </h2>
         <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
           {model.accountRuntime.label}

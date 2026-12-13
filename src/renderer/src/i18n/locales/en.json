@@ -10219,7 +10219,7 @@
           "b4c9450319": "No managed Codex accounts for {{value0}}. Orca will use that environment's system default Codex login until you add one here.",
           "93c47b333a": "Needs sign-in",
           "f2a265f8c7": "System default",
-          "94d351af4a": "Accounts",
+          "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
           "3fe7862418": "No managed Claude accounts for {{value0}}. Orca will use that environment's system default Claude login until you add one here.",
           "fcc4093fc1": "Use the Codex login on {{value0}}.",
