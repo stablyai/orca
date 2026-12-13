@@ -185,7 +185,11 @@ export function toErrorMessage(error: unknown): string {
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
-  const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-  return trimmed || null
+  // Only Windows-spelled paths fold their separators; on POSIX a backslash is a file-name
+  // character, so folding one would merge distinct folders and miss their credentials.
+  const trimmed = dir?.trim() ?? ''
+  if (/^(?:[A-Za-z]:[\\/]|\\\\)/.test(trimmed)) {
+    return trimmed.replace(/\\/g, '/').replace(/\/+$/, '') || null
+  }
+  return trimmed.replace(/\/+$/, '') || null
 }
