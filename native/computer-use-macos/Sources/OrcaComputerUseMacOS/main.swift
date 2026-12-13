@@ -1229,11 +1229,12 @@ final class Provider {
             let route = plainClick ? TextEntryClickFocus.route(
                 record.element, role: record.role, actions: record.actions, inWebArea: record.inWebArea, ax: readback
             ) : .standard
-            if route == .focused {
+            if route == .focused || route == .focusedWithoutRange {
                 // The tree shows focus but not caret changes, so use the readback instead of polling.
-                var metadata = actionMetadata(
-                    path: "accessibility", actionName: "AXFocused", verification: verifiedAction(property: "selection")
-                )
+                let verification = route == .focused
+                    ? verifiedAction(property: "selection")
+                    : unverifiedAction(reason: "readback_unsupported")
+                var metadata = actionMetadata(path: "accessibility", actionName: "AXFocused", verification: verification)
                 metadata["targetWindowId"] = Int(snapshot.windowId)
                 return metadata
             }
@@ -2846,6 +2847,14 @@ private final class AccessibilityClickReadback: RowSelectionAccessibility, Toggl
         let value = read(element, kAXValueAttribute as String) as? String
         if unanswered { throw AccessibilityMessaging.unanswered("the text length read") }
         return value?.utf16.count
+    }
+
+    func characterCount(of element: AXUIElement) throws -> Int? {
+        // Avoid fetching a whole document just to check a caret or suffix.
+        if let count = read(element, kAXNumberOfCharactersAttribute as String) as? NSNumber {
+            return count.intValue
+        }
+        return try valueLength(of: element)
     }
 
     func selectedTextRange(_ element: AXUIElement) -> CFRange? {

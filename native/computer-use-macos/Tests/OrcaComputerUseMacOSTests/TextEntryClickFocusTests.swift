@@ -11,6 +11,7 @@ private final class FakeTextEntries: TextEntryClickAccessibility {
     var unanswered = false
     var hideValue = false
     var hideSelection = false
+    var selectionOnFocus: CFRange?
     var value: String? = "a\u{1F600}"
     var selection: CFRange?
 
@@ -25,12 +26,13 @@ private final class FakeTextEntries: TextEntryClickAccessibility {
         case .ignored: return true
         case .accepted:
             focused = element
-            selection = value.map { CFRange(location: 0, length: $0.utf16.count) }
+            selection = selectionOnFocus ?? value.map { CFRange(location: 0, length: $0.utf16.count) }
             return true
         }
     }
 
     func valueLength(of element: String) -> Int? { hideValue ? nil : value?.utf16.count }
+    func characterCount(of element: String) -> Int? { valueLength(of: element) }
     func selectedTextRange(_ element: String) -> CFRange? { hideSelection ? nil : selection }
 
     func collapseSelectionToEnd(_ element: String, length: Int) -> Bool {
@@ -80,6 +82,45 @@ final class TextEntryClickFocusTests: XCTestCase {
             XCTAssertEqual(entry.focused, "tab")
             XCTAssertNil(entry.selection)
         }
+        // Focusing can land a caret that is not the whole value; a click must not move it (#67299).
+        let caret = FakeTextEntries()
+        caret.selectionOnFocus = CFRange(location: 1, length: 0)
+        XCTAssertEqual(click(caret), .focused)
+        XCTAssertEqual(caret.selection?.location, 1, "a caret left by the focus write stays where the app put it")
+        XCTAssertEqual(caret.selection?.length, 0)
+        let partial = FakeTextEntries()
+        partial.selectionOnFocus = CFRange(location: 0, length: 1)
+        XCTAssertEqual(click(partial), .focused)
+        XCTAssertEqual(partial.selection?.length, 1)
+
+        let unreadable = FakeTextEntries()
+        unreadable.selectionOnFocus = CFRange(location: 1, length: 0)
+        unreadable.hideSelection = true
+        XCTAssertEqual(click(unreadable), .pointer)
+        XCTAssertEqual(unreadable.selection?.location, 1, "do not move a hidden caret before the pointer fallback")
+
+        let inconsistent = FakeTextEntries()
+        inconsistent.selectionOnFocus = CFRange(location: 0, length: 4)
+        XCTAssertEqual(click(inconsistent), .pointer)
+        XCTAssertEqual(inconsistent.selection?.length, 4, "do not collapse a range larger than the reported value")
+        inconsistent.selection = CFRange(location: kCFNotFound, length: 0)
+        XCTAssertEqual(click(inconsistent), .pointer, "a missing location is not a confirmed caret")
+        for range in [CFRange(location: 1, length: -1), CFRange(location: 4, length: 0),
+                      CFRange(location: 1, length: 3), CFRange(location: 1, length: 4)] {
+            inconsistent.selection = range
+            XCTAssertEqual(click(inconsistent), .pointer, "an out-of-bounds range is not a verified selection")
+            XCTAssertEqual(inconsistent.selection?.location, range.location)
+            XCTAssertEqual(inconsistent.selection?.length, range.length)
+        }
+        inconsistent.selection = CFRange(location: 3, length: 0)
+        XCTAssertEqual(click(inconsistent), .focused, "a caret at the UTF-16 end is valid")
+        inconsistent.selection = CFRange(location: 1, length: 2)
+        XCTAssertEqual(click(inconsistent), .focused, "a selection ending at the UTF-16 boundary is valid")
+        XCTAssertEqual(inconsistent.selection?.length, 2)
+        inconsistent.hideValue = true
+        inconsistent.selection = CFRange(location: 1, length: Int.max)
+        XCTAssertEqual(click(inconsistent), .pointer, "an overflowing end is invalid even without a value")
+
         let unknown = FakeTextEntries()
         unknown.unanswered = true
         XCTAssertEqual(click(unknown), .pointer)
@@ -101,15 +142,23 @@ final class TextEntryClickFocusTests: XCTestCase {
         XCTAssertEqual(retry.selection?.location, 3)
         XCTAssertEqual(retry.selection?.length, 0)
 
+        let suffix = FakeTextEntries()
+        suffix.selectionOnFocus = CFRange(location: 1, length: 2)
+        suffix.hideValue = true
+        XCTAssertEqual(click(suffix), .focused, "a selection starting after zero cannot cover the whole text")
+        XCTAssertEqual(suffix.selection?.length, 2)
+
         let hidden = FakeTextEntries()
         hidden.hideValue = true
         XCTAssertEqual(click(hidden), .pointer, "a missing value does not rule out a selection")
         let empty = FakeTextEntries()
         empty.value = ""
-        empty.hideSelection = true
         empty.caretWrite = .refused
         XCTAssertEqual(click(empty), .focused)
-        XCTAssertEqual(click(empty), .focused, "an empty field still needs no pointer on a second click")
+        empty.focused = "tab"
+        empty.hideSelection = true
+        XCTAssertEqual(click(empty), .focusedWithoutRange)
+        XCTAssertEqual(click(empty), .focusedWithoutRange, "an empty field needs no pointer, but its range was not read")
         empty.value = "abc"
         XCTAssertEqual(click(empty), .pointer, "unreadable selection can cover a nonempty value")
         let opaque = FakeTextEntries()
@@ -118,8 +167,10 @@ final class TextEntryClickFocusTests: XCTestCase {
         XCTAssertEqual(click(opaque), .pointer, "an unreadable selection can still cover the whole value")
         XCTAssertEqual(click(opaque), .pointer)
         opaque.hideSelection = false
+        opaque.selection = CFRange(location: NSNotFound, length: 0)
+        XCTAssertEqual(click(opaque), .pointer, "a missing Cocoa location is not a caret even without a length bound")
         opaque.selection = CFRange(location: 1, length: 0)
-        XCTAssertEqual(click(opaque), .focused)
+        XCTAssertEqual(click(opaque), .focused, "a real caret does not require a readable value")
         XCTAssertEqual(opaque.selection?.location, 1)
     }
 }
