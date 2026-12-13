@@ -8,6 +8,8 @@ export type ModelMenuReadScope = {
   agent: string
   worktree?: string
   selectedModel?: string
+  /** Ask the host to re-list past any cached TTL; only set when the host supports relist. */
+  relist?: boolean
 }
 type Request = {
   live: boolean
@@ -30,6 +32,7 @@ export async function readModelMenuCatalog(
     scope.agent,
     scope.worktree,
     scope.selectedModel,
+    scope.relist === true,
     modelMenuRequestContext(scope.target),
     waited
   ])
@@ -53,7 +56,8 @@ export async function readModelMenuCatalog(
               agent: scope.agent,
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
               ...(scope.selectedModel ? { selectedModel: scope.selectedModel } : {}),
-              ...(waited ? { waitForListing: true } : {})
+              ...(waited ? { waitForListing: true } : {}),
+              ...(scope.relist ? { relist: true } : {})
             },
             { beforeSend }
           )

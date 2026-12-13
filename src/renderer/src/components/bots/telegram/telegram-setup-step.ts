@@ -8,7 +8,9 @@ import {
   type ConnectorTelegramPairingStartResult
 } from '../../../../../shared/connector-bot-telegram-contract'
 
-export const TELEGRAM_COUNTDOWN_THRESHOLD_MS = 120_000
+import { formatQrCountdown, QR_COUNTDOWN_THRESHOLD_MS } from '../connector-qr-countdown'
+
+export const TELEGRAM_COUNTDOWN_THRESHOLD_MS = QR_COUNTDOWN_THRESHOLD_MS
 
 export type TelegramSetupStep =
   | {
@@ -86,15 +88,7 @@ export function reduceTelegramSetupStep(
   }
 }
 
-export function formatTelegramCountdown(remainingMs: number): string | null {
-  if (remainingMs <= 0 || remainingMs >= TELEGRAM_COUNTDOWN_THRESHOLD_MS) {
-    return null
-  }
-  const totalSec = Math.ceil(remainingMs / 1000)
-  const mins = Math.floor(totalSec / 60)
-  const secs = String(totalSec % 60).padStart(2, '0')
-  return `${mins}:${secs}`
-}
+export const formatTelegramCountdown = formatQrCountdown
 
 export function formatTelegramOwnerLabel(bot: {
   ownerName?: string

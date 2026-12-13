@@ -265,10 +265,10 @@ it('gives a teammate tab search, offering the owner’s agents rather than this 
   const menu = await openMenu(toRuntimeExecutionHostId(SHARED_ENVIRONMENT))
   // This computer has not settled its own agents, so only the owner's answer offers Codex.
   menu.search('Codex')
-  expect(await menu.view.findByRole('option', { name: /New Codex Chat/ })).toBeTruthy()
+  expect(await menu.view.findByRole('option', { name: /^Codex\b.*Ivy/ })).toBeTruthy()
   menu.search('Claude')
   await vi.waitFor(() =>
-    expect(menu.view.queryByRole('option', { name: /New Claude Chat/ })).toBeNull()
+    expect(menu.view.queryByRole('option', { name: /^Claude Code\b.*Ivy/ })).toBeNull()
   )
 })
 
