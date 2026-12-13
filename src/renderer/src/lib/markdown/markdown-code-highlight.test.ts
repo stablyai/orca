@@ -6,7 +6,10 @@ import {
   loadedSyntaxHighlighter
 } from '../syntax-highlighting/syntax-highlighter'
 import { getCodeFenceLanguageLabel } from '../../components/native-chat/markdown/code/code-fence-language-label'
-import { isKnownCodeBlockLanguage } from '../../components/editor/rich-markdown/code-blocks/rich-markdown-code-block-languages'
+import {
+  getCodeBlockLanguageLabel,
+  isKnownCodeBlockLanguage
+} from '../../components/editor/rich-markdown/code-blocks/rich-markdown-code-block-languages'
 import { highlightMarkdownCodeSpans, rehypePierreHighlight } from './markdown-code-highlight'
 
 beforeAll(async () => {
@@ -63,6 +66,7 @@ describe('highlightMarkdownCodeSpans', () => {
         result?.lines[1]?.some((token) => token.content.trim() === 'const' && token.color)
       ).toBe(true)
       expect(getCodeFenceLanguageLabel(fenceLang)).toBe('ArkTS')
+      expect(getCodeBlockLanguageLabel(fenceLang)).toBe('ArkTS')
       expect(isKnownCodeBlockLanguage(fenceLang)).toBe(false)
     }
   )
