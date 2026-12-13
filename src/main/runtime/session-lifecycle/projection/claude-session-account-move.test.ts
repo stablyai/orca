@@ -213,6 +213,7 @@ function mockRouter(overrides: {
   coveredBySystemDefault?: boolean
   prepared?: string
   onPrepare?: () => void
+  systemDefaultHome?: string
 }): void {
   const router = {
     savedAccount: (id: string) => ({ id, managedAuthRuntime: 'host' }),
@@ -221,10 +222,11 @@ function mockRouter(overrides: {
     prepareAccount: async () => {
       overrides.onPrepare?.()
       return overrides.prepared ?? '/profiles/b'
-    }
+    },
+    systemDefaultHome: () => overrides.systemDefaultHome ?? '/profiles/default'
   }
   vi.spyOn(installedRouter, 'getClaudeProfileRouter').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move reads only these four router methods.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move reads only these five router methods.
     router as unknown as ReturnType<typeof installedRouter.getClaudeProfileRouter>
   )
 }
@@ -413,6 +415,28 @@ describe('moveClaudeSessionToAccount', () => {
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'history_unreachable' })
     expect(stopped).toEqual([])
+  })
+
+  it("finds System default's folder through the router when no account is saved", async () => {
+    const home = tempDir('claude-session-move-router-default-')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [],
+      row: { providerSession: { key: 'session_id', id: 's-x' } }
+    })
+    runtime.useClaudeAccounts({ accounts: [], activeAccountId: null })
+    vi.spyOn(installedRouter, 'getClaudeProfileRouter').mockReturnValue(undefined)
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+    ).toEqual({ ok: false, reason: 'history_unreachable' })
+    mockRouter({ systemDefaultHome: home })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+    ).toEqual({ ok: false, reason: 'history_unreachable' })
+    expect(stopped).toEqual([])
+    transcriptIn(home, 's-x')
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+    ).toEqual({ ok: true })
   })
 
   it('looks for a conversation whose transcript path is unknown in the target folder', async () => {

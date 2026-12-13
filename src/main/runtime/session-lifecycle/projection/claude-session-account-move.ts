@@ -85,10 +85,13 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if ('refusal' in choice) {
       return refused(choice.refusal)
     }
-    // A folder whose `projects` leads elsewhere cannot resume it; check before the stop.
+    // A folder whose `projects` leads elsewhere cannot resume it; check before the stop. The host
+    // lists System default's folder only beside saved accounts, so the router names it otherwise.
     const targetDir =
-      choice.pin.kind === 'config-dir' ? choice.pin.configDir : host.systemDefaultHome
-    if (targetDir && !(await canReadClaudeTranscript(session, targetDir))) {
+      choice.pin.kind === 'config-dir'
+        ? choice.pin.configDir
+        : (host.systemDefaultHome ?? getClaudeProfileRouter()?.systemDefaultHome())
+    if (!targetDir || !(await canReadClaudeTranscript(session, targetDir))) {
       return refused('history_unreachable')
     }
     // A turn that starts while the folder is prepared asks for consent, as one before it does.
