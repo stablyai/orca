@@ -76,7 +76,8 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
 
       linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
       createdWithAgent: z.string().refine(isTuiAgent).optional(),
-      pendingFirstAgentMessageRename: z.boolean().optional()
+      pendingFirstAgentMessageRename: z.boolean().optional(),
+      creationId: z.string().min(1).max(128).optional()
     })
     .superRefine(assertLinkedTaskSourceContextMatch)
     .superRefine(assertFolderWorkspaceStartup)

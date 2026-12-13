@@ -164,6 +164,10 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ctx.callerScope,
         homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
       )
+    const workspaceCreationId =
+      'worktree' in params && !params.resumeFrom && !params.forkFrom
+        ? params.workspaceCreationId
+        : undefined
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
       caller: callerFor(ctx),
@@ -175,6 +179,9 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       stampsActsFor: true,
       author: chatAuthorOf(ctx.callerScope),
       placedByWindow: ctx.caller?.kind === 'desktop',
+      ...(ctx.pairedDeviceId && workspaceCreationId
+        ? { initialSetupClaim: { creatorDeviceId: ctx.pairedDeviceId, workspaceCreationId } }
+        : {}),
       ...(capture ? { capture } : {}),
       ...('tabPlacement' in params && params.tabPlacement
         ? { tabPlacement: params.tabPlacement }

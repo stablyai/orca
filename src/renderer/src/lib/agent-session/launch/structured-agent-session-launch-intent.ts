@@ -47,6 +47,7 @@ export type StructuredAgentSessionLaunchIntent = {
   beforeCreate?: () => boolean
   createAfter?: Promise<StructuredAgentSessionCreateGate>
   surfaceAddress?: StructuredLaunchSurfaceAddress
+  workspaceCreationId?: string
   /** The saved selection create seeds, read when the intent is built. */
   explicitLaunchOptions?: Readonly<Record<string, string>>
   seedOptions?: Readonly<Record<string, string>>
@@ -184,7 +185,8 @@ export function retryStructuredAgentSessionLaunchIntent(
       intent.params.tabId
     ),
     forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal,
-    explicitLaunchOptions: intent.explicitLaunchOptions
+    explicitLaunchOptions: intent.explicitLaunchOptions,
+    workspaceCreationId: intent.workspaceCreationId
   }
 }
 
@@ -208,6 +210,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   options?: Readonly<Record<string, string>>
   sendSelectionSupport?: boolean
   createMessageSupport?: boolean
+  workspaceCreationId?: string
 }): StructuredAgentSessionLaunchIntent {
   const state = useAppStore.getState()
   const { target } = structuredAgentSessionOwnerTarget(args.worktreeId, args.executionHostId)
@@ -238,6 +241,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       : { createMessageSupport: args.createMessageSupport }),
     ...(args.createMessageSupport === undefined ? {} : { createPrepared: true as const }),
     ...(args.explicitLaunchOptions ? { explicitLaunchOptions: args.explicitLaunchOptions } : {}),
+    ...(args.workspaceCreationId ? { workspaceCreationId: args.workspaceCreationId } : {}),
     ...(args.forkFrom
       ? {}
       : args.createMessageSupport !== undefined

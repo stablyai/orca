@@ -20,6 +20,10 @@ import { mobileChatTabId, newReopenedChatTabId } from './agent-session-tab-ident
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
+import {
+  matchesInitialSetupTabReservation,
+  type InitialSetupTabClaim
+} from '../../workspaces/startup/initial-setup-tab-reservation'
 
 export type StructuredSessionTabPublicationInput = {
   workspaceId: string
@@ -42,7 +46,7 @@ export type StructuredSessionTabPublicationInput = {
   placedByWindow?: boolean
   /** Where the creating paired client opens the chat. */
   placement?: { groupId?: string; afterTabId?: string }
-}
+} & InitialSetupTabClaim
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */
 export async function admitStructuredSessionTabPublication(
@@ -132,12 +136,13 @@ export type StructuredSessionRawPublicationInput = Pick<
   | 'tabId'
   | 'placement'
   | 'placedByWindow'
-> & {
-  eligible?: () => boolean
-  savedOrder?: MainSessionTabRows
-  /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
-  rowId?: string
-}
+> &
+  InitialSetupTabClaim & {
+    eligible?: () => boolean
+    savedOrder?: MainSessionTabRows
+    /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
+    rowId?: string
+  }
 
 export function projectStructuredSessionTab(
   runtime: Pick<
@@ -149,6 +154,7 @@ export function projectStructuredSessionTab(
         OrcaRuntimeService,
         | 'resolveLocalStructuredSessionSnapshotWorktreeId'
         | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+        | 'initialSetupTabByWorktree'
       >
     >,
   input: StructuredSessionRawPublicationInput,
@@ -236,6 +242,15 @@ export function projectStructuredSessionTab(
       )
   const appendToGroup =
     !input.savedOrder && !listingGroupId && !input.placedByWindow && !placement.afterTabId
+  const reservation = runtime.initialSetupTabByWorktree?.get(snapshotWorktreeId)
+  const canReplaceSetup =
+    reservation !== undefined &&
+    input.activate &&
+    !input.placedByWindow &&
+    !input.rowId &&
+    !existing?.tabs.some((candidate) => candidate.type === 'agent-session') &&
+    matchesInitialSetupTabReservation(reservation, input)
+  const replacesSetupTabId = canReplaceSetup ? reservation.tabId : undefined
   const tab: RuntimeMobileSessionAgentTab = {
     type: 'agent-session',
     id,
@@ -243,6 +258,7 @@ export function projectStructuredSessionTab(
     sessionId: input.sessionId,
     agent: input.agent,
     ...(appendToGroup ? { appendToGroup: true as const } : {}),
+    ...(replacesSetupTabId ? { replacesSetupTabId } : {}),
     isActive: input.activate
   }
   const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
@@ -278,6 +294,9 @@ export function projectStructuredSessionTab(
   }
   if (input.eligible?.() === false) {
     throw new Error('Chat tab publication was superseded')
+  }
+  if (replacesSetupTabId !== undefined) {
+    runtime.initialSetupTabByWorktree?.delete(snapshotWorktreeId)
   }
   // A reopened chat returns under its old id; clients that missed its close would otherwise keep hiding it.
   runtime.reopenClosedMobileSessionTab(snapshotWorktreeId, id)

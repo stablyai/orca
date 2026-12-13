@@ -9,6 +9,7 @@ import '../../hosts/capabilities/local-runtime-capabilities'
 import '../../rpc/subscriptions/runtime-rpc-subscribe'
 import { STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS } from './structured-agent-session-request-timeouts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export async function callStructuredAgentSession<TResult>(
   target: RuntimeClientTarget,
@@ -23,6 +24,7 @@ export async function callStructuredAgentSession<TResult>(
     abortableLocal?: boolean
     expectedEnvironmentRuntimeId?: string
     expectedEnvironmentPairingRevision?: number
+    paramsForStatus?: (status: RuntimeStatus | null) => unknown
   } = {}
 ): Promise<TResult> {
   if (
