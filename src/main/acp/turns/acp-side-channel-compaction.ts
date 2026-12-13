@@ -75,6 +75,11 @@ export class AcpSideChannelCompaction {
           throw error instanceof AcpAgentError
             ? error
             : new AcpAgentError(-32603, error instanceof Error ? error.message : String(error))
+        } finally {
+          // Clear before handing off to turn settlement so a newly started prompt is never targeted here.
+          if (this.controller === controller) {
+            this.controller = null
+          }
         }
       })()
       const closed = done.then(
@@ -83,9 +88,6 @@ export class AcpSideChannelCompaction {
       )
       this.closing = closed
       void closed.finally(() => {
-        if (this.controller === controller) {
-          this.controller = null
-        }
         if (this.closing === closed) {
           this.closing = null
         }

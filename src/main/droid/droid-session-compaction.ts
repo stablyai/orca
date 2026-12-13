@@ -223,11 +223,6 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
       retryClose: closeHelper
     })
   }
-  if (closed.tree !== null && closed.tree !== 'exited') {
-    throw new Error('Droid compaction helper exited, but its process tree was not proven gone', {
-      cause: outcome?.failed ?? closed
-    })
-  }
   if (outcome) {
     throw outcome.failed
   }
@@ -253,10 +248,10 @@ function rpcFailureMessage(error: unknown): string | null {
     return null
   }
   if (isRecord(error) && typeof error.message === 'string' && error.message.trim()) {
-    return error.message.trim()
+    return redactString(error.message.trim())
   }
   if (typeof error === 'string' && error.trim()) {
-    return error.trim()
+    return redactString(error.trim())
   }
   return 'failed'
 }

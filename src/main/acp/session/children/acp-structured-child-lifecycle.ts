@@ -238,13 +238,18 @@ export class AcpStructuredChildren {
     }
     // Drain any side-channel compaction helper before closing the ACP connection so onExit cannot
     // announce session end while the helper is still running.
-    const compactionClosed = await this.retiringCompactions.drain(sessionId, pendingCompaction)
-    const proven = (await session.connection.close()) && compactionClosed
+    let compactionClosed = await this.retiringCompactions.drain(sessionId, pendingCompaction)
+    const connectionClosed = await session.connection.close()
+    const latePending = compactionClosed ? session.turns?.pendingCompaction?.() : null
+    if (latePending) {
+      closeAcpCompactingJournal(session, false, this.now())
+      compactionClosed = await this.retiringCompactions.drain(sessionId, latePending)
+    }
     await resumeCursor.drainAcpResumeCursorWrite(session)
-    if (proven) {
+    if (connectionClosed && compactionClosed) {
       this.finish(session, session.exitObservedAt ?? this.now())
     }
-    return proven
+    return connectionClosed && compactionClosed
   }
 
   finish(session: AcpStructuredChild, observedAt: number): void {
