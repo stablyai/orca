@@ -25,7 +25,7 @@ import {
  *  host's cloud has no sign-in for the service. */
 export type LinkedAccountsTrip = { waiting: boolean; error: string | null; canLink: boolean } | null
 
-type Trips = Readonly<Record<ConnectorLinkSource, LinkedAccountsTrip>>
+type Trips = Readonly<Partial<Record<ConnectorLinkSource, LinkedAccountsTrip>>>
 
 const ROW = 'group flex h-10 items-center gap-3 rounded-md px-2.5'
 const ROW_HOVER =
@@ -191,16 +191,18 @@ function LinkedAccountsSourceRows({
 }
 
 function LinkAccountMenu({
+  sources: visibleSources,
   links,
   trips,
   onLink
 }: {
+  sources: readonly ConnectorLinkSource[]
   links: readonly ConnectorLink[]
   trips: Trips
   onLink: (source: ConnectorLinkSource) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const sources = CONNECTOR_LINK_SOURCES.filter((source) => canStartLink(trips[source]))
+  const sources = visibleSources.filter((source) => canStartLink(trips[source] ?? null))
   if (sources.length === 0) {
     return null
   }
@@ -240,12 +242,14 @@ function LinkAccountMenu({
 }
 
 export function LinkedAccountsList({
+  sources = CONNECTOR_LINK_SOURCES,
   links,
   trips,
   onLink,
   onCancel,
   onUnlink
 }: {
+  sources?: readonly ConnectorLinkSource[]
   links: readonly ConnectorLink[]
   trips: Trips
   onLink: (source: ConnectorLinkSource) => void
@@ -258,15 +262,15 @@ export function LinkedAccountsList({
       <SettingsSubsectionHeader
         className="items-center"
         title={t('settings.linkedAccounts.title', 'Linked accounts')}
-        action={<LinkAccountMenu links={links} trips={trips} onLink={onLink} />}
+        action={<LinkAccountMenu sources={sources} links={links} trips={trips} onLink={onLink} />}
       />
       <div className="-mx-2.5">
-        {CONNECTOR_LINK_SOURCES.map((source) => (
+        {sources.map((source) => (
           <LinkedAccountsSourceRows
             key={source}
             source={source}
             links={links.filter((link) => link.source === source)}
-            trip={trips[source]}
+            trip={trips[source] ?? null}
             onLink={onLink}
             onCancel={onCancel}
             onUnlink={onUnlink}

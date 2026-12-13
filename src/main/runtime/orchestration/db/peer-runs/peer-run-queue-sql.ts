@@ -190,7 +190,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_task_status AFTER UPDATE OF status ON tasks
       WHEN NEW.status <> OLD.status AND NOT EXISTS (
-        SELECT 1 FROM peer_run_corrections c JOIN dispatch_contexts d ON d.id = c.dispatch_id
+        SELECT 1 FROM peer_run_corrections c CROSS JOIN dispatch_contexts d ON d.id = c.dispatch_id
         WHERE d.task_id = NEW.id
       )
       ${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}

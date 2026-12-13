@@ -53,6 +53,13 @@ export type HostGrantedFile = {
   readOnly: boolean
 }
 
+/** A host file outside every workspace confirmed by a stat-only existence check (no grant minted). */
+export type HostExistingFile = {
+  kind: 'exists'
+  absolutePath: string
+  isDirectory: false
+}
+
 /** Editor tab fields for a granted host file: the grant is its only read and write authority; older hosts may grant read-only. */
 export function hostGrantedEditorFields(grant: HostGrantedFile): {
   terminalArtifactGrantId: string
@@ -148,7 +155,7 @@ async function opensInPlace(environmentId: string): Promise<boolean> {
 }
 
 export function isHostWorkspaceRoot(
-  file: HostWorkspaceFile | HostGrantedFile | ClientLocalFile | null
+  file: HostWorkspaceFile | HostGrantedFile | HostExistingFile | ClientLocalFile | null
 ): boolean {
   return file?.kind === 'host' && file.isDirectory && file.absolutePath === file.worktreePath
 }
@@ -170,7 +177,7 @@ export async function resolveHostWorkspaceFile(
     existenceOnly?: boolean
     openWithSystemDefault?: boolean
   } = {}
-): Promise<HostWorkspaceFile | HostGrantedFile | ClientLocalFile | null> {
+): Promise<HostWorkspaceFile | HostGrantedFile | HostExistingFile | ClientLocalFile | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   if (
     !environmentId ||
@@ -188,6 +195,7 @@ export async function resolveHostWorkspaceFile(
         worktree,
         pathText: absolutePath,
         ...(crossWorkspace ? { crossWorkspace: true } : {}),
+        ...(source.existenceOnly ? { existenceOnly: true } : {}),
         // Why: older hosts grant a file outside their workspaces only to the terminal that printed it.
         ...(source.terminalHandle ? { terminal: source.terminalHandle } : {})
       },
@@ -217,6 +225,13 @@ export async function resolveHostWorkspaceFile(
       }
     }
     if (resolved.exists) {
+      if (source.existenceOnly && !resolved.isDirectory) {
+        return {
+          kind: 'exists',
+          absolutePath: resolved.absolutePath ?? absolutePath,
+          isDirectory: false
+        }
+      }
       // Why: hosts grant files, not folders; the folder is still the host's, never this computer's.
       throw new HostFileRefusal(`${absolutePath} is a folder outside every workspace on its host`)
     }

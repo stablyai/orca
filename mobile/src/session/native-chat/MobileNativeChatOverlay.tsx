@@ -6,7 +6,7 @@ import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
-import { nativeChatDockedTaskList } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-state'
+import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
@@ -134,7 +134,7 @@ export function MobileNativeChatOverlayContent({
     ],
     controller.nativeChatShowsCiResultLines
   )
-  const taskList = useMemo(() => nativeChatDockedTaskList(folded), [folded])
+  const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
   const streaming = controller.nativeChatStreamingText ?? null
   const senderSource = useContext(MobileAgentMessageContext)
   const dockWorkers = controller.nativeChatWorkerDock
@@ -274,6 +274,7 @@ export function MobileNativeChatOverlayContent({
       onOpenUrlInOrca={onOpenUrlInOrca}
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
+      rewindUnavailable={controller.nativeChatRewindUnavailable}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
@@ -330,6 +331,7 @@ export function MobileNativeChatOverlayContent({
                       onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                       questionAttachTo={controller.nativeChatQuestionAttachTo}
                       permission={controller.nativeChatPermission}
+                      workerDock={dockWorkers}
                       workerApprovals={controller.nativeChatWorkerApprovals}
                       onRespondPermission={controller.handleNativeChatRespondPermission}
                       composerTray={composerTray}
@@ -384,6 +386,7 @@ export function MobileNativeChatOverlayContent({
                       onNeedSkills={controller.loadNativeChatSkills}
                       sessionOptions={controller.nativeChatSessionOptions}
                       contextUsage={controller.nativeChatContextUsage}
+                      promptSuggestion={controller.nativeChatPromptSuggestion}
                       structuredComposer={structuredComposer}
                       keyboardInset={keyboardInset}
                     />

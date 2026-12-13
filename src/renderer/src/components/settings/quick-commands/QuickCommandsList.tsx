@@ -25,13 +25,16 @@ type QuickCommandRepo = RepoMarkRepo & Pick<Repo, 'path'>
 
 function getScopeLabel(
   scope: TerminalQuickCommandScope,
-  repoById: Map<string, QuickCommandRepo>
+  repoById: Map<string, QuickCommandRepo>,
+  t: Translate = translate
 ): string {
   if (scope.type === 'global') {
-    return 'Global'
+    return t('settings.shortcuts.groups.global', 'Global')
   }
   const repo = repoById.get(scope.repoId)
-  return repo ? getQuickCommandRepoLabel(repo) : 'Missing project'
+  return repo
+    ? getQuickCommandRepoLabel(repo)
+    : t('auto.components.settings.QuickCommandsPane.missingProject', 'Missing project')
 }
 
 function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate): string {
@@ -90,10 +93,10 @@ function QuickCommandRow({
                 ) : (
                   <RepoBadgeMark color={undefined} />
                 )}
-                <span className="truncate">{getScopeLabel(scope, repoById)}</span>
+                <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
               </>
             ) : (
-              <span className="truncate">{getScopeLabel(scope, repoById)}</span>
+              <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
             )}
           </Badge>
         </div>

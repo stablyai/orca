@@ -27,7 +27,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import {
@@ -43,7 +44,7 @@ import {
   getRequiredNonNegativeIntegerFlag,
   getRequiredRepeatedStringFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import {
   formatLinearAttach,
@@ -230,8 +231,9 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearAttach)
   },
   'linear create': async ({ flags, client, cwd, json }) => {
-    rejectAllWorkspaceForWrite(flags)
-    const parentInput = getOptionalStringFlag(flags, 'parent')
+    const workspaceId = getWriteWorkspaceId(flags)
+    // An empty --parent must fail: create reads a missing parent as "top-level issue".
+    const parentInput = getPresentStringFlag(flags, 'parent')
     const parentCurrent = flags.get('parent-current') === true
     if (parentInput && parentCurrent) {
       throw new RuntimeClientError(
@@ -252,10 +254,10 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
         ? getRequiredNonNegativeIntegerFlag(flags, 'estimate')
         : undefined,
       dueDate: flags.has('due-date') ? getDueDateFlag(flags, 'due-date') : undefined,
-      labels: getRepeatedStringFlag(flags, 'label'),
+      labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
       parentInput,
       parentCurrent,
-      workspaceId: getOptionalStringFlag(flags, 'workspace'),
+      workspaceId,
       writeId: getOptionalWriteId(flags),
       context: buildLinearCurrentContext(cwd, client.isRemote)
     }

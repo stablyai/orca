@@ -22,6 +22,7 @@ export function MobileBotHostMcpServersRow(props: {
   client: RpcClient | null
   botId: string
   agent: string
+  workspaceKey: string | null
   enabled: boolean
   online: boolean
   onChanged: () => void | Promise<void>
@@ -31,20 +32,27 @@ export function MobileBotHostMcpServersRow(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
   const relayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
-  const { client } = props
+  const { client, workspaceKey } = props
   const canonicalAgent = normalizeMcpAgentId(props.agent)
   const [loaded, setLoaded] = useState<{
     client: RpcClient
     agent: string
+    workspaceKey: string | null
     names: string[]
   } | null>(null)
   // The flip shows at once; the tools read after it confirms or puts it back.
   const [pending, setPending] = useState<boolean | null>(null)
   const names =
-    loaded && loaded.client === client && loaded.agent === canonicalAgent ? loaded.names : null
+    loaded &&
+    loaded.client === client &&
+    loaded.agent === canonicalAgent &&
+    loaded.workspaceKey === workspaceKey
+      ? loaded.names
+      : null
   const loadedForCurrent = names !== null
   useEffect(() => {
-    if (!relayed || !client || !props.online || loadedForCurrent) {
+    // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
+    if (!relayed || !client || !props.online || workspaceKey === null || loadedForCurrent) {
       return undefined
     }
     let live = true
@@ -56,20 +64,20 @@ export function MobileBotHostMcpServersRow(props: {
           .servers.filter(
             (server) =>
               !server.agentsOff.includes(canonicalAgent) &&
-              isMcpServerOnInWorkspace(server.workspaces, null)
+              isMcpServerOnInWorkspace(server.workspaces, workspaceKey)
           )
           .map(mcpServerTitle)
       )
       .then((read) => {
         if (live) {
-          setLoaded({ client, agent: canonicalAgent, names: read })
+          setLoaded({ client, agent: canonicalAgent, workspaceKey, names: read })
         }
       })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [relayed, client, props.online, canonicalAgent, loadedForCurrent])
+  }, [relayed, client, props.online, canonicalAgent, workspaceKey, loadedForCurrent])
   if (!relayed) {
     return null
   }

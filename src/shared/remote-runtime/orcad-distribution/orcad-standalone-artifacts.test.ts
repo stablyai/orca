@@ -4,11 +4,16 @@ import {
   ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS,
   ORCAD_RIPGREP_LICENSE_ARTIFACTS,
   ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_WINDOWS_REGISTRY_FILENAME,
+  orcadArtifactFilenames,
   orcadRipgrepArtifact,
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep
 } from './orcad-artifacts'
-import { orcadStandaloneTemplateCommonFilenames } from './orcad-standalone-artifacts'
+import {
+  orcadStandaloneTargetNativeArtifacts,
+  orcadStandaloneTemplateCommonFilenames
+} from './orcad-standalone-artifacts'
 
 function rootWorkerEntries(filenames: string[]): string[] {
   return filenames.filter((name) => !name.includes('/') && name.endsWith('.js')).sort()
@@ -55,5 +60,16 @@ it('accepts packaged ripgrep references for schema 5 and standalone schema 6', (
   }
   expect(() => orcadTemplatePackagedRipgrep(3, 'darwin-arm64', true)).toThrow(
     /Invalid packaged ripgrep/
+  )
+})
+
+// Its readers (WSL install check, managed policy, PATH) only resolve the staged binding in a slot.
+it('every Windows slot carries the registry binding, so a build or install without it fails', () => {
+  for (const target of ['win32-x64', 'win32-arm64']) {
+    expect(orcadArtifactFilenames(target, [])).toContain(ORCAD_WINDOWS_REGISTRY_FILENAME)
+    expect(orcadStandaloneTargetNativeArtifacts(target)).toContain(ORCAD_WINDOWS_REGISTRY_FILENAME)
+  }
+  expect(orcadArtifactFilenames('linux-x64-glibc', [])).not.toContain(
+    ORCAD_WINDOWS_REGISTRY_FILENAME
   )
 })

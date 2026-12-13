@@ -355,6 +355,30 @@ describe('reply quotes', () => {
     view.remove()
   })
 
+  it("a menu Reply on a group member's message names that member", () => {
+    const row = document.createElement('div')
+    row.setAttribute('data-native-chat-message-id', 'm-1')
+    row.setAttribute('data-native-chat-message-author', 'agent')
+    document.body.append(row)
+    const target = readNativeChatContextMenuTarget(row, {
+      root: null,
+      composer: null,
+      messageList: {
+        messageCopyText: () => 'words',
+        messageReplyBot: () => ({ botId: 'bot-sage', botName: 'Sage' })
+      },
+      linkContext: null
+    })
+    expect(target.replyTo?.source).toEqual({
+      messageId: 'm-1',
+      author: 'agent',
+      text: 'words',
+      botId: 'bot-sage',
+      botName: 'Sage'
+    })
+    row.remove()
+  })
+
   it('splits a sent reply back into the words and a reply that keeps its quote but names no message', () => {
     const sent = withNativeChatReplyContext(
       'Why blue?',
@@ -545,6 +569,22 @@ describe('where Reply goes', () => {
     expect(startNativeChatReply(chat, { messageId: 'm-1', author: 'agent', text: 'Hi' })).toBe(true)
     expect(readNativeChatReplyTarget('agent-session:main')?.messageId).toBe('m-1')
     onlyEditor.remove()
+    chat.remove()
+  })
+
+  it("keeps a group member's id and name from its source", () => {
+    const chat = registered(true, 'bot-group:room')
+    startNativeChatReply(chat, {
+      messageId: 'm-1',
+      author: 'agent',
+      text: 'Hi',
+      botId: 'bot-sage',
+      botName: 'Sage'
+    })
+    expect(readNativeChatReplyTarget('bot-group:room')).toMatchObject({
+      groupBotId: 'bot-sage',
+      agentLabel: 'Sage'
+    })
     chat.remove()
   })
 })

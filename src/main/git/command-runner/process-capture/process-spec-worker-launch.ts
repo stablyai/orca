@@ -158,8 +158,7 @@ function launchProcessSpecOnWorker(
     program: spec.program,
     args,
     cwd: spec.cwd,
-    // The worker's env is a copy from its start; send main's current one.
-    env: spec.env ?? process.env,
+    ...(spec.env !== undefined ? { env: spec.env } : {}),
     ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
   })
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)

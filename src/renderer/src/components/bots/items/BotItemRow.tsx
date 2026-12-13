@@ -24,6 +24,7 @@ import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
+import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
   item: BotItem
@@ -50,12 +51,12 @@ type BotItemRowProps = {
   listItem?: boolean
 }
 
-type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
+type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts and links (which the row never shows) skip; its question by its event; joined
- *  parts (names, chat) compare by value. Typed per field, so a new field needs a rule. */
+ *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
+ *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -77,7 +78,10 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: skipped,
+  links: (a, b, now) =>
+    a.status !== 'waiting' && b.status !== 'waiting'
+      ? true
+      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -89,15 +93,15 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
 }
 const ITEM_FIELD_EQUALS = Object.values(ITEM_FIELD_RULES)
 
-/** Equal for the row: a fresh host read decodes every item anew. Constant work per item. */
-function sameItem(a: BotItem, b: BotItem): boolean {
+/** Equal for the row: a fresh host read decodes every item anew. */
+function sameItem(a: BotItem, b: BotItem, now: number): boolean {
   if (a === b) {
     return true
   }
   if (a.version !== b.version || a.updatedAt !== b.updatedAt) {
     return false
   }
-  return ITEM_FIELD_EQUALS.every((equal) => equal(a, b))
+  return ITEM_FIELD_EQUALS.every((equal) => equal(a, b, now))
 }
 
 /** The item compares by value, as a fresh host read decodes it anew; every other prop by identity. */
@@ -112,7 +116,7 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   return (
     keys.length === Object.keys(before).length &&
     keys.every((key) =>
-      key === 'item' ? sameItem(prev.item, next.item) : Object.is(before[key], after[key])
+      key === 'item' ? sameItem(prev.item, next.item, next.now) : Object.is(before[key], after[key])
     )
   )
 }
@@ -146,6 +150,11 @@ function BotItemRowView({
   // line like the others.
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
+  const waitingCard =
+    !snoozed && item.status === 'waiting'
+      ? botItemWaitingCard(item, now, t, formatBotItemSnoozeTime)
+      : null
+  const hasHoverCard = Boolean(question || waitingCard || wait)
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -182,6 +191,13 @@ function BotItemRowView({
         card={
           question ? (
             <BotItemQuestionCard title={item.title} question={question} />
+          ) : waitingCard ? (
+            <>
+              <p className="font-medium text-foreground">{waitingCard.heading}</p>
+              {waitingCard.note ? (
+                <p className="mt-1 text-muted-foreground">{waitingCard.note}</p>
+              ) : null}
+            </>
           ) : wait ? (
             <>
               <p className="font-medium text-foreground">{item.title}</p>
@@ -194,8 +210,8 @@ function BotItemRowView({
           type="button"
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
-          title={question || wait ? undefined : item.title}
-          aria-describedby={question || wait ? questionId : undefined}
+          title={hasHoverCard ? undefined : item.title}
+          aria-describedby={hasHoverCard ? questionId : undefined}
           className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => onAction(item, { kind: 'open' })}
         >
@@ -250,9 +266,15 @@ function BotItemRowView({
           </span>
         </button>
       </BotRowHoverCard>
-      {question || wait ? (
+      {hasHoverCard ? (
         <span id={questionId} hidden>
-          {question ? question.text : wait?.text}
+          {question
+            ? question.text
+            : waitingCard
+              ? waitingCard.note
+                ? `${waitingCard.heading}. ${waitingCard.note}`
+                : waitingCard.heading
+              : wait?.text}
         </span>
       ) : null}
       {closed ? null : (

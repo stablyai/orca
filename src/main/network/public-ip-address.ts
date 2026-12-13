@@ -25,6 +25,7 @@ for (const [network, prefix] of [
 for (const [network, prefix] of [
   ['64:ff9b:1::', 48],
   ['100::', 64],
+  ['2001:2::', 48],
   ['2001:db8::', 32],
   ['fc00::', 7],
   ['fe80::', 10],

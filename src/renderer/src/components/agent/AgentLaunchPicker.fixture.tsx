@@ -130,8 +130,8 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
     }
   })
   return (
-    <div className="min-h-[470px] bg-background p-4">
-      <div className="w-[420px] space-y-1.5">
+    <div className="min-h-[520px] bg-background p-4">
+      <div className="w-[560px] space-y-1.5">
         <label className="text-xs font-medium">Agent</label>
         <AgentLaunchPicker
           model={entries === ENTRIES ? MODEL : menuModel(entries)}
@@ -278,7 +278,7 @@ export const dropdownSearch = defineFixture({
 export const dropdownWithBlankTerminal = defineFixture({
   width: 460,
   render: () => (
-    <div className="min-h-[470px] bg-background p-4">
+    <div className="min-h-[520px] bg-background p-4">
       <div className="w-[420px]">
         <AgentLaunchPicker
           model={MODEL}

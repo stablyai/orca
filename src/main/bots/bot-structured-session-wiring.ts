@@ -20,7 +20,8 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
+import { botSessionAgent } from './bot-preamble'
+import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -42,7 +43,7 @@ import {
 } from './bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  getBotPrimaryProjectRepoId
+  getBotMcpWorkspaceKey
 } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -102,11 +103,6 @@ export function botStructuredSessionWiring(deps: {
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
   const botById = (botId: string): Bot | undefined => lookup.byId(botId)
-  /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
-  const inFirstRun = (botId: string, sessionId: string): boolean => {
-    const bot = botById(botId)
-    return bot?.firstRun === true && bot.chatSessionId === sessionId
-  }
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
   const launchScans = new Map<
     string,
@@ -116,22 +112,15 @@ export function botStructuredSessionWiring(deps: {
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string): string | null | undefined => {
+  const botKey = (id: string): string | undefined => {
     const bot = botById(launchedBotIds.get(id) ?? '')
-    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+    return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
-    {
-      rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
-      ownerTurnEnded: (botId, sessionId) => {
-        if (inFirstRun(botId, sessionId)) {
-          void deps.bots.endFirstRun(botId).catch(() => {})
-        }
-      }
-    },
+    botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
@@ -245,7 +234,7 @@ export function botStructuredSessionWiring(deps: {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
@@ -316,7 +305,10 @@ export function botStructuredSessionWiring(deps: {
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
       },
-      turnReplied: deps.turnReplied
+      turnReplied: (sessionId, turnId, readItems) => {
+        turnContext.turnReplied?.(sessionId, turnId, readItems)
+        deps.turnReplied(sessionId, turnId)
+      }
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.
     readOnlySession: (sessionId) =>

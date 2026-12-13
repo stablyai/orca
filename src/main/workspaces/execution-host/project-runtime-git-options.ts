@@ -7,6 +7,8 @@ import {
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 export type LocalProjectGitExecOptions = {
   cwd: string
@@ -45,7 +47,15 @@ function getLocalProjectGitExecOptionsForRuntime(
     )
   }
   if (projectRuntime.runtime.kind === 'wsl' && projectRuntime.runtime.git !== 'windows-host') {
-    return { cwd: repo.path, wslDistro: projectRuntime.runtime.distro }
+    const { distro } = projectRuntime.runtime
+    // Why: Git for a `\\wsl.localhost\<distro>` checkout always runs in that distro, whatever the
+    // runtime says. Naming another distro (the global WSL default, say) adds it to the E9 gates,
+    // so a stopped default distro blocks this project's scans and Sleep can't find it. The path's
+    // own distro keeps callers that read this as "runs in WSL" (chat scope, gh) on the right one.
+    // Same distro in other case keeps the runtime's spelling: saved chat records compare it exactly.
+    const pathDistro = parseWslUncPath(repo.path)?.distro
+    const sameDistro = !pathDistro || pathDistro.toLowerCase() === distro.toLowerCase()
+    return { cwd: repo.path, wslDistro: sameDistro ? distro : pathDistro }
   }
   return { cwd: repo.path }
 }
@@ -63,6 +73,9 @@ export function getLocalProjectGhExecOptions(
   store: ProjectRuntimeResolutionStore,
   repo: Repo
 ): LocalProjectGhExecOptions {
+  // gh/glab often run with no cwd, only the distro: refuse by the project's own path, so a moved
+  // project's runtime in the same distro keeps working (slice 10).
+  assertWslBridgePathOnline(repo.path)
   return {
     ...getLocalProjectWorktreeGitOptions(store, repo),
     ...(repo.ghAccount ? { ghAccount: repo.ghAccount } : {})

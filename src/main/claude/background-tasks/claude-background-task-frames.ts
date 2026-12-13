@@ -3,6 +3,7 @@ import type {
   AgentSessionBackgroundTaskRunState
 } from '../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_TASK_ID_LENGTH = 512
 const MAX_TASK_TEXT_LENGTH = 512
@@ -32,7 +33,9 @@ function boundedTaskText(value: unknown): string | undefined {
     return undefined
   }
   const trimmed = value.trim().replace(/\s+/g, ' ')
-  return trimmed.length > 0 ? ownRetainedString(trimmed.slice(0, MAX_TASK_TEXT_LENGTH)) : undefined
+  return trimmed.length > 0
+    ? ownRetainedString(sliceAtCodeUnitLimit(trimmed, MAX_TASK_TEXT_LENGTH))
+    : undefined
 }
 
 export function taskDescription(value: unknown): string | undefined {

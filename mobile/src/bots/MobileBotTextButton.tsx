@@ -3,7 +3,7 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { sheetStylesSheet } from './mobile-bot-sheet-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 
-const TEXT_BUTTON_HIT_SLOP = { top: 8, bottom: 8 }
+export const TEXT_BUTTON_HIT_SLOP = { top: 8, bottom: 8 }
 
 /** A row's quiet text action: 32 pt tall plus 8 pt above and below, like MobileStateButton; none sideways, where these sit 4 pt apart. */
 export function MobileBotTextButton(props: {

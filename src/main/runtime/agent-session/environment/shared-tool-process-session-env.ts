@@ -28,6 +28,14 @@ export type PublishSharedToolProcessSessionEnv = (input: {
   agentVersion?: string
 }) => Promise<() => Promise<void>>
 
+/** What keeps a new session launched with `env` from giving its tools their own environment, said
+ *  as a reason; null when nothing does. */
+export type SharedToolProcessSessionEnvGap = (input: {
+  env: Readonly<Record<string, string>>
+  /** The installed program's version, when known. */
+  agentVersion?: string
+}) => Promise<string | null>
+
 /** A sealed child's caller identity, and the environment a shared process gives that session's
  *  tools instead: this app's CLI, the token Orca trades for the identity, and the identity unset. */
 export function sharedToolProcessSessionEnv(

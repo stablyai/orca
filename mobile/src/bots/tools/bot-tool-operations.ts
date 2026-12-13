@@ -37,7 +37,8 @@ export const botToolsListRead = bindDeferredRpcOperation(
       z.looseObject({
         own: z.array(OwnToolSchema).optional(),
         inherited: z.array(InheritedToolSchema).optional(),
-        hostMcpServers: z.boolean().optional().catch(undefined)
+        hostMcpServers: z.boolean().optional().catch(undefined),
+        hostMcpWorkspaceKey: z.string().min(1).optional().catch(undefined)
       })
     )
   })

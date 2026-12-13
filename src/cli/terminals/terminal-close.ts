@@ -5,6 +5,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalClose } from './terminal-format'
 import { reportCliError } from '../output/cli-error'
+import { explainRuntimeRefusal } from '../output/runtime-refusal-explanation'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'
@@ -90,9 +91,12 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
     )
   }
   const method = flags.get('tab') === true ? 'terminal.closeTab' : 'terminal.close'
-  const result = await client.call<{ close: RuntimeTerminalClose }>(method, {
-    terminal: await getTerminalHandle(flags, cwd, client)
-  })
+  const terminal = await getTerminalHandle(flags, cwd, client)
+  const result = await client
+    .call<{ close: RuntimeTerminalClose }>(method, { terminal })
+    .catch((error: unknown) => {
+      throw explainRuntimeRefusal(error, terminal)
+    })
   // A successful RPC can leave a live or unverified PTY; retain the host receipt in error.data.
   const failure = terminalCloseFailure(result.result.close)
   if (failure) {

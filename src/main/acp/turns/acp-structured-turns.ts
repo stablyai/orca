@@ -6,6 +6,10 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
+import {
+  acpPromptRequestedRenameTitle,
+  type AcpRequestedRename
+} from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
@@ -21,6 +25,7 @@ import type {
   AcpTurnSend as Send
 } from './acp-turn-dispatch-contract'
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
+import { AcpSideChannelCompaction } from './acp-side-channel-compaction'
 
 export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
@@ -34,10 +39,15 @@ export class AcpStructuredTurns {
   private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
   private preparingSteers = 0
   private withdrawals = 0
+  private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
     this.steersMail = deps.steeringSessionId !== undefined || deps.dialect?.promptSteers === true
-    this.steerCancel = new AcpSteerCancel(deps, () => this.holdsSteers)
+    this.steerCancel = new AcpSteerCancel(
+      deps,
+      () => this.holdsSteers,
+      () => this.compaction.abort()
+    )
     const joinableTurn = () =>
       this.flight.active && this.acceptsRequests
         ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
@@ -77,6 +87,10 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: () => this.notifyIdle()
     })
+    if (deps.dialect?.promptSteers) {
+      deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update)
+      deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
+    }
     if (deps.steeringSessionId !== undefined) {
       deps.lane.onTurnOpened(() => {
         if (this.steers.held && joinableTurn()) {
@@ -87,20 +101,41 @@ export class AcpStructuredTurns {
   }
 
   capturePendingSend(clientMessageId: string): () => boolean {
+    const { active, steering } = this.flight
     const entry =
-      this.flight.active?.send.clientMessageId === clientMessageId
-        ? this.flight.active
-        : this.flight.steering?.send.clientMessageId === clientMessageId
-          ? this.flight.steering
-          : null
+      active?.send.clientMessageId === clientMessageId
+        ? active
+        : steering.find((steer) => steer.send.clientMessageId === clientMessageId)
     return () =>
-      entry !== null &&
-      (this.flight.active === entry || this.flight.steering === entry) &&
+      entry !== undefined &&
+      (this.flight.active === entry || this.flight.waiting.has(entry)) &&
       !this.ended
   }
 
   get running(): boolean {
     return this.flight.running
+  }
+
+  /** Newest first, with the steers released into the active turn until that turn ends. Runs per
+   *  update, so it walks the lists in place. */
+  requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
+    const { steering, joined, active } = this.flight
+    for (let index = steering.length + joined.length - 1; index >= -1; index -= 1) {
+      const flight =
+        index >= joined.length
+          ? steering[index - joined.length]
+          : index >= 0
+            ? joined[index]
+            : active
+      if (!flight) {
+        continue
+      }
+      const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
+      if (title !== null) {
+        return { requestId: flight.send.clientMessageId, title }
+      }
+    }
+    return null
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -116,8 +151,16 @@ export class AcpStructuredTurns {
   get heldSends(): ReadonlySet<string> {
     return this.steers.unsettled
   }
+  /** One steer at a time, except where the agent reads every waiting steer together. */
+  get takesSteerNow(): boolean {
+    return !this.holdsSteers || this.takesPromptSteer
+  }
+  /** A send now goes straight to an agent that reads every waiting message together. */
+  get takesPromptSteer(): boolean {
+    return !this.steers.held && this.flight.canPromptSteer()
+  }
   get holdsSteers(): boolean {
-    return this.flight.steering !== null || this.steers.held || this.preparingSteers > 0
+    return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
   }
   get withdrawalEpoch(): number {
     return this.withdrawals
@@ -132,11 +175,13 @@ export class AcpStructuredTurns {
 
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
+    this.compaction.abort()
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
     if (this.running || agentTurn !== null) {
       if (this.stopAt === null) {
         this.stopAt = at
         this.stopCancel = reason
+        this.flight.waiting.stopped()
         if (agentTurn !== null) {
           void this.deps.lane.whenTurnLeaves(agentTurn).then(() => {
             if (this.stopAt === at) {
@@ -204,14 +249,30 @@ export class AcpStructuredTurns {
   }
 
   /** The host owns compaction-message settlement; reuse its open command turn. */
-  async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
+  async compact(
+    command: StructuredAgentSessionCommandRun,
+    beforeSend?: () => void
+  ): Promise<AgentSessionCommandAdmission> {
     await runAcpCompactTurn(
       this.deps,
       command,
-      () => this.running || this.steers.held || this.ended || this.steerCancel.is('recycling'),
-      (send, promptId) => this.flight.startCompact(send, promptId)
+      () =>
+        this.running ||
+        this.steers.held ||
+        this.ended ||
+        this.steerCancel.is('recycling') ||
+        this.compaction.needsClose() ||
+        (this.deps.compactSession !== undefined && this.deps.lane.openTurnId !== null),
+      (send, promptId) =>
+        this.flight.startCompact(send, promptId, this.compaction.start(this.deps.compactSession)),
+      beforeSend
     )
     return { state: 'accepted', providerIdentity: null }
+  }
+
+  /** Returns the side-channel compaction handle when a helper is running, closing, or unproven. */
+  pendingCompaction(): AcpSideChannelCompaction | null {
+    return this.compaction.needsClose() ? this.compaction : null
   }
 
   accept(clientMessageId: string): void {
@@ -221,11 +282,12 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.compaction.abort()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
-    const inFlight = { active: this.flight.active, steering: this.flight.steering }
+    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }
     this.flight.active = null
-    this.flight.steering = null
+    this.flight.joined = []
     this.stopAt = null
     this.stopCancel = null
     settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)

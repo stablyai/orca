@@ -1,3 +1,18 @@
+import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+
+export class BoundProviderChildExitedError extends Error {
+  constructor(readonly failure?: SubmissionRejectionFact) {
+    super('bound provider child exited')
+    this.name = 'BoundProviderChildExitedError'
+  }
+}
+
+export function isBoundProviderChildExitedError(
+  reason: unknown
+): reason is BoundProviderChildExitedError {
+  return reason instanceof BoundProviderChildExitedError
+}
+
 export class StructuredAgentSessionAcquireAborts {
   constructor(private readonly workChanged?: (sessionId: string) => void) {}
 
@@ -69,12 +84,15 @@ export class StructuredAgentSessionAcquireAborts {
   }
 
   /** Called synchronously while the exact ending child is still indexed. */
-  abortBound(sessionId: string): void {
+  abortBound(sessionId: string, failure?: SubmissionRejectionFact): boolean {
+    let aborted = false
     for (const wait of this.inFlight.get(sessionId) ?? []) {
-      if (wait.bound?.()) {
-        wait.controller.abort(new Error('bound provider child exited'))
+      if (!wait.controller.signal.aborted && wait.bound?.()) {
+        wait.controller.abort(new BoundProviderChildExitedError(failure))
+        aborted ||= wait.handover
       }
     }
+    return aborted
   }
 
   /** Abort all waits, including queued attach-drain work. */
