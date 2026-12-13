@@ -160,6 +160,7 @@ export function orcadRemoteUpdaterLaunchArch(launch: {
   platform: NodeJS.Platform
   arch: string
   supervisorOwned: boolean
+  supervised?: boolean
   managed: boolean
   appImage: boolean
 }): LinuxServerArch | null {
@@ -180,7 +181,9 @@ export async function configureOrcadRemoteUpdaterForLaunch(
     if (!launch.managed) {
       setRemoteServerUpdaterUnavailable(
         'manual-service-update-required',
-        launch.supervisorOwned ? 'supervised-headless-serve' : 'unsupported-headless-serve'
+        launch.supervisorOwned || launch.supervised
+          ? 'supervised-headless-serve'
+          : 'unsupported-headless-serve'
       )
     }
   }

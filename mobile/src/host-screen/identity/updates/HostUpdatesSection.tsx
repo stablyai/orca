@@ -236,8 +236,11 @@ export function HostUpdatesSection(props: {
   }
   const updateSteps =
     hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, props.hostName) ??
-    // A supervised headless server needs a paired desktop to pin its release tag unless already offered.
-    (support?.installMode === 'supervised-headless-serve' && automatic && !orcaDue
+    // A supervised headless server stays idle until a paired desktop pins a check.
+    (support?.installMode === 'supervised-headless-serve' &&
+    automatic &&
+    !orcaDue &&
+    orca.snapshot?.status.state === 'idle'
       ? t(
           'host.edit.updateStepsHeadlessFromDesktop',
           'Update this server from a paired Orca desktop, or update it on the server.'
