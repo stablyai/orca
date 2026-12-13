@@ -28,8 +28,6 @@ export async function startOrcadDaemon(
   // Daemons must survive SSH logout; macOS GUI-session retirement would kill their terminals.
   const policy = {
     macosLoginSessionWatch: false,
-    // Old daemons retain old code/umask; recycle only once terminals cannot be lost.
-    recycleStaleDaemonOnEveryPlatform: true,
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     // First Windows execution of uploaded Node/conpty may exceed 10 seconds under antivirus.
     ...(platform === 'win32' ? { startupTimeoutMs: WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } : {})

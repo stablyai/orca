@@ -33,6 +33,7 @@ import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
 import { readyPrData } from '../use-mobile-pr-tab'
+import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 import { PrCheckFailureRow } from './PrCheckFailureRow'
 
 const PREFETCHED_FAILURES = 3
@@ -87,18 +88,30 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
     if (data) {
       const { client, worktreeId } = tab
       void tab.triage.launch('fix-checks', () =>
-        buildPrFixChecksPrompt({ client, worktreeId, pr: data.pr, checks: target })
+        buildPrFixChecksPrompt({
+          client,
+          worktreeId,
+          provider: data.provider ?? 'github',
+          gitlabProject: data.gitlabProject ?? null,
+          pr: data.pr,
+          checks: target
+        })
       )
     }
   }
   const notice = tab.triage.noticeFor('fix-checks')
+  const isGitLab = data?.provider === 'gitlab'
   // The host reruns every failed check at once, so that is one action for the screen, not one per row.
-  const rerunnable = [...failing, ...cancelled].some(isBrokenCheck)
+  const rerunnable = isGitLab
+    ? [...failing, ...cancelled].some(
+        (check) => isBrokenCheck(check) && typeof check.gitlabJobId === 'number'
+      )
+    : [...failing, ...cancelled].some(isBrokenCheck)
 
   return (
     <ScreenFrame
       title={t('pullRequest.checksSection.title', 'Checks')}
-      subtitle={data ? `#${data.pr.number}` : undefined}
+      subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
       onBack={onBack}
       trailing={
         data && rerunnable ? (
@@ -142,6 +155,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                   {section.checks.map((check) => (
                     <PrCheckFailureRow
                       key={prCheckKey(check)}
+                      provider={data.provider ?? 'github'}
                       initiallyOpen={initialDetails.has(prCheckKey(check))}
                       onOpen={() => ensure(check)}
                       check={check}

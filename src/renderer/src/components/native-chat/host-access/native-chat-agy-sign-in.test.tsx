@@ -154,6 +154,20 @@ it('clears signed-out unavailability, re-lists models, and marks prior failures 
   expect(threadA.result.current.signIn?.signedIn).toBe(false)
   expect(threadB.result.current.signIn?.signedIn).toBe(false)
 
+  // Unverified signedOut -> unknown re-probes open catalogs without claiming signed in.
+  state.catalogCalls = []
+  emit({ revision: 2, auth: 'unknown', flow: null })
+  expect(threadA.result.current.signIn?.signedIn).toBe(false)
+  expect(threadB.result.current.signIn?.signedIn).toBe(false)
+  await waitFor(() => {
+    expect(state.catalogCalls).toContain('sess-a')
+    expect(state.catalogCalls).toContain('sess-b')
+    expect(threadA.result.current.unavailable).toEqual({
+      reason: 'notSignedIn',
+      account: 'system'
+    })
+  })
+
   // Switch away from Thread C (released while hidden) before signing in from Thread B.
   threadC.unmount()
 
@@ -166,7 +180,7 @@ it('clears signed-out unavailability, re-lists models, and marks prior failures 
       { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon High', isDefault: true, efforts: [] }
     ]
   }
-  emit({ revision: 2, auth: 'signedIn', flow: { flowId: 'flow-1', phase: 'signedIn' } })
+  emit({ revision: 3, auth: 'signedIn', flow: { flowId: 'flow-1', phase: 'signedIn' } })
 
   // Both active Thread B and split-pane Thread A drop unavailable and mark signed in immediately.
   expect(threadA.result.current.unavailable).toBeNull()

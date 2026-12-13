@@ -160,6 +160,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         people: picked.map((member) => ({
           id: member.id,
           name: member.name || member.id,
+          ...(member.kind === 'role' ? { role: true as const } : {}),
           ...(request ? { identity: accessRequestIdentity(request) } : {})
         })),
         connector: service.connector,
@@ -256,6 +257,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const cap = Math.min(service.max, BOT_MAX_MEMBERS - bot.members.length + listed.length)
   return {
     owner,
+    onOwnAccount,
     listed,
     requests,
     requestsWaitOnSignIn,

@@ -8,12 +8,27 @@ import {
   startAntigravityChatSignIn,
   subscribeAntigravityChatSignIns
 } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import type { AntigravityChatAuth } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import type { NativeChatSignIn } from './native-chat-host-setup'
 
 const subscribeToNothing = (): (() => void) => () => {}
+
+function hasVerifiedAntigravityCredentials(
+  auth: AntigravityChatAuth,
+  detection: AntigravityChatAuthDetection | null
+): boolean {
+  if (detection?.method === 'gemini-api-key') {
+    return detection.apiKey.available
+  }
+  if (detection?.method === 'agent-platform') {
+    return detection.adc.available && Boolean(detection.adc.project)
+  }
+  return auth === 'signedIn'
+}
 
 /** Signs agy in from the chat where its own login serves it: on agy's home (`system`), or on a
  *  Google method. The sign-in strip then shows Google's link and takes the code; once signed in
@@ -26,7 +41,8 @@ export function useNativeChatAgySignIn(
   failureRows = 0
 ): NativeChatSignIn | null {
   const antigravity = agent === 'antigravity'
-  const method = useAntigravityChatAuthDetection(antigravity ? target : null)?.method
+  const detection = useAntigravityChatAuthDetection(antigravity ? target : null)
+  const method = detection?.method
   const needsSignIn = antigravity && (account === 'system' || isAntigravityGoogleMethod(method))
   const hasFailure = failure != null || failureRows > 0
   const follow = needsSignIn || (antigravity && hasFailure)
@@ -67,7 +83,8 @@ export function useNativeChatAgySignIn(
     baseline.hostKey === hostKey &&
     baseline.failure === failure &&
     baseline.rows === failureRows &&
-    authVersion !== baseline.authVersion
+    authVersion !== baseline.authVersion &&
+    hasVerifiedAntigravityCredentials(view.auth, detection)
   const shown = needsSignIn || signedInSinceFailure
   const signingIn = antigravityChatSignInRunning(view.flow)
   return useMemo(() => {

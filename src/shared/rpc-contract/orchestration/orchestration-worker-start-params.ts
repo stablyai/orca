@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
-import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
+import {
+  CrossStoreParentRefSchema,
+  WorkspaceBotOwnerSchema
+} from '../workspaces/cross-store-parent-params'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -47,6 +50,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       adoptTaskId: OptionalString,
       /** Only from the paired Orca coordinating this Run: its own workspace, the parent of a new-child here. */
       crossStoreParent: CrossStoreParentRefSchema.optional(),
+      /** Only from the paired Orca coordinating this Run: the bot owning this worker's workspace. */
+      botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
       chatLineage: z.literal(true).optional()

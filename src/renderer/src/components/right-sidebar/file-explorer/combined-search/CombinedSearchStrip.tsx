@@ -8,12 +8,14 @@ export function CombinedSearchStrip({
   inputRef,
   field,
   filters,
-  worktreeId
+  worktreeId,
+  onClose
 }: {
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
   worktreeId: string | null
+  onClose?: () => void
 }): React.JSX.Element {
   const disclosure = useSearchFiltersDisclosure(
     worktreeId,
@@ -25,6 +27,11 @@ export function CombinedSearchStrip({
     <div
       className="px-2 pt-0.5 pb-1.5"
       data-ignore-file-explorer-keys="true"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+          field.onKeyDown(event)
+        }
+      }}
       onBlur={(event) => {
         const next = event.relatedTarget
         if (!(next instanceof Node && event.currentTarget.contains(next))) {
@@ -45,6 +52,7 @@ export function CombinedSearchStrip({
         onQueryChange={(event) => field.onQueryChange(event.currentTarget.value)}
         onKeyDown={field.onKeyDown}
         onClearSearch={field.onClear}
+        onCloseSearch={onClose}
         onToggleCaseSensitive={field.onToggleCaseSensitive}
         onToggleWholeWord={field.onToggleWholeWord}
         onToggleRegex={field.onToggleRegex}

@@ -1,8 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import { resolveAgentChoiceLayers } from '../choices/agent-choice-layers'
 import type * as layers from '../choices/agent-choice-layers'
-import { AGENT_PICKER_SEARCH_LIMIT, searchAgentPickerModels } from './agent-launch-picker-search'
+import {
+  AGENT_PICKER_SEARCH_LIMIT,
+  searchAgentPickerModels,
+  searchAgentPickerSetups
+} from './agent-launch-picker-search'
 import type { AgentPickerEntry } from './agent-launch-picker'
+import type { NewTabAgentMenuRow } from './agent-launch-picker-rows'
+import type { TuiAgent } from '../catalog/tui-agent'
 
 vi.mock('../choices/agent-choice-layers', async (actual) => {
   const real = await actual<typeof layers>()
@@ -158,40 +164,125 @@ it('bounds a named agent search however wide its catalog', () => {
   ).toBe(true)
 })
 
+const catalog = (
+  agent: TuiAgent,
+  label: string,
+  ids: string[],
+  rows: NewTabAgentMenuRow[] = []
+): AgentPickerEntry => ({
+  agent,
+  label,
+  rows,
+  surfaces: ['chat'],
+  defaultSurface: 'chat',
+  terminal: {},
+  structured: {},
+  catalog: {
+    origin: 'probe',
+    fetchedAt: 1,
+    models: ids.map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
+  },
+  catalogRead: 'settled'
+})
+const ids = (count: number, id: (i: number) => string) =>
+  Array.from({ length: count }, (_, i) => id(i))
+const ready = (agent: TuiAgent): NewTabAgentMenuRow[] => [{ kind: 'cli', agent }]
+
 it("ranks other agents' matches by strength, so an exact word makes the cut", () => {
-  const catalog = (
-    agent: 'opencode' | 'claude',
-    label: string,
-    ids: string[]
-  ): AgentPickerEntry => ({
-    agent,
-    label,
-    rows: [],
-    surfaces: ['chat'],
-    defaultSurface: 'chat',
-    terminal: {},
-    structured: {},
-    catalog: {
-      origin: 'probe',
-      fetchedAt: 1,
-      models: ids.map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
-    },
-    catalogRead: 'settled'
-  })
   const rows = searchAgentPickerModels(
     [
-      catalog('opencode', 'OpenCode', [
-        ...Array.from({ length: 60 }, (_, i) => `llama-${i}`),
-        'code-special'
-      ]),
+      catalog('opencode', 'OpenCode', [...ids(60, (i) => `llama-${i}`), 'code-special']),
       catalog(
         'claude',
         'Claude',
-        Array.from({ length: 24 }, (_, i) => `coder-${i}`)
+        ids(24, (i) => `coder-${i}`)
       )
     ],
     'code'
   )
   expect(rows).toHaveLength(AGENT_PICKER_SEARCH_LIMIT)
   expect(rows.some((row) => row.model.id === 'code-special')).toBe(true)
+})
+
+it("shares tied matches so wide catalogs don't hide another agent's models", () => {
+  const rows = searchAgentPickerModels(
+    [
+      catalog(
+        'grok',
+        'Grok',
+        ids(60, (i) => `gemini-${i}`),
+        ready('grok')
+      ),
+      catalog(
+        'opencode',
+        'OpenCode',
+        ids(60, (i) => `google/gemini-${i}`),
+        ready('opencode')
+      ),
+      catalog(
+        'antigravity',
+        'Antigravity',
+        ids(3, (i) => `gemini-3-${i}`),
+        ready('antigravity')
+      ),
+      catalog(
+        'cursor',
+        'Cursor',
+        ids(3, (i) => `gemini-c${i}`),
+        ready('cursor')
+      ),
+      catalog(
+        'copilot',
+        'Copilot',
+        ids(9, (i) => `gemini-2-${i}`),
+        [{ kind: 'chat', agent: 'copilot', setup: true }]
+      )
+    ],
+    'gemini'
+  )
+  // Ready agents share the rows before one the host would set up, each agent's rows together.
+  expect(rows.map((row) => row.entry.agent)).toEqual([
+    ...Array(9).fill('grok'),
+    ...Array(9).fill('opencode'),
+    ...Array(3).fill('antigravity'),
+    ...Array(3).fill('cursor')
+  ])
+  expect(rows[0].model.id).toBe('gemini-0')
+})
+
+it("keeps the default agent's tied setups first in the launch menu", () => {
+  // Entries arrive default agent first, so Claude leads the ties.
+  const entries = [
+    catalog(
+      'claude',
+      'Claude',
+      ['claude-opus-4-1', 'claude-opus-4-5', 'claude-opus-5-5', 'claude-sonnet-5'],
+      ready('claude')
+    ),
+    catalog(
+      'opencode',
+      'OpenCode',
+      [
+        'anthropic/claude-opus-4-1',
+        'anthropic/claude-opus-4-5',
+        'anthropic/claude-opus-5-5',
+        'openrouter/anthropic/claude-opus-5-5'
+      ],
+      ready('opencode')
+    ),
+    catalog('copilot', 'Copilot', ['claude-opus-4.1', 'claude-opus-4.5'], ready('copilot')),
+    catalog('cursor', 'Cursor', ['claude-opus-4.8', 'claude-opus-4.8-thinking'], ready('cursor'))
+  ]
+  expect(
+    searchAgentPickerSetups(entries, 'opus').map(({ entry, model }) => `${entry.agent} ${model.id}`)
+  ).toEqual([
+    'claude claude-opus-4-1',
+    'claude claude-opus-4-5',
+    'claude claude-opus-5-5',
+    'opencode anthropic/claude-opus-4-1',
+    'opencode anthropic/claude-opus-4-5',
+    'opencode anthropic/claude-opus-5-5',
+    'opencode openrouter/anthropic/claude-opus-5-5',
+    'copilot claude-opus-4.1'
+  ])
 })

@@ -1,5 +1,8 @@
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isPosixAbsolutePath,
+  isWindowsAbsolutePathLike
+} from '../../../../shared/file-access/cross-platform-path'
 import { worktreePathComparisonKey } from '../../../workspaces/catalog/worktree-path-comparison-key'
 import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { parseRuntimeWorktreeId } from '../catalog/runtime-worktree-path-identity'
@@ -47,7 +50,7 @@ export function buildRuntimeWorktreeSummaryPathIndex(
     }
     const platform = platformByRepoId.get(summary.repoId) ?? process.platform
     const candidate = { summary, order: order++ }
-    if (isPosixAbsoluteRuntimeWorktreePath(summary.path)) {
+    if (isPosixAbsolutePath(summary.path)) {
       addRuntimeWorktreePathCandidate(
         index.posixAbsolute,
         runtimeWorktreeSummaryPathKey(summary.repoId, summary.path, platform),
@@ -156,7 +159,7 @@ export function findRuntimeWorktreeSummaryByPath(
   platform: NodeJS.Platform,
   hostId?: ExecutionHostId
 ): RuntimeWorktreePsSummary | null {
-  if (isPosixAbsoluteRuntimeWorktreePath(worktreePath)) {
+  if (isPosixAbsolutePath(worktreePath)) {
     return (
       pickHostCopy(
         index.posixAbsolute.get(runtimeWorktreeSummaryPathKey(repoId, worktreePath, platform)),
@@ -194,10 +197,6 @@ function addRuntimeWorktreePathCandidate(
   } else if (!existing.some((entry) => entry.summary.hostId === candidate.summary.hostId)) {
     existing.push(candidate)
   }
-}
-
-function isPosixAbsoluteRuntimeWorktreePath(worktreePath: string): boolean {
-  return worktreePath.startsWith('/') && !worktreePath.startsWith('//')
 }
 
 function runtimeWorktreeSummaryPathKey(

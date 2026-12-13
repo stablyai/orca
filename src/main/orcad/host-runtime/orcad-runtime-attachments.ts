@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -48,6 +47,13 @@ export async function attachOrcadRuntimeServices(args: {
   registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
+  // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
+  const { setRepoRemoteClientNotifier } = await import('../../ipc/repos/repos-changed-notification')
+  setRepoRemoteClientNotifier(runtime)
+  const { startLazyFolderRepoGitUpgradeWatch, stopLazyFolderRepoGitUpgradeWatch } =
+    await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
+  startLazyFolderRepoGitUpgradeWatch(store, null)
+  registerCleanup(stopLazyFolderRepoGitUpgradeWatch)
   const { wireGitHubIssueLinkTitleFill } =
     await import('../../github/workspace-links/github-issue-link-title-wiring')
   registerCleanup(wireGitHubIssueLinkTitleFill(store, runtime))
@@ -58,16 +64,12 @@ export async function attachOrcadRuntimeServices(args: {
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
   const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
-  const { BotShareClient } = await import('../../bots/sharing/bot-share-client')
-  const { skillPackageDownloadOrigins } =
-    await import('../../skills/runtime-transfer/skill-client-mediated-transfer')
+  const { configureSharedBotShareClient } =
+    await import('../../backend/shared-runtime-construction')
   const appEnv = getAppEnvironment()
-  const userDataPath = appEnv.getPath('userData')
-  const isPackaged = appEnv.isPackaged()
-  runtime.setBotShareClient(BotShareClient.forProfile(userDataPath), {
-    temporaryRoot: join(userDataPath, 'bot-share-downloads'),
-    allowedOrigins: skillPackageDownloadOrigins(!isPackaged),
-    requireHttps: isPackaged
+  configureSharedBotShareClient(runtime, {
+    userDataPath: appEnv.getPath('userData'),
+    isPackaged: appEnv.isPackaged()
   })
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')

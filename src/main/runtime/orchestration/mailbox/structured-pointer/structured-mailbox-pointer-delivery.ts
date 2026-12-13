@@ -18,6 +18,8 @@ import {
 import { StructuredMailboxParking } from '../structured-mail/structured-mailbox-parking'
 import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
+import { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
+import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
@@ -39,10 +41,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   private readonly authority: mailCustody.StructuredMailAuthority
   private readonly settledState = new StructuredMailSettledState()
-  private readonly overdue = new StructuredMailOverdue((mailboxHandle) => {
-    this.settledState.invalidate(mailboxHandle)
-    this.deliverForHandle(mailboxHandle)
-  })
+  private readonly overdue: StructuredMailOverdue
+  private readonly startRetry: StructuredMailStartRetry
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly burst = new StructuredMailBurstWait({
     idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
@@ -61,12 +61,20 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       ...deps,
       resolve: deps.resolveStructuredTarget
     })
+    const recheck = (mailboxHandle: string) => {
+      this.settledState.invalidate(mailboxHandle)
+      this.deliverForHandle(mailboxHandle)
+    }
+    this.overdue = new StructuredMailOverdue(recheck)
+    this.startRetry = new StructuredMailStartRetry(recheck, deps.startRetryDelaysMs)
     this.admission = {
       deps,
       authority: this.authority,
       replyFollowUp: (db, message, sessionId) =>
         deps.replyFollowUp?.(db, message, sessionId) ?? completionReportFollowUp(db, message),
-      redeliver: (mailboxHandle) => this.redeliver(mailboxHandle)
+      redeliver: (mailboxHandle) => this.redeliver(mailboxHandle),
+      invalidate: (mailboxHandle) => this.settledState.invalidate(mailboxHandle),
+      startRetry: this.startRetry
     }
   }
 
@@ -94,6 +102,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return target !== null
   }
 
+  /** Re-settle a mailbox for restored-mail redrive and wait until its pass and any queued rerun finish. */
+  deliverRestoredForHandle(mailboxHandle: string): Promise<void> {
+    this.settledState.invalidate(mailboxHandle)
+    this.deliverForHandle(mailboxHandle)
+    return this.passes.whenIdle(mailboxHandle)
+  }
+
   /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
    *  isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {
@@ -117,17 +132,15 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
   statusChanged(sessionId: string, status: string | null): boolean {
-    return this.settledState.statusChanged(
-      sessionId,
-      status,
-      this.deps.host.currentFence(sessionId)
-    )
+    const fence = this.deps.host.currentFence(sessionId)
+    return this.settledState.statusChanged(sessionId, status, fence)
   }
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */
   forgetSession(sessionId: string): void {
     this.parking.forget(sessionId)
     this.settledState.forgetSession(sessionId)
+    this.startRetry.forgetSession(sessionId)
     // Settlement can end the Dispatch a card still waits for: this session's mailboxes, by its index.
     try {
       this.withdrawStale(
@@ -181,6 +194,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private forgetSettled(mailboxHandle: string): void {
     this.settledState.forget(mailboxHandle)
     this.overdue.forget(mailboxHandle)
+    this.startRetry.forget(mailboxHandle)
   }
 
   private async pass(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
@@ -196,17 +210,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       // Earlier sends only when something they wait on moved: a fresh arrival or the next page
       // finds them reserved (stamped delivered), so selection skips them anyway.
       const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId ?? null
-      // Read once per chat per settle, however many of its sends wait.
-      const idle = new Map<string, Promise<boolean>>()
-      const idleOnce = (sessionId: string) => {
-        const read =
-          idle.get(sessionId) ??
-          (async () =>
-            !this.deps.host.mailHeld?.(sessionId) &&
-            (await this.deps.host.idle?.(sessionId).catch(() => false)) === true)()
-        idle.set(sessionId, read)
-        return read
-      }
       const { outstanding, resend, released } =
         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
           ? await this.settledState.settle(mailboxHandle, owner, () =>
@@ -216,11 +219,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
-                overdue: {
-                  check: async (row, epoch) =>
-                    this.overdue.overdue(row, epoch, await idleOnce(row.session_id)),
-                  waiting: (rows) => this.overdue.keepOnly(mailboxHandle, rows)
-                },
+                overdue: this.overdue.forMailbox(mailboxHandle, this.deps.host),
+                retryRejected: this.startRetry.forMailbox(
+                  mailboxHandle,
+                  this.deps.host.mailHeld,
+                  restoredMailNeedsRunningAgent(mailboxHandle)
+                ),
                 owed: (sid, ids) =>
                   ownerAdjustedOwed(
                     this.authority.owedTo(sid, mailboxHandle, ids),
@@ -278,6 +282,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       })
       const selectedFor = target.sessionId
       if (batch.length === 0) {
+        if (this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
+          continue
+        }
         this.burst.end(mailboxHandle)
         if (mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
           // Cards still in the chat: their handover or deletion is read on this session's next edge.

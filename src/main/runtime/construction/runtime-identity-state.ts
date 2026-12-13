@@ -64,7 +64,10 @@ import {
   type TerminalSpawnCommit
 } from '../terminal/lifecycle/terminal-run-facts'
 import type { TuiIdleEvidenceSource } from '../terminal/wait/tui-idle-evidence-source'
-import { hasTerminalCommandPainted } from '../terminal/input/terminal-command-paint-record'
+import {
+  awaitsTerminalLaunchPaint,
+  hasTerminalCommandPainted
+} from '../terminal/input/terminal-command-paint-record'
 import {
   TUI_IDLE_POLL_INTERVAL_MS,
   TUI_IDLE_QUIESCENCE_MS
@@ -370,6 +373,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
       getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
       hasCommandPainted: (ptyId) => hasTerminalCommandPainted(this.ptysById.get(ptyId) ?? {}),
+      awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(this.ptysById.get(ptyId) ?? {}),
       // Runtime emulator reads avoid a provider round trip on every poll.
       readVisibleScreen: (ptyId) =>
         this.headlessTerminals.has(ptyId)

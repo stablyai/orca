@@ -1,6 +1,10 @@
 // A shell prompt can look complete even after command-not-found; require fresh agent completion.
 // Status-free panes may finish after startup grace if the shell did not refuse the command.
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  isLeadDoneUnderMonitoring,
+  mainAgentTurnInterrupted
+} from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { STAGED_STARTUP_COMMAND_PREFIX } from '../../../shared/shell/launch/startup-command-staging'
 
 /** Covers agent spin-up over SSH before an idle pane without agent status is believed. */
@@ -37,7 +41,8 @@ const STAGED_SCRIPT_REFUSAL = new RegExp(
 export type AgentTurnStatusRow = Pick<
   AgentStatusIpcPayload,
   'state' | 'stateStartedAt' | 'sessionBoundary' | 'providerSessionOnly' | 'interrupted'
->
+> &
+  Partial<Pick<AgentStatusIpcPayload, 'workingMode' | 'mainAgent' | 'claudeTaskWakeupPending'>>
 
 export type IdleAgentTurnEvidence = {
   rows: readonly AgentTurnStatusRow[]
@@ -78,14 +83,30 @@ export function findMissingCommandLine(
   )
 }
 
-/** The agent's own report that the turn sent at `sentAt` ended; a connect-time `done` reports no turn. */
+/** The row reports a finished turn: done, or held only by background shells with no wake-up owed. */
+export function isTurnFinishedRow(row: AgentTurnStatusRow): boolean {
+  return row.state === 'done' || isLeadDoneUnderMonitoring(row)
+}
+
+/** When the agent reported its turn ended; a connect-time `done` reports no turn. */
+export function turnDoneAt(row: AgentTurnStatusRow): number | undefined {
+  if (row.providerSessionOnly || row.sessionBoundary || !isTurnFinishedRow(row)) {
+    return undefined
+  }
+  // Prefer mainAgent.stateStartedAt on done rows too so a background shell exiting later cannot
+  // advance row.stateStartedAt past a new run's sentAt and falsely complete it.
+  return row.mainAgent?.state === 'done' ? row.mainAgent.stateStartedAt : row.stateStartedAt
+}
+
+/** A held row keeps the lead's cancellation only on its outcome; `interrupted` rides done rows alone. */
+export function turnInterrupted(row: AgentTurnStatusRow): boolean {
+  return row.interrupted === true || mainAgentTurnInterrupted(row.mainAgent)
+}
+
+/** The agent's own report that the turn sent at `sentAt` ended. */
 export function isTurnDoneSince(row: AgentTurnStatusRow, sentAt: number): boolean {
-  return (
-    !row.providerSessionOnly &&
-    row.state === 'done' &&
-    !row.sessionBoundary &&
-    row.stateStartedAt >= sentAt
-  )
+  const doneAt = turnDoneAt(row)
+  return doneAt !== undefined && doneAt >= sentAt
 }
 
 export function judgeIdleAgentTurn(
@@ -97,7 +118,7 @@ export function judgeIdleAgentTurn(
   const rows = evidence.rows.filter((row) => !row.providerSessionOnly)
   const done = rows.filter((row) => isTurnDoneSince(row, sentAt))
   if (done.length > 0) {
-    return { kind: 'completed', interrupted: done.some((row) => row.interrupted === true) }
+    return { kind: 'completed', interrupted: done.some(turnInterrupted) }
   }
   const missing = findMissingCommandLine(evidence.tail, evidence.readAgentCommands())
   if (missing) {

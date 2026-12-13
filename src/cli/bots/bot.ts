@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getPresentStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -19,6 +23,8 @@ import {
   type BotChatReadResult,
   type BotChatsResult
 } from './bot-chats-format'
+import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
 export function formatBot(bot: Bot): string {
@@ -89,7 +95,7 @@ export async function findBot(
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
       ...callerChat(),
@@ -102,7 +108,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!fact) {
       throw new RuntimeClientError('invalid_argument', 'Missing --fact')
     }
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<{ forgot: boolean }>(client, 'bots.memory.forget', {
       ...callerChat(),
@@ -118,7 +124,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Forgot it.')
   },
   'bot chats': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
       ...callerChat(),
@@ -127,13 +133,18 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, (value) => formatBotChats(value))
   },
+  'bot asks': async ({ client, json }) => {
+    const botToken = readInjectedBotToken()
+    const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
+    printResult(result, json, (value) => formatBotAsks(value))
+  },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')
     if (!chatId) {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
     }
     // The host resolves the name, so no bot's waits and items are built just to find one.
-    const bot = getOptionalStringFlag(flags, 'bot')
+    const bot = getPresentStringFlag(flags, 'bot')
     const result = await callBots<{
       bot: string
       chatId: string
@@ -166,11 +177,16 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => formatBotChatRead(value))
   },
   'bot list': async ({ client, json }) => {
+    const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{
       bots: BotRosterEntry[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
-    }>('bots.roster', { ...callerChat(), allComputers: true })
+    }>('bots.roster', {
+      ...callerChat(),
+      ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
+      allComputers: true
+    })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
         formatUnreachableBotServer(server.name)

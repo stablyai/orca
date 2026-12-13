@@ -8,8 +8,13 @@ import { spawnSuspendedChildInJob } from './windows-job-suspended-child'
  *  whose handle then closes) ends all of them. */
 export class WindowsKillOnCloseJob {
   private ended = false
+  private jobTerminated = false
+  private terminateSucceeded = false
   /** The last spawn's root could not be put in the job, so its tree has no owner here. */
   unassigned = false
+  /** The last spawn's root joined the job suspended, before it could start any child. */
+  assignedBeforeRun = false
+  private lastRootHandleReleasedAtMs: () => number | null = () => null
 
   private constructor(
     private readonly api: WindowsJobObjectApi,
@@ -31,11 +36,16 @@ export class WindowsKillOnCloseJob {
 
   /** Assigns the root before it runs, or the moment it exists, before it can start children. */
   readonly spawn: ProviderProcessSpawner = (spec) => {
+    this.unassigned = false
+    this.assignedBeforeRun = false
+    this.lastRootHandleReleasedAtMs = () => null
     const started = this.outsideCallerJob
       ? spawnSuspendedChildInJob(this.api, this.job, spec)
       : null
     if (started) {
       this.unassigned = !started.assigned
+      this.assignedBeforeRun = started.assigned
+      this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
       return started.child
     }
     const child = spawnProcess(spec)
@@ -68,16 +78,28 @@ export class WindowsKillOnCloseJob {
     return this.ended
   }
 
+  /** Upper bound recorded while the last spawned root's handle still held its PID, or null. */
+  get rootHandleReleasedAtMs(): number | null {
+    return this.lastRootHandleReleasedAtMs()
+  }
+
+  /** True once `terminate()` ran (separate from `release()`, which leaves members running). */
+  get terminated(): boolean {
+    return this.jobTerminated
+  }
+
   /** Ends every process still in the job, orphans included, and closes it. */
-  terminate(): void {
+  terminate(): boolean {
     if (this.ended) {
-      return
+      return this.terminateSucceeded
     }
     this.ended = true
+    this.jobTerminated = true
     try {
-      this.api.terminateJob(this.job)
+      this.terminateSucceeded = this.api.terminateJob(this.job) === true
     } catch {
       // Already closed.
     }
+    return this.terminateSucceeded
   }
 }

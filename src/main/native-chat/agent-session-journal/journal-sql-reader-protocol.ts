@@ -42,7 +42,12 @@ export type JournalSqlReaderOperation =
 
 export type JournalSqlReaderRequest = { id: number; operation: JournalSqlReaderOperation }
 /** A charged reply's bytes, which main releases once the caller has taken it. */
-type JournalSqlReaderReplyCharge = { bytes?: number; creditWaitExpired?: true }
+type JournalSqlReaderReplyCharge = {
+  bytes?: number
+  creditWaitExpired?: true
+  snapshotMs?: number
+  snapshotOwner?: 'fork-capture'
+}
 export type JournalSqlReaderReply = (
   | { type: 'legacy-proof'; id: number; page: LegacyProofPage }
   | { type: 'fork-prepared'; id: number }

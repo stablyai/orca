@@ -173,14 +173,19 @@ export async function listOrcadDaemonWork(
 }
 
 export async function collectOrcadTerminalCensus(
-  activatedAt: number
+  activatedAt: number,
+  /** A caller that stops drops its daemon inventory at once instead of holding it for the budget. */
+  stopped?: AbortSignal
 ): Promise<OrcadTerminalCensus> {
   const provider = getDaemonProvider()
+  const signal =
+    stopped && AbortSignal.any([stopped, AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)])
   const [work, inProcess] = await Promise.all([
-    provider ? listOrcadDaemonWork(provider) : null,
+    provider ? listOrcadDaemonWork(provider, undefined, signal) : null,
     countInProcessTerminals().catch(() => null)
   ])
   try {
+    stopped?.throwIfAborted()
     if (!work?.isCurrent() || inProcess === null) {
       return {
         ...UNVERIFIABLE,

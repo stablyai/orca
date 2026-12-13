@@ -59,6 +59,8 @@ export type ConnectorCloudHost = {
     'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
   >
   google: ConnectorBotGoogle
+  /** Called right after a PUT /hello succeeds on the cloud. */
+  onHelloAnswered?: () => void
 }
 
 /** The connector acts as this host's own signed-in Orca account; null without Orca Cloud auth config. */
@@ -70,7 +72,8 @@ export function createConnectorCloud({
   isFenced,
   gitHubInstallations,
   webhooks,
-  google
+  google,
+  onHelloAnswered
 }: ConnectorCloudHost): ConnectorCloud | null {
   const auth = getOrcaCloudAuthConfig()
   if (!auth.configured) {
@@ -230,6 +233,7 @@ export function createConnectorCloud({
             Date.now()
           )
         }
+        onHelloAnswered?.()
       },
       wantsConnection: () =>
         hostNeedsConnector(

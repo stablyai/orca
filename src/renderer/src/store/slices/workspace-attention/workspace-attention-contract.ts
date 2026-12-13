@@ -33,8 +33,6 @@ export type TerminalPaneAttentionTarget = {
 export type WorkspaceAttentionSlice = {
   /** Tab marker, keyed by terminal tab id or a structured chat's unified tab id. Renderer-local. */
   unreadTerminalTabs: Record<string, StoredAgentAttentionUnread>
-  /** Experimental per-pane marker (bells and completions), keyed by pane key. Renderer-local. */
-  unreadTerminalPanes: Record<string, StoredAgentAttentionUnread>
   /** Agent completion awaiting acknowledgement, keyed by pane key. Renderer-local. */
   unreadAgentCompletionPanes: Record<string, StoredAgentAttentionUnread>
   /** A BEL arrived from a pane's PTY, mounted or parked. */
