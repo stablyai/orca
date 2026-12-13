@@ -55,9 +55,10 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
-    (options?.gssapiOnly === true && controlPath === null)
+    (controlPath === null &&
+      (options?.gssapiOnly === true || options?.verifiedHostKey !== undefined))
   if (forceDisableControlMaster) {
-    // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
+    // Mux forwards outlive their client; an external master also cannot prove this attempt's host-key pin.
     args.push('-S', 'none')
   } else if (controlPath) {
     args.push('-o', 'ControlMaster=auto')
