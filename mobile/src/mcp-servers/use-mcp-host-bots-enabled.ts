@@ -23,6 +23,7 @@ const botsEnabledQuery = defineHostQuery({
   },
   staleTime: 60_000,
   gcTime: 5 * 60_000,
+  refetchOnWindowFocus: true,
   signal: settingsSignal(['botsEnabled'])
 })
 
