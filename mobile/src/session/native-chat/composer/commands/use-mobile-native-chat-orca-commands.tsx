@@ -12,6 +12,12 @@ import {
   mobileDesktopOnlyCommandNotice,
   type MobileComposerStructuredCatalog
 } from '../menus/mobile-native-chat-composer-menu'
+import {
+  parseBareWorkspaceCommandDraft,
+  type NativeChatWorkspaceCommandName
+} from '../../../../../../src/shared/native-chat/input/commands/native-chat-workspace-commands'
+import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
+import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
 
 const NO_SUBSCRIPTION = () => () => {}
@@ -46,6 +52,9 @@ export function useMobileNativeChatOrcaCommands(input: {
   clearDraft: () => void
 }) {
   const { structured, agent, sendSurfaceId, editing, clearDraft } = input
+  const isBotChat = useMobileNativeChatBotAnswers()
+  const botCardHost = useMobileBotCardHost()
+  const workspaceCommands = !editing && structured !== null && isBotChat && botCardHost !== null
   const fork = useContext(MobileNativeChatForkContext)
   const forkOffered = useSyncExternalStore(
     fork?.subscribe ?? NO_SUBSCRIPTION,
@@ -57,9 +66,14 @@ export function useMobileNativeChatOrcaCommands(input: {
   const catalog = useMemo<MobileComposerStructuredCatalog | undefined>(
     () =>
       baseCatalog && !editing
-        ? { ...baseCatalog, fork: forkOffered, accountUsage: accountUsage !== null }
+        ? {
+            ...baseCatalog,
+            fork: forkOffered,
+            accountUsage: accountUsage !== null,
+            workspaceCommands
+          }
         : baseCatalog,
-    [accountUsage, baseCatalog, editing, forkOffered]
+    [accountUsage, baseCatalog, editing, forkOffered, workspaceCommands]
   )
 
   const notice = (message: string): true => {
@@ -71,7 +85,10 @@ export function useMobileNativeChatOrcaCommands(input: {
     readMobileNativeChatSkillOrigin(sendSurfaceId) === token
 
   /** True when the draft was an Orca command; the draft clears only when it ran. */
-  const consume = (draft: string): boolean => {
+  const consume = (
+    draft: string,
+    onOpenWorkspaceCommand?: (command: NativeChatWorkspaceCommandName) => void
+  ): boolean => {
     const match = /^(\/\S+)(?:\s+([\s\S]*))?$/.exec(draft.trim())
     if (!match || editing || !catalog || isPickedSkill(match[1]!)) {
       return false
@@ -80,6 +97,13 @@ export function useMobileNativeChatOrcaCommands(input: {
     const rest = match[2]?.trim() ?? ''
     if (isMobileDesktopOnlyCommand(command, catalog)) {
       return notice(mobileDesktopOnlyCommandNotice(translate))
+    }
+    if (workspaceCommands) {
+      const bareWorkspace = parseBareWorkspaceCommandDraft(draft)
+      if (bareWorkspace) {
+        onOpenWorkspaceCommand?.(bareWorkspace)
+        return true
+      }
     }
     if (command === 'usage' && accountUsage && !rest) {
       setUsageOpenFor(accountUsage)

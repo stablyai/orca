@@ -1,6 +1,7 @@
 // The comment box's `@` and `/` lists: chat's own pickers, read as the item's bot's chat reads them.
 import {
   useCallback,
+  useMemo,
   type Dispatch,
   type ReactNode,
   type RefObject,
@@ -20,12 +21,17 @@ import type { NativeChatComposerNotice } from '../../native-chat/composer/contro
 import type { NativeChatComposerInput } from '../../native-chat/composer/editor/native-chat-composer-input'
 import { useNativeChatPickerState } from '../../native-chat/composer/pickers/use-native-chat-picker-state'
 import {
+  useNativeChatWorkspaceCommand,
+  withNativeChatWorkspaceRows
+} from '../../native-chat/composer/pickers/use-native-chat-workspace-command'
+import {
   useNativeChatComposerMentions,
   useNativeChatMentionNameMatches
 } from '../../native-chat/native-chat-composer-room'
 import { BotWorkspaceChatRoom } from '../use-bot-chat-composer-room'
 
-// A comment reaches the chat as mail, so commands that act on a chat's own session are not offered.
+// A comment reaches the chat as mail, so commands that act on a chat's own session are not offered;
+// `/repo` and `/worktree` remain available because they insert workspace references.
 const NO_COMMANDS: readonly SlashCommandSuggestion[] = []
 
 /** The `@` room of the item's bot's chats: its bots, and its own bot's other chats, as in that chat. */
@@ -59,6 +65,7 @@ export function useBotItemCommentPickers(args: {
   setActiveSuggestion: Dispatch<SetStateAction<number>>
 }) {
   const { bot, scopeKey, worktreeId, draft, caret, notices, setNotice, input, ...editor } = args
+  const workspaceCommands = useMemo(() => withNativeChatWorkspaceRows(NO_COMMANDS), [])
   const picker = useNativeChatPickerState({
     agent: bot.agent,
     terminalTabId: scopeKey,
@@ -67,7 +74,7 @@ export function useBotItemCommentPickers(args: {
     draftScopeKey: scopeKey,
     draft,
     caret,
-    agentCommands: NO_COMMANDS,
+    agentCommands: workspaceCommands,
     recalledFromHistory: false,
     disabled: false,
     textareaRef: input,
@@ -90,8 +97,32 @@ export function useBotItemCommentPickers(args: {
       ),
     [completeItem]
   )
+  const workspace = useNativeChatWorkspaceCommand({
+    draft,
+    caret,
+    disabled: false,
+    recalledFromHistory: false,
+    autocomplete: picker.autocomplete,
+    isPickedSkill: picker.isPickedSkill,
+    completeItem: completeWithFile,
+    editor: {
+      textareaRef: input,
+      setDraft: editor.setDraft,
+      setCaret: editor.setCaret,
+      setActiveSuggestion: editor.setActiveSuggestion
+    }
+  })
+  const completeCommentItem = useMemo(
+    () => workspace.interceptPick(completeWithFile),
+    [completeWithFile, workspace]
+  )
   const commentSkills = useBotItemCommentSkills(bot, setNotice)
-  return { picker: { ...picker, completeItem: completeWithFile }, mentions, commentSkills }
+  return {
+    picker: { ...picker, completeItem: completeCommentItem },
+    workspacePicker: workspace.picker,
+    mentions,
+    commentSkills
+  }
 }
 
 /** The skills a comment's pills pick, as chat sends them; null, with chat's notice, past its limit. */

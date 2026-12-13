@@ -5,6 +5,10 @@ import {
   botMentionLabel,
   botMentionsAt
 } from '../../../../../../src/shared/bots/bot-mention-context'
+import {
+  workspaceMentionLabel,
+  workspaceMentionsAt
+} from '../../../../../../src/shared/bots/bot-workspace-mention-context'
 import type { TextInputSelectionChangeEvent } from 'react-native'
 import {
   readMobileDictationAnchor,
@@ -17,19 +21,33 @@ export type BotMentionDisplay = { text: string; spans: readonly Span[] }
 
 export function botMentionDisplay(source: string): BotMentionDisplay {
   const spans: Span[] = []
-  let text = ''
-  let at = 0
-  for (const mention of botMentionsAt(source)) {
-    text += source.slice(at, mention.start)
-    const shown = botMentionLabel(mention)
-    spans.push({
+  const tokens = [
+    ...botMentionsAt(source).map((mention) => ({
       start: mention.start,
       end: mention.end,
+      shown: botMentionLabel(mention)
+    })),
+    ...workspaceMentionsAt(source).map((mention) => ({
+      start: mention.start,
+      end: mention.end,
+      shown: workspaceMentionLabel(mention)
+    }))
+  ].sort((a, b) => a.start - b.start)
+  let text = ''
+  let at = 0
+  for (const token of tokens) {
+    if (token.start < at) {
+      continue
+    }
+    text += source.slice(at, token.start)
+    spans.push({
+      start: token.start,
+      end: token.end,
       shownStart: text.length,
-      shownEnd: text.length + shown.length
+      shownEnd: text.length + token.shown.length
     })
-    text += shown
-    at = mention.end
+    text += token.shown
+    at = token.end
   }
   return { text: text + source.slice(at), spans }
 }

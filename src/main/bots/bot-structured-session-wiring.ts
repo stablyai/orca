@@ -24,7 +24,10 @@ import { botSessionAgent } from './bot-preamble'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
-import { createBotSessionMentions } from './bot-session-mentions'
+import {
+  createWiredBotSessionMentions,
+  type ResolvedWorkspaceMentionTarget
+} from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import {
@@ -34,6 +37,7 @@ import {
 } from './bot-skill-projects'
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   getBotProjectDisabledSkills,
@@ -57,6 +61,7 @@ export function botStructuredSessionWiring(deps: {
   store: () => {
     getBots?: () => readonly Bot[]
     getRepos: () => readonly Repo[]
+    getFolderWorkspaces?: () => readonly FolderWorkspace[]
   } & BotProjectRuntimeEnvStore
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
@@ -81,6 +86,10 @@ export function botStructuredSessionWiring(deps: {
   pairedBotRosters?: (servers: ReadonlySet<string>) => Promise<readonly KnownPairedBotRoster[]>
   /** A paired computer's name while it is connected; null otherwise. */
   clientName?: (installationId: string) => string | null
+  /** Resolves a mentioned worktree ID to its branch/path/repo metadata. */
+  resolveWorktree?: (worktreeId: string) => Promise<ResolvedWorkspaceMentionTarget | null>
+  /** Display name for a paired server environment id, if known. */
+  serverName?: (environmentId: string) => Promise<string | null> | string | null
   /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
   scrubToolSecrets?: (bot: Bot) => Promise<void>
 }): Required<
@@ -188,12 +197,7 @@ export function botStructuredSessionWiring(deps: {
     )
     return { linked, ids, disabled }
   }
-  const mentions = createBotSessionMentions({
-    botById,
-    botChats: deps.botChats,
-    pairedBotRosters: deps.pairedBotRosters,
-    clientName: deps.clientName
-  })
+  const mentions = createWiredBotSessionMentions(botById, deps)
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)

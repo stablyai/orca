@@ -32,6 +32,7 @@ import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-c
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import type * as C from './native-chat-composer-types'
+import { nativeChatComposerTargetKey } from '../native-chat-composer-field-props'
 
 type ComposerHandle = C.NativeChatComposerHandle
 
@@ -115,7 +116,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled ||
       (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
 
-    const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
+    const { picker, workspacePicker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
       useNativeChatComposerCommandPicker({
         mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
         agent,
@@ -131,8 +132,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
         setNotice
       })
-    const { classifySend, clearSkillOrigin, completeItem, dismiss, handleDraftOrCaretChange } =
-      picker
     const mentions = useNativeChatComposerMentions(room, draft, picker, {
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
@@ -187,13 +186,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret,
       setActiveSuggestion,
-      targetKey: JSON.stringify([
-        paneKey,
-        targetPtyId,
-        structuredTransport?.sessionId,
-        structuredTransport?.worktreeId,
-        structuredTransport?.runtimeEnvironmentId
-      ]),
+      targetKey: nativeChatComposerTargetKey(paneKey, targetPtyId, structuredTransport),
       agent,
       disabled,
       resolveAttachmentOwner: fileDrops.resolveAttachmentOwner,
@@ -230,14 +223,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
     // What every send does to the box once it takes the draft.
-    const draftEdits = { setDraft, setCaret, clearSkillOrigin }
+    const draftEdits = { setDraft, setCaret, clearSkillOrigin: picker.clearSkillOrigin }
     const sendStructured = useNativeChatStructuredComposerSend({
       agent,
       draftScopeKey,
       imageAttachments,
       structuredTransport,
       isComposing: imeEnterGesture.isComposing,
-      classifySend,
+      classifySend: picker.classifySend,
       ...draftEdits
     })
 
@@ -257,7 +250,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       launchDraft: launchSeed?.launchDraft,
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
-      classifySend,
+      classifySend: picker.classifySend,
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId
@@ -324,21 +317,25 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       resolveTarget
     })
 
+    const choosePickerItem = goalMode.interceptPick(orcaCommands.interceptPick(picker.completeItem))
     const handleKeyDown = useNativeChatComposerKeyDown({
       inputRef: textareaRef,
       autocomplete: mentions.autocomplete,
       mentionFiles: mentions.mentionFiles,
       completeMention: mentions.chooseMention,
       mentionKey: mentions.handleKey,
+      workspaceKey: workspacePicker.onKey,
       activeSuggestion,
       draft,
       recall: editSession ? undefined : recall.recall,
       isComposing: imeEnterGesture.isComposing,
-      completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
+      completePickerItem: editSession
+        ? chooseEditItem
+        : goalMode.interceptPick(picker.completeItem),
       dispatchPickerCommand: editSession
         ? chooseEditItem
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
-      dismissPicker: dismiss,
+      dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send,
       hasAttachments: imageAttachments.length > 0,
@@ -349,7 +346,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setCaret
     })
 
-    const pickerOpen = mentions.autocomplete.mode !== 'none'
+    const pickerOpen = workspacePicker.open || mentions.autocomplete.mode !== 'none'
     const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, pickerOpen)
 
     const draftEvents = useNativeChatDraftEvents({
@@ -357,7 +354,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret,
       setActiveSuggestion,
-      handleDraftOrCaretChange,
+      handleDraftOrCaretChange: picker.handleDraftOrCaretChange,
       flushDraftAppends,
       flushPendingAttachments: attachments.flushPendingAttachments
     })
@@ -380,6 +377,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             placeholderHint={unavailableHint}
             idleHint={afterStop ? undefined : mentions.hint}
             autocomplete={mentions.autocomplete}
+            workspacePicker={workspacePicker}
             mentionFiles={mentions.listed}
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
             notices={mentions.notices}
@@ -397,7 +395,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
-            onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
+            onChoosePickerItem={choosePickerItem}
             goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}

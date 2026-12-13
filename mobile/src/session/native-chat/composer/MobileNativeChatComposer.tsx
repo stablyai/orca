@@ -123,7 +123,6 @@ export function MobileNativeChatComposer({
     onPasteImages,
     onAttachPastedText: hidden.stripping(structured?.onAttachPastedText)
   })
-  // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
   const goal = useMobileNativeChatComposerGoalMode(structured, !!editSession, sendSurfaceId)
   const orca = useMobileNativeChatOrcaCommands({
@@ -211,7 +210,7 @@ export function MobileNativeChatComposer({
       !canSend ||
       delivery.inFlight() ||
       // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
+      orca.consume(value, menu.openWorkspaceCommand) ||
       goal.consumeBareGoal(value, () => onChangeText(''))
     ) {
       return

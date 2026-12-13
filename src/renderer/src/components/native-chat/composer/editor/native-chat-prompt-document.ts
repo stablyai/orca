@@ -3,6 +3,7 @@ import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
 import { NativeChatBotMentionPill } from './NativeChatBotMentionPill'
+import { NativeChatWorkspaceMention } from './native-chat-workspace-mention-nodes'
 import { NativeChatPromptPillKeys } from './native-chat-prompt-pill-keys'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
@@ -106,6 +107,7 @@ export const nativeChatPromptPills = [
   NativeChatFileReference,
   NativeChatImageReference,
   NativeChatBotMention,
+  NativeChatWorkspaceMention,
   NativeChatPromptPillKeys
 ]
 

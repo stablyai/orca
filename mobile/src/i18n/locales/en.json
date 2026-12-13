@@ -2079,6 +2079,23 @@
         "role": {
           "generalPurpose": "General purpose"
         }
+      },
+      "workspacePicker": {
+        "loading": "Loading…",
+        "noRepos": "No matching repositories found",
+        "noWorktrees": "No matching worktrees found",
+        "filterToRepo": "Filter to {{repo}}",
+        "showingInRepoTapAll": "Showing worktrees in {{repo}} · Tap to show all",
+        "createNewWorktree": "Create new worktree…",
+        "createNewWorktreeInRepo": "Start a worker in a new worktree for {{repo}}",
+        "createNewWorktreeAny": "Ask the bot to create a new worktree for this task",
+        "folderLabel": "Folder"
+      },
+      "workspaceCommand": {
+        "repoDescription": "Select a repository for this prompt",
+        "repoHint": "<repo>",
+        "worktreeDescription": "Select a worktree for this prompt",
+        "worktreeHint": "<worktree>"
       }
     },
     "hostOfflineBanner": {

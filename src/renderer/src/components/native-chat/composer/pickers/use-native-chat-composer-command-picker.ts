@@ -12,6 +12,10 @@ import {
 } from './use-native-chat-resume-command'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { useNativeChatSideChatCommand } from './use-native-chat-side-chat-command'
+import {
+  useNativeChatWorkspaceCommand,
+  type NativeChatWorkspacePickerState
+} from './use-native-chat-workspace-command'
 import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room'
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -41,6 +45,7 @@ export function useNativeChatComposerCommandPicker(
     }
 ): {
   picker: NativeChatPickerState
+  workspacePicker: NativeChatWorkspacePickerState
   orcaCommands: NativeChatResumeCommand
   /** Send opens a `/btw` or `/side` draft as a side chat, so the editor shows it as one. */
   sideChat: boolean
@@ -125,23 +130,50 @@ export function useNativeChatComposerCommandPicker(
     setNotice
   })
   const side = useNativeChatSideChatCommand({ structuredTransport, picker, editor })
-  // `/btw` and `/resume` never collide, so each draft and pick has at most one owner.
+  const workspace = useNativeChatWorkspaceCommand({
+    draft: pickerArgs.draft,
+    caret: pickerArgs.caret,
+    disabled: pickerArgs.disabled,
+    recalledFromHistory: pickerArgs.recalledFromHistory,
+    autocomplete: picker.autocomplete,
+    isPickedSkill: picker.isPickedSkill,
+    completeItem: picker.completeItem,
+    editor
+  })
+  // `/btw`, `/resume`, and `/repo`/`/worktree` never collide, so each draft and pick has at most one owner.
   const { consume: sideConsume, matchesDraft: sideMatches, interceptPick: sideIntercept } = side
   const {
     consume: resumeConsume,
     matchesDraft: resumeMatches,
     interceptPick: resumeIntercept
   } = resume
+  const {
+    consume: workspaceConsume,
+    matchesDraft: workspaceMatches,
+    interceptPick: workspaceIntercept
+  } = workspace
   const orcaCommands = useMemo(
     (): NativeChatResumeCommand => ({
-      matchesDraft: (draft) => sideMatches(draft) || resumeMatches(draft),
-      consume: (draft) => sideConsume(draft) || resumeConsume(draft),
-      interceptPick: (pick) => sideIntercept(resumeIntercept(pick))
+      matchesDraft: (draft) =>
+        sideMatches(draft) || resumeMatches(draft) || workspaceMatches(draft),
+      consume: (draft) => sideConsume(draft) || resumeConsume(draft) || workspaceConsume(draft),
+      interceptPick: (pick) => workspaceIntercept(sideIntercept(resumeIntercept(pick)))
     }),
-    [resumeConsume, resumeIntercept, resumeMatches, sideConsume, sideIntercept, sideMatches]
+    [
+      resumeConsume,
+      resumeIntercept,
+      resumeMatches,
+      sideConsume,
+      sideIntercept,
+      sideMatches,
+      workspaceConsume,
+      workspaceIntercept,
+      workspaceMatches
+    ]
   )
   return {
     picker,
+    workspacePicker: workspace.picker,
     orcaCommands,
     sideChat: mode === undefined && structuredTransport?.sideChat !== undefined,
     sideChatOpening: side.opening,

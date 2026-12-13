@@ -24,6 +24,10 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
+  protected abstract showManagedWorktree(
+    worktreeSelector: string,
+    requiredHostId?: ExecutionHostId
+  ): Promise<{ id: string; repoId: string; path: string; branch?: string; displayName: string }>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
@@ -68,6 +72,12 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
+        resolveWorktree: (worktreeId) =>
+          this.showManagedWorktree(`id:${worktreeId}`).catch(() => null),
+        serverName: async (environmentId) =>
+          (await this.listOrchestrationWorkerServers().catch(() => [])).find(
+            (server) => server.environmentId === environmentId
+          )?.name ?? null,
         scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>

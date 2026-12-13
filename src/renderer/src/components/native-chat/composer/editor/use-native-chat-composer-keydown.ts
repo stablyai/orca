@@ -29,6 +29,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   completeMention: (path: string) => void
   /** The `@` list's own keys first (a bot's chats, a pill's chat list); true when it took the key. */
   mentionKey?: (event: KeyboardEvent<HTMLElement>, activeSuggestion: number) => boolean
+  workspaceKey?: (event: KeyboardEvent<HTMLElement>) => boolean
   activeSuggestion: number
   draft: string
   /** Image chips count as composer content, like typed text. */
@@ -56,6 +57,7 @@ export function useNativeChatComposerKeyDown({
   mentionFiles,
   completeMention,
   mentionKey,
+  workspaceKey,
   activeSuggestion,
   draft,
   hasAttachments = false,
@@ -87,6 +89,9 @@ export function useNativeChatComposerKeyDown({
       // An open layer that keeps focus here, like the context card, already spent this Escape closing
       // itself; a layer around the composer (a launch panel) leaves an open picker to take it.
       if (event.key === 'Escape' && event.defaultPrevented && autocomplete.mode === 'none') {
+        return
+      }
+      if (workspaceKey?.(event)) {
         return
       }
       if (mentionKey?.(event, activeSuggestion)) {
@@ -213,6 +218,7 @@ export function useNativeChatComposerKeyDown({
       autocomplete,
       completeMention,
       mentionKey,
+      workspaceKey,
       completePickerItem,
       dismissPicker,
       dispatchPickerCommand,

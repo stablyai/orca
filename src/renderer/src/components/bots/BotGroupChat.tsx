@@ -19,7 +19,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn as Turn
 } from '../../../../shared/bots/bot-group'
-import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
+import { BotGroupWorkspaceComposer } from './use-bot-workspace-picker'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
 import { botGroupPendingPostMessage } from './bot-group-pending-post'
@@ -352,7 +352,7 @@ export function BotGroupChat({
                             session={sessions.get(turn.sessionId)}
                             onStop={stop}
                             onReply={reply}
-                            scrollMessageToTop={follow.scrollMessageToTop}
+                            scrollMessageToTop={scrollMessageToTop}
                           />
                         ))}
                         {message.remoteAsks?.map((ask) => (
@@ -385,12 +385,12 @@ export function BotGroupChat({
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
           {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
-          <NativeChatComposer
+          <BotGroupWorkspaceComposer
+            group={group}
             ref={composerRef}
             terminalTabId={tabId}
             paneKey={roomScope}
             draftScopeKey={roomScope}
-            targetPtyId={null}
             agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
             structuredTransport={transport}
             room={room}

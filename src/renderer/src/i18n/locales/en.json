@@ -23392,7 +23392,8 @@
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
         "sendingPreviousMessage": "Sending your previous message…",
-        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
+        "repos": "Repositories"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -25163,6 +25164,26 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "workspacePicker": {
+        "worktreesInRepo": "Worktrees in {{repo}}",
+        "worktrees": "Worktrees",
+        "filterToRepo": "Filter to {{repo}}",
+        "showAll": "Show all",
+        "noRepos": "No matching repositories found",
+        "folderRepoNoWorktrees": "{{repo}} is a folder project and has no git worktrees",
+        "noWorktrees": "No matching worktrees found",
+        "boundBadge": "Project",
+        "createNewWorktree": "Create new worktree…",
+        "createNewWorktreeInRepo": "Start a worker in a new worktree for {{repo}}",
+        "createNewWorktreeAny": "Ask the bot to create a new worktree for this task",
+        "folderLabel": "Folder"
+      },
+      "workspaceCommand": {
+        "repoDescription": "Select a repository for this prompt",
+        "repoHint": "<repo>",
+        "worktreeDescription": "Select a worktree for this prompt",
+        "worktreeHint": "<worktree>"
       }
     },
     "tab": {
@@ -30902,7 +30923,14 @@
       "mentionChatUnverifiable": "Orca can't confirm this chat can take messages.",
       "mentionLabelChatUnavailable": "Mentioned bot: {{name}}, chat unavailable",
       "mentionOwnChats": "Your other chats",
-      "mentionLabelChat": "Mentioned bot: {{name}}, chat"
+      "mentionLabelChat": "Mentioned bot: {{name}}, chat",
+      "newWorktree": "New worktree",
+      "workspacePillRepo": "Repo",
+      "workspacePillWorktree": "Worktree",
+      "workspacePillFolder": "Folder",
+      "workspacePillNewWorktree": "New worktree",
+      "workspacePillNewWorktreeDetail": "New worktree",
+      "workspaceMissingTitle": "{{name}}: no longer exists on this host"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "agentSwitch": {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getVerifiedNativeChatCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import type {
@@ -9,6 +9,8 @@ import { nativeChatSessionSkills } from '../../../../../../shared/native-chat/in
 import { structuredSessionSlashCommands } from '../../../../../../shared/agent-session/view/structured-agent-session-slash-menu'
 import { withNativeChatResumeCommand } from '@/components/native-chat/composer/pickers/use-native-chat-resume-command'
 import { withNativeChatSideChatRows } from '@/components/native-chat/composer/pickers/use-native-chat-side-chat-command'
+import { withNativeChatWorkspaceRows } from '@/components/native-chat/composer/pickers/use-native-chat-workspace-command'
+import { NativeChatWorkspacePickerContext } from '@/components/native-chat/native-chat-room-context'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
 export type NativeChatComposerCatalog = {
@@ -33,6 +35,7 @@ export function useNativeChatComposerCatalog(
   const fork = structuredTransport?.fork !== undefined
   const sideChat = structuredTransport?.sideChat !== undefined
   const sideChatNotReady = structuredTransport?.sideChat?.notReadyReason ?? null
+  const workspaceEnabled = useContext(NativeChatWorkspacePickerContext)?.enabled === true
   const agentCommands = useMemo(() => {
     if (!structured) {
       return getVerifiedNativeChatCommands(agent)
@@ -47,7 +50,8 @@ export function useNativeChatComposerCatalog(
       accountUsage,
       fork
     )
-    return sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
+    const withSide = sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
+    return workspaceEnabled ? withNativeChatWorkspaceRows(withSide) : withSide
   }, [
     accountUsage,
     agent,
@@ -60,7 +64,8 @@ export function useNativeChatComposerCatalog(
     reported,
     structured,
     interactionModeSupported,
-    mcpPanel
+    mcpPanel,
+    workspaceEnabled
   ])
   const sessionSkills = useMemo(
     () => nativeChatSessionSkills(menuAgent, reported),

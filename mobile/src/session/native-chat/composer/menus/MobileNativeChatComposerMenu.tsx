@@ -14,6 +14,13 @@ import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-siz
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
 import type { MentionBot } from './use-mobile-native-chat-mention-bots'
 import { MobileNativeChatComposerBotRow } from './MobileNativeChatComposerBotRows'
+import {
+  isWorkspaceMenuRow,
+  MobileNativeChatComposerWorkspaceRow,
+  type WorkspaceMenuRow
+} from './MobileNativeChatComposerWorkspaceRows'
+
+export { isWorkspaceMenuRow, type WorkspaceMenuRow } from './MobileNativeChatComposerWorkspaceRows'
 
 /** A room member `@` names instead of a file, e.g. a bot in a group. */
 export type ComposerRoomMention = { name: string; icon?: React.ReactNode }
@@ -23,6 +30,7 @@ export type ComposerMenuRow =
   | { kind: 'file'; id: string; path: string }
   | { kind: 'member'; id: string; name: string; icon?: React.ReactNode }
   | MentionBotRow
+  | WorkspaceMenuRow
 
 /** The chat's host's bots under `@`, and one level down a bot's chats. */
 export type MentionBotRow =
@@ -50,7 +58,9 @@ const HEADINGS: Partial<Record<ComposerMenuRow['kind'], string>> = {
   skill: 'Skills',
   file: 'Files',
   member: 'Agents',
-  bot: 'Agents'
+  bot: 'Agents',
+  'workspace-repo': 'Repositories',
+  'workspace-worktree': 'Worktrees'
 }
 
 export function MobileNativeChatComposerSuggestions({
@@ -105,6 +115,8 @@ export function MobileNativeChatComposerMenu({
                   onPick={onPick}
                   onOpenChats={onOpenBotChats}
                 />
+              ) : isWorkspaceMenuRow(row) ? (
+                <MobileNativeChatComposerWorkspaceRow row={row} onPick={onPick} />
               ) : (
                 <MenuRow row={row} onPick={onPick} />
               )}
@@ -120,7 +132,7 @@ function MenuRow({
   row,
   onPick
 }: {
-  row: Exclude<ComposerMenuRow, MentionBotRow>
+  row: Exclude<ComposerMenuRow, MentionBotRow | WorkspaceMenuRow>
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
   const colors = useMobileColors()

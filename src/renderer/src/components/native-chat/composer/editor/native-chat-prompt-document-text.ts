@@ -11,6 +11,11 @@ import {
   botMentionToken,
   splitBotMentions
 } from '../../../../../../shared/bots/bot-mention-context'
+import {
+  WORKSPACE_MENTION_NODE,
+  workspaceMentionContent,
+  workspaceMentionLeafString
+} from './native-chat-workspace-mention-nodes'
 
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
@@ -42,24 +47,29 @@ export function promptLeafString(
     }
     return botMentionToken(bot, chatId, server)
   }
+  if (type === WORKSPACE_MENTION_NODE) {
+    return workspaceMentionLeafString(attrs)
+  }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
 }
 
-// A bot token in typed-over, pasted or restored text is the same mention picking puts there.
+// A bot or workspace token in typed-over, pasted or restored text is the same mention picking puts there.
 function botMentionContent(text: string): JSONContent[] {
-  return splitBotMentions(text).map((part) =>
+  return splitBotMentions(text).flatMap((part): JSONContent[] =>
     typeof part === 'string'
-      ? { type: 'text', text: part }
-      : {
-          type: BOT_MENTION_NODE,
-          attrs: {
-            id: part.id,
-            name: part.name,
-            chatId: part.chatId ?? '',
-            server: part.server ?? '',
-            client: part.client ?? ''
+      ? workspaceMentionContent(part)
+      : [
+          {
+            type: BOT_MENTION_NODE,
+            attrs: {
+              id: part.id,
+              name: part.name,
+              chatId: part.chatId ?? '',
+              server: part.server ?? '',
+              client: part.client ?? ''
+            }
           }
-        }
+        ]
   )
 }
 
@@ -79,7 +89,11 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
         return [node]
       }
       const parts = botMentionContent(node.text)
-      if (!parts.some((part) => part.type === BOT_MENTION_NODE)) {
+      if (
+        !parts.some(
+          (part) => part.type === BOT_MENTION_NODE || part.type === WORKSPACE_MENTION_NODE
+        )
+      ) {
         return [node]
       }
       upgraded = true
