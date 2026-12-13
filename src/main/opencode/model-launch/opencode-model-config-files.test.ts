@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { openCodeModelConfigFiles } from './opencode-model-config-files'
 import { createAcpModelCatalogProbe } from '../../acp/discovery/acp-model-catalog-probe'
 import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
@@ -74,3 +75,22 @@ it.each(['opencode', 'opencode2'])(
     }
   }
 )
+
+it('resolves relative OPENCODE_CONFIG and OPENCODE_CONFIG_DIR against input.directory', () => {
+  const workspace = join(tmpdir(), 'orca-opencode-rel', 'work', 'repo')
+  const files = openCodeModelConfigFiles({
+    env: {
+      OPENCODE_CONFIG: './custom/opencode.json',
+      OPENCODE_CONFIG_DIR: '../shared-config'
+    },
+    homePath: join(tmpdir(), 'orca-opencode-rel', 'home'),
+    directory: workspace
+  })
+  expect(files).toContain(join(workspace, 'custom', 'opencode.json'))
+  expect(files).toContain(
+    join(tmpdir(), 'orca-opencode-rel', 'work', 'shared-config', 'opencode.json')
+  )
+  expect(files).toContain(
+    join(tmpdir(), 'orca-opencode-rel', 'work', 'shared-config', 'opencode.jsonc')
+  )
+})

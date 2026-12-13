@@ -77,29 +77,6 @@ export const claudeSwitch = fixture({
   resetIn: 134,
   account: 'switch'
 })
-export const claudeAllAccountsSpent = fixture({
-  agent: 'Claude',
-  window: 'session',
-  resetIn: 134,
-  account: 'switch',
-  accountRecovery: (now) => ({
-    kind: 'all-spent',
-    firstBack: now + 90 * 60_000,
-    nextSpent: { id: 'work', label: 'Work demo', resetsAt: now + 90 * 60_000 }
-  })
-})
-export const claudeNoOtherAccount = fixture({
-  agent: 'Claude',
-  window: 'session',
-  resetIn: 134,
-  accountRecovery: () => ({ kind: 'none', currentLabel: 'Personal demo' })
-})
-export const claudeAccountHistoryBlocked = fixture({
-  agent: 'Claude',
-  window: 'session',
-  resetIn: 134,
-  accountRecovery: () => ({ kind: 'blocked' })
-})
 export const claudeAccountLoading = fixture({
   agent: 'Claude',
   window: 'session',

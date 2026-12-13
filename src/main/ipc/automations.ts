@@ -1,6 +1,5 @@
 import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
-import { ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationService } from '../automations/automation-service'
 import { createScopedExternalAutomations } from '../automations/external-managers/scoped-external-automations'
@@ -49,7 +48,7 @@ function underOrcaPriority<T>(scheduler: ExternalAutomationProbeScheduler, run: 
 export function registerAutomationHandlers(
   store: Store,
   service: AutomationService,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   // Cache TTL and probe concurrency need registration-long state, not per-request instances.
   const probeScheduler = new ExternalAutomationProbeScheduler()

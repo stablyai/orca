@@ -65,6 +65,14 @@ export function noteRemoteActivityMarksChanged(environmentId: string): void {
   })
 }
 
+/** Drops every pending read, retry and change timer, so a stopped window starts its next session clean. */
+export function stopActivityMarkHostReads(): void {
+  changeTimers.forEach(({ timer }) => clearTimeout(timer))
+  changeTimers.clear()
+  reads.forEach((read) => clearTimeout(read.retryTimer ?? undefined))
+  reads.clear()
+}
+
 /** Reads one host's marks, coalescing overlaps; a host without the method waits for a new connection. */
 export function readHostActivityMarks(environmentId: string): void {
   let read = reads.get(environmentId)
@@ -240,7 +248,8 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
       // Event-driven bookkeeping: never wake an idle host or count as user activity.
       { suppressFeatureInteraction: true, background: true }
     )
-    if (isRecord(result) && typeof result.epoch === 'string') {
+    // Why: a read stopped (or its host removed) while in flight must not apply marks or retry.
+    if (reads.get(environmentId) === read && isRecord(result) && typeof result.epoch === 'string') {
       applyResult(environmentId, read, result, generation)
     }
   } catch (error) {
@@ -251,6 +260,9 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
     }
   } finally {
     read.reading = false
+  }
+  if (reads.get(environmentId) !== read) {
+    return
   }
   if (read.queued) {
     read.queued = false

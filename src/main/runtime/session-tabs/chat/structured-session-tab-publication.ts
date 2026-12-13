@@ -213,19 +213,6 @@ export function projectStructuredSessionTab(
     }
     return
   }
-  const tab: RuntimeMobileSessionAgentTab = {
-    type: 'agent-session',
-    id,
-    title: defaultAgentChatLabel(input.agent),
-    sessionId: input.sessionId,
-    agent: input.agent,
-    isActive: input.activate
-  }
-  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
-    ...candidate,
-    isActive: input.activate ? false : candidate.isActive
-  }))
-  tabs.push(tab)
   const navigation = existing ?? input.savedOrder
   const priorGroups = navigation?.tabGroups ?? [
     {
@@ -247,6 +234,22 @@ export function projectStructuredSessionTab(
         input.placement,
         existing?.tabs.flatMap((row) => (row.type === 'agent-session' ? [row] : []))
       )
+  const appendToGroup =
+    !input.savedOrder && !listingGroupId && !input.placedByWindow && !placement.afterTabId
+  const tab: RuntimeMobileSessionAgentTab = {
+    type: 'agent-session',
+    id,
+    title: defaultAgentChatLabel(input.agent),
+    sessionId: input.sessionId,
+    agent: input.agent,
+    ...(appendToGroup ? { appendToGroup: true as const } : {}),
+    isActive: input.activate
+  }
+  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
+    ...candidate,
+    isActive: input.activate ? false : candidate.isActive
+  }))
+  tabs.push(tab)
   const groupId =
     (input.savedOrder ? placement.groupId : (listingGroupId ?? placement.groupId)) ??
     priorGroups[0]?.id ??

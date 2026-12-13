@@ -15,7 +15,7 @@ import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import { useSidebarBotsSectionShown } from '../bots/sidebar-bots-section-shown'
+import { useBotsEnabled } from '@/lib/bot-catalog'
 
 function bot(id: string, name: string, mascot: BotMascotId, sidebarOrder: number): Bot {
   return {
@@ -164,7 +164,7 @@ export const overflowWithWorkspaces = defineFixture({
 
 // The sidebar's own choice of whether Bots shows, as index.tsx makes it.
 function OnboardingSidebarFrame(): React.JSX.Element {
-  const botsShown = useSidebarBotsSectionShown(true)
+  const botsShown = useBotsEnabled()
   return (
     <div
       className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
@@ -185,29 +185,11 @@ function OnboardingSidebarFrame(): React.JSX.Element {
   )
 }
 
-function onboarding({
-  hidden,
-  bots = [],
-  width = 300
-}: {
-  hidden: boolean
-  bots?: Bot[]
-  width?: number
-}) {
+function onboarding({ skipped, width = 300 }: { skipped: boolean; width?: number }) {
   return defineFixture({
     width,
-    store: {
-      settings: { ...getDefaultSettings('/home/me'), botsOnboardingCardHidden: hidden },
-      folderWorkspaces: bots.map((owner) =>
-        makeFolderWorkspace({
-          id: owner.folderWorkspaceId,
-          projectGroupId: 'bots',
-          name: owner.name,
-          folderPath: `/home/me/.orca/bots/${owner.folder}`
-        })
-      )
-    },
-    setup: () => stubBots(bots),
+    store: { settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped } },
+    setup: () => stubBots([]),
     render: () => (
       <ConfirmationDialogProvider>
         <OnboardingSidebarFrame />
@@ -216,10 +198,8 @@ function onboarding({
   })
 }
 
-/** No bots yet: the first-bot card under the Bots header. */
-export const onboardingCard = onboarding({ hidden: false })
-/** Skipped with no bots: no Bots section at all, Projects at the top. */
-export const onboardingSkipped = onboarding({ hidden: true })
-export const onboardingSkippedNarrow = onboarding({ hidden: true, width: 220 })
-/** Skipped, then a bot made: the section is back as usual. */
-export const onboardingSkippedWithBots = onboarding({ hidden: true, bots: BOTS })
+/** No bots yet: the first-bot card under the Bots header. Enable bots on after a Skip looks the same. */
+export const onboardingCard = onboarding({ skipped: false })
+/** Skipped: bots are off, so no Bots section at all and Projects at the top. */
+export const onboardingSkipped = onboarding({ skipped: true })
+export const onboardingSkippedNarrow = onboarding({ skipped: true, width: 220 })

@@ -37,7 +37,11 @@ import {
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
 import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import { RECORD_SENTENCE_KEEP, recordSentenceParts } from './native-chat-record-sentence'
 import { MobileNativeChatUrlRequestReceipt } from '../../input/prompts/MobileNativeChatUrlRequest'
 
@@ -46,12 +50,15 @@ import { MobileNativeChatUrlRequestReceipt } from '../../input/prompts/MobileNat
 export function MobileNativeChatResolutionReceipt({
   body,
   awaiting = true,
+  itemId,
   disclosureKey,
   fontScale
 }: {
   body: NativeChatResolvedPrompt
   /** False once the agent that asked has ended. */
   awaiting?: boolean
+  /** Structured journal item id for matching the active prompt card. */
+  itemId?: string
   /** Where the transcript remembers whether this line's details are open. */
   disclosureKey?: string
   fontScale: number
@@ -64,6 +71,11 @@ export function MobileNativeChatResolutionReceipt({
         // While the host waits, its answer card shows the question; the line still opens to it.
         headline={!awaiting}
         pending={awaiting}
+        promptTarget={
+          itemId !== undefined
+            ? { kind: 'question', itemId, questionCount: body.questions?.length ?? 1 }
+            : undefined
+        }
         fontScale={fontScale}
         disclosureKey={disclosureKey}
       />
@@ -119,7 +131,7 @@ function ApprovalRecord({
   const sentence = parts.map((part) => part.text).join('')
   const row = (
     <MobileNativeChatEventRow
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={preview ? `${sentence} · ${preview}` : sentence}
       timestamp={body.resolution.resolvedAt}
       disclosureKey={disclosureKey}

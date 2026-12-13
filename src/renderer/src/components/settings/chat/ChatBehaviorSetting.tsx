@@ -53,6 +53,9 @@ export function ChatBehaviorSetting({
       hostScope.target,
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
+  // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
+  const automaticSwitchingOn =
+    hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
   const entries = getChatBehaviorEntriesByKey()
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
@@ -131,17 +134,31 @@ export function ChatBehaviorSetting({
           forceVisible={forceVisible}
           className="max-w-none"
         >
-          <NativeChatHostSwitchSetting
-            settings={settings}
-            hostScope={hostScope}
-            settingKey="nativeChatAutoContinueAfterUsageLimit"
-            label={entries.autoContinueAfterUsageLimit.title}
-            description={entries.autoContinueAfterUsageLimit.description}
-            ariaLabel={t(
-              'components.settings.nativeChat.usageLimitContinueToggleLabel',
-              'Toggle continuing chats when a usage limit resets'
-            )}
-          />
+          {automaticSwitchingOn ? (
+            <SettingsSwitchRow
+              label={entries.autoContinueAfterUsageLimit.title}
+              description={t(
+                'components.settings.nativeChat.usageLimitContinueForcedBySwitching',
+                'Always on while Switch accounts automatically is on.'
+              )}
+              checked
+              disabled
+              ariaLabel={entries.autoContinueAfterUsageLimit.title}
+              onChange={() => {}}
+            />
+          ) : (
+            <NativeChatHostSwitchSetting
+              settings={settings}
+              hostScope={hostScope}
+              settingKey="nativeChatAutoContinueAfterUsageLimit"
+              label={entries.autoContinueAfterUsageLimit.title}
+              description={entries.autoContinueAfterUsageLimit.description}
+              ariaLabel={t(
+                'components.settings.nativeChat.usageLimitContinueToggleLabel',
+                'Toggle continuing chats when a usage limit resets'
+              )}
+            />
+          )}
         </SearchableSetting>
       ) : null}
       <SearchableSetting

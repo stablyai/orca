@@ -24,10 +24,11 @@ import {
 } from './native-chat-effort-levels'
 
 const noEffortReason = (): string => say('noEffortLevels')
+const effortDefault = (): string => translate('agentPicker.effortDefault', 'Default')
 
 // Every level name the slider can show, so its label column has one width for every agent.
 const effortLabelSizers = (): string[] => [
-  translate('agentPicker.effortDefault', 'Default'),
+  effortDefault(),
   ...KNOWN_EFFORT_LEVELS.map((value) =>
     nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
   ),
@@ -104,6 +105,15 @@ export function NativeChatEffortControl({
   const unsetChoice = ultracodeOn
     ? undefined
     : choices.find((choice) => choice.value === current && !stops.includes(choice))
+  // A settled session that never reported its effort runs the agent's own default; say so rather
+  // than a dash. Not while its levels are still loading, nor once the option is gone.
+  const agentDefault =
+    descriptor.valueSource === 'unknown' &&
+    current === undefined &&
+    level === undefined &&
+    !gone &&
+    stops.length > 0 &&
+    descriptor.disabledReason !== 'models-loading'
   const slider = (
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
@@ -124,10 +134,13 @@ export function NativeChatEffortControl({
         unsetLabel={
           unsetChoice
             ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
-            : stops.length && !gone
-              ? say('notSet')
-              : undefined
+            : agentDefault
+              ? undefined
+              : stops.length && !gone
+                ? say('notSet')
+                : undefined
         }
+        unsetText={agentDefault ? effortDefault() : undefined}
         disabled={off}
         dimmed={ultracodeOn}
         busy={busy}

@@ -1,11 +1,13 @@
+import { useCallback, useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
 import {
+  byteOrderMarkRichEditing,
   extractFrontMatter,
   frontMatterRichEditing,
   markdownFrontMatterInner
@@ -13,7 +15,9 @@ import {
 import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/markdown-rich-size-limit'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
+import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -51,7 +55,26 @@ export function EditorMarkdownFileSurface({
   monacoEditor: React.JSX.Element
 }): React.JSX.Element {
   const t = useTranslate()
-  const setSizeOverride = useAppStore((s) => s.setMarkdownRichModeSizeOverride)
+  const setSizeOverride = appStoreActions.setMarkdownRichModeSizeOverride
+  const pendingAnchor = usePendingMarkdownAnchor(
+    activeFile.id,
+    viewStateScopeId,
+    activeFile.worktreeId
+  )
+  const consumePendingMarkdownAnchor = appStoreActions.consumePendingMarkdownAnchor
+  const settlePendingAnchor = useCallback(() => {
+    if (pendingAnchor) {
+      consumePendingMarkdownAnchor(pendingAnchor)
+    }
+  }, [consumePendingMarkdownAnchor, pendingAnchor])
+  const renderedMode = inlineMarkdownRenderState?.renderMode
+  const revealsAnchor = renderedMode === 'rich-editor' || renderedMode === 'preview'
+  useEffect(() => {
+    // Why: Monaco cannot reveal a heading; drop the anchor so it cannot jump a later rich render.
+    if (!revealsAnchor) {
+      settlePendingAnchor()
+    }
+  }, [revealsAnchor, settlePendingAnchor])
 
   if (activeFile.conflict?.conflictStatus === 'unresolved') {
     return <div className="h-full min-h-0">{monacoEditor}</div>
@@ -94,7 +117,10 @@ export function EditorMarkdownFileSurface({
   }
   if (renderMode === 'rich-editor') {
     const frontMatter = extractFrontMatter(currentContent)
-    const richEditing = frontMatter ? frontMatterRichEditing(frontMatter) : null
+    // Front matter keeps the BOM in its raw block; otherwise the BOM is split off the same way.
+    const richEditing = frontMatter
+      ? frontMatterRichEditing(frontMatter)
+      : byteOrderMarkRichEditing(currentContent)
     const editorContent = richEditing ? richEditing.body : currentContent
     const onContentChange = richEditing
       ? (body: string): void => handleContentChange(richEditing.join(body))
@@ -131,11 +157,18 @@ export function EditorMarkdownFileSurface({
                 frontMatter ? getMarkdownSourceLineOffset(frontMatter.raw) : 0
               }
               markdownReviewContent={currentContent}
+              pendingAnchor={pendingAnchor}
+              onPendingAnchorSettled={settlePendingAnchor}
               // Place frontmatter below the toolbar to keep formatting controls at the top.
               headerSlot={
-                frontMatter && showMarkdownFrontmatter ? (
-                  <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
-                ) : null
+                <Collapse
+                  open={Boolean(frontMatter && showMarkdownFrontmatter)}
+                  className="shrink-0"
+                >
+                  {frontMatter ? (
+                    <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
+                  ) : null}
+                </Collapse>
               }
             />
           </RichMarkdownErrorBoundary>
@@ -163,6 +196,8 @@ export function EditorMarkdownFileSurface({
             sourceRelativePath={activeFile.relativePath}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={`${editorViewStateKey}:preview`}
+            initialAnchor={pendingAnchor?.anchor ?? null}
+            onInitialAnchorSettled={settlePendingAnchor}
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}

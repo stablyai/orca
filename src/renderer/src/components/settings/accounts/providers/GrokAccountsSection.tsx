@@ -11,12 +11,13 @@ import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-u
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
+import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
-  const refreshGrokRateLimits = useAppStore((s) => s.refreshGrokRateLimits)
+  const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
   const grokUsage = useAppStore((s) => s.rateLimits.grok)
   const [status, setStatus] = useState<GrokAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -57,6 +58,8 @@ export function GrokAccountsSection(): React.JSX.Element {
 
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
+  const usageUnsupported =
+    status?.usageSupported === false || grokUsage?.usageMetadata?.unsupportedUsage === true
   // Unified billing has monthly included usage instead of weekly credits; keep its usage row visible.
   const usageIsWeekly = Boolean(grokUsage?.weekly)
   const usageWindow = grokUsage?.weekly ?? grokUsage?.monthly ?? null
@@ -65,6 +68,7 @@ export function GrokAccountsSection(): React.JSX.Element {
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
       ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
+  const grokUsageKeywords = getAccountsGrokSearchEntries()[0]?.keywords
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.grok} className="scroll-mt-6">
@@ -116,10 +120,15 @@ export function GrokAccountsSection(): React.JSX.Element {
                         'auto.components.settings.GrokAccountsSection.b36fa2c908',
                         'Signed in. Orca reads the Grok CLI session stored on disk.'
                       )
-                    : t(
-                        'auto.components.settings.GrokAccountsSection.f08c41de73',
-                        'Session expired — run grok on the computer running Orca and wait for it to start. If prompted, complete sign-in, then click Refresh usage. No chat message is needed.'
-                      )}
+                    : usageUnsupported
+                      ? t(
+                          'auto.lib.rateLimits.errors.grokSignInExpired',
+                          'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.'
+                        )
+                      : t(
+                          'auto.components.settings.GrokAccountsSection.f08c41de73',
+                          'Session expired — run grok on the computer running Orca and wait for it to start. If prompted, complete sign-in, then click Refresh usage. No chat message is needed.'
+                        )}
                 </p>
               </>
             ) : (
@@ -174,7 +183,7 @@ export function GrokAccountsSection(): React.JSX.Element {
                     'Included monthly usage for Grok unified-billing accounts.'
                   )
             }
-            keywords={['grok', 'xai', 'usage', 'credits', 'oauth']}
+            keywords={grokUsageKeywords}
             className="py-3"
           >
             <div className="flex items-center gap-2 text-xs">
@@ -202,7 +211,7 @@ export function GrokAccountsSection(): React.JSX.Element {
               'auto.components.settings.GrokAccountsSection.a8f4139350',
               'Grok reported no usage percentage for this account.'
             )}
-            keywords={['grok', 'xai', 'usage', 'credits', 'oauth']}
+            keywords={grokUsageKeywords}
             className="py-3"
           >
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>

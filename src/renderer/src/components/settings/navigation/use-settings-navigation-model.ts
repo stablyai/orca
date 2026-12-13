@@ -24,6 +24,9 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
+import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
+import { useSettingsProjectTree } from './use-settings-project-tree'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
@@ -223,10 +226,43 @@ export function useSettingsNavigationModel(
     ]
   )
 
+  const projectNavSections = useMemo<SettingsProjectNavSection[]>(() => {
+    const projectBySection = new Map(
+      model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
+    )
+    const getHeaderRepo = createSettingsProjectHeaderRepoLookup(model.repos)
+    return navSections.flatMap((section) => {
+      if (section.group !== 'repositories') {
+        return []
+      }
+      const project = projectBySection.get(section.id)
+      if (!project) {
+        return []
+      }
+      const repo = getHeaderRepo(project)
+      return [
+        {
+          ...section,
+          badgeColor: repo?.badgeColor,
+          repoIcon: repo?.repoIcon,
+          upstream: repo?.upstream,
+          project
+        }
+      ]
+    })
+  }, [model.repos, model.settingsProjectList, navSections])
+  const projectTree = useSettingsProjectTree({
+    repoSections: projectNavSections,
+    repos: model.repos,
+    hookSettingsGroups: model.hookSettingsGroups
+  })
+
   return {
     applyTheme,
     displayedGitUsername,
     navSections,
+    projectNavSections,
+    projectTree,
     getSectionSearchEntries,
     searchCandidates,
     visibleNavSections,

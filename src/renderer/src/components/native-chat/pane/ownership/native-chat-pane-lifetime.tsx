@@ -83,6 +83,12 @@ class PaneLifetime {
 
 const Lifetime = createContext<PaneLifetime | null>(null)
 const PaneVisible = createContext(true)
+const PaneShown = createContext(true)
+
+/** Whether the pane is on screen; false for a pane kept connected while a workspace hands off to it. */
+export function useNativeChatPaneShown(): boolean {
+  return useContext(PaneShown)
+}
 
 /** Whether the enclosing chat pane is currently visible (false while hidden under Activity). */
 export function useNativeChatPaneVisible(): boolean {
@@ -92,10 +98,12 @@ export function useNativeChatPaneVisible(): boolean {
 /** Own only conversation lifetimes here; subscriptions and DOM effects stay inside Activity. */
 export function NativeChatPaneLifetime({
   isVisible,
+  shown = isVisible,
   conversationKey,
   children
 }: {
   isVisible: boolean
+  shown?: boolean
   /** Identifies the chat occupying this slot; changing it releases the previous chat's lifetime effects without remounting. */
   conversationKey?: string
   children: React.ReactNode
@@ -125,7 +133,9 @@ export function NativeChatPaneLifetime({
   }, [isVisible, owner])
   return (
     <Lifetime value={owner}>
-      <PaneVisible value={isVisible}>{children}</PaneVisible>
+      <PaneVisible value={isVisible}>
+        <PaneShown value={shown}>{children}</PaneShown>
+      </PaneVisible>
     </Lifetime>
   )
 }

@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
 import {
   hostReplyErrorTextOrFallback,
@@ -76,7 +77,8 @@ export function pushMobileHostedReviewBranch(
   fallback: string
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitPushRun.request(client, params),
+    () =>
+      gitPushRun.request(client, params, { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }),
     (reply) => gitPushRun.interpret(reply),
     fallback
   )
@@ -87,7 +89,12 @@ export function fastForwardMobileHostedReviewBranch(
   worktreeId: string
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitFastForwardRun.request(client, { worktree: `id:${worktreeId}` }),
+    () =>
+      gitFastForwardRun.request(
+        client,
+        { worktree: `id:${worktreeId}` },
+        { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      ),
     (reply) => gitFastForwardRun.interpret(reply),
     translate(
       'sourceControl.hostedReviewGitPreparation.updateBranchFailed',
@@ -115,7 +122,11 @@ export async function commitMobileHostedReviewStagedChanges(
 ): Promise<MobileHostedReviewMutationResult> {
   let reply: RpcResponse
   try {
-    reply = await gitCommitRun.request(client, { worktree: `id:${worktreeId}`, message })
+    reply = await gitCommitRun.request(
+      client,
+      { worktree: `id:${worktreeId}`, message },
+      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    )
   } catch (error) {
     return {
       ok: false,

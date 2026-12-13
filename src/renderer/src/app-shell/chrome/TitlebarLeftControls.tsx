@@ -28,6 +28,7 @@ import {
   unregisterTitlebarSidebarToggle
 } from './titlebar-sidebar-toggle-ref'
 import { useLatchedOpen } from '../root-surfaces/use-latched-open'
+import { appStoreActions } from '@/store/actions'
 
 type TitlebarControlRole = 'menu' | 'toggle' | 'back' | 'forward'
 type TitlebarControls = Record<TitlebarControlRole, HTMLButtonElement | null>
@@ -89,8 +90,8 @@ function useTitlebarControlFocusHandoff(controlsRef: React.RefObject<TitlebarCon
 /** Reuse left chrome across full-width and sidebar-width headers so controls/popovers stay consistent. */
 export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const t = useTranslate()
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const toggleSidebar = appStoreActions.toggleSidebar
+  const updateSettings = appStoreActions.updateSettings
   // Why subscribe: a plugin page in history is live only while the plugin list offers it, and that list is its own store.
   usePluginPanelsStore((s) => s.plugins)
   const canGoBackWorktree = useAppStore(canGoBackWorktreeHistory)
@@ -151,6 +152,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         ) : hasCustomTitleBar ? (
           /* Replace native Windows/Linux chrome with logo and application-menu access. */
           <>
+            {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
+            <div className="window-controls-leading-spacer" aria-hidden />
             <img src={logo} alt="" aria-hidden className="titlebar-logo" />
             <Tooltip>
               <TooltipTrigger asChild>
@@ -170,6 +173,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </Tooltip>
           </>
         ) : (
+          // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client
+          // controls stay aligned with rail pages and the open sidebar.
           <div className="pl-2" />
         )}
         {showSidebar && !hasCustomTitleBar && showTitlebarAppName && (

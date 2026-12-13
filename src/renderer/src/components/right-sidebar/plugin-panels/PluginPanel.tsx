@@ -174,6 +174,7 @@ function PluginPanel({
         sessionToken={entry.sessionToken}
         onUnresponsive={markUnresponsive}
         page={panel.placement === 'left-navigation'}
+        onGuestGone={remountGone}
       />
     ) : (
       <PluginPanelMessage>

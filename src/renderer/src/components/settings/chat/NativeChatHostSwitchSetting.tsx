@@ -1,9 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../host-scope/use-host-setting'
+import { appStoreActions } from '@/store/actions'
 
 /** The host that runs a chat carries this out, so the switch reads and writes the host picked in Settings. */
 export function NativeChatHostSwitchSetting({
@@ -22,7 +22,7 @@ export function NativeChatHostSwitchSetting({
   ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,

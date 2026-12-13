@@ -3,6 +3,7 @@ import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/de
 import type { PluginFrameGuest } from '../../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { pluginEvent } from '../../../../../../shared/plugins/frames/plugin-protocol'
 import { PLUGIN_FRAME_USER_METHODS } from '../../../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginLinkClick } from '../../../../../../shared/plugins/view/plugin-view-protocol'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
 import type { PluginDeclarativeEmit } from '@/components/plugins/declarative/PluginDeclarativeControls'
 import { callPanelActionViaPreload } from '../../../plugins/frames/plugin-frame-host'
@@ -31,6 +32,8 @@ type PluginDeclarativePanelProps = {
   frameKey: string
   sessionToken: string | null
   onUnresponsive: () => void
+  /** The hidden guest went away (crashed, closed) under an unchanged document. */
+  onGuestGone: () => void
   /** Dev folder: saves swap the guest under this panel, keeping its last tree and memory atoms. */
   hotReload?: boolean
   /** Shown as a page, so the right sidebar's state does not hide it. */
@@ -56,6 +59,7 @@ export function PluginDeclarativePanel({
   frameKey,
   sessionToken,
   onUnresponsive,
+  onGuestGone,
   hotReload = false,
   page = false
 }: PluginDeclarativePanelProps): React.JSX.Element {
@@ -138,17 +142,20 @@ export function PluginDeclarativePanel({
     declarative: channel,
     consumeHostActivation: consumePress,
     trackHostCall,
-    onUnresponsive
+    onUnresponsive,
+    onGuestGone
   })
   // A click on Orca's own Link (or a Markdown link): no frame-activation check, but its control
   // must have settled, and main keeps the URL allowlist and rate limit.
-  const onOpenLink = (href: string, gestureId: string): void => {
+  const onOpenLink = (href: string, gestureId: string, click: PluginLinkClick): void => {
     const token = sessionTokenRef.current
     if (token && isGestureSettled(gestureId)) {
       void callPanelActionViaPreload({
         sessionToken: token,
         action: PLUGIN_FRAME_USER_METHODS.openExternal,
-        params: { url: href }
+        params: { url: href },
+        // Only the keys: the click (a React event) cannot cross IPC.
+        click: { metaKey: click.metaKey, ctrlKey: click.ctrlKey, shiftKey: click.shiftKey }
       })
     }
   }

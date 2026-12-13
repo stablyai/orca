@@ -34,12 +34,13 @@ export function VirtualMarkdownTableOfContents({
     getItemKey: (index) => rows[index].item.id
   })
   return (
-    <div ref={scrollRef} className="markdown-toc-list scrollbar-editor">
+    <div ref={scrollRef} data-list-fold-viewport="" className="markdown-toc-list scrollbar-editor">
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((row) => (
           <div
             key={row.key}
             data-index={row.index}
+            data-list-fold-key={rows[row.index].item.id}
             ref={virtualizer.measureElement}
             className="absolute left-0 top-0 w-full"
             style={{ transform: `translateY(${row.start}px)` }}

@@ -23,8 +23,17 @@ function sanitizeNameSegment(input: string): string {
     .replace(/[^\p{L}\p{M}\p{N}._-]+|(?=\p{M})\p{Default_Ignorable_Code_Point}/gu, '-')
     .replace(/(^|[._-])\p{M}+/gu, '$1')
     .replace(/-+/g, '-')
-    .replace(/\.{2,}/g, '.')
-    .replace(/^[.-]+|[.-]+$/g, '')
+}
+
+/** Makes one already-sanitized folder or ref segment acceptable to Git and, on Windows, to the filesystem. */
+export function finishWorktreeNameSegment(segment: string, gitPlatform: NodeJS.Platform): string {
+  // Why: Git rejects `..` and edge dots in a ref, Windows drops a folder's trailing dot, and Git for
+  // Windows cannot create a folder or ref file named like a device. The lookbehind keeps the trailing
+  // strip linear on long inner dot/hyphen runs.
+  return escapeWindowsDeviceName(
+    segment.replace(/\.{2,}/g, '.').replace(/^[.-]+|(?<![.-])[.-]+$/g, ''),
+    gitPlatform
+  )
 }
 
 /** WSL-backed repos keep device names: only Git for Windows rejects them, distro Git does not. */
@@ -43,8 +52,7 @@ export function sanitizeWorktreeBranchName(
 ): string {
   const sanitized = replaceKnownEmojiWithShortcodes(input)
     .split('/')
-    // Why: Git for Windows cannot create a ref file whose path has a segment named like a Windows device.
-    .map((segment) => escapeWindowsDeviceName(sanitizeNameSegment(segment), gitPlatform))
+    .map((segment) => finishWorktreeNameSegment(sanitizeNameSegment(segment), gitPlatform))
     .filter(Boolean)
     .join('/')
   return sanitized || sanitizeWorktreeName(input, gitPlatform)
@@ -55,7 +63,10 @@ export function sanitizeWorktreeName(
   gitPlatform: NodeJS.Platform = process.platform
 ): string {
   // Preserve Unicode letters/numbers: Git permits them and workspace names must support users' languages.
-  const sanitized = sanitizeNameSegment(replaceKnownEmojiWithShortcodes(input))
+  const sanitized = finishWorktreeNameSegment(
+    sanitizeNameSegment(replaceKnownEmojiWithShortcodes(input)),
+    gitPlatform
+  )
 
   if (!sanitized && containsEmoji(input)) {
     return 'workspace'
@@ -65,6 +76,5 @@ export function sanitizeWorktreeName(
     throw new Error('Invalid worktree name')
   }
 
-  // Why: `git worktree add` fails with "Invalid argument" for a folder named like a Windows device.
-  return escapeWindowsDeviceName(sanitized, gitPlatform)
+  return sanitized
 }

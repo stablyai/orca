@@ -2,7 +2,7 @@
 // its person (`TabPerson`): a user action the caller's, a system write the chat's stamp
 // (`chatTabPerson`). A teammate person's chat tab lands in their own workspace (`PersonChatTabs`);
 // an owner person's goes to the host's list.
-import { chatTabPersonOf } from '../../../bots/team-share/chat-tab-person'
+import { chatTabPersonOf, sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -167,9 +167,24 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return this.personChatTabs.listOf(person, worktreeId)
   }
 
+  /** Whether the teammate a chat in their agent's Home is for still holds its tab in their own
+   *  workspace, which the host's tab table never records. */
+  teammateListsChat(sessionId: string, workspaceId: string): boolean {
+    if (!sharedHomeAgent(workspaceId, this.store?.getBots?.() ?? [])) {
+      return false
+    }
+    const list = this.personChatTabs.listOf(this.chatTabPerson(sessionId), workspaceId)
+    return list !== null && this.personChatTabs.holds(list, sessionId)
+  }
+
   /** Every person a gone chat's tab must close for: the owner, and each teammate holding it. */
   chatTabPeople(sessionId: string): TabPerson[] {
     return this.personChatTabs.people(sessionId)
+  }
+
+  /** Snapshot of all chat sessions currently held in any teammate's tab list. */
+  teammateChatTabSessionIds(): ReadonlySet<string> {
+    return this.personChatTabs.teammateHeldSessionIds()
   }
 
   /** Closes a chat's tab for each person, once per list: a teammate's in their own Home closes their

@@ -22,7 +22,8 @@ function makeRig(extraTabs: number, retired = false) {
     name: 'Bot 1',
     folderWorkspaceId: 'bot-home',
     agent: 'claude',
-    chatSessionId: HOME
+    chatSessionId: HOME,
+    chatAgent: 'claude'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Bot fields read by botHomeMailSession.
   const bot = botFields as unknown as Bot
@@ -114,7 +115,7 @@ it('reuses a reachable Home Chat with zero tab visibility commands at N and 10N,
     missingRig.mail.close()
   }
 
-  // Control 3: a provider mismatch (saved bot agent changed) does not reuse the old provider's Home.
+  // Control 3: a Settings agent change does not reuse the Home made for the old agent.
   const mismatchRig = makeRig(10, false)
   try {
     mismatchRig.bot.agent = 'codex'

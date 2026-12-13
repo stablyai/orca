@@ -27,6 +27,7 @@ import {
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
 import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
+import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
@@ -34,6 +35,7 @@ import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { appStoreActions } from '@/store/actions'
 
 const NO_FORWARDS: readonly PortForwardEntry[] = []
 
@@ -55,13 +57,12 @@ export function LocalWorkspacePortsPanel({
   const activeWorktree = useActiveWorktree()
   // Use workspace repoId directly because folder workspaces have only a synthetic ID, not a repo row.
   const activeRepoId = activeWorktree?.repoId ?? null
-  const settings = useAppStore((s) => s.settings)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
   const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
   const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
-  const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
+  const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const [forwardDialog, setForwardDialog] = useState<PortForwardDialogState>({ mode: 'closed' })
   const forwardOwner = useMemo<PortForwardOwner | null>(
@@ -221,7 +222,7 @@ export function LocalWorkspacePortsPanel({
         createBrowserTab,
         setRemoteBrowserPageHandle,
         openInOrcaBrowser: resolvePortOpenInOrcaBrowser({
-          settings,
+          settings: useAppStore.getState().settings,
           event,
           isMac: navigator.userAgent.includes('Mac')
         }),
@@ -237,7 +238,7 @@ export function LocalWorkspacePortsPanel({
         )
       }
     },
-    [activeWorktree?.id, createBrowserTab, runtimeTarget, setRemoteBrowserPageHandle, settings]
+    [activeWorktree?.id, createBrowserTab, runtimeTarget, setRemoteBrowserPageHandle]
   )
 
   const handleForwardPort = useCallback(
@@ -320,16 +321,10 @@ export function LocalWorkspacePortsPanel({
       )}
 
       {displayScan?.unavailableReason && (
-        <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border">
-          {t(
-            'auto.components.right.sidebar.PortsPanel.f59c783b7a',
-            'Port scan unavailable on {{value0}}: {{value1}}',
-            {
-              value0: displayScan.platform,
-              value1: displayScan.unavailableReason
-            }
-          )}
-        </div>
+        <PortScanUnavailableNote
+          subject={displayScan.platform}
+          reason={displayScan.unavailableReason}
+        />
       )}
 
       {showPortSections && (

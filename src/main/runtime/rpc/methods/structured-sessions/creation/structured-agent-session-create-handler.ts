@@ -208,12 +208,14 @@ export async function handleStructuredAgentSessionCreateSupport(
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
   const { installation: _installation, ...support } =
-    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent)
+    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent, {
+      resumesConversation: params.resumeFrom !== undefined
+    })
   if (support.supported && params.resumeFrom) {
     if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
       return { supported: false, reason: 'hostUnsupported' } as const
     }
-    // Create refuses the same writer and folder; asked here, the client refuses before it closes or opens anything.
+    // Validate the handoff before the client closes the terminal or opens the chat.
     await Promise.all([
       ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
         params.agent,
@@ -224,7 +226,14 @@ export async function handleStructuredAgentSessionCreateSupport(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
-      )
+      ),
+      params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
+        ? ctx.runtime.assertAntigravityAdoptionTranscript(
+            params.worktree,
+            params.resumeFrom.providerSessionId,
+            ctx.signal
+          )
+        : undefined
     ])
   }
   // Optional: older clients ignore it, and a client seeds its picker with what create will use.

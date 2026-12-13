@@ -33,6 +33,7 @@ const RESOLVED_WRITE_QUEUE = Promise.resolve()
 import { SOURCE_CONTROL_AI_SETTINGS_SECTION_ID } from './source-control-ai-settings-targets'
 import { SourceControlAiActionRecipeDefaults } from './SourceControlAiActionRecipeDefaults'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
@@ -154,6 +155,29 @@ export function CommitMessageAiPane({
       (actionId) => config.actions?.[actionId]?.agentId === CUSTOM_AGENT_ID
     )
 
+  const showAiActionsKeywords = searchKeywords(
+    [
+      { key: 'auto.components.settings.CommitMessageAiPane.0b7eafe55f', fallback: 'ai' },
+      { key: 'auto.components.settings.CommitMessageAiPane.ca433708cb', fallback: 'commit' },
+      { key: 'auto.components.settings.CommitMessageAiPane.8cd2be0948', fallback: 'message' },
+      { key: 'auto.components.settings.CommitMessageAiPane.34d0348e34', fallback: 'generate' },
+      { key: 'auto.components.settings.CommitMessageAiPane.4ec89c319e', fallback: 'agent' },
+      { key: 'auto.components.settings.CommitMessageAiPane.d54c64163d', fallback: 'enabled' }
+    ],
+    t
+  )
+  const customCommandKeywords = searchKeywords(
+    [
+      { key: 'auto.components.settings.CommitMessageAiPane.25350d670f', fallback: 'custom' },
+      { key: 'auto.components.settings.CommitMessageAiPane.54038660e0', fallback: 'command' },
+      { key: 'auto.components.settings.CommitMessageAiPane.407d28bde6', fallback: 'cli' },
+      { key: 'auto.components.settings.CommitMessageAiPane.1df7d71313', fallback: 'binary' },
+      { key: 'auto.components.settings.CommitMessageAiPane.a69e1fe91a', fallback: 'prompt' },
+      { key: 'auto.components.settings.CommitMessageAiPane.fc1a525fa5', fallback: 'placeholder' }
+    ],
+    t
+  )
+
   if (
     matchesSettingsSearch(searchQuery, {
       title: t(
@@ -164,14 +188,7 @@ export function CommitMessageAiPane({
         'auto.components.settings.CommitMessageAiPane.7bcad2b200',
         'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.'
       ),
-      keywords: [
-        t('auto.components.settings.CommitMessageAiPane.0b7eafe55f', 'ai'),
-        t('auto.components.settings.CommitMessageAiPane.ca433708cb', 'commit'),
-        t('auto.components.settings.CommitMessageAiPane.8cd2be0948', 'message'),
-        t('auto.components.settings.CommitMessageAiPane.34d0348e34', 'generate'),
-        t('auto.components.settings.CommitMessageAiPane.4ec89c319e', 'agent'),
-        t('auto.components.settings.CommitMessageAiPane.d54c64163d', 'enabled')
-      ]
+      keywords: showAiActionsKeywords
     })
   ) {
     sections.push(
@@ -185,7 +202,7 @@ export function CommitMessageAiPane({
           'auto.components.settings.CommitMessageAiPane.7bcad2b200',
           'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.'
         )}
-        keywords={['ai', 'commit', 'message', 'generate', 'agent', 'enabled']}
+        keywords={showAiActionsKeywords}
         className="flex items-center justify-between gap-4 py-3"
       >
         <div className="space-y-1">
@@ -234,14 +251,7 @@ export function CommitMessageAiPane({
           'auto.components.settings.CommitMessageAiPane.1ef29f8c29',
           'Command line Orca runs when a text recipe uses Custom command.'
         ),
-        keywords: [
-          t('auto.components.settings.CommitMessageAiPane.25350d670f', 'custom'),
-          t('auto.components.settings.CommitMessageAiPane.54038660e0', 'command'),
-          t('auto.components.settings.CommitMessageAiPane.407d28bde6', 'cli'),
-          t('auto.components.settings.CommitMessageAiPane.1df7d71313', 'binary'),
-          t('auto.components.settings.CommitMessageAiPane.a69e1fe91a', 'prompt'),
-          t('auto.components.settings.CommitMessageAiPane.fc1a525fa5', 'placeholder')
-        ]
+        keywords: customCommandKeywords
       }))
   ) {
     sections.push(
@@ -252,7 +262,7 @@ export function CommitMessageAiPane({
           'auto.components.settings.CommitMessageAiPane.1ef29f8c29',
           'Command line Orca runs when a text recipe uses Custom command.'
         )}
-        keywords={['custom', 'command', 'cli', 'binary', 'prompt', 'placeholder']}
+        keywords={customCommandKeywords}
         className="space-y-2 py-3"
       >
         <CustomAgentCommandField

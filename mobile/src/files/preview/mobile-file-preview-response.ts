@@ -57,6 +57,10 @@ export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFileP
   return previewError(error.message || error.code)
 }
 
+export function isFileTooLargePreviewRefusal(error: RpcFailure['error']): boolean {
+  return `${error.code} ${error.message}`.toLowerCase().includes('file_too_large')
+}
+
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
   return {
     status: 'error',

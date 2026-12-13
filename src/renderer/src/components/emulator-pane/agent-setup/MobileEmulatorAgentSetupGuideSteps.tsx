@@ -1,8 +1,8 @@
-import { useAppStore } from '@/store/index'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import type { useMobileEmulatorAgentSetupState } from './use-mobile-emulator-agent-setup-state'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type MobileEmulatorAgentSetupGuideStepsProps = {
   setup: ReturnType<typeof useMobileEmulatorAgentSetupState>
@@ -12,7 +12,7 @@ export function MobileEmulatorAgentSetupGuideSteps({
   setup
 }: MobileEmulatorAgentSetupGuideStepsProps): React.JSX.Element {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   return (
     <div className="py-2.5">

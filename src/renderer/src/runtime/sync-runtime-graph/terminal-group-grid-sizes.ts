@@ -3,13 +3,17 @@ import {
   type TerminalFitMetrics
 } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
 import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
-import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
+import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 
 type GridSize = { cols: number; rows: number }
 
-/** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size
- *  (a zoomed pane has its own cells), no deferred metric updates, and no header inset or banner. */
+function cssPixels(value: string | undefined): number {
+  return Number.parseFloat(value ?? '') || 0
+}
+
+/** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size,
+ *  unzoomed (a zoomed pane drops its card), no deferred metric updates, and no banner. */
 function readDefaultPaneFit(
   defaultFontSize: number
 ): { metrics: TerminalFitMetrics; inset: { width: number; height: number } } | null {
@@ -22,7 +26,7 @@ function readDefaultPaneFit(
       const cell = readTerminalStableCellSize(terminal)
       if (
         terminal.options.fontSize !== defaultFontSize ||
-        container.matches('[data-has-title], [data-has-recent-images]') ||
+        container.hasAttribute('data-pane-zoomed') ||
         container.querySelector(':scope > .pane-top-banner') ||
         !terminal.element ||
         !cell ||
@@ -31,12 +35,18 @@ function readDefaultPaneFit(
       ) {
         continue
       }
-      const hostRect = terminal.element.parentElement?.getBoundingClientRect()
-      if (!hostRect || hostRect.width <= 0 || hostRect.height <= 0) {
+      const host = terminal.element.parentElement
+      const hostRect = host?.getBoundingClientRect()
+      if (!host || !hostRect || hostRect.width <= 0 || hostRect.height <= 0) {
         continue
       }
       const paneRect = container.getBoundingClientRect()
       const style = getComputedStyle(terminal.element)
+      const root = container.closest<HTMLElement>('.terminal-pane-root')
+      const rootStyle = root ? getComputedStyle(root) : null
+      // The card border sits on the root, and flush groups overhang it with negative margins; both shape the host.
+      const rootFrame = (side: 'Top' | 'Right' | 'Bottom' | 'Left'): number =>
+        cssPixels(rootStyle?.[`border${side}Width`]) + cssPixels(rootStyle?.[`margin${side}`])
       return {
         metrics: {
           cell: { width: cell.width, height: cell.height },
@@ -49,7 +59,23 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
-        inset: { width: paneRect.width - hostRect.width, height: paneRect.height - hostRect.height }
+        // The new tab's single pane keeps the card border, the root's card inset, and its pane header.
+        inset: {
+          width:
+            paneRect.width -
+            hostRect.width +
+            cssPixels(rootStyle?.paddingLeft) +
+            cssPixels(rootStyle?.paddingRight) +
+            rootFrame('Left') +
+            rootFrame('Right'),
+          height:
+            paneRect.height -
+            hostRect.height +
+            cssPixels(rootStyle?.paddingTop) +
+            cssPixels(rootStyle?.paddingBottom) +
+            rootFrame('Top') +
+            rootFrame('Bottom')
+        }
       }
     }
   }

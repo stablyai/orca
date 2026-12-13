@@ -16,6 +16,10 @@ import type { GlobalSettings } from '../settings/global-settings-types'
 import type { Repo } from '../repository/repo-types'
 import { isRepoOnProjectsHiddenHost } from '../project/catalog/hidden-projects'
 import { annotateManagedOrcadExecutionHosts } from './managed-orcad-execution-host'
+import {
+  annotateRelayedWslHosts,
+  readRelayedWslHosts
+} from '../remote-runtime/relay/relayed-wsl-hosts'
 import { getSshConnectionHealth, type EphemeralVmHostLifecycle } from './execution-host-health'
 import { applyEphemeralVmHostLifecycles } from './execution-host-vm-lifecycle'
 import type {
@@ -215,6 +219,11 @@ export function buildExecutionHostRegistry(args: {
     })
   }
 
+  // Paired machines' own WSL hosts, listed whether or not their projects have loaded yet.
+  for (const view of readRelayedWslHosts()) {
+    addRuntimeHost(hosts, view.environmentId, view.label, undefined, undefined)
+  }
+  annotateRelayedWslHosts(hosts)
   annotateManagedOrcadExecutionHosts({
     hosts,
     runtimeEnvironments: args.runtimeEnvironments ?? [],

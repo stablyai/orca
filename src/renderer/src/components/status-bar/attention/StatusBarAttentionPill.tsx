@@ -278,7 +278,7 @@ function OpenablePill({
                   <span
                     aria-hidden
                     data-attention-dot=""
-                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-[var(--bg-titlebar,var(--card))]"
+                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-background"
                   />
                 ) : null}
               </span>

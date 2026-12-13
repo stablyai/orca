@@ -16,6 +16,7 @@ import {
 } from '../text-generation/execution/commit-message-agent-environment'
 import { resolveCommitMessageSettings as resolveTextGenerationParams } from '../text-generation/commit-message-text-generation'
 import { generateDictationCleanup } from '../text-generation/requests/dictation-cleanup-generation-request'
+import { textGenerationFailureCodeFields } from '../../shared/text-generation/text-generation-failure-copy'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
 
 export type DictationCleanupDeps = {
@@ -54,7 +55,11 @@ export async function cleanUpDictatedText(
   try {
     const resolved = resolveTextGenerationParams(settings, undefined, 'dictationCleanup')
     if (!resolved.ok) {
-      return { status: 'failed', reason: resolved.error }
+      return {
+        status: 'failed',
+        reason: resolved.error,
+        ...textGenerationFailureCodeFields(resolved)
+      }
     }
     const { params } = resolved
     const prepared = await Promise.race([
@@ -81,7 +86,9 @@ export async function cleanUpDictatedText(
       return { status: outcome }
     }
     if (!outcome.success) {
-      return outcome.canceled ? { status: 'canceled' } : { status: 'failed', reason: outcome.error }
+      return outcome.canceled
+        ? { status: 'canceled' }
+        : { status: 'failed', reason: outcome.error, ...textGenerationFailureCodeFields(outcome) }
     }
     return {
       status: 'cleaned',

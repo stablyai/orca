@@ -1,0 +1,55 @@
+---
+title: WSL Hosts
+description: Run a project's git, files, and terminals natively inside a WSL distro on Windows.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+On Windows, Orca can use a WSL 2 distro as a host. Orca runs a small Orca server inside the distro, so git, file access, and terminals for that host's projects run natively in Linux instead of going through Windows paths.
+
+<Callout title="Windows only">
+  WSL hosts need Orca on Windows and a WSL 2 distro. WSL 1 distros are listed but can't run a host.
+</Callout>
+
+## Turning WSL hosts on or off
+
+WSL hosts are on by default. The switch is in **Settings → Remote Orca servers**, in the **WSL hosts** section, labelled **WSL distros as hosts**.
+
+When you turn it off:
+
+- You can't add new WSL hosts.
+- Projects can't be moved onto a WSL host.
+- Orca doesn't connect a saved WSL host by itself. Until you connect it, its projects, terminals and file previews don't load, and opening a terminal doesn't connect it.
+- Hosts you already saved keep serving their projects once you connect one by hand with **Connect** or **Start**, or by clicking the mark next to its project in the sidebar. Connecting starts the distro if it's stopped. After that, the host reconnects on its own for the rest of the session.
+
+## Adding a distro
+
+1. Open **Settings → Remote Orca servers** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
+1. Choose a distro. Each one shows whether it's **Running** or **Stopped**.
+1. Click **Add host**.
+
+A stopped distro can be added too: the button reads **Start and add**, and Orca starts the distro first. The first setup installs and starts the Orca server in the distro, which can take a minute.
+
+## Connect on launch
+
+Each saved host has a **Connect on launch** switch, on by default. When it's on, Orca connects the host at launch if its distro is already running. Orca never starts a stopped distro just to connect it at launch. To start a stopped distro, click **Start**, open a terminal on the host, or click **Connect**. With WSL hosts turned off, connect the host first: opening a terminal doesn't connect or start it.
+
+## Moving `\\wsl.localhost` projects onto a host
+
+A project you opened from a `\\wsl.localhost\<distro>\…` path keeps running from Windows until it's moved. To move one yourself, choose **Move to &lt;distro&gt; host…** from the project's menu in the sidebar.
+
+While the distro is running, Orca may also show a card offering to move its projects onto the host. **Not now** hides it for a week, after which Orca asks again; it never moves them instead. **Don't ask again** stops asking for that distro.
+
+With WSL hosts turned on, Orca can move a distro's projects automatically too, but only while the distro is already running and once their terminals, agents and automations are idle. It never starts a stopped distro to do so, and never moves projects of a distro where you chose **Not now** or **Don't ask again**.
+
+When you add a new folder from a `\\wsl.localhost` path, the **Add a project** dialog offers to run that distro as a host. If the distro is already a host, the dialog offers to add the project on that host instead.
+
+## Bots on WSL
+
+A bot made on Windows runs the Windows install of its agent, so a sign-in you made inside WSL doesn't count for it. If your agent is signed in inside a distro, pick that distro's WSL host as the computer when you make the bot.
+
+If your default host for new projects is a WSL host, or your Windows runtime default is a WSL distro, New bot picks that host for you when it's connected and can run bots. Otherwise New bot opens on this computer and says why.
+
+## First setup downloads Node
+
+The Orca server in a distro runs on a pinned Node runtime that Orca uploads on the first setup. The archive is about 55 MB. To keep the first setup fast, Orca downloads it in the background about a minute after launch, but only when WSL hosts are on and at least one user WSL distro is registered on the computer. A computer without WSL never downloads it. If that download fails, the first connect downloads it instead.

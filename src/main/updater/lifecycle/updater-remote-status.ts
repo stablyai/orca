@@ -2,13 +2,15 @@ import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import type {
-  RemoteServerUpdateInstallOptions,
-  RemoteServerUpdateInstallResult,
-  RemoteServerUpdaterSnapshot,
-  RemoteServerUpdateSupport
+import {
+  assertExpectedRemoteUpdateVersion,
+  type RemoteServerUpdateInstallOptions,
+  type RemoteServerUpdateInstallResult,
+  type RemoteServerUpdaterSnapshot,
+  type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
+import { hasAppImagePathEnvironment } from '../linux-package/appimage-runtime-identity'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
@@ -38,7 +40,12 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       this.updateInstallMode === 'unsupported-headless-serve' ||
       linuxPackageType === 'deb' ||
       linuxPackageType === 'rpm' ||
-      linuxPackageType === 'unusable'
+      linuxPackageType === 'unusable' ||
+      // Without $APPIMAGE (e.g. a distro package of the extracted tree) the native updater is
+      // inactive: its checks resolve with no result, which clients would read as "up to date".
+      (process.platform === 'linux' &&
+        linuxPackageType === 'non-root' &&
+        !hasAppImagePathEnvironment())
     ) {
       return {
         installMode: this.updateInstallMode,
@@ -98,16 +105,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     }
     const targetVersion = this.currentStatus.version
     const pendingVersion = this.getPendingInstallVersion()
-    if (options?.expectedVersion !== undefined) {
-      const expectedVersion = options.expectedVersion.trim()
-      if (
-        !expectedVersion ||
-        targetVersion !== expectedVersion ||
-        pendingVersion !== expectedVersion
-      ) {
-        throw new Error('remote_update_version_mismatch')
-      }
-    }
+    assertExpectedRemoteUpdateVersion(options?.expectedVersion, targetVersion, pendingVersion)
     if (this.holdUpdateForTeamPolicy(targetVersion)) {
       throw new Error('remote_update_not_available')
     }

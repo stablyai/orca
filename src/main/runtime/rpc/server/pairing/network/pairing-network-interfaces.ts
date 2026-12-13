@@ -1,11 +1,11 @@
 import { isIP } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import {
+  isTailnetPairingInterface,
   isVirtualBridgeInterface,
   selectAutoAdvertisedPairingAddress
 } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { isLinkLocalAddress } from '../../../../../../shared/network/link-local-address'
-import { isTailnetIPv4Address } from '../../../../../../shared/network/tailnet-address'
 import { isPairingWildcardHostname } from '../../../../../../shared/network/pairing-url'
 import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
@@ -14,6 +14,21 @@ export type NetworkInterface = {
   name: string
   address: string
   hasDefaultRoute?: boolean
+  tunnel?: boolean
+}
+
+// VPN/TUN adapters by their usual names on macOS, Linux and Windows.
+const TUNNEL_INTERFACE_NAME_PATTERN =
+  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d+$|^zt[0-9a-z]{8}$|^(?:ZeroTier One|OpenVPN|NordLynx|CloudflareWARP|Mullvad|ProtonVPN)\b|(?:^|[\s_-])tun\d*$/i
+const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
+
+/**
+ * A layer-3 tunnel has no hardware address on any platform, which also catches a TUN with a
+ * custom name; real Wi-Fi and Ethernet adapters always have one. Windows TUN adapters can hold the
+ * default route, so route evidence alone would advertise them.
+ */
+export function isTunnelPairingInterface(name: string, mac: string): boolean {
+  return mac === NO_HARDWARE_ADDRESS || TUNNEL_INTERFACE_NAME_PATTERN.test(name)
 }
 
 export type DefaultRouteInterfaceLookup = () => Promise<ReadonlySet<string> | null>
@@ -79,6 +94,10 @@ export async function getPairingNetworkInterfaces(
         address: addr.address,
         ...(normalizedDefaultRouteInterfaceNames?.has(name.toLowerCase())
           ? { hasDefaultRoute: true }
+          : {}),
+        ...(!isTailnetPairingInterface({ name, address: addr.address }) &&
+        isTunnelPairingInterface(name, addr.mac)
+          ? { tunnel: true }
           : {})
       })
     }
@@ -86,14 +105,16 @@ export async function getPairingNetworkInterfaces(
   return result.sort((a, b) => rankInterface(a) - rankInterface(b))
 }
 
-function rankInterface({ name, address, hasDefaultRoute }: NetworkInterface): number {
-  if (isTailnetIPv4Address(address)) {
+function rankInterface(iface: NetworkInterface): number {
+  const { name, address, hasDefaultRoute, tunnel } = iface
+  if (isTailnetPairingInterface(iface)) {
     return 0
   }
-  const bridgePenalty = isVirtualBridgeInterface(name, hasDefaultRoute) ? 2 : 0
-  // The default-route adapter is the one the LAN reaches; it wins ties with idle or VPN adapters.
+  // Adapter class before family: real, then tunnels, then bridges (never auto-advertised).
+  const classRank = isVirtualBridgeInterface(name, hasDefaultRoute) ? 4 : tunnel ? 2 : 0
+  // The default-route adapter is the one the LAN reaches; it wins ties within its class.
   const defaultRouteBonus = hasDefaultRoute ? 0.5 : 0
-  return (address.includes(':') ? 2 : 1) + bridgePenalty - defaultRouteBonus
+  return classRank + (address.includes(':') ? 2 : 1) - defaultRouteBonus
 }
 
 // Every spelling of an IPv6 literal (`::`, `0:0:0:0:0:0:0:1`, `::ffff:127.0.0.1`) compares alike.

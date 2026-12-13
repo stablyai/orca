@@ -1,6 +1,9 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
-import { markPrimaryStateWriteDurable } from './primary-state-write-runtime'
+import {
+  markPrimaryStateWriteDurable,
+  markSessionDomainsDurable
+} from './primary-state-write-runtime'
 import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
 import type {
   AutomationRunsRestoreToken,
@@ -66,6 +69,7 @@ export async function writeProfileStateInWorker(
     runtime.lastWrittenStateHash =
       runtime.writeGeneration === generation ? prepared.stateHash : null
     markPrimaryStateWriteDurable(runtime, generation)
+    markSessionDomainsDurable(runtime, prepared.isComplete ? null : dirtyDomains)
     if (runtime.writeGeneration === generation) {
       if (runtime.writeTimer) {
         clearTimeout(runtime.writeTimer)
@@ -162,6 +166,7 @@ function beginWrite(
             : authority.writeSerializedDomains(replacements, patches)
     return {
       completion: written.then(() => baseline.acknowledge(sessionCandidates)),
+      isComplete: false,
       stateHash: null,
       replacedAutomationRunsRef:
         selective.automationRuns !== undefined ? new WeakRef(selective.automationRuns) : undefined,
@@ -198,6 +203,7 @@ function beginWrite(
       : authority.writeSerializedState(complete.payload)
   return {
     completion: written.then(() => baseline.acknowledge(sessionCandidates)),
+    isComplete: true,
     stateHash: omitAutomationRuns ? null : complete.stateHash,
     replacedAutomationRunsRef:
       automationRuns.kind === 'replace' ? new WeakRef(automationRuns.runs) : undefined,

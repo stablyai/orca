@@ -42,6 +42,7 @@ type AddRepoDialogStepContentProps = {
   remoteError: string | null
   isAddingRemote: boolean
   nestedScan: NestedRepoScanResult | null
+  nestedIsSsh?: boolean
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
   createName: string
@@ -76,7 +77,7 @@ type AddRepoDialogStepContentProps = {
   onClone: () => void
   onNestedGroupNameChange: (name: string) => void
   onNestedSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
-  onImportNestedRepos: (mode: 'group' | 'separate') => void
+  onImportNestedRepos: (mode: 'project' | 'group' | 'separate') => void
   onOpenNestedRootFolder: () => void
   onCreateNameChange: (name: string) => void
   onCreateParentChange: (parent: string) => void
@@ -110,6 +111,7 @@ export function AddRepoDialogStepContent({
   remoteError,
   isAddingRemote,
   nestedScan,
+  nestedIsSsh,
   nestedSelectedPaths,
   nestedGroupName,
   createName,
@@ -245,6 +247,7 @@ export function AddRepoDialogStepContent({
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}
+        isSsh={nestedIsSsh}
         onGroupNameChange={onNestedGroupNameChange}
         onSelectedPathsChange={onNestedSelectedPathsChange}
         onImport={onImportNestedRepos}

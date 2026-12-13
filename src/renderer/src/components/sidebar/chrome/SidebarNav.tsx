@@ -18,6 +18,7 @@ import { useBotsEnabled } from '@/lib/bot-catalog'
 import { usePluginPagePanels } from '@/components/plugins/page/plugin-page-panels'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
+import { appStoreActions } from '@/store/actions'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
@@ -68,12 +69,12 @@ const SidebarNav = React.memo(function SidebarNav() {
   // Subscribe across this memo boundary; translate still handles pseudo-localization.
   useTranslation()
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
-  const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
-  const openMobilePage = useAppStore((s) => s.openMobilePage)
-  const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
-  const openSkillsPage = useAppStore((s) => s.openSkillsPage)
-  const openModal = useAppStore((s) => s.openModal)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
+  const openMobilePage = appStoreActions.openMobilePage
+  const openArtifactsPage = appStoreActions.openArtifactsPage
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openModal = appStoreActions.openModal
+  const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStore((s) => s.activeView)
   const openPluginPage = useAppStore((s) => s.openPluginPage)
   const pluginPanels = usePluginPagePanels()

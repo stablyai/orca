@@ -155,6 +155,8 @@ export function buildEditorSessionData(
       runtimeEnvironmentId: f.runtimeEnvironmentId,
       ...(f.mirroredFromRuntimeSession === true ? { mirroredFromRuntimeSession: true } : {}),
       externalSshTargetId: f.externalSshTargetId,
+      isUntitled: f.isUntitled || undefined,
+      deleteUntouchedOnClose: f.isUntitled ? f.deleteUntouchedOnClose : undefined,
       // Why: persist readOnly only when true; absence is the writable default on restore.
       ...(f.readOnly === true ? { readOnly: true } : {}),
       ...(f.readOnly === true && f.liveTail === true ? { liveTail: true } : {}),
@@ -169,9 +171,15 @@ export function buildEditorSessionData(
     ids.add(f.id)
   }
 
+  const restorablePrFileIds = new Set(
+    openFiles.filter((f) => f.mode === 'pull-request').map((f) => f.id)
+  )
   const activeFileEntries: [string, string][] = []
   for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
-    if (fileId && editFileIdsByWorktree[worktreeId]?.has(fileId)) {
+    if (
+      fileId &&
+      (editFileIdsByWorktree[worktreeId]?.has(fileId) || restorablePrFileIds.has(fileId))
+    ) {
       activeFileEntries.push([worktreeId, fileId])
     }
   }

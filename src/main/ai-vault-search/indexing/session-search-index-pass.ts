@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { throwIfAiVaultScanCancelled } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
 import {
   createSessionParseStats,
@@ -12,7 +13,10 @@ import {
 } from '../../ai-vault/session-scanner-types'
 import { fileIdentity } from '../storage/session-search-file-cursor'
 import { REMOVALS_PER_FLUSH } from '../discovery/session-search-deleted-sources'
-import { sessionSearchReadDecision } from './session-search-read-decision'
+import {
+  isCurrentSessionSearchAlias,
+  sessionSearchReadDecision
+} from './session-search-read-decision'
 import type {
   SessionSearchFileRow,
   SessionSearchIndexStore
@@ -51,6 +55,10 @@ export async function runSessionSearchIndexPass(
   const retired: string[] = []
   const readPaths = new Set<string>()
   for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+    // Yield periodically so direct SQLite cursor lookups never starve interactive IPC on large histories.
+    if (candidateIndex > 0 && candidateIndex % 64 === 0) {
+      await yieldToEventLoop()
+    }
     const choice = candidates[candidateIndex]!
     options.onCandidateIndex?.(candidateIndex)
     throwIfAiVaultScanCancelled(options.signal)
@@ -71,11 +79,7 @@ export async function runSessionSearchIndexPass(
       const cursor = row ? store.indexedFile(path, fileIdentity(candidate.file)) : null
       const decision = sessionSearchReadDecision({ candidate, row, cursor, cutoffMs })
       if (decision === 'skip') {
-        if (
-          (cutoffMs === null || candidate.file.mtimeMs >= cutoffMs) &&
-          row?.state === 'current' &&
-          cursor !== null
-        ) {
+        if (isCurrentSessionSearchAlias({ candidate, row, cursor, cutoffMs })) {
           deferred = false
           // Later sweeps finish a large first cleanup; the preferred copy stays current.
           const copies = choice.outrankedCopies
@@ -166,9 +170,11 @@ function* retirableAliasRows(
       if (
         copy.file.path !== preferred.file.path &&
         rows.has(copy.file.path) &&
-        copy.file.mtimeMs === preferred.file.mtimeMs &&
-        (copy.file.path.endsWith('.zst') !== preferred.file.path.endsWith('.zst') ||
-          copy.file.sizeBytes === preferred.file.sizeBytes)
+        // Antigravity aliases are one logs dir's compact and full transcripts, which never share a stamp.
+        (copy.agent === 'antigravity' ||
+          (copy.file.mtimeMs === preferred.file.mtimeMs &&
+            (copy.file.path.endsWith('.zst') !== preferred.file.path.endsWith('.zst') ||
+              copy.file.sizeBytes === preferred.file.sizeBytes)))
       ) {
         yield copy.file.path
       }

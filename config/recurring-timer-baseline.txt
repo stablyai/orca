@@ -21,7 +21,6 @@
 1 src/main/crash-reporting/memory/pre-gone-host-memory.ts
 1 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/daemon/admission/host-terminal-ledger.ts
-1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 1 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 1 src/main/diagnostics/main-thread-churn-probe.ts
@@ -48,7 +47,6 @@
 1 src/main/plugins/catalog/plugin-kill-list-service.ts
 1 src/main/plugins/development/plugin-service-housekeeping.ts
 1 src/main/plugins/installation/plugin-git-repository.ts
-1 src/main/rate-limits/service/service-polling.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
 1 src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
 3 src/main/runtime/mobile-cloud-relay/control-channel/relay-control-liveness.ts
@@ -77,7 +75,6 @@
 1 src/renderer/src/components/browser-pane/host-guest/viewport/browser-client-page-position-driver.ts
 1 src/renderer/src/components/contextual-tours/use-contextual-tour.ts
 1 src/renderer/src/components/feature-tips/FeatureTipRotatingSlot.tsx
-1 src/renderer/src/components/maintenance/terminal-daemon/SeveredTerminalDaemonBanner.tsx
 1 src/renderer/src/components/maintenance/terminal-daemon/StalledTerminalDaemonBanner.tsx
 1 src/renderer/src/components/right-sidebar/plugin-panels/health/plugin-panel-watchdog.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/prompt-cache-countdown-clock.ts
@@ -91,7 +88,6 @@
 1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
 1 src/renderer/src/lib/window-activity/use-now.ts
 1 src/renderer/src/lib/window-activity/window-visibility-interval.ts
-1 src/renderer/src/runtime/agent-orchestration/worker-auto-close.ts
 1 src/renderer/src/runtime/hosts/wsl/wsl-refused-read-watch.ts
 1 src/shared/agent-hook-listener/presence/tmux-agent-hook-owner.ts
 1 src/shared/remote-runtime/control/remote-runtime-shared-control-app-heartbeat.ts

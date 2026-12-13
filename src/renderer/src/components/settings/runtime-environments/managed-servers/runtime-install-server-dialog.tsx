@@ -4,7 +4,6 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import {
@@ -19,6 +18,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { managedServerOutcomeLabel } from './managed-server-copy'
 import { HostCombobox } from '../../../host-picker/HostCombobox'
+import { appStoreActions } from '@/store/actions'
 
 type RuntimeInstallServerDialogProps = {
   open: boolean
@@ -39,7 +39,7 @@ export function RuntimeInstallServerDialog({
 }: RuntimeInstallServerDialogProps): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const [name, setName] = useState('')
   const [targetId, setTargetId] = useState('')
   const [deploying, setDeploying] = useState(false)

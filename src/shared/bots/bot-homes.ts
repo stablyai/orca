@@ -1,10 +1,15 @@
 import type { Bot } from '../bot-types'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
-import { getFolderWorkspaceChildWorktrees } from '../folder-workspace-child-worktrees'
 import type { Worktree } from '../worktree/types'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
+import { lineageStoreKeyOfRow } from '../worktree/lineage/cross-store-lineage-resolution'
 import { getFolderWorkspaceHostIdentity } from '../folder-workspaces/folder-workspace-worktree'
+import {
+  buildWorktreeLineageTree,
+  getFolderWorkspaceChildWorktrees,
+  type FolderWorkspaceChildWorktrees
+} from '../folder-workspace-child-worktrees'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 
 type BotHomeWorkspace = Pick<FolderWorkspace, 'id' | 'connectionId' | 'executionHostId'>
@@ -79,22 +84,149 @@ export function getBotHomes<B extends BotHomeOwner, W extends BotHomeWorkspace>(
   })
 }
 
-/** Host identities of the worktrees the Bots section lists: its workers' workspaces and their own children. */
+export type BotOwnerMatchTarget = {
+  botId: string
+  hostId: ExecutionHostId
+  installationId?: string
+}
+
+/** Matches `row.botOwner` by `(installationId, botId)`, or same-store `botId` before installationId loads. */
+export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
+  targets: readonly T[]
+): (row: Pick<Worktree, 'botOwner' | 'hostId'>) => T | undefined {
+  const byQualified = new Map<string, T>()
+  const byStore = new Map<string, T>()
+  for (const t of targets) {
+    if (t.installationId) {
+      byQualified.set(`${t.installationId}\0${t.botId}`, t)
+    } else {
+      const store = lineageStoreKeyOfRow({ id: '', hostId: t.hostId })
+      if (store !== undefined) {
+        byStore.set(`${store}\0${t.botId}`, t)
+      }
+    }
+  }
+  return (row) => {
+    const owner = row.botOwner
+    if (!owner || owner.released) {
+      return undefined
+    }
+    const exact = byQualified.get(`${owner.installationId}\0${owner.botId}`)
+    if (exact) {
+      return exact
+    }
+    const store = lineageStoreKeyOfRow({ id: '', hostId: row.hostId })
+    return store !== undefined ? byStore.get(`${store}\0${owner.botId}`) : undefined
+  }
+}
+
+export type BotWorkerStampedInput = {
+  rows: readonly Worktree[]
+  owner: BotOwnerMatchTarget
+}
+
+/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot,
+ *  deduplicating stamped descendants beneath their owning parent. */
+export function getBotWorkerWorktrees(
+  home: BotHomeWorkspace,
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  stamped?: BotWorkerStampedInput
+): FolderWorkspaceChildWorktrees {
+  const homeIdentity = getFolderWorkspaceHostIdentity(home)
+  if (!stamped) {
+    return getFolderWorkspaceChildWorktrees(homeIdentity, childrenByParentIdentity)
+  }
+  const matchOwner = createBotOwnerMatcher([stamped.owner])
+  const belongsToBot = (row: Worktree): boolean =>
+    !row.isArchived && (!row.botOwner || Boolean(matchOwner(row)))
+  const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>): Worktree[] =>
+    (childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []).filter(belongsToBot)
+  const homeChildren = (childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot)
+  const stampedRows = stamped.rows.filter(
+    (row) =>
+      !row.isArchived && getWorktreeHostIdentity(row) !== homeIdentity && Boolean(matchOwner(row))
+  )
+  if (stampedRows.length === 0) {
+    return buildWorktreeLineageTree(homeChildren, childrenOf)
+  }
+
+  const walk = (
+    start: readonly Worktree[],
+    seen: Set<string>,
+    onChild?: (childId: string) => void
+  ): void => {
+    const queue = [...start]
+    for (let i = 0; i < queue.length; i += 1) {
+      const id = getWorktreeHostIdentity(queue[i]!)
+      if (seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      for (const child of childrenOf(queue[i]!)) {
+        const childId = getWorktreeHostIdentity(child)
+        onChild?.(childId)
+        if (!seen.has(childId)) {
+          queue.push(child)
+        }
+      }
+    }
+  }
+
+  // Rows already reachable beneath another node owned by this bot stay nested, not duplicated as roots.
+  const nested = new Set<string>()
+  walk([...homeChildren, ...stampedRows], new Set(), (childId) => nested.add(childId))
+
+  const roots: Worktree[] = []
+  const reached = new Set<string>()
+  const addRoot = (row: Worktree): void => {
+    if (!reached.has(getWorktreeHostIdentity(row))) {
+      roots.push(row)
+      walk([row], reached)
+    }
+  }
+  homeChildren.forEach(addRoot)
+  stampedRows.filter((row) => !nested.has(getWorktreeHostIdentity(row))).forEach(addRoot)
+  // Any stamped row still unreached sits in a lineage cycle; root one member so the component lists.
+  stampedRows.forEach(addRoot)
+  return buildWorktreeLineageTree(roots, childrenOf)
+}
+
+/** Host identities of the worktrees the Bots section lists: stamped owners first, then the legacy chain walk. */
 export function getBotListedWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  stamped?: { rows: readonly Worktree[]; owners: readonly BotOwnerMatchTarget[] }
 ): ReadonlySet<string> {
   const identities = new Set<string>()
+  const matchOwner = stamped ? createBotOwnerMatcher(stamped.owners) : undefined
+  const addSubtree = (root: Worktree): void => {
+    const queue = [root]
+    for (let i = 0; i < queue.length; i += 1) {
+      const row = queue[i]!
+      const id = getWorktreeHostIdentity(row)
+      if (row.isArchived || identities.has(id)) {
+        continue
+      }
+      identities.add(id)
+      for (const child of childrenByParentIdentity.get(id) ?? []) {
+        if (!child.botOwner || matchOwner?.(child)) {
+          queue.push(child)
+        }
+      }
+    }
+  }
+  if (stamped && matchOwner) {
+    for (const row of stamped.rows) {
+      if (matchOwner(row)) {
+        addSubtree(row)
+      }
+    }
+  }
   for (const home of homes) {
-    const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
-      getFolderWorkspaceHostIdentity(home),
-      childrenByParentIdentity
-    )
-    for (const worktree of [
-      ...childWorktrees,
-      ...[...lineageChildrenByParentIdentity.values()].flat()
-    ]) {
-      identities.add(getWorktreeHostIdentity(worktree))
+    for (const child of childrenByParentIdentity.get(getFolderWorkspaceHostIdentity(home)) ?? []) {
+      if (!matchOwner || !child.botOwner || matchOwner(child)) {
+        addSubtree(child)
+      }
     }
   }
   return identities
