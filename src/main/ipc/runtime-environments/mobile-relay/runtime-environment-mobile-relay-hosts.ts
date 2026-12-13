@@ -150,6 +150,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
+      const idleBefore = isWslHostIdleStopped(environmentId)
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
@@ -158,13 +159,22 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         signal
       )
       const { environment } = prepared
+      const wokenByOpening = prepared.wokenPairingRevision === pairingRevision(environment)
+      if (openingMethod !== undefined) {
+        // Names what opened a client's link to the host and whether that woke it, so a host that
+        // restarts after an idle stop can be traced to its caller. Never the call's params.
+        console.debug('[mobile-relay] link to host opened', {
+          host: environmentId,
+          method: loggedMethod(openingMethod),
+          background: openingBackground === true,
+          wokeHost: wokenByOpening || (idleBefore && !isWslHostIdleStopped(environmentId))
+        })
+      }
       return {
         environmentId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
-        ...(prepared.wokenPairingRevision === pairingRevision(environment)
-          ? { wokenByOpening: true as const }
-          : {}),
+        ...(wokenByOpening ? { wokenByOpening: true as const } : {}),
         pairing: getPreferredPairingOffer(environment)
       }
     },
@@ -282,6 +292,15 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         callbacks
       })
   }
+}
+
+// The method arrives unvalidated from a client's frame; a debug line keeps only a name's worth.
+const LOGGED_METHOD_MAX_LENGTH = 80
+
+function loggedMethod(method: string): string {
+  return method.length > LOGGED_METHOD_MAX_LENGTH
+    ? `${method.slice(0, LOGGED_METHOD_MAX_LENGTH)}…`
+    : method
 }
 
 function pairingRevision(environment: KnownRuntimeEnvironment): number {

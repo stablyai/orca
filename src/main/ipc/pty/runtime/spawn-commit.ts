@@ -33,7 +33,6 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
         cwd: args.cwd,
         shellOverride: ctx.daemonShellOverride
       }),
-      seedPaneKey: ctx.spawnIdentityPaneKey,
       paneBinding: runtimeSpawnPaneBinding(ctx, correctStartupCwd),
       expectedSourceBinding: ctx.hostSessionBinding?.expectedSourceBinding,
       adoptedAgentSession: ensure?.disposition === 'adopted' ? ensure : undefined,

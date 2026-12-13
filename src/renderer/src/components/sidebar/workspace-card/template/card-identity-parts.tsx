@@ -14,6 +14,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const LazyAutoNameFailedIndicator = lazyWithRetry(
@@ -69,14 +70,15 @@ function CardTitle({
   card: Card
 }): React.JSX.Element {
   const { affiliateListMode } = card
+  const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   return (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
-      showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
-      dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
+      showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
+      dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
       className="text-[13px] leading-5"
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
@@ -228,6 +230,11 @@ export const CARD_IDENTITY_PARTS = {
   TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
     <CardTitlePrSlot card={card} hasHoverDetails={props.hasHoverDetails === true} />
   )),
+  WindowMarkerIcon: part([], (_props, _children, card) =>
+    card.windowMarkerOwnerKey ? (
+      <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
+    ) : null
+  ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
@@ -267,8 +274,8 @@ export const CARD_IDENTITY_PARTS = {
       directories={card.worktree.sparseDirectories}
     />
   )),
-  NotificationsMuted: part([], (_props, _children, { worktree }) => (
-    <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
+  NotificationsMuted: part([], (_props, _children, card) => (
+    <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

@@ -12,8 +12,9 @@ export async function resetInputModesFromRuntimeController(
   }
   deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Remote reset must also ground this host window's pane.
-  if (deps.mainWindow && !deps.mainWindow.isDestroyed() && windowHearsPty(ptyId)) {
-    deps.mainWindow.webContents.send('pty:resetInputModes:request', { ptyId })
+  const window = deps.resolvePtyHolderWindow?.(ptyId)
+  if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
+    window.webContents.send('pty:resetInputModes:request', { ptyId })
   }
   try {
     await getProviderForPty(ptyId).resetInputModes(ptyId)

@@ -5,6 +5,8 @@ import {
   markNativeWindowsConptyPty
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { registerPty } from '../../../memory/pty-registry'
+import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/workspace-session/terminal-session-state-save-failure'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
@@ -52,6 +54,13 @@ export async function completePaneAdoption(
 ) {
   const { runtime, owner } = args
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
+  const adoptTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
+  if (adoptTarget) {
+    runtime?.windowOwnership?.bindPty(
+      owner.ptyId,
+      workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id)
+    )
+  }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
   const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
   runtime?.preparePtyExecutionContext?.(owner.ptyId, null, {
@@ -113,7 +122,7 @@ export async function completePaneAdoption(
     ) {
       markNativeWindowsConptyPty(result.id)
     }
-    seedHeadlessTerminalFromSpawnResult(runtime, result, paneKey)
+    seedHeadlessTerminalFromSpawnResult(runtime, result)
     if (result.isReattach && result.snapshot !== undefined) {
       activateSeededPtyRestore(runtime, args.provider, result)
       unseededRestore = undefined
@@ -213,6 +222,12 @@ export async function completePaneAdoption(
     })
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey)
+    if (adoptTarget) {
+      runtime?.windowOwnership?.bindPty(
+        result.id,
+        workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id)
+      )
+    }
     registerPty({
       ptyId: result.id,
       worktreeId: args.worktreeId,

@@ -13,7 +13,7 @@ import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   clearHiddenRendererPtyDeliveryState,
   markRuntimeOwnedHiddenRendererPty,
-  resetRendererScopedHiddenPtyDeliveryState
+  resetRendererScopedHiddenPtyDeliveryStateForPredicate
 } from './pty-hidden-delivery-gate'
 import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
 import { ptySizes } from './visibility-state'
@@ -45,7 +45,16 @@ function createPane(
   const session = createPtyIpcSession({
     mainWindow: testDouble<PtyRendererDelivery>({
       isDestroyed: () => false,
-      webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) }
+      isFocused: () => true,
+      isMinimized: () => false,
+      isVisible: () => true,
+      webContents: {
+        id: 1,
+        isDestroyed: () => false,
+        send: (channel: string, payload: unknown) => sent.push({ channel, payload }),
+        on: () => {},
+        removeListener: () => {}
+      }
     }),
     runtime: testDouble<OrcaRuntimeService>({
       getPtyOutputSequence: () => seq,
@@ -60,7 +69,7 @@ function createPane(
       })
   })
   wirePtyIpcSession(session)
-  session.rendererPtyDispatcherReady = true
+  session.ptyWindowHolders.getDefaultSlot()!.dispatcherReady = true
   ptySizes.set(id, { cols: 80, rows: 24 })
   const print = (data: string, transformed = false): void => {
     seq += data.length
@@ -268,7 +277,7 @@ describe('hidden delivery tail', () => {
     pane.print('tick 1\r\n')
     expect(getRetainedHiddenPtyTailChars()).toBe(8)
 
-    resetRendererScopedHiddenPtyDeliveryState()
+    resetRendererScopedHiddenPtyDeliveryStateForPredicate(() => true)
     expect(getRetainedHiddenPtyTailChars()).toBe(0)
     pane.setHidden(false)
     expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([

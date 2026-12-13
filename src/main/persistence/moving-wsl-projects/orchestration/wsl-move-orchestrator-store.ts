@@ -39,6 +39,21 @@ function namesDistro(value: unknown): boolean {
   return typeof distro === 'string' && distro.length > 0
 }
 
+/** Built inside the lazy schemas that use it. */
+const parkReason = () =>
+  z.enum([
+    'export-incomplete',
+    'manifest-too-large',
+    'host-update-required',
+    'attempts-exhausted',
+    'not-now',
+    'declined',
+    'removal-pending',
+    'stuck',
+    'finish-pending',
+    'path-conflict'
+  ])
+
 const stateSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('idle') }),
@@ -48,30 +63,26 @@ const stateSchema = lazyZodSchema(() =>
       blockers: z.array(blockerSchema),
       rechecks: z.number().int().nonnegative().default(0)
     }),
-    z.object({ kind: z.literal('moving') }),
+    z.object({
+      kind: z.literal('moving'),
+      waits: z.number().int().nonnegative().optional().catch(undefined),
+      retries: z.number().int().nonnegative().optional().catch(undefined)
+    }),
     z.object({ kind: z.literal('waiting-for-host'), migrationId: z.string() }),
     z.object({
       kind: z.literal('backoff'),
       nextAttemptAt: z.number(),
       reason: z.string(),
-      waits: z.number().int().nonnegative().optional()
+      waits: z.number().int().nonnegative().optional(),
+      retries: z.number().int().nonnegative().optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
-      reason: z.enum([
-        'export-incomplete',
-        'manifest-too-large',
-        'host-update-required',
-        'attempts-exhausted',
-        'not-now',
-        'declined',
-        'removal-pending',
-        'stuck',
-        'finish-pending'
-      ]),
+      reason: parkReason(),
       until: z.number().optional(),
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
-      stateLost: z.literal(true).optional()
+      stateLost: z.literal(true).optional(),
+      conflictPath: z.string().max(4_096).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('done'),
@@ -120,6 +131,21 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
+    notice: z
+      .discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('moved'),
+          migrationId: z.string(),
+          pending: z.literal(true).optional()
+        }),
+        z.object({
+          kind: z.literal('needs-attention'),
+          reason: parkReason()
+        })
+      ])
+      .optional()
+      .catch(undefined),
+    toldOf: parkReason().optional().catch(undefined),
     newDistroProjects: z
       .object({
         projects: z

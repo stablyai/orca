@@ -108,8 +108,9 @@ export function useNativeChatKeptRowSizesState(
 }
 
 /**
- * Wraps TanStack's default `measureElement` to retire each seeded key only once it receives
- * a visible ResizeObserver measurement, and tracks reflows that need backward-scroll compensation.
+ * Wraps TanStack's default `measureElement` to keep each row's exact height, retire each seeded key
+ * only once it receives a visible ResizeObserver measurement, and track reflows that need
+ * backward-scroll compensation.
  */
 export function measureNativeChatRowElement(
   element: Element,
@@ -120,19 +121,20 @@ export function measureNativeChatRowElement(
   const tracker = rowSizeTracker(instance)
   // TanStack calls resizeItem with this measurement before it processes the next row.
   tracker.reflowedKey = undefined
-  if (entry !== undefined && !instance.options.useCachedMeasurements) {
-    const width = entry.borderBoxSize[0]?.inlineSize ?? 0
-    if (width > 0) {
-      const pending = pendingSeededWidths.get(instance)
-      const previous = tracker.widths.get(key) ?? pending?.get(key)
-      if (previous !== undefined && previous !== width) {
-        tracker.reflowedKey = key
-      }
-      tracker.widths.set(key, width)
-      pending?.delete(key)
+  const box = instance.options.useCachedMeasurements ? undefined : entry?.borderBoxSize[0]
+  const width = box?.inlineSize ?? 0
+  if (width > 0) {
+    const pending = pendingSeededWidths.get(instance)
+    const previous = tracker.widths.get(key) ?? pending?.get(key)
+    if (previous !== undefined && previous !== width) {
+      tracker.reflowedKey = key
     }
+    tracker.widths.set(key, width)
+    pending?.delete(key)
   }
-  const size = measureElement(element, entry, instance)
+  // TanStack rounds heights. A lost fraction changes the transcript's height as a row mounts, which
+  // can move the end and unmount that row again, every frame.
+  const size = box?.blockSize ?? measureElement(element, entry, instance)
   tracker.mermaid.noteMeasurement(key, element, instance.itemSizeCache.get(key) !== size)
   return size
 }

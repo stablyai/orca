@@ -15,7 +15,7 @@ function fixture() {
   const mainWindow = { isDestroyed: () => false, webContents: { send } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the operation reads only these two dependencies.
   const deps = {
-    mainWindow,
+    resolvePtyHolderWindow: () => mainWindow,
     invalidateHiddenRendererPtyTail
   } as unknown as PtyRuntimeControllerDeps
   return { deps, send, invalidateHiddenRendererPtyTail }

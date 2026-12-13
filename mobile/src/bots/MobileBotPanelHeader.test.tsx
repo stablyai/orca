@@ -215,7 +215,7 @@ describe('MobileBotPanelHeader scroll-only hairline', () => {
 
 describe('SectionHeader Option A prominent variant', () => {
   it.each(['dark', 'light'] as const)(
-    'renders 16px Semibold primary title, baseline-aligned muted tabular count, and trailing chevron (%s)',
+    'renders 17px Semibold primary title, baseline-aligned muted tabular count, and trailing chevron (%s)',
     (scheme) => {
       applyMobileColorScheme(scheme)
       const palette = paletteForScheme(scheme)
@@ -255,8 +255,8 @@ describe('SectionHeader Option A prominent variant', () => {
       const [titleText, countText] = titleGroup.findAll((node) => isHost(node, 'Text'))
       expect(titleText.props.children).toBe('Needs you')
       expect(styleOf(titleText)).toMatchObject({
-        fontSize: 16,
-        lineHeight: 22,
+        fontSize: 17,
+        lineHeight: 23,
         fontWeight: '600',
         color: palette.textPrimary
       })
@@ -269,15 +269,15 @@ describe('SectionHeader Option A prominent variant', () => {
     }
   )
 
-  it('keeps the default 13px secondary SectionHeader styling unchanged for other callers', () => {
+  it('keeps the default 14px secondary SectionHeader styling unchanged for other callers', () => {
     const palette = paletteForScheme('dark')
     act(() => {
       tree = create(createElement(SectionHeader, { title: 'General', count: 2 }))
     })
     const texts = tree!.root.findAll((node) => isHost(node, 'Text'))
     expect(styleOf(texts[0])).toMatchObject({
-      fontSize: 13,
-      lineHeight: 18,
+      fontSize: 14,
+      lineHeight: 19,
       fontWeight: '500',
       color: palette.textSecondary
     })

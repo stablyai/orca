@@ -12,8 +12,8 @@ import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from './structu
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { restoredChatTabChanges } from './restored-chat-tab-changes'
+import { filterRestorableStartupChatTabChanges } from './startup-chat-tab-batch'
 import type { PersonChatTabPublication } from '../person/person-session-tab-writes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeRepoSearchRefs } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RepoSearchRefSelectorForm } from '../../../git/refs/resolution/legacy-ref-selectors'
 import { REPO_SEARCH_REFS_DEFAULT_LIMIT as DEFAULT_REPO_SEARCH_REFS_LIMIT } from '../../../../shared/git/refs/repo-search-limits'
@@ -86,11 +86,10 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       restored,
       (id) => this.hasCurrentLocalStructuredSessionTab(id)
     )
-    for (const [worktreeId, worktreeChanges] of changes) {
-      await this.changeWindowlessChatTabs(worktreeId, worktreeChanges, (change) =>
-        this.passiveStructuredSessionTabChangeEligible(change)
-      )
-    }
+    await this.changeWindowlessChatTabsBatch(
+      filterRestorableStartupChatTabChanges(this.store, changes),
+      (change) => this.passiveStructuredSessionTabChangeEligible(change)
+    )
     // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
     // person's write makes one, so a teammate's chat the owner opened restores to the owner.
     const { changedWorktrees } = this.projectVisibleSessionRows(
@@ -111,7 +110,6 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
 
   private projectVisibleSessionRows(rows: Iterable<VisibleStructuredSessionRow>, repair = false) {
     return projectVisibleStructuredSessionTabsBatch(this, rows, {
-      readSavedOrder: ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow(),
       getLocalSession: () => this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
       fallbackSavedOrder: (id) => this.savedStructuredSessionTabOrder(id),
       reopenClosedTabs: (ids) => this.clientSessionTabSelections.reopenManyForAllClients(ids),
@@ -158,12 +156,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     }
     let savedOrder: MainSessionTabRows | undefined
     // Window creates retain the window's own placement decision.
-    if (
-      (ORCA_LAYOUT_OWNER_IS_MAIN ||
-        !windowOwns(input.workspaceId) ||
-        !this.hasAuthoritativeWindow()) &&
-      !(ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow)
-    ) {
+    if (!input.placedByWindow) {
       const saving = this.saveWindowlessAgentSessionTab(input.workspaceId, {
         ...input,
         eligible,
@@ -195,10 +188,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       tableId: current ?? null,
       presentation: {
         raw: this.currentLocalStructuredSessionPresentation(input.sessionId),
-        saved:
-          ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow
-            ? []
-            : [{ worktreeId: input.workspaceId, tabId }]
+        saved: input.placedByWindow ? [] : [{ worktreeId: input.workspaceId, tabId }]
       }
     })
   }
@@ -209,10 +199,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     const savedOrder =
       'savedOrder' in input
         ? input.savedOrder
-        : (ORCA_LAYOUT_OWNER_IS_MAIN ||
-              !windowOwns(input.workspaceId) ||
-              !this.hasAuthoritativeWindow()) &&
-            !(ORCA_LAYOUT_OWNER_IS_MAIN && input.placedByWindow)
+        : !input.placedByWindow
           ? this.savedStructuredSessionTabOrder(input.workspaceId)
           : undefined
     projectStructuredSessionTab(this, { ...input, savedOrder }, (snapshot) =>
