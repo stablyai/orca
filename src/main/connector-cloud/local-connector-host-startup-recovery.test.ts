@@ -1,10 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot, type BotLarkApp, type BotTelegramLink } from '../../shared/bot-types'
-import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
+import {
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED
+} from '../../shared/connectors/local-connector-host-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from '../lark/lark-credential-store'
@@ -98,12 +101,14 @@ function makeFakeCloud(baseUrl: string) {
 describe('local connector host startup failure & recovery (Lark + Telegram real wiring)', () => {
   const dirs: string[] = []
   let previousSecretStore: PropertyDescriptor | undefined
+  let encryptionAvailable = true
 
   beforeEach(() => {
     clearActiveTelegramPairings()
+    encryptionAvailable = true
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
     setSecretStore({
-      isEncryptionAvailable: () => true,
+      isEncryptionAvailable: () => encryptionAvailable,
       describeProtectionGap: () => null,
       encryptString: (plaintext) =>
         Buffer.concat([Buffer.from('ENC:'), xorBuffer(Buffer.from(plaintext, 'utf-8'))]),
@@ -197,7 +202,8 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
     const credPath = defaultLarkCredentialStorePath(dir)
     mkdirSync(dirname(credPath), { recursive: true })
     // Undecryptable ciphertext bytes (missing ENC: header and non-UTF-8 control bytes).
-    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
+    const corruptBytes = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe])
+    writeFileSync(credPath, corruptBytes)
 
     const server = new FakeLarkServer()
     server.registerApp({
@@ -266,7 +272,7 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
       expect(failedState).toEqual({ ok: false, error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE })
       expect(activeHost).toBeNull()
 
-      // 2. A rejected re-save must leave the failure intact.
+      // 2. A rejected re-save must leave the unreadable file byte-for-byte untouched.
       const badSave = await callRpc(
         BOT_LARK_METHODS,
         'bots.lark.connectManual',
@@ -283,12 +289,35 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
         ok: true,
         value: { status: 'auth_error', error: 'invalid_credentials' }
       })
+      expect(readFileSync(credPath).equals(corruptBytes)).toBe(true)
       expect(await callRpc(BOT_LARK_METHODS, 'bots.lark.state', null, ctx)).toEqual({
         ok: false,
         error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
       })
 
-      // 4. Valid re-save replaces unreadable apps.enc, starts the host, connects WS, and clears failure without restart.
+      // 3. A failed re-save when the secret store cannot seal must also leave the old file untouched.
+      encryptionAvailable = false
+      const unsealableSave = await callRpc(
+        BOT_LARK_METHODS,
+        'bots.lark.connectManual',
+        {
+          botId: 'bot-maya',
+          region: 'feishu',
+          appId: LARK_APP_ID,
+          appSecret: LARK_APP_SECRET,
+          replaceAppId: LARK_APP_ID
+        },
+        ctx
+      )
+      expect(unsealableSave).toEqual({
+        ok: false,
+        error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+      })
+      expect(readFileSync(credPath).equals(corruptBytes)).toBe(true)
+      expect(activeHost).toBeNull()
+      encryptionAvailable = true
+
+      // 4. Valid re-save atomically replaces unreadable apps.enc, starts the host, connects WS, and clears failure.
       const recovered = await callRpc<{
         ok: boolean
         value?: {
@@ -321,13 +350,15 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
       expect(activeHost).not.toBeNull()
       await server.waitForClient(LARK_APP_ID)
 
-      const healthyState = await callRpc<
-        | { ok: true; value: { apps: { appId: string; wsState: string }[] } }
-        | { ok: false; error: string }
-      >(BOT_LARK_METHODS, 'bots.lark.state', null, ctx)
-      expect(healthyState).toMatchObject({
-        ok: true,
-        value: { apps: [expect.objectContaining({ appId: LARK_APP_ID, wsState: 'connected' })] }
+      await vi.waitFor(async () => {
+        const healthyState = await callRpc<
+          | { ok: true; value: { apps: { appId: string; wsState: string }[] } }
+          | { ok: false; error: string }
+        >(BOT_LARK_METHODS, 'bots.lark.state', null, ctx)
+        expect(healthyState).toMatchObject({
+          ok: true,
+          value: { apps: [expect.objectContaining({ appId: LARK_APP_ID, wsState: 'connected' })] }
+        })
       })
     } finally {
       installed.stop()
@@ -340,7 +371,8 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
     const dir = makeTempDir('telegram-decrypt-recovery-')
     const credPath = defaultTelegramCredentialStorePath(dir)
     mkdirSync(dirname(credPath), { recursive: true })
-    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
+    const corruptBytes = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe])
+    writeFileSync(credPath, corruptBytes)
 
     const fake = new FakeTelegramServer()
     fake.registerBot(TELEGRAM_TOKEN, {
@@ -470,7 +502,7 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
         error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
       })
 
-      // 4. A rejected token leaves the failure intact.
+      // 4. A rejected token or unsealable secret store leaves the old file byte-for-byte untouched.
       const badToken = await callRpc(
         BOT_TELEGRAM_METHODS,
         'bots.telegram.connectToken',
@@ -478,10 +510,26 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
         ctx
       )
       expect(badToken).toEqual({ ok: false, error: 'unauthorized' })
+      expect(readFileSync(credPath).equals(corruptBytes)).toBe(true)
       expect(await callRpc(BOT_TELEGRAM_METHODS, 'bots.telegram.state', null, ctx)).toEqual({
         ok: false,
         error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
       })
+
+      encryptionAvailable = false
+      const unsealableToken = await callRpc(
+        BOT_TELEGRAM_METHODS,
+        'bots.telegram.connectToken',
+        { botId: 'bot-maya', token: TELEGRAM_TOKEN, replaceTelegramBotId: TELEGRAM_BOT_ID },
+        ctx
+      )
+      expect(unsealableToken).toEqual({
+        ok: false,
+        error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+      })
+      expect(readFileSync(credPath).equals(corruptBytes)).toBe(true)
+      expect(activeHost).toBeNull()
+      encryptionAvailable = true
 
       // 5. Valid token re-save replaces unreadable bots.enc, starts the host, preserves owner, and clears failure.
       const recovered = await callRpc<{
@@ -591,6 +639,96 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
     } finally {
       installed.stop()
       await fake.close()
+    }
+  })
+
+  it('does not restart the host or fire onStateChanged on repeated state reads after a generic start failure (B1)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const dir = makeTempDir('local-connectors-b1-')
+    const larkBot = makeBot({
+      larkApps: [{ appId: LARK_APP_ID, region: 'feishu', botName: "Maya's agent" }]
+    })
+    const tgBot = makeBot({
+      telegramBots: [{ telegramBotId: TELEGRAM_BOT_ID, botUsername: 'maya_agent_bot' }]
+    })
+
+    const larkStart = vi.fn().mockRejectedValue(new Error('disk_io_error'))
+    const larkStop = vi.fn()
+    const larkStateChanged = vi.fn()
+    class FailingLarkService {
+      start = larkStart
+      stop = larkStop
+    }
+    const larkInstalled = installLarkHost({
+      deps: {
+        userDataPath: dir,
+        getBots: () => [larkBot],
+        seam: () => null,
+        host: () => ({}),
+        onStateChanged: larkStateChanged
+      },
+      onInstance: () => undefined,
+      isEnabled: () => true,
+      loadService: vi.fn().mockResolvedValue({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fake constructor whose start rejects
+        LarkHostService: FailingLarkService as unknown as new () => LarkHostService
+      })
+    })
+
+    const tgStart = vi.fn().mockRejectedValue(new Error('disk_io_error'))
+    const tgStop = vi.fn()
+    const tgStateChanged = vi.fn()
+    class FailingTelegramService {
+      start = tgStart
+      stop = tgStop
+    }
+    const tgInstalled = installTelegramHost({
+      deps: {
+        userDataPath: dir,
+        getBots: () => [tgBot],
+        seam: () => null,
+        host: () => ({}),
+        onStateChanged: tgStateChanged
+      },
+      onInstance: () => undefined,
+      isEnabled: () => true,
+      loadService: vi.fn().mockResolvedValue({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fake constructor whose start rejects
+        TelegramHostService: FailingTelegramService as unknown as new () => TelegramHostService
+      })
+    })
+
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for B1 loop regression test
+      const ctx = {
+        runtime: {
+          bots: { list: () => [larkBot, tgBot] },
+          larkHost: null,
+          larkHostLifecycle: larkInstalled,
+          telegramHost: null,
+          telegramHostLifecycle: tgInstalled
+        }
+      } as unknown as RpcContext
+
+      for (let i = 0; i < 3; i += 1) {
+        expect(await callRpc(BOT_LARK_METHODS, 'bots.lark.state', null, ctx)).toEqual({
+          ok: false,
+          error: LOCAL_CONNECTOR_HOST_START_FAILED
+        })
+        expect(await callRpc(BOT_TELEGRAM_METHODS, 'bots.telegram.state', null, ctx)).toEqual({
+          ok: false,
+          error: LOCAL_CONNECTOR_HOST_START_FAILED
+        })
+      }
+      expect(larkStart).toHaveBeenCalledTimes(1)
+      expect(larkStop).toHaveBeenCalledTimes(1)
+      expect(larkStateChanged).not.toHaveBeenCalled()
+      expect(tgStart).toHaveBeenCalledTimes(1)
+      expect(tgStop).toHaveBeenCalledTimes(1)
+      expect(tgStateChanged).not.toHaveBeenCalled()
+    } finally {
+      larkInstalled.stop()
+      tgInstalled.stop()
     }
   })
 })

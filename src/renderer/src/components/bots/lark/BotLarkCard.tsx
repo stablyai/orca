@@ -39,7 +39,7 @@ function LarkCardCallout({
   children
 }: {
   title: string
-  action: React.ReactNode
+  action?: React.ReactNode
   spaced?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
@@ -249,24 +249,17 @@ export function BotLarkCard({
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(
             'bots.lark.connection.credentialsUnreadableDetail',
-            'Couldn’t read the saved {{service}} credentials on {{host}}. Set it up again to replace them.',
+            'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.',
             { service, host: hostLabel }
           )}
         </p>
       </LarkCardCallout>
     ) : face.kind === 'host-start-failed' ? (
-      <LarkCardCallout
-        title={t('bots.connector.failedToStart', 'Failed to start')}
-        action={
-          <Button size="xs" variant="outline" onClick={() => void refreshBotLark(bot.hostId)}>
-            {t('bots.lark.connection.tryAgain', 'Try again')}
-          </Button>
-        }
-      >
+      <LarkCardCallout title={t('bots.connector.failedToStart', 'Failed to start')}>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(
             'bots.lark.connection.hostStartFailedDetail',
-            'Couldn’t start {{service}} on {{host}}. Try again, or set it up again if this keeps happening.',
+            'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
             { service, host: hostLabel }
           )}
         </p>

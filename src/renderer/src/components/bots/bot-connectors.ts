@@ -20,6 +20,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../../../../shared/bot-types'
+import { localConnectorStartupError } from './bot-connector-status'
 import { DiscordIcon } from '../icons/DiscordIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { GoogleIcon } from '../icons/GoogleIcon'
@@ -91,8 +92,8 @@ export function useBotConnectorAvailable(
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
     discord: discord.status === 'ready' && discord.discord.allowed,
-    telegram: cloudHasIt(telegram.status),
-    lark: cloudHasIt(lark.status)
+    telegram: localConnectorAvailable(telegram),
+    lark: localConnectorAvailable(lark)
   }
   return (connector) =>
     connector.available &&
@@ -162,6 +163,10 @@ export function useBotConnectorState(bot: Bot): {
 
 function cloudHasIt(status: 'loading' | 'off' | 'ready' | 'failed'): boolean {
   return status === 'ready' || status === 'failed'
+}
+
+export function localConnectorAvailable(view: { status: string; error?: string }): boolean {
+  return view.status === 'ready' || localConnectorStartupError(view) !== undefined
 }
 
 /** The action that adds access to a connected account connector, on its chat card and its row: GitHub's

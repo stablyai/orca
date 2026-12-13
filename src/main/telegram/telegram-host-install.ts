@@ -32,6 +32,7 @@ export function installTelegramHost(options: InstallTelegramHostOptions): Instal
     hasConfiguredRecords: () =>
       options.deps.getBots().some((b) => (b.telegramBots?.length ?? 0) > 0),
     credentialFilePath,
+    endpointOverride: options.deps.apiBaseUrl,
     createService: async () => {
       const { TelegramHostService: ServiceCtor } = await load()
       return new ServiceCtor({ ...options.deps, isEnabled })

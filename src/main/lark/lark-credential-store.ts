@@ -11,6 +11,7 @@ import {
 } from '../../shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/profile-state-root'
+import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -98,12 +99,9 @@ export class LarkCredentialStore {
     )
   }
 
-  saveApp(
-    input: LarkAppCredentialInput,
-    options?: { replaceUnreadable?: boolean }
-  ): Promise<LarkAppCredential> {
+  saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.serialized(async () => {
-      const map = await this.readMapForWrite(options?.replaceUnreadable)
+      const map = await this.readMap()
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
         ...input,
         installationId: input.installationId ?? randomUUID(),
@@ -111,6 +109,23 @@ export class LarkCredentialStore {
       })
       map[saved.appId] = saved
       await this.writeMap(map)
+      return saved
+    })
+  }
+
+  /** Atomically overwrites an unreadable store with a single validated app entry. */
+  overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+    return this.serialized(async () => {
+      const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
+        ...input,
+        installationId: input.installationId ?? randomUUID(),
+        updatedAt: input.updatedAt ?? new Date().toISOString()
+      })
+      await writeSealedConnectorCredentials(
+        'Lark',
+        this.filePath,
+        JSON.stringify({ version: 1, apps: { [saved.appId]: saved } })
+      )
       return saved
     })
   }
@@ -170,19 +185,6 @@ export class LarkCredentialStore {
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {
     return inCredentialFileOrder(`${this.filePath}.mutation`, operation)
-  }
-
-  private async readMapForWrite(
-    replaceUnreadable?: boolean
-  ): Promise<Record<string, LarkAppCredential>> {
-    try {
-      return await this.readMap()
-    } catch (error) {
-      if (replaceUnreadable && error instanceof CredentialDecryptionError) {
-        return {}
-      }
-      throw error
-    }
   }
 
   private async readMap(): Promise<Record<string, LarkAppCredential>> {

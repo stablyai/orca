@@ -129,7 +129,9 @@ describe('bots.telegram.* RPCs', () => {
             activeHost
               ? ({ status: 'ready', host: activeHost } as const)
               : ({ status: 'off' } as const),
-          recover: async () => ({ status: 'off' }) as const
+          startIfConfigured: async () => activeHost,
+          recoverWith: async () => ({ status: 'off' }) as const,
+          credentialFilePath: () => ''
         },
         getConnectorCloud: () => cloud,
         bots: {

@@ -1,36 +1,36 @@
 // Shared lazy lifecycle for local connector hosts (Feishu/Lark and Telegram).
 // Keeps zero service/SDK modules loaded and zero files created until configured or setup starts,
-// and surfaces startup/decrypt failures explicitly instead of collapsing them to off or empty.
-import { stat } from 'node:fs/promises'
+// surfaces startup/decrypt failures explicitly, and recovers via atomic credential overwrite.
+import { chmod, mkdir, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   type LocalConnectorHostFailureReason
 } from '../../shared/connectors/local-connector-host-contract'
-import { CredentialDecryptionError } from '../credentials/integration-credential-file'
+import type { IntegrationCredentialService } from '../../shared/secure-storage/integration-credential-errors'
+import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  CredentialDecryptionError,
+  restrictCredentialFileToOwner,
+  writeEncryptedCredential
+} from '../credentials/integration-credential-file'
 
 export type LocalConnectorHostService = { start: () => Promise<void>; stop: () => void }
-export type LocalConnectorRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
-
 export type LocalConnectorHostResult<TService> =
   | { status: 'ready'; host: TService }
   | { status: 'idle' }
   | { status: 'off' }
   | { status: 'failed'; reason: LocalConnectorHostFailureReason }
 
-export type LocalConnectorHostRecoveryResult<TService, T> =
-  | { status: 'off' }
-  | { status: 'failed'; reason: LocalConnectorHostFailureReason }
-  | { status: 'unchanged'; value: T }
-  | { status: 'recovered'; host: TService; value: T }
-
 export type LocalConnectorHostHandle<TService> = {
   ensureStarted: (options?: {
     ifConfigured?: boolean
   }) => Promise<LocalConnectorHostResult<TService>>
-  recover: <T>(
-    run: (candidate: TService) => Promise<{ recovered: boolean; value: T }>
-  ) => Promise<LocalConnectorHostRecoveryResult<TService, T>>
+  startIfConfigured: () => Promise<TService | null>
+  recoverWith: (overwrite: () => Promise<unknown>) => Promise<LocalConnectorHostResult<TService>>
+  credentialFilePath: () => string
+  endpointOverride?: string
 }
 
 export type InstalledLocalConnectorHost<TService> = LocalConnectorHostHandle<TService> & {
@@ -42,6 +42,7 @@ export type InstallLocalConnectorHostOptions<TService extends LocalConnectorHost
   isEnabled: () => boolean
   hasConfiguredRecords: () => boolean
   credentialFilePath: () => string
+  endpointOverride?: string
   createService: () => Promise<TService>
   onInstance: (service: TService | null) => void
   onStateChanged?: () => void
@@ -55,12 +56,37 @@ export function classifyLocalConnectorHostError(error: unknown): LocalConnectorH
     : LOCAL_CONNECTOR_HOST_START_FAILED
 }
 
-async function credentialFileSignature(getPath: () => string): Promise<string | null> {
+/** Atomically replaces an unreadable credential store only when the secret store can seal. */
+export async function writeSealedConnectorCredentials(
+  service: IntegrationCredentialService,
+  filePath: string,
+  payload: string
+): Promise<void> {
+  if (!getSecretStore().isEncryptionAvailable('electron-sync')) {
+    throw new CredentialDecryptionError(service)
+  }
+  const dir = dirname(filePath)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  await chmod(dir, 0o700).catch(() => undefined)
+  await writeEncryptedCredential(service, filePath, payload)
+  await restrictCredentialFileToOwner(filePath)
+}
+
+type FileInspection = { kind: 'present'; sig: string } | { kind: 'absent' } | { kind: 'error' }
+
+async function inspectCredentialFile(getPath: () => string): Promise<FileInspection> {
+  let filePath: string
   try {
-    const info = await stat(getPath())
-    return `${info.mtimeMs}:${info.size}`
+    filePath = getPath()
   } catch {
-    return null
+    return { kind: 'absent' }
+  }
+  try {
+    const info = await stat(filePath)
+    return { kind: 'present', sig: `${info.mtimeMs}:${info.size}` }
+  } catch (error: unknown) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : ''
+    return code === 'ENOENT' || code === 'ENOTDIR' ? { kind: 'absent' } : { kind: 'error' }
   }
 }
 
@@ -69,10 +95,28 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
 ): InstalledLocalConnectorHost<TService> {
   let stopped = false
   let instance: TService | null = null
+  let starting: TService | null = null
   let activating: Promise<LocalConnectorHostResult<TService>> | null = null
-  let unreadableSignature: string | null = null
+  let recovering: Promise<LocalConnectorHostResult<TService>> | null = null
+  let lastFailure: { reason: LocalConnectorHostFailureReason; sig: string | null } | null = null
+  let hadFailure = false
+  const isOff = (): boolean => stopped || !options.isEnabled()
+  const quickResult = (): LocalConnectorHostResult<TService> | null =>
+    isOff() ? { status: 'off' } : instance ? { status: 'ready', host: instance } : null
+
+  const fail = (
+    reason: LocalConnectorHostFailureReason,
+    sig: string | null
+  ): LocalConnectorHostResult<TService> => {
+    lastFailure = { reason, sig }
+    hadFailure = true
+    return { status: 'failed', reason }
+  }
 
   const stopInstance = (): void => {
+    const inFlight = starting
+    starting = null
+    inFlight?.stop()
     const current = instance
     instance = null
     if (current) {
@@ -82,53 +126,59 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
   }
 
   const activate = (): Promise<LocalConnectorHostResult<TService>> => {
-    if (stopped || !options.isEnabled()) {
-      return Promise.resolve({ status: 'off' })
-    }
-    if (instance) {
-      return Promise.resolve({ status: 'ready', host: instance })
+    const quick = quickResult()
+    if (quick) {
+      return Promise.resolve(quick)
     }
     if (activating) {
       return activating
     }
     let created: TService | undefined
-    activating = options
-      .createService()
-      .then(async (service): Promise<LocalConnectorHostResult<TService>> => {
-        created = service
-        if (stopped || !options.isEnabled()) {
-          created.stop()
-          return { status: 'off' }
+    activating = inspectCredentialFile(options.credentialFilePath)
+      .then(async (before): Promise<LocalConnectorHostResult<TService>> => {
+        if (before.kind === 'error') {
+          return fail(LOCAL_CONNECTOR_HOST_START_FAILED, null)
         }
-        await created.start()
-        if (stopped || !options.isEnabled()) {
-          created.stop()
-          return { status: 'off' }
-        }
-        unreadableSignature = null
-        instance = created
-        options.onInstance(created)
-        return { status: 'ready', host: created }
-      })
-      .catch(async (error: unknown): Promise<LocalConnectorHostResult<TService>> => {
-        console.warn(`[${options.tag}] failed to initialize host service`, error)
-        if (created) {
-          if (instance === created) {
-            instance = null
-            options.onInstance(null)
+        const sigBefore = before.kind === 'present' ? before.sig : null
+        try {
+          created = await options.createService()
+          if (isOff()) {
+            created.stop()
+            return { status: 'off' }
           }
-          created.stop()
+          starting = created
+          await created.start()
+          if (isOff()) {
+            created.stop()
+            return { status: 'off' }
+          }
+          const notifyRecovery = hadFailure
+          lastFailure = null
+          hadFailure = false
+          instance = created
+          options.onInstance(created)
+          if (notifyRecovery) {
+            options.onStateChanged?.()
+          }
+          return { status: 'ready', host: created }
+        } catch (error: unknown) {
+          console.warn(`[${options.tag}] failed to initialize host service`, error)
+          created?.stop()
+          if (isOff()) {
+            return { status: 'off' }
+          }
+          const reason = classifyLocalConnectorHostError(error)
+          const after =
+            reason === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE && sigBefore !== null
+              ? await inspectCredentialFile(options.credentialFilePath)
+              : null
+          const sig = after?.kind === 'present' && after.sig === sigBefore ? sigBefore : null
+          return fail(reason, sig)
+        } finally {
+          if (created && starting === created) {
+            starting = null
+          }
         }
-        if (stopped || !options.isEnabled()) {
-          return { status: 'off' }
-        }
-        const reason = classifyLocalConnectorHostError(error)
-        unreadableSignature =
-          reason === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-            ? await credentialFileSignature(options.credentialFilePath)
-            : null
-        options.onStateChanged?.()
-        return { status: 'failed', reason }
       })
       .finally(() => {
         activating = null
@@ -139,96 +189,99 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
   const ensureStarted = async (opts?: {
     ifConfigured?: boolean
   }): Promise<LocalConnectorHostResult<TService>> => {
-    if (stopped || !options.isEnabled()) {
-      return { status: 'off' }
+    const quick = quickResult()
+    if (quick) {
+      return quick
     }
-    if (instance) {
-      return { status: 'ready', host: instance }
+    if (recovering || activating) {
+      return (recovering ?? activating)!
     }
-    if (activating) {
-      return activating
+    const inspected = await inspectCredentialFile(options.credentialFilePath)
+    if (inspected.kind === 'error') {
+      return fail(LOCAL_CONNECTOR_HOST_START_FAILED, null)
     }
-    const sig = await credentialFileSignature(options.credentialFilePath)
-    if (unreadableSignature !== null) {
-      if (sig !== null && sig === unreadableSignature) {
-        return { status: 'failed', reason: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
+    if (lastFailure) {
+      if (lastFailure.reason === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE) {
+        if (
+          lastFailure.sig !== null &&
+          inspected.kind === 'present' &&
+          inspected.sig === lastFailure.sig
+        ) {
+          return { status: 'failed', reason: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
+        }
+        lastFailure = null
+      } else if (opts?.ifConfigured) {
+        return { status: 'failed', reason: lastFailure.reason }
+      } else {
+        lastFailure = null
       }
-      unreadableSignature = null
     }
-    if (opts?.ifConfigured && !options.hasConfiguredRecords() && sig === null) {
+    if (opts?.ifConfigured && !options.hasConfiguredRecords() && inspected.kind === 'absent') {
       return { status: 'idle' }
     }
     return activate()
   }
 
-  const recover = async <T>(
-    run: (candidate: TService) => Promise<{ recovered: boolean; value: T }>
-  ): Promise<LocalConnectorHostRecoveryResult<TService, T>> => {
-    if (stopped || !options.isEnabled()) {
-      return { status: 'off' }
+  const recoverWith = (
+    overwrite: () => Promise<unknown>
+  ): Promise<LocalConnectorHostResult<TService>> => {
+    const quick = quickResult()
+    if (quick) {
+      return Promise.resolve(quick)
     }
-    const existing = instance
-      ? ({ status: 'ready', host: instance } as const)
-      : activating
-        ? await activating
-        : null
-    if (existing?.status === 'ready') {
-      const { recovered, value } = await run(existing.host)
-      return recovered
-        ? { status: 'recovered', host: existing.host, value }
-        : { status: 'unchanged', value }
-    }
-    if (existing?.status === 'off') {
-      return { status: 'off' }
-    }
-    let candidate: TService | undefined
-    try {
-      candidate = await options.createService()
-      if (stopped || !options.isEnabled()) {
-        candidate.stop()
-        return { status: 'off' }
+    const run = async (): Promise<LocalConnectorHostResult<TService>> => {
+      if (activating) {
+        const settled = await activating
+        if (settled.status === 'ready' || settled.status === 'off') {
+          return settled
+        }
       }
-      const { recovered, value } = await run(candidate)
-      candidate.stop()
-      candidate = undefined
-      if (!recovered) {
-        return { status: 'unchanged', value }
+      const afterWait = quickResult()
+      if (afterWait) {
+        return afterWait
       }
-      unreadableSignature = null
-      const started = await activate()
-      if (started.status === 'ready') {
-        options.onStateChanged?.()
-        return { status: 'recovered', host: started.host, value }
+      try {
+        await overwrite()
+      } catch (error: unknown) {
+        console.warn(`[${options.tag}] failed to replace unreadable credentials`, error)
+        return { status: 'failed', reason: classifyLocalConnectorHostError(error) }
       }
-      return started.status === 'failed'
-        ? { status: 'failed', reason: started.reason }
-        : { status: 'off' }
-    } catch (error: unknown) {
-      candidate?.stop()
-      console.warn(`[${options.tag}] failed to recover host service`, error)
-      return { status: 'failed', reason: classifyLocalConnectorHostError(error) }
+      lastFailure = null
+      return activate()
     }
+    const pending = (recovering ? recovering.then(run, run) : run()).finally(() => {
+      if (recovering === pending) {
+        recovering = null
+      }
+    })
+    recovering = pending
+    return pending
   }
 
   const unwatch = options.watchEnabled?.((on) => {
     if (!on) {
-      unreadableSignature = null
+      lastFailure = null
+      hadFailure = false
       stopInstance()
     } else {
       void ensureStarted({ ifConfigured: true })
     }
   })
-
   if (options.isEnabled()) {
     void ensureStarted({ ifConfigured: true })
   }
 
   return {
     ensureStarted,
-    recover,
+    startIfConfigured: () =>
+      ensureStarted({ ifConfigured: true }).then((r) => (r.status === 'ready' ? r.host : null)),
+    recoverWith,
+    credentialFilePath: options.credentialFilePath,
+    ...(options.endpointOverride ? { endpointOverride: options.endpointOverride } : {}),
     stop: () => {
       stopped = true
-      unreadableSignature = null
+      lastFailure = null
+      hadFailure = false
       unwatch?.()
       stopInstance()
     }

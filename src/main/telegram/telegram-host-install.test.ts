@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { installTelegramHost } from './telegram-host-install'
 import type { TelegramHostService } from './telegram-host-service'
@@ -26,12 +29,24 @@ const bot = (withTelegram: boolean): Bot =>
   })
 
 describe('installTelegramHost', () => {
+  const dirs: string[] = []
+  const makeDir = (): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'telegram-host-install-'))
+    dirs.push(dir)
+    return dir
+  }
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('stays completely dark when switch is OFF even with configured bots', async () => {
     const loadService = vi.fn()
     const onInstance = vi.fn()
     const installed = installTelegramHost({
       deps: {
-        userDataPath: '/tmp/unused',
+        userDataPath: makeDir(),
         getBots: () => [bot(true)],
         seam: () => null,
         host: () => ({})
@@ -58,7 +73,7 @@ describe('installTelegramHost', () => {
     const onInstance = vi.fn()
     const installed = installTelegramHost({
       deps: {
-        userDataPath: '/tmp/unused',
+        userDataPath: makeDir(),
         getBots: () => [bot(false)],
         seam: () => null,
         host: () => ({})
@@ -91,7 +106,7 @@ describe('installTelegramHost', () => {
     const Ctor = FailingService as unknown as new () => TelegramHostService
     const installed = installTelegramHost({
       deps: {
-        userDataPath: '/tmp/unused',
+        userDataPath: makeDir(),
         getBots: () => [bot(false)],
         seam: () => null,
         host: () => ({})

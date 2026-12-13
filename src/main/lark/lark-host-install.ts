@@ -30,6 +30,7 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     isEnabled,
     hasConfiguredRecords: () => options.deps.getBots().some((b) => (b.larkApps?.length ?? 0) > 0),
     credentialFilePath,
+    endpointOverride: options.deps.domainOverride,
     createService: async () => {
       const { LarkHostService: ServiceCtor } = await load()
       return new ServiceCtor({ ...options.deps, isEnabled })

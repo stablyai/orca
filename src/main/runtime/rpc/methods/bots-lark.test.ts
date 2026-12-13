@@ -131,7 +131,12 @@ describe('BOT_LARK_METHODS', () => {
       runtime: {
         bots: ctx.runtime.bots,
         larkHost: null,
-        larkHostLifecycle: { ensureStarted: ensureLarkHost, recover: vi.fn() }
+        larkHostLifecycle: {
+          ensureStarted: ensureLarkHost,
+          startIfConfigured: vi.fn(),
+          recoverWith: vi.fn(),
+          credentialFilePath: () => ''
+        }
       }
     } as unknown as RpcContext
 

@@ -8,10 +8,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../../../../../shared/bot-types'
-import {
-  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
-  type LocalConnectorHostFailureReason
-} from '../../../../../shared/connectors/local-connector-host-contract'
+import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
 import type { BotConnector } from '../bot-connectors'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
@@ -144,15 +141,6 @@ export function DirectAppRow({
           }
       : null
   const startupTag = startupError ? t('bots.apps.startupFailedTag', 'Failed') : undefined
-  const line =
-    startupError === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-      ? t(
-          'bots.apps.credentialsUnreadableLine',
-          'Couldn’t read saved credentials. Set up again to replace them.'
-        )
-      : startupError
-        ? t('bots.apps.hostStartFailedLine', 'Failed to start on this computer.')
-        : directAppLine(row.app)
   return (
     <>
       <BotAppRow
@@ -160,7 +148,7 @@ export function DirectAppRow({
         added={row.added}
         name={row.name}
         tag={'tag' in row ? row.tag : startupTag}
-        line={line}
+        line={directAppLine(row.app)}
         action={
           row.added ? (
             <span className="flex min-w-0 max-w-1/2 shrink items-center gap-1">
@@ -178,9 +166,7 @@ export function DirectAppRow({
               aria-label={t('bots.connectors.addNamed', 'Add {{name}}', { name: row.name })}
               onClick={() => onAdd(row)}
             >
-              {startupError === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-                ? t('bots.apps.setUpAgain', 'Set up again')
-                : t('bots.apps.add', 'Add')}
+              {t('bots.apps.add', 'Add')}
             </BotAppRowButton>
           )
         }

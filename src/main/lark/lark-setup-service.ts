@@ -8,7 +8,7 @@ import type {
   LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
-import { CredentialDecryptionError } from '../credentials/integration-credential-file'
+import type { LarkAppCredentialInput } from './lark-credential-store'
 import type { LarkHostService } from './lark-host-service'
 import {
   beginLarkRegistration,
@@ -67,19 +67,19 @@ export async function startLarkQrSession(
   }
 }
 
-export type SaveLarkAppOptions = {
-  replaceUnreadable?: boolean
-  deferConnect?: boolean
+export type LarkCredentialRecovery = {
+  domainOverride?: string
+  overwriteAndStart: (cred: LarkAppCredentialInput) => Promise<LarkHostService>
 }
 
 export async function pollLarkQrSession(
-  host: LarkHostService,
+  host: LarkHostService | null,
   updateBotRecord: (
     botId: string,
     updater: (saved: Bot) => { larkApps: NonNullable<Bot['larkApps']> }
   ) => Promise<unknown>,
   sessionId: string,
-  options?: SaveLarkAppOptions
+  recovery?: LarkCredentialRecovery
 ): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> {
   const pending = qrSessions.get(sessionId)
   if (!pending) {
@@ -122,7 +122,7 @@ export async function pollLarkQrSession(
         ownerName: completed.ownerName,
         tenantName: completed.tenantName
       },
-      options
+      recovery
     )
     if (res.status !== 'auth_error') {
       qrSessions.delete(sessionId)
@@ -168,7 +168,7 @@ export function toLarkAppStatus(
 }
 
 export async function saveAndConnectLarkApp(
-  host: LarkHostService,
+  initialHost: LarkHostService | null,
   updateBotRecord: (
     botId: string,
     updater: (saved: Bot) => { larkApps: NonNullable<Bot['larkApps']> }
@@ -183,7 +183,7 @@ export async function saveAndConnectLarkApp(
     tenantName?: string
     replaceAppId?: string
   },
-  options?: SaveLarkAppOptions
+  recovery?: LarkCredentialRecovery
 ): Promise<
   | { status: 'auth_error'; error: string }
   | {
@@ -196,49 +196,50 @@ export async function saveAndConnectLarkApp(
   if (input.replaceAppId && input.replaceAppId !== input.appId) {
     throw new Error('app_id_mismatch')
   }
+  const baseUrl = initialHost?.domainOverride ?? recovery?.domainOverride
   const client = new LarkRestClient({
     appId: input.appId,
     appSecret: input.appSecret,
     region: input.region,
-    ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+    ...(baseUrl ? { baseUrl } : {})
   })
   const probe = await client.probeAccess()
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  let existing: Awaited<ReturnType<LarkHostService['credentialStore']['getApp']>> = null
-  try {
-    existing = await host.credentialStore.getApp(input.appId)
-  } catch (error) {
-    if (!(options?.replaceUnreadable && error instanceof CredentialDecryptionError)) {
-      throw error
-    }
-  }
-  const matched =
-    existing && existing.botId === input.botId && existing.region === input.region ? existing : null
+  const existing = initialHost ? await initialHost.credentialStore.getApp(input.appId) : null
+  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
+  const existingOwner = sameInstallation ? existing.ownerOpenId : undefined
   const ownerOpenId =
     input.ownerOpenId ??
-    matched?.ownerOpenId ??
+    existingOwner ??
     (await client.getApplicationCreator(input.appId))?.creatorId
-  const tenantName = input.tenantName ?? matched?.tenantName
+  const tenantName = input.tenantName ?? (sameInstallation ? existing.tenantName : undefined)
   const ownerName =
     input.ownerName ??
-    (matched && ownerOpenId && matched.ownerOpenId === ownerOpenId ? matched.ownerName : undefined)
-  const saved = await host.credentialStore.saveApp(
-    {
-      appId: input.appId,
-      appSecret: input.appSecret,
-      region: input.region,
-      botId: input.botId,
-      ownerOpenId,
-      ownerName,
-      tenantName,
-      botOpenId: probe.botOpenId,
-      botName: probe.botName,
-      groupMsgStatus: probe.groupMsgStatus
-    },
-    options?.replaceUnreadable ? { replaceUnreadable: true } : undefined
-  )
+    (sameInstallation && ownerOpenId && existing.ownerOpenId === ownerOpenId
+      ? existing.ownerName
+      : undefined)
+  const credInput: LarkAppCredentialInput = {
+    appId: input.appId,
+    appSecret: input.appSecret,
+    region: input.region,
+    botId: input.botId,
+    ownerOpenId,
+    ownerName,
+    tenantName,
+    botOpenId: probe.botOpenId,
+    botName: probe.botName,
+    groupMsgStatus: probe.groupMsgStatus
+  }
+  if (!initialHost && !recovery) {
+    throw new Error('lark_off')
+  }
+  const host = initialHost ?? (await recovery!.overwriteAndStart(credInput))
+  const saved = initialHost
+    ? await host.credentialStore.saveApp(credInput)
+    : ((await host.credentialStore.getApp(input.appId)) ??
+      (await host.credentialStore.saveApp(credInput)))
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
@@ -252,17 +253,6 @@ export async function saveAndConnectLarkApp(
       }
     ]
   }))
-  if (options?.deferConnect) {
-    return {
-      status: probe.status,
-      app: toLarkAppStatus({
-        ...saved,
-        wsState: 'disconnected',
-        wsHistory: [],
-        apiErrors: []
-      })
-    }
-  }
   await host.connectAppWithRetry(saved)
   const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)

@@ -32710,9 +32710,6 @@
       "setUpNamed": "Set up {{name}}",
       "setUp": "Set up",
       "couldNotConnect": "Couldn’t connect {{app}}",
-      "credentialsUnreadableLine": "Couldn’t read saved credentials. Set up again to replace them.",
-      "hostStartFailedLine": "Failed to start on this computer.",
-      "setUpAgain": "Set up again",
       "startupFailedTag": "Failed"
     },
     "panel": {
@@ -33839,8 +33836,8 @@
         "waitingForPairCode": "Waiting for the pair code",
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
         "setUpAgain": "Set up again",
-        "credentialsUnreadableDetail": "Couldn’t read the saved Telegram credentials on {{host}}. Set it up again to replace them.",
-        "hostStartFailedDetail": "Couldn’t start Telegram on {{host}}. Try again, or set it up again if this keeps happening."
+        "credentialsUnreadableDetail": "Couldn’t read the saved Telegram credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved Telegram bots for all agents here.",
+        "hostStartFailedDetail": "Couldn’t start Telegram on {{host}}. Check file permissions or restart Orca."
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",
@@ -33972,9 +33969,8 @@
         "updateCredentials": "Update credentials",
         "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.",
         "disconnectedRetrying": "Disconnected, retrying",
-        "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. Set it up again to replace them.",
-        "tryAgain": "Try again",
-        "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Try again, or set it up again if this keeps happening."
+        "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.",
+        "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca."
       }
     },
     "toolOauth": {

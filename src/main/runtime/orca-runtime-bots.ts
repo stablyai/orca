@@ -62,10 +62,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
   telegramHost: TelegramHostService | null = null
-  telegramHostLifecycle: Pick<InstalledTelegramHost, 'ensureStarted' | 'recover'> | null = null
+  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
   /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
-  larkHostLifecycle: Pick<InstalledLarkHost, 'ensureStarted' | 'recover'> | null = null
+  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -125,25 +125,25 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
-      const ignore = () => undefined
-      void this.botSharePicks().then((picks) => picks.forget(botId), ignore)
+      void this.botSharePicks()
+        .then((picks) => picks.forget(botId))
+        .catch(() => undefined)
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore().forget(botId).catch(ignore)
+      void hostSalvageStore()
+        .forget(botId)
+        .catch(() => undefined)
       await this.forgetSharedBot(botId)
-      if (this.telegramHost) {
-        void this.telegramHost.forgetBot(botId).catch(ignore)
-      } else {
-        void this.telegramHostLifecycle
-          ?.ensureStarted({ ifConfigured: true })
-          .then((res) => (res.status === 'ready' ? res.host.forgetBot(botId) : undefined))
-          .catch(ignore)
-      }
-      void this.larkHost?.forgetBot(botId).catch(ignore)
-      void this.bots.slackIcons.forget(botId).catch(ignore)
+      void (
+        this.telegramHost
+          ? this.telegramHost.forgetBot(botId)
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
+      )?.catch(() => undefined)
+      void this.larkHost?.forgetBot(botId).catch(() => undefined)
+      void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
 

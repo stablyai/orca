@@ -214,6 +214,9 @@ describe('BotLarkCard status states and credential update', () => {
     renderCard(rowKey)
 
     await screen.findByText(/Couldn’t read the saved Feishu credentials on Maya's MacBook/i)
+    expect(
+      screen.getByText(/Setting it up again replaces saved Feishu apps for all agents here/i)
+    ).toBeTruthy()
     const updateBtn = screen.getByRole('button', { name: 'Update credentials' })
     fireEvent.click(updateBtn)
 
