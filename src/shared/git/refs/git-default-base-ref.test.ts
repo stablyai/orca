@@ -50,6 +50,20 @@ describe('readDefaultBaseRefViaExec', () => {
     await expect(
       readDefaultBaseRefViaExec(withAtRemote, { preferredRemote: 'upstream@work' })
     ).resolves.toBe('upstream@work/main')
+
+    const withBraceRemote = createForEachRefExec({
+      exact: ['refs/heads/main\0', 'refs/remotes/upstream{work/main\0'].join('\n')
+    })
+    await expect(
+      readDefaultBaseRefViaExec(withBraceRemote, { preferredRemote: 'upstream{work' })
+    ).resolves.toBe('upstream{work/main')
+
+    const withBracketRemote = createForEachRefExec({
+      exact: ['refs/heads/main\0', 'refs/remotes/upstream]work/main\0'].join('\n')
+    })
+    await expect(
+      readDefaultBaseRefViaExec(withBracketRemote, { preferredRemote: 'upstream]work' })
+    ).resolves.toBe('upstream]work/main')
   })
 
   it('keeps origin priority above preferredRemote', async () => {

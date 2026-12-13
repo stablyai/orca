@@ -31,10 +31,7 @@ function normalizePreferredRemote(preferredRemote: string | null | undefined): s
   if (
     segments.some(
       (segment) =>
-        segment.length === 0 ||
-        segment === '.' ||
-        segment === '..' ||
-        /[\s\\*?[\]~^:{]/.test(segment)
+        segment.length === 0 || segment === '.' || segment === '..' || /[\s\\*?[~^:]/.test(segment)
     )
   ) {
     return null
