@@ -116,24 +116,23 @@ export type PublishPolicyInput = z.infer<typeof PublishPolicyInput>
 /** The most repos one bot may be bound to (Sandbox Control's MAX_PROJECT_REPOS). */
 export const MAX_POLICY_REPOS = 10
 
-/**
- * A bot bound to several repositories of its Cloud project (`environment`): the approved subset, its
- * anchor `repo` first, every one in the same GitHub installation and with a different name. A task's
- * workers get exactly these repos, each in its own folder, and every repo a task changes gets its own
- * PR. Optional and additive: absent is a one-repo bot. Accepted only where the server advertises
- * `multi-repo`.
- */
-export const PolicyRepos = z
-  .array(PolicyRepo)
-  .max(MAX_POLICY_REPOS)
-  // `[]` turns a multi-repo bot back into a one-repo bot; a PATCH that leaves `repos` out keeps them.
-  .refine((repos) => repos.length !== 1, 'a multi-repo bot names at least two repositories')
-
 /** What a client sends: the editable part of a policy revision. */
 export const PolicyInput = z.strictObject({
   instructions: z.string().max(32_000),
   repo: PolicyRepo,
-  repos: PolicyRepos.optional(),
+  /**
+   * A bot bound to several repositories of its Cloud project (`environment`): the approved subset, its
+   * anchor `repo` first, every one in the same GitHub installation and with a different name. A task's
+   * workers get exactly these repos, each in its own folder, and every repo a task changes gets its own
+   * PR. Optional and additive: absent is a one-repo bot. Accepted only where the server advertises
+   * `multi-repo`.
+   */
+  repos: z
+    .array(PolicyRepo)
+    .max(MAX_POLICY_REPOS)
+    // `[]` turns a multi-repo bot back into a one-repo bot; a PATCH that leaves `repos` out keeps them.
+    .refine((repos) => repos.length !== 1, 'a multi-repo bot names at least two repositories')
+    .optional(),
   environment: PolicyEnvironment,
   harness: PolicyHarness,
   payer: PolicyPayer,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PolicyInput } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
-import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
+import { PublicationView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import { taskPublication, taskRepoPublications } from './cloud-bot-run-actions'
 import { DEFAULT_PUBLISH_DRAFT } from './cloud-bot-publish-policy'
 import { policyReposFor, projectOtherRepos } from './cloud-bot-project-repos'
@@ -50,14 +50,15 @@ describe('a Cloud project’s other repositories for a bot', () => {
 })
 
 describe('a multi-repo task’s pull requests', () => {
-  const base = { runId: 'cbr_' + 'a'.repeat(24), taskKey: 'fix', opKey: 'op', state: 'created', createdAt: 1 }
-  const publication = (prKey: string, updatedAt: number, repoFullName: string) => ({
-    ...base,
-    publicationId: `cbq_${updatedAt.toString(16).padStart(24, '0')}`,
-    prKey,
-    updatedAt,
-    repoFullName
-  })
+  const base = { runId: `cbr_${'a'.repeat(24)}`, taskKey: 'fix', opKey: 'op', state: 'created', createdAt: 1 }
+  const publication = (prKey: string, updatedAt: number, repoFullName: string) =>
+    PublicationView.parse({
+      ...base,
+      publicationId: `cbq_${updatedAt.toString(16).padStart(24, '0')}`,
+      prKey,
+      updatedAt,
+      repoFullName
+    })
   const run = {
     publications: [
       publication(`${base.runId}:fix`, 3, 'acme/api'),
@@ -65,7 +66,7 @@ describe('a multi-repo task’s pull requests', () => {
       publication(`${base.runId}:fix~r2`, 5, 'acme/web'),
       publication(`${base.runId}:fix~r3`, 4, 'acme/docs')
     ]
-  } as unknown as RunDetail
+  }
   it('keeps the task’s own PR as its publication and lists one PR per other repo', () => {
     expect(taskPublication(run, 'fix')?.prKey).toBe(`${base.runId}:fix`)
     expect(taskRepoPublications(run, 'fix').map((entry) => [entry.repoFullName, entry.updatedAt])).toEqual([

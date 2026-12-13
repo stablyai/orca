@@ -58,7 +58,10 @@ function isOtherRepoPublication(publication: PublicationView): boolean {
   return /~r\d+$/.test(publication.prKey)
 }
 
-export function taskPublication(run: RunDetail, taskKey: string): PublicationView | null {
+export function taskPublication(
+  run: Pick<RunDetail, 'publications'>,
+  taskKey: string
+): PublicationView | null {
   const mine = run.publications.filter(
     (publication) => publication.taskKey === taskKey && !isOtherRepoPublication(publication)
   )
@@ -66,7 +69,10 @@ export function taskPublication(run: RunDetail, taskKey: string): PublicationVie
 }
 
 /** A multi-repo task's PRs in its other repos: the newest publication of each, in repo order. */
-export function taskRepoPublications(run: RunDetail, taskKey: string): PublicationView[] {
+export function taskRepoPublications(
+  run: Pick<RunDetail, 'publications'>,
+  taskKey: string
+): PublicationView[] {
   const newest = new Map<string, PublicationView>()
   for (const publication of run.publications) {
     if (publication.taskKey !== taskKey || !isOtherRepoPublication(publication)) {
