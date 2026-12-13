@@ -53,6 +53,7 @@ export type StructuredSendAdmissionParams = {
   targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
+  continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }

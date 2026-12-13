@@ -357,3 +357,75 @@ it('falls back to local draft without calling setTargetSelection on older .v2 re
   expect(callSession).not.toHaveBeenCalled()
   expect(hook.result.current?.targetSelection).toEqual(CODEX)
 })
+
+it('treats authoritative stagedTargetSelection: null as ground truth over stale localStorage on mount and clears it', async () => {
+  // Seed stale localStorage pick while unmounted.
+  ;(await pickCodex()).unmount()
+  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('codex')
+
+  const reopened = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...args, stagedTargetSelection: null })
+  )
+  expect(reopened.result.current?.pendingSwitch).toBeNull()
+  expect(reopened.result.current?.selectedAgent).toBe('claude')
+  expect(reopened.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+})
+
+it('shows in-flight optimistic switch-back and re-pick immediately over stale hostStaged', async () => {
+  let resolveBack: (value: { ok: boolean }) => void = () => {}
+  callSession.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: boolean }>((resolve) => {
+        resolveBack = resolve
+      })
+  )
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...args, stagedTargetSelection: CODEX })
+  )
+  expect(hook.result.current?.selectedAgent).toBe('codex')
+
+  let backPromise: Promise<boolean> | undefined
+  act(() => {
+    backPromise = hook.result.current?.switchTo('claude')
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+
+  await act(async () => {
+    resolveBack({ ok: true })
+    expect(await backPromise).toBe(true)
+  })
+})
+
+it('ignores out-of-order earlier switchTo RPC failure so it does not clobber a newer pick', async () => {
+  let resolveFirst: (value: { ok: boolean }) => void = () => {}
+  callSession
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveFirst = resolve
+        })
+    )
+    .mockResolvedValueOnce({ ok: true })
+
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...args, stagedTargetSelection: null })
+  )
+  let firstPromise: Promise<boolean> | undefined
+  act(() => {
+    firstPromise = hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')
+  })
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('antigravity')).toBe(true)
+  })
+  expect(hook.result.current?.selectedAgent).toBe('antigravity')
+
+  // Earlier codex RPC now fails; antigravity must survive in both state and localStorage.
+  await act(async () => {
+    resolveFirst({ ok: false })
+    expect(await firstPromise).toBe(false)
+  })
+  expect(hook.result.current?.selectedAgent).toBe('antigravity')
+  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('antigravity')
+})

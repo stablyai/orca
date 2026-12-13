@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { savedStructuredAgentSessionStatus } from '../../observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
@@ -349,5 +350,105 @@ describe('staged target selection for non-composer wakes', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('antigravity')
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
     expect(await listDividers(current)).toHaveLength(1)
+  })
+
+  it('7. no-op clear/stage does 0 store writes, 0 status frames, and 0 operational bumps; real stage emits 1 status frame and 0 operational bumps', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    await eventually(() => expect(current.host.readStatusSummary(SESSION)?.status).toBe('idle'))
+    await current.host.drainStatusWrites()
+
+    const statusFrames: unknown[] = []
+    const operationalEvents: unknown[] = []
+    const unsubStatus = current.host.subscribeStatus({
+      id: 'staged-target-test',
+      emit: (event) => {
+        if (event.type === 'status' && event.session.sessionId === SESSION) {
+          statusFrames.push(event.session)
+        }
+      }
+    })
+    const unsubPub = current.host.observeConversationPublications(SESSION, {
+      next: (event) => {
+        if (event.kind === 'operational') {
+          operationalEvents.push(event)
+        }
+      },
+      error: () => {}
+    })
+    const updateSpy = vi.spyOn(current.store, 'updateRecord')
+    const stagedWrites = () =>
+      updateSpy.mock.calls.filter(([, command]) => command.kind === 'staged-target-selection')
+    try {
+      // No-op clear when nothing is staged.
+      expect(await stageTarget(current, null)).toMatchObject({
+        ok: true,
+        value: { stagedTargetSelection: null }
+      })
+      expect(stagedWrites()).toHaveLength(0)
+      expect(statusFrames).toHaveLength(0)
+      expect(operationalEvents).toHaveLength(0)
+
+      // Real change emits 1 status update and 0 operational generation-end bumps.
+      const pick = { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } } as const
+      expect(await stageTarget(current, pick)).toMatchObject({
+        ok: true,
+        value: { stagedTargetSelection: pick }
+      })
+      expect(stagedWrites()).toHaveLength(1)
+      await eventually(() => expect(statusFrames).toHaveLength(1))
+      expect(operationalEvents).toHaveLength(0)
+
+      // No-op re-stage of identical pick does 0 store writes, 0 status frames, and 0 operational bumps.
+      updateSpy.mockClear()
+      statusFrames.length = 0
+      expect(await stageTarget(current, pick)).toMatchObject({
+        ok: true,
+        value: { stagedTargetSelection: pick }
+      })
+      expect(stagedWrites()).toHaveLength(0)
+      expect(statusFrames).toHaveLength(0)
+      expect(operationalEvents).toHaveLength(0)
+    } finally {
+      unsubStatus()
+      unsubPub()
+    }
+  })
+
+  it('8. internal continuation: true sends do not inherit stagedTargetSelection and preserve it for the next real wake', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    const before = current.dispatch.mock.calls.length
+
+    expect(await stageTarget(current, { agent: 'antigravity' })).toMatchObject({ ok: true })
+
+    const body = hostTestMessage('Write the answer now from what you already have.')
+    const clientOperationId = hostTestOperationId()
+    const fields = { body }
+    const cont = await current.host.send(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...current.envelope(fields, 'agentSession.send', clientOperationId),
+        expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+      },
+      ...fields,
+      continuation: true
+    })
+    expect(cont).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+      agent: 'antigravity'
+    })
+    expect(await listDividers(current)).toHaveLength(0)
+  })
+
+  it('9. savedStructuredAgentSessionStatus preserves stagedTargetSelection for cold-boot seeded status summaries', async () => {
+    const current = await createRig()
+    const pick = { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } } as const
+    expect(await stageTarget(current, pick)).toMatchObject({ ok: true })
+    const conversation = current.store.getConversation(SESSION)!
+    expect(savedStructuredAgentSessionStatus(conversation).stagedTargetSelection).toEqual(pick)
   })
 })

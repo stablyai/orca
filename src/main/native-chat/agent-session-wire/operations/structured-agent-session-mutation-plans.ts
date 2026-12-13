@@ -268,20 +268,29 @@ export function cancelPlan(params: {
   }
 }
 
-export function setTargetSelectionPlan(params: {
-  targetSelection: {
+export function setTargetSelectionPlan(
+  params: {
+    targetSelection: {
+      agent: string
+      options?: Readonly<Record<string, string>>
+      permissionMode?: string
+    } | null
+  },
+  readCurrent?: () => {
     agent: string
     options?: Readonly<Record<string, string>>
     permissionMode?: string
   } | null
-}) {
+) {
   return {
     method: 'agentSession.setTargetSelection',
     conversationWrite: true as const,
     fields: { targetSelection: params.targetSelection },
     run: async () => ({ ok: true as const, value: { stagedTargetSelection: null } }),
     replay: (_ctx, outcome) =>
-      outcome.status === 'succeeded' ? { stagedTargetSelection: params.targetSelection } : null
+      outcome.status === 'succeeded'
+        ? { stagedTargetSelection: readCurrent ? readCurrent() : params.targetSelection }
+        : null
   }
 }
 

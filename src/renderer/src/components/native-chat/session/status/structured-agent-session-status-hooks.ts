@@ -172,7 +172,7 @@ export function useStructuredAgentSessionHostExecution(
   stopping: boolean
   optionStamp: string
   agent: string | null
-  stagedTargetSelection: StructuredAgentSessionTargetSelection | null
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const key = useSyncExternalStore(
@@ -187,7 +187,7 @@ export function useStructuredAgentSessionHostExecution(
         stopping: false,
         optionStamp: '',
         agent: null,
-        stagedTargetSelection: null
+        stagedTargetSelection: undefined
       }
     }
     const [phaseRaw, stoppingRaw, optionStamp, agentRaw, stagedTargetSelection]: [

@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -27,6 +28,7 @@ import { hostSupportsTargetAgent } from './structured-agent-session-provider-swi
 export function resolveAdmittedTargetSelection(
   params: {
     targetSelection?: StructuredAgentSessionTargetSelection
+    continuation?: true
     usageLimitContinuation?: unknown
     usageLimitContinuationOfTurnItemId?: string
     failedTurnContinuationOfTurnItemId?: string
@@ -38,6 +40,7 @@ export function resolveAdmittedTargetSelection(
 } {
   const inheritedFromStaged =
     params.targetSelection === undefined &&
+    !params.continuation &&
     !params.usageLimitContinuation &&
     params.usageLimitContinuationOfTurnItemId === undefined &&
     params.failedTurnContinuationOfTurnItemId === undefined &&
@@ -75,7 +78,10 @@ export async function setStructuredAgentSessionTargetSelection(
     targetSelection: StructuredAgentSessionTargetSelection | null
   }
 ): Promise<AgentSessionMutationResult<AgentSessionTargetSelectionResult>> {
-  const plan = setTargetSelectionPlan(params)
+  const plan = setTargetSelectionPlan(
+    params,
+    () => context.deps.store.getRecord(params.envelope.sessionId)?.stagedTargetSelection ?? null
+  )
   return mutateStructuredAgentSession(
     context,
     caller,
@@ -108,13 +114,15 @@ export async function setStructuredAgentSessionTargetSelection(
         }
         const target = params.targetSelection
         if (target === null || target.agent === record.provider) {
+          if (!record.stagedTargetSelection) {
+            return { ok: true as const, value: { stagedTargetSelection: null } }
+          }
           await context.deps.store.updateRecord(ctx.sessionId, {
             kind: 'staged-target-selection',
             targetSelection: null,
             now: ctx.now()
           })
           ctx.publish()
-          context.publishWorkChanged(ctx.sessionId)
           return { ok: true as const, value: { stagedTargetSelection: null } }
         }
         const approvalRefusal = queuedPickApprovalRefusal(target.agent, record)
@@ -162,13 +170,15 @@ export async function setStructuredAgentSessionTargetSelection(
           ...(filteredOptions ? { options: filteredOptions } : {}),
           ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
         }
+        if (structuredTargetSelectionsEqual(record.stagedTargetSelection, staged)) {
+          return { ok: true as const, value: { stagedTargetSelection: staged } }
+        }
         await context.deps.store.updateRecord(ctx.sessionId, {
           kind: 'staged-target-selection',
           targetSelection: staged,
           now: ctx.now()
         })
         ctx.publish()
-        context.publishWorkChanged(ctx.sessionId)
         return { ok: true as const, value: { stagedTargetSelection: staged } }
       }
     },
