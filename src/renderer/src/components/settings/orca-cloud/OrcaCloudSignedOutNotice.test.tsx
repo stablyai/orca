@@ -39,13 +39,14 @@ const signInButtons = (): HTMLElement[] =>
   )
 
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   act(() => root.unmount())
   host.remove()
   useAppStore.setState({ orcaProfileAuthStatus: null })
@@ -79,8 +80,14 @@ describe('OrcaCloudSignedOutNotice', () => {
         orcaProfileAuthStatus: {
           ...SIGNED_OUT,
           state: 'connected',
-          cloud: { userId: 'u1', activeOrgId: 'o1' }
-        } as OrcaProfileAuthStatus
+          cloud: {
+            cloudProfileId: 'cp1',
+            userId: 'u1',
+            email: 'dev@example.com',
+            activeOrgId: 'o1',
+            linkedAt: 0
+          }
+        }
       })
     )
     expect(host.querySelector('[data-testid="orca-cloud-signed-out"]')).toBeNull()

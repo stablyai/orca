@@ -46,7 +46,7 @@ export function orcaCloudSignedOutLine(
         'settings.orcaCloud.signedOut.scope.agentSignIns',
         'Claude and Codex logins for every cloud workspace show here once you’re signed in.'
       )
-    default:
+    case undefined:
       return t(
         'settings.orcaCloud.signedOut.scope.default',
         'Orca Cloud settings belong to your Orca account.'
