@@ -79,9 +79,18 @@ export function computeUsageNextRefill(
       earliest = account
     }
   }
-  if (!earliest || earliest.resetsAt === null || earliest.usedPercent === null) {
+  if (!earliest || earliest.resetsAt === null) {
     return null
   }
-  const gainPercent = Math.round(clampUsedPercent(earliest.usedPercent) / accounts.length)
-  return gainPercent > 0 ? { inMs: earliest.resetsAt - nowMs, gainPercent } : null
+  // Why: every account resetting at that moment gives its usage back together.
+  const resetsAt = earliest.resetsAt
+  const refilled = accounts.reduce(
+    (sum, account) =>
+      account.resetsAt === resetsAt && account.usedPercent !== null
+        ? sum + clampUsedPercent(account.usedPercent)
+        : sum,
+    0
+  )
+  const gainPercent = Math.round(refilled / accounts.length)
+  return gainPercent > 0 ? { inMs: resetsAt - nowMs, gainPercent } : null
 }
