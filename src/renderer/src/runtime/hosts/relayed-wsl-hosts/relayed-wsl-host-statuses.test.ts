@@ -20,6 +20,7 @@ import {
   RUNTIME_CAPABILITY_STATUS_TTL_MS,
   clearRuntimeCompatibilityCache,
   compatibilityEntry,
+  notifyRuntimeCompatibilityStatusChanged,
   rememberRuntimeEnvironmentCompatibility
 } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 
@@ -202,6 +203,21 @@ describe('a paired machine’s relayed WSL host status', () => {
     const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(relayedId)
     expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
     expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a newer list read when a late probe repeats an answer already published', async () => {
+    const store = appStore()
+    setRelayedWslHosts([view])
+    const stop = publishProbedRelayedWslHostStatuses(store)
+    rememberRuntimeEnvironmentCompatibility(relayedId, compatibilityEntry(status))
+    const newer = Promise.withResolvers<RuntimeStatus | null>()
+    const fresh = syncRelayedWslHostStatuses([view], store, () => newer.promise, { fresh: true })
+    notifyRuntimeCompatibilityStatusChanged(relayedId)
+    newer.resolve({ ...status, runtimeId: 'wsl-restarted' })
+    await fresh
+    stop()
+    const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(relayedId)
+    expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
   })
 
   it('asks again on the next list read after a failed status read', async () => {

@@ -143,12 +143,19 @@ export function isRelayedWslMachineLive(
 /** Publishes each status a call's compatibility probe reads from a listed relayed host, so a
  *  restarted host's new runtime reaches the store before the next host-list read. */
 export function publishProbedRelayedWslHostStatuses(store: RelayedWslHostStatusStore): () => void {
+  // A probe that settles late notifies again with the answer the cache already holds.
+  const seen = new WeakSet<RuntimeStatus>()
   return subscribeRuntimeCompatibilityStatus((environmentId) => {
     const status = runtimeCompatibilityChecks.get(environmentId)?.status
-    if (status && relayedWslHostOf(toRuntimeExecutionHostId(environmentId))) {
+    if (!status) {
+      return
+    }
+    const isNew = !seen.has(status)
+    seen.add(status)
+    if (relayedWslHostOf(toRuntimeExecutionHostId(environmentId))) {
       // The newest answer: a list's read still out for the host must not replace it.
       const reads = readsByStore.get(store)
-      if (reads?.has(environmentId)) {
+      if (isNew && reads?.has(environmentId)) {
         reads.set(environmentId, { read: Promise.resolve(status), answeredAt: Date.now() })
       }
       store.publish(environmentId, status)
