@@ -183,7 +183,7 @@ async function withConfigHeldUnlocked(
     }
     return published
   } finally {
-    // Published (or deleted on purpose): the held bytes are the `.bak` already. Else they go back.
+    // Restore the held bytes unless the caller published or deleted the config.
     await (published
       ? rm(held, { force: true }).catch(() => {})
       : restoreHeldAgentConfigAt(held, target))
@@ -258,6 +258,27 @@ export async function writeAgentConfigIfUnchanged(
   return oneAtATime(target, () =>
     writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom)
   )
+}
+
+// Trust lists are private. Publish with owner-only permissions without creating a backup of grants.
+export async function publishPrivateAgentConfig(
+  path: string,
+  contents: string,
+  expected: string | null
+): Promise<boolean> {
+  const target = await publishedPath(path)
+  return oneAtATime(target, async () => {
+    const temp = `${target}.${randomUUID()}.tmp`
+    const publish = () => linkWithoutReplacing(temp, target)
+    try {
+      await writeFile(temp, contents, { mode: 0o600, flag: 'wx', flush: true })
+      return expected === null
+        ? await publish()
+        : await withConfigHeldUnlocked(target, expected, publish)
+    } finally {
+      await rm(temp, { force: true }).catch(() => {})
+    }
+  })
 }
 
 export type AgentConfigRemoval = {
