@@ -7422,15 +7422,15 @@
             "contact_note": "L'hôte est peut-être toujours en cours d'exécution ; seule la connexion Orca est indisponible.",
             "last_connected": "Dernière connexion {{value0}}",
             "reconnect_attempt": "Tentative {{value0}}",
-            "access_revoked": "Access revoked",
+            "access_revoked": "Accès révoqué",
             "access_revoked_summary": "Ce serveur a révoqué l'accès à cet ordinateur",
             "access_revoked_explanation": "Ré-appairez avec un nouveau lien d'appairage du serveur pour vous reconnecter.",
             "managed_access_revoked_explanation": "Orca n'a pas pu s'associer de nouveau à lui via SSH. Connectez-vous pour réessayer.",
             "connect_access_revoked_explanation": "Connectez-vous pour réessayer.",
-            "update_required": "Update required",
+            "update_required": "Mise à jour requise",
             "update_required_summary": "Les versions d'Orca ne sont pas compatibles",
             "update_required_explanation": "Mettez à jour Orca sur cet ordinateur ou sur le serveur, puis reconnectez-vous.",
-            "repair": "Re-pair…",
+            "repair": "Réappairer…",
             "open_settings": "Ouvrir les paramètres…",
             "server_replaced": "Serveur différent",
             "server_replaced_summary": "Cet hôte exécute désormais un serveur Orca différent de celui auquel cet ordinateur était associé",
@@ -9237,7 +9237,7 @@
           "failedNestWorkspace": "Échec de l'imbrication de l'espace de travail",
           "sidebarRowMissing": "La cible n'existe plus",
           "failedUnnestWorkspace": "Échec de la désimbrication de l'espace de travail",
-          "hostRepairRequired": "Re-pair required",
+          "hostRepairRequired": "Réappairage requis",
           "showChildWorkspaces_one": "Afficher {{count}} espace de travail enfant",
           "hideChildWorkspaces_one": "Masquer {{count}} espace de travail enfant",
           "showChildWorkspaces_other": "Afficher {{count}} espaces de travail enfants",
@@ -9552,7 +9552,7 @@
           "2d3e4f5a6b": "Vérifier la connexion",
           "3c4d5e6f7a": "Gérer l'hôte…",
           "6e7f8a9b0c": "Retirer l'hôte…",
-          "repair": "Re-pair…"
+          "repair": "Réappairer…"
         },
         "LinearAgentSkillSetupPrompt": {
           "modalTitle": "Activer l'accès aux tickets Linear",
@@ -11500,8 +11500,8 @@
           "accessRevoked": "{{value0}} n'accepte plus cet ordinateur. Réassociez-le avec un nouveau lien d'accès.",
           "managedAccessRevoked": "{{value0}} n'accepte plus cet ordinateur, et Orca n'a pas pu s'associer de nouveau à lui via SSH. Connectez-vous pour réessayer.",
           "connectAccessRevoked": "{{value0}} n'accepte plus cet ordinateur. Connectez-vous pour réessayer.",
-          "repair": "Re-pair…",
-          "serverAccessRevoked": "Access revoked",
+          "repair": "Réappairer…",
+          "serverAccessRevoked": "Accès révoqué",
           "pairedTwice": "Même serveur que {{value0}}, associé deux fois. Supprimez-en un pour pouvoir modifier ses projets.",
           "serverReplaced": "{{value0}} n’est pas le serveur Orca auquel cet ordinateur était associé : Orca se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé. Ouvrez le menu ⋯ ici et choisissez Oublier…, puis connectez l’hôte SSH pour l’associer à son serveur actuel.",
           "6f303a89a3": "Changer de serveur",
@@ -15724,10 +15724,10 @@
           "settingDescription": "Orca exécute son serveur dans chaque distribution WSL 2 que vous ajoutez, afin que git, les fichiers et les terminaux y fonctionnent nativement sous Linux. Désactivez cette option pour ne plus ajouter d’hôtes ni déplacer de projets ; les hôtes enregistrés continuent de servir leurs projets."
         },
         "RuntimeRepairDialog": {
-          "title": "Re-pair {{name}}",
-          "submit": "Re-pair",
-          "success": "Re-paired with {{name}}",
-          "failed": "Re-pair failed",
+          "title": "Réappairer {{name}}",
+          "submit": "Réappairer",
+          "success": "Réappairé avec {{name}}",
+          "failed": "Échec du réappairage",
           "descriptionShareComputer": "{{name}} n’accepte plus cet ordinateur. Sur {{name}}, ouvrez Réglages → Serveurs Orca distants → Partager cet ordinateur, créez un lien pour un autre Orca, puis collez-le ici."
         },
         "usageCredentialHost": {
