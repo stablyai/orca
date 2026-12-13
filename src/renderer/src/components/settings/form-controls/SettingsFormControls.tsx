@@ -1,5 +1,5 @@
 // @protected-copy: preserve copy used by security settings.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type React from 'react'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -19,6 +19,7 @@ type SettingsRowProps = {
   control: React.ReactNode
   className?: string
   labelId?: string
+  descriptionId?: string
   htmlFor?: string
   labelAccessory?: React.ReactNode
   alignTop?: boolean
@@ -33,6 +34,7 @@ export function SettingsRow({
   control,
   className,
   labelId,
+  descriptionId,
   htmlFor,
   labelAccessory,
   alignTop,
@@ -40,7 +42,7 @@ export function SettingsRow({
   setting
 }: SettingsRowProps): React.JSX.Element {
   const labelElement = (
-    <Label id={labelId} htmlFor={htmlFor} className="select-text">
+    <Label id={labelId} htmlFor={htmlFor} className={cn('select-text', htmlFor && 'w-fit')}>
       {label}
     </Label>
   )
@@ -67,7 +69,9 @@ export function SettingsRow({
           labelElement
         )}
         {description ? (
-          <p className="select-text text-xs text-muted-foreground">{description}</p>
+          <p id={descriptionId} className="select-text text-xs text-muted-foreground">
+            {description}
+          </p>
         ) : null}
       </div>
       <div className="max-w-full shrink-0">{control}</div>
@@ -96,14 +100,21 @@ export function SettingsSwitchRow({
   disabled,
   setting
 }: SettingsSwitchRowProps): React.JSX.Element {
+  const switchId = useId()
+  const descriptionId = description ? `${switchId}-description` : undefined
   return (
     <SettingsRow
       label={label}
+      // Rich labels can contain their own focusable controls, such as the history size badge.
+      htmlFor={typeof label === 'string' || !ariaLabel ? switchId : undefined}
       description={description}
+      descriptionId={descriptionId}
       className={className}
       setting={setting}
       control={
         <Switch
+          id={switchId}
+          aria-describedby={descriptionId}
           checked={checked}
           onCheckedChange={onChange}
           disabled={disabled}

@@ -6,6 +6,7 @@ import {
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getBrowserPaneSettingKeywords } from './browser-pane-search'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserDefaultZoomSettingProps = {
@@ -27,7 +28,7 @@ export function BrowserDefaultZoomSetting({
         'auto.components.settings.BrowserDefaultZoomSetting.siteDefault',
         "Zoom for sites you haven't zoomed."
       )}
-      keywords={['browser', 'zoom', 'scale', 'default', 'page zoom', 'site', 'percentage']}
+      keywords={getBrowserPaneSettingKeywords('defaultZoom')}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">

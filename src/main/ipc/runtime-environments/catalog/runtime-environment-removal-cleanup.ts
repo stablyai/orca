@@ -8,7 +8,11 @@ import {
 } from './runtime-environment-removal-hooks'
 import { clearRuntimeEnvironmentCapabilityEvidence } from '../connections/runtime-environment-capability-evidence'
 import { clearRuntimeEnvironmentManualDisconnect } from '../connectivity/runtime-environment-manual-disconnect'
-import { forgetPairedPortForwards } from '../../../ports/paired-forwards/paired-port-forwards'
+import {
+  forgetPairedPortForwards,
+  pairedPortForwardEnvironmentIds
+} from '../../../ports/paired-forwards/paired-port-forwards'
+import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -41,8 +45,15 @@ export function retireRemovedRuntimeEnvironment(
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
   notifyRuntimeEnvironmentRemoved(environmentId)
   revokeRemoteFilePreviewGrants(environmentId)
-  // Its forwards stop listening here before its pairing credential goes away, and never come back.
+  // Its forwards stop listening here before its pairing credential goes away, and never come back;
+  // so do those of its own WSL hosts, which reach this computer only through it.
   void forgetPairedPortForwards(environmentId)
+  const machine = new Set([environmentId])
+  for (const id of pairedPortForwardEnvironmentIds()) {
+    if (isRelayedThroughAny(id, machine)) {
+      void forgetPairedPortForwards(id)
+    }
+  }
   // Retained session partitions make listings advertise the removed server as a known host.
   const removedHostId = toRuntimeExecutionHostId(environmentId)
   store.removeWorkspaceSessionHost(removedHostId)
