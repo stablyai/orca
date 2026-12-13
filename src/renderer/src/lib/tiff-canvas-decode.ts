@@ -5,8 +5,7 @@ import { tiffFirstPage } from '../../../shared/file-content/agent-image-containe
 // black pixels for anything else rather than failing.
 const UTIF_COMPRESSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 32773, 32946])
 
-// The bit depths utif2's toRGBA8 draws in a worker for white-is-zero, black-is-zero, RGB and
-// palette. It leaves any other combination transparent, and CMYK needs `window`.
+// Bit depths toRGBA8 draws per photometric; CMYK needs `window` and YCbCr ignores subsampling.
 const UTIF_DRAWN_BITS: Record<number, readonly number[]> = {
   0: [1, 4, 8, 16],
   1: [1, 2, 8, 16, 32],
@@ -15,6 +14,7 @@ const UTIF_DRAWN_BITS: Record<number, readonly number[]> = {
 }
 
 const DEFLATE_COMPRESSIONS = new Set([8, 32946])
+const JPEG_COMPRESSIONS = new Set([6, 7])
 const INFLATE_PROBE_SLICE_BYTES = 1024
 
 // TIFF Orientation (tag 274) values 2-8 as canvas transforms of the stored w x h pixels.
@@ -84,26 +84,59 @@ function assertDecodablePage(page: UTIF.IFD, maxPixels: number): void {
   }
 }
 
-function sampleCount(page: UTIF.IFD): number {
-  return tagValues(page, 't277')[0] ?? (tagValues(page, 't258').length || 1)
+// Why: toRGBA8 reads the sample count with a fallback decodeImage lacks, so both must agree.
+function sampleCount(page: UTIF.IFD): number | null {
+  const declared = tagValues(page, 't277')[0]
+  const bitCount = tagValues(page, 't258').length
+  return declared ?? (bitCount <= 1 ? 1 : null)
 }
 
-// Why: checked after decodeImage, which turns JPEG-compressed YCbCr into RGB and says so in t262.
-function assertDrawablePhotometric(page: UTIF.IFD): void {
-  const bits = tagValues(page, 't258')[0] ?? 1
-  const photometric = tagValues(page, 't262')[0] ?? (bits === 1 ? 0 : 2)
+// toRGBA8's YCbCr branch reads 8-bit strips as Y0 Y1 Cb Cr per pair of pixels.
+function isPackedYCbCr(page: UTIF.IFD): boolean {
+  const subsampling = tagValues(page, 't530')
+  const compression = tagValues(page, 't259')[0] ?? 1
+  return (
+    tagValues(page, 't262')[0] === 6 &&
+    tagValues(page, 't258').every((bit) => bit === 8) &&
+    sampleCount(page) === 3 &&
+    subsampling[0] === 2 &&
+    subsampling[1] === 1 &&
+    Number(page.t256?.[0]) % 2 === 0 &&
+    page.t322 === undefined &&
+    tagValues(page, 't278').length > 0 &&
+    !JPEG_COMPRESSIONS.has(compression)
+  )
+}
+
+/** Throws unless toRGBA8 draws this photometric, bit depth and sample count correctly. */
+function assertDrawableLayout(page: UTIF.IFD): void {
+  const bits = tagValues(page, 't258')
+  const depth = bits[0] ?? 1
+  const photometric = tagValues(page, 't262')[0] ?? (depth === 1 ? 0 : 2)
   const samples = sampleCount(page)
   const drawn =
-    (photometric === 6 && tagValues(page, 't278').length > 0) ||
-    (UTIF_DRAWN_BITS[photometric]?.includes(bits) === true &&
-      (photometric !== 2 || (bits === 8 ? samples !== 2 : samples === 3 || samples === 4)))
+    isPackedYCbCr(page) ||
+    (samples !== null &&
+      bits.every((bit) => bit === depth) &&
+      UTIF_DRAWN_BITS[photometric]?.includes(depth) === true &&
+      (depth !== 32 || tagValues(page, 't339')[0] === 3) &&
+      (photometric === 2
+        ? depth === 8
+          ? samples !== 2
+          : samples === 3 || samples === 4
+        : samples === 1 || (depth === 8 && photometric !== 0)))
   if (!drawn) {
     throw new Error('TIFF uses a pixel layout this decoder lacks')
   }
 }
 
-/** Whether raw Deflate data inflates to at most `limit` bytes, read a slice at a time. */
-async function inflatesWithin(data: Uint8Array, limit: number): Promise<boolean> {
+/** How much raw Deflate data inflates to, stopping past `max`; read in 1KB slices up to
+ *  `fineFrom` and a byte at a time after it, so a failure loses at most one byte's output. */
+async function inflatedSize(
+  data: Uint8Array,
+  max: number,
+  fineFrom: number
+): Promise<{ size: number; failedAt: number | null }> {
   let position = 0
   const source = new ReadableStream<BufferSource>(
     {
@@ -112,72 +145,88 @@ async function inflatesWithin(data: Uint8Array, limit: number): Promise<boolean>
           controller.close()
           return
         }
-        controller.enqueue(data.slice(position, (position += INFLATE_PROBE_SLICE_BYTES)))
+        const step = position < fineFrom ? INFLATE_PROBE_SLICE_BYTES : 1
+        controller.enqueue(data.slice(position, (position += step)))
       }
     },
     { highWaterMark: 0 }
   )
   const reader = source.pipeThrough(new DecompressionStream('deflate-raw')).getReader()
-  let total = 0
+  let size = 0
   try {
     for (;;) {
       const { done, value } = await reader.read()
       if (done) {
-        return true
+        return { size, failedAt: null }
       }
-      total += value.byteLength
-      if (total > limit) {
+      size += value.byteLength
+      if (size > max) {
         await reader.cancel()
-        return false
+        return { size, failedAt: null }
       }
     }
   } catch {
-    // Why: padded or truncated strips that pako reads fail here. Output lost with the failing
-    // slice is at most ~1032x its 1KB, so utif2 stays within the limit plus about 1MB.
-    return total <= limit
+    return { size, failedAt: position }
   }
 }
 
-// Why: utif2 reads strip bytes past the end of the file as zeros and inflates a whole Deflate
-// strip before checking its size, so a damaged or hostile file would draw black or exhaust memory.
+/** Whether raw Deflate data inflates to `min`..`max` bytes without being cut short. */
+async function inflatesWithin(data: Uint8Array, min: number, max: number): Promise<boolean> {
+  let probe = await inflatedSize(data, max, data.length)
+  if (probe.failedAt !== null) {
+    // Why: padding after a complete stream fails like truncation; re-read the failing slice a
+    // byte at a time to count all the output pako would keep.
+    probe = await inflatedSize(data, max, probe.failedAt - 2 * INFLATE_PROBE_SLICE_BYTES)
+  }
+  return probe.size >= min && probe.size <= max
+}
+
+// Why: utif2 zero-fills missing or short strips and inflates Deflate strips unbounded.
 async function assertStripData(
   page: UTIF.IFD,
   bytes: ArrayBuffer,
   compression: number
 ): Promise<void> {
-  // The offsets, counts and row size utif2's decodeImage reads.
+  // The offsets, counts and block sizes utif2's decodeImage reads.
   const tiled = page.t322 !== undefined
   const width = Number(page.t256?.[0])
   const height = Number(page.t257?.[0])
-  const bitsPerPixel = (tagValues(page, 't258')[0] ?? 1) * (tagValues(page, 't277')[0] ?? 1)
+  const bitsPerPixel = isPackedYCbCr(page)
+    ? 16
+    : (tagValues(page, 't258')[0] ?? 1) * (tagValues(page, 't277')[0] ?? 1)
   const blockWidth = tiled ? Number(page.t322?.[0]) : width
+  const blockHeight = tiled
+    ? Number(page.t323?.[0])
+    : Math.min(tagValues(page, 't278')[0] ?? height, height)
   const rowBytes = Math.ceil((blockWidth * bitsPerPixel) / 8)
+  if (!(rowBytes > 0 && blockHeight > 0 && Number.isFinite(rowBytes * blockHeight))) {
+    throw new Error('TIFF uses a pixel layout this decoder lacks')
+  }
+  const blocksAcross = tiled ? Math.ceil(width / blockWidth) : 1
+  const blockCount = blocksAcross * Math.ceil(height / blockHeight)
+  // A last strip holds only the rows left; tiles are always whole.
+  const blockBytes = (i: number): number =>
+    rowBytes * (tiled ? blockHeight : Math.min(blockHeight, height - i * blockHeight))
   const offsets = tagValues(page, tiled || page.t273 === undefined ? 't324' : 't273')
   const counts =
     compression === 1 && !tiled && offsets.length === 1
       ? [height * Math.ceil((width * bitsPerPixel) / 8)]
       : tagValues(page, tiled || page.t279 === undefined ? 't325' : 't279')
   if (
-    offsets.length === 0 ||
+    offsets.length !== blockCount ||
     offsets.length !== counts.length ||
-    offsets.some((offset, i) => !(counts[i] > 0) || offset + counts[i] > bytes.byteLength)
+    offsets.some((offset, i) => !(counts[i] > 0) || offset + counts[i] > bytes.byteLength) ||
+    (compression === 1 && counts.some((count, i) => count < blockBytes(i)))
   ) {
-    throw new Error('TIFF image data lies outside the file')
+    throw new Error('TIFF image data is missing or lies outside the file')
   }
   if (!DEFLATE_COMPRESSIONS.has(compression)) {
     return
   }
-  const blockRows = tiled
-    ? Number(page.t323?.[0])
-    : Math.min(tagValues(page, 't278')[0] ?? height, height)
-  const limit = rowBytes * blockRows
-  if (!(Number.isFinite(limit) && limit > 0)) {
-    throw new Error('TIFF uses a pixel layout this decoder lacks')
-  }
   for (const [i, offset] of offsets.entries()) {
     // utif2 inflates each strip without its 2-byte zlib header and 4-byte checksum.
     const strip = new Uint8Array(bytes, offset + 2, Math.max(0, counts[i] - 6))
-    if (!(await inflatesWithin(strip, limit))) {
+    if (!(await inflatesWithin(strip, blockBytes(i), rowBytes * blockHeight))) {
       throw new Error('TIFF compressed data is damaged or expands past the image size')
     }
   }
@@ -209,9 +258,13 @@ export async function decodeTiffFirstPage(
     throw new Error('Image is empty or too large')
   }
   assertDecodablePage(page, maxPixels)
+  // Why: JPEG decoding rewrites YCbCr as RGB, so only its result can be checked.
+  if (!JPEG_COMPRESSIONS.has(first.compression)) {
+    assertDrawableLayout(page)
+  }
   await assertStripData(page, source, first.compression)
   UTIF.decodeImage(source, page)
-  assertDrawablePhotometric(page)
+  assertDrawableLayout(page)
   const rgba = UTIF.toRGBA8(page)
   if (rgba.length < width * height * 4) {
     throw new Error('TIFF image data is incomplete')
