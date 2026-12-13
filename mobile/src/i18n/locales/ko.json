@@ -77,7 +77,7 @@
       "showDetails": "세부 정보 표시",
       "loading": "에이전트 세션 로드 중…",
       "showAllAgents": "모든 에이전트 표시",
-      "needsNewerOrca": "에이전트 세션 기록을 사용하려면 더 최신 버전이 필요합니다.",
+      "needsNewerOrca": "에이전트 기록을 사용하려면 더 최신 버전이 필요합니다.",
       "missingResumeId": "이 세션에는 재개 ID가 없습니다.",
       "noSearchResults": "검색 조건에 맞는 세션이 없습니다.",
       "noSessions": "에이전트 세션 없음",
@@ -88,7 +88,7 @@
       "sessionQueued": "에이전트 세션이 대기열에 추가되었습니다.",
       "skipped_one": "대화 기록 {{count}}개 건너뜀",
       "skipped_other": "대화 기록 {{count}}개 건너뜀",
-      "title": "에이전트 세션 기록",
+      "title": "에이전트 기록",
       "unknownHostPlatform": "호스트 플랫폼을 확인할 수 없습니다.",
       "waitingForHost": "호스트 대기 중…",
       "workspace": "워크스페이스"
@@ -114,7 +114,7 @@
       "waitingForHost": "호스트 대기 중…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "에이전트 세션 기록",
+      "agentSessionHistory": "에이전트 기록",
       "sourceControl": "소스 제어"
     },
     "resume": {
@@ -141,7 +141,7 @@
       "reset": "재설정",
       "done": "완료",
       "sortBy": "정렬 기준",
-      "scope": "세션 출처"
+      "scope": "세션 범위"
     },
     "actions": {
       "resume": "재개"
@@ -1414,7 +1414,7 @@
     },
     "fork": {
       "busy": "다른 채팅이나 터미널을 여는 중입니다. 기다린 다음 {{agent}} 채팅을 다시 분기하세요.",
-      "unconfirmed": "{{agent}}이(가) 분기를 확인하지 못했습니다. 채팅이 열렸을 수 있습니다. 다시 분기하기 전에 세션 기록을 확인하세요.",
+      "unconfirmed": "{{agent}}이(가) 분기를 확인하지 못했습니다. 채팅이 열렸을 수 있습니다. 다시 분기하기 전에 에이전트 기록을 확인하세요.",
       "failed": "{{agent}}이(가) 이 채팅을 분기하지 못했습니다. {{detail}}",
       "mark": "분기 ·",
       "markedName": "{{mark}} {{name}}",
@@ -3232,7 +3232,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "계정",
-      "agentSessionHistory": "에이전트 세션 기록",
+      "agentSessionHistory": "에이전트 기록",
       "changes": "변경 사항",
       "host": "호스트",
       "pullRequest": "PR",
@@ -3750,8 +3750,8 @@
       "sendFailed": "재개 명령을 보내지 못했습니다."
     },
     "aiVaultResumePreparation": {
-      "openInChat": "이 {{agent}} 대화는 채팅에서 열려 있습니다. 열려면 세션 기록을 새로고침하세요.",
-      "ownershipUnknown": "Orca가 이 {{agent}} 대화의 소유자를 확인할 수 없습니다. 세션 기록을 새로고침한 후 다시 시도하세요.",
+      "openInChat": "이 {{agent}} 대화는 채팅에서 열려 있습니다. 열려면 에이전트 기록을 새로고침하세요.",
+      "ownershipUnknown": "Orca가 이 {{agent}} 대화의 소유자를 확인할 수 없습니다. 에이전트 기록을 새로고침한 후 다시 시도하세요.",
       "preparationRefused": "Orca가 이 {{agent}} 대화를 준비할 수 없습니다. 계속하려면 새 채팅을 시작하세요.",
       "prepareFailed": "이 레거시 Codex 세션을 준비하지 못했습니다. 재개를 다시 시도하세요."
     },
@@ -3930,7 +3930,7 @@
       "editSavedArguments": "설정 > 에이전트 > 인수에서 수정하세요.",
       "emptyMessage": "이 메시지가 비어 있어 전송되지 않았습니다.",
       "fullAccessAsRoot": "{{agent}}은(는) root로 실행되는 동안 전체 액세스를 사용하지 않습니다. 이 채팅을 실행하는 컴퓨터의 설정 → 에이전트에서 {{agent}}에 다른 권한을 선택한 다음 새 채팅을 시작하세요.",
-      "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 {{agent}}에 대해 켠 다음 새 채팅을 시작하세요.",
+      "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 '에이전트 상태 훅'을 켠 다음 새 {{agent}} 채팅을 시작하세요.",
       "botToolsGatewayOutdated": "{{agent}}의 게이트웨이가 아직 이전 버전의 Orca 플러그인으로 실행 중이라 이 봇의 도구가 봇으로 동작할 수 없습니다. `hermes gateway stop`을 실행한 다음 새 채팅을 시작하세요.",
       "historyInOtherAccount": "이 채팅의 기록은 다른 Claude 계정에 있습니다. 계속하려면 해당 계정으로 다시 전환하세요.",
       "historyTooLarge": "이 대화의 기록이 너무 커서 여기에서 복원할 수 없습니다.",
@@ -3959,7 +3959,7 @@
       "providerRateLimited": "{{agent}}이(가) 속도 제한에 걸려 다시 시도하고 있습니다.",
       "providerUnavailable": "서비스가 혼잡하여 {{agent}}이(가) 응답하지 못했습니다. 다른 모델을 선택하거나 잠시 기다린 후 다시 보내세요.",
       "providerSafetyStopped": "{{agent}}이(가) 안전 검사 후 이 응답을 중단했습니다. 요청을 검토한 후 다시 보내세요.",
-      "providerResponseFailed": "{{agent}}이(가) 이 응답을 완료하지 못했습니다. 자세한 내용을 열어 확인하세요.",
+      "providerResponseFailed": "{{agent}}이(가) 이 응답을 완료하지 못했습니다. 자세한 내용은 '세부 정보'를 열어 확인하세요.",
       "providerResponseFailedQuoted": "{{agent}}이(가) 이 응답을 완료하지 못했습니다: {{detail}}.",
       "selectedModel": "선택한 모델",
       "providerRejected": "{{agent}}이(가) 이 메시지를 받아들이지 않았습니다.",
@@ -4052,7 +4052,7 @@
       "terminalLayout": "터미널 레이아웃",
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
-      "quickCommands": "빠른 명령어",
+      "quickCommands": "빠른 명령",
       "items": "항목"
     },
     "headerMoreActionsSheet": {
@@ -4168,8 +4168,8 @@
       "longerPromptsNeedNewerOrca": "이 컴퓨터에는 너무 깁니다. 더 긴 프롬프트에는 더 최신 버전이 필요합니다."
     },
     "quickCommandLaunch": {
-      "defaultLabel": "빠른 명령어",
-      "editBeforeRunning": "실행하기 전에 이 빠른 명령어를 편집하세요.",
+      "defaultLabel": "빠른 명령",
+      "editBeforeRunning": "실행하기 전에 이 빠른 명령을 편집하세요.",
       "runFailed": "{{label}}을(를) 실행하지 못했습니다.",
       "inserted": "{{label}} 삽입됨"
     },
@@ -4194,7 +4194,7 @@
       "chooseAgentTitle": "에이전트 선택",
       "deleteConfirmMessage": "이 빠른 명령은 저장된 목록에서 제거됩니다.",
       "editTitle": "빠른 명령 편집",
-      "title": "빠른 명령어",
+      "title": "빠른 명령",
       "untitled": "제목 없음",
       "add": "추가"
     },
@@ -4408,7 +4408,7 @@
       "liveInputInterrupted": "실시간 입력이 중단되었습니다. 입력란을 비웠습니다. 계속하기 전에 터미널을 확인하세요."
     },
     "useStartup": {
-      "wakeAgents": "슬립 중인 에이전트를 활성화하려면 호스트에서 Orca를 실행하세요."
+      "wakeAgents": "절전 중인 에이전트를 깨우려면 호스트에서 Orca를 여세요."
     },
     "useTerminalCreateActions": {
       "createFailed": "터미널을 만들지 못했습니다.",
@@ -9866,7 +9866,7 @@
     "googleSignInInvalidGrant": "Google에 따르면 이 로그인은 이미 사용되었거나 만료되었습니다. Orca에서 다시 시작하세요.",
     "googleSignInRefused": "Google에서 로그인이 완료되지 않았습니다. Orca에서 다시 시작하세요.",
     "googleSignInNoAccount": "Google에서 어떤 계정이 로그인했는지 알려주지 않았습니다. 다시 시도하세요.",
-    "googleSignInNoRefreshToken": "Google에서 지속적인 로그인을 반환하지 않았습니다. 다시 시도하세요.",
+    "googleSignInNoRefreshToken": "Google에서 로그인 유지 정보를 반환하지 않았습니다. 다시 시도하세요.",
     "googleSignInSaveFailed": "Orca가 이 컴퓨터에 Google 계정을 저장하지 못했습니다. 다시 시도하세요.",
     "googleSignInExpired": "Google 로그인이 만료되었습니다. Orca에서 다시 시작하세요.",
     "googleSignInCancelled": "Google 로그인이 취소되었습니다.",
