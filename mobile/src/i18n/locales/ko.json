@@ -118,7 +118,8 @@
       "sourceControl": "소스 제어"
     },
     "resume": {
-      "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요."
+      "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요.",
+      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다."
     },
     "interrupted": {
       "failed": "중단된 채팅을 재개하지 못했습니다.",
@@ -230,7 +231,7 @@
       "offline": "오프라인",
       "fontAndSize": "글꼴 및 크기",
       "keyRow": "키 행",
-      "leaveAppFooter": "휴대폰 크기로 두면 CLI 도구가 화면을 다시 그리지 않습니다.",
+      "leaveAppFooter": "타이머를 설정한 경우에만 데스크톱 크기로 돌아갑니다.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -246,7 +247,7 @@
       "predictiveEchoStyleDim": "흐리게",
       "predictiveEchoStyleNone": "없음",
       "typingHeading": "입력",
-      "predictiveEchoFooter": "예측 로컬 에코는 느린 연결에서 입력한 문자를 즉시 표시합니다. 비밀번호와 커서가 숨겨진 화면은 표시되지 않습니다.",
+      "predictiveEchoFooter": "호스트 응답 전에 입력을 표시합니다.",
       "predictiveEcho": "예측 로컬 에코",
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
@@ -277,7 +278,7 @@
     "pairDescription": "컴퓨터의 Orca에서 설정 → 모바일로 이동해 코드를 스캔하세요.",
     "deleteTitle": "이 앱 삭제",
     "deleteDescription": "새 앱에 에이전트가 표시되면 삭제하세요. 그때까지는 이 앱을 계속 사용하세요.",
-    "dataKept": "에이전트, 채팅, 작업 공간은 컴퓨터에 저장되어 있으므로 새 앱에서도 모두 볼 수 있습니다.",
+    "dataKept": "에이전트, 채팅, 워크스페이스는 컴퓨터에 저장되어 있으므로 새 앱에서도 모두 볼 수 있습니다.",
     "banner": {
       "seeHowToSwitch": "전환 방법 보기"
     }
@@ -327,7 +328,9 @@
       "checking": "데스크톱 브라우저의 스트리밍 지원 여부를 확인하는 중입니다.",
       "pageUnavailable": "아직 브라우저 페이지를 사용할 수 없습니다.",
       "timedOut": "브라우저 스트림 시간이 초과되었습니다.",
-      "stopped": "스트림이 중지되었습니다"
+      "stopped": "스트림이 중지되었습니다",
+      "dialogTitle": "브라우저 대화상자",
+      "failed": "브라우저 스트림에 실패했습니다."
     },
     "loadFailure": {
       "retry": "다시 시도",
@@ -341,7 +344,8 @@
       "certificateChallengeExpired": "이 인증서 승인이 만료되었습니다. 페이지를 다시 시도해 새로 요청하세요.",
       "certificateChallengeChanged": "인증서 요청이 변경되었습니다. 페이지를 다시 시도하고 새 경고를 확인하세요.",
       "certificateProceedFailed": "Orca가 이 인증서 요청을 승인하지 못했습니다. 페이지를 다시 시도한 후 다시 요청하세요.",
-      "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요."
+      "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요.",
+      "thisAddress": "이 주소"
     },
     "pagePrompt": {
       "downloadStarted": "호스트의 {{path}}에 다운로드하는 중",
@@ -384,6 +388,9 @@
       "dontAllow": "허용 안 함",
       "import": "가져오기",
       "refresh": "새로고침"
+    },
+    "interactions": {
+      "rightClick": "오른쪽 클릭"
     }
   },
   "chat": {
@@ -799,7 +806,7 @@
     "diffCard": {
       "copyDiff": "차이점 복사",
       "diffGap": "표시되지 않는 라인",
-      "diffTruncated": "잘린 차이점"
+      "diffTruncated": "변경 일부 생략"
     },
     "hostStatus": {
       "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
@@ -954,7 +961,11 @@
       "notConnected": "Orca가 재시작 후 이 채팅에 다시 연결할 수 없어 에이전트에게 계속하도록 요청하지 않았습니다."
     },
     "sendError": {
-      "dismiss": "닫기"
+      "dismiss": "닫기",
+      "deliveryUnconfirmed": "전송 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
+      "deliveryUnconfirmedRestored": "확인되지 않았습니다. 입력창으로 복원했습니다.",
+      "notSentDisconnected": "메시지 전송 안 됨(연결 끊김)",
+      "skillFileLimit": "메시지가 전송되지 않았습니다. 선택한 스킬 파일을 최대 {{max}}개 이하로 유지하고 다시 시도하세요."
     },
     "permission": {
       "needsAccessTo": "접근이 필요한 경로: ",
@@ -963,9 +974,19 @@
       "reason": "이유: ",
       "denyAndSend": "거부하고 보내기",
       "sendAndKeepPlanning": "보내고 계속 계획하기",
-      "declineWords": "또는 {{agent}}에게 대신 할 작업을 알려주세요…",
+      "declineWords": "대신 {{agent}}에게 알리기…",
       "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
-      "declineWordsHint": "메모가 {{option}}과(와) 함께 전송됩니다"
+      "declineWordsHint": "메모가 {{option}}과(와) 함께 전송됩니다",
+      "runCommandTitle": "이 명령을 실행할까요?",
+      "allowForSession": "세션 동안 허용",
+      "denyAndStop": "거부하고 중지",
+      "showAll": "모두 보기",
+      "showMore": "더 보기",
+      "showLess": "접기",
+      "showMoreReason": "전체 이유 보기",
+      "showLessReason": "이유 접기",
+      "declineWordsLabel": "거부하고 {{agent}}에게 대신 할 작업을 알리기",
+      "declineWordsPlanLabel": "계획을 계속하고 {{agent}}에게 변경할 내용을 알리기"
     },
     "promptCard": {
       "answerInTerminal": "터미널에서 응답",
@@ -990,7 +1011,15 @@
       "queuedState": "대기 중",
       "resume": "재개",
       "resumeSending": "대기 중인 메시지 전송 재개",
-      "sendAll": "모두 보내기"
+      "sendAll": "모두 보내기",
+      "alreadySent": "이 메시지는 이미 전송되었습니다.",
+      "alreadySentInComposer": "이미 전송됨 — 입력한 텍스트는 입력창에 그대로 남아 있습니다.",
+      "cannotEdit": "이 메시지는 편집할 수 없습니다.",
+      "editInChatBox": "편집 내용이 채팅 입력창에 있습니다.",
+      "queueChangedMove": "대기열이 변경되었습니다. 메시지를 다시 이동해 보세요.",
+      "reconnectToEdit": "편집하려면 다시 연결하세요.",
+      "sendFailedWaitForAgent": "전송하지 못했습니다 — 에이전트가 완료되면 보내기를 탭하여 다시 시도하세요",
+      "stoppedBeforeSent": "전송되기 전에 중지됨"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -1503,6 +1532,36 @@
       "hostUpdateFeature": "첨부 파일 미리 보기를 사용하려면 더 최신 버전이 필요합니다.",
       "loading": "첨부 파일 불러오는 중…",
       "markdownTruncated": "전체 {{total}} 중 처음 {{loaded}}을(를) 표시 중입니다. 나머지를 보려면 소스를 탭하세요."
+    },
+    "agentSession": {
+      "launchFailed": "{{agent}} 채팅을 열 수 없습니다.",
+      "launchUnconfirmed": "{{agent}} 채팅 결과를 확인할 수 없습니다."
+    },
+    "fileAttachment": {
+      "attachFailed": "해당 파일을 첨부하지 못했습니다",
+      "uploadFailed": "{{name}}을(를) 업로드하지 못했습니다",
+      "overLimit": "{{fileName}}이(가) {{max}} MB를 초과합니다",
+      "thatFile": "해당 파일"
+    },
+    "promptSend": {
+      "answerInTerminalView": "터미널 보기에서 이 질문에 답변하세요",
+      "answerNotSent": "답변이 전송되지 않음",
+      "answerNotSentCheckChat": "답변이 전송되지 않음 — 다시 시도하기 전에 채팅을 확인하세요",
+      "answerNotSentDisconnected": "답변이 전송되지 않음(연결 끊김)",
+      "answerPartlySent": "답변이 일부만 전송됨 — 다시 시도하기 전에 채팅을 확인하세요",
+      "answerUnconfirmed": "답변 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
+      "cancelNotSent": "취소가 전송되지 않음",
+      "cancelNotSentDisconnected": "취소가 전송되지 않음(연결 끊김)",
+      "cancelUnconfirmed": "취소 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
+      "responseNotSent": "응답이 전송되지 않음",
+      "responseNotSentDisconnected": "응답이 전송되지 않음(연결 끊김)",
+      "responseUnconfirmed": "응답 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요"
+    },
+    "listHeader": {
+      "earlierUnavailable": "이전 메시지를 불러올 수 없습니다.",
+      "loadEarlierFailed": "이전 메시지를 불러오지 못했습니다",
+      "loadingEarlier": "이전 메시지 불러오는 중",
+      "tryAgain": "다시 시도"
     }
   },
   "common": {
@@ -1657,8 +1716,8 @@
       "copyNotes": "메모 복사",
       "deleteNote": "메모 삭제",
       "discard": "버리기",
-      "discardMessage": "\"{{filePath}}\"의 변경사항을 취소하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "discardTitle": "파일 변경사항 취소",
+      "discardMessage": "\"{{filePath}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "discardTitle": "파일 변경 사항 버리기",
       "editNote": "메모 편집",
       "fileNote": "파일 메모",
       "loadingSessions": "에이전트 세션 로드 중…",
@@ -1675,7 +1734,7 @@
       "unstageFile": "언스테이지",
       "addFileNote": "파일 메모 추가",
       "pullRequest": "PR",
-      "discardChanges": "변경사항 취소",
+      "discardChanges": "변경 사항 버리기",
       "rangeLine": "{{line}}행",
       "rangeLines": "{{startLine}}–{{line}}행",
       "rangePlaceholder": "여기를 어떻게 바꿀까요?",
@@ -1690,7 +1749,7 @@
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "미전송 메모 {{count}}개",
       "unsentNotes_other": "미전송 메모 {{count}}개",
-      "mergeRequest": "병합 요청"
+      "mergeRequest": "MR"
     },
     "diffReviewFileSummary": {
       "changed": "변경됨",
@@ -1745,7 +1804,7 @@
       "unlockHint": "휴대폰 잠금을 해제한 후 탭하여 다시 시도하세요.",
       "worktreeAccessibilitySummary": "{{summary}}, 활성 {{activeCount}}개",
       "tapToPairAgain": "탭하여 다시 페어링",
-      "serverTooLarge": "{{name}}: 작업 공간이 너무 많아 표시할 수 없음"
+      "serverTooLarge": "{{name}}: 워크스페이스가 너무 많아 표시할 수 없음"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "호스트 호환성 확인 중"
@@ -1843,8 +1902,8 @@
       "notPermitted": "GitHub 계정이 연결되지 않아 접근이 허용되지 않습니다.",
       "retryLoading": "PR 로드 다시 시도",
       "notPermittedGitLab": "권한 없음 — GitLab 계정이 연결되어 있지 않습니다.",
-      "loadingMr": "병합 요청 불러오는 중…",
-      "retryLoadingMr": "병합 요청 다시 불러오기"
+      "loadingMr": "MR 불러오는 중…",
+      "retryLoadingMr": "MR 다시 불러오기"
     },
     "protocolBlockScreen": {
       "backToHosts": "호스트로 돌아가기",
@@ -2042,13 +2101,31 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "botFold": {
+        "count": "업데이트 {{count}}개",
+        "memoryUpdated": "메모리 업데이트됨",
+        "toolAdded": "도구 추가됨",
+        "importDone": "가져오기 완료",
+        "ran": "실행됨",
+        "automationCreated": "자동화 생성됨",
+        "automationUpdated": "자동화 업데이트됨",
+        "waitOver": "대기 종료"
+      },
+      "botRequest": {
+        "asked": "질문 대상",
+        "handedTo": "인계 대상"
+      },
+      "clientAsk": {
+        "pairedComputer": "페어링된 컴퓨터"
+      },
       "slashCommandDescriptions": {
         "newChat": "새 채팅 시작",
         "compactContext": "대화 컨텍스트 압축",
         "mcpManage": "MCP 서버 관리",
         "model": "모델 선택",
         "effort": "추론 수준 선택",
-        "planSwitch": "계획 모드로 전환"
+        "planSwitch": "계획 모드로 전환",
+        "buildSwitch": "빌드 모드로 전환"
       },
       "turnDiff": {
         "changed_one": "변경된 파일 {{count}}개",
@@ -2151,6 +2228,28 @@
         "notAnswered": "응답 없음",
         "notAnsweredStop": "중지 전 응답 없음",
         "unread": "지금 보내기 · 읽기 대기 중"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
+        "minutesSeconds": "{{minutes}}분 {{seconds}}초",
+        "seconds": "{{seconds}}초"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}}개 추가됨",
+        "summaryAdded_other": "{{count}}개 추가됨",
+        "summaryChanges_one": "변경 {{count}}건",
+        "summaryChanges_other": "변경 {{count}}건",
+        "summaryNotesChanged_one": "메모 {{count}}개 변경됨",
+        "summaryNotesChanged_other": "메모 {{count}}개 변경됨",
+        "summaryRemoved_one": "{{count}}개 제거됨",
+        "summaryRemoved_other": "{{count}}개 제거됨",
+        "summarySeparator": ", ",
+        "title": "메모리 업데이트됨"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "범용"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2381,12 +2480,61 @@
         "pageRouteGrantMissing": "이 화면을 사용하려면 더 최신 버전의 앱이 필요합니다",
         "pageRouteUnlisted": "호스트의 워크스페이스에 이 화면이 포함되어 있지 않습니다"
       }
+    },
+    "analysis": {
+      "authRejected": "인증 중 데스크톱이 이 기기를 거부했습니다.",
+      "authRejectedNextStep": "기기가 아직 페어링되어 있는지 확인하세요. 거부가 계속되면 다시 페어링하세요.",
+      "beforeBoundary": "{{boundary}} 이전: {{likelyCause}}",
+      "boundaryAppResumed": "마지막 앱 재개",
+      "boundaryNetworkChanged": "마지막 네트워크 변경",
+      "checkNetworkAndDesktop": "로컬/VPN 네트워크를 확인하고 데스크톱이 깨어 있는지 확인하세요.",
+      "connectedHost": "연결된 호스트",
+      "directTimeout": "저장된 직접 연결 엔드포인트가 연결 시간 초과 전에 응답하지 않았습니다.",
+      "handshakeTimeout": "엔드포인트는 열렸지만 암호화된 Orca 핸드셰이크가 완료되지 않았습니다.",
+      "handshakeTimeoutNextStep": "데스크톱에서 호환되는 Orca 버전이 실행 중인지 확인하고 다시 시도하세요.",
+      "healthy": "연결 상태가 양호합니다.",
+      "healthyViaPath": "{{path}}을(를) 통한 연결 상태가 양호합니다.",
+      "keepOpenRetryAuto": "Orca를 열어 두세요. 복구가 자동으로 다시 시도됩니다.",
+      "livenessTimeout": "{{path}}이(가) 인증된 상태 확인에 응답하지 않습니다.",
+      "livenessTimeoutNextStep": "Orca가 만료된 세션을 닫고 복구를 시작했습니다.",
+      "noActionNeeded": "조치가 필요하지 않습니다.",
+      "pathLanDirect": "LAN/직접 연결",
+      "pathTailscaleDirect": "Tailscale/직접 연결",
+      "relayCredentialRefused": "Relay가 이 기기의 Relay 자격 증명을 거부했습니다(종료 코드 {{code}}).",
+      "relayCredentialRefusedNextStep": "데스크톱 네트워크에 한 번 연결하여 Relay 액세스를 새로고침하거나 다시 페어링하세요.",
+      "relayDialBeforeCell": "Relay 셀이 응답하기 전에 연결 시도가 실패했습니다.",
+      "relayDialClosedNextStep": "Relay 복구가 다시 시도되는 동안 Orca를 열어 두세요.",
+      "relayDialClosedRetry": "Relay가 코드 {{code}}(으)로 연결을 종료했습니다. 복구를 다시 시도합니다.",
+      "relayHostOffline": "Relay가 응답했지만 데스크톱이 연결되어 있지 않습니다(종료 코드 {{code}}, 호스트 오프라인).",
+      "relayHostOfflineNextStep": "데스크톱이 깨어 있고 Orca가 실행 중이며 Orca Cloud에 로그인되어 있는지 확인하세요.",
+      "relayPending": "Relay 복구가 선택되었지만 더 구체적인 실패 원인이 아직 기록되지 않았습니다.",
+      "relayPendingNextStep": "다음 복구 이벤트가 기록되는 동안 이 페이지를 열어 두세요.",
+      "relayRecoveryInProgress": "Relay 복구가 진행 중입니다. 다시 시도하는 동안 Orca를 열어 두세요.",
+      "relayResumeRejected": "Relay가 저장된 재개 자격 증명을 거부했습니다.",
+      "relaySessionFailed": "활성 Relay 세션이 예기치 않게 종료되었습니다.",
+      "relaySessionFailedNextStep": "Orca가 Relay 복구를 시작했습니다. 이벤트 기록에 셀 종료 원인이 포함되어 있습니다.",
+      "relayUnavailable": "Relay 서비스를 일시적으로 사용할 수 없습니다.",
+      "relayUnavailableRetry": "Relay 서비스를 일시적으로 사용할 수 없어 {{delay}} 후 다시 시도하도록 Orca에 요청했습니다.",
+      "relayUnreachable": "휴대전화가 Relay 셀에 연결할 수 없습니다(전송 종료 코드 {{code}}).",
+      "relayUnreachableNextStep": "이 휴대전화의 네트워크 연결을 확인하세요. Relay 복구가 자동으로 다시 시도됩니다.",
+      "repairPhone": "이 휴대전화를 다시 페어링하세요.",
+      "suspendedDial": "연결 제한 시간 알림 전달이 지연되었습니다. 앱이 일시 중단되었을 수 있습니다.",
+      "suspendedDialNextStep": "Orca가 연결을 확인하기 위해 다시 연결 중입니다. 재시도하는 동안 앱을 열어 두세요.",
+      "tailscaleTimeout": "저장된 Tailscale 엔드포인트가 연결 시간 초과 전에 응답하지 않았습니다.",
+      "unknown": "기록된 이벤트만으로는 단일 실패 원인을 판별할 수 없습니다.",
+      "unknownNextStep": "다음 연결 시도 후 진단을 다시 실행하고 보고서를 복사하세요."
+    },
+    "hostReachability": {
+      "cannotReach": "{{host}}에 연결할 수 없음",
+      "cannotReachTailscale": "{{host}}에 연결할 수 없음 — Tailscale을 확인하세요",
+      "invalidEndpoint": "잘못된 엔드포인트"
     }
   },
   "dictation": {
     "setup": {
       "alreadyActive": "컴퓨터나 다른 휴대폰에서 이미 받아쓰기를 사용 중입니다. 여러 기기에서 동시에 받아쓰려면 컴퓨터의 Orca를 업데이트하세요.",
       "cloudModelNeedsKey": "OpenAI 키 필요",
+      "openAiCompatibleLabel": "OpenAI 호환",
       "inUseNeedsUpdate": "다른 기기에서 이미 받아쓰기를 사용 중입니다. 두 기기에서 모두 받아쓰려면 {{update}}.",
       "deleteFailed": "모델을 삭제하지 못했습니다.",
       "desktopUpdateRequired": "모바일 음성 설정을 사용하려면 페어링된 데스크톱의 Orca 앱을 업데이트하세요.",
@@ -2397,7 +2545,8 @@
       "serverUpdateRequired": "음성 받아쓰기를 사용하려면 이 서버의 Orca를 업데이트하세요.",
       "sessionLimit": "이 컴퓨터에서 받아쓰기 중인 기기가 너무 많습니다. 하나가 끝나면 다시 시도하세요.",
       "sessionLost": "받아쓰기 중 컴퓨터와의 연결이 끊어졌습니다. 다시 시도하세요.",
-      "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다."
+      "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다.",
+      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요."
     },
     "controls": {
       "start": "받아쓰기",
@@ -2581,7 +2730,7 @@
       "discard": "버리기",
       "discardMessage": "저장하지 않은 편집 내용은 사라집니다.",
       "discardMessageSaving": "진행 중인 저장이 완료되지 않을 수 있습니다. 저장하지 않은 편집 내용은 사라집니다.",
-      "discardTitle": "변경사항을 삭제하시겠습니까?",
+      "discardTitle": "변경 사항을 버리시겠습니까?",
       "fileTitle": "파일",
       "loadFailed": "미리보기를 불러올 수 없습니다.",
       "loading": "미리보기 로드 중…",
@@ -2650,6 +2799,10 @@
       "timedOutHost": "호스트 응답 대기 시간이 초과되었습니다",
       "notFound": "호스트에서 파일을 찾을 수 없음: {{path}}",
       "directory": "디렉터리를 열 수 없음: {{path}}"
+    },
+    "mediaPreview": {
+      "noPlayableMedia": "이 파일에는 재생할 수 있는 미디어가 없습니다",
+      "tooLarge": "{{max}} MB보다 큰 파일은 모바일에서 미리 볼 수 없습니다"
     }
   },
   "home": {
@@ -2708,7 +2861,7 @@
       "openTasksOn": "작업을 열 호스트"
     },
     "listHeader": {
-      "computersHeading": "데스크탑"
+      "computersHeading": "컴퓨터"
     },
     "screen": {
       "pairingCheckFailed": "페어링 확인 실패",
@@ -2756,6 +2909,12 @@
     "activeAgents": {
       "heading": "활성",
       "seeAll": "모든 에이전트 보기"
+    },
+    "hostCard": {
+      "activeCount": "{{count}}개 활성",
+      "workspaceCount_one": "워크스페이스 {{count}}개",
+      "workspaceCount_other": "워크스페이스 {{count}}개",
+      "workspaceListUnavailable": "워크스페이스 목록을 사용할 수 없음"
     }
   },
   "hooks": {
@@ -2830,6 +2989,7 @@
       "failedPolicy": "업데이트 정책에서 이 업데이트를 허용하지 않습니다.",
       "failedServerPolicy": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다.",
       "failedVersionMismatch": "다운로드한 업데이트가 설치 전에 변경되었습니다. 재시도하기 전에 다시 확인하세요.",
+      "failedRuntimeChanged": "확인한 이후 Orca가 다시 시작되었습니다. 재시도하기 전에 다시 확인하세요.",
       "failedGone": "컴퓨터에서 더 이상 이 업데이트를 제공하지 않습니다.",
       "failedDownload": "다운로드가 중단되었습니다.",
       "failedTimeout": "컴퓨터가 더 이상 업데이트 요청에 응답하지 않습니다.",
@@ -2857,6 +3017,12 @@
       "update": "업데이트",
       "howToUpdate": "업데이트 방법",
       "title": "{{host}}의 Orca 업데이트"
+    },
+    "removalRefusal": {
+      "useAppHostList": "Orca 앱의 호스트 목록에서 이 호스트를 제거하세요."
+    },
+    "routeNotice": {
+      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다."
     }
   },
   "hostMutation": {
@@ -2905,8 +3071,8 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "\"{{name}}\" ({{branch}})을(를) 삭제하시겠습니까?",
-      "deleteDestroysEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",
-      "deleteKeepsEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
+      "deleteDestroysEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",
+      "deleteKeepsEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
       "pin": "고정",
       "removeHost": "호스트 제거",
       "removeHostMessage": "\"{{name}}\"을(를) 제거하시겠습니까? 나중에 다시 페어링할 수 있습니다.",
@@ -3027,6 +3193,15 @@
       "emptyUsesBranch": "비워 두면 브랜치 이름을 사용합니다.",
       "emptyUsesFolder": "비워 두면 폴더 이름을 사용합니다.",
       "failed": "워크스페이스 이름을 변경하지 못했습니다. {{reason}}"
+    },
+    "viewSettings": {
+      "desktopRejected": "데스크톱에서 해당 변경 사항을 적용하지 않았습니다."
+    },
+    "worktreeActions": {
+      "removeHostFailed": "호스트를 제거할 수 없습니다. 다시 시도하세요."
+    },
+    "worktreeDelete": {
+      "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다."
     }
   },
   "navigation": {
@@ -3062,7 +3237,19 @@
     "groupProjects_one": "그룹 · 프로젝트 {{count}}개",
     "groupProjects_other": "그룹 · 프로젝트 {{count}}개",
     "groupSetupSkipped": "이 그룹의 설정이 해당 컴퓨터에서 아직 승인되지 않아 설정이 실행되지 않았습니다.",
-    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요."
+    "groupCreateUnconfirmed": "컴퓨터가 어떤 워크스페이스를 만들었는지 알려 주지 않았습니다. 다른 워크스페이스를 만들기 전에 확인하세요.",
+    "errors": {
+      "connectBeforeCreate": "워크스페이스를 만들기 전에 {{repo}}에 연결하세요.",
+      "sshConnectFailed": "SSH 저장소에 연결하지 못했습니다.",
+      "sshStateReadFailed": "SSH 연결 상태를 읽지 못했습니다.",
+      "chooseSetupScript": "설정 스크립트 실행 여부를 선택하세요.",
+      "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
+      "searchFailed": "검색에 실패했습니다",
+      "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요."
+    },
+    "projectTargets": {
+      "hostsConfigured": "호스트 {{count}}개 구성됨"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -3161,10 +3348,10 @@
       "reopenConfirmMessage": "#{{number}}을(를) 다시 엽니다.",
       "reopenConfirmTitle": "PR을 다시 여시겠습니까?",
       "unlinkButton": "연결 해제",
-      "mergeMrConfirmTitle": "병합 요청을 병합할까요?",
-      "closeMrConfirmTitle": "병합 요청을 닫을까요?",
+      "mergeMrConfirmTitle": "MR을 병합할까요?",
+      "closeMrConfirmTitle": "MR을 닫을까요?",
       "closeMrConfirmMessage": "!{{number}}이(가) 병합되지 않고 닫힙니다.",
-      "reopenMrConfirmTitle": "병합 요청을 다시 열까요?",
+      "reopenMrConfirmTitle": "MR을 다시 열까요?",
       "reopenMrConfirmMessage": "!{{number}}이(가) 다시 열립니다."
     },
     "prActionsState": {
@@ -3259,7 +3446,7 @@
       "branchNotLinkedMr": "{{branch}} 브랜치가 열린 MR에 연결되어 있지 않습니다.",
       "currentBranchNotLinkedMr": "현재 브랜치가 열린 MR에 연결되어 있지 않습니다.",
       "linkedMrUnavailable": "연결된 MR !{{number}}을(를) 사용할 수 없음",
-      "linkExistingMergeRequest": "병합 요청 연결"
+      "linkExistingMergeRequest": "MR 연결"
     },
     "prViewPanel": {
       "branchUnavailable": "현재 브랜치를 확인할 수 없습니다.",
@@ -3303,10 +3490,10 @@
       "edit": "편집",
       "showLess": "접기",
       "showMore": "더 보기",
-      "moreActionsMr": "병합 요청 추가 작업",
-      "unlinkMrConfirmTitle": "병합 요청 연결을 해제할까요?",
+      "moreActionsMr": "MR 추가 작업",
+      "unlinkMrConfirmTitle": "MR 연결을 해제할까요?",
       "unlinkMrConfirmMessage": "!{{number}}은(는) GitLab에 열린 상태로 유지되며 이 워크스페이스에서는 추적을 중지합니다.",
-      "createMergeRequest": "병합 요청 만들기"
+      "createMergeRequest": "MR 만들기"
     },
     "menu": {
       "refresh": "새로고침",
@@ -3319,8 +3506,8 @@
       "unlink": "워크스페이스에서 연결 해제",
       "close": "PR 닫기",
       "openOnGitLab": "GitLab에서 열기",
-      "closeMr": "병합 요청 닫기",
-      "reopenMr": "병합 요청 다시 열기"
+      "closeMr": "MR 닫기",
+      "reopenMr": "MR 다시 열기"
     },
     "mergeSheet": {
       "squashDetail": "{{base}}에 커밋 하나로 합침",
@@ -3413,7 +3600,7 @@
       "commitsReady_one": "{{branch}}의 커밋 {{count}}개를 {{base}}에 반영할 준비가 되었습니다.",
       "commitsReady_other": "{{branch}}의 커밋 {{count}}개를 {{base}}에 반영할 준비가 되었습니다.",
       "title": "아직 PR이 없습니다",
-      "titleMr": "아직 병합 요청 없음"
+      "titleMr": "아직 MR 없음"
     },
     "gates": {
       "checksUnavailable": "체크를 사용할 수 없음",
@@ -3456,19 +3643,19 @@
       "cancelled": "취소됨"
     },
     "gitlabMergeState": {
-      "mergedHint": "이 병합 요청은 이미 병합되었습니다",
-      "closedHint": "이 병합 요청은 닫혔습니다",
-      "draftHint": "이 병합 요청은 아직 초안 상태입니다",
+      "mergedHint": "이 MR은 이미 병합되었습니다",
+      "closedHint": "이 MR은 닫혔습니다",
+      "draftHint": "이 MR은 아직 초안 상태입니다",
       "conflictsHint": "GitLab에서 병합 충돌이 보고되었습니다",
       "approvalRequiredHint": "이 MR을 병합하려면 GitLab 승인이 필요합니다",
-      "changesRequestedHint": "검토자가 이 병합 요청에 변경 사항을 요청했습니다",
+      "changesRequestedHint": "리뷰어가 이 MR에 변경 사항을 요청했습니다",
       "unresolvedThreadsLabel": "미해결 스레드",
       "unresolvedThreadsHint": "병합하기 전에 미해결 토론을 모두 해결해야 합니다",
       "checksMustPassLabel": "체크 통과 필요",
       "checksMustPassHint": "이 MR을 병합하려면 파이프라인이 성공해야 합니다",
       "checksRunningHint": "파이프라인이 아직 실행 중입니다",
-      "checkingHint": "GitLab이 아직 이 병합 요청 상태를 계산 중입니다",
-      "blockedHint": "GitLab에서 이 병합 요청이 차단됨으로 보고되었습니다",
+      "checkingHint": "GitLab이 아직 이 MR 상태를 계산 중입니다",
+      "blockedHint": "GitLab에서 이 MR이 차단됨으로 보고되었습니다",
       "unreportedHint": "GitLab이 최종 병합 상태를 아직 보고하지 않았습니다",
       "mergeableChecksFailedHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시하지만 일부 파이프라인 작업이 실패했습니다",
       "mergeableChecksPendingHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시하지만 파이프라인이 아직 대기 중입니다",
@@ -3476,18 +3663,18 @@
       "mergeConfirmMessage": "!{{number}}을(를) 기준 브랜치에 병합합니다."
     },
     "gitlabActions": {
-      "reviewerIdMissing": "GitLab 검토자 사용자 ID를 확인할 수 없습니다.",
-      "autoMergeUnsupported": "GitLab 병합 요청에서는 자동 병합을 사용할 수 없습니다.",
-      "markDraftUnsupported": "GitLab 병합 요청에서는 초안 표시가 지원되지 않습니다.",
+      "reviewerIdMissing": "GitLab 리뷰어 사용자 ID를 확인할 수 없습니다.",
+      "autoMergeUnsupported": "GitLab MR에서는 자동 병합을 사용할 수 없습니다.",
+      "markDraftUnsupported": "GitLab MR에서는 초안 표시가 지원되지 않습니다.",
       "noRetryableJobs": "다시 시도할 수 있는 실패한 GitLab 작업이 없습니다.",
-      "commentActionUnsupported": "이 댓글 작업은 GitLab 병합 요청에서 지원되지 않습니다."
+      "commentActionUnsupported": "이 댓글 작업은 GitLab MR에서 지원되지 않습니다."
     },
     "linkMrForm": {
-      "title": "기존 병합 요청 연결",
+      "title": "기존 MR 연결",
       "referencePlaceholder": "!123 또는 https://gitlab.com/group/project/-/merge_requests/123",
       "referenceLabel": "MR 번호 또는 GitLab URL",
       "linkNumber": "!{{number}} 연결",
-      "linkButton": "병합 요청 연결"
+      "linkButton": "MR 연결"
     }
   },
   "session": {
@@ -3899,8 +4086,8 @@
     },
     "prActionsEngine": {
       "mergeFailed": "PR을 병합하지 못했습니다.",
-      "refreshFailed": "풀 리퀘스트를 새로 고치지 못했습니다.",
-      "refreshFailedMr": "병합 요청을 새로고침하지 못했습니다."
+      "refreshFailed": "PR을 새로고침하지 못했습니다.",
+      "refreshFailedMr": "MR을 새로고침하지 못했습니다."
     },
     "prAiTriageLaunch": {
       "agentStarted": "에이전트 시작됨",
@@ -3917,6 +4104,7 @@
       "showMoreHint": "메시지 전체를 표시합니다."
     },
     "queuedMessageCardRow": {
+      "automation": "자동화",
       "images_one": "이미지 {{count}}개",
       "images_other": "이미지 {{count}}개",
       "moreActions": "추가 작업",
@@ -3957,7 +4145,8 @@
     "quickCommandLaunch": {
       "defaultLabel": "빠른 명령어",
       "editBeforeRunning": "실행하기 전에 이 빠른 명령어를 편집하세요.",
-      "runFailed": "{{label}}을(를) 실행하지 못했습니다."
+      "runFailed": "{{label}}을(를) 실행하지 못했습니다.",
+      "inserted": "{{label}} 삽입됨"
     },
     "quickCommandRow": {
       "copyCommand": "{{label}} 복사",
@@ -4010,7 +4199,7 @@
       "copyNotesFailed": "메모를 복사하지 못했습니다.",
       "copyPath": "경로 복사",
       "discard": "버리기",
-      "discardChanges": "변경사항 취소",
+      "discardChanges": "변경 사항 버리기",
       "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
@@ -4511,6 +4700,29 @@
       "multilineTrailingBreak": "줄 바꿈으로 끝나므로 Enter가 입력될 수 있습니다.",
       "multilineConfirmAction": "그대로 보내기",
       "unbracketedBlocked": "전송되지 않음 — 보내기 전에 여러 줄 항목을 검토하세요"
+    },
+    "agentLaunch": {
+      "reservationTaken": "에이전트를 시작할 수 없습니다. 다시 시도하세요.",
+      "startFailed": "에이전트를 시작할 수 없습니다.",
+      "tabClosed": "에이전트 탭이 닫혀 에이전트가 중지되었습니다.",
+      "unconfirmed": "에이전트가 시작되었는지 확인할 수 없습니다. 다시 시도하기 전에 워크스페이스를 확인하세요."
+    },
+    "chatForkFeedback": {
+      "anchorChanged": "탭을 선택하고 다시 시도하세요.",
+      "desktopTabHidden": "{{agentName}}이(가) CLI에서 열렸지만 데스크톱 탭을 표시할 수 없습니다. 다시 시도하기 전에 호스트에 열려 있는 탭을 확인하세요.",
+      "mayHaveOpened": "{{agentName}}이(가) 이미 열렸을 수 있습니다. 다시 시도하기 전에 재연결하여 호스트에 열려 있는 탭을 확인하세요.",
+      "openFailed": "새 CLI에서 {{agentName}}을(를) 열 수 없습니다. 채팅 및 호스트 설정을 확인한 후 다시 시도하세요.",
+      "openFailedWithGuidance": "새 CLI에서 {{agentName}}을(를) 열 수 없습니다. {{guidance}}",
+      "reconnectCheckTabs": "다시 시도하기 전에 재연결하여 호스트에 열려 있는 탭을 확인하세요.",
+      "runtimeIncompatible": "호스트의 네이티브 워크스페이스에서 채팅을 연 다음 다시 시도하세요.",
+      "runtimeRepairRequired": "호스트의 프로젝트 런타임 설정을 검토하고 이 채팅의 네이티브 Windows 실행을 복원한 다음 다시 시도하세요.",
+      "sourceUnavailable": "채팅에 저장된 대화가 있는지 확인하고 호스트의 에이전트 명령과 설정을 검토한 다음 다시 시도하세요."
+    },
+    "terminal": {
+      "inputLabel": "터미널 입력"
+    },
+    "terminalSelection": {
+      "selectAll": "모두 선택"
     }
   },
   "settings": {
@@ -4582,9 +4794,12 @@
       "troubleshooting": "문제 해결",
       "voice": "음성"
     },
-    "nativeChatSettingsScreen": {
-      "defaultViewFooter": "세션 하나만 전환하려면 해당 세션을 길게 눌러 나오는 메뉴를 사용하세요.",
-      "openInChat": "채팅에서 에이전트 세션 열기"
+    "defaultAgentView": {
+      "title": "기본 에이전트 보기",
+      "chat": "채팅 UI",
+      "tui": "TUI",
+      "chatDescription": "서식이 적용된 메시지와 코드를 읽습니다.",
+      "tuiDescription": "터미널에서 에이전트를 제어합니다."
     },
     "menuScreen": {
       "privacyPolicy": "개인정보 처리방침",
@@ -4592,7 +4807,7 @@
     },
     "nativeChatText": {
       "heading": "텍스트",
-      "footer": "채팅에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다. 변경 내용은 여기에 저장됩니다.",
+      "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",
       "size": "텍스트 크기",
       "sizeDefault": "기본값",
       "sizePoints": "{{size}}pt",
@@ -4607,10 +4822,7 @@
       "spacingCompact": "좁게",
       "spacingDefault": "기본",
       "spacingRelaxed": "넓게",
-      "reset": "텍스트 설정 초기화",
-      "previewQuestion": "재개 테스트가 왜 간헐적으로 실패하나요?",
-      "previewTools": "파일 3개 읽음 · pnpm test 실행",
-      "previewAnswer": "스트림이 아직 플러시되는 동안 테스트가 `setTimeout(0)`을 기다리므로, 플러시가 먼저 끝날 때만 통과합니다."
+      "reset": "텍스트 설정 초기화"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",
@@ -4820,7 +5032,8 @@
       "title": "커밋 실패"
     },
     "commitMessageAi": {
-      "generateFailed": "커밋 메시지를 생성하지 못했습니다."
+      "generateFailed": "커밋 메시지를 생성하지 못했습니다.",
+      "emptyMessage": "생성된 커밋 메시지가 없습니다"
     },
     "commitRunners": {
       "actionFailed": "소스 제어 작업에 실패했습니다.",
@@ -4932,7 +5145,7 @@
       "mrCopy": {
         "reviewLabel": "MR",
         "shortLabel": "MR",
-        "titleLabel": "머지 리퀘스트"
+        "titleLabel": "MR"
       },
       "prCopy": {
         "reviewLabel": "PR",
@@ -4978,7 +5191,7 @@
     "hubTab": {
       "changes": "변경 사항",
       "pullRequest": "PR",
-      "mergeRequest": "병합 요청"
+      "mergeRequest": "MR"
     },
     "loaders": {
       "loadFailed": "소스 제어를 로드할 수 없습니다.",
@@ -4987,7 +5200,7 @@
     "modals": {
       "discardButton": "버리기",
       "discardConfirmMessage": "\"{{path}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "discardTitle": "변경사항 취소",
+      "discardTitle": "변경 사항 버리기",
       "openPrMessage": "브라우저에서 여시겠습니까?",
       "openPrWithWarning": "브라우저에서 여시겠습니까?\n\n{{warning}}",
       "prCreatedTitle": "PR 생성 완료",
@@ -5029,7 +5242,8 @@
       "noUpstream": "{{reviewLabel}} 생성 전에 커밋을 게시하세요.",
       "notReady": "이 브랜치는 아직 {{reviewLabel}} 생성 준비가 되지 않았습니다.",
       "unsupportedMergeRequests": "이 저장소에서는 MR 생성을 지원하지 않습니다.",
-      "unsupportedPullRequests": "이 저장소에서는 PR 생성을 지원하지 않습니다."
+      "unsupportedPullRequests": "이 저장소에서는 PR 생성을 지원하지 않습니다.",
+      "emptyDescription": "생성된 PR 설명이 없습니다"
     },
     "prLink": {
       "updatePullRequestFailed": "연결된 PR을 업데이트하지 못했습니다.",
@@ -5297,6 +5511,17 @@
       "unstageAll": "모두 언스테이징",
       "onThisBranch": "이 브랜치의 변경 사항 {{count}}",
       "versusBase": "{{base}} 대비"
+    },
+    "diff": {
+      "truncatedPreview": "... 모바일 미리보기에서 diff가 잘렸습니다 ..."
+    },
+    "reviewErrors": {
+      "failedToLoadJobLog": "작업 로그를 불러오지 못했습니다",
+      "requestFailed": "요청에 실패했습니다",
+      "unableToLoadPrDetails": "PR 세부 정보를 불러올 수 없습니다.",
+      "connectionChanged": "Orca 서버 연결이 변경되었습니다. 다시 시도하세요.",
+      "targetCheckTimedOut": "실행 중인 Orca 서버를 확인하는 중 시간이 초과되었습니다.",
+      "desktopUpdateRequired": "이 항목을 편집하거나 저장소 옵션을 불러오려면 Orca 데스크톱을 업데이트하세요."
     }
   },
   "tasks": {
@@ -5304,9 +5529,9 @@
       "confirmGitHubMerge": "PR #{{number}}을(를) 병합하시겠습니까?",
       "confirmGitHubSquash": "PR #{{number}}의 커밋을 합쳐서 병합하시겠습니까?",
       "confirmGitHubRebase": "PR #{{number}}을(를) 리베이스한 후 병합하시겠습니까?",
-      "confirmGitLabMerge": "병합 요청 #{{number}}을(를) 병합하시겠습니까?",
-      "confirmGitLabSquash": "병합 요청 #{{number}}의 커밋을 합쳐서 병합하시겠습니까?",
-      "confirmGitLabRebase": "병합 요청 #{{number}}을(를) 리베이스한 후 병합하시겠습니까?"
+      "confirmGitLabMerge": "MR #{{number}}을(를) 병합하시겠습니까?",
+      "confirmGitLabSquash": "MR #{{number}}의 커밋을 합쳐서 병합하시겠습니까?",
+      "confirmGitLabRebase": "MR #{{number}}을(를) 리베이스한 후 병합하시겠습니까?"
     },
     "pagination": {
       "pageUnreachable": "{{page}}페이지는 GitHub 검색에서 반환할 수 있는 범위를 벗어났습니다.",
@@ -5336,7 +5561,23 @@
     "itemComments": {
       "noComments": "아직 댓글이 없습니다",
       "oneComment": "댓글 1개",
-      "commentCount": "댓글 {{commentCount}}개"
+      "commentCount": "댓글 {{commentCount}}개",
+      "closeIssue": "이슈 닫기",
+      "closeMergeRequest": "MR 닫기",
+      "closePullRequest": "PR 닫기",
+      "gitlabTodoKind": "{{target}} 할 일",
+      "linearTicket": "Linear 티켓",
+      "openInGitLab": "GitLab에서 열기",
+      "openInJira": "Jira에서 열기",
+      "openInLinear": "Linear에서 열기",
+      "reopenIssue": "이슈 다시 열기",
+      "reopenMergeRequest": "MR 다시 열기",
+      "reopenPullRequest": "PR 다시 열기",
+      "resolvedReview": "해결된 리뷰",
+      "resolvedReviewThread": "해결된 리뷰 스레드",
+      "review": "리뷰",
+      "reviewThread": "리뷰 스레드",
+      "topLevelComment": "최상위 댓글"
     },
     "listState": {
       "loading": "작업 로드 중…"
@@ -5453,7 +5694,37 @@
       "moreActions": "추가 작업",
       "mergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다.",
       "mergeMergeRequest": "MR 병합",
-      "mergePullRequest": "PR 병합"
+      "mergePullRequest": "PR 병합",
+      "addCommentFailed": "댓글을 추가하지 못했습니다",
+      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
+      "addReviewCommentFailed": "리뷰 댓글을 추가하지 못했습니다",
+      "copyLinkFailed": "링크를 복사하지 못했습니다",
+      "copyTextFailed": "텍스트를 복사하지 못했습니다",
+      "createLinearSubIssueFailed": "Linear 하위 이슈를 만들지 못했습니다",
+      "createSubIssueFailed": "하위 이슈를 만들지 못했습니다",
+      "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
+      "linearSubIssueNotFound": "하위 이슈를 찾을 수 없습니다",
+      "loadAssigneesFailed": "담당자를 불러오지 못했습니다",
+      "loadFileContentsFailed": "파일 내용을 불러오지 못했습니다",
+      "loadFileContentsUnavailable": "이 PR의 파일 내용을 불러올 수 없습니다.",
+      "loadLabelsFailed": "라벨을 불러오지 못했습니다",
+      "loadLinearSubIssueFailed": "Linear 하위 이슈를 불러오지 못했습니다",
+      "mergeFailed": "병합하지 못했습니다",
+      "missingPrHeadSha": "PR head SHA 없이는 댓글을 달 수 없습니다.",
+      "refreshChecksFailed": "검사를 새로고침하지 못했습니다",
+      "reopenThreadFailed": "스레드를 다시 열지 못했습니다",
+      "replyFailed": "답글을 달지 못했습니다",
+      "requestReviewersFailed": "리뷰어를 요청하지 못했습니다",
+      "rerunChecksFailed": "검사를 다시 실행하지 못했습니다",
+      "resolveThreadFailed": "스레드를 해결하지 못했습니다",
+      "syncViewedStateFailed": "읽음 상태를 GitHub와 동기화하지 못했습니다.",
+      "syncViewedStateUnavailable": "이 PR의 읽음 상태를 동기화할 수 없습니다.",
+      "updateGitHubIssueFailed": "GitHub 이슈를 업데이트하지 못했습니다",
+      "updateGitHubPullRequestFailed": "GitHub PR을 업데이트하지 못했습니다",
+      "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
+      "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
+      "updateReviewThreadFailed": "리뷰 스레드를 업데이트하지 못했습니다",
+      "updateViewedStateFailed": "읽음 상태를 업데이트하지 못했습니다"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -5512,7 +5783,7 @@
       "mergeMethodTitle": "병합 방식",
       "mergePullRequestTitle": "PR 병합",
       "mergeRequestMergeMessage": "이 MR의 병합 방식을 선택하세요.",
-      "mergeRequestTitle": "머지 리퀘스트",
+      "mergeRequestTitle": "MR 병합",
       "pullRequestMergeMessage": "이 PR의 병합 방식을 선택하세요.",
       "retryLoadingIssues": "{{source}}에서 이슈 로드 다시 시도",
       "retrying": "다시 시도 중…",
@@ -5802,7 +6073,7 @@
       "editPreset": "프리셋 편집: {{name}}",
       "fullCheckout": "전체 체크아웃",
       "fullCheckoutSubtitle": "저장소 전체 사용",
-      "newPreset": "새로운 사전 설정",
+      "newPreset": "새 사전 설정",
       "noBranches": "일치하는 브랜치가 없습니다.",
       "searchBranches": "브랜치 검색",
       "sparseCheckoutTitle": "스파스 체크아웃"
@@ -5843,7 +6114,8 @@
       "storageHint": "토큰은 이 호스트에 저장되며 OS가 지원하면 암호화됩니다.",
       "createToken": "API 토큰 만들기",
       "failed": "연결 실패",
-      "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요."
+      "serverNeedsUpdate": "이 서버는 먼저 Orca 업데이트가 필요합니다. 대신 Orca 데스크톱에서 Jira를 연결하세요.",
+      "updateHost": "모바일에서 Jira를 탐색하려면 이 호스트의 Orca를 업데이트하세요."
     },
     "github": {
       "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",
@@ -5852,6 +6124,110 @@
     "trackerAccount": {
       "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
       "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
+    },
+    "commentSend": {
+      "failed": "전송되지 않았습니다. 다시 전송해 보세요.",
+      "unconfirmed": "확인되지 않았습니다. 다시 보내기 전에 스레드를 확인하세요."
+    },
+    "itemDetail": {
+      "loadFailed": "세부 정보를 불러오지 못했습니다",
+      "notFound": "세부 정보를 찾을 수 없습니다"
+    },
+    "listErrors": {
+      "connectJiraFailed": "Jira에 연결하지 못했습니다",
+      "connectLinearFailed": "Linear에 연결하지 못했습니다",
+      "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
+      "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
+      "createTaskFailed": "작업을 만들지 못했습니다",
+      "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
+      "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
+      "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
+      "loadMoreGitHubTasksFailed": "GitHub 작업을 더 불러오지 못했습니다",
+      "loadTasksFailed": "작업을 불러오지 못했습니다",
+      "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다"
+    },
+    "projectBoard": {
+      "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
+      "addRepoBeforeCreateWorkspace": "워크스페이스를 만들기 전에 프로젝트 항목의 저장소를 Orca에 추가하세요.",
+      "commentNotDeletableOnMobile": "이 프로젝트 댓글은 모바일에서 삭제할 수 없습니다.",
+      "commentNotEditableOnMobile": "이 프로젝트 댓글은 모바일에서 편집할 수 없습니다.",
+      "deleteCommentFailed": "댓글을 삭제하지 못했습니다",
+      "editCommentFailed": "댓글을 편집하지 못했습니다",
+      "expectedProjectUrlOrOwnerNumber": "프로젝트 URL 또는 owner/number 형식이어야 합니다.",
+      "issueTypeNotEditableOnMobile": "이 프로젝트 이슈 유형은 모바일에서 편집할 수 없습니다.",
+      "itemNotEditableOnMobile": "이 프로젝트 항목은 모바일에서 편집할 수 없습니다.",
+      "loadIssueTypesFailed": "이슈 유형을 불러오지 못했습니다",
+      "loadProjectViewFailed": "프로젝트 보기를 불러오지 못했습니다",
+      "mergePullRequestFailed": "PR을 병합하지 못했습니다",
+      "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
+      "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
+      "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
+      "updateGitHubStatusFailed": "GitHub 상태를 업데이트하지 못했습니다",
+      "updateIssueTypeFailed": "이슈 유형을 업데이트하지 못했습니다",
+      "updateItemFailed": "항목을 업데이트하지 못했습니다",
+      "updateProjectFieldFailed": "프로젝트 필드를 업데이트하지 못했습니다",
+      "updateStatusFailed": "상태를 업데이트하지 못했습니다"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "스파스 프리셋을 불러오지 못했습니다.",
+      "saveSparsePresetFailed": "스파스 프리셋을 저장하지 못했습니다.",
+      "searchBranchesFailed": "브랜치를 검색하지 못했습니다."
+    },
+    "hostedReview": {
+      "priorityUrgent": "긴급",
+      "noReviewers": "리뷰어 없음",
+      "unknownHead": "알 수 없는 head",
+      "base": "베이스",
+      "closePullRequestTitle": "PR 닫기",
+      "closePrConfirm": "PR #{{number}}을(를) 닫을까요?",
+      "closePrLabel": "PR 닫기",
+      "reopenPullRequestTitle": "PR 다시 열기",
+      "reopenPrConfirm": "PR #{{number}}을(를) 다시 열까요?",
+      "reopenPrLabel": "PR 다시 열기",
+      "closeMergeRequestTitle": "MR 닫기",
+      "closeMrConfirm": "MR #{{number}}을(를) 닫을까요?",
+      "closeMrLabel": "MR 닫기",
+      "reopenMergeRequestTitle": "MR 다시 열기",
+      "reopenMrConfirm": "MR #{{number}}을(를) 다시 열까요?",
+      "reopenMrLabel": "MR 다시 열기",
+      "closeIssueTitle": "이슈 닫기",
+      "closeIssueConfirm": "이슈 #{{number}}을(를) 닫을까요?",
+      "reopenIssueTitle": "이슈 다시 열기",
+      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 열까요?"
+    },
+    "jiraFilters": {
+      "reported": "보고됨"
+    },
+    "repositories": {
+      "count_one": "저장소 {{count}}개",
+      "count_other": "저장소 {{count}}개",
+      "partialLoadFailed_one": "저장소 {{count}}개 중 {{failed}}개를 불러오지 못했습니다.",
+      "partialLoadFailed_other": "저장소 {{count}}개 중 {{failed}}개를 불러오지 못했습니다.",
+      "localHooks": "로컬 훅",
+      "repositoryHooks": "저장소 훅"
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "승인 필요",
+        "assigned": "할당됨",
+        "buildFailed": "빌드 실패",
+        "directlyAddressed": "직접 멘션됨",
+        "marked": "표시됨",
+        "memberAccessRequested": "멤버 액세스 요청됨",
+        "mentioned": "멘션됨",
+        "mergeTrainRemoved": "병합 열차에서 제거됨",
+        "okToMerge": "병합 가능",
+        "reviewRequested": "리뷰 요청됨",
+        "reviewSubmitted": "리뷰 제출됨",
+        "unmergeable": "병합 불가"
+      },
+      "status": {
+        "locked": "잠김",
+        "restricted": "제한됨"
+      },
+      "target": {
+        "gitlabTodo": "GitLab 할 일"
+      }
     }
   },
   "terminal": {
@@ -5995,14 +6371,14 @@
       "all": "모두",
       "closed": "닫힘",
       "done": "완료",
-      "inProgress": "진행중",
+      "inProgress": "진행 중",
       "inReview": "리뷰 중",
       "pinned": "고정됨"
     },
     "workspaceStatus": {
       "todo": "할 일",
       "inProgress": "진행 중",
-      "inReview": "검토 중",
+      "inReview": "리뷰 중",
       "done": "완료"
     }
   },
@@ -6016,6 +6392,10 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "bridge": {
+      "envelopeUngranted": "이 앱 버전에서는 추가 요청 필드를 보낼 수 없습니다. Orca 앱을 업데이트하세요",
+      "requestOversized": "이 작업은 한 번에 전송하는 데이터가 너무 많아 Orca에 전달할 수 없습니다. 더 적은 파일로 시도하세요."
     }
   },
   "automations": {
@@ -6063,8 +6443,8 @@
       "chooseAProjectSetUpOnThisHost": "이 호스트에 설정된 프로젝트를 선택하세요.",
       "newAutomation": "새 자동화",
       "savedTarget": "저장된 대상",
-      "savedWorkspace": "저장된 작업 공간",
-      "loadMoreWorkspaces": "작업 공간 더 불러오기",
+      "savedWorkspace": "저장된 워크스페이스",
+      "loadMoreWorkspaces": "워크스페이스 더 불러오기",
       "installAndEnableAnAgentOnThisHostThenRetry": "이 호스트에 에이전트를 설치하고 활성화한 후 다시 시도하세요.",
       "loadingAutomations": "자동화 불러오는 중…",
       "recentRuns": "최근 실행",
@@ -6090,13 +6470,13 @@
       "chooseHost": "{{host}}의 자동화, 다른 호스트 선택",
       "selectedServerUnavailable": "선택한 서버(사용 불가)",
       "addANameInstructionsAndAnAgent": "이름, 지침, 에이전트를 추가하세요.",
-      "chooseAnExistingWorkspace": "기존 작업 공간을 선택하세요.",
+      "chooseAnExistingWorkspace": "기존 워크스페이스를 선택하세요.",
       "checkTheExtraAgentArguments": "추가 에이전트 인수를 확인하세요.",
       "enterAValidCronOrRRULESchedule": "유효한 Cron 또는 RRULE 일정을 입력하세요.",
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles와 같은 유효한 시간대를 입력하세요.",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "유예 시간은 0 또는 양수의 분이어야 합니다.",
       "precheckTimeoutRange": "사전 검사 제한 시간은 1~{{maximum}}초여야 합니다.",
-      "outcomeUnknown": "호스트가 이 작업을 적용했을 수 있습니다. 다시 시도하기 전에 새로 고쳐 확인하세요.",
+      "outcomeUnknown": "호스트가 이 작업을 적용했을 수 있습니다. 다시 시도하기 전에 새로고침해 확인하세요.",
       "ownerChanged": "이 자동화의 호스트가 변경되었습니다. 계속하기 전에 다시 불러오세요.",
       "targetRemoved": "이 자동화의 SSH 호스트가 제거되어 실행할 수 없습니다. 자동화를 삭제하거나 해당 호스트를 다시 추가하세요.",
       "fencingRequired": "이 자동화는 SSH 호스트에 고정되어 있으므로 요청에 예상 호스트를 지정해야 합니다.",
@@ -6104,8 +6484,8 @@
       "agentDiscoveryUnavailable": "이 프로젝트 호스트에서 에이전트 검색을 사용할 수 없습니다. 저장된 선택은 유지됩니다.",
       "agentVerificationUnavailable": "이 호스트는 이 프로젝트의 에이전트를 확인할 수 없습니다. 호스트를 업데이트하고 다시 시도하세요.",
       "hostUnavailable": "이 호스트에서 자동화를 사용할 수 없습니다. 해당 호스트의 Orca를 업데이트하고 다시 연결하세요.",
-      "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로 고쳐 현재 상태를 확인하세요.",
-      "actionFailed": "호스트에서 이 작업을 완료하지 못했습니다. 새로 고친 후 다시 시도하세요.",
+      "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로고침해 현재 상태를 확인하세요.",
+      "actionFailed": "호스트에서 이 작업을 완료하지 못했습니다. 새로고침한 후 다시 시도하세요.",
       "dispatched": "전송됨",
       "skippedPrecheck": "건너뜀 · 사전 검사",
       "skippedMissedSchedule": "건너뜀 · 예약 시간 지남",
@@ -6178,7 +6558,7 @@
       "scheduledElsewhere": "여기에 저장되어 있지만 원격 런타임에서 실행되도록 예약되어 있습니다.",
       "targetMissing": "SSH 호스트가 더 이상 등록되어 있지 않습니다.",
       "targetReplaced": "SSH 호스트가 삭제된 후 다시 추가되었으므로 이 자동화를 다시 인계받아야 합니다.",
-      "workspaceHostAmbiguous": "작업 공간이 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
+      "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
     },
     "runFailures": {
       "noDispatchHost": "자동화를 시작할 수 있는 Orca 창이 없었습니다.",
@@ -6220,6 +6600,7 @@
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
       "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
       "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
+      "sessionBusy": "세션 사용 중",
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
@@ -6347,11 +6728,11 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
-            "remoteOwnerNotConfigured": "{{server}}에 구성되지 않음",
+            "remoteOwnerNotConfigured": "구성되지 않음",
             "claudeUnknownOnHost": "{{server}}에서 Claude 사용량을 가져올 수 없습니다. 그곳에서 로그인하지 않았거나 API 키 결제를 사용 중일 수 있습니다.",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "f8b8dbed85": "사용량을 확인할 수 없음",
-            "e2c6a4f917": "Grok을 실행하여 새로 고침",
+            "e2c6a4f917": "Grok을 실행하여 새로고침",
             "f90b3d7a16": "새로고침하려면 Kimi를 실행하세요.",
             "0d8d7cfe15": "Claude 세션 대기 중",
             "claude": {
@@ -6366,7 +6747,7 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
-            "1804cd8c3f": "로그인 새로 고치는 중",
+            "1804cd8c3f": "로그인 새로고침 중",
             "bf2e739f18": "로그인할 수 없음",
             "f8f0f9d8cc": "네트워크 문제",
             "minimax": {
@@ -6388,16 +6769,16 @@
               }
             },
             "7ad719c4bf": "제한됨",
-            "e740f92596": "새로 고침 실패",
+            "e740f92596": "새로고침 실패",
             "2c35eca8d4": "사용량을 가져올 수 없습니다.",
             "d1b7f509ac": "Orca를 실행하는 컴퓨터의 터미널에서 grok을 실행하고 시작될 때까지 기다리세요. 메시지가 표시되면 로그인을 완료한 후 사용량 조회를 다시 시도하세요. 채팅 메시지를 보낼 필요는 없습니다.",
             "a37e8c15d4": "Orca를 실행하는 컴퓨터의 터미널에서 kimi를 실행하고 시작될 때까지 기다린 후 사용량 조회를 다시 시도하세요.",
-            "3d3c9c0c1f": "실시간 Claude 터미널이 자격 증명을 교체한 후 Claude 사용량이 새로 고쳐집니다.",
-            "42fdd4da1d": "Claude 로그인을 새로 고치는 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
-            "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로 고칠 수 없습니다.",
+            "3d3c9c0c1f": "실시간 Claude 터미널이 자격 증명을 교체한 후 Claude 사용량이 새로고침됩니다.",
+            "42fdd4da1d": "Claude 로그인을 새로고침 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
+            "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로고침할 수 없습니다.",
             "cabdc2a9e0": "Claude 로그인 자격 증명을 읽을 수 없습니다.",
             "a7517cccb6": "현재 Claude 사용량을 사용할 수 없습니다.",
-            "8418ec448d": "{{value0}} 사용량을 새로 고칠 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
+            "8418ec448d": "{{value0}} 사용량을 새로고침할 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
@@ -6448,7 +6829,7 @@
           "codexNotSignedIn": "Codex에 로그인하지 않았습니다",
           "codexHomeUnavailable": "Codex 홈을 사용할 수 없습니다",
           "wslCodexHomeUnavailable": "{{distro}}의 WSL Codex 홈을 사용할 수 없습니다",
-          "codexRebuildingIndex": "Codex가 세션 색인을 다시 만드는 중입니다. 복구가 끝나면 사용량을 새로 고칩니다",
+          "codexRebuildingIndex": "Codex가 세션 색인을 다시 만드는 중입니다. 복구가 끝나면 사용량을 새로고침합니다",
           "chatgptAuthRequired": "사용량 한도를 읽으려면 ChatGPT 인증이 필요합니다",
           "claudeRateLimited": "지금은 Claude 사용량 요청이 제한되어 있습니다.",
           "claudeUsageUnavailable": "현재 Claude 사용량을 확인할 수 없습니다.",
@@ -6485,7 +6866,7 @@
           "codexResetUnknownOutcome": "Codex 초기화 결과를 알 수 없습니다",
           "codexResetIdempotencyRequired": "Codex 초기화에는 멱등성 키가 필요합니다",
           "noSubscriptionApiKeyBilling": "구독 플랜 없음 — API 키 과금",
-          "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로 고침을 기다립니다.",
+          "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로고침이 대기 중입니다.",
           "unknown": "알 수 없는 오류",
           "geminiOauthDisabled": "설정에서 Gemini CLI OAuth가 비활성화되어 있습니다",
           "geminiCredentialsNotFound": "Gemini CLI 자격 증명을 찾을 수 없습니다",
@@ -6546,7 +6927,7 @@
       "groupBy": "그룹화 기준",
       "showWorkers": "워커 에이전트 표시",
       "unreadOnly": "읽지 않은 항목만",
-      "markAllRead": "모두 읽은 것으로 표시",
+      "markAllRead": "모두 읽음으로 표시",
       "clearFinished": "완료된 항목 지우기",
       "more": "더 보기"
     },
@@ -6722,8 +7103,8 @@
       "chatOpenFailed": "{{name}}에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "chatOpenFailedUnnamed": "사용자의 컴퓨터에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "unreachableSingle": "{{name}}에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
-      "workspaceUnavailable": "이 채팅의 작업 공간을 {{name}}에서 더 이상 사용할 수 없습니다.",
-      "workspaceUnavailableUnnamed": "이 채팅의 작업 공간을 사용자의 컴퓨터에서 더 이상 사용할 수 없습니다.",
+      "workspaceUnavailable": "이 채팅의 워크스페이스를 {{name}}에서 더 이상 사용할 수 없습니다.",
+      "workspaceUnavailableUnnamed": "이 채팅의 워크스페이스를 사용자의 컴퓨터에서 더 이상 사용할 수 없습니다.",
       "needsNewerOrca": "이 링크를 열려면 더 최신 버전이 필요합니다.",
       "itemNotOpened": "열 수 없습니다",
       "itemNotOwner": "이 작업은 소유자의 Orca에서 추적됩니다. 에이전트의 소유자만 열 수 있습니다.",
@@ -7133,8 +7514,6 @@
       "folder": "폴더",
       "copyPath": "경로 복사",
       "pathCopied": "경로 복사됨",
-      "tidyNightLine": "매일 밤 오전 3시 이후",
-      "tidyWeekLine": "일주일에 한 번, 오전 3시 이후",
       "withAccess": "{{service}}: 접근 가능한 사람 {{people}}명",
       "requests_one": "요청 {{count}}개",
       "requests_other": "요청 {{count}}개",
@@ -7167,7 +7546,9 @@
       "copyFailed": "복사하지 못함",
       "deleteDetailNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다.",
       "backToAgent": "에이전트 및 모델로 돌아가기",
-      "useChatDefaults": "채팅 기본값 사용"
+      "useChatDefaults": "채팅 기본값 사용",
+      "tidyEveryDayLine": "매일 {{time}} 이후",
+      "tidyEveryWeekLine": "7일마다 {{time}} 이후"
     },
     "newHomeChat": {
       "action": "새 홈 채팅",
@@ -7263,7 +7644,12 @@
         "workingCount_other": "{{count}}개 작업 중",
         "filterBot": "봇",
         "needsYouCount": "확인 필요 {{count}}개",
-        "workingCount": "{{count}}개 작업 중"
+        "workingCount": "{{count}}개 작업 중",
+        "filterShow": "항목 표시 범위",
+        "filterEverywhere": "모든 곳",
+        "allClearInGroup": "{{group}}에 확인할 항목이 없습니다",
+        "showEverywhere": "모든 곳 표시",
+        "sourceBotSettings": "봇 설정"
       },
       "closeThread": "스레드 닫기",
       "closedThreads": "닫힌 스레드",
@@ -7745,12 +8131,8 @@
       "nowFailed": "정리를 시작하지 못했습니다. 다시 시도하세요.",
       "undoSuperseded": "이 정리 이후 메모리가 바뀌어 그대로 두었습니다.",
       "undoFailed": "정리를 실행 취소하지 못했습니다.",
-      "everyNight": "매일 밤",
-      "everyWeek": "일주일에 한 번",
       "title": "메모리 관리",
-      "on": "밤사이 메모리 정리",
       "turnedOff": "정리가 10회 연속 실패해 꺼졌습니다.",
-      "every": "빈도",
       "lastTidied": "마지막 정리",
       "never": "아직 없음",
       "tidying": "정리 중…",
@@ -7768,12 +8150,20 @@
       "summaryTitle": "마지막 정리",
       "undoStale": "그 뒤로 더 새로운 정리가 실행되었습니다. 실행 취소하기 전에 검토하세요.",
       "backToTidyUp": "메모리 관리로 돌아가기",
-      "footerShort": "메모리 파일만 변경합니다. 에이전트 요금제 사용량이 듭니다.",
       "undoNoteShort": "MEMORY.md를 이 정리 전 상태로 되돌립니다.",
       "merged_one": "중복된 {{count}}줄 병합됨",
       "filed_one": "{{count}}줄을 memory/{{topic}}.md에 정리함",
       "moved_one": "오래된 {{count}}줄을 아카이브로 이동함",
-      "readChats_one": "채팅 {{count}}개 읽음"
+      "readChats_one": "채팅 {{count}}개 읽음",
+      "everyDay": "매일",
+      "everySevenDays": "7일마다",
+      "everyDayAfter": "매일 {{time}} 이후",
+      "everySevenDaysAfter": "7일마다 {{time}} 이후",
+      "usesComputerClock": "컴퓨터 시계를 사용합니다.",
+      "onLabel": "메모리 정리",
+      "schedule": "일정",
+      "repeat": "반복",
+      "runAfter": "실행 시각"
     },
     "items": {
       "chat": {
@@ -8025,9 +8415,9 @@
         "replaced": "에이전트가 새 질문을 했습니다. 읽은 다음 답장하세요.",
         "replacedByNewer": "새 질문으로 대체됨",
         "skipped": "건너뜀",
-        "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
-        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
-        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
+        "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있습니다. 일부를 제거하고 다시 시도하세요.",
+        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있습니다. 일부를 제거하고 다시 시도하세요.",
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있습니다. 답변을 줄이고 다시 시도하세요.",
         "sending": "보내는 중…"
       },
       "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
@@ -8824,7 +9214,7 @@
         "supabase": "데이터베이스 조회 및 프로젝트 관리",
         "neon": "SQL 실행 및 Postgres 브랜치 관리",
         "netlify": "사이트 배포 및 빌드 확인",
-        "gitlab": "이슈와 병합 요청 읽기 및 업데이트",
+        "gitlab": "이슈와 MR 읽기 및 업데이트",
         "context7": "코드 라이브러리의 최신 문서와 예제",
         "atlassian": "Jira 이슈와 Confluence 페이지",
         "notion": "페이지 검색, 읽기, 편집",
@@ -9008,7 +9398,9 @@
         "off": "꺼짐",
         "suggested": "추천 · {{when}}",
         "memoryIndex": "공유된 메모와 함께 포함되는 메모리 색인",
-        "flagIn": "{{where}}에 {{flag}}"
+        "flagIn": "{{where}}에 {{flag}}",
+        "files_one": "파일 {{count}}개",
+        "files_other": "파일 {{count}}개"
       },
       "lines": "{{count}}줄",
       "backToSharing": "공유로 돌아가기",
@@ -9137,7 +9529,12 @@
       "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
-    "newAgentChatUnavailable": "사용할 수 없음"
+    "newAgentChatUnavailable": "사용할 수 없음",
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
+      "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
+      "notSent": "전송되지 않았습니다. 다시 시도하세요."
+    }
   },
   "sidebar": {
     "cardSlot": {
@@ -9350,5 +9747,25 @@
       "copied": "URL 복사됨",
       "copyUrl": "이미지 URL 복사"
     }
+  },
+  "hosts": {
+    "endpointLabel": {
+      "unknown": "알 수 없는 엔드포인트"
+    }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "가장 어렵고 오래 걸리는 작업에 가장 뛰어난 모델",
+      "claudeHaiku": "빠른 답변에 가장 빠른 모델",
+      "claudeOpus": "일상적인 복잡한 작업에 가장 적합",
+      "claudeSonnet": "일상적인 반복 작업에 효율적",
+      "grok45": "xAI의 이전 세대 프런티어 모델",
+      "grok46": "xAI의 직전 프런티어 모델",
+      "grok47": "xAI의 최신 프런티어 모델"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca가 이 서버를 제거했습니다. 다음 메시지를 보내면 이 서버 없이 채팅이 다시 시작됩니다.",
+    "transcriptUnavailable": "대화 기록을 사용할 수 없음"
   }
 }

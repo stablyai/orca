@@ -80,6 +80,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           fetch-tags: true
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Resolve the source commit
@@ -110,7 +114,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Compute RC slot
         id: slot
@@ -511,10 +515,20 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
-          # Version recovery needs complete history and tags, but not historical file contents.
+          # Version recovery needs complete history and tags, but only package.json and skill-manifest inputs in the working tree.
           filter: blob:none
           # Fetch unpublished tags for version recovery; hidden tags can recreate/overwrite an existing version.
           fetch-tags: true
+          sparse-checkout: |
+            /package.json
+            /config/tsconfig.relay.json
+            /config/scripts/skills/
+            /config/scripts/git/pr-diff-base/
+            /skills/
+            /resources/skills/
+            /src/shared/skills/bundled/
+            /src/main/skills/bundled-skill-install/
+          sparse-checkout-cone-mode: false
           # prepare pushes nothing and runs release-source code, so keep the write token out of git config.
           persist-credentials: false
 
@@ -532,7 +546,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
+          package-manager-cache: false
 
       - name: Configure git author
         run: |
@@ -1020,8 +1034,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
+          package-manager-cache: false
 
       # Why: Linux terminal golden E2E uses the same native install path as
       # release CI, which needs pnpm to bypass its non-executable gyp_main.py.
@@ -1842,12 +1855,12 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          x64_required=(
+          x64_core_required=(
             orca-windows-setup.exe
             orca-windows-setup.exe.blockmap
             latest.yml
           )
-          arm64_required=(
+          arm64_core_required=(
             orca-windows-setup-arm64.exe
             orca-windows-setup-arm64.exe.blockmap
             latest-arm64.yml
@@ -1857,10 +1870,15 @@ jobs:
           release_assets="$(jq -rb --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[] | select(.size > 0 and (.state == null or .state == "uploaded")) | .name' <<<"$releases_json" | tr -d '\r')"
           expected_version="${TAG#v}"
 
+          read_draft_asset_id() {
+            local asset_name="$1"
+            jq -rb --arg tag "$TAG" --arg name "$asset_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | tr -d '\r' | head -n 1
+          }
+
           read_draft_manifest_meta() {
             local manifest_name="$1"
             local asset_id manifest_text version size
-            asset_id="$(jq -rb --arg tag "$TAG" --arg name "$manifest_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | tr -d '\r' | head -n 1)"
+            asset_id="$(read_draft_asset_id "$manifest_name")"
             if [ -z "$asset_id" ]; then
               printf '\t\n'
               return 0
@@ -1871,13 +1889,35 @@ jobs:
             printf '%s\t%s\n' "$version" "$size"
           }
 
+          draft_manifests_match() {
+            local left_id right_id tmp_left tmp_right status
+            left_id="$(read_draft_asset_id "$1")"
+            right_id="$(read_draft_asset_id "$2")"
+            if [ -z "$left_id" ] || [ -z "$right_id" ]; then
+              return 1
+            fi
+            tmp_left="$(mktemp)"
+            tmp_right="$(mktemp)"
+            if ! gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$left_id" >"$tmp_left" ||
+              ! gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$right_id" >"$tmp_right"; then
+              rm -f "$tmp_left" "$tmp_right"
+              echo "::error::Failed to download draft manifests ($1, $2) from GitHub API; aborting rerun-gate rather than risking duplicate SignPath signing."
+              exit 1
+            fi
+            cmp -s "$tmp_left" "$tmp_right"
+            status=$?
+            rm -f "$tmp_left" "$tmp_right"
+            return "$status"
+          }
+
           read_draft_asset_size() {
             local asset_name="$1"
             jq -rb --arg tag "$TAG" --arg name "$asset_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .size' <<<"$releases_json" | tr -d '\r' | head -n 1
           }
 
           missing_x64=()
-          for asset in "${x64_required[@]}"; do
+          repair_x64_bridge="false"
+          for asset in "${x64_core_required[@]}"; do
             if ! grep -Fxq "$asset" <<<"$release_assets"; then
               missing_x64+=("$asset")
             fi
@@ -1892,13 +1932,16 @@ jobs:
             elif [ -z "$x64_manifest_size" ] || [ "$x64_manifest_size" != "$x64_exe_size" ]; then
               echo "Draft $TAG has mismatched latest.yml size '${x64_manifest_size:-<missing>}' vs orca-windows-setup.exe '${x64_exe_size:-<missing>}'; treating x64 assets as missing."
               missing_x64+=("orca-windows-setup.exe(size-mismatch)")
+            elif ! grep -Fxq "stable.yml" <<<"$release_assets" || ! draft_manifests_match "latest.yml" "stable.yml"; then
+              echo "Draft $TAG has valid x64 core triple but missing/mismatched stable.yml; repairing bridge manifest without re-signing."
+              repair_x64_bridge="true"
             fi
           fi
 
-          missing_arm64=()
-          for asset in "${arm64_required[@]}"; do
+          missing_arm64_core=()
+          for asset in "${arm64_core_required[@]}"; do
             if ! grep -Fxq "$asset" <<<"$release_assets"; then
-              missing_arm64+=("$asset")
+              missing_arm64_core+=("$asset")
             fi
           done
 
@@ -1908,7 +1951,9 @@ jobs:
             sign_x64="false"
           fi
 
+          repair_arm64_bridge="false"
           if [ "$RELEASE_WINDOWS_ARM64" = "true" ]; then
+            missing_arm64=("${missing_arm64_core[@]}")
             # Opt-in recovery must replace carried-forward or partially-clobbered ARM64 assets on draft $TAG.
             if [ "${#missing_arm64[@]}" -eq 0 ]; then
               arm64_meta="$(read_draft_manifest_meta "latest-arm64.yml")"
@@ -1920,6 +1965,9 @@ jobs:
               elif [ -z "$arm64_manifest_size" ] || [ "$arm64_manifest_size" != "$arm64_exe_size" ]; then
                 echo "Draft $TAG has mismatched latest-arm64.yml size '${arm64_manifest_size:-<missing>}' vs orca-windows-setup-arm64.exe '${arm64_exe_size:-<missing>}'; treating ARM64 assets as missing so opt-in signing replaces them."
                 missing_arm64+=("orca-windows-setup-arm64.exe(size-mismatch)")
+              elif ! grep -Fxq "stable-arm64.yml" <<<"$release_assets" || ! draft_manifests_match "latest-arm64.yml" "stable-arm64.yml"; then
+                echo "Draft $TAG has valid fresh ARM64 core triple but missing/mismatched stable-arm64.yml; repairing bridge manifest without re-signing."
+                repair_arm64_bridge="true"
               fi
             fi
             if [ "${#missing_arm64[@]}" -gt 0 ]; then
@@ -1933,11 +1981,12 @@ jobs:
           else
             sign_arm64="false"
             missing_signed=("${missing_x64[@]}")
-            if [ "${#missing_arm64[@]}" -gt 0 ]; then
+            if [ "${#missing_arm64_core[@]}" -gt 0 ]; then
               carry_forward="true"
               verify_draft_arm64="false"
             else
-              # Validate the full existing triple (manifest, blockmap, streamed exe SHA-512) before reusing it.
+              # Validate the full existing triple (manifest, blockmap, streamed exe SHA-512) before reusing it;
+              # if only stable-arm64.yml is absent or mismatched on a valid fresh/carried triple, repair it without overwriting the exe.
               carry_forward="false"
               verify_draft_arm64="true"
             fi
@@ -1954,6 +2003,8 @@ jobs:
             echo "signing_arches=$signing_arches"
             echo "carry_forward_arm64=$carry_forward"
             echo "verify_draft_arm64=$verify_draft_arm64"
+            echo "repair_x64_bridge=$repair_x64_bridge"
+            echo "repair_arm64_bridge=$repair_arm64_bridge"
           } >> "$GITHUB_OUTPUT"
 
           if [ "${#missing_signed[@]}" -eq 0 ]; then
@@ -1973,7 +2024,7 @@ jobs:
           echo "run_signing=true" >> "$GITHUB_OUTPUT"
 
       - name: Restore release scripts and composite actions from the workflow ref
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
         shell: bash
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
@@ -1983,13 +2034,13 @@ jobs:
           git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/publication/windows-arm64-carry-forward.mjs config/scripts/release/publication/windows-arm64-manifest.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
 
       - name: Setup pnpm
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
         uses: pnpm/setup@v2
         with:
           install: false
 
       - name: Setup Node.js
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -2008,7 +2059,10 @@ jobs:
           VERIFY_DRAFT_ARM64: ${{ steps.rerun-gate.outputs.verify_draft_arm64 }}
         run: |
           if ($env:VERIFY_DRAFT_ARM64 -eq 'true') {
-            $verifyArgs = @('config/scripts/release/publication/windows-arm64-carry-forward.mjs', 'verify-draft', $env:TAG)
+            if (Test-Path -LiteralPath 'repaired-arm64-manifest') {
+              Remove-Item -LiteralPath 'repaired-arm64-manifest' -Recurse -Force
+            }
+            $verifyArgs = @('config/scripts/release/publication/windows-arm64-carry-forward.mjs', 'verify-draft', $env:TAG, '--repair-bridge-manifest-dir', 'repaired-arm64-manifest')
             $verifyState = 'error'
             for ($attempt = 1; $attempt -le 3; $attempt++) {
               & node @verifyArgs
@@ -2072,7 +2126,7 @@ jobs:
           if ($signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*') {
             throw "Unexpected Windows signer for carried-forward ${installerPath}: $($signature.SignerCertificate.Subject)"
           }
-          Get-Item 'carried-arm64/orca-windows-setup-arm64.exe', 'carried-arm64/orca-windows-setup-arm64.exe.blockmap', 'carried-arm64/latest-arm64.yml'
+          Get-Item 'carried-arm64/orca-windows-setup-arm64.exe', 'carried-arm64/orca-windows-setup-arm64.exe.blockmap', 'carried-arm64/latest-arm64.yml', 'carried-arm64/stable-arm64.yml'
           $signature.SignerCertificate | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint
           $manifestLine = (Get-Content -LiteralPath 'carried-arm64/latest-arm64.yml' | Where-Object { $_ -match '^version:\s*' } | Select-Object -First 1)
           $carriedVersion = if ($manifestLine) { ($manifestLine -replace '^version:\s*', '').Trim().Trim("'").Trim('"') } else { 'unknown' }
@@ -3011,10 +3065,10 @@ jobs:
         run: |
           $targets = @()
           if ($env:SIGN_X64 -eq 'true') {
-            $targets += @{ Arch = 'x64'; Installer = 'orca-windows-setup.exe'; Manifest = 'latest.yml' }
+            $targets += @{ Arch = 'x64'; Installer = 'orca-windows-setup.exe'; Manifest = 'latest.yml'; BridgeManifest = 'stable.yml' }
           }
           if ($env:SIGN_ARM64 -eq 'true') {
-            $targets += @{ Arch = 'arm64'; Installer = 'orca-windows-setup-arm64.exe'; Manifest = 'latest-arm64.yml' }
+            $targets += @{ Arch = 'arm64'; Installer = 'orca-windows-setup-arm64.exe'; Manifest = 'latest-arm64.yml'; BridgeManifest = 'stable-arm64.yml' }
           }
 
           foreach ($t in $targets) {
@@ -3026,6 +3080,7 @@ jobs:
             $installerPath = "dist/$($t.Installer)"
             $blockmapPath = "$installerPath.blockmap"
             $manifestPath = "dist/$($t.Manifest)"
+            $bridgeManifestPath = "dist/$($t.BridgeManifest)"
 
             Copy-Item -Path $signedInstaller.FullName -Destination $installerPath -Force
             node config/scripts/desktop-distribution/windows/generate-windows-blockmap.mjs $installerPath $blockmapPath
@@ -3052,6 +3107,11 @@ jobs:
             $latestYml = $latestYml -replace '(?m)^    size: \d+$', "    size: $($installer.Length)"
             $latestYml = $latestYml -replace '(?m)^    blockMapSize: \d+$', "    blockMapSize: $($blockmap.Length)"
             Set-Content -Path $manifestPath -Value $latestYml -NoNewline
+            # Bridge releases publish byte-identical stable*.yml alongside latest*.yml.
+            Copy-Item -LiteralPath $manifestPath -Destination $bridgeManifestPath -Force
+            if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $bridgeManifestPath -Algorithm SHA256).Hash) {
+              throw "$bridgeManifestPath is not byte-identical to $manifestPath."
+            }
 
             $signature = Get-AuthenticodeSignature -FilePath $installerPath
             if ($signature.Status -ne 'Valid') {
@@ -3060,7 +3120,7 @@ jobs:
             if ($signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*') {
               throw "Unexpected Windows signer for $($t.Installer): $($signature.SignerCertificate.Subject)"
             }
-            Get-Item $installerPath, $blockmapPath, $manifestPath
+            Get-Item $installerPath, $blockmapPath, $manifestPath, $bridgeManifestPath
             $signature.SignerCertificate | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint
           }
 
@@ -3264,7 +3324,7 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup.exe" "dist/orca-windows-setup.exe.blockmap" "dist/latest.yml" --clobber --repo "${{ github.repository }}"
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup.exe" "dist/orca-windows-setup.exe.blockmap" "dist/latest.yml" "dist/stable.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -3275,7 +3335,7 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup-arm64.exe" "dist/orca-windows-setup-arm64.exe.blockmap" "dist/latest-arm64.yml" --clobber --repo "${{ github.repository }}"
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup-arm64.exe" "dist/orca-windows-setup-arm64.exe.blockmap" "dist/latest-arm64.yml" "dist/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -3286,12 +3346,52 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "carried-arm64/orca-windows-setup-arm64.exe" "carried-arm64/orca-windows-setup-arm64.exe.blockmap" "carried-arm64/latest-arm64.yml" --clobber --repo "${{ github.repository }}"
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "carried-arm64/orca-windows-setup-arm64.exe" "carried-arm64/orca-windows-setup-arm64.exe.blockmap" "carried-arm64/latest-arm64.yml" "carried-arm64/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Publish repaired Windows ARM64 bridge manifest
+        if: steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true'
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 5
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "repaired-arm64-manifest/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Repair missing or mismatched Windows bridge manifests on draft
+        if: steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          REPAIR_X64: ${{ steps.rerun-gate.outputs.repair_x64_bridge }}
+          REPAIR_ARM64: ${{ steps.rerun-gate.outputs.repair_arm64_bridge }}
+        run: |
+          set -euo pipefail
+          mkdir -p repaired-bridge-manifests
+          releases_json="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
+          repair_manifest() {
+            local source_name="$1" bridge_name="$2" asset_id
+            asset_id="$(jq -rb --arg tag "$TAG" --arg name "$source_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | tr -d '\r' | head -n 1)"
+            if [ -z "$asset_id" ]; then
+              echo "::error::Cannot repair $bridge_name on $TAG: $source_name asset not found."
+              exit 1
+            fi
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" >"repaired-bridge-manifests/$bridge_name"
+            gh release upload "$TAG" "repaired-bridge-manifests/$bridge_name" --clobber --repo "$GITHUB_REPOSITORY"
+          }
+          if [ "$REPAIR_X64" = "true" ]; then
+            repair_manifest "latest.yml" "stable.yml"
+          fi
+          if [ "$REPAIR_ARM64" = "true" ]; then
+            repair_manifest "latest-arm64.yml" "stable-arm64.yml"
+          fi
+
       - name: Verify release remains draft after artifact upload
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true' || steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

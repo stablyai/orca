@@ -1,4 +1,8 @@
-import { normalizeAbsolutePath } from '../../file-links/file-link-path-normalization'
+import {
+  normalizeAbsolutePath,
+  type NormalizeAbsolutePathOptions
+} from '../../file-links/file-link-path-normalization'
+import { sliceCandidatePastRootSegments } from '../../file-access/cross-platform-path'
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import {
@@ -16,7 +20,7 @@ import {
   growSpacedPathRanges
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
-import { withTerminalLineSuffix } from './terminal-file-link-line-suffix'
+import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
@@ -178,8 +182,7 @@ export function extractTerminalFileLinkReadings(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
-  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
-    withTerminalLineSuffix(link, markdown.remainingText)
+  const withLine = createTerminalLineSuffixReader(markdown.remainingText)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
@@ -220,9 +223,13 @@ function descendantPrefix(normalizedPath: string): string {
   return normalizedPath.endsWith('/') ? normalizedPath : `${normalizedPath}/`
 }
 
-export function isPathInsideWorktree(filePath: string, worktreePath: string): boolean {
-  const normalizedFile = normalizeAbsolutePath(filePath)
-  const normalizedWorktree = normalizeAbsolutePath(worktreePath)
+export function isPathInsideWorktree(
+  filePath: string,
+  worktreePath: string,
+  options?: NormalizeAbsolutePathOptions
+): boolean {
+  const normalizedFile = normalizeAbsolutePath(filePath, options)
+  const normalizedWorktree = normalizeAbsolutePath(worktreePath, options)
   if (
     !normalizedFile ||
     !normalizedWorktree ||
@@ -236,9 +243,13 @@ export function isPathInsideWorktree(filePath: string, worktreePath: string): bo
   return normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
 }
 
-export function toWorktreeRelativePath(filePath: string, worktreePath: string): string | null {
-  const normalizedFile = normalizeAbsolutePath(filePath)
-  const normalizedWorktree = normalizeAbsolutePath(worktreePath)
+export function toWorktreeRelativePath(
+  filePath: string,
+  worktreePath: string,
+  options?: NormalizeAbsolutePathOptions
+): string | null {
+  const normalizedFile = normalizeAbsolutePath(filePath, options)
+  const normalizedWorktree = normalizeAbsolutePath(worktreePath, options)
   if (
     !normalizedFile ||
     !normalizedWorktree ||
@@ -254,5 +265,5 @@ export function toWorktreeRelativePath(filePath: string, worktreePath: string): 
   ) {
     return null
   }
-  return normalizedFile.normalized.slice(descendantPrefix(normalizedWorktree.normalized).length)
+  return sliceCandidatePastRootSegments(normalizedWorktree.comparisonKey, normalizedFile.normalized)
 }

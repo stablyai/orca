@@ -13,7 +13,10 @@ import {
   useCommandInputActiveDescendant
 } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
-import type { SkillInstallWorkspaceChoice } from './skill-install-workspace-choices'
+import {
+  searchSkillInstallWorkspaceChoices,
+  type SkillInstallWorkspaceChoice
+} from './skill-install-workspace-choices'
 
 // Why: `py-2` around a 20px text line; fixed so rows never need measuring.
 const CHOICE_OPTION_HEIGHT = 36
@@ -43,22 +46,6 @@ function choiceKey(choice: SkillInstallWorkspaceChoice): string {
   return `${choice.kind}:${choice.id}`
 }
 
-function searchChoices(
-  choices: readonly SkillInstallWorkspaceChoice[],
-  query: string
-): readonly SkillInstallWorkspaceChoice[] {
-  const trimmed = query.trim().toLowerCase()
-  if (!trimmed) {
-    return choices
-  }
-  const terms = trimmed.split(/\s+/)
-  return choices.filter((choice) => {
-    const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
-    const searchTarget = `${choice.label} ${kindLabel}`.toLowerCase()
-    return terms.every((term) => searchTarget.includes(term))
-  })
-}
-
 function SkillInstallWorkspaceChoiceList({
   choices,
   value,
@@ -83,7 +70,10 @@ function SkillInstallWorkspaceChoiceList({
   const listRef = useRef<HTMLDivElement | null>(null)
   const optionIdPrefix = `${useId()}option`
 
-  const filteredChoices = useMemo(() => searchChoices(choices, query), [choices, query])
+  const filteredChoices = useMemo(
+    () => searchSkillInstallWorkspaceChoices(choices, query),
+    [choices, query]
+  )
   const choiceKeys = useMemo(() => filteredChoices.map(choiceKey), [filteredChoices])
   const indexByKey = useMemo(
     () => new Map(choiceKeys.map((key, index) => [key, index])),

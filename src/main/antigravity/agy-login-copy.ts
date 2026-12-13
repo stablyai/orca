@@ -14,6 +14,7 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
+import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
 const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
@@ -46,6 +47,7 @@ async function sweepTemps(folder: string): Promise<void> {
 export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void> {
   await Promise.all([
     rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
+    rm(join(folder, AGY_UNIFIED_SESSION_FLAG), { recursive: true, force: true, maxRetries: 3 }),
     sweepTemps(folder)
   ])
 }
@@ -58,13 +60,26 @@ export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void
 export function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
-  google: boolean
+  google: boolean,
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean | 'pending'> {
-  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google)
+  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google, env)
 }
 
-/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method. */
+/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method,
+ *  and agy's unified session flag where that login is in the macOS keychain. */
 export async function copyAgyLoginIntoAppDataDir(
+  folder: string,
+  userHome: string,
+  google: boolean,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<boolean | 'pending'> {
+  const copied = await copyAgyLoginFile(folder, userHome, google)
+  await syncAgyUnifiedSessionFlag(folder, userHome, google, env)
+  return copied
+}
+
+async function copyAgyLoginFile(
   folder: string,
   userHome: string,
   google: boolean

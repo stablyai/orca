@@ -5,7 +5,8 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { LarkBridge } from './lark-bridge'
-import { recallAnsweredTurnCards, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
+import { recallAnsweredTurnCards } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import { larkReplyAccount } from './lark-reply-drainer'
@@ -224,5 +225,19 @@ describe('LarkBridge status card recall', () => {
     await recalling
 
     expect(turn.statusMessageId).toBe('om_card_b')
+  })
+
+  it('closes a status card only once when drainReplies and turn-ended race concurrently', async () => {
+    const { bridge, routed, owed, deleted, endTurn, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+
+    // Fire drainReplies and turn-ended together without awaiting between them.
+    const draining = bridge.drainReplies(APP)
+    endTurn()
+    await draining
+
+    expect(deleted).toEqual(['om_card_1'])
+    close()
   })
 })

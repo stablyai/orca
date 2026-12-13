@@ -1,7 +1,6 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
-import { resolveAppImageCacheKey } from '../../shared/desktop-distribution/appimage/appimage-cache-identity'
 import { CliInstaller } from '../cli/cli-installer'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import {
@@ -28,7 +27,7 @@ import {
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
 import { isWslDistroNotFoundFailure } from '../wsl/discovery/wsl-distro-unsupported'
-import { resolveAppImageRuntimeIdentity } from '../updater/linux-package/appimage-runtime-identity'
+import { openAppImageRuntimeIdentity } from '../updater/linux-package/appimage-runtime-identity'
 
 const APPIMAGE_REPAIR_RETRY_MS = 30_000
 const localCliRegistrationQueues = new Map<string, Promise<void>>()
@@ -41,17 +40,18 @@ function resolveStaleAppImageRepairKey(status: CliInstallStatus): string | null 
   if (status.state !== 'stale') {
     return null
   }
-  const runtimeIdentity = resolveAppImageRuntimeIdentity()
+  const runtimeIdentity = openAppImageRuntimeIdentity()
   if (!runtimeIdentity) {
     return null
   }
-  const cacheKey = resolveAppImageCacheKey(runtimeIdentity.appImagePath)
-  if (!cacheKey) {
-    return null
+  try {
+    const cacheKey = runtimeIdentity.descriptor.cacheKey
+    return [status.commandPath, status.launcherPath, runtimeIdentity.appImagePath, cacheKey].join(
+      '\0'
+    )
+  } finally {
+    runtimeIdentity.descriptor.close()
   }
-  return [status.commandPath, status.launcherPath, runtimeIdentity.appImagePath, cacheKey].join(
-    '\0'
-  )
 }
 
 function normalizeWslCliDistro(args?: { distro?: string | null }): string | undefined {

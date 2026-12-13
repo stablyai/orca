@@ -47,6 +47,13 @@ export async function attachOrcadRuntimeServices(args: {
   registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
+  // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
+  const { setRepoRemoteClientNotifier } = await import('../../ipc/repos/repos-changed-notification')
+  setRepoRemoteClientNotifier(runtime)
+  const { startLazyFolderRepoGitUpgradeWatch, stopLazyFolderRepoGitUpgradeWatch } =
+    await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
+  startLazyFolderRepoGitUpgradeWatch(store, null)
+  registerCleanup(stopLazyFolderRepoGitUpgradeWatch)
   const { wireGitHubIssueLinkTitleFill } =
     await import('../../github/workspace-links/github-issue-link-title-wiring')
   registerCleanup(wireGitHubIssueLinkTitleFill(store, runtime))

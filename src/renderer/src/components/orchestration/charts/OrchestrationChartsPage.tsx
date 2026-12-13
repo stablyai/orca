@@ -9,9 +9,10 @@ import type {
 } from '../../../../../shared/orchestration/charts/chart-schema'
 import { serializeChartToYaml } from '../../../../../shared/orchestration/charts/chart-yaml-codec'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartInspectorPanel } from './ChartInspectorPanel'
@@ -45,11 +46,11 @@ export default function OrchestrationChartsPage({
 }: OrchestrationChartsPageProps): React.JSX.Element {
   const t = useTranslate()
   const activeView = useAppStore((s) => s.activeView)
-  const closeOrchestrationPage = useAppStore((s) => s.closeOrchestrationPage)
+  const closeOrchestrationPage = appStoreActions.closeOrchestrationPage
   const activeRunId = useAppStore((s) => s.activeOrchestrationRunId)
-  const setActiveRunId = useAppStore((s) => s.setActiveOrchestrationRunId)
+  const setActiveRunId = appStoreActions.setActiveOrchestrationRunId
   const selectedChartId = useAppStore((s) => s.selectedOrchestrationChartId)
-  const setSelectedChartId = useAppStore((s) => s.setSelectedOrchestrationChartId)
+  const setSelectedChartId = appStoreActions.setSelectedOrchestrationChartId
   const workspaceSummary = useAppStore(
     useShallow((s) => {
       const resolved = resolveActiveChartWorkspace(s)

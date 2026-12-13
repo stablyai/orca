@@ -21,7 +21,8 @@ export async function importPulledPeerMailItem(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   environmentId: string,
-  item: z.infer<typeof PeerMailItem> | PulledPeerMailItem
+  item: z.infer<typeof PeerMailItem> | PulledPeerMailItem,
+  replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
 ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
   if (getRemoteRunLink(db, item.conversationId)) {
     const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
@@ -32,6 +33,6 @@ export async function importPulledPeerMailItem(
       onAttemptSettled: (settlement) => notifySettledRemoteWorker(runtime, db, settlement)
     })
   }
-  const stored = storePulledPeerReply(runtime, db, environmentId, item)
+  const stored = storePulledPeerReply(runtime, db, environmentId, item, replyOptions)
   return stored ? { to: stored.to_handle, type: stored.type } : undefined
 }

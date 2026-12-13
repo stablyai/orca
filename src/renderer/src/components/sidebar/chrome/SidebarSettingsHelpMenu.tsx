@@ -1,6 +1,5 @@
 import React from 'react'
 import { CircleHelp, Settings } from 'lucide-react'
-import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -9,6 +8,7 @@ import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progres
 import { useTranslate } from '@/i18n/use-translate'
 import type { SetupMilestones } from './help-menu-controller'
 import { HelpMenu } from './HelpMenu'
+import { appStoreActions } from '@/store/actions'
 
 export function SettingsTooltipLabel(): React.JSX.Element {
   const t = useTranslate()
@@ -40,7 +40,7 @@ export function useSetupMilestones(): SetupMilestones | null {
 
 export function SidebarSettingsHelpMenu(): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const openSettingsPage = appStoreActions.openSettingsPage
   const milestones = useSetupMilestones()
   return (
     <div className="flex items-center gap-1">

@@ -4,9 +4,12 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { useAppStore } from '../../../store/index'
 import {
   AccountUsageGauge,
-  AccountUsageNotChecked
+  AccountUsageReading,
+  AccountUsageUnavailable,
+  isClaudeAccountNotChecked
 } from '../../status-bar/accounts/AccountUsageGauge'
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
@@ -95,7 +98,7 @@ export function AccountCardUsage({
   isRefreshing,
   onRefresh,
   refreshDisabled = false,
-  showNotChecked = false,
+  unreadAccountId,
   reset,
   t = translate
 }: {
@@ -104,11 +107,19 @@ export function AccountCardUsage({
   isRefreshing: boolean
   onRefresh?: () => void
   refreshDisabled?: boolean
-  showNotChecked?: boolean
+  /** Local Claude account whose missing reading shows as reading or unavailable. */
+  unreadAccountId?: string
   reset?: AccountCardResetAction | null
   t?: Translate
 }): React.JSX.Element | null {
   const [now, setNow] = useState(() => Date.now())
+  const accountReadInFlight = useAppStore((s) =>
+    unreadAccountId === undefined || (reading && !isClaudeAccountNotChecked(reading))
+      ? false
+      : s.rateLimits.inactiveClaudeAccounts.some(
+          (account) => account.accountId === unreadAccountId && account.isFetching
+        )
+  )
   const showReset = Boolean(reset && (reset.canRedeem || reset.isRedeeming || reset.failed))
   const showRefresh = Boolean(onRefresh && needsAccountUsageRefresh(reading, now))
   const nextResetAt = onRefresh && !showRefresh ? getNextAccountUsageResetAt(reading, now) : null
@@ -127,14 +138,20 @@ export function AccountCardUsage({
     }
   }, [nextResetAt])
 
-  const gauge = reading ? (
-    <AccountUsageGauge
-      limits={reading}
-      isFetching={isRefreshing || reading.status === 'fetching'}
-    />
-  ) : showNotChecked ? (
-    <AccountUsageNotChecked />
-  ) : null
+  const readInFlight = isRefreshing || accountReadInFlight
+  const lapsedWhileReading =
+    unreadAccountId !== undefined && readInFlight && isClaudeAccountNotChecked(reading)
+  const gauge =
+    reading && !lapsedWhileReading ? (
+      <AccountUsageGauge
+        limits={reading}
+        isFetching={isRefreshing || reading.status === 'fetching'}
+      />
+    ) : unreadAccountId === undefined ? null : readInFlight ? (
+      <AccountUsageReading />
+    ) : (
+      <AccountUsageUnavailable />
+    )
 
   if (!showReset && !showRefresh && !gauge) {
     return null

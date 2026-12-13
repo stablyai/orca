@@ -8,7 +8,6 @@ export type SettingsNavigationBuildOptions = {
   isMac: boolean
   isWindows: boolean
   isLocalWindowsHost: boolean
-  isWindowsTerminalHost: boolean
   isWebClient: boolean
   /** Settings › Bots › Enable bots. */
   botsEnabled: boolean
@@ -17,6 +16,7 @@ export type SettingsNavigationBuildOptions = {
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
   showWorkspaceCardLayout: boolean
+  showPluginIconTheme?: boolean
   worktreeCardStyleInSettings: boolean
   /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
   floatingWorkspaceInSettings: boolean

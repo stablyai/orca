@@ -28,6 +28,7 @@ import {
   runtimeEnvironmentChangedFailure,
   runtimeEnvironmentRevisionFailure
 } from '../requests/runtime-environment-revision-guard'
+import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
@@ -70,6 +71,17 @@ export function relayedWslHostRefusal(
           'The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.'
         )
   }
+}
+
+/** Paired and not disconnected by its user, just not answering now: what it last listed stands.
+ *  One that refused this client or was retired (blocked, revoked) is not offline: its hosts go. */
+export function relayedWslMachineOffline(pairedEnvironmentId: string): boolean {
+  const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)
+  return (
+    !isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId) &&
+    snapshot?.verification !== 'verified' &&
+    !isRuntimeHostContactRevoked({ snapshot })
+  )
 }
 
 // The team update policy gates a host's updates in the window that owns that host; this one

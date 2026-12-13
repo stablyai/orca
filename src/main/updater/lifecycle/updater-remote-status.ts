@@ -10,6 +10,7 @@ import {
   type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
+import { hasAppImagePathEnvironment } from '../linux-package/appimage-runtime-identity'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
@@ -39,7 +40,12 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       this.updateInstallMode === 'unsupported-headless-serve' ||
       linuxPackageType === 'deb' ||
       linuxPackageType === 'rpm' ||
-      linuxPackageType === 'unusable'
+      linuxPackageType === 'unusable' ||
+      // Without $APPIMAGE (e.g. a distro package of the extracted tree) the native updater is
+      // inactive: its checks resolve with no result, which clients would read as "up to date".
+      (process.platform === 'linux' &&
+        linuxPackageType === 'non-root' &&
+        !hasAppImagePathEnvironment())
     ) {
       return {
         installMode: this.updateInstallMode,

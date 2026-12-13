@@ -52,6 +52,7 @@ import {
   AutomaticAccountSwitchingSetting,
   useAutomaticAccountSwitching
 } from './providers/AutomaticAccountSwitchingSetting'
+import { appStoreActions } from '@/store/actions'
 
 export function AccountsPane({
   settings,
@@ -74,8 +75,8 @@ export function AccountsPane({
   const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
   const deepSeekRateLimits = useAppStore((s) => s.rateLimits.deepseek)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const fetchSettings = appStoreActions.fetchSettings
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
     new Set()

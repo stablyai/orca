@@ -6,7 +6,10 @@ import type {
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
-import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
+import {
+  bindCoordinatorMutationPayload,
+  workerReportSettings
+} from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
@@ -100,12 +103,14 @@ export function sendPointToPointMessage(args: {
         ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
         : sent
     }
-    // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
-    const addressedSession = parseOrcaSessionAddress(params.to)
+    const senderDispatchId =
+      dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
+    const deliveryRun = messageRunId ?? legacyCoordinatorRunId
     const msg = db.insertMessage({
       from,
       to,
-      ...(addressedSession ? { addressedSession } : {}),
+      // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
+      addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
       subject: params.subject,
       body: params.body,
       type: messageType,
@@ -115,14 +120,10 @@ export function sendPointToPointMessage(args: {
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
         : payload,
       senderPaneKey,
-      senderDispatchId:
-        dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,
+      senderDispatchId,
+      workerSettings: workerReportSettings(db, messageType, senderDispatchId),
       runId: messageRunId,
-      deliveryContract: legacyWorkerDeliveryContract(
-        runtime,
-        messageRunId ?? legacyCoordinatorRunId,
-        to
-      )
+      deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
     if (isDispatchMutationMessageType(msg.type)) {
       const taskId = parseMessageTaskId(payload)

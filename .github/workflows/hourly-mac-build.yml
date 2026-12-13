@@ -120,6 +120,13 @@ jobs:
           ref: ${{ needs.preflight.outputs.head_sha }}
           # Version helpers only read HEAD; published versions come from git tags.
           fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            /package.json
+            /.github/actions/
+            /config/scripts/release/versioning/
+            /config/scripts/hourly-build-version.mjs
+          sparse-checkout-cone-mode: false
           # Read this repo without persisted credentials; write orca-hourly via env App token (zizmor: artipacked).
           persist-credentials: false
 
@@ -208,7 +215,6 @@ jobs:
   build-hourly-mac-arch:
     needs:
       - preflight
-      - orcad-template
       - release-javascript
       - prepare-hourly-mac-release
     if: needs.preflight.outputs.should_build == 'true'
@@ -242,11 +248,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Cache bundled host Node by exact pin without restore keys.
       - name: Locate the pinned Node runtime cache
@@ -342,16 +344,56 @@ jobs:
           # Unset dev identity so official-only stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
+      # Run Bun AOT build before waiting on orcad-template so checkout, install, app build, and Bun AOT overlap template qualification.
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: matrix.arch == 'arm64'
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      # Overlap checkout/install/build with orcad-template; gate here before packaging.
+      - name: Wait for orcad template
+        uses: actions/github-script@v8
+        with:
+          retries: 3
+          retry-exempt-status-codes: 400,401,403,404,422,429
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            const pollIntervalMs = 30_000
+            const badConclusions = ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure']
+            let consecutiveErrors = 0
+            while (Date.now() < deadline) {
+              try {
+                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                  ...context.repo, run_id: context.runId, per_page: 100
+                })
+                if (artifacts.some(artifact => artifact.name === 'orcad-template' && !artifact.expired)) return
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+                })
+                const lanes = jobs.filter(job => job.name.startsWith('orcad-template / '))
+                const failed = lanes.find(job => job.status === 'completed' && badConclusions.includes(job.conclusion))
+                if (failed) throw new Error(`Template qualification failed: ${failed.name} (${failed.conclusion})`)
+                consecutiveErrors = 0
+              } catch (error) {
+                const status = error?.status ?? error?.response?.status
+                const isRateLimit = status === 403 || status === 429 || /rate limit/i.test(String(error?.message ?? ''))
+                if ((!isRateLimit && !(typeof status === 'number' && status >= 500)) || ++consecutiveErrors > 10) throw error
+                const headers = error?.response?.headers ?? {}
+                const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 2000
+                const delayMs = Math.max(pollIntervalMs, Math.min(Number.isFinite(resetMs) && resetMs > 0 ? resetMs : 60_000, 5 * 60_000))
+                core.warning(`Transient GitHub API error waiting for orcad-template (${status ?? error?.message}); retrying in ${Math.ceil(delayMs / 1000)}s`)
+                await new Promise(resolve => setTimeout(resolve, Math.min(delayMs, Math.max(1000, deadline - Date.now()))))
+                continue
+              }
+              await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
+            }
+            throw new Error('Timed out waiting for orcad-template artifact.')
+
       # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
       - name: Download the orcad deployment template
         uses: actions/download-artifact@v8
         with:
           name: orcad-template
           path: out/orcad-template
-
-      - name: Build Bun AOT runtime asset (macOS arm64)
-        if: matrix.arch == 'arm64'
-        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
@@ -586,13 +628,19 @@ jobs:
               echo "::warning::Could not prune $tag"
           done <<<"$stale"
 
-  # Wait for mac tag/version before Windows/Linux uploads; local ./ workflows consistently follow the dispatch ref.
+  # Stage Windows and Linux in parallel with macOS; publish into the live release only after macOS succeeds.
   build-hourly-win:
     needs:
-      - build-hourly-mac
+      - preflight
+      - prepare-hourly-mac-release
+      - orcad-template
       - release-javascript
-    # Publish Windows only into the existing live mac release.
-    if: needs.build-hourly-mac.outputs.published == 'true'
+    if: >-
+      !cancelled() &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.prepare-hourly-mac-release.result == 'success' &&
+      needs.orcad-template.result == 'success' &&
+      needs.release-javascript.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -600,18 +648,43 @@ jobs:
     secrets: inherit
     with:
       channel: hourly
-      tag: ${{ needs.build-hourly-mac.outputs.tag }}
-      ref: ${{ needs.build-hourly-mac.outputs.head_sha }}
-      version: ${{ needs.build-hourly-mac.outputs.version }}
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
       orcad_template: true
+      stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  publish-hourly-win:
+    needs:
+      - prepare-hourly-mac-release
+      - build-hourly-win
+      - build-hourly-mac
+    if: >-
+      !cancelled() &&
+      needs.build-hourly-win.result == 'success' &&
+      needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-win-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
 
   build-hourly-linux:
     needs:
-      - build-hourly-mac
+      - preflight
+      - prepare-hourly-mac-release
+      - orcad-template
       - release-javascript
-    # Publish Linux only into the existing live mac release.
-    if: needs.build-hourly-mac.outputs.published == 'true'
+    if: >-
+      !cancelled() &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.prepare-hourly-mac-release.result == 'success' &&
+      needs.orcad-template.result == 'success' &&
+      needs.release-javascript.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -619,8 +692,27 @@ jobs:
     secrets: inherit
     with:
       channel: hourly
-      tag: ${{ needs.build-hourly-mac.outputs.tag }}
-      ref: ${{ needs.build-hourly-mac.outputs.head_sha }}
-      version: ${{ needs.build-hourly-mac.outputs.version }}
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
       orcad_template: true
+      stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  publish-hourly-linux:
+    needs:
+      - prepare-hourly-mac-release
+      - build-hourly-linux
+      - build-hourly-mac
+    if: >-
+      !cancelled() &&
+      needs.build-hourly-linux.result == 'success' &&
+      needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}

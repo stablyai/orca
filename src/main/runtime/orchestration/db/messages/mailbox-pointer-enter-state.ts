@@ -2,6 +2,7 @@ import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
 export const MAILBOX_POINTER_RESERVED = 1
 export const MAILBOX_POINTER_WRITE_ATTEMPTED = 2
@@ -17,9 +18,10 @@ export function getPendingMailboxPointerMessages(
   this: OrchestrationDb,
   mailboxHandle: string
 ): MessageRow[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
   return this.db
     .prepare(
-      `SELECT * FROM messages
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages
        WHERE to_handle = ? AND read = 0 AND pointer_enter_pending > 0
          AND delivery_contract = 'current_delivery'
        ORDER BY sequence LIMIT ?`
@@ -294,32 +296,22 @@ function mutatePointerMessages(
   }
 }
 
-export type MailboxPointerEnterStateMethods = {
-  getPendingMailboxPointerMessages: typeof getPendingMailboxPointerMessages
-  getPendingMailboxPointerHandles: typeof getPendingMailboxPointerHandles
-  getMailboxesWithPointerWork: typeof getMailboxesWithPointerWork
-  stageMailboxPointerEnter: typeof stageMailboxPointerEnter
-  markMailboxPointerWriteAttempted: typeof markMailboxPointerWriteAttempted
-  markMailboxPointerEnterAttempted: typeof markMailboxPointerEnterAttempted
-  settleMailboxPointerEnter: typeof settleMailboxPointerEnter
-  releaseMailboxPointerEnter: typeof releaseMailboxPointerEnter
-  releasePendingMailboxPointerForPty: typeof releasePendingMailboxPointerForPty
-  hasPendingMailboxPointerForPty: typeof hasPendingMailboxPointerForPty
-  forgetReleasedPointerPty: typeof forgetReleasedPointerPty
+const MAILBOX_POINTER_ENTER_STATE_METHODS = {
+  getPendingMailboxPointerMessages,
+  getPendingMailboxPointerHandles,
+  getMailboxesWithPointerWork,
+  stageMailboxPointerEnter,
+  markMailboxPointerWriteAttempted,
+  markMailboxPointerEnterAttempted,
+  settleMailboxPointerEnter,
+  releaseMailboxPointerEnter,
+  releasePendingMailboxPointerForPty,
+  hasPendingMailboxPointerForPty,
+  forgetReleasedPointerPty
 }
 
+export type MailboxPointerEnterStateMethods = typeof MAILBOX_POINTER_ENTER_STATE_METHODS
+
 export function attachMailboxPointerEnterState(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    getPendingMailboxPointerMessages,
-    getPendingMailboxPointerHandles,
-    getMailboxesWithPointerWork,
-    stageMailboxPointerEnter,
-    markMailboxPointerWriteAttempted,
-    markMailboxPointerEnterAttempted,
-    settleMailboxPointerEnter,
-    releaseMailboxPointerEnter,
-    releasePendingMailboxPointerForPty,
-    hasPendingMailboxPointerForPty,
-    forgetReleasedPointerPty
-  })
+  Object.assign(ctor.prototype, MAILBOX_POINTER_ENTER_STATE_METHODS)
 }

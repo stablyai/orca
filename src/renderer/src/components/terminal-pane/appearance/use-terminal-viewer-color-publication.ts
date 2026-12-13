@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import { publishTerminalViewAttributesAtAppStart } from './terminal-appearance'
+import { publishTerminalViewAttributesAtAppStart } from './terminal-view-attributes-startup'
 import { subscribeToPublishedTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { remoteRuntimeTerminalColorPush } from '../../../runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
 import { useAppStore } from '../../../store/index'

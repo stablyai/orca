@@ -1,8 +1,8 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
-import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type {
   AntigravityAccountUsage,
+  InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
@@ -10,16 +10,16 @@ import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
-  ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION,
   fetchInactiveAntigravityAccountUsage,
   isEligibleInactiveAntigravityCredential,
   sweepStaleInactiveAntigravityHomes,
   toInactiveAntigravityRecordInput
 } from '../providers/antigravity/antigravity-inactive-account-usage'
-import { antigravityCommandName } from '../providers/antigravity/antigravity-usage-command'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
-import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
-import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
+import { createReadStatusPass } from './inactive-antigravity-read-status'
+import { isWithinReadFloor, prepareInactiveRunner } from './service-inactive-antigravity-runner'
+
+export { isWithinReadFloor, prepareInactiveRunner }
 
 export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 const INACTIVE_FLUSH_BATCH_SIZE = 5
@@ -36,6 +36,7 @@ export type InactiveAntigravityQueueHost = {
     forceQueued: boolean
     signInHolds: Map<string, string>
     lastReadAt: Map<string, number>
+    readStatus: Map<string, InactiveAntigravityReadStatus>
     inFlightProbes: Map<string, Promise<InactiveAntigravityProbeOutcome>>
   }
   target: () => RateLimitRuntimeTarget
@@ -49,6 +50,7 @@ export type InactiveAntigravityQueueHost = {
   antigravityGeneration: () => number
   networkProxySettings: () => NetworkProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
+  publishReadStatus: () => void
   clearSwitchCheck?: (accountId: string) => void
 }
 
@@ -60,37 +62,6 @@ export const canRunPass = (
   h.target().runtime === 'host' &&
   h.isEnabled() &&
   Boolean(r?.readInactiveCandidates && r?.recordInactiveReadings)
-
-export const isWithinReadFloor = (
-  storedUpdatedAt: number | null,
-  lastReadAt: number | undefined,
-  force: boolean,
-  now: number
-): boolean => {
-  const latest = Math.max(
-    storedUpdatedAt !== null && storedUpdatedAt <= now ? storedUpdatedAt : Number.NEGATIVE_INFINITY,
-    lastReadAt ?? Number.NEGATIVE_INFINITY
-  )
-  return now - latest >= 0 && now - latest < (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
-}
-
-export async function prepareInactiveRunner(
-  host: InactiveAntigravityQueueHost,
-  signal: AbortSignal,
-  isCancelled: () => boolean
-) {
-  const runner = await prepareHostAntigravityRunner(antigravityCommandName(), {
-    networkProxySettings: host.networkProxySettings(),
-    signal
-  })
-  const version = runner && !isCancelled() ? await runner.verifyVersion() : null
-  return runner &&
-    version?.supported &&
-    hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION) &&
-    !isCancelled()
-    ? runner
-    : null
-}
 
 export function probeInactiveAccount(
   host: InactiveAntigravityQueueHost,
@@ -189,6 +160,7 @@ async function runInactiveAntigravityPass(
     host.antigravityGeneration() !== startGeneration ||
     localAccountRuntimeTargetKey(host.target()) !== targetKey
 
+  const reads = createReadStatusPass(host.state.readStatus, host.publishReadStatus)
   const pendingUpdates: InactiveAntigravityUsageRecordInput[] = []
   let lastFlushAt = Date.now()
   const flushPending = async (): Promise<void> => {
@@ -196,11 +168,14 @@ async function runInactiveAntigravityPass(
       return
     }
     lastFlushAt = Date.now()
-    const updated = await recorder.recordInactiveReadings!(target, pendingUpdates.splice(0)).catch(
-      () => null
-    )
+    const flushed = pendingUpdates.splice(0)
+    const updated = await recorder.recordInactiveReadings!(target, flushed).catch(() => null)
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
+    }
+    // Why: a read stays "reading" until saved; a skipped save or a stopped pass is left to finish().
+    if (!isCancelled()) {
+      reads.settleFlush(updated, flushed)
     }
   }
   const waitActiveIdle = async (): Promise<boolean> => {
@@ -229,12 +204,13 @@ async function runInactiveAntigravityPass(
     const now = Date.now()
     const skipActiveId =
       snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
+    const unsupportedSignIns: string[] = []
     const eligible = snapshot.accounts.filter((account) => {
-      if (
-        account.id === skipActiveId ||
-        AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
-        !isEligibleInactiveAntigravityCredential(account.credentials)
-      ) {
+      if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+        return false
+      }
+      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+        unsupportedSignIns.push(account.id)
         return false
       }
       if (!force) {
@@ -247,15 +223,24 @@ async function runInactiveAntigravityPass(
         }
       }
       // Hard 60 s floor per account even on explicit Refresh; 5 min floor on popover open.
-      return !isWithinReadFloor(
+      const recent = isWithinReadFloor(
         account.storedReadingUpdatedAt,
         host.state.lastReadAt.get(account.id),
         force,
         now
       )
+      // An account a switch check is already reading joins the pass so its result settles the row.
+      return !recent || host.state.inFlightProbes.has(account.id)
     })
+    const eligibleIds = eligible.map((account) => account.id)
+    reads.keepOnly(currentIds, unsupportedSignIns)
+    reads.markReading(eligibleIds)
     const runner =
-      eligible.length === 0 ? null : await prepareInactiveRunner(host, signal, isCancelled)
+      eligible.length === 0
+        ? null
+        : await prepareInactiveRunner(host, signal, isCancelled, (status) =>
+            reads.set(eligibleIds, status)
+          )
     if (!runner) {
       return
     }
@@ -266,6 +251,7 @@ async function runInactiveAntigravityPass(
         break
       }
       if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+        reads.set([account.id], null)
         continue
       }
       if (staggerNext) {
@@ -274,21 +260,40 @@ async function runInactiveAntigravityPass(
       if (isCancelled() || (await waitActiveIdle())) {
         break
       }
+      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+        reads.set([account.id], null)
+        continue
+      }
+      const shared = host.state.inFlightProbes.get(account.id)
       if (
-        AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
-        host.state.inFlightProbes.has(account.id) ||
-        (!force && host.state.signInHolds.get(account.id) === account.credentials) ||
-        isWithinReadFloor(null, host.state.lastReadAt.get(account.id), force, Date.now())
+        !shared &&
+        ((!force && host.state.signInHolds.get(account.id) === account.credentials) ||
+          isWithinReadFloor(null, host.state.lastReadAt.get(account.id), force, Date.now()))
       ) {
         continue
       }
       staggerNext = true
-      const { outcome } = await probeInactiveAccount(host, account, runner, signal)
+      // Why: a switch check already reading this account owns that read and saves its result.
+      const { outcome } = await (shared ?? probeInactiveAccount(host, account, runner, signal))
+      if (outcome?.kind === 'unsupported-runtime') {
+        reads.set(
+          eligibleIds.filter((id) => reads.get(id) === 'reading'),
+          'old-agy'
+        )
+        break
+      }
+      if (isCancelled()) {
+        break
+      }
+      if (!outcome || outcome.kind !== 'ok') {
+        reads.set([account.id], outcome?.kind === 'sign-in-hold' ? 'sign-in-hold' : 'failed')
+      }
       if (!outcome || outcome.kind === 'skipped') {
         continue
       }
-      if (outcome.kind === 'unsupported-runtime' || isCancelled()) {
-        break
+      if (shared) {
+        reads.handOff(account.id)
+        continue
       }
       const recordInput = toInactiveAntigravityRecordInput(account, outcome)
       if (recordInput) {
@@ -303,6 +308,7 @@ async function runInactiveAntigravityPass(
     }
   } finally {
     await flushPending()
+    reads.finish()
     host.finishCycle(controller)
   }
 }

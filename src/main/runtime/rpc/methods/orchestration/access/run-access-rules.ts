@@ -66,9 +66,7 @@ export type TaskUpdateAccessGrant =
   | { kind: 'note'; dispatch: DispatchContextRow }
 
 export function taskUpdateAccess(
-  input: OrchestrationAccessRuleInput<
-    RunScopedParams & { id?: string; note?: string; senderPaneKey?: string }
-  >
+  input: OrchestrationAccessRuleInput<RunScopedParams & { id?: string; note?: string }>
 ): TaskUpdateAccessGrant {
   const db = input.ctx.runtime.getOrchestrationDb()
   if (input.params.note === undefined) {
@@ -96,7 +94,14 @@ export function taskUpdateAccess(
     evidence: input.ctx.orchestrationCompatibilityEvidence,
     candidateDispatchId: undefined
   })
-  const paneKey = reporter.paneKey ?? input.params.senderPaneKey ?? undefined
+  const paneKey = reporter.paneKey ?? undefined
+  if (!input.ctx.orchestrationCaller) {
+    assertLifecycleCallerIsNotAnotherParty(input.ctx.runtime, {
+      from,
+      fromPaneKey: paneKey,
+      evidence: input.ctx.orchestrationCompatibilityEvidence
+    })
+  }
   const remote = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (remote && paneKey) {
     if (input.params.id && input.params.id !== remote.task_id) {
@@ -136,6 +141,18 @@ export function taskUpdateAccess(
       { effectsApplied: false }
     )
   }
+  assertWorkerCanReport({
+    dispatchId: workingDispatch.id,
+    from,
+    workerState: db.getWorkerDispatch(workingDispatch.id)?.state,
+    processCurrent:
+      !workingDispatch.process_incarnation ||
+      db.isDispatchProcessCurrent({
+        dispatchId: workingDispatch.id,
+        paneKey: paneKey ?? null,
+        processIncarnation: reporter.processIncarnation()
+      })
+  })
   if (input.params.id !== undefined && input.params.id !== workingDispatch.task_id) {
     throw new OrchestrationError(
       'sender_not_assignee',
@@ -150,25 +167,6 @@ export function taskUpdateAccess(
       { effectsApplied: false }
     )
   }
-  if (!input.ctx.orchestrationCaller) {
-    assertLifecycleCallerIsNotAnotherParty(input.ctx.runtime, {
-      from,
-      fromPaneKey: paneKey,
-      evidence: input.ctx.orchestrationCompatibilityEvidence
-    })
-  }
-  assertWorkerCanReport({
-    dispatchId: workingDispatch.id,
-    from,
-    workerState: db.getWorkerDispatch(workingDispatch.id)?.state,
-    processCurrent:
-      !workingDispatch.process_incarnation ||
-      db.isDispatchProcessCurrent({
-        dispatchId: workingDispatch.id,
-        paneKey: paneKey ?? null,
-        processIncarnation: reporter.processIncarnation()
-      })
-  })
   return { kind: 'note', dispatch: workingDispatch }
 }
 

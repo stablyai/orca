@@ -8,18 +8,15 @@ import { HeldPeerConversations } from './held-peer-conversations'
 import { importPulledPeerMailItem } from './peer-mail-item-import'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import { peerMailRelayEnvironments } from './peer-mail-relay-environments'
-import {
-  listeningPullUnreachable,
-  peerMailLoopWants,
-  peerMailPullSend
-} from './peer-mail-listening-pull'
-import { dueRemoteResendsNow, noteRemoteRunLinkError } from '../../db/remote-owned/remote-run-links'
+import * as listeningPull from './peer-mail-listening-pull'
+import * as remoteRunLinks from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
+import { knownServerAsksSupport } from '../paired-server-asks/paired-server-asks-pull'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
@@ -136,7 +133,7 @@ export class PeerMailRelay {
     // ensure(), and a capable server turning verified starts its listening again.
     while (
       this.isCurrent(environmentId, loop) &&
-      peerMailLoopWants(this.runtime, loop, environmentId)
+      listeningPull.peerMailLoopWants(this.runtime, loop, environmentId)
     ) {
       loop.restart = false
       try {
@@ -149,7 +146,7 @@ export class PeerMailRelay {
         retryRemoteAskNotices(environmentId)
         if (failures > 0) {
           // The server answers again: what this Orca owes it goes out now, not after its backoff.
-          dueRemoteResendsNow(loop.db, environmentId)
+          remoteRunLinks.dueRemoteResendsNow(loop.db, environmentId)
           this.resendOwed(environmentId, loop)
           loop.asksStale = true
         }
@@ -168,7 +165,7 @@ export class PeerMailRelay {
           }
           break
         }
-        unreachable = listeningPullUnreachable(loop, error)
+        unreachable = listeningPull.listeningPullUnreachable(loop, error)
         if (unreachable) {
           break
         }
@@ -215,7 +212,10 @@ export class PeerMailRelay {
         },
         PULL_TIMEOUT_MS,
         undefined,
-        peerMailPullSend(loop, environmentId)
+        {
+          ...listeningPull.peerMailPullSend(loop, environmentId),
+          expectedEnvironmentPairingRevision: server.pairingRevision
+        }
       )
       .catch((error: unknown) => {
         if (isRemoteServerUnreachable(error)) {
@@ -256,7 +256,13 @@ export class PeerMailRelay {
       try {
         const stored = (await asksLoop.importAsk(this.runtime, loop.db, loop.asks, item))
           ? undefined
-          : await this.importItem(loop.db, environmentId, item)
+          : await this.importItem(loop.db, environmentId, item, {
+              verifiedHostId: server.sharedHost
+                ? undefined
+                : (loop.asks?.serverInstallationId ??
+                  knownServerAsksSupport(this.runtime, server)?.serverInstallationId),
+              stripBotIdentity: server.sharedHost === true
+            })
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
         if (stored?.type === 'escalation') {
           this.runtime.notifyCommittedEscalation(stored.to, item.messageId)
@@ -266,7 +272,7 @@ export class PeerMailRelay {
       } catch (error) {
         stuck.set(item.conversationId, error)
         loop.held.failed(item.conversationId, now)
-        noteRemoteRunLinkError(loop.db, item.conversationId, error)
+        remoteRunLinks.noteRemoteRunLinkError(loop.db, item.conversationId, error)
         continue
       }
       loop.held.read(item.conversationId)
@@ -320,8 +326,9 @@ export class PeerMailRelay {
   private async importItem(
     db: OrchestrationDb,
     environmentId: string,
-    item: z.infer<typeof PulledPeerMail>['items'][number]
+    item: z.infer<typeof PulledPeerMail>['items'][number],
+    replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
-    return importPulledPeerMailItem(this.runtime, db, environmentId, item)
+    return importPulledPeerMailItem(this.runtime, db, environmentId, item, replyOptions)
   }
 }

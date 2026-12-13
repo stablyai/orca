@@ -1,25 +1,28 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
 
+const ECMASCRIPT_SUFFIXES = [
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mts',
+  '.cts',
+  '.mjs',
+  '.cjs',
+  '.d.ts',
+  '/index.ts',
+  '/index.tsx',
+  '/index.js',
+  '/index.jsx',
+  '/index.d.ts',
+  ''
+] as const
+
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
-  ecmascript: [
-    '.ts',
-    '.tsx',
-    '.js',
-    '.jsx',
-    '.mts',
-    '.cts',
-    '.mjs',
-    '.cjs',
-    '.d.ts',
-    '/index.ts',
-    '/index.tsx',
-    '/index.js',
-    '/index.jsx',
-    '/index.d.ts',
-    ''
-  ],
+  ecmascript: ECMASCRIPT_SUFFIXES,
   python: ['.py', '.pyi', '/__init__.py', ''],
-  cpp: ['.h', '.hpp', '.hh', '.hxx', '.c', '.cpp', ''],
+  // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
+  cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
   rust: ['.rs', '/mod.rs', ''],
   java: ['.java', ''],
@@ -45,6 +48,70 @@ export function isRelativeSpecifier(specifier: string): boolean {
   )
 }
 
+/** Normalizes a POSIX relative path under the worktree root, rejecting null bytes, absolute/UNC/drive paths, and escapes above root. */
+export function normalizePosixUnderRoot(
+  rawPath: string,
+  options?: { allowRoot?: boolean }
+): string | null {
+  if (!rawPath || rawPath.includes('\0')) {
+    return null
+  }
+  const slashed = rawPath.replace(/\\/g, '/')
+  if (slashed.startsWith('/') || /^[a-zA-Z]:/.test(slashed)) {
+    return null
+  }
+  const stack: string[] = []
+  for (const part of slashed.split('/')) {
+    if (!part || part === '.') {
+      continue
+    }
+    if (part === '..') {
+      if (stack.length === 0) {
+        return null
+      }
+      stack.pop()
+      continue
+    }
+    stack.push(part)
+  }
+  if (stack.length > 0) {
+    return stack.join('/')
+  }
+  return options?.allowRoot ? '' : null
+}
+
+/** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
+export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[] {
+  const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
+  if (suffixMatch) {
+    const ext = suffixMatch[0].toLowerCase()
+    const stem = resolvedBase.slice(0, -ext.length)
+    const substitutions = ES_SUFFIX_SUBSTITUTIONS[ext] ?? [ext]
+    const result = [resolvedBase]
+    for (const sub of substitutions) {
+      const candidate = `${stem}${sub}`
+      if (!result.includes(candidate)) {
+        result.push(candidate)
+      }
+    }
+    return result
+  }
+
+  const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
+  const hasExplicitExtension = lastSegment.includes('.')
+  const orderedSuffixes = hasExplicitExtension ? ['', ...ECMASCRIPT_SUFFIXES] : ECMASCRIPT_SUFFIXES
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const suffix of orderedSuffixes) {
+    const candidate = `${resolvedBase}${suffix}`
+    if (!seen.has(candidate)) {
+      seen.add(candidate)
+      result.push(candidate)
+    }
+  }
+  return result
+}
+
 /** Resolves a relative specifier to candidate worktree-relative POSIX paths (rejecting escapes above root). */
 export function buildRelativeImportCandidates(
   currentRelativePath: string,
@@ -63,15 +130,8 @@ export function buildRelativeImportCandidates(
     return []
   }
 
-  // TypeScript ESM imports use explicit `.js`/`.mjs`/`.cjs` suffixes that map to suffix-specific `.ts`/`.mts`/`.cts` sources.
   if (family === 'ecmascript') {
-    const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
-    if (suffixMatch) {
-      const ext = suffixMatch[0].toLowerCase()
-      const stem = resolvedBase.slice(0, -ext.length)
-      const substitutions = ES_SUFFIX_SUBSTITUTIONS[ext] ?? [ext]
-      return substitutions.map((sub) => `${stem}${sub}`)
-    }
+    return buildEcmascriptCandidatesForBase(resolvedBase)
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -92,25 +152,14 @@ export function buildRelativeImportCandidates(
 }
 
 function resolvePosixRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
-  const stack = [...baseDirParts]
-  const rawParts = specifier.replace(/\\/g, '/').split('/')
-  for (const part of rawParts) {
-    if (!part || part === '.') {
-      continue
-    }
-    if (part === '..') {
-      if (stack.length === 0) {
-        return null
-      }
-      stack.pop()
-      continue
-    }
-    stack.push(part)
-  }
-  return stack.length > 0 ? stack.join('/') : null
+  const combined = [...baseDirParts, ...specifier.replace(/\\/g, '/').split('/')].join('/')
+  return normalizePosixUnderRoot(combined)
 }
 
 function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
+  if (specifier.includes('/') || specifier.includes('\\') || specifier.includes('\0')) {
+    return null
+  }
   const dotsMatch = /^(\.+)(.*)$/.exec(specifier)
   if (!dotsMatch) {
     return null
@@ -131,28 +180,27 @@ function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: strin
       }
     }
   }
-  return stack.length > 0 ? stack.join('/') : null
+  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : null
 }
 
 /** Joins a worktree root (POSIX or Windows) with a worktree-relative POSIX path. */
 export function joinWorktreePath(worktreePath: string, relativePath: string): string {
-  const isWindowsRoot = /^[a-zA-Z]:[\\/]/.test(worktreePath) || worktreePath.startsWith('\\\\')
-  const sep = isWindowsRoot ? '\\' : '/'
+  const useBackslash =
+    (/^[a-zA-Z]:[\\/]/.test(worktreePath) || worktreePath.startsWith('\\\\')) &&
+    worktreePath.includes('\\')
+  const sep = useBackslash ? '\\' : '/'
   const trimmedRoot = worktreePath.replace(/[\\/]+$/, '')
   const trimmedRel = relativePath.replace(/^[\\/]+/, '')
-  const normalizedRel = isWindowsRoot ? trimmedRel.replace(/\//g, '\\') : trimmedRel
+  const normalizedRel = useBackslash ? trimmedRel.replace(/\//g, '\\') : trimmedRel
   return `${trimmedRoot}${sep}${normalizedRel}`
 }
 
-export async function resolveFirstExistingRelativeImport(
+export async function resolveFirstExistingCandidatePaths(
   worktreePath: string,
-  currentRelativePath: string,
-  specifier: string,
-  family: LanguageFamilyId,
+  relCandidates: readonly string[],
   pathsExist: (filePaths: string[]) => Promise<boolean[]>,
   readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
 ): Promise<{ filePath: string; relativePath: string } | null> {
-  const relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
   if (relCandidates.length === 0) {
     return null
   }
@@ -175,4 +223,16 @@ export async function resolveFirstExistingRelativeImport(
     return { filePath: abs, relativePath: rel }
   }
   return null
+}
+
+export async function resolveFirstExistingRelativeImport(
+  worktreePath: string,
+  currentRelativePath: string,
+  specifier: string,
+  family: LanguageFamilyId,
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
+): Promise<{ filePath: string; relativePath: string } | null> {
+  const relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
+  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
 }

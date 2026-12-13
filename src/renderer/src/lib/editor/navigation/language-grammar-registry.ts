@@ -30,6 +30,7 @@ export type GrammarSpec = {
   monacoLanguageIds: readonly string[]
   extensions: readonly string[]
   loadWasmUrl: () => Promise<{ default: string }>
+  /** `@name` captures definition names; `@import` captures real import statements. */
   definitionQuery: string
 }
 
@@ -46,12 +47,15 @@ const TS_COMMON_DEFINITIONS = `
   (abstract_method_signature name: (property_identifier) @name)
   (public_field_definition name: (property_identifier) @name)
   (variable_declarator name: (identifier) @name)
-  (shorthand_property_identifier_pattern) @name
-  (pair_pattern value: (identifier) @name)
-  (array_pattern (identifier) @name)
-  (rest_pattern (identifier) @name)
-  (assignment_pattern left: (identifier) @name)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
+  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
+  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
+  (variable_declarator name: (array_pattern (identifier) @name))
+  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
+  (import_statement) @import
 `
 
 const JS_DEFINITIONS = `
@@ -61,17 +65,21 @@ const JS_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (field_definition property: (property_identifier) @name)
   (variable_declarator name: (identifier) @name)
-  (shorthand_property_identifier_pattern) @name
-  (pair_pattern value: (identifier) @name)
-  (array_pattern (identifier) @name)
-  (rest_pattern (identifier) @name)
-  (assignment_pattern left: (identifier) @name)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
+  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
+  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
+  (variable_declarator name: (array_pattern (identifier) @name))
+  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  (import_statement) @import
 `
 
 const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
   (module (expression_statement (assignment left: (identifier) @name)))
+  (import_statement) @import (import_from_statement) @import
 `
 
 const GO_DEFINITIONS = `

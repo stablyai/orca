@@ -88,11 +88,12 @@ async function main(): Promise<void> {
   // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
   installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
   const runtimeDir = dirname(tokenPath)
-  const ownerFilePath = process.platform === 'linux' ? terminalHostOwnerFilePath(runtimeDir) : null
+  const ownerFilePath = terminalHostOwnerFilePath(runtimeDir)
   startDaemonScopeDeathWatch({ daemonScope, ownerFilePath, log })
   // Detached orca-terminal-host lives alongside daemon endpoints in its own scope so PTYs survive upgrades.
   const hostScopeController = createTerminalHostScopeController({
     daemonScope,
+    ownerId: process.platform === 'linux' ? null : launchNonce,
     ownerFilePath,
     setSliceHost: setTerminalScopeHost,
     log
@@ -285,7 +286,8 @@ async function main(): Promise<void> {
       shutdownDeadline.cancel()
       void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
-    onShutdownRequested: beginShutdown
+    onShutdownRequested: beginShutdown,
+    onParkWithoutExit: () => shutdownDeadline.cancel()
   })
   deathWatch?.start()
 

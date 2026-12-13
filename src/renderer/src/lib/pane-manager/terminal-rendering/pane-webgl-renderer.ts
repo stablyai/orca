@@ -17,7 +17,10 @@ import {
   shrinkHiddenWebglAtlasTextures,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
-import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
+import {
+  canReleaseHiddenWorktreeWebglBacking,
+  subscribeHiddenWorktreeSurfaceReleasable
+} from './hidden-worktree-webgl-budget'
 
 import {
   getTerminalWebglAddonConstructor,
@@ -35,6 +38,8 @@ import {
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 import { detachHiddenDomRenderer } from './terminal-hidden-dom-renderer'
+
+export { primeTerminalWebglAddon }
 
 export const ENABLE_WEBGL_RENDERER = true
 let suggestedRendererType: 'dom' | undefined
@@ -308,7 +313,13 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
         },
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
         () => shrinkHiddenWebglAtlasTextures(addon),
-        pane.terminal
+        pane.terminal,
+        (onReleasable) => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface
+            ? subscribeHiddenWorktreeSurfaceReleasable(hiddenSurface, onReleasable)
+            : null
+        }
       )
     }
     refreshTerminalAfterWebglAttach(pane)
@@ -320,6 +331,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
+    releaseXtermWebglContext(webglAddon)
     try {
       webglAddon?.dispose()
     } catch {}

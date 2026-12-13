@@ -22,6 +22,7 @@ import {
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
+import { botGroupPendingPostMessage } from './bot-group-pending-post'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
@@ -41,10 +42,12 @@ import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '../native-chat/drafts/native-chat-draft-views'
+import { nativeChatUploadDeliveryNotice } from '../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 
 const EMPTY_MESSAGES: BotGroupMessage[] = []
@@ -129,8 +132,9 @@ export function BotGroupChat({
     }
     return [...bySession.values()]
   }, [group, bots, messages])
-  const { room, mentionNames, recipientId } = useBotGroupComposerRoom(
-    `bot-group:${roomId}`,
+  const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
+  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
+    roomScope,
     group,
     bots,
     (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
@@ -167,7 +171,7 @@ export function BotGroupChat({
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const follow = useBotTranscriptFollow({
-    messageCopyText: rows.messageCopyText,
+    rows,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -183,7 +187,7 @@ export function BotGroupChat({
   const linkContextFor = useBotGroupLinkContextFor(fileContexts, roomLinkContext)
   const surface = useNativeChatSurface({
     tabId,
-    sessionId: `bot-group:${roomId}`,
+    sessionId: roomScope,
     isVisible,
     isFocusedGroup,
     composerRef,
@@ -231,17 +235,16 @@ export function BotGroupChat({
       if (!group) {
         return
       }
-      const scope = `bot-group:${roomId}`
       writeNativeChatDraftCache(
-        scope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(scope), group, bots)
+        roomScope,
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
       )
       composerRef.current?.focus()
     },
-    [roomId, group, bots]
+    [roomScope, group, bots]
   )
 
-  const { jumpToLatest } = follow
+  const { jumpToLatest, scrollMessageToTop } = follow
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -249,14 +252,18 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const transport = useBotGroupComposerTransport({
-    roomId,
-    threadId,
-    group,
-    chosen,
-    onSent,
-    onError: setError
-  })
+  const { transport, pendingPost, retryPendingPost, discardPendingPost } =
+    useBotGroupComposerTransport({
+      roomId,
+      threadId,
+      group,
+      bots: localBots,
+      chosen,
+      onSent,
+      onError: setError,
+      onSubmitted: jumpToLatest
+    })
+  const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
@@ -301,7 +308,7 @@ export function BotGroupChat({
                     <p className="text-sm text-chat-foreground-faint">
                       {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
-                  ) : messages.length === 0 ? (
+                  ) : messages.length === 0 && !pendingRow ? (
                     <div className="py-12 text-center">
                       <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
                       <p className="mt-2 text-sm text-chat-foreground-faint">
@@ -320,7 +327,7 @@ export function BotGroupChat({
                             expandSignal={false}
                             structuredAttachments
                             runtimeContext={roomContext?.runtimeContext ?? null}
-                            onScrollMessageToTop={follow.scrollMessageToTop}
+                            onScrollMessageToTop={scrollMessageToTop}
                           />
                         ) : message.fromItems && message.turns.length === 1 ? null : (
                           <BotGroupPeerRequestLine message={message} />
@@ -353,6 +360,23 @@ export function BotGroupChat({
                       </div>
                     ))
                   )}
+                  {data && pendingRow ? (
+                    <MessageRow
+                      message={botGroupPendingPostMessage(pendingRow)}
+                      expandSignal={false}
+                      structuredAttachments
+                      runtimeContext={roomContext?.runtimeContext ?? null}
+                      onScrollMessageToTop={scrollMessageToTop}
+                      deliveryNotice={
+                        nativeChatUploadDeliveryNotice({
+                          uploadState: pendingRow.upload,
+                          stalled: pendingRow.stalled,
+                          onRetry: retryPendingPost,
+                          onDismiss: discardPendingPost
+                        }) ?? { sending: true }
+                      }
+                    />
+                  ) : null}
                 </NativeChatTranscriptColumn>
               </BotGroupTranscriptOwner>
             </NativeChatTranscriptViewport>
@@ -363,8 +387,8 @@ export function BotGroupChat({
           <NativeChatComposer
             ref={composerRef}
             terminalTabId={tabId}
-            paneKey={`bot-group:${roomId}`}
-            draftScopeKey={`bot-group:${roomId}`}
+            paneKey={roomScope}
+            draftScopeKey={roomScope}
             targetPtyId={null}
             agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
             structuredTransport={transport}

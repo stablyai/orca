@@ -1,6 +1,7 @@
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
+import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 
@@ -15,7 +16,6 @@ import * as stop from '../turns/acp-structured-stop'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
-import { acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as perm from '../options/acp-deferred-permission-mode'
 import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
 import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
@@ -231,19 +231,19 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   launchAccountKey = (id: string) =>
     relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
 
-  permissionModeRequiresAcquisition: NonNullable<
-    SessionAdapter['permissionModeRequiresAcquisition']
-  > = (id, mode) => {
+  permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
     const s = this.children.sessions.get(id)
     return childState.isAcpReadySession(s)
       ? perm.acpPermissionModeRequiresAcquisition(s, mode)
       : undefined
   }
 
-  runningPermissionMode: NonNullable<SessionAdapter['runningPermissionMode']> = (id) => {
-    const s = this.children.sessions.get(id)
-    return childState.isAcpReadySession(s) ? (acpRunningPermission(s) ?? undefined) : undefined
-  }
+  runningPermissionMode = (id: string) =>
+    childState.acpRunningPermissionMode(this.children.sessions.get(id))
+
+  permissionModeRefusedByPolicy = (id: string, mode: AgentChatPermissionChoice) =>
+    childState.isAcpPermissionModeRefusedByPolicy(this.children.sessions.get(id), mode)
+  permissionModePickRefused = this.permissionModeRefusedByPolicy
 
   applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
     const s = this.live(input.sessionId)

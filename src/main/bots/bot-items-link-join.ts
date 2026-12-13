@@ -91,7 +91,7 @@ export class BotItemLinkJoin {
     }
     let states: Map<string, LinkedWorkerState | null>
     let keep: () => void
-    let stale: () => boolean
+    let stale: () => Promise<boolean>
     try {
       ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
     } catch (error) {
@@ -125,7 +125,7 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    if (stale() && attempt < MAX_STALE_RETRIES) {
+    if ((await stale()) && attempt < MAX_STALE_RETRIES) {
       return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
     }
     setImmediate(keep)
