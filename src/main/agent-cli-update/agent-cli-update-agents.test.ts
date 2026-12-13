@@ -9,6 +9,11 @@ import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-upda
 const SELF_UPDATE = { runnable: true, args: ['update'] }
 const claude = agentCliUpdateDefinition('claude')
 const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
+const platform = process.platform
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+})
 
 describe('claude update plan', () => {
   it.each([
@@ -51,11 +56,6 @@ describe('claude release source', () => {
 
 // A host plan whose command is a bare URL reaches clients as a page to open, not a terminal command.
 describe('manual updates clients read from host plans', () => {
-  const platform = process.platform
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  })
-
   function manual(agent: AgentCliUpdateAgent, installed: string, realPath: string) {
     const plan = agentCliUpdateDefinition(agent).plan(installed, realPath)
     if (plan.runnable) {
@@ -109,6 +109,21 @@ describe('mimo-code update plan', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
   ])('%s', (realPath, plan) => {
     expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
+  })
+})
+
+describe('hermes update plan', () => {
+  const hermes = agentCliUpdateDefinition('hermes')
+
+  it.each([
+    [
+      '/opt/homebrew/Cellar/hermes-agent/0.22.4_1/bin/hermes',
+      'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'
+    ],
+    ['/Users/a/.hermes/hermes-agent/venv/bin/hermes', 'hermes update']
+  ])('%s', (realPath, command) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    expect(hermes.plan('0.22.4', realPath)).toEqual({ runnable: false, command })
   })
 })
 

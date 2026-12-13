@@ -2631,7 +2631,8 @@
         "all": "所有工作區",
         "none": "未在任何工作區啟用",
         "allBut": "{{names}} 以外的所有工作區",
-        "only": "僅限 {{names}}"
+        "only": "僅限 {{names}}",
+        "botsHint": "機器人還需在各自的工具設定中開啟「{{setting}}」。"
       },
       "catalog": {
         "noMatch": "沒有符合「{{query}}」的伺服器。",
@@ -24692,10 +24693,6 @@
         "settings": "登入設定…",
         "switched": "Antigravity 現在使用 {{method}}。",
         "switchFailed": "Orca 無法變更 Antigravity 的登入方式。請再試一次。",
-        "confirmTitle": "要切換為 {{method}} 嗎？",
-        "confirmBody": "此主機上執行中的 Antigravity 聊天會重新啟動。進行中的回覆會停止，但你的對話會保留。",
-        "cancel": "取消",
-        "confirm": "切換",
         "otherWays": "你也可以改用 API 金鑰或 gcloud 登入。",
         "moreOptions": "更多選項…",
         "useApiKey": "使用你的 Gemini API 金鑰",
@@ -34645,6 +34642,7 @@
     "offline": "離線",
     "unconfirmed": "未確認",
     "loading": "載入中…",
+    "choose": "選擇…",
     "automaticHelp": "在工作階段之間更新支援的 CLI",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",

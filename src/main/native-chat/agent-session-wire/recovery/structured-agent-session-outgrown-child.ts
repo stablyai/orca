@@ -77,16 +77,16 @@ export async function launchedUnderOtherAccount(
   if (!child || child.phase === 'starting' || child.close) {
     return false
   }
+  if (authRetired?.() === true) {
+    return true
+  }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
     if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
       return true
     }
   }
-  if (child.accountKey === undefined) {
-    return authRetired?.() === true
-  }
-  const key = currentKey?.() ?? null
+  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
   return key !== null && key !== child.accountKey
 }
 

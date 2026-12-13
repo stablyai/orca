@@ -1781,7 +1781,8 @@
         "all": "모든 워크스페이스",
         "none": "워크스페이스 없음",
         "allBut": "{{names}} 제외 전체",
-        "only": "{{names}}만"
+        "only": "{{names}}만",
+        "botsHint": "봇은 각 봇의 도구 설정에서 “{{setting}}”도 켜야 합니다."
       },
       "catalog": {
         "noMatch": "“{{query}}”와(과) 일치하는 서버가 없습니다.",
@@ -23718,10 +23719,6 @@
         "settings": "로그인 설정…",
         "switched": "이제 Antigravity는 {{method}}을(를) 사용합니다.",
         "switchFailed": "Orca가 Antigravity 로그인 방식을 변경하지 못했습니다. 다시 시도하세요.",
-        "confirmTitle": "{{method}}(으)로 전환할까요?",
-        "confirmBody": "이 호스트에서 실행 중인 Antigravity 채팅이 다시 시작됩니다. 진행 중인 답변은 중단되며, 대화는 그대로 유지됩니다.",
-        "cancel": "취소",
-        "confirm": "전환",
         "otherWays": "API 키나 gcloud로 로그인할 수도 있습니다.",
         "moreOptions": "옵션 더 보기…",
         "useApiKey": "Gemini API 키 사용",
@@ -34649,6 +34646,7 @@
     "offline": "오프라인",
     "unconfirmed": "미확인",
     "loading": "불러오는 중…",
+    "choose": "선택…",
     "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",

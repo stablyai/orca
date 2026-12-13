@@ -3842,7 +3842,8 @@
         "all": "Todos os espaços de trabalho",
         "none": "Nenhum espaço de trabalho",
         "allBut": "Todos, exceto {{names}}",
-        "only": "Somente {{names}}"
+        "only": "Somente {{names}}",
+        "botsHint": "Para bots, ative também “{{setting}}” nas configurações de Ferramentas de cada bot."
       },
       "catalog": {
         "noMatch": "Nenhum servidor corresponde a “{{query}}”.",
@@ -25882,10 +25883,6 @@
         "settings": "Configurações de login…",
         "switched": "O Antigravity agora usa {{method}}.",
         "switchFailed": "O Orca não conseguiu alterar como o Antigravity entra. Tente novamente.",
-        "confirmTitle": "Mudar para {{method}}?",
-        "confirmBody": "Os chats do Antigravity em execução neste host serão reiniciados. Uma resposta em andamento é interrompida; suas conversas permanecem.",
-        "cancel": "Cancelar",
-        "confirm": "Mudar",
         "otherWays": "Você pode entrar com uma chave de API ou com o gcloud.",
         "moreOptions": "Mais opções…",
         "useApiKey": "Usar sua chave de API do Gemini",
@@ -35237,6 +35234,7 @@
     "offline": "Offline",
     "unconfirmed": "Não confirmado",
     "loading": "Carregando…",
+    "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",

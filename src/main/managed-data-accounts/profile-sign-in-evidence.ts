@@ -2,49 +2,14 @@ import { readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type {
-  ManagedDataAccountProvider,
-  ManagedDataAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
+import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { ManagedDataAccountService } from './service'
-
-/** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
- *  undefined for the user's own store or another home. */
-export function profileResolver(
-  provider: ManagedDataAccountProvider,
-  state: ManagedDataAccountsState,
-  service: Pick<ManagedDataAccountService, 'environmentForAccount'>
-): (home: AgentSessionAccountHome) => string | undefined {
-  const byId = new Map(state.accounts.map((a) => [a.id.toLowerCase(), a.id]))
-  let byPath: Map<string, string> | undefined
-  return (home) => {
-    if (!isLegacyAgentSessionAccountHome(home)) {
-      const locator = home.locator
-      return provider === 'opencode' && locator.kind === 'managed'
-        ? byId.get(locator.managedProfileId.toLowerCase())
-        : undefined
-    }
-    byPath ??= new Map(
-      state.accounts.flatMap((a) => {
-        try {
-          const own = service.environmentForAccount(provider, a.id, state).XDG_DATA_HOME
-          return [[normalizeRuntimePathForComparison(own), a.id] as const]
-        } catch {
-          return []
-        }
-      })
-    )
-    return byPath.get(normalizeRuntimePathForComparison(home.path))
-  }
-}
 
 /** OpenCode model ids are `<integration>/<model>`; Devin profiles run every Devin model. */
 export const modelIntegration = (provider: ManagedDataAccountProvider, model: string | undefined) =>

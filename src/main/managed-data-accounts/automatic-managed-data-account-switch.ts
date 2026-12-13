@@ -1,7 +1,13 @@
 import type {
   ManagedDataAccountProvider,
+  ManagedDataAccountsState,
   ManagedDataAccountSummary
 } from '../../shared/agent-accounts/managed-account-types'
+import {
+  isLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -21,7 +27,6 @@ import {
 } from '../providers/accounts/automatic-switch-reason'
 import {
   modelIntegration,
-  profileResolver,
   profileSignedIn,
   type ProfileSignInEvidence
 } from './profile-sign-in-evidence'
@@ -42,6 +47,36 @@ export type ManagedDataSwitchDeps = {
   evidenceRevision: () => number
   stateKey: (now: number, extra: string) => string
   now: () => number
+}
+
+/** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
+ *  undefined for the user's own store or another home. */
+export function profileResolver(
+  provider: ManagedDataAccountProvider,
+  state: ManagedDataAccountsState,
+  service: Pick<ManagedDataAccountService, 'environmentForAccount'>
+): (home: AgentSessionAccountHome) => string | undefined {
+  const byId = new Map(state.accounts.map((a) => [a.id.toLowerCase(), a.id]))
+  let byPath: Map<string, string> | undefined
+  return (home) => {
+    if (!isLegacyAgentSessionAccountHome(home)) {
+      const locator = home.locator
+      return provider === 'opencode' && locator.kind === 'managed'
+        ? byId.get(locator.managedProfileId.toLowerCase())
+        : undefined
+    }
+    byPath ??= new Map(
+      state.accounts.flatMap((a) => {
+        try {
+          const own = service.environmentForAccount(provider, a.id, state).XDG_DATA_HOME
+          return [[normalizeRuntimePathForComparison(own), a.id] as const]
+        } catch {
+          return []
+        }
+      })
+    )
+    return byPath.get(normalizeRuntimePathForComparison(home.path))
+  }
 }
 
 type Destination = 'usable' | 'signed-out' | 'unknown'

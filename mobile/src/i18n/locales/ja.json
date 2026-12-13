@@ -9720,6 +9720,7 @@
     "allWorkspaces": "すべてのワークスペース",
     "includingLater": "後から追加したものも含む",
     "appliesToNewNote": "変更は新規セッションに適用されます。",
+    "workspacesBotsHint": "ボットでは、各ボットのツール設定で「{{setting}}」もオンにする必要があります。",
     "allAgents": "すべての Agent",
     "agentsOf": "{{total}} 件中 {{on}} 件",
     "workspacesAll": "全て",
