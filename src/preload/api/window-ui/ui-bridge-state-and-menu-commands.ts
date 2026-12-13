@@ -127,10 +127,10 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:terminalShortcutCaptured', listener)
     return () => ipcRenderer.removeListener('ui:terminalShortcutCaptured', listener)
   },
-  onOpenQuickOpen: (callback: () => void): (() => void) => {
+  onToggleQuickOpen: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openQuickOpen', listener)
-    return () => ipcRenderer.removeListener('ui:openQuickOpen', listener)
+    ipcRenderer.on('ui:toggleQuickOpen', listener)
+    return () => ipcRenderer.removeListener('ui:toggleQuickOpen', listener)
   },
   onToggleQuickCommandsMenu: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
