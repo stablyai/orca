@@ -105,7 +105,9 @@ export async function maintainRepoPackIndex(
     if (
       !args.forceRepair &&
       !pendingPromisorMidxRepairs.has(packIndexCacheKey(args.commonDir, args.wslDistro)) &&
-      (await isPackStoreBelowThreshold(args.commonDir, PACK_INDEX_THRESHOLD, signal))
+      (await isPackStoreBelowThreshold(args.commonDir, PACK_INDEX_THRESHOLD, signal).catch(
+        () => false
+      ))
     ) {
       return outcome('below_threshold')
     }
