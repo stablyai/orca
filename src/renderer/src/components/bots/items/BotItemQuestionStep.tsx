@@ -25,11 +25,7 @@ import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
-import {
-  BOT_ITEM_OPEN_QUESTION_BLOCK,
-  BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows
-} from './BotItemQuickReplyRows'
+import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 /** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
@@ -324,36 +320,34 @@ export function BotItemQuestionStep({
               </button>
             ) : null}
           </div>
-          <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
-            <BotItemQuickReplyRows
-              key={shown}
-              rowsRef={rows}
-              question={shownDecision.question}
-              quickReplies={shownDecision.replies}
-              multi={shownMulti}
-              multiAction={hasOtherOpen ? 'next' : 'none'}
-              checked={shownMulti ? shownChecked : undefined}
-              onCheckedChange={(update) =>
-                setChecks((previous) => ({
-                  ...previous,
-                  [shown]: update(checkedOf(previous, shown))
-                }))
-              }
-              onPick={(reply, edit) =>
-                edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
-              }
-              onOther={(words) => hold(shown, words)}
-              onAnswerInBox={(words) => {
-                steps.bind(shown)
-                onDraftChange(shown, '')
-                setCheck(shown, undefined)
-                actions.type(words)
-              }}
-              current={picks[shown]?.words}
-              other={drafts[shown] ?? ''}
-              onOtherChange={(words) => onDraftChange(shown, words)}
-            />
-          </div>
+          <BotItemQuickReplyRows
+            key={shown}
+            rowsRef={rows}
+            question={shownDecision.question}
+            quickReplies={shownDecision.replies}
+            multi={shownMulti}
+            multiAction={hasOtherOpen ? 'next' : 'none'}
+            checked={shownMulti ? shownChecked : undefined}
+            onCheckedChange={(update) =>
+              setChecks((previous) => ({
+                ...previous,
+                [shown]: update(checkedOf(previous, shown))
+              }))
+            }
+            onPick={(reply, edit) =>
+              edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
+            }
+            onOther={(words) => hold(shown, words)}
+            onAnswerInBox={(words) => {
+              steps.bind(shown)
+              onDraftChange(shown, '')
+              setCheck(shown, undefined)
+              actions.type(words)
+            }}
+            current={picks[shown]?.words}
+            other={drafts[shown] ?? ''}
+            onOtherChange={(words) => onDraftChange(shown, words)}
+          />
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-2">

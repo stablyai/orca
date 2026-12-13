@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import {
@@ -26,8 +26,25 @@ function enableVoiceDictation(): void {
   })
 }
 
+const NAV_TIP_KEY = 'orca.bots.quick-reply-nav-tip-dismissed'
+const ORIGINAL_UA = navigator.userAgent
+
+function setUserAgent(ua: string): void {
+  Object.defineProperty(window.navigator, 'userAgent', {
+    value: ua,
+    configurable: true
+  })
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+  setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+})
+
 afterEach(() => {
   cleanup()
+  window.localStorage.clear()
+  setUserAgent(ORIGINAL_UA)
   useAppStore.setState({ settings: initialSettings, dictationState: initialDictationState })
 })
 
@@ -149,4 +166,187 @@ it('keeps mid-string caret across consecutive blurred dictation inserts', async 
     expect(await insertText('good', target!)).toBe(true)
   })
   expect(field.value).toBe('a very good long answer')
+})
+
+it('steps focus across options and Other… with Cmd+Up/Down on macOS, places entry caret at end, and auto-dismisses the one-time tip', () => {
+  render(
+    <div data-bot-item-pane="">
+      <BotItemQuickReplyRows
+        question="Merge PR?"
+        quickReplies={[
+          { label: 'Yes, merge', recommended: true },
+          { label: 'No, hold', recommended: false }
+        ]}
+        other="Wait"
+        onOtherChange={() => {}}
+        onPick={() => {}}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    </div>
+  )
+  const pane = document.querySelector<HTMLElement>('[data-bot-item-pane]')!
+  const opt1 = screen.getByRole('button', { name: /Yes, merge/ })
+  const opt2 = screen.getByRole('button', { name: /No, hold/ })
+  const other = screen.getByRole<HTMLTextAreaElement>('textbox')
+
+  expect(screen.getByRole('status')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy()
+
+  fireEvent.keyDown(pane, { key: 'ArrowDown', metaKey: true })
+  expect(document.activeElement).toBe(opt1)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(window.localStorage.getItem(NAV_TIP_KEY)).toBe('1')
+
+  fireEvent.keyDown(opt1, { key: 'ArrowDown', metaKey: true })
+  expect(document.activeElement).toBe(opt2)
+
+  fireEvent.keyDown(opt2, { key: 'ArrowDown', metaKey: true })
+  expect(document.activeElement).toBe(other)
+  expect(other.selectionStart).toBe(4)
+  expect(other.selectionEnd).toBe(4)
+
+  // Wrap around from Other… (at end boundary) back to first option.
+  fireEvent.keyDown(other, { key: 'ArrowDown', metaKey: true })
+  expect(document.activeElement).toBe(opt1)
+})
+
+it('preserves native macOS Cmd+Up/Down inside non-empty Other… until caret is at boundary, while Win/Linux Ctrl+Up steps out immediately', () => {
+  const { unmount } = render(
+    <div data-bot-item-pane="">
+      <BotItemQuickReplyRows
+        question="Merge PR?"
+        quickReplies={[{ label: 'Yes', recommended: true }]}
+        other="Hold on"
+        onOtherChange={() => {}}
+        onPick={() => {}}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    </div>
+  )
+  const opt1 = screen.getByRole('button', { name: /Yes/ })
+  const other = screen.getByRole<HTMLTextAreaElement>('textbox')
+  other.focus()
+  other.setSelectionRange(4, 4)
+
+  const firstMac = new KeyboardEvent('keydown', {
+    key: 'ArrowUp',
+    metaKey: true,
+    bubbles: true,
+    cancelable: true
+  })
+  other.dispatchEvent(firstMac)
+  expect(firstMac.defaultPrevented).toBe(false)
+  expect(document.activeElement).toBe(other)
+
+  other.setSelectionRange(0, 0)
+  fireEvent.keyDown(other, { key: 'ArrowUp', metaKey: true })
+  expect(document.activeElement).toBe(opt1)
+
+  unmount()
+  setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+  render(
+    <div data-bot-item-pane="">
+      <BotItemQuickReplyRows
+        question="Merge PR?"
+        quickReplies={[{ label: 'Yes', recommended: true }]}
+        other="Hold on"
+        onOtherChange={() => {}}
+        onPick={() => {}}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    </div>
+  )
+  const winOpt1 = screen.getByRole('button', { name: /Yes/ })
+  const winOther = screen.getByRole<HTMLTextAreaElement>('textbox')
+  winOther.focus()
+  winOther.setSelectionRange(4, 4)
+  fireEvent.keyDown(winOther, { key: 'ArrowUp', ctrlKey: true })
+  expect(document.activeElement).toBe(winOpt1)
+})
+
+it('ignores Mod+Alt, Mod+Shift, and other editable inputs, and hides the tip when there are 0 quick replies', () => {
+  const { rerender } = render(
+    <div data-bot-item-pane="">
+      <textarea aria-label="Comment box" />
+      <BotItemQuickReplyRows
+        question="Merge PR?"
+        quickReplies={[{ label: 'Yes', recommended: true }]}
+        onPick={() => {}}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    </div>
+  )
+  const commentBox = screen.getByLabelText('Comment box')
+  commentBox.focus()
+
+  fireEvent.keyDown(commentBox, { key: 'ArrowDown', metaKey: true })
+  expect(document.activeElement).toBe(commentBox)
+
+  const pane = document.querySelector<HTMLElement>('[data-bot-item-pane]')!
+  const altEv = new KeyboardEvent('keydown', {
+    key: 'ArrowDown',
+    metaKey: true,
+    altKey: true,
+    bubbles: true,
+    cancelable: true
+  })
+  pane.dispatchEvent(altEv)
+  expect(altEv.defaultPrevented).toBe(false)
+
+  const shiftEv = new KeyboardEvent('keydown', {
+    key: 'ArrowDown',
+    metaKey: true,
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true
+  })
+  pane.dispatchEvent(shiftEv)
+  expect(shiftEv.defaultPrevented).toBe(false)
+
+  rerender(
+    <div data-bot-item-pane="">
+      <BotItemQuickReplyRows
+        question="Any notes?"
+        quickReplies={[]}
+        onPick={() => {}}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    </div>
+  )
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('dismisses the one-time tip permanently when clicking Got it and scrolls 20+ options into view', () => {
+  const scrollIntoView = vi.fn()
+  const replies = Array.from({ length: 20 }, (_, i) => ({
+    label: `Option ${i + 1}`,
+    recommended: i === 0
+  }))
+  render(
+    <div data-bot-item-pane="">
+      <BotItemQuickReplyRows
+        question="Pick one"
+        quickReplies={replies}
+        onPick={() => {}}
+        onOther={() => {}}
+        onAnswerInBox={() => {}}
+      />
+    </div>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(window.localStorage.getItem(NAV_TIP_KEY)).toBe('1')
+
+  const lastOpt = screen.getByRole('button', { name: /Option 20/ })
+  lastOpt.scrollIntoView = scrollIntoView
+  const other = screen.getByRole<HTMLTextAreaElement>('textbox')
+  other.focus()
+  fireEvent.keyDown(other, { key: 'ArrowUp', metaKey: true })
+  expect(document.activeElement).toBe(lastOpt)
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
 })
