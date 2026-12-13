@@ -31,6 +31,11 @@ it('caps without splitting an emoji that straddles the limit', () => {
   expect(sanitized).toBe(`${'a'.repeat(239)}...`)
 })
 
+it('redacts credentials before dropping an emoji split by an earlier field cap', () => {
+  const capped = 'user:pass@\u{1F600}'.slice(0, -1)
+  expect(sanitizeCrashReportString(capped)).toBe('[redacted-credential]@')
+})
+
 it('caps a breadcrumb name and origin without splitting an emoji', () => {
   const [breadcrumb] = sanitizeCrashReportBreadcrumbs([
     {

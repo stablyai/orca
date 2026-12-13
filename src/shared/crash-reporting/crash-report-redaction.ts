@@ -78,9 +78,11 @@ export function sanitizeCrashReportString(
   for (const pattern of SECRET_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
-  return sanitized.length > maxLength
-    ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
-    : sanitized
+  if (sanitized.length > maxLength) {
+    return `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
+  }
+  // An earlier cap can split a pair. Keep the last unit until credential URL lookahead has run.
+  return sanitized.replace(/[\uD800-\uDBFF]$/, '')
 }
 
 export function sanitizeCrashReportDetails(
