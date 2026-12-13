@@ -186,3 +186,81 @@ it.skipIf(process.platform === 'win32')(
     expect(await readFile(next, 'utf8')).toBe('external executable')
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'leaves missing external traversal alone but rejects unresolved paths through the home',
+  async () => {
+    const { root, home } = await fixture()
+    const moved = join(root, 'after')
+    const save = async (command: string) => {
+      const text = JSON.stringify({ servers: [{ name: 'local', command, args: [] }] })
+      await writeFile(botToolsPath(home), text)
+      return text
+    }
+    await save(`${home}/missing/../tool`)
+    await expect(assertMovableToolsPath(home, moved)).rejects.toThrow()
+    const text = await save(`${root}/external/child/../tool`)
+    await assertMovableToolsPath(home, moved)
+    await prepareMovedBotToolCommands(home)
+    await rename(home, moved)
+    await rebaseMovedBotTools(moved, home, moved)
+    expect(await readFile(botToolsPath(moved), 'utf8')).toBe(text)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'preserves the invocation name of a symlink reached through parent traversal',
+  async () => {
+    const { root, home } = await fixture()
+    const moved = join(root, 'after')
+    await writeFile(join(home, 'bash'), 'fixture')
+    await symlink('bash', join(home, 'sh'))
+    await writeFile(
+      botToolsPath(home),
+      JSON.stringify({ servers: [{ name: 'local', command: `${home}/../a/sh`, args: [] }] })
+    )
+    await prepareMovedBotToolCommands(home)
+    await rename(home, moved)
+    await rebaseMovedBotTools(moved, home, moved)
+    const server = JSON.parse(await readFile(botToolsPath(moved), 'utf8')).servers[0]
+    expect(server.command).toBe(join(moved, 'sh'))
+    expect(await readFile(server.command, 'utf8')).toBe('fixture')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'prepares paths in arguments, options and environment for rename and rollback',
+  async () => {
+    const { root, home } = await fixture()
+    const moved = join(root, 'after')
+    const path = `${home}/../a/server.py`
+    await writeFile(join(home, 'server.py'), 'fixture')
+    await writeFile(
+      botToolsPath(home),
+      JSON.stringify({
+        servers: [
+          {
+            name: 'local',
+            command: '/usr/bin/python3',
+            args: [path, `--script=${path}`],
+            env: { SCRIPT: path }
+          }
+        ]
+      })
+    )
+    for (const [from, to] of [
+      [home, moved],
+      [moved, home]
+    ]) {
+      await assertMovableToolsPath(from, to)
+      await prepareMovedBotToolCommands(from)
+      await rename(from, to)
+      await rebaseMovedBotTools(to, from, to)
+      const server = JSON.parse(await readFile(botToolsPath(to), 'utf8')).servers[0]
+      const script = join(to, 'server.py')
+      expect(server.args).toEqual([script, `--script=${script}`])
+      expect(server.env.SCRIPT).toBe(script)
+      expect(await readFile(server.env.SCRIPT, 'utf8')).toBe('fixture')
+    }
+  }
+)

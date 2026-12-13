@@ -5,16 +5,21 @@ import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { stageCredentialFile } from '../credentials/credential-file-io'
 import { botToolsPath } from './bot-tools-path'
 
+// Only remove dot segments. A parent segment can traverse a symlink.
+function normalizePosixDots(path: string): string {
+  return path
+    .replace(/\/+/g, '/')
+    .replace(/\/(?:\.\/)+/g, '/')
+    .replace(/\/\.$/, '')
+}
+
+function within(path: string, home: string): boolean {
+  return path === home || path.startsWith(`${home}${sep}`)
+}
+
 function movedPath(value: string, from: string, to: string, platform: NodeJS.Platform): string {
   const paths = platform === 'win32' ? win32 : posix
-  // Dot segments do not traverse links. Keep parent segments so a symlink/.. retains its meaning.
-  const normalize = (path: string) =>
-    platform === 'win32'
-      ? paths.normalize(path)
-      : path
-          .replace(/\/+/g, '/')
-          .replace(/\/(?:\.\/)+/g, '/')
-          .replace(/\/\.$/, '')
+  const normalize = platform === 'win32' ? win32.normalize : normalizePosixDots
   const normalized = normalize(value)
   const source = normalize(from)
   const key = (path: string) => (platform === 'win32' ? path.toLowerCase() : path)
@@ -111,38 +116,65 @@ function rebasedTools(text: string, homes: HomePaths, platform: NodeJS.Platform)
   return `${JSON.stringify(json, null, 2)}\n`
 }
 
-async function canonicalToolCommands(home: string, text: string): Promise<string> {
+async function canonicalToolPaths(home: string, text: string): Promise<string> {
   if (process.platform === 'win32') {
     return text
   }
   const json = JSON.parse(rebasedTools(text, [], process.platform))
   const realHome = await realpath(home)
+  const prepare = async (value: string): Promise<string> => {
+    const equal = value.startsWith('--') ? value.indexOf('=') : -1
+    const path = value.slice(equal + 1)
+    const parts = path.split('/')
+    const lastParent = parts.lastIndexOf('..')
+    if (!posix.isAbsolute(path) || lastParent === -1 || !parts.includes(basename(home))) {
+      return value
+    }
+    // Resolve only through the last parent traversal while the old topology
+    // exists. Keep the remaining names, including an executable symlink.
+    let parent: string
+    try {
+      parent = await realpath(parts.slice(0, lastParent + 1).join('/'))
+    } catch {
+      // Unavailable external tools can stay unchanged. Avoid including saved
+      // environment values in the error if the home itself may be involved.
+      if (
+        [home, realHome].some(
+          (source) =>
+            within(normalizePosixDots(path), source) || within(posix.normalize(path), source)
+        )
+      ) {
+        throw new Error('Repair the unresolved tool path through the bot home before moving.')
+      }
+      return value
+    }
+    const physical = posix.join(parent, parts.slice(lastParent + 1).join('/'))
+    if (!within(physical, realHome)) {
+      return value
+    }
+    return value.slice(0, equal + 1) + physical
+  }
   for (const server of json.servers) {
     const parsed = BotToolServerSchema.parse(server)
-    if (
-      !('command' in parsed) ||
-      !posix.isAbsolute(parsed.command) ||
-      !parsed.command.split('/').includes('..')
-    ) {
+    if (!('command' in parsed)) {
       continue
     }
-    // Resolve while the source still exists. Lexical '..' cannot be collapsed
-    // across an owner symlink, and recovery cannot infer that old topology.
-    const physical = await realpath(parsed.command)
-    if (physical === realHome || physical.startsWith(`${realHome}${sep}`)) {
-      server.command = physical
+    server.command = await prepare(parsed.command)
+    server.args = await Promise.all(parsed.args.map(prepare))
+    for (const [key, value] of Object.entries(parsed.env ?? {})) {
+      server.env[key] = await prepare(value)
     }
   }
   return `${JSON.stringify(json, null, 2)}\n`
 }
 
-/** Persist equivalent source executable paths while the old topology is still available. */
+/** Persist equivalent source paths while the old topology is still available. */
 export async function prepareMovedBotToolCommands(home: string): Promise<void> {
   const text = await localToolsFile(home)
   if (text === null) {
     return
   }
-  const updated = await canonicalToolCommands(home, text)
+  const updated = await canonicalToolPaths(home, text)
   if (JSON.stringify(JSON.parse(text)) !== JSON.stringify(JSON.parse(updated))) {
     await stageCredentialFile(botToolsPath(home), updated, {
       durable: true,
@@ -156,7 +188,7 @@ export async function assertMovableToolsPath(home: string, destination?: string)
   const text = await localToolsFile(home)
   if (text !== null) {
     rebasedTools(
-      await canonicalToolCommands(home, text),
+      await canonicalToolPaths(home, text),
       await homePaths(home, home, destination ?? home, process.platform),
       process.platform
     )
