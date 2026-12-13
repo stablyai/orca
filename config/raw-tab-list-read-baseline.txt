@@ -45,6 +45,7 @@
 2 src/main/runtime/terminal/launch/terminal-workspace-scope.ts # lookup by id: a workspace selector's exact spelling among live PTYs (canonicalizeWorktreeIdSelector)
 2 src/main/runtime/terminal/lifecycle/floating-session-liveness.ts # liveness: known PTY ids and pruning disconnected records
 1 src/main/runtime/terminal/lifecycle/pty-controller-inventory-refresh.ts # census: every record against the daemon's inventory
+1 src/main/runtime/terminal/lifecycle/terminal-view-resources.ts # census: every local agent launch, teammates' included, before updating the host's shared CLI
 1 src/main/runtime/terminal/output/terminal-orchestration-authority.ts # lookup by id: the CLI's target terminal
 1 src/main/runtime/terminal/output/terminal-output-generation.ts # census: output generations of every live terminal
 1 src/main/runtime/terminal/query/pty-pane-record.ts # lookup by pane: the PTY recorded for a pane key
