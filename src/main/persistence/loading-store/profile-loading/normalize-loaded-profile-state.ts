@@ -17,7 +17,6 @@ import {
   sharesLiveInStore,
   withoutRecordShareFields
 } from '../../../../shared/bots/bot-share-store'
-import { migrateRetiredBotAgent } from '../../../../shared/bots/bot-retired-agents'
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
@@ -28,6 +27,7 @@ import {
   normalizeSshTarget
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
+import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
 import {
   normalizeLegacyPaneKeyAliasEntries,
@@ -38,6 +38,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
+import { recordWslDriveLegacyGitProjects } from '../../../wsl/filesystem/wsl-drive-legacy-git-projects'
 import {
   normalizeLoadedAutomationRuns,
   normalizeLoadedHostSessions,
@@ -69,10 +70,6 @@ export function normalizeLoadedProfileState(
     parsed.bots === undefined && parsed.botsNewerAgents === undefined
       ? undefined
       : normalizePersistedBots(savedBots)
-  // Saved Gemini CLI bots load as Antigravity bots; save once so the switch is on disk.
-  if (savedBots.some((bot) => migrateRetiredBotAgent(bot) !== bot)) {
-    markNeedsSave()
-  }
   // Shares an earlier preview kept on records move to the share store; the move is saved with the
   // records in one write, so a failed save leaves them on the records to move again.
   const sharesMove = moveRecordSharesToStore(savedBots, parsed.botShares)
@@ -141,7 +138,7 @@ export function normalizeLoadedProfileState(
     ...restParsed
   } = parsed
 
-  return {
+  const state: PersistedState = {
     ...defaults,
     ...restParsed,
     featureInteractionTelemetryBuckets: normalizeFeatureInteractionTelemetryBuckets(
@@ -239,4 +236,12 @@ export function normalizeLoadedProfileState(
     ),
     onboarding: normalizedOnboarding
   }
+  // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
+  if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
+    markNeedsSave()
+  }
+  if (migrateBitbucketSshProjectIds(state)) {
+    markNeedsSave()
+  }
+  return state
 }

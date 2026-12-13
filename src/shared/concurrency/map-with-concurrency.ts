@@ -64,6 +64,31 @@ export async function mapWithConcurrencyUntilFailure<T, R>(
   return results
 }
 
+/** Wait for every started promise, then reject with the first rejection observed, as Promise.all would. */
+export async function settleAllOrThrowFirst<T>(promises: readonly Promise<T>[]): Promise<T[]> {
+  // Why record in catch: allSettled reports in input order, but Promise.all rejects with the earliest failure.
+  const failures: unknown[] = []
+  const settled = await Promise.allSettled(
+    promises.map((promise) =>
+      promise.catch((reason: unknown) => {
+        failures.push(reason)
+        throw reason
+      })
+    )
+  )
+  if (failures.length > 0) {
+    throw failures[0]
+  }
+  // No failures, so every result is fulfilled and the order matches the input.
+  const values: T[] = []
+  for (const result of settled) {
+    if (result.status === 'fulfilled') {
+      values.push(result.value)
+    }
+  }
+  return values
+}
+
 export function forEachWithConcurrency<T>(
   items: readonly T[],
   limit: number,

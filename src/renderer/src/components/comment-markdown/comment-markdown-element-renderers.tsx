@@ -8,6 +8,7 @@ import {
 } from './comment-markdown-code-renderers'
 import {
   GitHubUserAttachmentVideo,
+  InsideMarkdownAnchorContext,
   isGitHubUserAttachmentVideoLink
 } from './comment-markdown-github-attachment-media'
 import { DocumentMarkdownImage } from './comment-markdown-document-image'
@@ -262,7 +263,9 @@ export function createDocumentCommentMarkdownComponents(
     a: ({ node, href, children }) =>
       embedMedia && isGitHubUserAttachmentVideoLink(href, children) ? (
         // GitHub APIs return uploaded videos as links; embed them as GitHub’s renderer does.
-        <GitHubUserAttachmentVideo href={href}>{children}</GitHubUserAttachmentVideo>
+        <GitHubUserAttachmentVideo href={href} onLinkClick={onLinkClick}>
+          {children}
+        </GitHubUserAttachmentVideo>
       ) : (
         <a
           dir={markdownNodeDirection(node)}
@@ -273,7 +276,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          {children}
+          <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
         </a>
       ),
     code: CommentMarkdownDocumentCode,

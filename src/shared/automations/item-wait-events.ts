@@ -36,9 +36,17 @@ export function itemWaitFacts(automation: Pick<Automation, 'id' | 'name' | 'on'>
 function runLaunched(
   run: Pick<
     AutomationRun,
-    'status' | 'launchedAt' | 'chatSessionId' | 'terminalSessionId' | 'terminalPaneKey'
+    | 'status'
+    | 'launchedAt'
+    | 'chatSessionId'
+    | 'terminalSessionId'
+    | 'terminalPaneKey'
+    | 'notStarted'
   >
 ): boolean {
+  if (run.notStarted === true) {
+    return false
+  }
   return (
     run.status === 'completed' ||
     run.status === 'dispatched' ||
@@ -61,6 +69,7 @@ export function itemWaitEndedByRun(
     | 'launchedAt'
     | 'terminalSessionId'
     | 'terminalPaneKey'
+    | 'notStarted'
   >[]
 ): ItemWaitEnded | null {
   const run = runs.find(

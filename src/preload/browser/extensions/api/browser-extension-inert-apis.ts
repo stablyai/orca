@@ -53,11 +53,12 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
     (result: (...args: unknown[]) => unknown) =>
     (...args: unknown[]): unknown => {
       const last = args.findLast((arg) => arg !== undefined)
+      const value = result(...args)
       if (isCallable(last)) {
-        void Promise.resolve().then(() => last(result(...args)))
+        void Promise.resolve().then(() => last(value))
         return undefined
       }
-      return Promise.resolve(result(...args))
+      return Promise.resolve(value)
     }
   const inertEvent = (): ApiObject => {
     const listeners = new Set<unknown>()
@@ -101,7 +102,7 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
   }
 
   // Chrome without an enterprise policy: an empty, read-only area. Like Chrome, get(defaults)
-  // answers a serialized copy of the defaults, so callers cannot mutate their own object.
+  // answers a serialized copy of the defaults taken at the call.
   install(
     'storage.managed',
     {

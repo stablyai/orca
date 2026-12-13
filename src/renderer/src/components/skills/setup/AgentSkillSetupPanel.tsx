@@ -229,7 +229,7 @@ function BundledAgentSkillSetupPanel({
       <div className={variant === 'card' ? 'p-5' : 'pt-1.5'}>
         {hideHeader ? (
           <>
-            {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
+            {error ? <p className="text-[12px] text-destructive wrap-anywhere">{error}</p> : null}
             {/* hideHeader drops the title row; keep freshness so guided hubs still surface updates. */}
             {(effectivelyInstalled ||
               unsupported ||
@@ -270,7 +270,9 @@ function BundledAgentSkillSetupPanel({
                   </IntegrationStatusPill>
                 )}
               </div>
-              {error ? <p className="mt-1 text-[12px] text-destructive">{error}</p> : null}
+              {error ? (
+                <p className="mt-1 text-[12px] text-destructive wrap-anywhere">{error}</p>
+              ) : null}
             </div>
           </div>
         )}

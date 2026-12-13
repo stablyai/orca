@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveSessionFilePath } from '../session-file-resolver'
+import { grokEncodedCwdDirName } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 
 const tempDirs: string[] = []
 
@@ -44,5 +45,28 @@ describe('Grok session file resolution tiers', () => {
     expect(await resolveSessionFilePath('grok', sessionId, { strictErrors: true })).toBe(
       transcriptPath
     )
+  })
+
+  it("probes the cwd's session group first, then scans other groups by id", async () => {
+    const grokHome = mkdtempSync(join(tmpdir(), 'orca-grok-cwd-'))
+    tempDirs.push(grokHome)
+    vi.stubEnv('GROK_HOME', grokHome)
+    const writeChatHistory = (cwd: string, sessionId: string): string => {
+      const sessionDir = join(grokHome, 'sessions', grokEncodedCwdDirName(cwd) ?? '', sessionId)
+      mkdirSync(sessionDir, { recursive: true })
+      const path = join(sessionDir, 'chat_history.jsonl')
+      writeFileSync(path, '{}\n')
+      return path
+    }
+    const inRepoA = writeChatHistory('/repo-a', 'shared-id')
+    const inRepoB = writeChatHistory('/repo-b', 'shared-id')
+    const onlyInRepoB = writeChatHistory('/repo-b', 'other-group-id')
+    const lookup = (sessionId: string, cwd: string): Promise<string | null> =>
+      resolveSessionFilePath('grok', sessionId, { cwd, hostOnly: true })
+
+    expect(await lookup('shared-id', '/repo-a')).toBe(inRepoA)
+    expect(await lookup('shared-id', '/repo-b')).toBe(inRepoB)
+    expect(await lookup('other-group-id', '/repo-a')).toBe(onlyInRepoB)
+    expect(await lookup('missing-id', '/repo-a')).toBeNull()
   })
 })

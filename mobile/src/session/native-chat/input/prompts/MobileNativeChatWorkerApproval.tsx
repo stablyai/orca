@@ -9,11 +9,17 @@ import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
+import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import type { MobileWorkerApproval, MobileWorkerApprovals } from './use-mobile-worker-approvals'
 import { pairedServerAskSlot } from './MobilePairedServerAsk'
 import { useMobilePromptTypingDeferral } from './use-mobile-prompt-typing-deferral'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+
+type WorkerApprovalSlot = {
+  card: React.JSX.Element | null
+  strip: MobileNativeChatCollapsedPrompt | null
+}
 
 /** A coordinator's oldest open worker prompt, on the chat's approval card, while the chat has no
  *  prompt of its own, with how many wait behind it and Claude's countdown; folding it gives the
@@ -23,7 +29,23 @@ export function useMobileNativeChatWorkerApprovalSlot(
   chatHasPrompt: boolean,
   notice?: string | null,
   deferWhileTyping = false
-): { card: React.JSX.Element | null; strip: MobileNativeChatCollapsedPrompt | null } {
+): WorkerApprovalSlot {
+  const slot = useWorkerApprovalCard(approvals, chatHasPrompt, notice, deferWhileTyping)
+  // In the chat's own prompt slot, so a tall request can't push the conversation off screen.
+  return slot.card
+    ? {
+        ...slot,
+        card: <MobileNativeChatPromptCardSlot>{slot.card}</MobileNativeChatPromptCardSlot>
+      }
+    : slot
+}
+
+function useWorkerApprovalCard(
+  approvals: MobileWorkerApprovals | undefined,
+  chatHasPrompt: boolean,
+  notice: string | null | undefined,
+  deferWhileTyping: boolean
+): WorkerApprovalSlot {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)

@@ -1,6 +1,10 @@
 import { blockMarkdown } from '../serialization/html-block-markdown'
+import { isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { markdownToHtml } from '../serialization/markdown-to-html'
-import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from '../serialization/markdown-inline-render'
+import {
+  BARE_URL_LINK_ATTRIBUTE,
+  WORKSPACE_IMAGE_PATH_ATTRIBUTE
+} from '../serialization/markdown-inline-render'
 import { post } from '../document/host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
@@ -43,17 +47,34 @@ export function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
     })
 }
 
+/** Keep bare-URL anchors' href in sync with their edited text so live clicks match saved markdown. */
+function syncBareUrlLinks(scope: RichMarkdownEditorScope) {
+  editorElement(scope)
+    .querySelectorAll<HTMLAnchorElement>(`a[${BARE_URL_LINK_ATTRIBUTE}]`)
+    .forEach((link) => {
+      if (!isBareUrl(link)) {
+        return
+      }
+      const url = (link.textContent ?? '').replace(/\u00a0/g, ' ')
+      if (link.getAttribute('href') !== url) {
+        link.setAttribute('href', url)
+        link.setAttribute(BARE_URL_LINK_ATTRIBUTE, url)
+      }
+    })
+}
+
 // Echo host generation unchanged for stale-change filtering; suppressInput excludes document’s own rewrites.
 export function emitChange(scope: RichMarkdownEditorScope) {
   if (scope.suppressInput || !scope.editable) {
     return
   }
   scope.clearTimer(scope.inputTimer)
+  syncBareUrlLinks(scope)
   syncTaskCheckboxes(scope)
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
-  const finalNewline = scope.lastMarkdown.endsWith('\n') ? '\n' : ''
-  scope.lastMarkdown = currentMarkdown(scope) + finalNewline
+  const body = currentMarkdown(scope)
+  scope.lastMarkdown = body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 
@@ -65,6 +86,7 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   scope.savedSelectionRange = null
   scope.selectionDroppedOnBlur = false
   scope.lastMarkdown = String(markdown || '')
+  scope.trailingNewline = scope.lastMarkdown.endsWith('\n')
   scope.workspaceImageSources.clear()
   editorElement(scope).innerHTML = markdownToHtml(scope, scope.lastMarkdown)
   syncTaskCheckboxes(scope)

@@ -22,8 +22,7 @@ export const BOT_CHANGE_KINDS = [
 
 export type BotChangeKind = (typeof BOT_CHANGE_KINDS)[number]
 
-/** Every bot's Needs you items that aren't stale, as the host counted them at `at` (its clock, so a
- *  later count wins); the next counted one goes stale in `staleInMs`. */
+/** Visible Needs you counts as of the host's `at`. `staleInMs` tells clients when to refresh them. */
 export type BotNeedsYouCounts = {
   counts: Readonly<Record<string, number>>
   at: number

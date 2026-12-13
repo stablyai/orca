@@ -1,19 +1,28 @@
 import { createHash } from 'node:crypto'
 
-import { readHookProcessVerdict } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
+import {
+  needsHookRootEvidence,
+  readHookProcessVerdict
+} from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { isNewTurnEvent } from '../../../shared/agent-hook-listener/provider-event-routing'
-import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 import {
   parseLegacyNumericPaneKey,
   parsePaneKey
 } from '../../../shared/workspace-layout/stable-pane-id'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   CLOSED_AGENT_STATUS_PANE_KEYS_MAX,
   CLOSED_AGENT_STATUS_TAB_IDS_MAX,
   RETIRED_PANE_FENCES_MAX
 } from './server-constants'
-import type { RetiredPaneAlias, RetiredPaneFence } from './server-types'
+import type {
+  AgentStatusDispositionEvent,
+  RetiredPaneAlias,
+  RetiredPaneFence
+} from './server-types'
 import { AgentHookServerCodexQuestionSkip } from './server-codex-question-skip'
 
 export abstract class AgentHookServerStatusDisposition extends AgentHookServerCodexQuestionSkip {
@@ -45,29 +54,71 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
     }
   }
 
+  private liftTokenlessRestartFence(
+    ownerPaneKey: string,
+    tokenFence: { hash: string; allowRetainedOwner?: true }
+  ): void {
+    const currentPaneKey = this.resolvePaneKeyAlias(ownerPaneKey)
+    if (this.restartedStatusLaunchTokenHashByPaneKey.get(currentPaneKey) === tokenFence) {
+      this.restartedStatusLaunchTokenHashByPaneKey.delete(currentPaneKey)
+    }
+  }
+
+  protected resolveHookStatusDisposition(
+    paneKey: string,
+    event: AgentStatusDispositionEvent & {
+      payloadAgentType?: AgentType
+      agentPresence?: AgentProcessPresence
+      shownRow?: AgentHookEventPayload
+      isLocal?: boolean
+      remoteRooted?: boolean
+    }
+  ): { disposition: 'accept' | 'restart' | 'suppress'; liftRestartTokenFence?: () => void } {
+    let liftRestartTokenFence: (() => void) | undefined
+    const claudeLive =
+      event.source === 'claude' &&
+      event.payloadAgentType === 'claude' &&
+      event.agentPresence?.ended !== true
+    const processRooted =
+      claudeLive &&
+      event.remoteRooted === true &&
+      event.agentPresence?.agent === 'claude' &&
+      needsHookRootEvidence(event.shownRow, event.agentPresence.process)
+    const disposition = this.getAgentStatusDisposition(paneKey, {
+      ...event,
+      localProcess: claudeLive && event.isLocal === true ? event.agentPresence?.process : undefined,
+      processRooted,
+      rootEvidenceUnavailable:
+        claudeLive && event.isLocal === true && event.rootEvidenceUnavailable === true,
+      onDeferTokenlessFenceLift: (lift) => {
+        liftRestartTokenFence = lift
+      }
+    })
+    return { disposition, liftRestartTokenFence }
+  }
+
+  protected resolveLocalHookStatusDisposition(
+    source: AgentHookSource,
+    event: AgentHookEventPayload,
+    rootEvidenceUnavailable: boolean
+  ): { disposition: 'accept' | 'restart' | 'suppress'; liftRestartTokenFence?: () => void } {
+    return this.resolveHookStatusDisposition(event.paneKey, {
+      source,
+      hookEventName: event.hookEventName,
+      isReplay: event.isReplay,
+      hasExplicitPrompt: event.hasExplicitPrompt,
+      opensTurn: event.opensTurn,
+      launchToken: event.launchToken,
+      payloadAgentType: event.payload.agentType,
+      agentPresence: event.agentPresence,
+      isLocal: true,
+      rootEvidenceUnavailable
+    })
+  }
+
   protected getAgentStatusDisposition(
     paneKey: string,
-    event?: {
-      source?: AgentHookSource
-      /** Distinguish absent legacy source from unknown or malformed wire values. */
-      rawSource?: unknown
-      hookEventName?: string
-      isReplay?: boolean
-      hasExplicitPrompt?: boolean
-      /** A new native turn id opened a turn ahead of its prompt event. */
-      opensTurn?: boolean
-      launchToken?: string
-      /** Host/workspace provenance matched internally to a retained authority commitment. */
-      retainedLaunchTokenHash?: string
-      /** Foreground argv proves a fresh agent command. */
-      processNewTurn?: boolean
-      /** Local hook sender process, checked against this host's cached pane-root verdict. */
-      localProcess?: AgentProcessIdentity
-      /** Execution host proved the sender is this pane's live foreground root agent process. */
-      processRooted?: boolean
-      /** Execution host cannot bind process roots (e.g. Windows), so live SessionStart cannot prove root. */
-      rootEvidenceUnavailable?: boolean
-    }
+    event?: AgentStatusDispositionEvent
   ): 'accept' | 'restart' | 'suppress' {
     const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
     const paneRetired =
@@ -95,10 +146,17 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
     }
     if (!paneRetired) {
       const tokenFence = this.restartedStatusLaunchTokenHashByPaneKey.get(ownerPaneKey)
-      const processRooted =
+      const canLiftTokenlessFence =
         tokenFence !== undefined &&
-        (event?.processRooted === true ||
-          (event?.localProcess !== undefined &&
+        !tokenFence.allowRetainedOwner &&
+        event?.source === 'claude' &&
+        event.isReplay !== true &&
+        !event.launchToken?.trim() &&
+        event.onDeferTokenlessFenceLift !== undefined
+      const processRooted =
+        canLiftTokenlessFence &&
+        (event.processRooted === true ||
+          (event.localProcess !== undefined &&
             readHookProcessVerdict(this.state, this.state.lastStatusByPaneKey.get(ownerPaneKey), {
               paneKey: ownerPaneKey,
               process: event.localProcess
@@ -116,12 +174,11 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
           })
           return 'accept'
         }
-        // A manually-started (tokenless) session lifts a restart fence when rooted or on rootless hosts; never lift a foreign-owner fence.
-        if (
-          !tokenFence.allowRetainedOwner &&
-          (processRooted || event.rootEvidenceUnavailable === true)
-        ) {
-          this.restartedStatusLaunchTokenHashByPaneKey.delete(ownerPaneKey)
+        // Only tokenless Claude lifts a non-foreign restart fence, and only once downstream admission commits.
+        if (canLiftTokenlessFence && (processRooted || event.rootEvidenceUnavailable === true)) {
+          event.onDeferTokenlessFenceLift?.(() =>
+            this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
+          )
           return 'accept'
         }
       }
@@ -132,16 +189,13 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
             ? 'accept'
             : 'suppress'
         }
-        const launchToken = event.launchToken?.trim()
-        if (
-          !launchToken &&
-          event.isReplay !== true &&
-          processRooted &&
-          !tokenFence.allowRetainedOwner
-        ) {
-          this.restartedStatusLaunchTokenHashByPaneKey.delete(ownerPaneKey)
+        if (canLiftTokenlessFence && processRooted) {
+          event.onDeferTokenlessFenceLift?.(() =>
+            this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
+          )
           return 'accept'
         }
+        const launchToken = event.launchToken?.trim()
         const tokenHash =
           event.retainedLaunchTokenHash ??
           (launchToken ? createHash('sha256').update(launchToken).digest('hex') : undefined)

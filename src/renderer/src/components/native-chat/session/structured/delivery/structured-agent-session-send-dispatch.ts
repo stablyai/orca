@@ -41,7 +41,7 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     handBack(current, outcome.parts)
   } else if (outcome.kind === 'held') {
     // Its chat draws it from the shared host's held messages until the host records it.
-    finish(current, 'recorded')
+    finish(current, 'recorded', undefined, 'dispatched')
   } else if (outcome.evidence.kind === 'recorded') {
     settleRecorded(current, outcome.submission, 'reply', outcome.cursor)
   } else if (outcome.evidence.kind === 'not-recorded') {

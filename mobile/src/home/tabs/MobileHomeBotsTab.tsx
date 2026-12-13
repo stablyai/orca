@@ -49,7 +49,7 @@ export function MobileHomeBotsTab(props: {
   onBarHeightChange: (height: number) => void
   /** Absent when no connected computer takes a new bot. */
   onNewBot?: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -81,7 +81,6 @@ export function MobileHomeBotsTab(props: {
     hosts: data.sortedHosts,
     bots: data.bots,
     hostStates: data.hostStates,
-    botsByHost: data.botsByHost,
     clientOf,
     router: data.router,
     active: props.active

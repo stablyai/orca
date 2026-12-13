@@ -170,7 +170,7 @@ function mountedHostStack(
   return { key: hostState.key, routeKey: hostRoute.key }
 }
 
-// Mount the host first, then open the target after its stack commits; a cold nested push otherwise resolves to a blank index without hostId.
+// A screen that takes the host list's place opens in one push (mounting the list first flashed it); a session mounts its host's list first, then opens over it.
 export function navigateToHostStackRoute(
   navigation: HostStackRootNavigation,
   router: HostStackRouter,
@@ -230,20 +230,21 @@ export function navigateToHostStackRoute(
     }
     return SETTLED_NAVIGATION
   }
-  return open === null
-    ? openWhenHostStackCommits(
-        navigation,
-        router,
-        hostId,
-        () => router.push(hostStackHostRoute(hostId)),
-        [target, openInHostDocument]
-      )
-    : openWhenHostStackCommits(navigation, router, hostId, () =>
-        router.push({
-          pathname: '/h/[hostId]',
-          params: { hostId, [BRIDGE_OPEN_ROUTE_PARAM]: open }
-        })
-      )
+  if (!opensInHostStack(target)) {
+    router.push(hostStackRouteHref(target))
+    return SETTLED_NAVIGATION
+  }
+  const hostHref =
+    open === null
+      ? hostStackHostRoute(hostId)
+      : { pathname: '/h/[hostId]' as const, params: { hostId, [BRIDGE_OPEN_ROUTE_PARAM]: open } }
+  return openWhenHostStackCommits(
+    navigation,
+    router,
+    hostId,
+    () => router.push(hostHref),
+    open === null ? [target, openInHostDocument] : null
+  )
 }
 
 // Push the host, then open the latest target on its stack once it commits; another tap for this host retargets instead of pushing a second document.

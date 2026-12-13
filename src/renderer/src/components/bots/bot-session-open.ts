@@ -1,4 +1,5 @@
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
@@ -16,6 +17,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -95,6 +97,14 @@ export async function openBotChatTab(
   intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (
+    !isBotGroupMemberSession(sessionId) &&
+    !intent.moved() &&
+    focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
+  ) {
+    intent.stop()
+    return true
+  }
   if (isBotGroupMemberSession(sessionId)) {
     const moved = intent.moved()
     intent.stop()
@@ -159,7 +169,7 @@ function shownChatTab(workspaceId: string, sessionId: string): { id: string } | 
     return null
   }
   const state = useAppStore.getState()
-  if (state.activeView !== 'terminal' || state.activeWorktreeId !== workspaceId) {
+  if (!selectWorkspaceShown(state, workspaceId)) {
     return null
   }
   const tab = selectFocusedChatTab(state, workspaceId)

@@ -1,16 +1,18 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
-import React, { useState } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {
   ACCOUNT_CONNECTORS,
   type BotConnector,
+  botsLinkSummary,
   useBotConnectorAvailable
 } from '@/components/bots/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/BotConnectorsHostNotice'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
 import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
@@ -19,6 +21,7 @@ import {
   slackWorkspaces,
   SlackWorkspacesSettings
 } from '@/components/bots/slack/SlackWorkspacesSettings'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,10 +36,16 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
+import { useBotSettingsServerDetail } from './bot-settings-server-detail'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
@@ -117,6 +126,11 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
         account={account.email}
       />
       <LinearAccountSettings hostId={account.hostId} hostName={account.hostName} />
+      <DiscordAccountSettings
+        hostId={account.hostId}
+        botHostIds={account.hostIds}
+        hostName={account.hostName}
+      />
       <GitHubAccountSettings hostId={account.hostId} hostName={account.hostName} />
     </SettingsGroup>
   )
@@ -127,6 +141,9 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
+  if (id === 'discord' || id === 'telegram' || id === 'lark') {
+    return botsLinkSummary(bots, id)
+  }
   const connected =
     id === 'linear'
       ? bots.some((bot) => bot.linear)
@@ -138,13 +155,12 @@ function connectorSummary(
   if (connected) {
     return translate('settings.bots.slackConnected', 'Connected')
   }
-  return id === 'linear'
-    ? translate('settings.bots.noLinearBots', 'No bots on Linear yet')
-    : id === 'github'
-      ? translate('settings.bots.noGitHubBots', 'No bots on GitHub yet')
-      : id === 'google'
-        ? translate('settings.bots.googleNotConnected', 'Not connected yet')
-        : translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
+  const empty: Partial<Record<BotConnector['id'], string>> = {
+    linear: translate('settings.bots.noLinearBots', 'No bots on Linear yet'),
+    github: translate('settings.bots.noGitHubBots', 'No bots on GitHub yet'),
+    google: translate('settings.bots.googleNotConnected', 'Not connected yet')
+  }
+  return empty[id] ?? translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
 }
 
 /** Where people can reach one computer's bots, and why not when its server isn't signed in. */
@@ -170,7 +186,9 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
       <ul className="divide-y divide-border rounded-md border border-border">
-        {ACCOUNT_CONNECTORS.map((connector) => (
+        {ACCOUNT_CONNECTORS.filter(
+          (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
+        ).map((connector) => (
           <li
             key={connector.id}
             aria-disabled={!available(connector)}
@@ -262,32 +280,26 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
 
 function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
-  const host = computer.name
-  if (computer.state === 'update-needed') {
-    return (
-      <SettingsGroup
-        icon={Server}
-        title={host}
-        detail={t(
-          'settings.bots.group.updateNeeded',
-          'Update Orca on {{host}} to manage its bots here',
-          {
-            host
-          }
-        )}
-      />
-    )
+  const relayed = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    () => relayedWslHostOf(computer.hostId),
+    () => relayedWslHostOf(computer.hostId)
+  )
+  const { detail, wake } = useBotSettingsServerDetail(computer, t, relayed)
+  if (detail === null) {
+    return <LiveServerGroup computer={computer} />
   }
-  if (computer.state === 'offline') {
-    return (
-      <SettingsGroup
-        icon={Server}
-        title={host}
-        detail={t('settings.bots.group.offline', 'Can’t reach {{host}}', { host })}
-      />
-    )
-  }
-  return <LiveServerGroup computer={computer} />
+  return (
+    <SettingsGroup icon={Server} title={computer.name} detail={detail}>
+      {wake ? (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => void wakeRelayedWslHost(wake)}>
+            {t('hosts.relayedWsl.wake', 'Wake')}
+          </Button>
+        </div>
+      ) : null}
+    </SettingsGroup>
+  )
 }
 
 function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {

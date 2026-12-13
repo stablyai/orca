@@ -89,11 +89,11 @@ describe('whose chat each of the owner’s chats is', () => {
     withBotChatPeople(sources(), { shares }, { chats: ids.map(chat) }).chats.map(botChatWhose)
   const NAMELESS = BOT_TEAMMATE_FALLBACK_NAME
 
-  it('names a teammate by their share’s name alone; several people, the owner; a removed one, still them', () => {
+  it('names a teammate by their display name else email; several people, the owner; a removed one, fallback', () => {
     expect(people(SHARES)).toEqual([
       'owner',
       { accountId: 'acc-alice', name: 'Alice Park' },
-      { accountId: 'acc-bo', name: NAMELESS },
+      { accountId: 'acc-bo', name: 'bo@x.dev' },
       'owner',
       { accountId: 'acc-gone', name: NAMELESS },
       'owner'
@@ -114,7 +114,7 @@ describe('whose chat each of the owner’s chats is', () => {
       }
     )
     expect(read.chats.map((entry) => botChatWhose(entry))).toEqual([
-      { accountId: 'acc-bo', name: NAMELESS },
+      { accountId: 'acc-bo', name: 'bo@x.dev' },
       { accountId: 'acc-alice', name: expect.any(String) }
     ])
   })
@@ -135,7 +135,7 @@ describe('whose chat each of the owner’s chats is', () => {
     expect(read.chats.map((entry) => entry.person)).toEqual([
       { accountId: 'acc-alice', name: 'Alice Park' },
       undefined,
-      { accountId: 'acc-bo', name: BOT_TEAMMATE_FALLBACK_NAME }
+      { accountId: 'acc-bo', name: 'bo@x.dev' }
     ])
   })
 

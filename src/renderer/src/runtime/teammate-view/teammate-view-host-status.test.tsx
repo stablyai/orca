@@ -9,7 +9,11 @@ import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/bro
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeRuntimeHostConnectionState } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { readStructuredChatHostPermissionVerdict } from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
+import {
+  readStructuredChatHostPermissionVerdict,
+  useStructuredChatHostPermissionVerdict
+} from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import {
   attemptStructuredAgentSessionSend,
   resetStructuredAgentSessionFencesForTests
@@ -22,6 +26,7 @@ import { teammateViewHostId } from '../../../../shared/workspace/identity/teamma
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
@@ -41,7 +46,7 @@ const AGENT = {
   shareViewer: undefined
 } as const
 
-const VIEW_STATUS = {
+const VIEW_STATUS: RuntimeStatus = {
   runtimeId: 'runtime-host',
   machineName: "Owner's MacBook Pro",
   rendererGraphEpoch: 1,
@@ -257,6 +262,71 @@ describe('teammate view host status, chat materialization, and device-scoped cha
     await act(async () => {})
     expect(api.sent.map((call) => call.method)).not.toContain('agentSession.hold')
     expect(api.sent.map((call) => call.method)).not.toContain('agentSession.release')
+  })
+
+  it.each([
+    ['remote_runtime_unavailable', 'unreachable'],
+    ['internal_error', 'unverified']
+  ])('fails closed when settings.get fails with %s', async (code, kind) => {
+    setupApi()
+    const call = window.api.runtimeEnvironments.call
+    window.api.runtimeEnvironments.call = async (args) =>
+      args.method === 'settings.get'
+        ? { id: 'r', ok: false, error: { code, message: 'Could not read settings.' } }
+        : call(args)
+
+    await expect(
+      readStructuredChatHostPermissionVerdict(
+        { kind: 'environment', environmentId: 'paired-host' },
+        'claude'
+      )
+    ).resolves.toEqual({ kind })
+  })
+
+  it('waits for contact without a timer when a chat mounts during a known outage', async () => {
+    const api = setupApi((method) =>
+      method === 'settings.get' ? { settings: { nativeChatPermissionMode: 'ask' } } : undefined
+    )
+    const environmentId = 'paired-host'
+    const outage = {
+      environmentId,
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      status: null,
+      verification: 'unavailable',
+      transport: 'disconnected'
+    } as const
+    ownerOnHome()
+    useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: environmentId })])
+    useAppStore.getState().applyRuntimeHostStatusSnapshot(outage)
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const pane = renderHook(() =>
+        useStructuredChatHostPermissionVerdict({ kind: 'environment', environmentId }, 'claude')
+      )
+      await act(async () => {})
+      expect(pane.result.current.kind).toBe('checking')
+      expect(api.sent).toHaveLength(0)
+      expect(vi.getTimerCount()).toBe(0)
+
+      await act(async () => {
+        useAppStore.getState().applyRuntimeHostStatusSnapshot({
+          ...outage,
+          sequence: 2,
+          checkedAt: 2,
+          status: VIEW_STATUS,
+          verification: 'verified',
+          transport: 'ready'
+        })
+      })
+      expect(pane.result.current.kind).toBe('allowed')
+      expect(api.sent.filter(({ method }) => method === 'settings.get')).toHaveLength(1)
+      pane.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('displays the host machine name and folder kind in the composer footer instead of the raw view id', async () => {

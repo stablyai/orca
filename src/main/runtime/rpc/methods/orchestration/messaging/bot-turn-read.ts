@@ -6,6 +6,7 @@ import { readBotConversationActsFor } from '../../../../../bots/bot-conversation
 import {
   readBotActingTurn,
   type BotActingTurn,
+  type BotActingTurnLookups,
   type BotRequestConversation
 } from '../../../../../bots/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
@@ -43,8 +44,7 @@ export async function readBotTurn(
   const workspaceId = conversation ? workspaceOf(conversation.externalId) : null
   const host = await requireStructuredHost(runtime)
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  const bot = botOfSession(runtime.bots, sessionId)
-  const personName = (accountId: string) => (bot && botShareAskerOf(bot, accountId).name) ?? null
+  const people = botTurnPeople(runtime, sessionId)
   let recorded = readBotConversationActsFor(runtime, root)
   if (!recorded) {
     // Conversations from before Orca recorded this, and ones a person opened: their first message
@@ -53,7 +53,7 @@ export async function readBotTurn(
       db,
       host.journalReads(root),
       workspaceId,
-      personName
+      people.personName
     )
     if (first) {
       db.recordBotConversationActsFor(root, { actsFor: first })
@@ -61,16 +61,7 @@ export async function readBotTurn(
     }
   }
   const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
-  const lookups = {
-    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
-    botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
-    conversationActsFor: actsFor,
-    automationPlace: (run?: AutomationRunMessage) =>
-      automationPlace(runtime, sessionId, run, conversation),
-    conversationWorkspaceId: workspaceId,
-    personName,
-    bot
-  }
+  const lookups = botTurnLookups(runtime, db, sessionId, conversation, actsFor, people)
   const turn = opening
     ? readBotActingTurn(
         [{ itemId: 'opening', revision: 1, sequence: 0, observedAt: 0, body: opening }],
@@ -81,4 +72,36 @@ export async function readBotTurn(
   // The prompt that opened the turn names its event; a conversation an automation or request started keeps it.
   const triggeredBy = turn.triggeredBy ?? recorded?.triggeredBy ?? null
   return { turn, conversation, actsFor, triggeredBy }
+}
+
+/** The shared agent whose chat this is and its teammates' names, for who typed or was run for. */
+function botTurnPeople(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
+  const bot = botOfSession(runtime.bots, sessionId)
+  return {
+    bot,
+    personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
+  }
+}
+
+/** How every read of this chat's turns classifies a message, against `actsFor`. */
+function botTurnLookups(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  sessionId: string,
+  conversation: BotRequestConversation | null,
+  actsFor: BotRequestAsker[],
+  people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
+): BotActingTurnLookups {
+  return {
+    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
+    botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
+    conversationActsFor: actsFor,
+    automationPlace: (run?: AutomationRunMessage) =>
+      automationPlace(runtime, sessionId, run, conversation),
+    conversationWorkspaceId: conversation ? workspaceOf(conversation.externalId) : null,
+    ...people
+  }
 }

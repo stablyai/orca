@@ -3,8 +3,8 @@ ignoreScripts: true
 allowBuilds: {}
 
 overrides:
-  # @eslint/config-array@0.23.5 still requires minimatch 10.x; GHSA-c859-jr93-m5j4 is fixed in 11.0.8.
-  'minimatch@>=7.4.0 <=11.0.7': ^11.0.9
+  # @eslint/config-array@0.23.5 still requires minimatch 10.x; GHSA-c859-jr93-m5j4 is fixed in 11.0.8 and GHSA-3924-r96c-gp9w in 11.0.10.
+  'minimatch@>=7.4.0 <=11.0.9': ^11.0.10
 
 patchedDependencies:
   braces@3.0.3: ../patches/braces@3.0.3.patch

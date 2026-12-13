@@ -84,10 +84,10 @@ export function matchHtmlSuperscriptLinkSource(
     : null
   const source = input.slice(start, index)
   if (
-    byteLength(source) > HTML_SUPERSCRIPT_LINK_SOURCE_LIMIT ||
-    byteLength(href) > HTML_SUPERSCRIPT_LINK_HREF_LIMIT ||
-    byteLength(label) > HTML_SUPERSCRIPT_LINK_TEXT_LIMIT ||
-    (title !== null && byteLength(title) > HTML_SUPERSCRIPT_LINK_TEXT_LIMIT)
+    exceedsUtf8Bytes(source, HTML_SUPERSCRIPT_LINK_SOURCE_LIMIT) ||
+    exceedsUtf8Bytes(href, HTML_SUPERSCRIPT_LINK_HREF_LIMIT) ||
+    exceedsUtf8Bytes(label, HTML_SUPERSCRIPT_LINK_TEXT_LIMIT) ||
+    (title !== null && exceedsUtf8Bytes(title, HTML_SUPERSCRIPT_LINK_TEXT_LIMIT))
   ) {
     return null
   }
@@ -282,8 +282,15 @@ function lowerCode(code: number): number {
   return code >= 65 && code <= 90 ? code + 32 : code
 }
 
-function byteLength(value: string): number {
-  return encoder.encode(value).byteLength
+// Why: a UTF-16 code unit encodes to 1-3 UTF-8 bytes, so most values are decided without encoding.
+function exceedsUtf8Bytes(value: string, limit: number): boolean {
+  if (value.length * 3 <= limit) {
+    return false
+  }
+  if (value.length > limit) {
+    return true
+  }
+  return encoder.encode(value).byteLength > limit
 }
 
 function step(stats: HtmlSuperscriptLinkParseStats | undefined, count = 1): void {

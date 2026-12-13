@@ -1,19 +1,20 @@
-import { migrateRetiredBotAgent } from './bots/bot-retired-agents'
 import {
   BOT_AGENTS,
   BotSchema,
   type Bot,
   type BotAgent,
+  type BotDiscordLink,
+  type BotLarkLink,
   type BotLinearLink,
   type BotMember,
-  type BotSlackLink
+  type BotSlackLink,
+  type BotTelegramLink
 } from './bots/bot-record-schemas'
 
 export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
-  BotAgentReadSchema,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
@@ -24,7 +25,11 @@ export {
   BotSlackAppSchema,
   BotLinearSchema,
   BotGitHubSchema,
+  BotDiscordServerSchema,
+  BotTelegramBotSchema,
+  BotLarkAppSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
+  BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BotItemsStaleSchema,
   BOT_ITEMS_STALE_CHOICES,
@@ -36,9 +41,15 @@ export {
   type BotSlackApp,
   type BotLinear,
   type BotGitHub,
+  type BotDiscordServer,
+  type BotTelegramBot,
+  type BotLarkApp,
   type Bot,
   type BotSlackLink,
-  type BotLinearLink
+  type BotLinearLink,
+  type BotDiscordLink,
+  type BotTelegramLink,
+  type BotLarkLink
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -77,11 +88,34 @@ export function botLinearWorkspaces(
   return bot.linearWorkspaces ?? (bot.linear ? [bot.linear] : [])
 }
 
-/** Whether the cloud can bring the bot work: a Slack app, a Linear workspace or a GitHub link. */
+/** Connected Discord servers, in saved order. */
+export function botDiscordServers(bot: Pick<Bot, 'discordServers'>): BotDiscordLink[] {
+  return bot.discordServers ?? []
+}
+
+/** Connected local Telegram bots, in saved order. */
+export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink[] {
+  return bot.telegramBots ?? []
+}
+
+/** Connected local Feishu/Lark apps, in saved order. */
+export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
+  return bot.larkApps ?? []
+}
+
+/** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
 export function botHasConnector(
-  bot: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'>
+  bot: Pick<
+    Bot,
+    'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'discordServers'
+  >
 ): boolean {
-  return botSlackApps(bot).length > 0 || botLinearWorkspaces(bot).length > 0 || bot.github !== null
+  return (
+    botSlackApps(bot).length > 0 ||
+    botLinearWorkspaces(bot).length > 0 ||
+    bot.github !== null ||
+    botDiscordServers(bot).length > 0
+  )
 }
 
 /**
@@ -147,6 +181,16 @@ export function linearMembersOf(members: readonly BotMember[], workspaceId: stri
   return botMembersFrom(members, 'linear').filter((member) => member.workspaceId === workspaceId)
 }
 
+/** Discord people and roles allowed in one Discord server. */
+export function discordMembersOf(members: readonly BotMember[], guildId: string): BotMember[] {
+  return botMembersFrom(members, 'discord').filter((member) => member.workspaceId === guildId)
+}
+
+/** Feishu/Lark people allowed in one connected app. */
+export function larkMembersOf(members: readonly BotMember[], appId: string): BotMember[] {
+  return botMembersFrom(members, 'lark').filter((member) => member.workspaceId === appId)
+}
+
 /**
  * GitHub people saved before orgs had rows, put in each org the bot is in now (`installationIds`,
  * less the removed ones), so an org added later starts with nobody and a removal is per org.
@@ -192,7 +236,7 @@ export function normalizePersistedBots(value: unknown): Bot[] {
   const bots: Bot[] = []
   const seen = new Set<string>()
   for (const candidate of value) {
-    const parsed = BotSchema.safeParse(migrateRetiredBotAgent(candidate))
+    const parsed = BotSchema.safeParse(candidate)
     if (parsed.success && !seen.has(parsed.data.id)) {
       seen.add(parsed.data.id)
       bots.push(withSlackMembersTagged(parsed.data))

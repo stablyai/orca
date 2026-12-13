@@ -7,6 +7,7 @@ import {
   hasPendingEditorBufferChange
 } from '../editor/save/flush/editor-pending-flush'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
+import { PaneCard } from './panel/PaneCard'
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 
@@ -72,22 +73,24 @@ export function TabGroupEditorSlot({
       ref={attachEditorFileDropOwner}
       className={isVisible ? 'absolute inset-0 flex min-h-0 min-w-0' : 'hidden'}
     >
-      <Suspense
-        fallback={
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-            {t('auto.components.tab.group.TabGroupPanel.814fb04c43', 'Loading editor...')}
-          </div>
-        }
-      >
-        <EditorPanel
-          activeFileId={activeFileId}
-          activeViewStateId={activeViewStateId}
-          isVisible={isVisible}
-          isCmdSaveOwner={isFocused}
-          markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-        />
-      </Suspense>
-      <EditorRevealFlash viewStateId={activeViewStateId} />
+      <PaneCard surfaceClassName="bg-editor-surface">
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+              {t('auto.components.tab.group.TabGroupPanel.814fb04c43', 'Loading editor...')}
+            </div>
+          }
+        >
+          <EditorPanel
+            activeFileId={activeFileId}
+            activeViewStateId={activeViewStateId}
+            isVisible={isVisible}
+            isCmdSaveOwner={isFocused}
+            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+          />
+        </Suspense>
+        <EditorRevealFlash viewStateId={activeViewStateId} />
+      </PaneCard>
     </div>
   )
 }

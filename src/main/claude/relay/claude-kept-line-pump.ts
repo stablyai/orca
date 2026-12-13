@@ -71,8 +71,11 @@ export function createClaudeKeptLinePump(input: {
           end()
           break
         }
+        const line = lines[head]
+        // Release delivered line references immediately while paused mid-replay.
+        lines[head] = ''
         try {
-          input.deliver(lines[head])
+          input.deliver(line)
         } catch (error) {
           end()
           input.failed(error)

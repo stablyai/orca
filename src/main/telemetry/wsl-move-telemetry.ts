@@ -9,7 +9,7 @@ import {
   WSL_MOVE_RESET_REASON_VALUES
 } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type { WslMoveRefusalCode, WslMoveResult } from '../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveCutoverPhase } from '../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
 
@@ -134,9 +134,13 @@ function safeTrack(props: Props): void {
   }
 }
 
-/** Runs one move with its start and outcome reported; the move's own result is returned as is. */
+/**
+ * Runs one move with its start and outcome reported; the move's own result is returned as is.
+ * The initiator rides on every row and in the move's journal, for its later undo and host health.
+ */
 export async function runTrackedWslMove(
   deps: WslMoveDriverDeps,
+  initiator: WslMoveInitiator,
   run: (deps: WslMoveDriverDeps) => Promise<WslMoveResult>
 ): Promise<WslMoveResult> {
   const startedAt = deps.now().getTime()
@@ -146,6 +150,7 @@ export async function runTrackedWslMove(
   }
   const tracked: WslMoveDriverDeps = {
     ...deps,
+    initiator,
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
@@ -158,7 +163,8 @@ export async function runTrackedWslMove(
     phase: 'none',
     reset_reason: 'none',
     duration_bucket: 'lt_5s',
-    bytes_bucket: '0'
+    bytes_bucket: '0',
+    initiator
   })
   let result: WslMoveResult
   try {
@@ -170,15 +176,17 @@ export async function runTrackedWslMove(
       phase: phaseValue(observed.phase),
       reset_reason: 'other',
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
-      bytes_bucket: bytesBucket(observed.bytesTotal)
+      bytes_bucket: bytesBucket(observed.bytesTotal),
+      initiator
     })
     throw error
   }
-  safeTrack(
-    wslMoveOutcomeProps(result, {
+  safeTrack({
+    ...wslMoveOutcomeProps(result, {
       ...observed,
       durationMs: Math.max(0, deps.now().getTime() - startedAt)
-    })
-  )
+    }),
+    initiator
+  })
   return result
 }

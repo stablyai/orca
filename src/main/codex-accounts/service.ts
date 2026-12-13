@@ -1,5 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { spawn } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
@@ -9,7 +8,7 @@ import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
+import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
@@ -18,6 +17,10 @@ import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
+import {
+  HostAccountMutationQueue,
+  markManagedAccountSignedOut
+} from '../providers/accounts/host-account-mutation-queue'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -29,34 +32,21 @@ import { toCodexManagedAccountSummary } from './account-management/codex-account
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 
-const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
-
-function killLoginProcessTree(
+async function killLoginProcessTree(
   child: CodexLoginChild,
   interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
-): void {
+): Promise<void> {
   const pid = interactiveLogin?.getTerminationPid?.() ?? child.pid
   if (
     process.platform === 'win32' &&
     typeof pid === 'number' &&
-    (child.exitCode ?? child.signalCode) === null &&
-    // Record only attempted kills; Electron-owned PIDs fall back to a direct signal.
-    admitSelfInitiatedTreeKill({
-      pid,
-      site: 'codex-account-login-teardown',
-      scope: 'win-taskkill-tree'
-    })
+    (child.exitCode ?? child.signalCode) === null
   ) {
-    try {
-      // Kill descendants too: their Windows file handles can block post-login home operations.
-      execFileSync(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
-        windowsHide: true,
-        timeout: WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS,
-        stdio: 'ignore'
-      })
+    const killed = await terminateWindowsProcessTree(pid, {
+      site: 'codex-account-login-teardown'
+    }).catch(() => false)
+    if (killed) {
       return
-    } catch {
-      // If the tree already exited, still try signaling the direct child.
     }
   }
   child.kill()
@@ -64,11 +54,11 @@ function killLoginProcessTree(
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
-  private readonly mutationQueue = new Map<string, Promise<void>>()
-  readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
+  private readonly mutations: HostAccountMutationQueue
+  readonly accountMutationIdle = () => this.mutations.idle()
 
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
+    return this.mutations.person(operation)
   }
   private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
@@ -89,6 +79,7 @@ export class CodexAccountService {
     private readonly runtimeHome: CodexRuntimeHomeService,
     lifecycle: CodexAccountServiceLifecycle = {}
   ) {
+    this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
     this.identity = new CodexAccountIdentity((path, accountId) =>
@@ -114,7 +105,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostModelProvider()),
+        this.identity.resolveSystemDefault(await this.configMirror.readHostSkipsOpenAiAuth()),
       readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId),
@@ -264,15 +255,22 @@ export class CodexAccountService {
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    if (!this.accountMutationIdle()) {
-      return Promise.resolve(undefined)
-    }
-    const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
-    const selected = this.serializeMutation(() =>
-      this.selection.select(accountId, { runtime: 'host' }, check)
+    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
     )
-    const tail = this.mutationQueue.get('accounts')
-    return selected
+  }
+
+  markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
+    return this.serializeMutation(async () => {
+      const next = markManagedAccountSignedOut(
+        this.store.getSettings().codexManagedAccounts,
+        accountId,
+        signedOutAt
+      )
+      if (next) {
+        this.store.updateSettings({ codexManagedAccounts: next })
+      }
+    })
   }
 
   consumeRateLimitResetCredit(

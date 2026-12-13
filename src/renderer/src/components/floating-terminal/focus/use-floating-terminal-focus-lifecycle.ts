@@ -4,11 +4,12 @@ import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-pre
 import { clearFloatingPanelReclaimIntent } from '@/components/floating-terminal/focus/floating-workspace-focus-reclaim'
 import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
-import type { FloatingWorkspaceChromeModel } from '../workspace/use-floating-workspace-chrome-model'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 
-type FloatingTerminalFocusLifecycleInput = Pick<FloatingWorkspaceChromeModel, 'activeTerminalId'> &
-  Pick<FloatingTerminalPanelLocalState, 'panelRef' | 'reclaimTerminalInputOnWindowFocusRef'> & {
+type FloatingTerminalFocusLifecycleInput = { activeTerminalId: string | null } & Pick<
+  FloatingTerminalPanelLocalState,
+  'panelRef' | 'reclaimTerminalInputOnWindowFocusRef'
+> & {
     open: boolean
   }
 

@@ -19,7 +19,7 @@ import { SESSION_TAB_CREATE_TERMINAL_METHOD } from './session-tab-create-termina
 import { SESSION_TAB_LIST_METHOD } from './session-tab-list-method'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
-import { MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES } from './session-tabs-mobile-sender-budget'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import {
   projectSessionTabUnreadForClient,
   sessionTabsShowAnyPane,
@@ -125,7 +125,7 @@ export const SESSION_TAB_METHODS = [
       let currentSnapshot: Awaited<ReturnType<typeof runtime.listMobileSessionTabs>> | undefined
       const proofDelta = createSessionTabsRetirementProofDelta(clientCapabilities)
       const senderDelta = createSessionTabsSenderDelta(
-        clientKind === 'mobile' ? MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES : undefined
+        clientKind === 'mobile' ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : undefined
       )
       const tabDelta = createSessionTabsTabDeltaEncoder(clientCapabilities)
       const project = (

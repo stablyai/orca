@@ -54,8 +54,7 @@ const noPicture: Parameters<typeof BotPanelHeader>[0]['picture'] = {
   pickColor: () => {},
   outfit: null,
   pickOutfit: () => {},
-  beginIntake: () => () => {},
-  uploads: () => 0
+  beginIntake: () => () => {}
 }
 
 type Row = {
@@ -78,8 +77,8 @@ function PanelFrame({ width, children }: { width: number; children: React.ReactN
 }
 
 const filterButton = (
-  <Button variant="ghost" size="icon-sm" aria-label="Filter">
-    <ListFilter />
+  <Button variant="ghost-muted" size="icon-xs" aria-label="Filter">
+    <ListFilter className="size-3.5" />
   </Button>
 )
 

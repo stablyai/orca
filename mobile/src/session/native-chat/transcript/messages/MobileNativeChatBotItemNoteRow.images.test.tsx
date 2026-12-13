@@ -8,6 +8,10 @@ import {
 } from '../message-actions/mobile-native-chat-row-overlays'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { MobileBotItemCommentAttachments } from '../../../../bots/items/MobileBotItemCommentAttachments'
+import {
+  createMobileNativeChatRowVisibilityStore,
+  MobileNativeChatRowVisibilityContext
+} from '../viewport/mobile-native-chat-row-visibility'
 import { MobileNativeChatBotItemNoteRow } from './MobileNativeChatBotItemNoteRow'
 
 vi.mock('react-native', () => ({
@@ -273,5 +277,143 @@ describe('MobileNativeChatBotItemNoteRow comment images', () => {
 
     expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(1)
     expect(textValues(renderer!.root)).toContain('shot.png')
+  })
+
+  it('recovers and reads images after client swaps from null or while a prior read is in flight', async () => {
+    const pendingResolvers: (() => void)[] = []
+    const slowClient: RpcClient = {
+      sendRequest: vi.fn<RpcClient['sendRequest']>(
+        () =>
+          new Promise<Awaited<ReturnType<RpcClient['sendRequest']>>>((resolve) => {
+            pendingResolvers.push(() =>
+              resolve({
+                id: 'req-slow',
+                ok: true as const,
+                result: {
+                  isImage: true,
+                  isBinary: true,
+                  mimeType: 'image/png',
+                  content: PNG_BASE64
+                }
+              })
+            )
+          })
+      ),
+      subscribe: () => () => {},
+      updateTerminalSubscriptionViewport: () => {},
+      getState: () => 'connected',
+      getReconnectAttempt: () => 0,
+      getLastConnectedAt: () => null,
+      onStateChange: () => () => {},
+      notifyForeground: () => {},
+      close: () => {}
+    }
+    const { client: freshClient, calls: freshCalls } = stubClient({
+      [STORE_IMAGE_1]: { content: PNG_BASE64, mimeType: 'image/png' }
+    })
+    const data = {
+      text: '[Image #1]',
+      images: [{ path: STORE_IMAGE_1, name: 'shot.png', bytes: 120 }]
+    }
+
+    await act(async () => {
+      renderer = create(<MobileBotItemCommentAttachments data={data} client={null} />)
+    })
+    const layoutViews = nodesByTag(renderer!.root, 'View').filter(
+      (node) => typeof node.props.onLayout === 'function'
+    )
+    await act(async () => {
+      for (const view of layoutViews) {
+        view.props.onLayout({ nativeEvent: { layout: { width: 300, height: 0, x: 0, y: 0 } } })
+      }
+    })
+
+    // Swap null -> slowClient (starts read), then slowClient -> freshClient while still in flight.
+    await act(async () => {
+      renderer!.update(<MobileBotItemCommentAttachments data={data} client={slowClient} />)
+    })
+    expect(slowClient.sendRequest).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      renderer!.update(<MobileBotItemCommentAttachments data={data} client={freshClient} />)
+    })
+    await act(async () => {
+      for (const resolve of pendingResolvers) {
+        resolve()
+      }
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(freshCalls).toEqual([
+      { method: 'agentSessionAttachment.read', params: { path: STORE_IMAGE_1 } }
+    ])
+    const images = nodesByTag(renderer!.root, 'Image')
+    expect(images).toHaveLength(1)
+    expect(images[0]!.props.source).toEqual({ uri: `data:image/png;base64,${PNG_BASE64}` })
+  })
+
+  it('skips offscreen reads in MobileNativeChatBotItemNoteRow and drops retained URIs when scrolled offscreen', async () => {
+    const { client, calls } = stubClient({
+      [STORE_IMAGE_1]: { content: PNG_BASE64, mimeType: 'image/png' }
+    })
+    const visibility = createMobileNativeChatRowVisibilityStore()
+    const overlays = overlaysWith(client)
+    const note = commentNote('[Image #1]', [{ path: STORE_IMAGE_1, name: 'shot.png', bytes: 120 }])
+
+    await act(async () => {
+      renderer = create(
+        <MobileNativeChatRowVisibilityContext.Provider value={visibility}>
+          <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
+            <MobileNativeChatBotItemNoteRow note={note} rowId="row-1" fontScale={1} />
+          </MobileNativeChatRowOverlaysContext.Provider>
+        </MobileNativeChatRowVisibilityContext.Provider>
+      )
+    })
+    const layoutViews = nodesByTag(renderer!.root, 'View').filter(
+      (node) => typeof node.props.onLayout === 'function'
+    )
+    await act(async () => {
+      for (const view of layoutViews) {
+        view.props.onLayout({ nativeEvent: { layout: { width: 300, height: 0, x: 0, y: 0 } } })
+      }
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // Mounted and laid out offscreen: must not download full-size images yet.
+    expect(calls).toEqual([])
+    expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(0)
+
+    // Scroll onscreen: downloads and renders the image.
+    await act(async () => {
+      visibility.setVisible(new Set(['row-1']))
+    })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(calls).toEqual([
+      { method: 'agentSessionAttachment.read', params: { path: STORE_IMAGE_1 } }
+    ])
+    expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(1)
+
+    // Scroll offscreen while still mounted: releases rendered Image / retained URI.
+    await act(async () => {
+      visibility.setVisible(new Set())
+    })
+    expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(0)
+
+    // Scroll back onscreen: restores cleanly without redundant host download (served from LRU).
+    await act(async () => {
+      visibility.setVisible(new Set(['row-1']))
+    })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(1)
+    expect(calls).toHaveLength(1)
   })
 })

@@ -6,7 +6,9 @@ import {
   syncContentOnMount,
   syncContentUpdate
 } from '@/components/editor/model-lifetime/buffer-text/monaco-content-sync'
+import { getModelText } from '@/components/editor/model-lifetime/buffer-text/monaco-model-file-text'
 import { isMonacoFindWidgetOpen } from '@/components/editor/monaco/monaco-find-widget'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import '@/lib/editor/monaco/monaco-setup'
@@ -29,7 +31,7 @@ function installPromptEditorEscapeDismiss(
   onDismissRef: { current?: () => void }
 ): () => void {
   const handleEscape = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || event.repeat) {
+    if (event.key !== 'Escape' || event.repeat || isImeOwnedKeyboardEvent(event)) {
       return
     }
     if (isMonacoFindWidgetOpen(target)) {
@@ -89,7 +91,9 @@ export function AutomationEditorPromptEditor({
       if (isApplyingProgrammaticContentRef.current) {
         return
       }
-      const next = nextValue ?? ''
+      // The wrapper emits getValue(), which drops a leading BOM that the syncs compare against.
+      const model = editorRef.current?.getModel()
+      const next = model ? getModelText(model) : (nextValue ?? '')
       lastSyncedContentRef.current = next
       onChange(next)
     },

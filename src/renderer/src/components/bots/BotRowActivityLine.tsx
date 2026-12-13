@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
@@ -13,7 +13,7 @@ import {
 } from '@/lib/bot-catalog'
 import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
-import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
@@ -107,7 +107,7 @@ export function useBotRowLine(
     [bot.paused, home.id, workerIds]
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
-  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses), [workerStatuses])
+  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
@@ -148,6 +148,7 @@ export function useBotRowLine(
       startingSessionIds,
       rows,
       chatSessionId: bot.chatSessionId,
+      chatStartedAt: bot.chatStartedAt,
       links,
       chats,
       waits,
@@ -163,8 +164,14 @@ export function useBotRowLine(
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
-export function botRowLineAge(line: BotRowLine | null, now: number): string | null {
-  return line?.kind === 'activity' && line.at !== null ? formatShortTimeAgo(line.at, now) : null
+export function botRowLineAge(
+  line: BotRowLine | null,
+  now: number,
+  intlLocale: string
+): string | null {
+  return line?.kind === 'activity' && line.at !== null
+    ? formatUiShortTimeAgo(line.at, intlLocale, now)
+    : null
 }
 
 /** The second line: its text truncates first, the trailing control stays. */

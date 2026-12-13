@@ -162,10 +162,10 @@ it('finds every chat for a teammate’s search, with Homes named as their tree n
   expect(await search('owner-desk')).toMatchObject({ [O]: HOME_CHAT_TITLE })
 })
 
-it('names an unnamed teammate to another by no email, in the chat tree and its search', async () => {
+it('names an unnamed teammate by email in the chat tree and its search, and falls back when email is also absent', async () => {
   const r = await rig()
   const bot = r.runtime.bots.list()[0]!
-  // Mate has no name; B and C are Mate's chats, read by Other.
+  // Mate has no display name; B and C are Mate's chats, read by Other.
   r.profile.saveBot({
     ...bot,
     shares: bot.shares?.map((share) =>
@@ -179,9 +179,18 @@ it('names an unnamed teammate to another by no email, in the chat tree and its s
   const tree = await read('bots.chatTree', {})
   const found = await read('bots.chats.search', { query: 'Chat' })
   for (const answer of [tree, found]) {
-    expect(answer).not.toContain('@example.com')
+    expect(answer).toContain(
+      JSON.stringify({ accountId: TEAMMATE.accountId, name: `${TEAMMATE.accountId}@example.com` })
+    )
   }
-  expect(tree).toContain(
+  // Without either name or email, falls back to the plain teammate label.
+  r.profile.saveBot({
+    ...bot,
+    shares: bot.shares?.filter(
+      (share) => !(share.kind === 'account' && share.accountId === TEAMMATE.accountId)
+    )
+  })
+  expect(await read('bots.chatTree', {})).toContain(
     JSON.stringify({ accountId: TEAMMATE.accountId, name: BOT_TEAMMATE_FALLBACK_NAME })
   )
 })

@@ -55,6 +55,7 @@ import {
   type PairingOfferUnavailable,
   DEFAULT_WS_PORT
 } from './runtime-rpc-pairing-types'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
 import { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
@@ -114,6 +115,7 @@ export class RuntimeRpcState {
   protected detachPairedServerRows: (() => void) | null = null
   protected detachRelayHostsChanges: (() => void) | null = null
   protected readonly declaredDesktopClients = new DeclaredDesktopClients()
+  protected readonly relayedRuntimeClients = new RelayedRuntimeClients()
   protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   // Why: lets an automatic mint install a provider whose launch-time construction failed.
   protected mobileRelayPairingProviderInstaller: (() => Promise<unknown>) | null = null

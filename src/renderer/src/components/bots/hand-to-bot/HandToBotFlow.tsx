@@ -174,6 +174,7 @@ export function HandToBotFlow({
   }
 
   if (step === 'new') {
+    const agent = suggestedBotAgent(agents.map((row) => row.agentType))
     return (
       <NewBotDialog
         open
@@ -185,7 +186,7 @@ export function HandToBotFlow({
         }}
         initialName={suggestedBotName(name)}
         initialPurpose={suggestedBotPurpose(worktree)}
-        initialAgent={suggestedBotAgent(agents.map((row) => row.agentType))}
+        initialSetup={agent ? { agent } : undefined}
         takingOver
         hosts={newBotHosts}
         origin={t(

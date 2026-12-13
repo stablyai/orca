@@ -247,6 +247,17 @@ export function readHasBot(): boolean | null {
   return pending ? null : false
 }
 
+/**
+ * Whether every listed host has answered this session with no bot. A host shown from its kept last
+ * read, still pending (offline included) or whose read failed may have bots, so it isn't known.
+ */
+export function readKnownNoBot(): boolean {
+  return hostIds.every((id) => {
+    const entry = entryOf(id)
+    return entry?.listed === 'read' && entry.bots.length === 0
+  })
+}
+
 export function readBotThreadReplies(hostId: ExecutionHostId): boolean {
   return entryOf(hostId)?.threadReplies ?? false
 }

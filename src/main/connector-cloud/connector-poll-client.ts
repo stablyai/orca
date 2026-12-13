@@ -82,13 +82,12 @@ export class ConnectorPollClient {
     this.random = options.random ?? Math.random
     this.host = options.machine.conversationHost()
     this.wake = new ConnectorWakePolls(options, this.random, this.stopped.signal)
-    const helloRev = (): number | null => this.helloRev
     this.deliveries = new ConnectorDeliveryAcks({
       seam: this.seam,
       host: this.host,
       machine: options.machine,
       send: (acks, rev) => this.post(CONNECTOR_PATHS.acks, rev, { v: 1, helloRev: rev, acks }),
-      helloRev,
+      helloRev: () => this.helloRev,
       random: this.random,
       signal: this.stopped.signal,
       outbox: () => options.events.replyAccount(),
@@ -113,17 +112,15 @@ export class ConnectorPollClient {
     this.eventSender = new ConnectorOutboxSender(
       options.events,
       (events, rev, seq) => this.eventRequests.post(events, rev, seq),
-      helloRev,
+      () => this.helloRev,
       this.random
     )
   }
 
   start(): void {
     // A disable disposes the seam; nothing here may outlive it.
-    this.seam.signal.addEventListener('abort', () => this.stop(), {
-      once: true,
-      signal: this.stopped.signal
-    })
+    const { signal } = this.stopped
+    this.seam.signal.addEventListener('abort', () => this.stop(), { once: true, signal })
     // Turn ends that finish before the first hello still reach the outbox; only sending waits for it.
     this.watch()
     void this.run()
@@ -141,18 +138,23 @@ export class ConnectorPollClient {
     this.respread.cut()
   }
 
-  /** Posts an agent's reply to its conversation's thread while this client runs. */
-  reply(body: ConnectorReplyBody, proceed?: () => boolean) {
+  /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
+   *  its requests, telling a reply that never left from one that may have posted. */
+  reply(
+    body: ConnectorReplyBody,
+    proceed?: () => boolean,
+    observe?: (transport: ConnectorTransport) => ConnectorTransport
+  ) {
     const sent = this.features?.has(REVIEW_FEATURE) ? body : foldConnectorReview(body)
-    const { transport, stopped, random } = this
+    const transport = observe ? observe(this.transport) : this.transport
+    const { stopped, random } = this
     return this.posted(postConnectorReply(transport, sent, stopped.signal, random, proceed))
   }
 
   /** Posts as a bot in one of its app's channels while this client runs. */
   postAsBot(botId: string, body: ConnectorBotPostBody) {
-    return this.posted(
-      postConnectorBotMessage(this.transport, botId, body, this.stopped.signal, this.random)
-    )
+    const { transport, stopped, random } = this
+    return this.posted(postConnectorBotMessage(transport, botId, body, stopped.signal, random))
   }
 
   /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
@@ -166,13 +168,12 @@ export class ConnectorPollClient {
 
   /** Resolves after the current hello and all work settle, or once stopped. */
   settled(): Promise<void> {
-    const helloCurrent = (): boolean =>
+    const ready = () =>
+      this.idle &&
+      this.options.events.owed === 0 &&
       this.helloRev !== null &&
       JSON.stringify(connectorHelloSaid(this.options.machine, this.features)) === this.helloSaid
-    return this.until(
-      () => this.idle && this.options.events.owed === 0 && helloCurrent(),
-      this.stopped.signal
-    )
+    return this.until(ready, this.stopped.signal)
   }
 
   private readonly until = (done: () => boolean, signal: AbortSignal): Promise<void> =>
@@ -227,18 +228,16 @@ export class ConnectorPollClient {
     const polledAt = Date.now()
     // The capability of the hello this poll runs under, whatever a newer one says by its answer.
     const outbox = this.options.events.replyAccount()
+    const { signal } = this.stopped
     const polled = await this.transport.call(
       CONNECTOR_PATHS.poll,
       // Only a poll on the wake channel says how long to hold; any other is held as before.
       holdMs === undefined ? { v: 1, helloRev } : { v: 1, helloRev, holdMs },
       ConnectorPollResponse,
-      {
-        timeoutMs: CONNECTOR_CLIENT_LIMITS.pollTimeoutMs,
-        signal: this.stopped.signal
-      }
+      { timeoutMs: CONNECTOR_CLIENT_LIMITS.pollTimeoutMs, signal }
     )
     // A stopped client admits nothing, even from an answer that arrived anyway.
-    if (this.stopped.signal.aborted) {
+    if (signal.aborted) {
       return null
     }
     if (!polled.ok) {

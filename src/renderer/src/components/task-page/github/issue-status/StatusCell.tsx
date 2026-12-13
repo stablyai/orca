@@ -9,7 +9,7 @@ import {
   updateTaskPageGitHubStatusLocalState
 } from '@/components/task-page/github/issue-status/task-page-github-status-state'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import {

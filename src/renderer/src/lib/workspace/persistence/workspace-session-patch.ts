@@ -197,6 +197,10 @@ export function buildWorkspaceSessionPatch(
     ] as const)
   ) {
     Object.assign(patch, buildPersistedUnifiedTabSessionData(snapshot, unifiedTabSessionCache))
+    if (unifiedTabSessionCache) {
+      unifiedTabSessionCache.browserPages = fullSnapshot.browserPagesByWorkspace
+      unifiedTabSessionCache.browserHandles = fullSnapshot.remoteBrowserPageHandlesByPageId
+    }
   }
   if (changed.has('lastVisitedAtByWorktreeId')) {
     patch.lastVisitedAtByWorktreeId = buildLastVisitedAtByWorktreeId(snapshot)

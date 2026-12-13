@@ -4,7 +4,7 @@
  * drive's mount directory itself at the moment of use; the host keeps no copy that can go stale.
  */
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { fromWindowsWslNameChars, parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../execution/wsl-runner'
 
 const DRIVE_PATH = /^([A-Za-z]):[/\\](.*)$/
@@ -14,7 +14,11 @@ type DrivePath = { letter: string; tail: string }
 function parseDrivePath(path: string): DrivePath | null {
   const match = DRIVE_PATH.exec(path)
   return match
-    ? { letter: match[1].toLowerCase(), tail: match[2].replace(/\\/g, '/').replace(/\/+$/, '') }
+    ? {
+        letter: match[1].toLowerCase(),
+        // Decode after splitting on `\`: a decoded stand-in `\` is part of a Linux name.
+        tail: fromWindowsWslNameChars(match[2].replace(/\\/g, '/').replace(/\/+$/, ''))
+      }
     : null
 }
 

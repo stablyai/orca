@@ -183,4 +183,45 @@ describe('redactor — server-mode path redaction', () => {
     expect(span.attributes.cwd).toBe('[redacted:path]')
     expect(span.exit.cause).toBe('Error: spawn git ENOENT in [redacted:path]')
   })
+
+  it('redacts whole Windows and space-containing home paths without touching tilde prose', () => {
+    const input =
+      'read ~\\acme\\secret.txt and "~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+    const once = redactString(input, 'server')
+    expect(once).toBe(
+      'read [redacted:path] and [redacted:path], [redacted:path], [redacted:path] and [redacted:path]'
+    )
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+    expect(redactString(prose, 'server')).toBe(prose)
+  })
+})
+
+describe('redactor — environment lines', () => {
+  it.each([
+    [
+      'HTTP_PROXY=\nError: ECONNREFUSED 127.0.0.1:8080',
+      'HTTP_PROXY=\nError: ECONNREFUSED 127.0.0.1:8080'
+    ],
+    ['EMPTY_VAR=   \nError: missing config', 'EMPTY_VAR=   \nError: missing config'],
+    ['FOO=\nBAR=secret2', 'FOO=\nBAR=[redacted:env-value]'],
+    [
+      'API_FOO=secret1\r\nAPI_BAR=secret2',
+      'API_FOO=[redacted:env-value]\r\nAPI_BAR=[redacted:env-value]'
+    ],
+    [
+      'API_FOO=secret1\rAPI_BAR=secret2',
+      'API_FOO=[redacted:env-value]\rAPI_BAR=[redacted:env-value]'
+    ],
+    ['ok\n   \nSECRET_VALUE=topsecret', 'ok\n   \nSECRET_VALUE=[redacted:env-value]'],
+    ['ok\n\nSECRET_VALUE=topsecret', 'ok\n\nSECRET_VALUE=[redacted:env-value]'],
+    ['\nSECRET_VALUE=topsecret', '\nSECRET_VALUE=[redacted:env-value]'],
+    ['FOO\n=not_an_env_assignment', 'FOO\n=not_an_env_assignment'],
+    ['\u00a0SECRET_VALUE=topsecret', 'SECRET_VALUE=[redacted:env-value]'],
+    ['ok\u2028SECRET_VALUE=topsecret', 'ok\u2028SECRET_VALUE=[redacted:env-value]']
+  ])('keeps line boundaries and skips empty .env assignments %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
 })

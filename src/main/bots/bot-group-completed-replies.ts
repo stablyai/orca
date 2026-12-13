@@ -2,12 +2,14 @@
 // reopening member chats on every send.
 import {
   botGroupCompletedText,
+  botGroupTurnEndFields,
   botGroupTurnReplyText,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { stripQuietBotMarker } from '../../shared/bot-quiet-result'
+import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { isQuietBotResult, stripQuietBotMarker } from '../../shared/bot-quiet-result'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -39,10 +41,11 @@ export async function completedGroupReplies(
   const replies = new Map<string, string>()
   const completed = new Map<string, string>()
   for (const turn of turns) {
-    const reply =
+    const rawReply =
       turn.reply === undefined
         ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId) ?? [])
         : turn.reply
+    const reply = rawReply && isQuietBotResult(rawReply) ? null : rawReply
     if (reply) {
       replies.set(turn.operationId, reply)
     }
@@ -57,23 +60,32 @@ export async function completedGroupReplies(
   }
   // What a read settles is saved too, so the next post reads that chat no more: the reply, or null
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
-  const settled = new Map<string, string | null>()
+  const settled = new Map<
+    string,
+    { reply: string | null; outcome?: AgentTurnOutcome; durationMs?: number }
+  >()
   for (const [operationId, items] of read) {
-    const ended = items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
-    if (replies.has(operationId) || ended) {
-      settled.set(operationId, replies.get(operationId) ?? null)
+    const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+    if (replies.has(operationId) || row) {
+      const end = row?.body.kind === 'turn' ? botGroupTurnEndFields(row.body) : {}
+      settled.set(operationId, { reply: replies.get(operationId) ?? null, ...end })
     }
   }
   const found = (turn: BotGroupTurn) => turn.reply === undefined && settled.has(turn.operationId)
+  const changedGroups = new Set<string>()
   for (const message of current) {
     if (message?.turns.some(found)) {
       groups.store.update({
         ...message,
         turns: message.turns.map((turn) =>
-          found(turn) ? { ...turn, reply: settled.get(turn.operationId) } : turn
+          found(turn) ? { ...turn, ...settled.get(turn.operationId) } : turn
         )
       })
+      changedGroups.add(message.groupId)
     }
+  }
+  for (const groupId of changedGroups) {
+    groups.changed(groupId)
   }
   return completed
 }

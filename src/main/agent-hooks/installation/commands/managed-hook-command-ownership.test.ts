@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createManagedCommandMatcher } from './managed-hook-command-matching'
-import { wrapPosixHookCommand } from './posix-hook-command'
+import { POSIX_HOOK_ASYNC_FLAG, wrapPosixHookCommand } from './posix-hook-command'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
@@ -185,6 +185,10 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       )
     ).toBe(true)
     expect(matchesClaude(wrapRuntimeHomePosixHookCommand('claude-hook'))).toBe(true)
+    const claudeAsync = `${POSIX_HOOK_ASYNC_FLAG}${wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })}`
+    expect(matchesClaude(claudeAsync)).toBe(true)
+    expect(matchesClaude(`${claudeAsync}; echo user`)).toBe(false)
+    expect(matchesClaude(`${POSIX_HOOK_ASYNC_FLAG}echo user; ${claudeAsync}`)).toBe(false)
 
     const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
     const agyInner = wrapPosixHookCommand(

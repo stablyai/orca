@@ -29,13 +29,15 @@ export function requestSharedControl<TResult>(args: {
   /** Picks the params actually sent, e.g. the prefix of a batch that fits the host's request bound. */
   prepareRequest?: RuntimeRequestPreparation
   ensureReady: () => Promise<void>
-  send: (requestId: string) => void
+  send: (requestId: string) => boolean
   retireRequestId?: (requestId: string) => void
   signal?: AbortSignal
   // Only long-polls opt into keepalive refresh; short RPCs retain absolute deadlines.
   refreshTimeoutOnKeepalive?: boolean
   /** Runs once the socket is ready, just before sending; a throw rejects without sending. */
   beforeSend?: () => void
+  /** Runs right after the request frame is written to the socket, before waiting for its reply. */
+  onDispatched?: () => void
   /** Tags a background request so an idle host doesn't count it as use. */
   idlePassive?: boolean
   binaryChannel?: number
@@ -159,7 +161,9 @@ export function requestSharedControl<TResult>(args: {
         if (commit?.() === false) {
           continue
         }
-        send(requestId)
+        if (send(requestId)) {
+          args.onDispatched?.()
+        }
         break
       }
     }

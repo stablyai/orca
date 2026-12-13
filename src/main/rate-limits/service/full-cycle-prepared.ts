@@ -21,10 +21,12 @@ export type FetchAllCyclePrepared = {
   opencodeConfigChanged: boolean
   opencodeGeneration: number
   opencodeSkipped: boolean
+  kimiDisabled: boolean
   miniMaxConfigChanged: boolean
   miniMaxGeneration: number
   miniMaxDisabled: boolean
   grokDisabled: boolean
+  geminiDisabled: boolean
   cursorDisabled: boolean
   zcodeConfigChanged: boolean
   zcodeGeneration: number
@@ -39,6 +41,7 @@ export type FetchAllCyclePrepared = {
     PromiseSettledResult<ProviderRateLimits>
   ]
   grokResultPromise: Promise<SettledProviderResult>
+  geminiResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }

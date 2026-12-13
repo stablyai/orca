@@ -2,10 +2,14 @@ import type { StructuredAgentSessionCloseWork } from '../../../native-chat/agent
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { prepareClosingBotSideChatHandover } from '../../../bots/bot-side-chat-handover'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+
+export { isHeldInChatTab }
 
 export type StructuredAgentSessionCloseOutcome = {
   stopped: boolean
@@ -42,6 +46,10 @@ export type StructuredAgentSessionCloseOptions = {
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  /** Worker auto-release can close a held tab after its Keep open countdown. */
+  closesHeldTab?: true
+  /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
+  skipBotHandover?: boolean
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
   chatGone?: true
 }
@@ -62,6 +70,12 @@ export async function closeStructuredAgentSessionChild(
     options.surface === undefined
       ? captureStructuredSessionSurface(host, sessionId, options.runtime)
       : options.surface
+  const handOver = prepareClosingBotSideChatHandover(
+    host,
+    sessionId,
+    options.runtime,
+    options.skipBotHandover
+  )
   const admitClose = options.admitClose
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
@@ -74,7 +88,10 @@ export async function closeStructuredAgentSessionChild(
       'evict',
       admitClose
         ? (work) => {
-            admitted = admitClose(work)
+            admitted =
+              (options.closesHeldTab === true ||
+                !isHeldInChatTab(host.deps.store, sessionId, options.runtime)) &&
+              admitClose(work)
             return admitted
           }
         : undefined
@@ -104,7 +121,8 @@ export async function closeStructuredAgentSessionChild(
         sessionId,
         surface,
         options.runtime,
-        options.chatGone
+        options.chatGone,
+        handOver
       )
     }
   }
@@ -119,6 +137,7 @@ export async function closeStructuredAgentSessionChild(
     }
   }
   await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  await handOver?.()
   return {
     stopped: true,
     closeAttempted: true,
@@ -137,7 +156,8 @@ async function settleCancelledStart(
   sessionId: string,
   surface: StructuredSessionSurface | null,
   runtime: StructuredSessionSurfaceRuntime | undefined,
-  chatGone: true | undefined
+  chatGone: true | undefined,
+  handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
     await host.reads.startAttemptsEnded(sessionId)
@@ -145,6 +165,7 @@ async function settleCancelledStart(
       return false
     }
     await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
+    await handOver?.()
     return true
   } catch (error) {
     host.deps.logger.warn('settling a cancelled start failed', {

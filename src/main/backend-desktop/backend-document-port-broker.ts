@@ -55,6 +55,7 @@ export type BackendDocumentPortBrokerDeps = {
   getIncarnation: () => string | undefined
   admitRequest?: typeof admitBackendPortRequest
   createMessageChannel?: BackendPortChannelFactory
+  listBroadcastTargets?: () => WebContents[]
 }
 
 /**
@@ -90,6 +91,7 @@ export class BackendDocumentPortBroker {
   }
 
   notifyConnectionChanged(connected: boolean, unavailable = false): void {
+    const notifiedIds = new Set<number>()
     for (const document of Array.from(this.documents.values())) {
       if (!document.isCurrent()) {
         document.retire()
@@ -97,8 +99,23 @@ export class BackendDocumentPortBroker {
       }
       try {
         document.frame.postMessage(BACKEND_CONNECTION_CHANGED, { connected, unavailable })
+        notifiedIds.add(document.contents.id)
       } catch {
         document.retire()
+      }
+    }
+    if (!this.deps.listBroadcastTargets) {
+      return
+    }
+    for (const contents of this.deps.listBroadcastTargets()) {
+      if (notifiedIds.has(contents.id) || contents.isDestroyed()) {
+        continue
+      }
+      try {
+        contents.mainFrame?.postMessage(BACKEND_CONNECTION_CHANGED, { connected, unavailable })
+        notifiedIds.add(contents.id)
+      } catch {
+        // Ignore windows whose main frame is not yet ready or was disposed mid-broadcast.
       }
     }
   }

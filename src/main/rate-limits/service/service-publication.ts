@@ -1,11 +1,11 @@
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
-import { RateLimitServiceState } from './service-state'
+import { RateLimitServiceReadings } from './service-readings'
 
 export type AccountStreamUsage = { rateLimits: RateLimitState; usageRevision: number }
 
-export abstract class RateLimitServicePublication extends RateLimitServiceState {
+export abstract class RateLimitServicePublication extends RateLimitServiceReadings {
   protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
   protected readonly usagePublication = new AccountUsagePublication()
   accountUsageDeltasEnabled = () => false
@@ -19,6 +19,16 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   protected publicationStopped = false
   private usageClaudeGeneration = this.claudeFetchGeneration
   private usageCodexGeneration = this.codexFetchGeneration
+  private usageMutationRevision = 0
+  private lastSwitchState: readonly unknown[] = []
+
+  cachedAntigravityAccounts() {
+    return this.antigravityAccounts
+  }
+
+  cachedUsageRevision(): number {
+    return this.usageMutationRevision
+  }
 
   onStateChange(listener: (state: AccountStreamUsage) => void): () => void {
     this.stateListeners.add(listener)
@@ -34,6 +44,19 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
 
   protected pushToRenderer(): void {
+    const prev = this.lastSwitchState
+    const next = [this.state, this.state.claude, this.state.codex, this.antigravityAccounts]
+    // Advance on switchable slot changes or direct cache/roster pushes, not no-change updateState().
+    if (
+      !prev.length ||
+      prev[0] === next[0] ||
+      prev[1] !== next[1] ||
+      prev[2] !== next[2] ||
+      prev[3] !== next[3]
+    ) {
+      this.usageMutationRevision += 1
+    }
+    this.lastSwitchState = next
     if (this.publicationStopped) {
       return
     }
@@ -42,6 +65,9 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
   }
 
   protected publishAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
+    if (update.provider === 'claude' || update.provider === 'codex') {
+      this.usageMutationRevision += 1
+    }
     if (!this.accountUsageDeltasEnabled()) {
       if (includeLegacyStream) {
         this.pushToRenderer()
@@ -126,13 +152,16 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
           }
           throw error
         }
+        if (this.publicationStopped) {
+          break
+        }
         // Usage-only updates can progress, but account switches invalidate snapshot attribution.
         if (
-          this.publicationStopped ||
           claudeGeneration !== this.claudeFetchGeneration ||
           codexGeneration !== this.codexFetchGeneration ||
           antigravityGeneration !== this.antigravityFetchGeneration
         ) {
+          this.publicationPending = true
           continue
         }
         this.usagePublication.discardCoveredBySnapshot(state.usageRevision)

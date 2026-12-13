@@ -54,11 +54,13 @@ export type RebindingFileChangeType = 'create' | 'update' | 'delete'
 export function watchFileAcrossReplacement(
   path: string,
   onChange: (type: RebindingFileChangeType) => void,
-  onError: (error: Error) => void
+  onError: (error: Error) => void,
+  options?: { deferInitialBind?: boolean }
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
   let boundIdentity: string | null = null
   let lastSeen: FileSnapshot | null = null
+  let seeded = !options?.deferInitialBind
   let closed = false
   let refreshing: Promise<void> | null = null
   let refreshAgain = false
@@ -127,7 +129,20 @@ export function watchFileAcrossReplacement(
 
   const refreshOnce = async (): Promise<void> => {
     const current = await readSnapshot()
-    if (closed || current === 'unreadable') {
+    if (closed) {
+      return
+    }
+    if (!seeded) {
+      seeded = true
+      if (current !== 'unreadable') {
+        lastSeen = current
+        if (current) {
+          bind(current.identity)
+        }
+      }
+      return
+    }
+    if (current === 'unreadable') {
       return
     }
     const previous = lastSeen
@@ -164,10 +179,14 @@ export function watchFileAcrossReplacement(
     return refreshing
   }
 
-  try {
-    lastSeen = fileSnapshot(statSync(path, { bigint: true }))
-    bind(lastSeen.identity)
-  } catch {}
+  if (options?.deferInitialBind) {
+    void refresh()
+  } else {
+    try {
+      lastSeen = fileSnapshot(statSync(path, { bigint: true }))
+      bind(lastSeen.identity)
+    } catch {}
+  }
 
   return {
     refresh,

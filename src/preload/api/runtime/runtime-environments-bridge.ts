@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
@@ -17,6 +18,7 @@ import {
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
@@ -36,6 +38,8 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatusSnapshots'),
+  listRelayedWslHosts: (): Promise<RelayedWslHostMachine[]> =>
+    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts'),
   onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -43,6 +47,11 @@ export const runtimeEnvironmentsApi = {
     ): void => callback(snapshot)
     ipcRenderer.on(RUNTIME_HOST_STATUS_CHANNEL, listener)
     return () => ipcRenderer.removeListener(RUNTIME_HOST_STATUS_CHANNEL, listener)
+  },
+  onRelayedWslHostListStale: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
   },
   onCatalogChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
@@ -136,6 +145,7 @@ export const runtimeEnvironmentsApi = {
     method: string
     params?: unknown
     timeoutMs?: number
+    responseTimeoutMs?: number
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean

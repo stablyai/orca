@@ -30,6 +30,9 @@ export const REMOTE_RUNTIME_MAX_PROCESS_PENDING_RPC_BYTES = REMOTE_RUNTIME_MAX_P
 export const REMOTE_RUNTIME_MAX_READY_WAITERS =
   REMOTE_RUNTIME_MAX_PENDING_REQUESTS + REMOTE_RUNTIME_MAX_SUBSCRIPTIONS
 export const REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES = 8 * 1024 * 1024
+export const REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES = 82
+export const REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES =
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES - REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES
 
 export function serializeRemoteRuntimePayload(
   value: unknown,
@@ -99,7 +102,8 @@ export function serializeRemoteRuntimeRpcRequest(args: {
       orchestrationRequestId: args.envelope?.orchestrationRequestId,
       orchestrationPeerRun: args.envelope?.orchestrationPeerRun,
       compatibilityInvocationId: args.envelope?.compatibilityInvocationId,
-      orchestrationCompatibilityEvidence: args.envelope?.orchestrationCompatibilityEvidence
+      orchestrationCompatibilityEvidence: args.envelope?.orchestrationCompatibilityEvidence,
+      ...(args.envelope?.executionHost ? { executionHost: args.envelope.executionHost } : {})
     },
     args.maxBytes
   )
@@ -110,5 +114,5 @@ export function retainedRemoteRuntimeJsonStringBytes(value: string): number {
 }
 
 export function isRemoteRuntimeBinaryFrameWithinLimit(bytes: Uint8Array<ArrayBufferLike>): boolean {
-  return bytes.byteLength <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
+  return bytes.byteLength <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES
 }

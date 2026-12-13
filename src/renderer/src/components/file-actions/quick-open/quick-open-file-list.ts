@@ -22,6 +22,7 @@ import {
   type CappedLocalListing
 } from '@/components/file-actions/quick-open/quick-open-capped-local-listing'
 import { useAppStore } from '@/store'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
@@ -55,7 +56,8 @@ const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: f
 
 export function cleanRuntimeFileListError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
-  return raw.replace(/^Error invoking remote method '[^']+':\s*Error:\s*/, '')
+  // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
+  return unwrapIpcErrorMessage(raw) ?? raw
 }
 
 export function useRuntimeFileListForWorktree({

@@ -43,7 +43,7 @@ export const WORKTREE_CATALOG_METHODS = [
             ),
             params.includeAgentWait === true,
             undefined,
-            callerTabPerson(context.callerScope)
+            { viewer: callerTabPerson(context.callerScope) }
           ),
           context,
           pendingAtScan

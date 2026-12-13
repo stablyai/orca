@@ -1,0 +1,183 @@
+import type * as Fs from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { appendFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { collectPendingHealThreads } from '../index/codex-session-index-heal-state'
+import {
+  resolveCodexSessionBackfillPaths,
+  startCodexSessionBackfillInBackground
+} from './codex-session-backfill'
+import { createCodexSessionBackfillAuditPass } from './codex-session-backfill-audit-pass'
+
+vi.mock('../../app-server/codex-app-server-session', () => ({}))
+vi.mock('../../configuration/homes/codex-home-paths', () => ({
+  getOrcaManagedCodexHomePath: () => join(root, 'managed'),
+  getSystemCodexHomePath: () => join(root, 'system'),
+  getCodexSessionBackfillStateDirPath: () => root
+}))
+vi.mock(import('node:fs/promises'), async (load) => {
+  const fs = await load()
+  return { ...fs, appendFile: vi.fn(fs.appendFile) }
+})
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof Fs>()
+  return { ...fs, readFileSync: vi.fn(fs.readFileSync) }
+})
+
+let root: string
+let paths: ReturnType<typeof resolveCodexSessionBackfillPaths>
+const thread = '11111111-0000-4000-8000-000000000000'
+const rollout = (stamp: string, id = thread) =>
+  join('2026', '01', '01', `rollout-${stamp}-${id}.jsonl`)
+function seed(name: string) {
+  const source = join(paths.managedSessionsRoot, name)
+  mkdirSync(dirname(source), { recursive: true })
+  writeFileSync(source, '{}')
+  return source
+}
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'codex-audit-'))
+  paths = resolveCodexSessionBackfillPaths()
+})
+afterEach(() => {
+  vi.resetAllMocks()
+  rmSync(root, { recursive: true, force: true })
+})
+
+it('counts each lost publication and leaves the linked files retryable', async () => {
+  seed(rollout('a'))
+  seed(rollout('b', thread.replace('1111', '2222')))
+  const fail = new Error('disk full')
+  vi.mocked(appendFile).mockRejectedValueOnce(fail).mockRejectedValueOnce(fail)
+  expect(await startCodexSessionBackfillInBackground()).toMatchObject({
+    linkedFiles: 2,
+    failedHealAuditRecords: 2
+  })
+  expect(existsSync(paths.markerPath)).toBe(false)
+  expect(JSON.parse(readFileSync(paths.auditLogPath, 'utf8'))).toMatchObject({
+    action: 'run-summary',
+    failedHealAuditRecords: 2
+  })
+  expect(await startCodexSessionBackfillInBackground()).toMatchObject({
+    skippedExistingFiles: 2,
+    failedHealAuditRecords: 0
+  })
+  expect(readFileSync(paths.auditLogPath, 'utf8').match(/"action":"existing"/g)).toHaveLength(2)
+})
+
+it('recovers an abandoned buffer after a hardlink without a completion marker', async () => {
+  const name = rollout('a')
+  const source = seed(name)
+  const target = join(paths.systemSessionsRoot, name)
+  mkdirSync(dirname(target), { recursive: true })
+  linkSync(source, target)
+  const pass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, true)
+  await pass.recordPublished('hardlink', source, target)
+  expect(existsSync(paths.auditLogPath)).toBe(false)
+  await startCodexSessionBackfillInBackground()
+  expect(readFileSync(paths.auditLogPath, 'utf8')).toContain('"action":"existing"')
+  expect(existsSync(paths.markerPath)).toBe(true)
+})
+
+it('does not publish over an unreadable clean baseline', async () => {
+  seed(rollout('a'))
+  writeFileSync(
+    paths.markerPath,
+    JSON.stringify({
+      version: 4,
+      coverage: 'full',
+      systemSessionsRoot: paths.systemSessionsRoot,
+      baselineScannedFiles: 1
+    })
+  )
+  vi.mocked(readFileSync).mockImplementationOnce(() => {
+    throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+  })
+  await startCodexSessionBackfillInBackground()
+  expect(existsSync(paths.systemSessionsRoot)).toBe(false)
+  expect(await startCodexSessionBackfillInBackground()).toBeNull()
+})
+
+it.each([true, false])(
+  'keeps the newest publication across a torn UTF-8 append (short first = %s)',
+  async (shortFirst) => {
+    const pass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, true)
+    const target = join(paths.systemSessionsRoot, rollout('a'))
+    const latest = join(paths.systemSessionsRoot, rollout('b'))
+    await pass.recordPublished('hardlink', 'first', target)
+    await pass.recordDiagnostic({ action: 'failed', source: 'other', target }, null)
+    await pass.recordPublished(
+      'copy',
+      '🌊',
+      join(paths.systemSessionsRoot, rollout('c', thread.replace('1111', '2222')))
+    )
+    const attempts: string[] = []
+    for (const short of [shortFirst, !shortFirst]) {
+      vi.mocked(appendFile).mockImplementationOnce(async (_, data) => {
+        const text = String(data)
+        attempts.push(text)
+        const bytes = Buffer.from(text)
+        appendFileSync(
+          paths.auditLogPath,
+          short ? bytes.subarray(0, bytes.indexOf('🌊') + 2) : bytes
+        )
+        if (short || attempts.length === 1) {
+          throw new Error('write failed')
+        }
+      })
+    }
+    await pass.recordPublished('hardlink', 'new', latest)
+    await pass.flush()
+    expect(attempts).toEqual([expect.stringContaining('🌊'), attempts[0]])
+    expect(attempts[0]).not.toContain('failed')
+    expect(attempts[0]).not.toContain('rollout-b-')
+    const pending = await collectPendingHealThreads({
+      ...paths,
+      healLedgerPath: join(root, 'ledger'),
+      healMarkerPath: join(root, 'heal')
+    })
+    expect(pending).toHaveLength(2)
+    expect(pending.find((row) => row.threadId === thread)?.rolloutPath).toBe(latest)
+  }
+)
+
+it('drains linked files without publishing a summary when traversal throws', async () => {
+  const name = rollout('a')
+  seed(name)
+  const target = join(paths.systemSessionsRoot, name)
+  await startCodexSessionBackfillInBackground({
+    shouldStop: () => {
+      if (existsSync(target)) {
+        throw new Error('interrupted')
+      }
+      return false
+    }
+  })
+  expect(JSON.parse(readFileSync(paths.auditLogPath, 'utf8'))).toMatchObject({
+    action: 'hardlink',
+    target
+  })
+  expect(existsSync(paths.markerPath)).toBe(false)
+})
+
+it('splits on serialized bytes and writes an oversized record alone', async () => {
+  const pass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, true)
+  const source = '🌊'.repeat(17000)
+  for (const [index, text] of [source, source, source + source, 'tail'].entries()) {
+    await pass.recordPublished('copy', text, join(root, String(index)))
+  }
+  await pass.flush()
+  const writes = vi.mocked(appendFile).mock.calls.map(([, data]) => JSON.parse(String(data)).source)
+  expect(writes).toEqual([source, source, source + source, 'tail'])
+})

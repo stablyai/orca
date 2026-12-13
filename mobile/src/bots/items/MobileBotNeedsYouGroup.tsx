@@ -11,12 +11,7 @@ import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import {
-  ListGroup,
-  ListRow,
-  SectionHeader,
-  LIST_LEADING_INSET
-} from '../../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
@@ -225,7 +220,8 @@ export function MobileBotNeedsYouGroup({
       />
       {folded ? null : <WorkerApprovalStreams {...{ rows, shown, client, disabled }} />}
       {folded ? null : (
-        <ListGroup separatorInset={LIST_LEADING_INSET}>
+        // One card per ask: under a hairline alone, one ask's answers read as the next one's.
+        <ListGroup cards>
           {[
             ...fold.ordered
               .filter((row) => shown.has(row.key))

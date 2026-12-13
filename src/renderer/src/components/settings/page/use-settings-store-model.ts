@@ -1,7 +1,9 @@
 import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { useCallback, useMemo, useState } from 'react'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -48,46 +50,48 @@ import {
   blockRemovalForUnsavedFiles,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
+import { appStoreActions } from '@/store/actions'
 
 export function useSettingsStoreModel() {
   const hookSettingsGroups = useSupportedGroupHookSettings()
   const settings = useAppStore((s) => s.settings)
   const keybindings = useAppStore((s) => s.keybindings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const setActiveRuntimeEnvironmentPreference = useAppStore(
-    (s) => s.setActiveRuntimeEnvironmentPreference
-  )
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const fetchKeybindings = useAppStore((s) => s.fetchKeybindings)
-  const closeSettingsPage = useAppStore((s) => s.closeSettingsPage)
+  const updateSettings = appStoreActions.updateSettings
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const setActiveRuntimeEnvironmentPreference =
+    appStoreActions.setActiveRuntimeEnvironmentPreference
+  const fetchSettings = appStoreActions.fetchSettings
+  const fetchKeybindings = appStoreActions.fetchKeybindings
+  const closeSettingsPage = appStoreActions.closeSettingsPage
   const repos = useUserManagedRepos()
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const updateProject = useAppStore((s) => s.updateProject)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const removeProject = useAppStore((s) => s.removeProject)
+  const updateProject = appStoreActions.updateProject
+  const updateRepo = appStoreActions.updateRepo
+  const removeProject = appStoreActions.removeProject
   const settingsNavigationTarget = useAppStore((s) => s.settingsNavigationTarget)
-  const clearSettingsTarget = useAppStore((s) => s.clearSettingsTarget)
+  const clearSettingsTarget = appStoreActions.clearSettingsTarget
   const settingsProjectHostSelection = useAppStore((s) => s.settingsProjectHostSelection)
   const settingsProjectSetupSelection = useAppStore((s) => s.settingsProjectSetupSelection)
-  const setSettingsProjectHostSelection = useAppStore((s) => s.setSettingsProjectHostSelection)
+  const setSettingsProjectHostSelection = appStoreActions.setSettingsProjectHostSelection
   const settingsSearchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
   const modelStates = useAppStore((s) => s.modelStates)
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
+  const refreshModelStates = appStoreActions.refreshModelStates
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
 
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const groupingSettings = getProjectGroupingSettings(settings)
   // Use navigation’s grouping inputs so pane and navigation lists agree.
   const settingsProjectList = useMemo(
     () =>
       buildSettingsProjectList(repos, {
         projects: projectHostSetupProjection.projects,
-        projectHostSetups: projectHostSetupProjection.setups
+        projectHostSetups: projectHostSetupProjection.setups,
+        groupingSettings
       }),
-    [repos, projectHostSetupProjection]
+    [repos, projectHostSetupProjection, groupingSettings]
   )
   const repoIdToRepresentative = useMemo(
     () => buildRepoIdToRepresentative(settingsProjectList),
@@ -163,6 +167,7 @@ export function useSettingsStoreModel() {
   const [activeSectionId, setActiveSectionId] = useState('general')
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
+  const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
@@ -217,6 +222,8 @@ export function useSettingsStoreModel() {
     setGeneralSubPage,
     mcpServerSubPage,
     setMcpServerSubPage,
+    projectSubPage,
+    setProjectSubPage,
     settings,
     keybindings,
     updateSettings,

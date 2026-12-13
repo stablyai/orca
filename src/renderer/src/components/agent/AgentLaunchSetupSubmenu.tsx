@@ -133,7 +133,7 @@ export function AgentLaunchSetupSubmenu({
         {renderAnchor(
           <Button
             ref={segment}
-            variant="menu-segment"
+            variant="menu-segment-flush"
             size="icon"
             // Why: stretch to the row so compact omnibox rows keep their height.
             className="h-auto min-h-6 self-stretch"

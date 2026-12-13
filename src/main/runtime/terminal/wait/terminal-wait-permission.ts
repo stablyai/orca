@@ -27,9 +27,9 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
+import { isShellInFront } from '../input/terminal-command-paint-record'
 
 export type TerminalWaitPermissionInputs = ReturnType<
   OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission['getTerminalWaitPermissionInputs']
@@ -159,32 +159,77 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     if (!pty || !join) {
       return null
     }
-    const { handles, paneKeys, hookRows } = join
     return readTuiIdleHookTurn({
       agent,
-      handles,
-      paneKeys,
-      hookRows,
+      ...join,
       connectionId: pty.connectionId,
       wslDistro: pty.wslDistro,
       launchToken: pty.launchToken,
+      launchArgs: pty.launchConfig?.agentArgs,
       titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
       hasExplicitIdleTitle: hasExplicitIdleTitle(pty),
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       lastInputAt: this.terminalRunFacts.readLastInputAt(ptyId),
       tailIncludes: (text) => retainedTailIncludes(pty.tailBuffer, pty.tailPartialLine, text),
       resolveBlockedText: (state, row) =>
-        this.resolveTuiIdleHookBlockedText(ptyId, handles, state, row)
+        this.resolveTuiIdleHookBlockedText(ptyId, join.handles, state, row)
     })
   }
 
+  protected hasOpenApproval(_paneKey?: string): boolean {
+    return false
+  }
+
+  protected hasOpenApprovalForPty(ptyId: string): boolean {
+    if (!this.hasOpenApproval()) {
+      return false
+    }
+    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
+      if (this.hasOpenApproval(paneKey)) {
+        return true
+      }
+    }
+    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
+  }
+
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
-    const join = this.readHookRowJoinForPty(ptyId)
-    return isClaudeDialogHoldingPane({
-      row: join ? selectFreshExplicitAgentStatusRow(join) : null,
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
-      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
-    })
+    return (
+      this.hasOpenApprovalForPty(ptyId) ||
+      this.isClaudeDialogHoldingPty(ptyId) ||
+      this.isAntigravityAwaitingUserInput(ptyId)
+    )
+  }
+
+  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy signal/screen. */
+  protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
+    return this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)
+      ? 'prompt'
+      : this.readAntigravityDeliveryScreenHold(ptyId)
+  }
+
+  protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
+    return this.readPtyDeliveryInputHold(ptyId) !== null
+  }
+
+  protected canResumeDeferredMailEnter(ptyId: string): boolean {
+    return (
+      !this.isPtyBlockedForMailDelivery(ptyId) && !isPtyActivelyTyping(this.terminalRunFacts, ptyId)
+    )
+  }
+
+  protected async preparePtyScreenBeforeEnter(
+    ptyId: string,
+    options?: { deferred?: boolean }
+  ): Promise<void> {
+    if (
+      !this.isPtyAwaitingUserInput(ptyId) &&
+      (options?.deferred === true ||
+        this.isAntigravityMailGuardTarget(ptyId) ||
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
+    ) {
+      await this.catchUpTrustedScreen(ptyId)
+    }
   }
 
   private resolveTuiIdleHookBlockedText(
@@ -246,7 +291,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
 
   protected getPtyAgent(ptyId: string): TerminalAgent | null {
     const pty = this.ptysById.get(ptyId)
-    return pty?.launchAgent ?? pty?.foregroundAgent ?? null
+    return (
+      pty?.launchAgent ??
+      pty?.foregroundAgent ??
+      (pty && !isShellInFront(pty) ? pty.launchCommandAgent : null) ??
+      null
+    )
   }
 
   protected isAgentPromptPermissionBlocked(

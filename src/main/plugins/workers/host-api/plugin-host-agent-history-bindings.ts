@@ -8,6 +8,7 @@ import {
 import { pluginAgentSessionIdSchema } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
 import { pluginWorkspaceId } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   aiVaultHistoryAgents,
   isAiVaultAgent
@@ -41,7 +42,7 @@ const worktreeShowAnswer = lazyZodSchema(() =>
 
 /** One line, at most the public bound: a title can be the start of a multi-line first message. */
 function sessionTitle(title: string): string {
-  return title.replace(/\s+/g, ' ').trim().slice(0, PLUGIN_AGENT_SESSION_TITLE_MAX)
+  return sliceAtCodeUnitLimit(title.replace(/\s+/g, ' ').trim(), PLUGIN_AGENT_SESSION_TITLE_MAX)
 }
 
 /** The workspace `workspaceId` names, as `workspace.list` lists it, in either id form. */
@@ -95,11 +96,11 @@ function publicSession(
   return {
     sessionId: session.sessionId,
     ...(orcaSessionId ? { orcaSessionId } : {}),
-    agent: session.agent.slice(0, 128),
+    agent: sliceAtCodeUnitLimit(session.agent, 128),
     title: sessionTitle(session.title),
     workspaceId,
     hostId: session.hostId,
-    branch: session.branch?.replace(/^refs\/heads\//, '').slice(0, 512) || null,
+    branch: sliceAtCodeUnitLimit(session.branch?.replace(/^refs\/heads\//, '') ?? '', 512) || null,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     messageCount: session.messageCount,

@@ -25,7 +25,7 @@ export type UnconfirmedSend = {
 
 export type PendingImagePreviewEcho = Pick<
   NativeChatPendingSend,
-  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence'
+  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence' | 'claimedGluedRowIds'
 > & { images?: string[] }
 
 export type SentImagePreview = {
@@ -147,8 +147,12 @@ export function findLandedImagePreviewEchoes(
       continue
     }
     const targetText = normalizeNativeChatUserText(entry.text)
+    // Only exclude glued rows recorded against this entry; a send retired by a row never carries that row's claim.
+    const entryClaimedGluedRows = entry.claimedGluedRowIds?.length
+      ? new Set(entry.claimedGluedRowIds)
+      : null
     const candidates = normalized.filter((message) => {
-      if (message.role !== 'user') {
+      if (message.role !== 'user' || entryClaimedGluedRows?.has(message.id)) {
         return false
       }
       if (targetText) {

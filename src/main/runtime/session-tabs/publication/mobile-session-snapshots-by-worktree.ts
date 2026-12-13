@@ -147,6 +147,10 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     }
   }
 
+  hasOwedVersion(worktreeId: string): boolean {
+    return this.owedVersions.has(worktreeId)
+  }
+
   /** Changes exactly when the stored snapshot or its owed status changes, so queued frames can tell they are stale. */
   deliverySource(worktreeId: string): unknown {
     return this.deliveryMarks.get(worktreeId) ?? this.get(worktreeId)

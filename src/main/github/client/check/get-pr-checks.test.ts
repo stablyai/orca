@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { derivePRCheckStatus } from '../../../../shared/source-control/checks/pr-check-status'
 import { getPRChecksObservation } from './get-pr-checks'
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
@@ -145,4 +146,76 @@ it('keeps only the newest run when cancel-in-progress supersedes a run of the sa
     failed: 0,
     cancelled: 0
   })
+})
+
+// A failing `test` status must not hide behind a passing `test` run; a mirrored `lint` status stays one row.
+const sameNameRows = [
+  { name: 'test', conclusion: 'success' },
+  { name: 'lint', conclusion: 'success' },
+  { name: 'test', conclusion: 'failure' }
+]
+
+it('GraphQL keeps a status that reports worse than its same-name check run', async () => {
+  const run = (name: string) => ({
+    __typename: 'CheckRun',
+    name,
+    status: 'COMPLETED',
+    conclusion: 'SUCCESS',
+    checkSuite: { databaseId: 7 }
+  })
+  const status = (context: string, state: string) => ({
+    __typename: 'StatusContext',
+    context,
+    state
+  })
+  vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+    response({
+      oid: headSha,
+      statusCheckRollup: {
+        contexts: connection(
+          [run('test'), run('lint'), status('test', 'FAILURE'), status('lint', 'SUCCESS')],
+          null
+        )
+      },
+      checkSuites: connection([], null)
+    })
+  )
+  const result = await getPRChecksObservation('/repo', 42, headSha, {
+    owner: 'acme',
+    repo: 'widgets',
+    host: 'github.com'
+  })
+  expect(result.checks).toMatchObject(sameNameRows)
+  expect(result.summary?.value.state).toBe('failure')
+  expect(derivePRCheckStatus(result.checks)).toBe('failure')
+})
+
+it('REST keeps a status that reports worse than its same-name check run', async () => {
+  const page = (field: string, rows: unknown[]) => ({
+    stdout: JSON.stringify({ total_count: rows.length, [field]: rows }),
+    stderr: ''
+  })
+  vi.mocked(ghExecFileAsync)
+    .mockRejectedValueOnce(new Error('graphql unavailable'))
+    .mockResolvedValueOnce(
+      page('check_runs', [
+        { name: 'test', status: 'completed', conclusion: 'success' },
+        { name: 'lint', status: 'completed', conclusion: 'success' }
+      ])
+    )
+    .mockResolvedValueOnce(
+      page('statuses', [
+        { context: 'test', state: 'failure' },
+        { context: 'lint', state: 'success' }
+      ])
+    )
+    .mockResolvedValueOnce(page('check_suites', []))
+  const result = await getPRChecksObservation('/repo', 42, headSha, {
+    owner: 'acme',
+    repo: 'widgets',
+    host: 'github.com'
+  })
+  expect(result.checks).toMatchObject(sameNameRows)
+  expect(result.summary?.value.state).toBe('failure')
+  expect(derivePRCheckStatus(result.checks)).toBe('failure')
 })

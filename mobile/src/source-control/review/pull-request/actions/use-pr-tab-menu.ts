@@ -8,6 +8,7 @@ import { canEditPRTitle } from './pr-title-edit'
 import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { resolveGitHubPRMergeState } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
 import {
+  GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
@@ -21,7 +22,8 @@ export function usePrTabMenuGroups(
 ): ActionSheetAction[][] | null {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
-  const canMarkReady = useRouteCapability(MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)
+  const canMarkGitHubReady = useRouteCapability(MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)
+  const canMarkGitLabReady = useRouteCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY)
   // Older hosts lack github.markPRDraft, so they never offer it.
   const canMarkDraft = useRouteCapability(MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY)
   const [copied, setCopied] = useState(false)
@@ -29,17 +31,23 @@ export function usePrTabMenuGroups(
     return null
   }
   const { actions } = tab
+  const isGitLab = tab.state.data.provider === 'gitlab'
+  const canMarkReady = isGitLab ? canMarkGitLabReady : canMarkGitHubReady
   const pr = tab.state.data.pr
   const state = actions.resolveState(pr.state)
   const autoMerge = actions.resolveAutoMerge(pr.autoMergeEnabled ?? false)
-  const decision = resolveGitHubPRMergeState({ ...pr, state, autoMergeEnabled: autoMerge })
+  const decision = isGitLab
+    ? null
+    : resolveGitHubPRMergeState({ ...pr, state, autoMergeEnabled: autoMerge })
   const { defaultMethod } = resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null)
 
   const web: ActionSheetAction[] = pr.url
     ? [
         {
           id: 'openOnGitHub',
-          label: t('pullRequest.menu.openOnGitHub', 'Open on GitHub'),
+          label: isGitLab
+            ? t('pullRequest.menu.openOnGitLab', 'Open on GitLab')
+            : t('pullRequest.menu.openOnGitHub', 'Open on GitHub'),
           closeBeforePress: true,
           onPress: () => openMobilePrUrl(pr.url)
         },
@@ -66,7 +74,7 @@ export function usePrTabMenuGroups(
       onPress: tab.openEditTitleSheet
     })
   }
-  if (decision.autoMergeAction !== null) {
+  if (decision && decision.autoMergeAction !== null) {
     edit.push({
       id: 'autoMerge',
       label: t('pullRequest.menu.autoMerge', 'Auto-merge'),
@@ -82,7 +90,7 @@ export function usePrTabMenuGroups(
       closeBeforePress: true,
       onPress: actions.markReadyForReview
     })
-  } else if (state === 'open' && canMarkDraft) {
+  } else if (!isGitLab && state === 'open' && canMarkDraft) {
     edit.push({
       id: 'markDraft',
       label: t('pullRequest.menu.markDraft', 'Mark as draft'),
@@ -90,6 +98,7 @@ export function usePrTabMenuGroups(
       onPress: actions.markDraft
     })
   }
+  const canUnlink = !isGitLab || tab.state.data.linkedReviewNumber != null
   const manage: ActionSheetAction[] = [
     {
       id: 'refresh',
@@ -97,18 +106,24 @@ export function usePrTabMenuGroups(
       closeBeforePress: true,
       onPress: onRefresh
     },
-    {
-      id: 'unlink',
-      label: t('pullRequest.menu.unlink', 'Unlink from workspace'),
-      disabled: tab.unlinking,
-      closeBeforePress: true,
-      onPress: () => tab.setConfirm('unlink')
-    }
+    ...(canUnlink
+      ? [
+          {
+            id: 'unlink',
+            label: t('pullRequest.menu.unlink', 'Unlink from workspace'),
+            disabled: tab.unlinking,
+            closeBeforePress: true,
+            onPress: () => tab.setConfirm('unlink')
+          }
+        ]
+      : [])
   ]
   if (state === 'open' || state === 'draft') {
     manage.push({
       id: 'close',
-      label: t('pullRequest.menu.close', 'Close pull request'),
+      label: isGitLab
+        ? t('pullRequest.menu.closeMr', 'Close merge request')
+        : t('pullRequest.menu.close', 'Close pull request'),
       destructive: true,
       closeBeforePress: true,
       onPress: () => tab.setConfirm('close')
@@ -116,7 +131,9 @@ export function usePrTabMenuGroups(
   } else if (state === 'closed') {
     manage.push({
       id: 'reopen',
-      label: t('pullRequest.prActionsSection.reopenAccessibilityLabel', 'Reopen pull request'),
+      label: isGitLab
+        ? t('pullRequest.menu.reopenMr', 'Reopen merge request')
+        : t('pullRequest.prActionsSection.reopenAccessibilityLabel', 'Reopen pull request'),
       closeBeforePress: true,
       onPress: () => tab.setConfirm('reopen')
     })

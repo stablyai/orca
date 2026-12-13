@@ -14,6 +14,22 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   )
 }
 
+/** macOS spells one folder `/tmp/x` and `/private/tmp/x`; comparison keys use the short form. */
+export function foldDarwinPrivateTmp(
+  normalizedPosixPath: string,
+  platform: NodeJS.Platform
+): string {
+  if (platform !== 'darwin') {
+    return normalizedPosixPath
+  }
+  if (normalizedPosixPath === '/private/tmp') {
+    return '/tmp'
+  }
+  return normalizedPosixPath.startsWith('/private/tmp/')
+    ? normalizedPosixPath.slice('/private'.length)
+    : normalizedPosixPath
+}
+
 /** Git Bash/MSYS `/c/...` drive spelling as a native Windows path; other paths stay unchanged. */
 export function msysDrivePathToWindows(path: string): string {
   const match = path.match(/^\/([A-Za-z])(?:\/(.*))?$/)
@@ -141,14 +157,27 @@ export function resolveRuntimePath(
   )
 }
 
+/** One leading slash only: `//server/share` and WSL UNC are Windows roots. Backslash is a literal name character here; relative paths stay ambiguous. */
+export function isPosixAbsolutePath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//')
+}
+
 export function getRuntimePathBasename(value: string): string {
-  const last = value.charCodeAt(value.length - 1)
-  const trimmed = last === SLASH_CHAR_CODE || last === 92 ? value.replace(/[\\/]+$/g, '') : value
-  if (!trimmed) {
+  const backslashSeparates = !isPosixAbsolutePath(value)
+  let end = value.length
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1)
+    if (code !== SLASH_CHAR_CODE && (code !== 92 || !backslashSeparates)) {
+      break
+    }
+    end -= 1
+  }
+  if (end === 0) {
     return ''
   }
-  const separator = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
-  return trimmed.slice(separator + 1)
+  const slash = value.lastIndexOf('/', end - 1)
+  const separator = backslashSeparates ? Math.max(slash, value.lastIndexOf('\\', end - 1)) : slash
+  return value.slice(separator + 1, end)
 }
 
 /** Normalize roots once; require already-normalized candidates. WSL UNC normalization is not idempotent (a second pass lowercases the Linux tail), so raw candidates silently mismatch. */
@@ -197,7 +226,7 @@ export function relativePathInsideRoot(rootPath: string, candidatePath: string):
 }
 
 /** Skip whole root segments: NFC/case/UNC folding changes prefix lengths, so character slicing corrupts real suffixes. Scan without allocations during watcher storms. */
-function sliceCandidatePastRootSegments(root: string, candidate: string): string {
+export function sliceCandidatePastRootSegments(root: string, candidate: string): string {
   let remainingRootSegments = 0
   let inRootSegment = false
   for (let index = 0; index < root.length; index++) {

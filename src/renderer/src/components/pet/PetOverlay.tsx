@@ -1,66 +1,33 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { usePetUrl } from './usePetUrl'
 import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
-import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../store'
-import type { AppState } from '@/store/types'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
-  selectPetAnimationName,
+  createPetBaseAnimationSelector,
+  resolvePetAnimationName,
   type PetAnimationName,
   type PetDragAnimation
 } from './pet-agent-state'
 import { usePetPointerInteraction } from './usePetPointerInteraction'
+import { saveStoredPosition, usePetOverlayPosition } from './usePetOverlayPosition'
 import { buildSpriteAnimationCss } from './sprite-animation-css'
 
 type Sprite = NonNullable<CustomPet['sprite']>
-
-// Only finished panes' acks, so viewing an unrelated pane doesn't re-render the pet; other store writes reuse the last read.
-function createDoneAcknowledgementsSelector(donePaneKeys: readonly string[]) {
-  let readFrom: AppState['acknowledgedAgentsByPaneKey'] | null = null
-  let doneAcknowledgements: Record<string, number> = {}
-  return (s: AppState): Record<string, number> => {
-    if (s.acknowledgedAgentsByPaneKey !== readFrom) {
-      readFrom = s.acknowledgedAgentsByPaneKey
-      doneAcknowledgements = Object.fromEntries(
-        donePaneKeys.map((paneKey) => [paneKey, s.acknowledgedAgentsByPaneKey[paneKey] ?? 0])
-      )
-    }
-    return doneAcknowledgements
-  }
-}
 
 function usePetAnimationName(
   dragging: boolean,
   dragAnimation: PetDragAnimation,
   hovering: boolean
 ): PetAnimationName {
-  const agentStatusByPaneKey = useAppStore((s) => s.agentStatusByPaneKey)
-  const agentStatusEpoch = useAppStore((s) => s.agentStatusEpoch)
-  const entries = useMemo(() => Array.from(agentStatusByPaneKey.values()), [agentStatusByPaneKey])
-  const selectDoneAcknowledgements = useMemo(
-    () =>
-      createDoneAcknowledgementsSelector(
-        entries.flatMap((entry) => (entry.state === 'done' ? [entry.paneKey] : []))
-      ),
-    [entries]
+  const [selectBaseAnimation] = useState(() =>
+    createPetBaseAnimationSelector(getAgentStatusEpochNow, AGENT_STATUS_STALE_AFTER_MS)
   )
-  const doneAcknowledgements = useAppStore(useShallow(selectDoneAcknowledgements))
-  // Scheduler ticks expire animation evidence even without other store updates; read the boundary clock before paint.
-  const agentStatusNow = getAgentStatusEpochNow(agentStatusEpoch)
-
-  return selectPetAnimationName({
-    entries,
-    acknowledgedAgentsByPaneKey: doneAcknowledgements,
-    dragging,
-    dragAnimation,
-    hovering,
-    now: agentStatusNow,
-    staleAfterMs: AGENT_STATUS_STALE_AFTER_MS
-  })
+  const baseAnimation = useAppStore(selectBaseAnimation)
+  return resolvePetAnimationName(baseAnimation, { dragging, dragAnimation, hovering })
 }
 
 // Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
@@ -240,80 +207,6 @@ function useDocumentVisible(): boolean {
   return visible
 }
 
-// Fallback for cached position callers; live sizing comes from the store.
-const SIZE = 180
-const POSITION_STORAGE_KEY = 'pet-overlay-position'
-const LEGACY_POSITION_STORAGE_KEY = 'sidekick-overlay-position'
-
-export type Position = { x: number; y: number }
-
-export function clampPositionToViewport(
-  pos: Position,
-  size: number,
-  viewport: { width: number; height: number }
-): Position {
-  const maxX = Math.max(0, viewport.width - size)
-  const maxY = Math.max(0, viewport.height - size)
-  return {
-    x: Math.min(Math.max(0, pos.x), maxX),
-    y: Math.min(Math.max(0, pos.y), maxY)
-  }
-}
-
-function clampToViewport(pos: Position, size: number = SIZE): Position {
-  if (typeof window === 'undefined') {
-    return pos
-  }
-  return clampPositionToViewport(pos, size, {
-    width: window.innerWidth,
-    height: window.innerHeight
-  })
-}
-
-function loadStoredPosition(size: number = SIZE): Position | null {
-  if (typeof window === 'undefined') {
-    return null
-  }
-  try {
-    let raw = window.localStorage.getItem(POSITION_STORAGE_KEY)
-    let migratedFromLegacy = false
-    if (!raw) {
-      raw = window.localStorage.getItem(LEGACY_POSITION_STORAGE_KEY)
-      if (!raw) {
-        return null
-      }
-      migratedFromLegacy = true
-    }
-    const parsed = JSON.parse(raw) as Partial<Position>
-    if (typeof parsed.x !== 'number' || typeof parsed.y !== 'number') {
-      return null
-    }
-    if (migratedFromLegacy) {
-      try {
-        window.localStorage.setItem(POSITION_STORAGE_KEY, raw)
-      } catch {}
-    }
-    // Clamp retained positions against the current size to keep the pet within viewport bounds.
-    return clampToViewport({ x: parsed.x, y: parsed.y }, size)
-  } catch {
-    return null
-  }
-}
-
-function defaultPosition(size: number = SIZE): Position {
-  if (typeof window === 'undefined') {
-    return { x: 0, y: 0 }
-  }
-  // Matches previous bottom-4 right-16 (right: 4rem, bottom: 1rem).
-  return clampToViewport(
-    {
-      x: window.innerWidth - size - 64,
-      y: window.innerHeight - size - 16
-    },
-    size
-  )
-}
-
 // Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
 const PET_BOB_KEYFRAMES_CSS =
   '@keyframes pet-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }'
@@ -323,55 +216,18 @@ export function PetOverlay(): React.JSX.Element {
   const { url, sprite, detected } = usePetUrl()
   const size = useAppStore((s) => s.petSize)
 
-  const [positionState, setPositionState] = useState<{
-    size: number
-    position: Position
-  }>(() => {
-    // Read persisted size before initial clamping; the fallback size could clip a restored position.
-    const currentSize = useAppStore.getState().petSize ?? SIZE
-    return {
-      size: currentSize,
-      position: loadStoredPosition(currentSize) ?? defaultPosition(currentSize)
-    }
-  })
-  let position = positionState.position
-  if (positionState.size !== size) {
-    position = clampToViewport(positionState.position, size)
-    setPositionState({ size, position })
-  }
-  const setPosition = useCallback(
-    (nextPosition: Position | ((current: Position) => Position)): void => {
-      setPositionState((current) => {
-        const currentPosition =
-          current.size === size ? current.position : clampToViewport(current.position, size)
-        return {
-          size,
-          position:
-            typeof nextPosition === 'function' ? nextPosition(currentPosition) : nextPosition
-        }
-      })
-    },
-    [size]
-  )
+  const { preferredPosition, position, moveTo } = usePetOverlayPosition(size)
   const { dragging, dragAnimation, hovering, dragGeneration, handlers } = usePetPointerInteraction(
     position,
-    (next) => setPosition(clampToViewport(next, size))
+    moveTo
   )
-
-  useEffect(() => {
-    const onResize = (): void => setPosition((prev) => clampToViewport(prev, size))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [setPosition, size])
 
   useEffect(() => {
     if (dragging) {
       return
     }
-    try {
-      window.localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(position))
-    } catch {}
-  }, [dragging, position])
+    saveStoredPosition(preferredPosition)
+  }, [dragging, preferredPosition])
 
   const motionAllowed = documentVisible && !reducedMotion
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.

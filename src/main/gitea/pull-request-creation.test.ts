@@ -1,20 +1,23 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 
 vi.mock('./repository-ref', () => ({
-  getGiteaRepoRef: async () => ({
+  getGiteaRepoRef: vi.fn(async () => ({
     owner: 'team',
     repo: 'repo',
     apiBaseUrl: 'https://gitea.example/api/v1'
-  })
+  }))
 }))
 
 import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
 import { giteaAuthHeadersForBaseUrl } from './client'
 import { createGiteaPullRequest, isGiteaReviewCreationAuthenticated } from './pull-request-creation'
+import { getGiteaRepoRef } from './repository-ref'
+import { getForgeProviderById } from '../source-control/forge-provider'
 
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
@@ -23,19 +26,21 @@ const input = { provider: 'gitea', base: 'main', head: 'feature', title: 'A chan
 function stubFetch(createResponse: (init?: RequestInit) => Response): void {
   vi.stubEnv('ORCA_GITEA_TOKEN', 'test-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example')
-  vi.stubGlobal('fetch', async (_input: string | URL, init?: RequestInit) =>
-    init?.method === 'POST'
-      ? createResponse(init)
-      : Response.json([
-          {
-            number: 17,
-            title: 'A change',
-            state: 'open',
-            html_url: 'https://gitea.example/team/repo/pulls/17',
-            head: { ref: 'feature' }
-          }
-        ])
-  )
+  setMainHttpClient({
+    fetch: async (_input: string | URL, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? createResponse(init)
+        : Response.json([
+            {
+              number: 17,
+              title: 'A change',
+              state: 'open',
+              html_url: 'https://gitea.example/team/repo/pulls/17',
+              head: { ref: 'feature' }
+            }
+          ]),
+    proxySession: () => null
+  })
 }
 
 it('reports the existing review when a successful create response is unreadable', async () => {
@@ -109,20 +114,23 @@ it('creates the PR on the repository host, not a Settings server on another host
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
   setGiteaApiBaseUrlResolver(() => 'https://settings.example')
   const requested: string[] = []
-  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
-    requested.push(String(input))
-    return init?.method === 'POST'
-      ? Response.json(
-          {
-            number: 23,
-            title: 'A change',
-            state: 'open',
-            html_url: 'https://gitea.example/team/repo/pulls/23',
-            head: { ref: 'feature' }
-          },
-          { status: 201 }
-        )
-      : Response.json([])
+  setMainHttpClient({
+    fetch: async (input: string | URL, init?: RequestInit) => {
+      requested.push(String(input))
+      return init?.method === 'POST'
+        ? Response.json(
+            {
+              number: 23,
+              title: 'A change',
+              state: 'open',
+              html_url: 'https://gitea.example/team/repo/pulls/23',
+              head: { ref: 'feature' }
+            },
+            { status: 201 }
+          )
+        : Response.json([])
+    },
+    proxySession: () => null
   })
 
   expect(await createGiteaPullRequest('/repo', input, 'local')).toMatchObject({
@@ -173,4 +181,38 @@ it('marks a draft with the WIP: title prefix, since Gitea has no draft field', a
     { base: 'main', head: 'feature', title: 'WIP: A change', body: '' },
     { base: 'main', head: 'feature', title: '[wip] A change', body: '' }
   ])
+})
+
+it('resolves a WSL repository remote through the distro the create request names', async () => {
+  stubFetch(() =>
+    Response.json(
+      {
+        number: 31,
+        title: 'A change',
+        state: 'open',
+        html_url: 'https://gitea.example/team/repo/pulls/31',
+        head: { ref: 'feature' }
+      },
+      { status: 201 }
+    )
+  )
+  const repo = {
+    host: 'gitea.example',
+    owner: 'team',
+    repo: 'repo',
+    apiBaseUrl: 'https://gitea.example/api/v1',
+    webBaseUrl: 'https://gitea.example',
+    explicitHttpRemote: false
+  }
+  // Why through the provider: it dropped the options before they reached Gitea.
+  // Git on Windows cannot read a WSL Linux path, so the remote resolves only through the distro.
+  vi.mocked(getGiteaRepoRef).mockImplementationOnce(async (_repoPath, _connectionId, gitOptions) =>
+    gitOptions?.wslDistro === 'Ubuntu' ? repo : null
+  )
+
+  expect(
+    await getForgeProviderById('gitea').createReview?.('/home/dev/repo', input, 'local', {
+      localGitExecOptions: { wslDistro: 'Ubuntu' }
+    })
+  ).toMatchObject({ ok: true, number: 31 })
 })

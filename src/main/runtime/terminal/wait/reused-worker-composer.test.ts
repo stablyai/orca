@@ -165,9 +165,30 @@ it('accepts reused Antigravity composers on narrow wrapped and dim screens while
     )
     expect(await runtime.isTerminalRunningSettledPromptAgent(handle)).toBe(true)
 
-    // 1. Busy, typed/recalled drafts (custom/native/tray footers), spinner+Tip, and picker footers all hold once quiet.
+    // 1. Busy, typed/recalled drafts (custom/native/tray/idle footers), spinner+Tip, and picker footers all hold once quiet.
     const holdCases: Parameters<typeof antigravityPostTurnScreen>[0][] = [
       { cols, composer: wrappedModeHint, cursorRow: 2, cursorCol: 3, belowRule: ['esc to cancel'] },
+      {
+        cols,
+        composer: '> Auto mode: fix the login bug in auth.ts',
+        cursorRow: 2,
+        cursorCol: 42,
+        belowRule: [idleHint]
+      },
+      {
+        cols,
+        composer: '> Auto mode: my custom draft mentioning the (shift+tab to cycle)',
+        cursorRow: 2,
+        cursorCol: 3,
+        belowRule: [idleHint]
+      },
+      {
+        cols,
+        composer: wrappedModeHint,
+        cursorRow: 3,
+        cursorCol: 10,
+        belowRule: [idleHint]
+      },
       { cols, composer: wrappedDraft, cursorRow: 2, cursorCol: 12, belowRule: [customFooter] },
       {
         cols,
@@ -300,6 +321,27 @@ it('accepts reused Antigravity composers on narrow wrapped and dim screens while
         cursorRow: 2,
         cursorCol: 3,
         belowRule: [idleHint]
+      },
+      {
+        cols,
+        composer: '> Auto mode: fix the help dialog for the shortcut (shift+tab to cycle)',
+        cursorRow: 5,
+        cursorCol: 10,
+        belowRule: [idleHint]
+      },
+      {
+        cols,
+        composer: '> Auto mode: fix the help dialog for the shortcut (shift+tab to cycle)',
+        cursorRow: 2,
+        cursorCol: 3,
+        belowRule: [idleHint]
+      },
+      {
+        cols,
+        composer: wrappedModeHint,
+        cursorRow: 5,
+        cursorCol: 10,
+        belowRule: [idleHint]
       }
     ]) {
       await paint(antigravityPostTurnScreen(screen))
@@ -307,20 +349,25 @@ it('accepts reused Antigravity composers on narrow wrapped and dim screens while
       expect(await runReuse()).toEqual({ ok: false, message: 'timeout' })
     }
 
-    await paint(
-      antigravityPostTurnScreen({
-        cols,
-        composer: wrappedModeHint,
-        cursorRow: 2,
-        cursorCol: 3,
-        belowRule: [idleHint]
+    for (const officialHint of [
+      wrappedModeHint,
+      '> Request-review mode: file edits need approval (shift+tab to cycle)'
+    ]) {
+      await paint(
+        antigravityPostTurnScreen({
+          cols,
+          composer: officialHint,
+          cursorRow: 2,
+          cursorCol: 3,
+          belowRule: [idleHint]
+        })
+      )
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(await runReuse()).toMatchObject({
+        ok: true,
+        value: { satisfied: true, status: 'running' }
       })
-    )
-    await vi.advanceTimersByTimeAsync(4_000)
-    expect(await runReuse()).toMatchObject({
-      ok: true,
-      value: { satisfied: true, status: 'running' }
-    })
+    }
 
     await paint(
       antigravityPostTurnScreen({

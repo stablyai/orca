@@ -27,13 +27,21 @@ export async function settleStructuredMailSends(input: {
     check: (row: StructuredMailSendRow, epoch: string) => Promise<boolean>
     waiting: (rows: readonly StructuredMailSendRow[]) => void
   }
+  /** Bounded backoff retries for transiently rejected sends that never reached the agent. */
+  retryRejected?: {
+    due: (row: StructuredMailSendRow) => boolean
+    accepted?: () => void
+    rejected: (rows: readonly StructuredMailSendRow[]) => void
+  }
 }): Promise<StructuredMailSettlement> {
   const { db, mailboxHandle, host } = input
   const outstanding = new Set<string>()
   const resend: StructuredMailResend[] = []
   // Once per chat after the pass, however many of its cards the queue may now hand over.
   const wake = new Set<string>()
+  const retryableRejected: StructuredMailSendRow[] = []
   let released = false
+  let observedAccepted = false
   // A card's rows settle together, against one observation taken after any withdrawal.
   const cards = new Map<string, StructuredMailSendRow[]>()
   for (const row of db.getStructuredMailSends(mailboxHandle)) {
@@ -73,13 +81,40 @@ export async function settleStructuredMailSends(input: {
       await host.withdraw(first.session_id, first.operation_id)
       observation = await observeStructuredMailAttempt(host, first)
     }
+    observed.set(key, observation)
+    if (observation.state.kind === 'accepted') {
+      observedAccepted = true
+    }
+  }
+  if (observedAccepted) {
+    input.retryRejected?.accepted?.()
+  }
+  for (const [key, rows] of cards) {
+    const observation = observed.get(key)
+    if (!rows[0] || !observation) {
+      continue
+    }
     for (const row of rows) {
+      const retryable =
+        observation.state.kind === 'rejected' &&
+        !observation.state.cancelled &&
+        observation.state.retryable === true &&
+        !observation.state.recovered &&
+        isCurrentAttempt(db, row)
+      let cachedOwed: QueuedMessageOwed | undefined
+      const owed = () => (cachedOwed ??= input.owed(row.session_id, [row.message_id]))
+      const isRetryableOwed = retryable && owed() === 'owed'
+      const retryDue = isRetryableOwed ? (input.retryRejected?.due(row) ?? false) : false
+      if (isRetryableOwed) {
+        retryableRejected.push(row)
+      }
       const decision = settleStructuredMailAttempt(
         db,
         row,
         observation,
-        () => input.owed(row.session_id, [row.message_id]),
-        input.repoint
+        owed,
+        input.repoint,
+        retryDue
       )
       if (decision.outstanding) {
         outstanding.add(row.message_id)
@@ -99,7 +134,10 @@ export async function settleStructuredMailSends(input: {
       return state?.kind === 'waiting' && state.handingOver === true ? rows : []
     })
   )
-  wake.forEach((sessionId) => host.wakeQueue(sessionId))
+  input.retryRejected?.rejected(retryableRejected)
+  await Promise.all(
+    [...wake].map((sessionId) => Promise.resolve(host.wakeQueue(sessionId, mailboxHandle)))
+  )
   return { outstanding, resend, released }
 }
 

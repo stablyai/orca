@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { normalizeExecutionHostId } from '../../execution-host/execution-host'
+import { normalizedExecutionHostIdSchema as hostIdSchema } from '../../execution-host/execution-host-id-schema'
 import type { ProjectHostSetupMethod } from '../../project/project-types'
 import type {
   ProjectGroup,
@@ -21,18 +21,6 @@ const SETUP_METHOD_ARMS = hostUnionArms<ProjectHostSetupMethod>({
 const REPO_KIND_ARMS = hostUnionArms<RepoKind>({ git: true, folder: true })
 const PROJECT_ORDER_BY_ARMS = hostUnionArms<ProjectOrderBy>({ manual: true, recent: true })
 
-// A host id the desktop spells; normalized, so a spelling this build cannot read drops.
-const hostIdSchema = lazyZodSchema(() =>
-  z.string().transform((value, ctx) => {
-    const hostId = normalizeExecutionHostId(value)
-    if (!hostId) {
-      ctx.addIssue({ code: 'custom', message: 'unknown host id' })
-      return z.NEVER
-    }
-    return hostId
-  })
-)
-
 const repoSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
@@ -47,6 +35,8 @@ const repoSchema = lazyZodSchema(() =>
     projectGroupOrder: salvagedOptional('projectGroupOrder', z.number()),
     // Older desktops omit it; the project then stays listed, as it did.
     hiddenAt: salvagedOptional('hiddenAt', z.number()),
+    // Older desktops omit it; a folder project's row then lists no hidden project's rows, as it did.
+    kind: salvagedOptional('kind', z.enum(REPO_KIND_ARMS)),
     // Decoded where drawn (readMobileRepoIcon), so an arm this build lacks still keeps the row.
     repoIcon: z.unknown().optional()
   })

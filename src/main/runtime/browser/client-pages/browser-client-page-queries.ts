@@ -8,6 +8,10 @@ import type {
   BrowserTabSwitchResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { publishSwitchedBrowserSessionTab } from '../tabs/browser-tab-create-publication'
+import {
+  resolveBrowserPageIdFromTabBar,
+  type BrowserTabBarEntry
+} from '../tabs/browser-tab-listing'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
@@ -22,6 +26,7 @@ export type BrowserClientPageQueryHost = Pick<
   | 'markHeadlessBrowserSessionTabActive'
   | 'notifyHeadlessBrowserSessionTabsChanged'
   | 'notifyBrowserPageList'
+  | 'readBrowserTabBar'
 >
 
 export type BrowserEngineTabs = {
@@ -61,11 +66,13 @@ export class BrowserClientPageQueries {
   /** The tabs of one list: a named page's own, else the host's (what `tab list` shows). */
   private async tabsOf(params: {
     worktree?: string
+    workspaceId?: string
     page?: string
+    tabBar?: readonly BrowserTabBarEntry[]
   }): Promise<BrowserTabListResult> {
-    const workspaceId = params.worktree
-      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
-      : undefined
+    const workspaceId =
+      params.workspaceId ??
+      (params.worktree ? (await this.host.resolveBrowserWorkspace(params.worktree)).id : undefined)
     const registry = this.host.getRuntimeBrowserPageRegistry()
     const named = params.page ? registry.getPage(params.page) : undefined
     const pages = registry.pagesNamed(named, workspaceId)
@@ -76,11 +83,39 @@ export class BrowserClientPageQueries {
           active: clientPageActive ? false : tab.active
         }))
       : []
+    const barTabIds = tabBarUnifiedIds(
+      params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
+    )
     const tabs = [
       ...engineTabs,
-      ...pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId)))
+      ...pages.map((page) =>
+        clientPageTabRow(
+          page,
+          this.profileFor(page.browserProfileId),
+          barTabIds.get(page.browserPageId)
+        )
+      )
     ]
     return { tabs: tabs.map((tab, index) => ({ ...tab, index })) }
+  }
+
+  /** Resolve a copied tab/workspace alias once and return the tab bar read when it can be reused. */
+  private resolvePageAliasWithTabBar(
+    page: string,
+    workspaceId: string | undefined
+  ): { resolvedPage: string; tabBar?: readonly BrowserTabBarEntry[] } {
+    const bridge = this.host.getAgentBrowserBridge()
+    if (
+      bridge?.getRegisteredPageWebContentsId(page, workspaceId) !== undefined ||
+      this.host.getRuntimeBrowserPageRegistry().getPage(page) !== undefined
+    ) {
+      return { resolvedPage: page }
+    }
+    const tabBar = this.host.readBrowserTabBar?.(workspaceId) ?? []
+    return {
+      resolvedPage: tabBar.length ? resolveBrowserPageIdFromTabBar(tabBar, page) : page,
+      tabBar
+    }
   }
 
   async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabShowResult> {
@@ -101,12 +136,30 @@ export class BrowserClientPageQueries {
   }
 
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
-    const page = this.host.getRuntimeBrowserPageRegistry().getPage(params.page)
-    const worktree =
-      params.worktree ?? (page ? `id:${toWireWorkspaceId(page.workspaceId)}` : undefined)
-    const listedTabs = (await this.tabsOf({ worktree, page: params.page })).tabs
+    const explicitWorkspaceId = params.worktree
+      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+      : undefined
+    const { resolvedPage, tabBar } = this.resolvePageAliasWithTabBar(
+      params.page,
+      explicitWorkspaceId
+    )
+    const page = this.host.getRuntimeBrowserPageRegistry().getPage(resolvedPage)
+    const workspaceId =
+      explicitWorkspaceId ?? (page ? toWireWorkspaceId(page.workspaceId) : undefined)
+    const worktree = params.worktree ?? (workspaceId ? `id:${workspaceId}` : undefined)
+    const listedTabs = (
+      await this.tabsOf({
+        worktree,
+        workspaceId,
+        page: resolvedPage,
+        tabBar:
+          tabBar && (explicitWorkspaceId === undefined || explicitWorkspaceId === workspaceId)
+            ? tabBar
+            : undefined
+      })
+    ).tabs
     const tab =
-      listedTabs.find((candidate) => candidate.browserPageId === params.page) ??
+      listedTabs.find((candidate) => candidate.browserPageId === resolvedPage) ??
       listedTabs.find((candidate) => candidate.unifiedTabId === params.page)
     if (!tab) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${params.page} was not found`)
@@ -120,11 +173,23 @@ export class BrowserClientPageQueries {
     worktree?: string
     focus?: boolean
   }): Promise<BrowserTabSwitchResult> {
-    const listed = await this.tabsOf(params)
-    const byPageId = params.page
-      ? listed.tabs.findIndex((tab) => tab.browserPageId === params.page)
+    const workspaceId = params.worktree
+      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+      : undefined
+    const resolved = params.page
+      ? this.resolvePageAliasWithTabBar(params.page, workspaceId)
+      : undefined
+    const resolvedPage = resolved?.resolvedPage
+    const listed = await this.tabsOf({
+      worktree: params.worktree,
+      workspaceId,
+      page: resolvedPage,
+      tabBar: resolved?.tabBar
+    })
+    const byPageId = resolvedPage
+      ? listed.tabs.findIndex((tab) => tab.browserPageId === resolvedPage)
       : -1
-    const switched = params.page
+    const switched = resolvedPage
       ? byPageId >= 0
         ? byPageId
         : listed.tabs.findIndex((tab) => tab.unifiedTabId === params.page)
@@ -162,12 +227,24 @@ export class BrowserClientPageQueries {
   }
 }
 
+function tabBarUnifiedIds(entries: readonly BrowserTabBarEntry[]): Map<string, string> {
+  const ids = new Map<string, string>()
+  for (const entry of entries) {
+    if (entry.unifiedTabId) {
+      ids.set(entry.browserPageId, entry.unifiedTabId)
+    }
+  }
+  return ids
+}
+
 function clientPageTabRow(
   page: RuntimeBrowserClientPage,
-  profile: BrowserProfileLabel
+  profile: BrowserProfileLabel,
+  unifiedTabId?: string
 ): BrowserTabInfo {
   return {
     browserPageId: page.browserPageId,
+    ...(unifiedTabId ? { unifiedTabId } : {}),
     index: 0,
     url: page.url,
     title: page.title,

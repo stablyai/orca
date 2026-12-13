@@ -1,0 +1,53 @@
+const AUTOMATION_ATTRIBUTION_WINDOW_MS = 5 * 60_000
+
+type RunWorktreeEntry = { worktreeId: string | null }
+
+type AutomationUsageSession = {
+  sessionId: string
+  firstTimestamp: string
+  lastTimestamp: string
+  locationBreakdown: readonly RunWorktreeEntry[]
+}
+
+type AutomationRunMatchInput = {
+  worktreeId: string | null
+  terminalSessionId: string | null
+  providerSessionId: string | null
+  startedAt: number
+  completedAt: number
+}
+
+/** A null run worktree must not scope to null-location rows. */
+export function isRunWorktreeEntry(worktreeId: string | null, entry: RunWorktreeEntry): boolean {
+  return worktreeId !== null && entry.worktreeId === worktreeId
+}
+
+export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
+  sessions: readonly T[],
+  run: AutomationRunMatchInput
+): { candidates: T[]; windowEnd: number } {
+  const windowStart = run.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
+  const windowEnd = run.completedAt + AUTOMATION_ATTRIBUTION_WINDOW_MS
+  const candidates = sessions.filter((session) => {
+    if (run.providerSessionId && session.sessionId !== run.providerSessionId) {
+      return false
+    }
+    const first = new Date(session.firstTimestamp).getTime()
+    const last = new Date(session.lastTimestamp).getTime()
+    if (!Number.isFinite(first) || !Number.isFinite(last)) {
+      return false
+    }
+    // Why: a reused chat's session predates follow-up runs and holds their earlier turns' usage.
+    if (run.providerSessionId) {
+      return first >= run.startedAt && last <= windowEnd
+    }
+    if (session.sessionId === run.terminalSessionId) {
+      return true
+    }
+    if (first < windowStart || first > windowEnd || last > windowEnd) {
+      return false
+    }
+    return session.locationBreakdown.some((entry) => isRunWorktreeEntry(run.worktreeId, entry))
+  })
+  return { candidates, windowEnd }
+}

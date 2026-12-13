@@ -1,5 +1,8 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import type { JournalDomainSubmissionTarget } from './journal-domain-submission-records'
@@ -39,12 +42,18 @@ export function readJournalDomainDispatchItem(
     : null
 }
 
+type JournalDomainDispatchPlace = {
+  sequence: number
+  observedAt: number
+  turnScope?: AgentJournalTurnScope
+} | null
+
 /** Dispatch moves retain the accepted body's revision and ordinal, unlike ordinary content writes. */
 export function placeJournalDomainDispatchItem(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
   previous: JournalDomainDispatchItem,
-  place: { sequence: number; observedAt: number; turnScope?: AgentJournalTurnScope } | null,
+  place: JournalDomainDispatchPlace,
   hidden: boolean
 ): AgentJournalRenderItem[] {
   if (!place && previous.hidden === hidden) {
@@ -59,4 +68,29 @@ export function placeJournalDomainDispatchItem(
     ownerFence: previous.ownerFence,
     executionOwner: previous.executionOwner
   })
+}
+
+/** A message the agent read together with ones sent before it joins the later turn that answers
+ *  them all. It moves into that turn here, so every client and paired host draws the same order. */
+export function placeJournalSteerInLaterTurn(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  previous: JournalDomainDispatchItem | null,
+  next: AgentJournalSubmission,
+  sequence: number,
+  observedAt: number
+): JournalDomainDispatchPlace {
+  const answered = next.answeredInTurn
+  if (!previous || next.dispatchState !== 'accepted' || answered?.via !== 'steer') {
+    return null
+  }
+  const scope = previous.item.turnScope
+  if (scope?.kind === 'turn' && scope.turnItemId === answered.turnItemId) {
+    return null
+  }
+  // A turn that began before the message (one it was steered into) keeps the message where sent.
+  const turn = readJournalDomainDispatchItem(db, target, answered.turnItemId)
+  return turn && turn.ordinal > previous.ordinal
+    ? { sequence, observedAt, turnScope: { kind: 'turn', turnItemId: answered.turnItemId } }
+    : null
 }

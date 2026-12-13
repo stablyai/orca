@@ -3,6 +3,7 @@
 // record; changes to it are numbered migrations (migrate-v48).
 import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
+import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
 
@@ -196,11 +197,64 @@ function insertRequestRow(
     )
 }
 
+const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
+  'message_id',
+  'root_key',
+  'from_bot_id',
+  'to_bot_id',
+  'purpose',
+  'depth',
+  'record',
+  'created_at',
+  'send_key'
+])
+
 export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequestRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from the bot_requests schema above returns its columns, as BotRequestRow names them.
-  return this.db.prepare('SELECT * FROM bot_requests WHERE message_id = ?').get(messageId) as
-    | BotRequestRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
+  return this.db
+    .prepare(
+      `SELECT ${BOT_REQUEST_COLUMNS}, taken_by, awaiting FROM bot_requests WHERE message_id = ?`
+    )
+    .get(messageId) as BotRequestRow | undefined
+}
+
+/** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
+export function pruneSettledBotRequests(this: OrchestrationDb, botId: string): number {
+  return withinAdmission(this, () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
+    const rows = this.db
+      .prepare(
+        `SELECT r.message_id
+           FROM bot_requests r
+           JOIN bot_request_outcomes o ON o.message_id = r.message_id
+          WHERE r.to_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
+         UNION
+         SELECT r.message_id
+           FROM bot_requests r
+           JOIN bot_request_outcomes o ON o.message_id = r.message_id
+          WHERE r.from_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
+      )
+      .all(botId, botId) as { message_id: string }[]
+    if (rows.length === 0) {
+      return 0
+    }
+    const idsJson = JSON.stringify(rows.map((row) => row.message_id))
+    const deleted = Number(
+      this.db
+        .prepare('DELETE FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))')
+        .run(idsJson).changes
+    )
+    this.db
+      .prepare(
+        'DELETE FROM bot_request_outcomes WHERE message_id IN (SELECT value FROM json_each(?))'
+      )
+      .run(idsJson)
+    return deleted
+  })
 }
 
 export type BotRequestStoreMethods = {
@@ -210,6 +264,7 @@ export type BotRequestStoreMethods = {
   releaseBotRequest: typeof releaseBotRequest
   botRequestBlocked: typeof botRequestBlocked
   getBotRequest: typeof getBotRequest
+  pruneSettledBotRequests: typeof pruneSettledBotRequests
 }
 
 export function attachBotRequestStore(ctor: { prototype: object }): void {
@@ -219,6 +274,7 @@ export function attachBotRequestStore(ctor: { prototype: object }): void {
     admitReservedBotRequest,
     releaseBotRequest,
     botRequestBlocked,
-    getBotRequest
+    getBotRequest,
+    pruneSettledBotRequests
   })
 }

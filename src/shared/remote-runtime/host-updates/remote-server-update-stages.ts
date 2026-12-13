@@ -1,7 +1,8 @@
 import {
   hasReachedAppVersion,
   isPerfPrereleaseAppVersion,
-  isPrereleaseAppVersion
+  isPrereleaseAppVersion,
+  isValidAppVersion
 } from '../../app-lifecycle/identity/app-version'
 import type {
   RemoteServerUpdateInstallResult,
@@ -77,11 +78,18 @@ export async function downloadRemoteServerUpdate(
       from?.status.state === 'downloaded'
     if (!from || !resumable) {
       onProgress(next)
+      const targetTag =
+        from?.pinnedVersionSupported &&
+        entry.targetVersion !== null &&
+        isValidAppVersion(entry.targetVersion)
+          ? `v${entry.targetVersion.replace(/^v/i, '')}`
+          : undefined
       const inferredCheckOptions = {
         includePrerelease:
           entry.targetVersion !== null && isPrereleaseAppVersion(entry.targetVersion),
         includePerfPrerelease:
-          entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion)
+          entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion),
+        ...(targetTag ? { targetTag } : {})
       }
       const first = await transport.check(
         entry.environmentId,
@@ -94,22 +102,15 @@ export async function downloadRemoteServerUpdate(
         first.pinnedVersion?.trim() ||
         (first.status.state === 'available' ? first.status.version : null)
       from =
-        first.status.state === 'available' ||
-        first.status.state === 'downloading' ||
-        first.status.state === 'downloaded' ||
-        first.status.state === 'not-available'
-          ? first
-          : await pollRemoteServerUpdater(
+        first.status.state === 'checking'
+          ? await pollRemoteServerUpdater(
               entry.environmentId,
               transport,
               timing,
-              (snapshot) =>
-                snapshot.status.state === 'available' ||
-                snapshot.status.state === 'downloading' ||
-                snapshot.status.state === 'downloaded' ||
-                snapshot.status.state === 'not-available',
+              (snapshot) => snapshot.status.state !== 'checking',
               () => undefined
             )
+          : first
       if (from.status.state === 'not-available') {
         const status = await transport.getRuntimeStatus(entry.environmentId, 10_000)
         const currentVersion = status.appVersion?.trim() ?? ''

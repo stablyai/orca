@@ -1,6 +1,6 @@
 import {
-  RELAY_ATTACHMENT_ID_MAX_CHARS,
   RELAY_FLOW_INITIAL_CREDIT_BYTES,
+  isRelayAttachmentId,
   RELAY_FLOW_MAX_IN_FLIGHT_BYTES,
   RELAY_FLOW_RECORD_OVERHEAD_BYTES,
   type ProviderRelayCreditResult
@@ -22,39 +22,35 @@ export function relayRecordCreditBytes(line: string, utf8Bytes?: number): number
   return (utf8Bytes ?? Buffer.byteLength(line, 'utf8')) + RELAY_FLOW_RECORD_OVERHEAD_BYTES
 }
 
-/** Validates optional flow-control attach fields; returns undefined for legacy attaches. */
+/**
+ * Validates the flow-control attach fields. Only `initialCreditBytes` opts an attach in: an
+ * `attachmentId` alone tags the attach's events (STA-19116) and is never flow-controlled.
+ * Returns undefined for any attach without credit.
+ */
 export function readRelayFlowAttachOptions(
   attachmentId: unknown,
   initialCreditBytes: unknown,
   supported: boolean
 ): RelayFlowAttachOptions | undefined {
-  if (attachmentId === undefined && initialCreditBytes === undefined) {
+  if (initialCreditBytes === undefined) {
     return undefined
   }
   if (!supported) {
     throw new Error('Relay flow control unsupported')
   }
-  if (
-    typeof attachmentId !== 'string' ||
-    attachmentId.length === 0 ||
-    attachmentId.length > RELAY_ATTACHMENT_ID_MAX_CHARS
-  ) {
+  if (!isRelayAttachmentId(attachmentId)) {
     throw new Error('Invalid relay attachment id')
   }
   if (
-    initialCreditBytes !== undefined &&
-    (typeof initialCreditBytes !== 'number' ||
-      !Number.isSafeInteger(initialCreditBytes) ||
-      initialCreditBytes < 0)
+    typeof initialCreditBytes !== 'number' ||
+    !Number.isSafeInteger(initialCreditBytes) ||
+    initialCreditBytes < 0
   ) {
     throw new Error('Invalid relay initial credit')
   }
   return {
     attachmentId,
-    initialCreditBytes: Math.min(
-      initialCreditBytes ?? RELAY_FLOW_INITIAL_CREDIT_BYTES,
-      RELAY_FLOW_MAX_IN_FLIGHT_BYTES
-    )
+    initialCreditBytes: Math.min(initialCreditBytes, RELAY_FLOW_MAX_IN_FLIGHT_BYTES)
   }
 }
 
@@ -68,9 +64,7 @@ export function readRelayCreditGrant(
     throw new Error('Relay flow control unsupported')
   }
   if (
-    typeof attachmentId !== 'string' ||
-    attachmentId.length === 0 ||
-    attachmentId.length > RELAY_ATTACHMENT_ID_MAX_CHARS ||
+    !isRelayAttachmentId(attachmentId) ||
     typeof grantId !== 'number' ||
     !Number.isSafeInteger(grantId) ||
     grantId < 1 ||
@@ -87,11 +81,7 @@ export function readRelayAckAttachmentId(value: unknown): string | undefined {
   if (value === undefined) {
     return undefined
   }
-  if (
-    typeof value !== 'string' ||
-    value.length === 0 ||
-    value.length > RELAY_ATTACHMENT_ID_MAX_CHARS
-  ) {
+  if (!isRelayAttachmentId(value)) {
     throw new Error('Invalid relay attachment id')
   }
   return value
