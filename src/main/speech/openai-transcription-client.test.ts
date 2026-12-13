@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import {
   OpenAiTranscriptionSession,
   sanitizeOpenAiTranscriptionErrorMessage
@@ -23,15 +24,15 @@ describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
 })
 
 describe('OpenAiTranscriptionSession', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => setMainHttpClient(null))
 
   it('preserves multipart WAV bytes across owned, resampled and empty audio chunks', async () => {
     const uploads: Buffer[] = []
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
       expect(url).toBe('https://api.openai.com/v1/audio/transcriptions')
-      expect(init.method).toBe('POST')
-      expect(init.headers).toEqual({ Authorization: 'Bearer test-key' })
-      const form = init.body
+      expect(init?.method).toBe('POST')
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-key')
+      const form = init?.body
       if (!(form instanceof FormData)) {
         throw new Error('Expected multipart body')
       }
@@ -46,7 +47,8 @@ describe('OpenAiTranscriptionSession', () => {
       expect(file.type).toBe('audio/wav')
       uploads.push(Buffer.from(await file.arrayBuffer()))
       return new Response(JSON.stringify({ text: ' complete dictation ' }))
-    })
+    }
+    setMainHttpClient({ fetch, proxySession: () => null })
     const session = new OpenAiTranscriptionSession(
       () => ({
         url: 'https://api.openai.com/v1/audio/transcriptions',
@@ -87,9 +89,12 @@ describe('OpenAiTranscriptionSession', () => {
 
   it('sends a keyless server the singular language field and no Authorization header', async () => {
     let sent: RequestInit | undefined
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-      sent = init
-      return new Response(JSON.stringify({ text: 'hola' }))
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        sent = init
+        return new Response(JSON.stringify({ text: 'hola' }))
+      },
+      proxySession: () => null
     })
     const session = new OpenAiTranscriptionSession(
       () => ({
@@ -109,6 +114,6 @@ describe('OpenAiTranscriptionSession', () => {
     }
     expect(form.get('language')).toBe('es')
     expect(form.has('languages[]')).toBe(false)
-    expect(sent?.headers).toEqual({})
+    expect(new Headers(sent?.headers).has('Authorization')).toBe(false)
   })
 })
