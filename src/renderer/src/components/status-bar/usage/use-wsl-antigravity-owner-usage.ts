@@ -16,6 +16,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import type { WslProviderState } from './wsl-owner-rate-limits'
+import { USAGE_PROVIDER_KEYS } from './owner-usage-rate-limits'
 
 const EXPIRY_SLACK_MS = 50
 
@@ -41,6 +42,16 @@ function isAntigravityDistroTarget(local: RateLimitState, distro: string): boole
   const provenance = local.antigravity?.usageMetadata?.authProvenance?.toLowerCase()
   const prefix = `wsl:${distro.trim().toLowerCase()}`
   return provenance === prefix || Boolean(provenance?.startsWith(`${prefix}:`))
+}
+
+/** A push that only changes what Antigravity chats bill carries no new reading, so it is not the
+ *  poll tick the WSL lanes refresh on. */
+export function isChatBillingOnlyPush(before: RateLimitState, after: RateLimitState): boolean {
+  return (
+    before.antigravity?.usageMetadata?.chatBilledMethod !==
+      after.antigravity?.usageMetadata?.chatBilledMethod &&
+    USAGE_PROVIDER_KEYS.every((key) => before[key]?.updatedAt === after[key]?.updatedAt)
+  )
 }
 
 function useAntigravityEntry(key: string | null): WslAntigravityUsageEntry | null {
@@ -100,8 +111,9 @@ export function useWslAntigravityOwnerUsage(
     if (local === lastLocalRef.current) {
       return
     }
+    const billingOnly = isChatBillingOnlyPush(lastLocalRef.current, local)
     lastLocalRef.current = local
-    if (distro && key && isOrcaWindowForegroundFocused()) {
+    if (distro && key && !billingOnly && isOrcaWindowForegroundFocused()) {
       void requestWslAntigravityOwnerUsage(distro)
     }
   }, [distro, key, local])

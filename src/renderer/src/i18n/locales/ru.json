@@ -28751,6 +28751,8 @@
       "chatPasteCode": "Вставьте код",
       "chatPasteCodeLabel": "Код, который Google показывает после входа, или адрес той страницы",
       "launchesUse": "Новые запуски agy используют этот аккаунт",
+      "chatBillingDetail": "оплата по использованию",
+      "chatBillingShort": "GCP",
       "loginNow": "Текущий вход agy",
       "signedInUnread": "В agy выполнен вход",
       "unreadDetail": "Покажите учётную запись, чтобы узнать, какая это. macOS может попросить разрешить доступ к связке ключей.",
