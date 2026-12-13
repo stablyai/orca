@@ -45,6 +45,8 @@ export type OrchestrationMailContent = Readonly<{
   subject: readonly [number, number]
   body?: readonly [number, number]
   payload?: readonly [number, number]
+  /** Classification before wire shortening, when the payload may no longer parse. */
+  payloadIsJson?: boolean
 }>
 
 export type OrchestrationMailMessage = Readonly<{
@@ -118,7 +120,8 @@ const mailContentSchema = lazyZodSchema(() =>
   z.object({
     subject: contentRangeSchema,
     body: contentRangeSchema.optional(),
-    payload: contentRangeSchema.optional()
+    payload: contentRangeSchema.optional(),
+    payloadIsJson: z.boolean().optional()
   })
 )
 

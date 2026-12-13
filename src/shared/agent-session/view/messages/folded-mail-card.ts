@@ -152,7 +152,12 @@ function extractMailItemFields(
   }
   const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
   const payload = rawPayload?.trim()
-    ? mailPayloadDisplayText(rawPayload, showJson, (member.content.payload?.[1] ?? 0) > limit)
+    ? mailPayloadDisplayText(
+        rawPayload,
+        showJson,
+        (member.content.payload?.[1] ?? 0) > limit,
+        member.content.payloadIsJson
+      )
     : null
   if (payload) {
     bodyParts.push(payload)

@@ -10,7 +10,11 @@ import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useAppStore } from '@/store/index'
+import {
+  AGENT_SESSION_FIND_MAIL_JSON_RUNTIME_CAPABILITY,
+  AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatHostFind } from './native-chat-host-find'
 
 /** A local call through the subscription channel, whose unsubscribe aborts the host's work. */
@@ -53,9 +57,21 @@ export function useStructuredNativeChatHostFind(
       AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
       true
     ) === 'supported'
+  const wantsJson = useAppStore((state) => state.settings?.nativeChatShowMailJson === true)
+  const supportsJson = useStructuredAgentSessionHostCapabilityState(
+    isFindOpen && wantsJson ? target : null,
+    AGENT_SESSION_FIND_MAIL_JSON_RUNTIME_CAPABILITY,
+    true
+  )
+  const showMailJson = wantsJson && supportsJson === 'supported'
   const search = useCallback(
     (input: NativeChatFindInput, signal: AbortSignal) => {
-      const params = { sessionId, ...input, ...(foldSearchVariants && { foldSearchVariants }) }
+      const params = {
+        sessionId,
+        ...input,
+        ...(foldSearchVariants && { foldSearchVariants }),
+        ...(showMailJson && { showMailJson })
+      }
       return target.kind === 'local'
         ? findLocally(params, signal)
         : waitForPromiseWithSignal(
@@ -65,7 +81,7 @@ export function useStructuredNativeChatHostFind(
             signal
           )
     },
-    [foldSearchVariants, sessionId, target]
+    [foldSearchVariants, showMailJson, sessionId, target]
   )
   const { journalItems: items, liveJournalItems: liveItems } = chat
   const { open: openAt, returnToLive } = chat.historyWindow

@@ -35,6 +35,8 @@ export const AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY =
 // Older find schemas reject the field, and their counts must match the client's highlights.
 export const AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY =
   'agent-session.find-search-variants.v1' as const
+export const AGENT_SESSION_FIND_MAIL_JSON_RUNTIME_CAPABILITY =
+  'agent-session.find-mail-json.v1' as const
 export const AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY =
   'agent-session.omp-resume-path.v1' as const
 // Gate journal/lifecycle/destructive tab mutations by client capability. Mobile may receive metadata-only placeholders for these non-PTY sessions.
@@ -195,6 +197,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY,
     AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_FIND_MAIL_JSON_RUNTIME_CAPABILITY,
     AGENT_SESSION_KEYBOARD_RUNTIME_CAPABILITY,
     AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,

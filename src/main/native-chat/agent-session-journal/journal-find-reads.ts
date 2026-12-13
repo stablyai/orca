@@ -20,11 +20,11 @@ export type JournalFindRowsResult = {
   rows: JournalFindRow[]
   done: boolean
 }
-export type JournalFindTextsRead = {
+export type JournalFindTextOptions = { foldSearchVariants: boolean; showMailJson?: boolean }
+export type JournalFindTextsRead = JournalFindTextOptions & {
   kind: 'find-texts'
   itemIds: readonly string[]
   foldedQuery: string
-  foldSearchVariants: boolean
 }
 export type JournalFindTextsResult = {
   kind: 'find-texts'
@@ -40,7 +40,7 @@ export type JournalSqlFindReads = {
   findTexts(
     itemIds: readonly string[],
     foldedQuery: string,
-    foldSearchVariants: boolean,
+    options: JournalFindTextOptions,
     signal?: AbortSignal
   ): Promise<JournalFindTextsResult>
 }
@@ -63,9 +63,9 @@ export function withJournalSqlFindReads(
       }
       return result
     },
-    findTexts: async (itemIds, foldedQuery, foldSearchVariants, signal) => {
+    findTexts: async (itemIds, foldedQuery, options, signal) => {
       const result = await readers.point(
-        { sessionId, operation: { kind: 'find-texts', itemIds, foldedQuery, foldSearchVariants } },
+        { sessionId, operation: { kind: 'find-texts', itemIds, foldedQuery, ...options } },
         { signal }
       )
       if (result.kind !== 'find-texts') {

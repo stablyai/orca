@@ -1,7 +1,4 @@
-function isJsonPayload(payload: string, truncated: boolean): boolean {
-  if (truncated) {
-    return /^\s*[[{]/.test(payload)
-  }
+export function isJsonPayload(payload: string): boolean {
   try {
     JSON.parse(payload)
     return true
@@ -14,9 +11,14 @@ function isJsonPayload(payload: string, truncated: boolean): boolean {
 export function mailPayloadDisplayText(
   payload: string,
   showJson: boolean,
-  truncated: boolean
+  truncated: boolean,
+  payloadIsJson?: boolean
 ): string | null {
-  if (!showJson && isJsonPayload(payload, truncated)) {
+  // Older hosts sent only the prefix. Keep their object/array fallback for those rows.
+  if (
+    !showJson &&
+    (truncated ? (payloadIsJson ?? /^\s*[[{]/.test(payload)) : isJsonPayload(payload))
+  ) {
     return null
   }
   let length = 3

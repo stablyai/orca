@@ -27,7 +27,10 @@ function createProcessor() {
 }
 
 /** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
-export function nativeChatFindSource(message: NativeChatMessage): string | null {
+export function nativeChatFindSource(
+  message: NativeChatMessage,
+  showMailJson = false
+): string | null {
   if (
     (message.role !== 'user' && message.role !== 'assistant') ||
     message.orcaNotice === 'card-answer' ||
@@ -39,7 +42,7 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   }
   const raw =
     message.drawnMarkdown ??
-    agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
+    agentMessageDisplayText(message.blocks, message.from, message.shortened, showMailJson) ??
     nativeChatMessageCopyText(message)
   const text = message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(raw) : raw
   return text.trim() ? text : null

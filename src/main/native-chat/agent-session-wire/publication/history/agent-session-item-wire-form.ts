@@ -16,6 +16,7 @@ import {
   type HistoryItemForm,
   type HistoryReader
 } from './agent-session-history-page-bounds'
+import { isJsonPayload } from '../../../../../shared/agent-session/view/messages/mail-payload-display-text'
 import { jsonBytes, shortenJsonStringsToFit } from './json-string-shortening'
 
 export const AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES = 16 * 1024
@@ -49,6 +50,32 @@ function wireBody(body: AgentJournalItemBody): AgentJournalItemBody {
   return body
 }
 
+function classifyMailBeforeShortening(body: AgentJournalItemBody): AgentJournalItemBody {
+  if (body.kind !== 'message' || body.from?.orchestration?.message !== 'mail-notice') {
+    return body
+  }
+  const notice = body.from.orchestration
+  const text = body.blocks.find((block) => block.type === 'text')?.text
+  if (!text) {
+    return body
+  }
+  const messages = notice.messages.map((member) => {
+    const content = member.content
+    if (!content?.payload || content.payloadIsJson !== undefined) {
+      return member
+    }
+    const [start, end] = content.payload
+    if (start < 0 || end <= start || end > text.length) {
+      return member
+    }
+    return {
+      ...member,
+      content: { ...content, payloadIsJson: isJsonPayload(text.slice(start, end)) }
+    }
+  })
+  return { ...body, from: { ...body.from, orchestration: { ...notice, messages } } }
+}
+
 /** Shorten visibly to fit; null means the page must use an oversized-item marker. */
 export function shortenedAgentJournalItem(
   item: AgentJournalRenderItem,
@@ -59,7 +86,7 @@ export function shortenedAgentJournalItem(
     return item
   }
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
-  let body = shortenJsonStringsToFit(item.body, budget)
+  let body = shortenJsonStringsToFit(classifyMailBeforeShortening(item.body), budget)
   if (body === null && item.body.kind === 'tool-call') {
     body = shortenJsonStringsToFit(
       { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },

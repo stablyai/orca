@@ -72,6 +72,7 @@ export function ChatBehaviorSetting({
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
+    entries.mailJson,
     entries.promptSuggestions,
     entries.shellEnvironment
   ]

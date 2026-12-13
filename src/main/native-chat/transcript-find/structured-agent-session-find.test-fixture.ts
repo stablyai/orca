@@ -63,8 +63,8 @@ export function findJournal() {
       }
       return result
     },
-    findTexts: async (itemIds, foldedQuery, foldSearchVariants) => {
-      const result = await point({ kind: 'find-texts', itemIds, foldedQuery, foldSearchVariants })
+    findTexts: async (itemIds, foldedQuery, options) => {
+      const result = await point({ kind: 'find-texts', itemIds, foldedQuery, ...options })
       if (result.kind !== 'find-texts') {
         throw new Error(result.kind)
       }
@@ -77,5 +77,13 @@ export function findJournal() {
       return result
     }
   }
-  return { db: fixture.db, say, reads, textReads, countReads, headerPages: () => headerPages }
+  return {
+    seedItem: fixture.seedItem,
+    db: fixture.db,
+    say,
+    reads,
+    textReads,
+    countReads,
+    headerPages: () => headerPages
+  }
 }
