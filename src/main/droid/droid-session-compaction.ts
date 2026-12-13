@@ -125,8 +125,9 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
       cause: outcome?.failed ?? closed
     })
   }
-  run.signal.throwIfAborted()
   if (outcome) {
+    // A Stop that lands after Droid confirmed the compaction has nothing left to stop.
+    run.signal.throwIfAborted()
     throw outcome.failed
   }
 }

@@ -121,6 +121,14 @@ export class AcpFrameTooLargeError extends Error {
   }
 }
 
+/** A command Orca ran for the agent outside ACP failed; its message is written for the person. */
+export class AcpHostCommandError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.name = 'AcpHostCommandError'
+  }
+}
+
 export class AcpConnectionClosedError extends Error {
   constructor(message = 'ACP connection closed') {
     super(message)

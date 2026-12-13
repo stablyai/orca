@@ -25,6 +25,7 @@ import type {
   AcpTurnSend as Send
 } from './acp-turn-dispatch-contract'
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
+import { AcpHostCommandError } from '../transport/acp-errors'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 
 export class AcpStructuredTurns {
@@ -279,7 +280,7 @@ export class AcpStructuredTurns {
             if (controller.signal.aborted && error === controller.signal.reason) {
               return { stopReason: 'cancelled' }
             }
-            throw error
+            throw new AcpHostCommandError(error)
           }
         )
         .finally(() => {

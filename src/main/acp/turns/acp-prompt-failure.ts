@@ -10,6 +10,7 @@ import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import {
   AcpAgentError,
   AcpAuthRequiredError,
+  AcpHostCommandError,
   AcpSignInPromptError,
   acpErrorDataWords
 } from '../transport/acp-errors'
@@ -42,7 +43,11 @@ export function acpPromptFailureEnding(
     ...failure,
     stopReason: failure?.stopReason ?? 'error',
     at,
-    failureDetail: agentError ? acpPromptErrorDetail(dialect, agentError) : undefined,
+    failureDetail: agentError
+      ? acpPromptErrorDetail(dialect, agentError)
+      : error instanceof AcpHostCommandError
+        ? error.message
+        : undefined,
     notSignedIn: acpAuthenticationRequired(dialect, error),
     modelNotSelected: agentError ? dialect.modelCommand?.noModel(agentError) === true : false
   }
