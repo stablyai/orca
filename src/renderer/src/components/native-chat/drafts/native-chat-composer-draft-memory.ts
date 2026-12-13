@@ -298,15 +298,19 @@ export type DraftSubmission = {
 }
 export const submissions = new Map<string, Set<DraftSubmission>>()
 
-/** Each send retains its own full source until a recipient owns it; removal revokes its write authority. */
-export function captureNativeChatComposerSubmission(scopeKey: string) {
+/** Each send retains its own full source until a recipient owns it; removal revokes its write authority.
+ *  `owner` names the chat's host when the caller knows it better than the current route does. */
+export function captureNativeChatComposerSubmission(
+  scopeKey: string,
+  owner?: NativeChatComposerDraftOwner
+) {
   scopeKey = currentDraftScope(scopeKey)
   const current = records.get(scopeKey)
   const submission: DraftSubmission = {
     scopeKey,
     draft: {
       ...(current ?? { text: '', images: [] }),
-      owner: current?.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
+      owner: current?.owner ?? owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
     },
     stopObserving: () => {}
   }

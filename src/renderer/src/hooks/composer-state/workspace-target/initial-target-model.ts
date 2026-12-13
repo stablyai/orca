@@ -36,6 +36,7 @@ export type ComposerInitialTargetModel = {
   selectedProjectGroupId: string | null
   setSelectedProjectGroupId: React.Dispatch<React.SetStateAction<string | null>>
   initialProjectGroupAppliedRef: RefObject<boolean>
+  userSelectedHostRef: RefObject<boolean>
   projectError: string | null
   setProjectError: React.Dispatch<React.SetStateAction<string | null>>
   repoId: string

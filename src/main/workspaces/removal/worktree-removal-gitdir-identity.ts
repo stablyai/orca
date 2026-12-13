@@ -15,6 +15,7 @@ import {
   type LocalWorktreeFilesystemOptions
 } from './local-worktree-filesystem'
 import { getPathOps } from './worktree-removal-home-guard'
+import { isSymlinkMarkerConversion, readSymlinkMarkerIdentity } from './symlinked-git-marker'
 
 export type { CheckoutMarkerState, CheckoutRootState }
 
@@ -65,7 +66,7 @@ export async function readCheckoutRootState(
   }
 }
 
-/** Distinguish a missing `.git` from a directory/symlink/foreign `.git` so non-file markers never read as stripped. */
+/** Distinguish a missing `.git` from a directory/foreign `.git` so non-file markers never read as stripped; a symlink counts only when it is this checkout's own admin directory. */
 export async function readCheckoutMarkerState(
   worktreePath: string,
   options: LocalWorktreeFilesystemOptions = {}
@@ -84,6 +85,14 @@ export async function readCheckoutMarkerState(
         return { kind: 'absent' }
       }
       throw error
+    }
+    if (entry.isSymbolicLink()) {
+      const identity = await readSymlinkMarkerIdentity(worktreePath, gitFile)
+      const after = await lstat(gitFile, { bigint: true }).catch(() => undefined)
+      if (!after || after.dev !== entry.dev || after.ino !== entry.ino) {
+        continue
+      }
+      return identity ? { kind: 'file', identity } : { kind: 'other' }
     }
     if (!entry.isFile()) {
       return { kind: 'other' }
@@ -111,7 +120,7 @@ export async function readCheckoutMarkerState(
   return { kind: 'other' }
 }
 
-/** The admin entry a checkout's `.git` file names plus that file's inode (not the device, which can change across boots): Git reuses admin names, so the name alone cannot tell two checkouts at one path apart. */
+/** The admin entry a checkout's `.git` file names plus that file's inode (not the device, which can change across boots): Git reuses admin names, so the name alone cannot tell two checkouts at one path apart. A git-annex symlink identity carries the admin dir's dev:ino instead; it is never persisted, since removal prep refuses a still-symlinked `.git`. */
 export async function readCheckoutMarkerIdentity(
   worktreePath: string,
   options: LocalWorktreeFilesystemOptions = {}
@@ -124,31 +133,44 @@ export async function readCheckoutMarkerIdentity(
   }
 }
 
+async function assertAcceptedMarker(
+  worktreePath: string,
+  state: CheckoutMarkerState,
+  gitdir: string | undefined
+): Promise<void> {
+  if (
+    state.kind === 'absent' ||
+    (state.kind === 'file' &&
+      gitdir !== undefined &&
+      (state.identity === gitdir ||
+        (await isSymlinkMarkerConversion(worktreePath, state.identity, gitdir))))
+  ) {
+    return
+  }
+  throw differentCheckoutAtPathError(worktreePath)
+}
+
 export async function captureAcceptedCheckoutGuard(
   worktreePath: string,
-  options: LocalWorktreeFilesystemOptions = {}
+  options: LocalWorktreeFilesystemOptions = {},
+  accepted?: Pick<AcceptedCheckoutGuard, 'gitdir'>
 ): Promise<AcceptedCheckoutGuard> {
   const initial = await readCheckoutMarkerState(worktreePath, options)
-  if (initial.kind === 'other') {
+  if (accepted) {
+    await assertAcceptedMarker(worktreePath, initial, accepted.gitdir)
+  } else if (initial.kind === 'other') {
     throw unconfirmedCheckoutAtPathError(worktreePath)
   }
   const gitdir = initial.kind === 'file' ? initial.identity : undefined
-  const forbidAnyMarker = initial.kind === 'absent'
   return {
     gitdir,
-    markerOptions: {
-      ...(gitdir !== undefined ? { expectedMarker: gitdir } : {}),
-      ...(forbidAnyMarker ? { forbidAnyMarker: true } : {})
-    },
-    verify: async () => {
-      const current = await readCheckoutMarkerState(worktreePath, options)
-      if (current.kind === 'absent') {
-        return
-      }
-      if (forbidAnyMarker || current.kind !== 'file' || current.identity !== gitdir) {
-        throw differentCheckoutAtPathError(worktreePath)
-      }
-    }
+    markerOptions: gitdir === undefined ? { forbidAnyMarker: true } : { expectedMarker: gitdir },
+    verify: async () =>
+      assertAcceptedMarker(
+        worktreePath,
+        await readCheckoutMarkerState(worktreePath, options),
+        gitdir
+      )
   }
 }
 

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { useAppStore } from '../../index'
+import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { makeTabGroup, makeUnifiedTab } from './tab-group.test-fixture'
 
 const WT = 'wt-close-empty-group'
@@ -44,3 +45,71 @@ it.each([
     expect(state.unifiedTabsByWorktree[WT].map((tab) => tab.groupId)).toEqual(['right'])
   }
 })
+
+// Invariant: closing a group moves focus only when that group was the focused one.
+const nestedLayout: TabGroupLayoutNode = {
+  type: 'split',
+  direction: 'horizontal',
+  first: { type: 'leaf', groupId: 'B' },
+  second: {
+    type: 'split',
+    direction: 'vertical',
+    first: { type: 'leaf', groupId: 'A' },
+    second: { type: 'leaf', groupId: 'C' }
+  }
+}
+
+const GROUP_IDS = ['A', 'B', 'C']
+
+function seedGroups(active: string, emptyGroup?: string): void {
+  const tabFor = (groupId: string) => `tab-${groupId}`
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      [WT]: GROUP_IDS.filter((id) => id !== emptyGroup).map((id) =>
+        makeUnifiedTab({ id: tabFor(id), worktreeId: WT, groupId: id, contentType: 'editor' })
+      )
+    },
+    groupsByWorktree: {
+      [WT]: GROUP_IDS.map((id) =>
+        id === emptyGroup
+          ? makeTabGroup({ id, worktreeId: WT })
+          : makeTabGroup({
+              id,
+              worktreeId: WT,
+              tabOrder: [tabFor(id)],
+              activeTabId: tabFor(id)
+            })
+      )
+    },
+    layoutByWorktree: { [WT]: nestedLayout },
+    activeGroupIdByWorktree: { [WT]: active }
+  })
+}
+
+const focusCases = [
+  { case: 'a non-active pane', active: 'C', closed: 'B', expected: 'C' },
+  { case: 'the active pane', active: 'B', closed: 'B', expected: 'A' }
+]
+
+it.each(focusCases)(
+  'closeEmptyGroup of $case keeps focus unless it was focused',
+  ({ active, closed, expected }) => {
+    seedGroups(active, closed)
+
+    expect(useAppStore.getState().closeEmptyGroup(WT, closed)).toBe(true)
+    expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe(expected)
+  }
+)
+
+it.each(focusCases)(
+  'closing the last tab of $case keeps focus unless it was focused',
+  ({ active, closed, expected }) => {
+    seedGroups(active)
+
+    useAppStore.getState().closeUnifiedTab(`tab-${closed}`)
+    expect(useAppStore.getState().groupsByWorktree[WT].map((group) => group.id)).not.toContain(
+      closed
+    )
+    expect(useAppStore.getState().activeGroupIdByWorktree[WT]).toBe(expected)
+  }
+)

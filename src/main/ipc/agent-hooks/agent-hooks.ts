@@ -51,7 +51,7 @@ export function registerAgentHookHandlers(
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
     return (
       agentHookServer
-        .getStatusSnapshot()
+        .getStatusSnapshot({ excludeEndedProviderSessions: true })
         // Same rule as the live push: the renderer's feed bridge owns structured rows for now.
         // The snapshot the owner's window pulls on load follows the rule its live pushes do.
         .filter(

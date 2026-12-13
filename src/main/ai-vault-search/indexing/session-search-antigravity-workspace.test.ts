@@ -254,7 +254,7 @@ it('populates Antigravity cwd from conversation_summaries.db and history.jsonl d
         query: 'multiworkspaceneedle',
         filters: { agents: ['antigravity'] }
       }).hits
-    ).toMatchObject([{ sessionId: multiId, cwd: null }])
+    ).toMatchObject([{ sessionId: multiId, cwd: '/Users/ada/one' }])
 
     // List scan publishing into the live search consumer must also write enriched cwd.
     await writeAntigravityTranscript(cliBrain, listScanId, promptRecord('listscancwdneedle'))
@@ -323,7 +323,7 @@ it('backfills existing cwd=NULL Antigravity rows without rereading transcripts a
         },
         {
           conversation_id: unresolvedId,
-          workspace_uris: JSON.stringify(['file:///Users/ada/a', 'file:///Users/ada/b'])
+          workspace_uris: '[]'
         }
       ],
       { wal: true }

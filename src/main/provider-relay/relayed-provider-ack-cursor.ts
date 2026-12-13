@@ -54,6 +54,7 @@ export class RelayedProviderAckCursor {
   private savedSeq = 0
   private keptFrom: number | null = null
   private askedThrough: number | null = null
+  private releaseFloor = false
   pendingCut = false
 
   get forced(): boolean {
@@ -66,13 +67,15 @@ export class RelayedProviderAckCursor {
       this.ackedSeq = Math.min(this.ackedSeq, pushedSeq)
     } else {
       this.askedThrough = null
+      this.releaseFloor = false
       this.ackedSeq = this.savedSeq = this.releasedThrough = fromSeq
       this.keptFrom = null
       this.pendingCut = false
     }
   }
 
-  ask(through: number): void {
+  ask(through: number, releaseFloor = false): void {
+    this.releaseFloor ||= releaseFloor
     if (through > this.ackedSeq || this.keptFrom !== null) {
       this.askedThrough = Math.max(this.askedThrough ?? 0, through)
     }
@@ -103,8 +106,8 @@ export class RelayedProviderAckCursor {
     const floor = ackFloor?.floor(target, this.releasedThrough) ?? null
     const usable = floor !== null && floor > this.releasedThrough && floor <= target
     const keepAt = usable ? Math.min(floor, heldFrom ?? floor) : heldFrom
-    // The first forced ack can start keeping an open item; a later ask releases that span.
-    const releasing = force && this.keptFrom !== null && heldFrom === null
+    // The first forced ack can start keeping an open item; a later ask or exit releases that span.
+    const releasing = (this.releaseFloor || (force && this.keptFrom !== null)) && heldFrom === null
     const keepFrom = releasing ? null : keepAt
     const names = ackFloor?.namesEveryAck === true
     const unsaved = names && (force || save) && this.savedSeq < target

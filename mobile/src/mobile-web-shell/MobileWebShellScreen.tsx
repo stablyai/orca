@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
+import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { OrcaMobileWebShellView } from '../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../modules/orca-mobile-web-shell/src/load-state'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
@@ -22,9 +22,7 @@ import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
-import { useSideRailStrip } from '../layout/side-rail'
-import { useClaimSideRelease } from '../layout/released-side-inset'
-import { BRIDGE_TERMINAL_KEY_RAIL_GRANT } from './bridge/native-capabilities/bridge-terminal-key'
+import { useShellSideRelease } from './use-shell-side-release'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useNativeImageActions } from '../platform/image-actions/native-image-actions'
@@ -33,9 +31,10 @@ import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-se
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
 import { useShellPageBack } from './routing/use-shell-page-back'
+import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
-import { usePageOpenTarget } from './routing/page-open-target'
+import { stripOpenIntentParam, usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
 import { useShellBanner } from './session/use-shell-update-check'
 import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
@@ -70,7 +69,6 @@ import {
 } from './diagnostics/shell-lifecycle-log'
 import { mobileWebShellScreenStylesSheet } from './presentation/mobile-web-shell-screen-styles'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
-import { leaveHostRoute } from '../host-route-exit'
 
 // Do not promise a retry: the shell schedules no second update attempt.
 const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
@@ -157,21 +155,8 @@ export function MobileWebShellScreen({
     topCovered: noticeShown
   })
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
-  // The session page lays its chat across the status column, so this screen gives up its padding while focused.
-  const [shellFocused, setShellFocused] = useState(false)
-  useFocusEffect(
-    useCallback(() => {
-      setShellFocused(true)
-      return () => setShellFocused(false)
-    }, [])
-  )
-  const strip = useSideRailStrip()
-  useClaimSideRelease(
-    shellFocused &&
-      strip !== null &&
-      !overlay &&
-      routeGrants.includes(BRIDGE_TERMINAL_KEY_RAIL_GRANT)
-  )
+  useShellSideRelease(overlay, routeGrants)
+  const connectorReturn = useShellConnectorReturnOwner(!overlay, readySessionId)
   const {
     snapshot,
     unreadable,
@@ -182,7 +167,11 @@ export function MobileWebShellScreen({
     readWorkspaceKey
   } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Create the media registry before the bridge; staged files belong to this page session.
-  const serveDeviceVerb = useNativeDeviceVerbs(readySessionId, hostId)
+  const serveDeviceVerb = useNativeDeviceVerbs(
+    readySessionId,
+    hostId,
+    routeGrants.includes('native.media.skipped')
+  )
   const serveHostFile = useNativeHostFileVerbs(hostId, readySessionId)
   const serveImageAction = useNativeImageActions(readySessionId)
   // Read the shell's storage for this host.
@@ -302,12 +291,13 @@ export function MobileWebShellScreen({
     onPageLocation: (href) => {
       openTarget.recordLocation(href)
       return onPageLocation === undefined
-        ? holdPageLocation(href, ownsHostArea)
+        ? holdPageLocation(stripOpenIntentParam(href), ownsHostArea)
         : onPageLocation(href)
     },
     // A newer build swaps in only on a resume where the page has nothing to lose (no draft, upload or open sheet).
     onPageSwapSafe: reportSwapSafe,
     onTerminalKeyRailClaim: keyRail.reportClaim,
+    onConnectorReturnClaim: connectorReturn.reportClaim,
     onRouteParamClear: openTarget.onRouteParamClear,
     onRouteRefused: (issue) => {
       console.warn('[web-shell] refused to open this screen', issue)
@@ -356,6 +346,9 @@ export function MobileWebShellScreen({
     setOptions: navigation.setOptions,
     parent: navigation.getParent()
   })
+  useLayoutEffect(() => {
+    connectorReturn.bindSend(bridge.sendConnectorReturn)
+  }, [connectorReturn, bridge.sendConnectorReturn])
   useReportedShellOverlayLoad(onOverlayLoad, state, pageFrame, downloadProgress)
 
   // Profile failures preserve verified bundle bytes and retry the device store.
@@ -386,7 +379,10 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        onBackToHosts={() => leaveHostRoute(router)}
+        // Pop one level when possible; fall back to Home on cold deep-link entry.
+        onBackToHosts={() =>
+          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
+        }
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />

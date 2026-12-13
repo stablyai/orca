@@ -6,7 +6,10 @@ import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { requestClientIdleRetirement } from '../routing/daemon-legacy-idle-retirement'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
-import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
+import type {
+  PtyBackgroundStreamEvent,
+  PtyWriteUnavailableEvent
+} from '../../../providers/pty/events'
 import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
 import { settleRetiredProviderRelayStart } from '../../../provider-relay/provider-relay-ownership'
 
@@ -43,15 +46,17 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     return () => removeDaemonListener(this.exitListeners, callback)
   }
 
-  onWriteUnavailable(callback: (payload: { id: string }) => void): () => void {
+  onWriteUnavailable(callback: (payload: PtyWriteUnavailableEvent) => void): () => void {
     this.writeUnavailableListeners.push(callback)
     return () => removeDaemonListener(this.writeUnavailableListeners, callback)
   }
 
-  protected emitWriteUnavailable(id: string): void {
+  protected emitWriteUnavailable(id: string, lostConnection?: number): void {
+    const event: PtyWriteUnavailableEvent =
+      lostConnection === undefined ? { id } : { id, lostConnection }
     emitPtyListeners(this.writeUnavailableListeners, (listener) => {
       try {
-        listener({ id })
+        listener(event)
       } catch (error) {
         // Renderer notification failure must not cancel recovery or erase write evidence.
         console.warn('[daemon] Write unavailable listener failed:', error)
@@ -61,6 +66,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   dispose(): void {
     this.removeRetirementReconnectListener()
+    this.staleBundleRecheck.cancel()
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
@@ -244,6 +250,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   async disconnectOnly(): Promise<void> {
     if (!this.disconnectOnlyPromise) {
       this.removeRetirementReconnectListener()
+      this.staleBundleRecheck.cancel()
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false

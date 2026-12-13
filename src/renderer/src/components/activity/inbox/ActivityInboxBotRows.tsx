@@ -18,10 +18,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
 import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  botItemStaleDays,
-  botItemsNeedingOwnerByBot
-} from '../../../../../shared/bots/bot-item-groups'
-import {
   readActivityInboxBots,
   subscribeToBotsAndSeen,
   type ActivityInboxBot
@@ -52,7 +48,7 @@ const NO_REQUESTS: readonly HostAccessRequest[] = []
 export function useActivityInboxBotSources(): ActivityInboxBotSources {
   const botsEnabled = useAppStore(selectBotsEnabled)
   const botsKey = useSyncExternalStore(subscribeToBotsAndSeen, readBotsNeedingYouKey)
-  // The bot list's identity too, so a renamed bot or a changed itemsStale reaches the rows.
+  // The bot list's identity too, so a renamed bot reaches the rows.
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const bots = useMemo(
     () => recomputeOn([botsKey, allBots], () => readActivityInboxBots(botsEnabled)),
@@ -69,7 +65,7 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
  */
 export type BotItemsNeedingYou = {
   items: BotItem[] | null
-  /** Every item still in Needs you, snoozed and stale too, so their marks outlive the snooze; null with `items`. */
+  /** Every item still in Needs you, including snoozed items, for mark pruning; null with `items`. */
   open: BotItem[] | null
   seen: number | null
   /** A read landed this visit; until then `items` may be a kept list that misses items added since. */
@@ -104,7 +100,6 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     rereadHeld
   )
   const key = botRefKey(bot)
-  const staleDays = botItemStaleDays(bot.itemsStale)
   // The list read's mark, held as this visit opened.
   const mark = useBotItemsSeenMark(bot, read, landed)
   // A host too old to say what is new to you lists every item as a to-do, as the dot reads it.
@@ -119,7 +114,6 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
   const [deadlineTick, setDeadlineTick] = useState(0)
   const cachedItemsRef = useRef<{
     read: typeof read
-    staleDays: number | null
     deadlineTick: number
     deadline: number | null
     items: BotItem[] | null
@@ -134,7 +128,6 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     if (
       cached &&
       cached.read === read &&
-      cached.staleDays === staleDays &&
       cached.deadlineTick === deadlineTick &&
       (cached.deadline === null || cached.deadline > now)
     ) {
@@ -142,21 +135,11 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       open = cached.open
       deadline = cached.deadline
     } else {
-      // Grouped as the list lands (staleness reads the clock), not during render.
-      const listed = read ? botItemsInNeedsYou(read.items, staleDays, now) : null
+      const listed = read ? botItemsInNeedsYou(read.items, now) : null
       items = listed?.items ?? null
       open = listed?.open ?? null
-      const { staleInMs } = botItemsNeedingOwnerByBot(
-        (open ?? []).map((item) => ({
-          botId: key,
-          lastActivityAt: item.lastActivityAt,
-          snoozedUntil: item.snoozedUntil
-        })),
-        [{ id: key, itemsStale: bot.itemsStale }],
-        now
-      )
-      deadline = staleInMs === undefined ? null : now + staleInMs
-      cachedItemsRef.current = { read, staleDays, deadlineTick, deadline, items, open }
+      deadline = listed?.deadline ?? null
+      cachedItemsRef.current = { read, deadlineTick, deadline, items, open }
     }
     // A failed re-read keeps the last good list, which may miss items another device marked since.
     const current = landed && !pending && !refreshFailed
@@ -169,18 +152,7 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       Math.min(Math.max(1, deadline - now), MAX_TIMER_MS)
     )
     return () => clearTimeout(timer)
-  }, [
-    key,
-    read,
-    staleDays,
-    bot.itemsStale,
-    deadlineTick,
-    seen,
-    landed,
-    pending,
-    refreshFailed,
-    onItems
-  ])
+  }, [key, read, deadlineTick, seen, landed, pending, refreshFailed, onItems])
   useEffect(() => () => onItems(key, undefined), [key, onItems])
   return offerRetry && read === null && state === 'failed' ? (
     <BotItemsReadFailed onRetry={retry} />

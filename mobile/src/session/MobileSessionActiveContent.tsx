@@ -32,6 +32,7 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
 import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
@@ -41,8 +42,6 @@ import { MobileSessionFileTab } from './MobileSessionFileTab'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdownReader'
-import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
-import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
 
 export function MobileSessionActiveContent(props: {
   controller: MobileSessionController
@@ -146,7 +145,7 @@ export function MobileSessionActiveContent(props: {
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
       controller.router.push(
-        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}`
+        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       )
     },
     [controller.router, hostId, executionHost]
@@ -185,20 +184,16 @@ export function MobileSessionActiveContent(props: {
     ) : activeMarkdownTab ? (
       <View style={styles.markdownFrame}>
         <MarkdownReader
-          documentId={activeMarkdownTab.id}
-          draftKey={markdownTabDraftKey(
-            { hostId, executionHost, worktreeId },
-            activeMarkdownTab.id
-          )}
+          tab={activeMarkdownTab}
+          session={{ client, hostId, executionHost, worktreeId }}
           doc={controller.markdownDocs.get(activeMarkdownTab.id)}
           onRefresh={() => void readMarkdownTab(activeMarkdownTab)}
           onChange={(content) => updateMarkdownLocalContent(activeMarkdownTab.id, content)}
           onSave={() => void saveMarkdownTab(activeMarkdownTab)}
           onCopy={(text) => void copyMarkdownText(text)}
           onDiscard={() => discardMarkdownLocalContent(activeMarkdownTab)}
-          loadImageSource={(path) =>
-            loadMarkdownPreviewImage(client, worktreeId, activeMarkdownTab.relativePath, path)
-          }
+          onOpenLink={openUrlInOrca}
+          onOpenFileFailed={showToast}
           keyboardLift={keyboardLift}
         />
         {toast}
@@ -330,6 +325,8 @@ export function MobileSessionActiveContent(props: {
                   <MobileNativeChatOverlay
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
+                    hostId={hostId}
+                    executionHost={executionHost}
                     worktreePath={controller.worktreePath}
                     worktreeHostId={controller.worktreeHostId}
                     connState={controller.connState}

@@ -13,8 +13,7 @@ export function mobileAutomationWordingTime(at: number, now = Date.now()): strin
   return new Intl.DateTimeFormat(undefined, botWaitTimeFormat(at, now)).format(at)
 }
 
-/** Every automation row in a phone chat, as a status row: its trigger's mark, "<lead> · <name> · <status>"
- *  (or "<lead> <name>" for a verb such as Couldn't start), then its details when opened. With a
+/** Every automation row in a phone chat, as a status row: its trigger's mark, "<lead> › <name> · <status>", then its details when opened. With a
  *  subtitle the words are the name alone, the subtitle says what happened. */
 export function MobileAutomationRowFrame({
   mark,
@@ -65,16 +64,10 @@ export function MobileAutomationRowFrame({
       fontScale={fontScale}
       details={children}
       subtitle={subtitle?.node}
+      preview={subtitle ? null : [name, ...after].join(' · ')}
       wordsLines={subtitle ? 2 : 1}
     >
-      {subtitle ? null : (
-        <>
-          {lead}
-          {leadIsVerb ? ' ' : ' · '}
-        </>
-      )}
-      <MobileNativeChatEventName>{name}</MobileNativeChatEventName>
-      {status ? ` · ${status}` : null}
+      <MobileNativeChatEventName>{subtitle ? name : lead}</MobileNativeChatEventName>
     </MobileNativeChatEventRow>
   )
 }

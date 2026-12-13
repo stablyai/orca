@@ -14,8 +14,7 @@ export function worktreePsView(
   summaries: Parameters<typeof createRuntimeWorktreePsSummaryLookup>[0],
   platformByRepoId: Parameters<typeof buildRuntimeWorktreeSummaryPathIndex>[1]
 ): RuntimeWorktreePsSummaryLookup {
-  const summaryOf = createRuntimeWorktreePsSummaryLookup(
-    summaries,
+  const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
     buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
   )
   const viewersOwn = (worktreeId: string): boolean =>

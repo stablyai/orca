@@ -6,7 +6,6 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import { requestSkillFreshnessUpdateDialog } from '../../skills/freshness/skill-freshness-update-dialog'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { runAgentCliUpdateRow, type AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
 import {
@@ -21,6 +20,7 @@ import {
   type AttentionPopoverActions
 } from './StatusBarAttentionPopover'
 import { useStatusBarAttention, type AttentionHost } from './use-status-bar-attention'
+import { openAttentionUpdate } from './attention-open-update'
 import type { RestartContinueAdmission } from '../../native-chat-recovery/offers/native-chat-restart-action-turn'
 
 function headlineIcon(headline: AttentionHeadline): React.ReactNode {
@@ -278,7 +278,7 @@ function OpenablePill({
                   <span
                     aria-hidden
                     data-attention-dot=""
-                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-[var(--bg-titlebar,var(--card))]"
+                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-background"
                   />
                 ) : null}
               </span>
@@ -352,17 +352,6 @@ export function StatusBarAttentionPillPresenter({
   ) : null
 }
 
-function openUpdate(id: AttentionUpdateId): void {
-  const state = useAppStore.getState()
-  if (id === 'app') {
-    state.setUpdateCardCollapsed(false)
-  } else if (id === 'servers') {
-    state.setRemoteServerUpdateDialogOpen(true)
-  } else {
-    requestSkillFreshnessUpdateDialog()
-  }
-}
-
 function startHost(
   host: AttentionHost | undefined,
   pick: (summary: AttentionHost['summary']) => readonly string[]
@@ -396,7 +385,7 @@ export function attentionHandlers(
           key: host.key,
           admission: startHost(host, (summary) => summary.pendingIds)
         })),
-    onOpenUpdate: openUpdate,
+    onOpenUpdate: (id) => openAttentionUpdate(id),
     onUpdateCli: runAgentCliUpdateRow,
     onUpdateAllClis: () => {
       cliGroups

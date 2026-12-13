@@ -15,6 +15,7 @@ import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
+import { attachLogicalSubscription } from '../rpc/rpc-client-terminal-subscription'
 
 export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
 
@@ -158,6 +159,7 @@ export function createStableLogicalRpcClient(
     getLastInboundAt: () => activeSession.getLastInboundAt?.() ?? null,
     getTranscriptHashB64: () => activeSession.getTranscriptHashB64?.() ?? null,
     isDeviceKeyAuthenticated: () => activeSession.isDeviceKeyAuthenticated?.() ?? false,
+    getAuthenticatedDeviceKeyId: () => activeSession.getAuthenticatedDeviceKeyId?.() ?? null,
     onInbound: (listener) => (
       inboundListeners.add(listener),
       () => inboundListeners.delete(listener)
@@ -295,15 +297,10 @@ export function createStableLogicalRpcClient(
     session: RpcClient,
     subscriptionGeneration: number
   ): void {
-    record.disposePhysical = session.subscribe(
-      record.method,
-      record.params,
-      (result) => {
-        if (!closed && !record.cancelled && generation === subscriptionGeneration) {
-          record.listener(result)
-        }
-      },
-      record.options
+    record.disposePhysical = attachLogicalSubscription(
+      session,
+      record,
+      () => !closed && !record.cancelled && generation === subscriptionGeneration
     )
   }
 

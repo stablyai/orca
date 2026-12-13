@@ -7,8 +7,18 @@ import {
   inspectFolderToGitConversion,
   proveRepoKindChange
 } from '../../../workspaces/catalog/folder-repo-git-conversion'
-import { inspectGitRepoForRegistrationAsync, isGitRepo } from './repo-detection'
-import { setLocalGitRuntimeRouter } from '../../command-runner/host-routing/local-git-runtime-route'
+import { inspectGitRepoAccessAsync, inspectGitRepoForRegistrationAsync } from './repo-detection'
+import {
+  localGitRuntimeDistro,
+  setLocalGitRuntimeRouter
+} from '../../command-runner/host-routing/local-git-runtime-route'
+import type * as LocalGitRuntimeRoute from '../../command-runner/host-routing/local-git-runtime-route'
+
+// The router only routes Windows drive paths on win32; the test's temp repo is neither.
+vi.mock('../../command-runner/host-routing/local-git-runtime-route', async (importActual) => {
+  const actual = await importActual<typeof LocalGitRuntimeRoute>()
+  return { ...actual, localGitRuntimeDistro: vi.fn(actual.localGitRuntimeDistro) }
+})
 
 let root: string
 
@@ -24,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setLocalGitRuntimeRouter(null)
+  vi.mocked(localGitRuntimeDistro).mockReset()
   vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
@@ -37,7 +48,7 @@ it('reports Git ownership refusals instead of accepting the .git marker', async 
     rootPath: root,
     mainRepoPath: null
   })
-  expect(isGitRepo(root)).toBe(false)
+  expect((await inspectGitRepoAccessAsync(root)).isRepo).toBe(false)
   const folderProject = {
     id: 'r1',
     path: root,
@@ -58,9 +69,18 @@ it('converts a refused folder once the user trusts it, with the .git marker unch
   expect((await inspectFolderToGitConversion(root)).conversion).not.toBeNull()
 })
 
-it('keeps the .git marker fallback while the WSL-hosts Git router is installed', async () => {
-  // Folder projects and new paths are unrouted, yet their WSL Git may still trust the checkout.
+it('keeps the ownership refusal when the WSL-hosts router sends the folder to host Git', async () => {
   setLocalGitRuntimeRouter(() => undefined)
+  expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
+    isRepo: false,
+    ownershipError: expect.stringContaining('git config --global --add safe.directory')
+  })
+  expect(localGitRuntimeDistro).toHaveBeenCalledWith(root)
+})
+
+it('keeps the .git marker fallback when the folder Git runs in WSL', async () => {
+  // Host Git's ownership check doesn't bind the distro's Git that will actually run here.
+  vi.mocked(localGitRuntimeDistro).mockReturnValue('Ubuntu')
   expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
     isRepo: true,
     ownershipError: undefined

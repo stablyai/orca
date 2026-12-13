@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
 } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import type {
@@ -21,12 +22,23 @@ export type MobileE2EEOutboundBudgetClose = EventProps<'remote_outbound_budget_c
 export type MobileE2EEOutboundBudgetEmitter = MobileE2EEOutboundBudgetClose['emitter']
 export type MobileE2EEOutboundCap = NonNullable<MobileE2EEOutboundBudgetClose['cap']>
 
+export function resolveMobileE2EEReplyMethod(
+  override: string | undefined,
+  fallback: string
+): string {
+  return override === undefined
+    ? fallback
+    : MOBILE_RPC_METHOD_ALLOWLIST.has(override)
+      ? override
+      : 'other'
+}
+
 /** The phone request a reply answers, as a known method name so telemetry stays bounded. */
 export function mobileE2EEReplyMethod(request: string): string {
   // Top-level keys only, so a nested params.method can't stand in for the request's.
   const envelope = classifyJsonRpcPrefix(request.slice(0, 512))
   const method = 'method' in envelope ? envelope.method : undefined
-  return method && MOBILE_RPC_METHOD_ALLOWLIST.has(method) ? method : 'other'
+  return resolveMobileE2EEReplyMethod(method, 'other')
 }
 
 export function trackMobileE2EEOutboundBudgetClose(close: MobileE2EEOutboundBudgetClose): void {
@@ -46,14 +58,21 @@ export function isMobileE2EETextPayloadWithinLimit(value: string): boolean {
   return Number.isFinite(mobileE2EETextPayloadAdmissionBytes(value))
 }
 
-export function mobileE2EEBinaryPayloadAdmissionBytes(value: Uint8Array<ArrayBufferLike>): number {
-  return value.byteLength <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
-    ? value.byteLength
-    : Number.POSITIVE_INFINITY
+export function mobileE2EEBinaryPayloadAdmissionBytes(
+  value: Uint8Array<ArrayBufferLike>,
+  maxBytes = REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES
+): number {
+  return value.byteLength <= maxBytes ? value.byteLength : Number.POSITIVE_INFINITY
 }
 
 export function isMobileE2EEBinaryPayloadWithinLimit(value: Uint8Array<ArrayBufferLike>): boolean {
   return Number.isFinite(mobileE2EEBinaryPayloadAdmissionBytes(value))
+}
+
+export function isLegacyMobileE2EEBinaryPayloadWithinLimit(
+  value: Uint8Array<ArrayBufferLike>
+): boolean {
+  return value.byteLength <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
 }
 
 export function isMobileE2EEOutboundItemWithinLimit(

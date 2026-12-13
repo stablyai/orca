@@ -112,12 +112,18 @@ type RetiredGlobalSettings = {
   pluginFullAccessEnabled?: unknown
   // Extensions left Experimental and default on; browserExtensionsEnabled replaces this.
   experimentalBrowserExtensions?: unknown
-  // Gemini CLI support was removed along with its usage credentials switch.
-  geminiCliOAuthEnabled?: unknown
   // Orca no longer keeps its own agy, so its kill switch has nothing to turn off.
   antigravityManagedAgyEnabled?: unknown
   // Antigravity usage is enabled by default via the standard status-bar toggle again.
   antigravityUsageEnabled?: unknown
+  // Account order and auto-switching left Experimental; automaticAccountSwitching stays user-opted-in.
+  experimentalAccountSwitching?: unknown
+  // Skip on the first-bot card now turns Enable bots off; the old flag hid bots with that switch still on.
+  botsOnboardingCardHidden?: unknown
+  // Experimental terminal-pane attention highlight was removed.
+  experimentalTerminalAttention?: unknown
+  // Rust terminal host graduated out of Experimental and is now enabled by default.
+  experimentalRustTerminalHost?: unknown
 }
 
 // Orca's own agy and its retired ACP server lived here; users install agy themselves now.
@@ -163,9 +169,12 @@ export function stripRetiredGlobalSettings(
     orchestrationHeartbeatIntervalMinutes: _retiredHeartbeatInterval,
     pluginFullAccessEnabled: _retiredPluginFullAccessSwitch,
     experimentalBrowserExtensions: _retiredBrowserExtensionsExperiment,
-    geminiCliOAuthEnabled: _retiredGeminiCliOAuth,
     antigravityManagedAgyEnabled: _retiredManagedAgySwitch,
     antigravityUsageEnabled: _retiredAntigravityUsageOptIn,
+    experimentalAccountSwitching: retiredAccountSwitchingExperiment,
+    botsOnboardingCardHidden: _retiredBotsOnboardingCardHidden,
+    experimentalTerminalAttention: _retiredTerminalAttentionExperiment,
+    experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
   void _retiredChatPermissionCopies
@@ -182,9 +191,36 @@ export function stripRetiredGlobalSettings(
   void _retiredHeartbeatInterval
   void _retiredPluginFullAccessSwitch
   void _retiredBrowserExtensionsExperiment
-  void _retiredGeminiCliOAuth
   void _retiredManagedAgySwitch
   void _retiredAntigravityUsageOptIn
+  void _retiredBotsOnboardingCardHidden
+  void _retiredTerminalAttentionExperiment
+  void _retiredRustTerminalHostExperiment
+  // Keep auto-switching off for profiles where the retired experiment had been turned back off,
+  // and migrate legacy { acceptedAt } / null records to booleans.
+  if (
+    settings &&
+    'experimentalAccountSwitching' in settings &&
+    retiredAccountSwitchingExperiment !== true
+  ) {
+    delete rest.automaticAccountSwitching
+  } else if ('automaticAccountSwitching' in rest) {
+    const raw: unknown = rest.automaticAccountSwitching
+    if (typeof raw === 'boolean') {
+      rest.automaticAccountSwitching = raw
+    } else if (
+      raw &&
+      typeof raw === 'object' &&
+      'acceptedAt' in raw &&
+      typeof raw.acceptedAt === 'number' &&
+      Number.isSafeInteger(raw.acceptedAt) &&
+      raw.acceptedAt > 0
+    ) {
+      rest.automaticAccountSwitching = true
+    } else {
+      delete rest.automaticAccountSwitching
+    }
+  }
   const agentCmdOverrides = withoutRetiredAgyCommand(rest.agentCmdOverrides)
   return agentCmdOverrides === rest.agentCmdOverrides ? rest : { ...rest, agentCmdOverrides }
 }

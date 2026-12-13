@@ -4,6 +4,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import { GITHUB2_EVENT_KINDS } from '../../shared/automation-github-triggers'
 import type { Bot } from '../../shared/bot-types'
+import { parseGitHubPrRefOrLink } from '../../shared/bots/bot-items'
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorTrigger
@@ -61,8 +62,6 @@ export type BotPrWatchPatch = Partial<Omit<BotPrWatchRecord, 'botId' | 'prSubjec
 
 const PREFIX = 'bot-pr-watch:'
 const MAX_TRIGGER_PLACES = 10
-const PR_RE =
-  /^(?:https?:\/\/(?:www\.)?github\.com\/)?([\w.-]+)\/([\w.-]+)(?:#|\/pull\/)([1-9]\d*)(?:\/(?:files|checks|commits))?\/?(?:[?#].*)?$/i
 const LIFECYCLE = new Set([
   'ci_failed',
   'ci_passed',
@@ -84,8 +83,7 @@ export const isSafetyPause = (r: BotPrWatchPauseReason | null): r is BotPrWatchS
   r === 'ci_conflict_cap' || r === 'comment_cap' || r === 'human_takeover'
 
 export function normalizePrWatchSubject(raw: string): string | null {
-  const m = PR_RE.exec(raw.trim())
-  return m ? `${m[1]}/${m[2]}#${m[3]}`.toLowerCase() : null
+  return parseGitHubPrRefOrLink(raw)?.toLowerCase() ?? null
 }
 
 /** Single PR subject an enabled explicit/user `watch-pr` automation (including ref-resolved `once`) follows. */

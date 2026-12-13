@@ -13,6 +13,7 @@ import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import type { BotItemBotActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import {
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   BOT_ITEMS_REASSIGN_STEP,
   SHARING_PREVIEW_CATCHUP_STEP
@@ -150,18 +151,21 @@ describe('items write floor', () => {
     newer.close()
   })
 
-  it('lets 5-step (#56247) and 6-step (#56615) main builds keep writing a v7 file while keeping 4-step builds read-only', () => {
+  it('lets 5-step (#56247), 6-step (#56615), and 7-step (#57091) builds keep writing a v8 file while keeping 4-step builds read-only', () => {
     const { path } = itemsFile()
     expect(readFile(path, floorOf)).toBe(5)
     // A 4-step build (pre-#56247) is below floor 5 and stays read-only.
     expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4)))).toBe(
       'read-only'
     )
-    // Main #56247 (5 steps) and #56615 (6 steps) are at or above floor 5 and stay writable.
+    // Main #56247 (5 steps), #56615 (6 steps), and #57091 (7 steps) are at or above floor 5 and stay writable.
     expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 5)))).toBe(
       'newer'
     )
     expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6)))).toBe(
+      'newer'
+    )
+    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 7)))).toBe(
       'newer'
     )
   })
@@ -385,17 +389,18 @@ describe('items write floor', () => {
     reopened.dispose()
   })
 
-  it('orders main steps 5-6 ahead of the sharing catch-up step 7', () => {
+  it('orders main steps 5-6 ahead of catch-up step 7 and covering-index step 8', () => {
     expect(BOT_ITEMS_MIGRATIONS[4]).toBe(BOT_ITEMS_REASSIGN_STEP)
     expect(BOT_ITEMS_MIGRATIONS[5]).toBe(BOT_ITEMS_PR_WATCH_STEP)
     expect(BOT_ITEMS_MIGRATIONS[6]).toBe(SHARING_PREVIEW_CATCHUP_STEP)
+    expect(BOT_ITEMS_MIGRATIONS[7]).toBe(BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP)
   })
 
   it('adds the column once when a second opener adds it first', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
-    readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS))
+    readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 7)))
     const exec = SyncDatabase.prototype.exec
     let raced = false
     let second: BotItemsStore | undefined

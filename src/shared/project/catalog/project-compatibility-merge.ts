@@ -5,6 +5,7 @@ import {
   mergeCatalogUpdatedAt,
   projectHostSetupProjectionFromRepos
 } from '../host-setup/project-host-setup-projection'
+import { applyPortableProjectFieldMerge } from './project-portable-field-merge'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 import {
   getRepoExecutionHostId,
@@ -44,6 +45,7 @@ export function mergeProjectCompatibilityProject(base: Project, overlay: Project
   } else {
     project.localWindowsRuntimePreference = localWindowsRuntimePreference
   }
+  applyPortableProjectFieldMerge(project, base, overlay)
   return project
 }
 
@@ -276,6 +278,7 @@ export function getProjectHostSetupOwnerKey(setup: ProjectHostSetup): string {
     setup.hostId,
     setup.executionHostId ?? setup.hostId,
     setup.runtimeOwnerEnvironmentId ?? null,
+    setup.memberId ?? null,
     setup.repoId || setup.id
   ])
 }

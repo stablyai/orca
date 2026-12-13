@@ -6,6 +6,12 @@ import {
   isAgentStatusFresh
 } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { isHostListAgentPane } from '../terminal/records/pty-audience'
+
+export type HostListRowPredicate = (row: AgentStatusIpcPayload) => boolean
+
+const defaultIsHostListRow: HostListRowPredicate = (row) =>
+  isHostListAgentPane(row.paneKey, row.worktreeId)
 
 type TrackedWaitingPane = {
   /** Freshness expiry epoch ms, or null for structuredHost === 'owned' (never expires). */
@@ -28,11 +34,16 @@ function isOwnHostConnection(connectionId: string | null): boolean {
 }
 
 export function latestOwnHostAgentRow(
-  rows: readonly AgentStatusIpcPayload[]
+  rows: readonly AgentStatusIpcPayload[],
+  isHostList: HostListRowPredicate = defaultIsHostListRow
 ): AgentStatusIpcPayload | null {
   let latest: AgentStatusIpcPayload | null = null
   for (const row of rows) {
-    if (row.providerSessionOnly === true || !isOwnHostConnection(row.connectionId)) {
+    if (
+      row.providerSessionOnly === true ||
+      !isOwnHostConnection(row.connectionId) ||
+      !isHostList(row)
+    ) {
       continue
     }
     if (!latest || row.receivedAt >= latest.receivedAt) {
@@ -44,11 +55,13 @@ export function latestOwnHostAgentRow(
 
 function classifyWaitingRow(
   row: AgentStatusIpcPayload,
-  now: number
+  now: number,
+  isHostList: HostListRowPredicate
 ): Omit<TrackedWaitingPane, 'version'> | null {
   if (
     row.providerSessionOnly === true ||
     !isOwnHostConnection(row.connectionId) ||
+    !isHostList(row) ||
     (row.state !== 'waiting' && row.state !== 'blocked')
   ) {
     return null
@@ -96,11 +109,19 @@ export class WaitingPanesTracker {
     this.heap = []
   }
 
-  seed(rows: readonly AgentStatusIpcPayload[], now: number): void {
+  seed(
+    rows: readonly AgentStatusIpcPayload[],
+    now: number,
+    isHostList: HostListRowPredicate = defaultIsHostListRow
+  ): void {
     this.reset()
     const latestByPane = new Map<string, AgentStatusIpcPayload>()
     for (const row of rows) {
-      if (row.providerSessionOnly === true || !isOwnHostConnection(row.connectionId)) {
+      if (
+        row.providerSessionOnly === true ||
+        !isOwnHostConnection(row.connectionId) ||
+        !isHostList(row)
+      ) {
         continue
       }
       const prev = latestByPane.get(row.paneKey)
@@ -109,7 +130,7 @@ export class WaitingPanesTracker {
       }
     }
     for (const row of latestByPane.values()) {
-      const classified = classifyWaitingRow(row, now)
+      const classified = classifyWaitingRow(row, now, isHostList)
       if (!classified) {
         continue
       }
@@ -126,9 +147,14 @@ export class WaitingPanesTracker {
   }
 
   /** Returns true when this pane's badge count or expiry schedule changed. */
-  syncPane(paneKey: string, row: AgentStatusIpcPayload | null, now: number): boolean {
+  syncPane(
+    paneKey: string,
+    row: AgentStatusIpcPayload | null,
+    now: number,
+    isHostList: HostListRowPredicate = defaultIsHostListRow
+  ): boolean {
     const prev = this.panes.get(paneKey) ?? null
-    const next = row ? classifyWaitingRow(row, now) : null
+    const next = row ? classifyWaitingRow(row, now, isHostList) : null
     if (!next) {
       if (!prev) {
         return false
@@ -168,7 +194,8 @@ export class WaitingPanesTracker {
   /** Pops only expired or superseded heap entries; O(1) when no pane has expired. */
   reconcile(
     now: number,
-    readPane?: (paneKey: string) => AgentStatusIpcPayload | null | undefined
+    readPane?: (paneKey: string) => AgentStatusIpcPayload | null | undefined,
+    isHostList: HostListRowPredicate = defaultIsHostListRow
   ): { count: number; nextExpiryMs?: number } {
     while (this.heap.length > 0) {
       const top = this.heap[0]!
@@ -184,7 +211,7 @@ export class WaitingPanesTracker {
       // Confirm an expiring pane once against live storage in case freshness-only hooks renewed it.
       const latest = readPane?.(top.paneKey)
       if (latest !== undefined) {
-        this.syncPane(top.paneKey, latest, now)
+        this.syncPane(top.paneKey, latest, now, isHostList)
         continue
       }
       entry.fresh = false

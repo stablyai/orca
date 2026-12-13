@@ -39,9 +39,11 @@ import {
   findDuplicateIds
 } from '../../../lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '../../../i18n/use-translate'
+import { getResourceSessionsErrorState } from './resource-sessions-error-state'
 
 export function useResourceUsageDerivedModel({
   open,
+  orphansActive = open,
   resourceSnapshot,
   runtimeHostResources,
   sessions,
@@ -59,6 +61,7 @@ export function useResourceUsageDerivedModel({
   spaceScanReady
 }: {
   open: boolean
+  orphansActive?: boolean
   resourceSnapshot: MemorySnapshot | null
   runtimeHostResources: readonly RuntimeHostResourceSample[]
   sessions: readonly DaemonSession[]
@@ -207,11 +210,11 @@ export function useResourceUsageDerivedModel({
 
   // Why: orphan detection needs daemon inventory; keep it open-only so the closed badge never triggers a background global session scan.
   const orphanCount = useMemo(() => {
-    if (!open || !workspaceSessionReady || sessionsRereading) {
+    if (!orphansActive || !workspaceSessionReady || sessionsRereading) {
       return 0
     }
     return countUnboundDaemonSessions(sessions, resourceSessionBindings)
-  }, [open, sessions, resourceSessionBindings, workspaceSessionReady, sessionsRereading])
+  }, [orphansActive, sessions, resourceSessionBindings, workspaceSessionReady, sessionsRereading])
 
   // Share daemon inventory for open and closed counts; wake hints are bindings, not a live session count.
   const triggerSessionCount = sessionCount
@@ -236,10 +239,11 @@ export function useResourceUsageDerivedModel({
       ? formatMemoryCompact(totalPrivateMemory)
       : null
 
-  // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.
-  const daemonUnreachable = sessionsError && (memorySnapshotError !== null || snapshot === null)
-  // Why: sessions IPC can fail while snapshot IPC works; flag it so the empty session list isn't mistaken for healthy.
-  const sessionsOnlyError = sessionsError && memorySnapshotError === null
+  const { daemonUnreachable, sessionsOnlyError } = getResourceSessionsErrorState({
+    sessionsError,
+    memorySnapshotError,
+    snapshot
+  })
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,

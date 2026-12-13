@@ -33,7 +33,7 @@ export function imageReferencesToPromptMarkers(
   })
 }
 
-function indexBacktickRuns(text: string): {
+export function indexBacktickRuns(text: string): {
   findClosing: (openStart: number, length: number) => number
 } {
   const byLength = new Map<number, { starts: number[]; paragraphs: number[]; cursor: number }>()

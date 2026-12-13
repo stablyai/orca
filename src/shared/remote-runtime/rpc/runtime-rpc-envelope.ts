@@ -93,6 +93,8 @@ export type RuntimeOrchestrationEnvelope = {
   orchestrationPeerRun?: RemoteOwnedPeerRun
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** A paired machine's own host this call is relayed to (runtime.client-relay.v1); absent runs it there. */
+  executionHost?: `runtime:${string}`
 }
 
 /** Which runtime a request is meant for; a host that is not that runtime refuses it before any handler. */

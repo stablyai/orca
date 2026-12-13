@@ -7,6 +7,7 @@ import type { FirstWorkRetryDeps } from './first-work-rename-retry'
 import type { FirstWorkDismissDeps } from './first-work-rename-dismiss'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
+import { firstWorkGenerationRuntime } from './first-work-generation-runtime'
 import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
@@ -29,7 +30,15 @@ export function firstWorkRenameDeps(
     | 'updateFolderWorkspace'
   > &
     Partial<
-      Pick<Store, 'migrateWorktreeIdentity' | 'getWorktreeIdForTab' | 'getWorktreeMetaForHost'>
+      Pick<
+        Store,
+        | 'migrateWorktreeIdentity'
+        | 'getWorktreeIdForTab'
+        | 'getWorktreeMetaForHost'
+        | 'getProjects'
+        | 'getProjectGroups'
+        | 'getFolderWorkspaces'
+      >
     >,
   runtime: Pick<
     OrcaRuntimeService,
@@ -69,6 +78,7 @@ export function firstWorkRenameDeps(
     getSettings: () => store.getSettings(),
     getRepo: (repoId) => store.getRepo(repoId),
     getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
+    getGenerationRuntime: (worktreeId) => firstWorkGenerationRuntime(store, worktreeId),
     getCurrentDisplayName: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       return scope?.type === 'folder'

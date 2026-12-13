@@ -9,8 +9,10 @@ import {
   BROWSER_PRINT_REFUSED_CHANNEL,
   BROWSER_PRINTS_HERE_CHANNEL
 } from '../shared/browser/guest-lifecycle/browser-system-dialogs'
+import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
 import { installBrowserPasskeyRequestWatch } from './browser/passkeys/browser-passkey-request-watch'
 import { installBrowserPrintGuard } from './browser/printing/browser-print-guard'
+import { installBrowserGuestSharedWorkerGuard } from './browser/workers/browser-guest-shared-worker-guard'
 
 // A session preload: it runs in every frame of every browser page, popup and serve window.
 const electron: {
@@ -58,4 +60,11 @@ contextBridge.executeInMainWorld({
       return false
     }
   ]
+})
+const swKey = Symbol.for(BROWSER_SHARED_WORKER_POISONED_CHANNEL)
+const markSw = () => Object.defineProperty(globalThis, swKey, { configurable: true, value: true })
+ipcRenderer.on(BROWSER_SHARED_WORKER_POISONED_CHANNEL, markSw)
+contextBridge.executeInMainWorld({
+  func: installBrowserGuestSharedWorkerGuard,
+  args: [() => Object.getOwnPropertyDescriptor(globalThis, swKey)?.value === true]
 })

@@ -29,10 +29,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
   /** A serve or orcad host: no owner window here ever answers a card. */
   servesWithoutWindow = (): boolean => this.servesHeadlessGraph
 
-  shouldRelayTerminalBrowserOpens(): boolean {
-    return this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
-  }
-
   async syncWindowGraph(
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
@@ -213,6 +209,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
           getHandleByPtyId: (ptyId) => this.handleByPtyId.get(ptyId),
           getHandleByLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
+          onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
           unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
           carrySleptLeafHandle: (leafKey, leaves) => this.carrySleptLeafHandle(leafKey, leaves),
           invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
@@ -226,7 +223,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         (leaf) => this.getLeafKey(leaf.tabId, leaf.leafId)
       )
 
-      this.terminalIdentity.replaceLeaves(nextLeaves)
+      this.terminalIdentity.replaceLeaves(nextLeaves, this.leafRecordReuse.takeProcesslessChanges())
       const leavesChanged = this.leaves !== previousLeaves
       this.leafRecordReuse.settle(nextLeaves, this.leaves)
       this.pruneSleptLeafHandles()
@@ -304,6 +301,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         this.agentProjections.orchestrationReply.invalidate()
       }
     } finally {
+      this.leafRecordReuse.takeProcesslessChanges()
       this.activeScopedTitleAuthority = previousActiveScoped
     }
 

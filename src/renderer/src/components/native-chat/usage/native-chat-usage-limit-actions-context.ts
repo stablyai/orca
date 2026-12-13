@@ -1,10 +1,10 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import type { NextAccountInOrder } from '../../../../../shared/agent-accounts/next-account-in-order'
 
 export type UsageLimitActions = {
   account: ReactNode
-  accountRecovery?: NextAccountInOrder & { validUntil?: number }
   handOff?: () => void
+  /** True when this chat's provider supports automatic account switching and has 2+ saved switchable accounts. */
+  canAutoSwitch?: boolean
   disabled: boolean
   /** Hand off is gathering the chat's context. */
   preparing: boolean

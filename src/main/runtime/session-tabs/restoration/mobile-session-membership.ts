@@ -15,6 +15,7 @@ import type {
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import { sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { TabListRef } from '../../../bots/team-share/teammate-rules'
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/runtime-mobile-session-projection'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
@@ -171,9 +172,14 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       ? getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
       : undefined
     if (sessionId && conversation) {
-      const person = this.chatTabPerson(sessionId)
+      const workspaceId = conversation.location.workspaceId
+      // Only a shared agent's Home has teammate tab lists; everywhere else every chat belongs to
+      // the workspace's own host list, so skip the per-chat SQLite reads while still owing its version.
+      const person = sharedHomeAgent(workspaceId, this.store?.getBots?.() ?? [])
+        ? this.chatTabPerson(sessionId)
+        : 'owner'
       return {
-        workspaceId: conversation.location.workspaceId,
+        workspaceId,
         holder: person === 'owner' ? undefined : person
       }
     }

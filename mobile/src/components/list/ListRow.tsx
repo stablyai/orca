@@ -27,6 +27,8 @@ type ListRowProps = {
   title: string
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** With wrapTitle, the most lines it wraps to before it cuts off. */
+  titleLines?: number
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
@@ -75,6 +77,8 @@ type ListRowProps = {
   accent?: boolean
   /** 'settings' (default) keeps the title at 400; 'content' (an item in a list of things) sets it at 500. */
   emphasis?: 'settings' | 'content'
+  /** Uses 14pt title and tabular 14pt value while keeping the row's padding and leading rail. */
+  compactText?: boolean
   /** Something new to read: the title at 600. */
   strong?: boolean
   onPress?: () => void
@@ -96,6 +100,7 @@ type ListRowProps = {
 export function ListRow({
   title,
   wrapTitle = false,
+  titleLines,
   titleEllipsis,
   subtitle,
   subtitleMono = false,
@@ -121,6 +126,7 @@ export function ListRow({
   destructive = false,
   accent = false,
   emphasis = 'settings',
+  compactText = false,
   strong = false,
   onPress,
   onLongPress,
@@ -143,6 +149,7 @@ export function ListRow({
   ]
   const titleStyle = [
     listRowStyles.title,
+    compactText && listRowStyles.titleCompact,
     emphasis === 'content' && listRowStyles.titleContent,
     strong && listRowStyles.titleStrong,
     destructive && listRowStyles.titleDestructive,
@@ -153,7 +160,7 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
@@ -208,7 +215,11 @@ export function ListRow({
       {value !== undefined ? (
         <WithIcon icon={valueIcon} shrink>
           <Text
-            style={[listRowStyles.value, valueColor !== undefined && { color: valueColor }]}
+            style={[
+              listRowStyles.value,
+              compactText && listRowStyles.valueCompact,
+              valueColor !== undefined && { color: valueColor }
+            ]}
             numberOfLines={1}
           >
             {value}
@@ -322,6 +333,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  titleCompact: { fontSize: type.chatRow.fontSize, lineHeight: type.chatRow.lineHeight },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
   titleStrong: { fontWeight: '600' },
@@ -330,6 +342,11 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  valueCompact: {
+    fontSize: type.chatRow.fontSize,
+    lineHeight: type.chatRow.lineHeight,
+    fontVariant: ['tabular-nums']
+  },
   checkSpace: { width: 17 },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
   shrink: { flexShrink: 1 }

@@ -19,16 +19,17 @@ import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input
 import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
+import { useTerminalMessageSendAction } from './use-terminal-message-send-action'
 import type { MobileSessionTerminalWebviewModel } from '../use-mobile-session-terminal-webview'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
+import { classifyPredictiveInput } from '../../../../../src/shared/terminal/predictive-echo/policy'
 
 const TAB_ACTION_SHEET_KEYBOARD_FALLBACK_MS = 450
 
 export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminalWebviewModel) {
   const {
     client,
-    sendTerminalUserInput: sendUserInput,
     sendTerminalOrderedInput,
     terminalRefs,
     activeHandle,
@@ -37,6 +38,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     clientRef,
     connStateRef,
     liveInputRef,
+    liveInputHiddenRef,
     ptyModesRef,
     liveInputFocusTimerRef,
     sendLiveTerminalInputRef,
@@ -53,12 +55,10 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     scheduleDelayedAction,
     showToast,
     messageInputRef,
-    terminalDraft,
-    setTerminalDraft,
-    toggleTerminalMessageMode
+    terminalScrollOnUserInput
   } = scope
-  const sendingMessageRef = useRef(false)
-  const { hostPlatform } = useOptionalHostProtocolGates() ?? {}
+  const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
+  const predictiveSeqRef = useRef(0)
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
@@ -97,57 +97,14 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       void handleAccessoryKey(input)
       return true
     },
-    handleLiveInputCompositionEnd
+    handleLiveInputCompositionEnd,
+    () => liveInputHiddenRef?.current === true
   )
 
-  // Message mode: the composed line plus Enter; a refused send keeps the text to retry.
-  async function handleSendTerminalMessage() {
-    const draft = terminalDraft ?? ''
-    if (!client || !activeHandle || !canSend || sendingMessageRef.current || !draft.trim()) {
-      return
-    }
-    sendingMessageRef.current = true
-    const sendOrigin = { tab: activeSessionTab, generation: getSendCompletionGeneration() }
-    try {
-      const response = await sendUserInput(
-        client,
-        buildTerminalSendParams({
-          terminal: activeHandle,
-          text: normalizeTerminalTextInput(draft),
-          enter: true,
-          deviceToken: deviceTokenRef.current
-        }),
-        TERMINAL_INPUT_SEND_OPTIONS
-      )
-      const accepted = terminalInputSend.interpret(response) === true
-      if (accepted) {
-        terminalRefs.current.get(activeHandle)?.scrollToBottom()
-        setTerminalDraft(activeHandle, (current) => (current === draft ? '' : current))
-      } else {
-        triggerError()
-      }
-      dismissKeyboardAfterAgentSend(sendOrigin, accepted)
-    } catch {
-      triggerError()
-    } finally {
-      sendingMessageRef.current = false
-    }
-  }
-
-  const toggleInputMode = useCallback(() => {
-    if (!activeHandle) {
-      return
-    }
-    const keepKeyboard =
-      currentSoftKeyboardHeight() > 0 ||
-      liveInputRef.current?.isFocused() === true ||
-      messageInputRef.current?.isFocused() === true
-    clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
-    const message = toggleTerminalMessageMode(activeHandle)
-    if (keepKeyboard) {
-      return (message ? messageInputRef : liveInputRef).current?.focus()
-    }
-  }, [activeHandle, toggleTerminalMessageMode])
+  const { handleSendTerminalMessage, toggleInputMode } = useTerminalMessageSendAction(
+    scope,
+    dismissKeyboardAfterAgentSend
+  )
 
   async function handleAccessoryKey(
     input: ReturnType<typeof createTerminalLiveAccessoryInput>,
@@ -179,9 +136,26 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     if (accessoryCommit.kind !== 'allow-raw') {
       return accessoryCommit.kind === 'handled'
     }
-    return sendTerminalLiveAccessoryRawBytes({
+    const canRawSend =
+      targetHandle === activeHandleRef.current &&
+      activeSessionTabTypeRef.current === 'terminal' &&
+      connStateRef.current === 'connected'
+    const terminalRef = terminalRefs.current.get(targetHandle)
+    let accessorySeq: number | null = null
+    if (canRawSend) {
+      if (terminalScrollOnUserInput) {
+        terminalRef?.scrollToBottom()
+      }
+      if (classifyPredictiveInput(encoded.bytes).kind !== 'boundary') {
+        accessorySeq = ++predictiveSeqRef.current
+        terminalRef?.notifyPredictiveInput?.(encoded.bytes, accessorySeq)
+      } else {
+        terminalRef?.resetPredictiveEcho?.()
+      }
+    }
+    const accepted = await sendTerminalLiveAccessoryRawBytes({
       client,
-      sendTerminalUserInput: sendUserInput,
+      sendTerminalUserInput: sendTerminalOrderedInput,
       targetHandle,
       activeHandle: activeHandleRef.current,
       activeSessionTabType: activeSessionTabTypeRef.current,
@@ -189,6 +163,14 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       bytes: encoded.bytes,
       deviceToken: deviceTokenRef.current
     })
+    if (accessorySeq !== null) {
+      if (accepted) {
+        terminalRefs.current.get(targetHandle)?.notifyPredictiveAck?.(accessorySeq)
+      } else {
+        terminalRefs.current.get(targetHandle)?.resetPredictiveEcho?.()
+      }
+    }
+    return accepted
   }
 
   const sendLiveTerminalInput = useCallback<TerminalLiveInputSender>(
@@ -223,10 +205,22 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         return false
       }
       // Discard live-mirror deltas behind a dying send so reconnect cannot replay stale bytes.
+      const terminalRef = terminalRefs.current.get(handle)
+      let predictiveSeq: number | null = null
       if (origin !== 'pointer') {
-        terminalRefs.current.get(handle)?.scrollToBottom()
+        if (terminalScrollOnUserInput) {
+          terminalRef?.scrollToBottom()
+        }
+        if (classifyPredictiveInput(text).kind !== 'boundary') {
+          predictiveSeq = ++predictiveSeqRef.current
+          terminalRef?.notifyPredictiveInput?.(text, predictiveSeq)
+        } else {
+          terminalRef?.resetPredictiveEcho?.()
+        }
+      } else {
+        terminalRef?.resetPredictiveEcho?.()
       }
-      const response = await sendTerminalOrderedInput(
+      return sendTerminalOrderedInput(
         rpc,
         buildTerminalSendParams({
           terminal: handle,
@@ -236,10 +230,27 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         }),
         TERMINAL_INPUT_SEND_OPTIONS,
         enqueue
-      ).catch(() => null)
-      return response !== null && terminalInputSend.interpret(response) === true
+      ).then(
+        (response) => {
+          const accepted = terminalInputSend.interpret(response) === true
+          if (predictiveSeq !== null) {
+            if (accepted) {
+              terminalRefs.current.get(handle)?.notifyPredictiveAck?.(predictiveSeq)
+            } else {
+              terminalRefs.current.get(handle)?.resetPredictiveEcho?.()
+            }
+          }
+          return accepted
+        },
+        () => {
+          if (predictiveSeq !== null) {
+            terminalRefs.current.get(handle)?.resetPredictiveEcho?.()
+          }
+          return false
+        }
+      )
     },
-    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs]
+    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs, terminalScrollOnUserInput]
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 

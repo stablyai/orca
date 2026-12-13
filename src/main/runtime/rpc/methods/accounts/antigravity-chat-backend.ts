@@ -20,12 +20,14 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   antigravityAgySignIn,
+  antigravityAgyUnifiedLogin,
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
 } from '../../../../antigravity/antigravity-chat-route'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
 import {
   resolveWslDefaultDistro,
@@ -126,9 +128,10 @@ export async function withAntigravityChatBackend(
   )
   const installed = input ? { agyInstalled: isAbsolute(input.command) } : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
-  const [route, adc] = await Promise.all([
+  const routeRead = hostChatRoute(runtime, input ?? undefined)
+  const [route, adc, unified] = await Promise.all([
     withTimeout(
-      hostChatRoute(runtime, input ?? undefined).catch(() => ({
+      routeRead.catch(() => ({
         agy: 'unknown' as const,
         orcaHome: false
       })),
@@ -137,6 +140,18 @@ export async function withAntigravityChatBackend(
     ),
     withTimeout(
       agyLaunchUsesAdc(runtime).catch(() => false),
+      CHAT_BACKEND_WAIT_MS,
+      false
+    ),
+    // A login these rows can't read may be agy's unified one, asked after the route's own read.
+    withTimeout(
+      routeRead
+        .then((found) =>
+          input && !found.orcaHome && state.currentAccount === null
+            ? antigravityAgyUnifiedLogin(input)
+            : false
+        )
+        .catch(() => false),
       CHAT_BACKEND_WAIT_MS,
       false
     )
@@ -152,6 +167,7 @@ export async function withAntigravityChatBackend(
     ...installed,
     chatUsesAgy: agy === 'signedIn',
     chatAgySignedOut: agy === 'signedOut',
+    ...(unified ? { agyUnifiedLogin: true } : {}),
     ...(route.orcaHome ? { chatKeyOnAgy: true } : {}),
     ...(version ? { chatAgyVersion: version } : {})
   }
@@ -182,4 +198,30 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
       })
     }
   }
+}
+
+/** Retires pooled shared servers and idle chats still pinned to a removed host account without
+ *  disturbing chats or servers already running on the selected account. */
+export function evictRemovedAgyAccount<T>(
+  target: AntigravityAccountTarget,
+  accountId: string,
+  state: T
+): T {
+  if (target.runtime !== 'host') {
+    return state
+  }
+  AGY_HOST_SELECTION.noteRemoved(accountId)
+  retireAgySharedServers({ accountKey: accountId })
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return state
+  }
+  for (const id of host.loadedSessionIds()) {
+    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+      void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
+        console.warn('[antigravity] an idle chat kept the removed account:', error)
+      })
+    }
+  }
+  return state
 }

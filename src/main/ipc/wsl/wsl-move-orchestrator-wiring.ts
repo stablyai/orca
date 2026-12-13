@@ -15,6 +15,11 @@ import {
 } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import {
+  movedWslDistros,
+  releaseWslMovesForNewHostNow,
+  turnOnWslMoveRetakeAutomations
+} from './wsl-move-new-host-wiring'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
@@ -26,7 +31,6 @@ import type {
   WslMoveHostReadiness
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { prepareWslMoveHost } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-readiness'
-import { readConfirmedRunningWslDistros } from '../../wsl/discovery/wsl-background-distro-gate'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -35,6 +39,7 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
   wslHostsAcceptNewWork,
@@ -46,12 +51,14 @@ import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import { getTrustedUIRendererWebContents, getTrustedUIRendererWindow } from '../ui'
-import { onWslMoveReleasedByUser, releaseWslMoveChainHere } from './wsl-move-release-here'
-import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
-import { answerWslMoveSleptPanes, requestSleptPanes } from './wsl-move-orchestrator-slept-panes'
+import {
+  answerWslMoveSleptPanes,
+  noteWslMoveSleptPanesAnswerer,
+  requestSleptPanes
+} from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
-import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
@@ -64,11 +71,19 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
   'wslMoveOrchestrator:list',
   'wslMoveOrchestrator:projectOpened',
   'wslMoveOrchestrator:userAction',
-  'wslMoveOrchestrator:answerSleptPanes'
+  'wslMoveOrchestrator:answerSleptPanes',
+  'wslMoveOrchestrator:sleptPanesReady'
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-const USER_ACTIONS: readonly WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore']
+// The R38 Restore is retired: an older window's `restore` is refused like any unknown action.
+const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
+  'retry',
+  'not-now',
+  'decline',
+  'remove-not-found',
+  'added-on-host'
+]
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
   const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(
@@ -78,9 +93,7 @@ function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedM
     return null
   }
   const { distroGuid } = move.manifest.source
-  return distroGuid
-    ? { migrationId: move.migrationId, distroGuid }
-    : { migrationId: move.migrationId }
+  return { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) }
 }
 
 function isHostReady(distro: string): boolean {
@@ -105,11 +118,10 @@ function prepareHost(
   const environmentId = defaultWslOrcadEnvironmentId(distro)
   return prepareWslMoveHost(
     {
-      readRunningDistros: readConfirmedRunningWslDistros,
       isHostReady,
       removalPending: async () => await wslHostRemovalPending(userDataPath, distro),
       hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
-      connect: () => service.connect(environmentId),
+      connect: (_distro, request) => service.connect(environmentId, request),
       // Re-checked here: a block learned after the step began must still stop the add.
       add: () =>
         wslHostsAcceptNewWork()
@@ -121,10 +133,10 @@ function prepareHost(
   )
 }
 
-function publish(records: WslMoveOrchestratorRecord[]): void {
+function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): void {
   const window = getTrustedUIRendererWindow()
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records)
+    window.webContents.send(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, records, choicesLoaded)
   }
 }
 
@@ -140,7 +152,8 @@ function createOrchestrator(
     // A block learned this run, or the setting turned off, stops automatic moves at once.
     autoMoveEnabled: () =>
       process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(store.getSettings()),
-    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjects,
+    // Stage 2, from the remote policy.
+    autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (distro, stillWanted) => prepareHost(userDataPath, distro, stillWanted),
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
@@ -157,23 +170,24 @@ function createOrchestrator(
         { distro, sleptPanes: await requestSleptPanes() },
         { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
       ),
-    start: async (distro, stillWanted, fromPreview) => {
+    start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
       const sleptPanes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
-      return runTrackedWslMove(driverDeps(), (deps) =>
+      await prepare?.()
+      return runTrackedWslMove(driverDeps(), initiator, (deps) =>
         moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
+    movedDistros: () => movedWslDistros(userDataPath),
+    releaseForNewHost: (distro) =>
+      releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
+    turnOnRetakeAutomations: (ids) => turnOnWslMoveRetakeAutomations(store, ids),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
-    releaseFinishedMove: (distro, unsavedWorkspaceIds) =>
-      releaseWslMoveChainHere(userDataPath, distro, unsavedWorkspaceIds, () =>
-        createWslMoveUndoPorts(store, userDataPath)
-      ),
     load: sidecar.load,
     listKnownDistros: async () =>
       (await readWslDistroRegistrations())?.map((registration) => registration.distro) ?? null,
@@ -201,10 +215,11 @@ export function registerWslMoveOrchestrator(
   const isMainWindow = (sender: WebContents | undefined): boolean =>
     !!sender && getTrustedUIRendererWebContents()?.id === sender.id
   // Not setting-gated: a move already in flight when the setting turns off stays visible.
-  // Null before construction: the first publish is then the window's snapshot, not a change.
-  ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null =>
-    wslHostsGateOpen() ? (currentWslMoveOrchestrator()?.list() ?? null) : []
-  )
+  // Null before construction or while the sidecar is unread: the first full publish is the snapshot.
+  ipcMain.handle('wslMoveOrchestrator:list', (): WslMoveOrchestratorRecord[] | null => {
+    const orchestrator = currentWslMoveOrchestrator()
+    return !wslHostsGateOpen() ? [] : orchestrator?.choicesLoaded ? orchestrator.list() : null
+  })
   // T2: the window opened a bridge project of this distro; the orchestrator checks it is running.
   ipcMain.handle(
     'wslMoveOrchestrator:projectOpened',
@@ -236,17 +251,22 @@ export function registerWslMoveOrchestrator(
         return null
       }
       const action = USER_ACTIONS.find((candidate) => candidate === request.action)
-      // Retry starts a move; Restore and Not now stay available after a block or with the setting off.
+      // Retry starts a move; Not now stays available after a block or with the setting off.
       if (!action || (action === 'retry' && !wslHostsOptedIn(store.getSettings()))) {
         return null
       }
-      const unsaved =
-        'unsavedWorkspaceIds' in request && Array.isArray(request.unsavedWorkspaceIds)
-          ? request.unsavedWorkspaceIds.filter((id): id is string => typeof id === 'string')
-          : []
-      return orchestrator.userAction(request.distro, action, { unsavedWorkspaceIds: unsaved })
+      const projects = 'projects' in request ? request.projects : undefined
+      const keys = Array.isArray(projects)
+        ? projects.filter((key): key is string => typeof key === 'string').slice(0, 500)
+        : []
+      return orchestrator.userAction(request.distro, action, keys)
     }
   )
+  ipcMain.handle('wslMoveOrchestrator:sleptPanesReady', (event: { sender?: WebContents }) => {
+    if (event.sender && isMainWindow(event.sender)) {
+      noteWslMoveSleptPanesAnswerer(event.sender)
+    }
+  })
   ipcMain.handle(
     'wslMoveOrchestrator:answerSleptPanes',
     (event: { sender?: WebContents }, request: unknown): void => {
@@ -271,10 +291,12 @@ export function registerWslMoveOrchestrator(
     () => createOrchestrator(store, driverDeps),
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
-      publish(created.list())
-      onWslMoveReleasedByUser(
-        async (distro) => await created.releasedByUser(distro, 'released-here')
-      )
+      publish(created.list(), created.choicesLoaded)
+      // A distro replaced while Orca was closed is offered now, from the registry alone.
+      void created
+        .recheckMovedDistros()
+        .catch((error: unknown) => console.warn('[wsl-move] Could not check moved distros', error))
+      followWslMovedHostHealth(app.getPath('userData'))
       // A Remove is the user declining the host; only their own Add (or Retry) takes it back.
       onWslHostUserAction(async ({ kind, distro }) =>
         kind === 'removed'

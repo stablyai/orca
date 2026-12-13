@@ -99,13 +99,13 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
 export type BotItemMarkFacts = {
   /** Its newest event by anyone but the owner. */
   othersLast: number
-  /** Shown in Needs you: not snoozed and not stale. */
+  /** Shown in Needs you: the item is awake. */
   listed: boolean
 }
 
 /**
  * The mark with what no longer decides anything dropped, from the item as it is now: every mark once the item
- * left Needs you; a manual unread once a newer event passed it, or while the item has no row (snoozed or stale);
+ * left Needs you; a manual unread once a newer event passed it, or while the item is snoozed;
  * and a read-only mark the bot's `cursor` covers (null: an older host keeps none). The same mark when nothing
  * drops; null when nothing is left. Only the item's current state decides, never a device's earlier view.
  */
@@ -184,13 +184,15 @@ export function mergeBotItemActivityMarks(
       next[uid] = merged
     }
   }
-  // Past the cap, oldest first: saved reads only, then saved clears and unreads, which the owner chose and a
-  // missing mark would undo (the row back, or its dot gone), then this call's own writes. A call carries at most
-  // as many marks as the cap, so the last pass only keeps the record bounded should either constant change.
+  // Evict saved reads, then saved unreads, before bringing a cleared row back. Keep this call's own writes last.
   let over = Object.keys(next).length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT
+  if (over <= 0) {
+    return next
+  }
   const passes: ((uid: string, mark: BotItemActivityMark) => boolean)[] = [
     (uid, mark) =>
       !incomingWrites.has(uid) && mark.cleared === undefined && mark.unread === undefined,
+    (uid, mark) => !incomingWrites.has(uid) && mark.cleared === undefined,
     (uid) => !incomingWrites.has(uid),
     () => true
   ]

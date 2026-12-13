@@ -190,7 +190,8 @@ export function registerMobileHandlers(
     const all = registry.listDevices({ fresh: true })
     return {
       grants: all
-        .filter((d) => d.scope === 'runtime')
+        // A relayed client's child is its desktop's to manage, and goes with that desktop's grant.
+        .filter((d) => d.scope === 'runtime' && d.parentDeviceId === undefined)
         .sort((a, b) => b.pairedAt - a.pairedAt)
         .map((d) => toRuntimeAccessGrant(d, all))
     }

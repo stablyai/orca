@@ -78,7 +78,7 @@ export function defineHostQuery<TInput extends HostQueryParams, TData>(
   return query
 }
 
-function hostQueryOptions<TInput extends HostQueryParams, TData>(
+export function hostQueryOptions<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData>,
   client: RpcClient,
   hostId: string,

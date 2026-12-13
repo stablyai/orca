@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
@@ -12,6 +12,7 @@ import type { PullRequestPageProjectOrigin } from '../page-types'
 import { changePullRequestState, mergePullRequest, setPullRequestAutoMerge } from './merge-actions'
 import { markPullRequestReadyForReview } from './ready-for-review'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
+import { appStoreActions } from '@/store/actions'
 
 export type PullRequestStateActions = {
   /** Close/reopen is possible here (not merged, and a repo or project routes the write). */
@@ -53,8 +54,8 @@ export function usePullRequestStateActions({
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
   const [readyPending, setReadyPending] = useState(false)
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
   const mergeMethods = resolveGitHubPRMergeMethods(item.mergeMethodSettings)
   const mergeTarget = useAppStore(

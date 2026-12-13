@@ -1,5 +1,5 @@
 import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
-import { agentLaunchRecoveryMessage } from '@/lib/agent-session/launch/failure/agent-launch-failure'
+import { withheldHostRecoveryMessage } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import { confirmDirectWorkItemSetup, prepareDirectWorkItemSetup } from './direct-work-item-setup'
 import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
@@ -55,7 +55,7 @@ export async function launchWorkItemDirect(
     if (context.unavailable) {
       return context.unavailable.pending
         ? 'cancelled'
-        : reportFailure(agentLaunchRecoveryMessage(context.unavailable.recovery))
+        : reportFailure(withheldHostRecoveryMessage(context.unavailable))
     }
     const { repo } = context
     const promptDelivery = args.promptDelivery ?? 'draft'

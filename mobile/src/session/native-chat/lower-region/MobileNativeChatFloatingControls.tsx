@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Animated, Easing, Platform, Pressable, View, StyleSheet } from 'react-native'
 import { ArrowDown, ArrowUp } from 'lucide-react-native'
 import { SHEET_CURVE } from '../../../components/motion/sheet-motion-values'
-import { useReducedMotionEnabled } from '../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import { feedback, radii } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import {
@@ -31,7 +31,7 @@ const railButton = {
 
 function useShown(shown: boolean): Animated.Value {
   const value = useRef(new Animated.Value(shown ? 1 : 0)).current
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   useEffect(() => {
     if (reducedMotion) {
       value.setValue(shown ? 1 : 0)
@@ -70,7 +70,7 @@ function ChatJumpButton({
   onPress: () => void
   icon: ReactNode
 }): React.JSX.Element {
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const scale = reducedMotion
@@ -141,7 +141,7 @@ export function MobileNativeChatFloatingControls({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const tailShown = useShown(showJumpToTail)
   const previousShown = useShown(showPreviousMessage)
   // Separate from the native-driver fade: `bottom` cannot run on the native driver.

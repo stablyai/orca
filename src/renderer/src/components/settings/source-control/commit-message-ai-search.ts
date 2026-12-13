@@ -1,11 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { SettingsSearchEntry } from '../search/settings-search'
+import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export const PR_CREATION_DEFAULTS_SETTING_ID = 'source-control-pr-creation-defaults'
 
-export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => [
-  {
+export const getShowSourceControlAiActionsSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
     title: translate(
       'auto.components.settings.commit.message.ai.search.24dbdfca78',
       'Show Source Control AI actions'
@@ -52,80 +53,81 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => 
         'enabled'
       )
     ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.commit.message.ai.search.3c4e5e5938',
-      'Action recipes'
+  })
+)
+
+export const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.commit.message.ai.search.3c4e5e5938',
+    'Action recipes'
+  ),
+  description: translate(
+    'auto.components.settings.commit.message.ai.search.18b6d38835',
+    'Agent, CLI arguments, and command template used by each Source Control AI button.'
+  ),
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.3766941527',
+      'agent'
     ),
-    description: translate(
-      'auto.components.settings.commit.message.ai.search.18b6d38835',
-      'Agent, CLI arguments, and command template used by each Source Control AI button.'
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.0f29331fed',
+      'arguments'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.3766941527',
-        'agent'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.0f29331fed',
-        'arguments'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.61117e57f3',
-        'args'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.57c851a68c',
-        'cli'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.f4731b22bf',
-        'command'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.8e0bcc5d99',
-        'model'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.b7d50da4d8',
-        'template'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.402f101af8',
-        'prompt'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.37c65bbb44',
-        'fix'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.c46e665f7e',
-        'checks'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.53e8504fb2',
-        'ci'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.d22a6459e4',
-        'conflicts'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.127d512e75',
-        'commit'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.110be48b81',
-        'pull request'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.commit.message.ai.search.d32936bb2a',
-        'branch'
-      )
-    ]
-  },
-  {
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.61117e57f3',
+      'args'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.57c851a68c',
+      'cli'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.f4731b22bf',
+      'command'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.8e0bcc5d99',
+      'model'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.b7d50da4d8',
+      'template'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.402f101af8',
+      'prompt'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.37c65bbb44',
+      'fix'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.c46e665f7e',
+      'checks'
+    ),
+    ...translateSearchKeyword('auto.components.settings.commit.message.ai.search.53e8504fb2', 'ci'),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.d22a6459e4',
+      'conflicts'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.127d512e75',
+      'commit'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.110be48b81',
+      'pull request'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.commit.message.ai.search.d32936bb2a',
+      'branch'
+    )
+  ]
+}))
+
+export const getHostedReviewCreationDefaultsSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
     targetSectionId: PR_CREATION_DEFAULTS_SETTING_ID,
     title: translate(
       'auto.components.settings.commit.message.ai.search.eefd33788c',
@@ -137,8 +139,20 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => 
     ),
     keywords: [
       ...translateSearchKeyword(
+        'auto.components.settings.CommitMessageAiPane.2dafc7646e',
+        'Hosted-review creation defaults'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.CommitMessageAiPane.19e10a12bb',
+        'hosted review'
+      ),
+      ...translateSearchKeyword(
         'auto.components.settings.commit.message.ai.search.110be48b81',
         'pull request'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.CommitMessageAiPane.fdee745b87',
+        'merge request'
       ),
       ...translateSearchKeyword(
         'auto.components.settings.commit.message.ai.search.b261c88609',
@@ -161,5 +175,13 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(() => 
         'open'
       )
     ]
-  }
-])
+  })
+)
+
+export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(
+  (): SettingsSearchEntry[] => [
+    getShowSourceControlAiActionsSearchEntry(),
+    getActionRecipesSearchEntry(),
+    getHostedReviewCreationDefaultsSearchEntry()
+  ]
+)
