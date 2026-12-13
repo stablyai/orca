@@ -171,7 +171,11 @@ export class DingTalkRestClient {
         if (!(error instanceof DingTalkApiError)) {
           throw error
         }
-        if (!tokenRetried && error.code !== null && TOKEN_REJECTED_CODES.has(error.code)) {
+        if (
+          !tokenRetried &&
+          (error.httpStatus === 401 ||
+            (error.code !== null && TOKEN_REJECTED_CODES.has(error.code)))
+        ) {
           tokenRetried = true
           this.token = null
           continue

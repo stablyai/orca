@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  commandText,
   decodeDingTalkMessage,
   dingtalkConversationExternalId,
   normalizeForCard,
@@ -28,6 +29,26 @@ describe('DingTalk message text', () => {
     )
     expect(decoded).toMatchObject({ conversationType: 'group', mentionedBot: true })
     expect(decoded?.text).toBe('ask @Dan about logs')
+  })
+
+  it('strips the leading robot mention when its name is unknown, and before punctuation when known', () => {
+    const decode = (content: string, robotName?: string) =>
+      decodeDingTalkMessage(
+        'dingclient0001',
+        JSON.stringify({
+          msgId: 'm2',
+          conversationId: 'cidGroup',
+          conversationType: '2',
+          senderStaffId: 's1',
+          isInAtList: true,
+          msgtype: 'text',
+          text: { content }
+        }),
+        robotName
+      )?.text
+    expect(decode('@机器人\u2005stop')).toBe('stop')
+    expect(decode('@Scout, check logs', 'Scout')).toBe(', check logs')
+    expect(commandText('@Scout @Dan 1 ABC123')).toBe('1 ABC123')
   })
 
   it('round-trips external ids whose tail contains colons', () => {

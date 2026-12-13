@@ -67,6 +67,9 @@ export class DingTalkStreamClient {
   }
 
   start(): void {
+    // A restart must never leave the previous socket open: the gateway would split messages across both.
+    this.clearTimers()
+    this.dropSocket()
     this.closed = false
     void this.connect(++this.generation)
   }
@@ -107,10 +110,21 @@ export class DingTalkStreamClient {
     }
   }
 
+  private send(ws: WebSocket, payload: string, done?: () => void): void {
+    try {
+      ws.send(payload, done ? () => done() : undefined)
+    } catch {
+      // A socket closing under us: the close handler reconnects and the gateway re-delivers.
+      done?.()
+    }
+  }
+
   private async connect(gen: number): Promise<void> {
     if (this.closed || gen !== this.generation) {
       return
     }
+    this.clearTimers()
+    this.dropSocket()
     const opened = await openDingTalkStream(this.opts)
     if (this.closed || gen !== this.generation) {
       return
@@ -176,20 +190,22 @@ export class DingTalkStreamClient {
     }
     const { messageId, topic } = frame.headers
     if (frame.type === 'SYSTEM' && topic === 'ping') {
-      ws.send(ackFrame(messageId, frame.data))
+      this.send(ws, ackFrame(messageId, frame.data))
       return
     }
     if (frame.type === 'SYSTEM' && topic === 'disconnect') {
-      ws.send(ackFrame(messageId))
+      // Detach first so this socket's close never schedules a second reconnect, flush the ACK, then go.
       this.socket = null
+      this.clearTimers()
       ws.removeAllListeners()
-      terminateSafe(ws)
+      ws.on('error', noop)
+      this.send(ws, ackFrame(messageId), () => terminateSafe(ws))
       this.attempt = 0
-      void this.connect(gen)
+      void this.connect(++this.generation)
       return
     }
     // ACK first and once: work happens after, so a long turn never makes the gateway re-deliver.
-    ws.send(ackFrame(messageId))
+    this.send(ws, ackFrame(messageId))
     if (frame.type === 'CALLBACK') {
       try {
         this.opts.onCallback?.(frame)

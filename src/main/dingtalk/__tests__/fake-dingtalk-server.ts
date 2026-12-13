@@ -21,6 +21,8 @@ export class FakeDingTalkServer {
   readonly ops: FakeDingTalkOp[] = []
   readonly acks: FakeDingTalkAck[] = []
   readonly connectCounts = new Map<string, number>()
+  /** Sockets per robot that are still open, terminated or not by the fake: a second one steals messages. */
+  readonly openSockets = new Map<string, Set<WebSocket>>()
   /** Card create/deliver answers 200 with `success:false`, like an app without card permission. */
   cardsFail = false
   /** The next N proactive sends fail with HTTP 500. */
@@ -147,7 +149,10 @@ export class FakeDingTalkServer {
   }
 
   private attach(clientId: string, ws: WebSocket): void {
-    this.sockets.get(clientId)?.terminate()
+    const open = this.openSockets.get(clientId) ?? new Set<WebSocket>()
+    open.add(ws)
+    this.openSockets.set(clientId, open)
+    ws.on('close', () => open.delete(ws))
     this.sockets.set(clientId, ws)
     this.connectCounts.set(clientId, (this.connectCounts.get(clientId) ?? 0) + 1)
     ws.on('message', (raw: Buffer) => {

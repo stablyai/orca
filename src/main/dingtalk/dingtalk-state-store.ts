@@ -68,9 +68,16 @@ export class DingTalkStateStore {
     } catch {}
     const parsed = Snapshot.safeParse(json)
     if (!parsed.success) {
-      // Keep an unreadable or newer file aside instead of overwriting it.
-      await rename(this.filePath, `${this.filePath}.corrupt.bak`).catch(() => undefined)
-      this.loaded = true
+      // Move an unreadable or newer file aside; if that fails, never persist over it.
+      const version =
+        typeof json === 'object' && json !== null && 'version' in json ? json.version : 0
+      const suffix = typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'
+      try {
+        await rename(this.filePath, `${this.filePath}.${suffix}.bak`)
+        this.loaded = true
+      } catch {
+        console.warn('[dingtalk] Unreadable state file could not be moved aside; not persisting')
+      }
       return
     }
     for (const m of parsed.data.seenMessages) {

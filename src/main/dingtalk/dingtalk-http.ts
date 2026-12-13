@@ -41,8 +41,10 @@ export const isDingTalkTransientError = (error: unknown): boolean =>
 /** DingTalk rejected the Client ID / Client Secret themselves (not a rate limit or disabled Stream). */
 export const isDingTalkCredentialError = (error: unknown): boolean =>
   error instanceof DingTalkApiError &&
-  error.code !== null &&
-  CREDENTIAL_REJECTED_CODES.has(error.code)
+  ((error.code !== null && CREDENTIAL_REJECTED_CODES.has(error.code)) ||
+    // The token call answers bad credentials with 400/401; any other refusal there is theirs too.
+    (error.path === '/v1.0/oauth2/accessToken' &&
+      (error.httpStatus === 400 || error.httpStatus === 401)))
 
 export const isDingTalkCredentialCode = (code: string | null | undefined): boolean =>
   typeof code === 'string' && CREDENTIAL_REJECTED_CODES.has(code)
@@ -69,6 +71,14 @@ export function tryParseRecord(text: string): DingTalkRawRecord | null {
 export function bodyFailureCode(body: DingTalkRawRecord | null): string | null {
   if (!body) {
     return null
+  }
+  // batchSend answers 200 and lists the people it did not send to.
+  const listed = (key: string): boolean => Array.isArray(body[key]) && body[key].length > 0
+  if (listed('flowControlledStaffIdList')) {
+    return 'QpsLimit.flowControlled'
+  }
+  if (listed('invalidStaffIdList') || listed('forbiddenStaffIdList')) {
+    return 'invalidStaffIdList'
   }
   if (typeof body.errcode === 'number' && body.errcode !== 0) {
     return String(body.errcode)

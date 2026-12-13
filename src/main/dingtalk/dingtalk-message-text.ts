@@ -48,14 +48,32 @@ function extractText(msgType: string, data: Record<string, unknown>): string | n
   return null
 }
 
-/** Removes the robot's own @mention wherever it sits; other people's mentions stay as written. */
-export function stripBotMention(text: string, robotName: string | undefined): string {
-  let out = text.replace(WIDE_SPACES, ' ')
+const LEADING_MENTION = /^@\S+\s*/u
+
+/** Removes the robot's own @mention wherever it sits, other mentions stay. Without the robot's name, a
+ *  group message loses only its leading mention, which is where DingTalk puts the robot's. */
+export function stripBotMention(
+  text: string,
+  robotName: string | undefined,
+  isGroup = true
+): string {
+  let out = text.replace(WIDE_SPACES, ' ').trim()
   if (robotName) {
     const escaped = robotName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    out = out.replace(new RegExp(`(^|\\s)@${escaped}(?=\\s|$)`, 'g'), '$1')
+    out = out.replace(new RegExp(`(^|\\s)@${escaped}(?=[\\s\\p{P}]|$)`, 'gu'), '$1')
+  } else if (isGroup) {
+    out = out.replace(LEADING_MENTION, '')
   }
   return out.replace(/[ \t]{2,}/g, ' ').trim()
+}
+
+/** Text with every leading @mention removed, for matching commands like `stop` or `1 ABC123`. */
+export function commandText(text: string): string {
+  let out = text.replace(WIDE_SPACES, ' ').trim()
+  while (LEADING_MENTION.test(out)) {
+    out = out.replace(LEADING_MENTION, '')
+  }
+  return out.trim()
 }
 
 export function decodeDingTalkMessage(
@@ -101,7 +119,7 @@ export function decodeDingTalkMessage(
     ...(chatbotUserId ? { chatbotUserId } : {}),
     mentionedBot,
     msgType,
-    text: raw === null ? null : stripBotMention(raw, robotName),
+    text: raw === null ? null : stripBotMention(raw, robotName, type === '2'),
     ...(asDingTalkString(data.sessionWebhook)
       ? { sessionWebhook: asDingTalkString(data.sessionWebhook) }
       : {}),

@@ -108,6 +108,11 @@ describe('DingTalk Stream connection', () => {
     expect(ping.data).toBe('{"opaque":"p1"}')
     await server.pushSystem(CLIENT, 'disconnect')
     await server.waitForClient(CLIENT, 2)
+    await vi.waitFor(() => expect(server.openSockets.get(CLIENT)?.size).toBe(1))
+    // Restarting the same robot replaces its socket instead of opening a second one.
+    manager.connectApp({ clientId: CLIENT, clientSecret: SECRET, baseUrl: server.baseUrl })
+    await server.waitForClient(CLIENT, 3)
+    await vi.waitFor(() => expect(server.openSockets.get(CLIENT)?.size).toBe(1))
     await server.pushMessage(CLIENT, robotMessage('msg-new', 'fresh'))
     await vi.waitFor(() => expect(received.map((m) => m.msgId)).toEqual(['msg-new']))
   })

@@ -100,7 +100,8 @@ export async function openDingTalkStream(opts: DingTalkStreamOpenOptions): Promi
     } catch {}
     const code = asDingTalkString(body?.code) ?? null
     if (!res.ok) {
-      if (isDingTalkCredentialCode(code)) {
+      // connections/open answers bad credentials with 401 (authFailed).
+      if (isDingTalkCredentialCode(code) || res.status === 401) {
         return {
           ok: false,
           retryable: false,
@@ -108,8 +109,10 @@ export async function openDingTalkStream(opts: DingTalkStreamOpenOptions): Promi
           detail: `HTTP ${res.status} ${code}`
         }
       }
-      // 403 can be QpsLimit or a robot without Stream mode: neither is the credentials' fault.
-      return res.status >= 500 || res.status === 429 || res.status === 403 || res.status === 408
+      // A 403 is QpsLimit (retry) or a robot without Stream mode (fails as 'other', retried later):
+      // neither is the credentials' fault.
+      const rateLimited = res.status === 429 || (code?.includes('QpsLimit') ?? false)
+      return res.status >= 500 || res.status === 408 || rateLimited
         ? { ok: false, retryable: true }
         : {
             ok: false,
