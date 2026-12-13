@@ -4,6 +4,7 @@
 // both people still see and open all of it.
 import type { BotActivity, BotSessionActivityRow } from './bot-activity-model'
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '../agent-status/contracts/agent-status-freshness'
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
@@ -146,22 +147,36 @@ export function scopeBotActivityForStatus<A extends Pick<BotActivity, 'workers' 
   }
 }
 
-/** A workspace's status from its reader's own rows alone, ranked as the sidebar ranks a workspace's
- *  (`rankWorktreeStatus`) over its terminal titles' status; null while none of its rows is someone
- *  else's, when the workspace's own status already is the reader's. */
+type ReadersWorktreeStatusEntry = Pick<
+  AgentStatusEntry,
+  | 'paneKey'
+  | 'state'
+  | 'workingMode'
+  | 'interrupted'
+  | 'mainAgent'
+  | 'programStatus'
+  | 'updatedAt'
+  | 'evidenceObservedAt'
+  | 'mirroredEvidenceReceivedAt'
+  | 'restoredUnconfirmed'
+  | 'structuredHostOwned'
+>
+
+/** A workspace's status from its reader's own fresh rows alone, ranked as the sidebar ranks a
+ *  workspace's (`rankWorktreeStatus`) over its terminal titles' status; null while none of its
+ *  fresh rows is someone else's, when the workspace's own status already is the reader's. */
 export function readersWorktreeStatus(
-  entries: readonly Pick<
-    AgentStatusEntry,
-    'paneKey' | 'state' | 'workingMode' | 'interrupted' | 'mainAgent'
-  >[],
+  entries: readonly ReadersWorktreeStatusEntry[],
   scope: BotOthersWorkScope,
-  titleStatus: WorktreeStatus
+  titleStatus: WorktreeStatus,
+  now = Date.now()
 ): WorktreeStatus | null {
-  if (!entries.some((entry) => scope.hasPane(entry.paneKey))) {
+  const freshEntries = entries.filter((entry) => isAgentStatusFresh(entry, now))
+  if (!freshEntries.some((entry) => scope.hasPane(entry.paneKey))) {
     return null
   }
   const flags = createAgentPaneActivityFlags()
-  for (const entry of entries) {
+  for (const entry of freshEntries) {
     if (!scope.hasPane(entry.paneKey)) {
       applyAgentPaneActivityFlags(flags, entry)
     }

@@ -1,6 +1,7 @@
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
+import { hasProgramStatusAttention } from '../../program-status/presentation'
 import {
   parseWorktreeHostIdentity,
   type HostScopedWorktreeKey
@@ -84,9 +85,9 @@ export function workspaceActivityFactsEqual(
 
 /** Caller has already checked the row is fresh and not done. */
 export function liveAgentStatusOf(
-  entry: Pick<AgentStatusEntry, 'state' | 'workingMode'>
+  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'programStatus'>
 ): LiveAgentWorktreeStatus {
-  if (entry.state !== 'working') {
+  if (entry.state !== 'working' || hasProgramStatusAttention(entry)) {
     return 'permission'
   }
   return entry.workingMode === 'monitoring' ? 'monitoring' : 'working'

@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { agentVerdictDisplayMark } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { hasProgramStatusAttention } from '../../../../../../shared/program-status/presentation'
 import {
   isAgentStatusFresh,
   AGENT_STATUS_STALE_AFTER_MS
@@ -55,8 +56,16 @@ export function resolveRecentWorkspaceTabStatus(
   const panes = collectTabPaneInputs(row.terminalTab, row.worktreeLastActivityAt, paneSources, now)
   const attention = resolveAttention(panes, now)
   const explicit = STATUS_BY_ATTENTION_CLASS[attention.cls]
-  if (explicit === 'permission') {
-    return explicit
+  if (
+    explicit === 'permission' ||
+    panes.some(
+      (pane) =>
+        pane.kind === 'hook' &&
+        isAgentStatusFresh(pane.entry, now, AGENT_STATUS_STALE_AFTER_MS) &&
+        hasProgramStatusAttention(pane.entry)
+    )
+  ) {
+    return 'permission'
   }
   const verdicts = new Set(
     panes.flatMap((pane) =>

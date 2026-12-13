@@ -1,5 +1,6 @@
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
 import { agentVerdictDisplayMark } from '../../agent-status/lifecycle/agent-main-agent-verdict'
+import { hasProgramStatusAttention } from '../../program-status/presentation'
 
 export type WorktreeStatus =
   | 'active'
@@ -36,10 +37,13 @@ export function createAgentPaneActivityFlags(): AgentPaneActivityFlags {
 
 export function applyAgentPaneActivityFlags(
   flags: AgentPaneActivityFlags,
-  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'interrupted' | 'mainAgent'>
+  entry: Pick<
+    AgentStatusEntry,
+    'state' | 'workingMode' | 'interrupted' | 'mainAgent' | 'programStatus'
+  >
 ): void {
   const mark = agentVerdictDisplayMark(entry)
-  if (entry.state === 'blocked' || entry.state === 'waiting') {
+  if (entry.state === 'blocked' || entry.state === 'waiting' || hasProgramStatusAttention(entry)) {
     flags.hasPermission = true
   }
   // Keep main-agent failure alongside a subagent’s question so it remains visible after the question clears.
