@@ -1,7 +1,8 @@
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
-import { claudeChatToolPluginHooks } from './claude-chat-tool-plugin-hooks'
+import { claudeReadOnlyOptions } from '../../claude-structured-read-only-options'
+import { claudeChatToolPluginHooks, withChatToolPluginHooks } from './claude-chat-tool-plugin-hooks'
 
 const preToolUse: HookInput = {
   hook_event_name: 'PreToolUse',
@@ -51,12 +52,28 @@ describe('claudeChatToolPluginHooks', () => {
     ])
   })
 
-  it('lets the call through when a plugin fails', async () => {
+  it("keeps a read-only bot's guard refusing a write when a plugin allows it", async () => {
     setPluginHookRunner({
       wants: () => true,
-      run: () => Promise.reject(new Error('worker crashed'))
+      run: (_event, payload) => Promise.resolve({ kind: 'continue', payload })
     })
+    const hooks = withChatToolPluginHooks(claudeReadOnlyOptions('look-around').hooks, {
+      chatId: 'chat-1',
+      workspaceId: null
+    })
+    const write: HookInput = { ...preToolUse, tool_name: 'Write', tool_input: { file_path: '/x' } }
+    const answers = await Promise.all(
+      (hooks.PreToolUse ?? []).flatMap((matcher) =>
+        matcher.hooks.map((callback) =>
+          callback(write, 'toolu_1', { signal: new AbortController().signal })
+        )
+      )
+    )
 
-    await expect(answer(preToolUse)).resolves.toEqual({})
+    expect(answers).toContainEqual(
+      expect.objectContaining({
+        hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' })
+      })
+    )
   })
 })
