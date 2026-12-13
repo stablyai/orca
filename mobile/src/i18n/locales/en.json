@@ -9766,6 +9766,11 @@
   },
   "hostCopy": {
     "transcriptUnavailable": "Transcript unavailable",
-    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it."
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
+    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
+    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request."
   }
 }

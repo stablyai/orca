@@ -603,9 +603,11 @@ describe('protected Antigravity account snapshots', () => {
     let brief = false
     vi.mocked(h.backend.read).mockImplementationOnce(async () => {
       brief = keychainAccessIsBrief()
-      throw new AntigravityKeychainAccessError('no answer')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
     })
-    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow('no answer')
+    await expect(restarted.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      "The keychain didn't answer."
+    )
     expect(brief).toBe(true)
     vi.mocked(h.backend.read).mockRejectedValueOnce(new Error('denied'))
     await expect(restarted.prepareForLaunch()).rejects.toThrow('denied')

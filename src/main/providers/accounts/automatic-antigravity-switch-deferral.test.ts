@@ -377,7 +377,8 @@ it('reports a refused keychain read before publishing for every cut it left, the
   let refuse = false
   let reads = 0
   const h = await createAgyHarness(root, {
-    readError: () => (refuse ? new AntigravityKeychainAccessError('refused') : undefined),
+    readError: () =>
+      refuse ? new AntigravityKeychainAccessError('antigravityKeychainDenied') : undefined,
     onVaultRead: () => {
       reads += 1
     }

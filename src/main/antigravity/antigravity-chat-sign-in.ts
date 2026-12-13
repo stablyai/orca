@@ -10,6 +10,7 @@ import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agyOpensHostBrowser } from './antigravity-chat-credential'
 import { agyLoginFailure, agyLoginLogSummary } from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
+import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 // Google's sign-in page stays usable about this long.
 const FLOW_DEADLINE_MS = 300_000
@@ -220,7 +221,8 @@ function receiveLine(current: Flow, line: string): void {
     if (link !== current.link) {
       publish(current, {
         phase: 'failed',
-        error: 'Antigravity started more than one Google sign-in request.'
+        error: HOST_COPY.antigravityMultipleSignInRequests,
+        errorCode: 'antigravityMultipleSignInRequests'
       })
     }
     return
@@ -290,7 +292,10 @@ export function readAntigravityChatSignInStatus(
     return { revision, auth: value.auth, flow: null, ...invalidation }
   }
   const { owner: starter, ...state } = value.flow
-  const { phase, error } = state
-  const flow = starter === owner ? state : { flowId: null, phase, ...(error ? { error } : {}) }
+  const { phase, error, errorCode } = state
+  const flow =
+    starter === owner
+      ? state
+      : { flowId: null, phase, ...(error ? { error } : {}), ...(errorCode ? { errorCode } : {}) }
   return { revision, auth: value.auth, flow, ...invalidation }
 }

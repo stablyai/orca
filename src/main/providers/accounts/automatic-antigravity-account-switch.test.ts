@@ -192,7 +192,7 @@ it('keeps pendingAutomaticSelection and cooldowns when a post-write readback tim
   const onSwitched = vi.fn()
   const h = await createAgyHarness({ keychainReadbackTimeout: true, onSwitched })
   const cut = await h.makeCut('chat-readback-timeout', 'a', 'gemini-4-neon-high')
-  await expect(h.runSwitch([cut])).rejects.toThrow('readback timed out')
+  await expect(h.runSwitch([cut])).rejects.toThrow("The keychain didn't answer.")
   expect(onSwitched).toHaveBeenCalledTimes(1)
   expect(h.vault().pendingAutomaticSelection).toBe('b')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })

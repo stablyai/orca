@@ -9766,6 +9766,11 @@
   },
   "hostCopy": {
     "transcriptUnavailable": "無法取得對話紀錄",
-    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。"
+    "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
+    "antigravitySigningInSelectLater": "Antigravity 正在登入。請在登入完成後再選擇帳戶。",
+    "antigravityIdentifyUnreachable": "無法連線至 Google 以識別 Antigravity 帳戶；未儲存任何內容。",
+    "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請將其解鎖後再試一次。",
+    "antigravityKeychainDenied": "Orca 遭拒存取鑰匙圈中 agy 的登入資訊。系統詢問時請允許存取，以顯示或切換帳戶。",
+    "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。"
   }
 }

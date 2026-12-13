@@ -12,3 +12,31 @@ export function hostCopyMessageText(message: string, t: Translate = translate): 
       return message
   }
 }
+
+/** A host's coded copy (an error code it sent beside its English) in the phone's language; null for
+ *  a code this reader doesn't know, so the caller shows the host's English. */
+export function hostCopyCodeText(code: string | null | undefined, t: Translate): string | null {
+  if (!code) {
+    return null
+  }
+  switch (code) {
+    case 'antigravitySigningInSelectLater':
+      return t(
+        'hostCopy.antigravitySigningInSelectLater',
+        HOST_COPY.antigravitySigningInSelectLater
+      )
+    case 'antigravityIdentifyUnreachable':
+      return t('hostCopy.antigravityIdentifyUnreachable', HOST_COPY.antigravityIdentifyUnreachable)
+    case 'antigravityKeychainUnanswered':
+      return t('hostCopy.antigravityKeychainUnanswered', HOST_COPY.antigravityKeychainUnanswered)
+    case 'antigravityKeychainDenied':
+      return t('hostCopy.antigravityKeychainDenied', HOST_COPY.antigravityKeychainDenied)
+    case 'antigravityMultipleSignInRequests':
+      return t(
+        'hostCopy.antigravityMultipleSignInRequests',
+        HOST_COPY.antigravityMultipleSignInRequests
+      )
+    default:
+      return null
+  }
+}

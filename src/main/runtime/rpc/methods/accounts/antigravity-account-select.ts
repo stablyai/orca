@@ -19,6 +19,7 @@ import type {
   AntigravitySelectionGuard
 } from '../../../../antigravity/native-account-selection-commit'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
+import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
@@ -39,7 +40,7 @@ export async function selectAntigravityAccount(
   }
   // The sign-in writes agy's login itself; a switch now would race it.
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
-    throw new Error('Antigravity is signing in. Select an account after it finishes.')
+    throw new HostCopyError('antigravitySigningInSelectLater')
   }
   const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
     const store = runtime.requireStore?.()
