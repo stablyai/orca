@@ -66,7 +66,8 @@ export function CloudBotPublishPolicyFields({
   baseBranch,
   mergeBlock,
   disabled,
-  savedApproval = false
+  savedApproval = false,
+  creating = false
 }: {
   value: CloudBotPublishDraft
   onChange: (next: CloudBotPublishDraft) => void
@@ -76,16 +77,26 @@ export function CloudBotPublishPolicyFields({
   disabled?: boolean
   /** The saved policy's approval_required: the toggle shows at launch only when it's on. */
   savedApproval?: boolean
+  /**
+   * New bot: merging is opt-in, and the standing merge can only be turned on once the bot exists (it
+   * needs a GitHub admin of the repo and a passing merge check), so its switch waits for settings.
+   */
+  creating?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const set = (patch: Partial<CloudBotPublishDraft>): void => onChange({ ...value, ...patch })
   const mergeDetail = mergeBlock
     ? mergeBlock.reason
-    : t(
-        'cloudBots.publish.mergeDetail2',
-        'Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.',
-        { branch: baseBranch || 'the base branch' }
-      )
+    : creating
+      ? t(
+          'cloudBots.publish.mergeAfterCreate',
+          'Turn this on in the bot’s settings once it exists. It needs a GitHub admin of the repository.'
+        )
+      : t(
+          'cloudBots.publish.mergeDetail2',
+          'Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.',
+          { branch: baseBranch || 'the base branch' }
+        )
   return (
     <fieldset disabled={disabled} className="space-y-3">
       {showApprovalToggle(savedApproval) ? (
@@ -120,7 +131,7 @@ export function CloudBotPublishPolicyFields({
         title={t('cloudBots.publish.merge', 'Merge when checks pass')}
         detail={mergeDetail}
         checked={value.merge}
-        disabled={Boolean(mergeBlock) && !value.merge}
+        disabled={(creating || Boolean(mergeBlock)) && !value.merge}
         onCheckedChange={(merge) => set({ merge })}
       />
       {value.merge ? (
@@ -160,6 +171,14 @@ export function CloudBotPublishPolicyFields({
         checked={value.chatMerges}
         onCheckedChange={(chatMerges) => set({ chatMerges })}
       />
+      {value.merge || value.chatMerges ? (
+        <p className="text-2xs text-muted-foreground">
+          {t(
+            'cloudBots.publish.mergePermissionHint',
+            'Merging needs the Orca GitHub App to read this repository’s branch rules (“Administration: read”). Until it can, the bot opens pull requests and merging stays off.'
+          )}
+        </p>
+      ) : null}
     </fieldset>
   )
 }
