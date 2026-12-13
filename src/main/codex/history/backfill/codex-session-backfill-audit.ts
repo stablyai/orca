@@ -38,6 +38,16 @@ const DIAGNOSTIC_AUDIT_ACTIONS = new Set(['copy-unsupported', 'failed'])
 export function createCodexSessionBackfillAuditWriter(
   auditLogPath: string
 ): CodexSessionBackfillAuditWriter {
+  const append = createCodexSessionAuditAppender(auditLogPath)
+  return (record) => append(serializeCodexSessionAuditRecord(record))
+}
+
+export function serializeCodexSessionAuditRecord(record: Record<string, unknown>): string {
+  // Leading newlines isolate torn tails. Retry the same publication ID.
+  return `\n${JSON.stringify({ at: new Date().toISOString(), ...record, recordId: randomUUID() })}\n`
+}
+
+export function createCodexSessionAuditAppender(auditLogPath: string) {
   let auditDirectoryReady: Promise<string | undefined> | undefined
   const appendRecord = async (serializedRecord: string): Promise<void> => {
     auditDirectoryReady ??= mkdir(dirname(auditLogPath), { recursive: true }).catch(
@@ -49,14 +59,7 @@ export function createCodexSessionBackfillAuditWriter(
     await auditDirectoryReady
     await appendFile(auditLogPath, serializedRecord, { encoding: 'utf-8' })
   }
-  return async (record): Promise<boolean> => {
-    // A leading newline isolates torn JSON tails left by crashes.
-    const serializedRecord = `\n${JSON.stringify({
-      at: new Date().toISOString(),
-      ...record,
-      // Thread IDs can recur; healing must identify this publication event.
-      recordId: randomUUID()
-    })}\n`
+  return async (serializedRecord: string): Promise<boolean> => {
     try {
       await appendRecord(serializedRecord)
       return true
@@ -216,21 +219,4 @@ export async function appendCodexSessionHealAuditRecord(
     summary.failedHealAuditRecords += 1
   }
   return appended
-}
-
-export async function recordExistingCodexSessionForHeal(
-  writer: CodexSessionBackfillAuditWriter,
-  summary: CodexSessionBackfillSummary,
-  source: string,
-  target: string,
-  fileEventId?: string
-): Promise<boolean> {
-  summary.skippedExistingFiles += 1
-  // Re-enqueue existing rollouts to recover publication crashes; thread/read is idempotent.
-  return appendCodexSessionHealAuditRecord(writer, summary, {
-    action: 'existing',
-    source,
-    target,
-    ...(fileEventId ? { fileEventId } : {})
-  })
 }
