@@ -47,6 +47,7 @@ export function verifiedAccounts(data: unknown): Account[] {
 export async function messagesAccounts(allow: boolean): Promise<{
   automation: IMessageAccess['automation']
   accounts: Account[]
+  unverified?: boolean
 }> {
   const run = (args: string[]) =>
     runProcess({
@@ -57,9 +58,15 @@ export async function messagesAccounts(allow: boolean): Promise<{
     })
   if (!allow) {
     const probe = await run(['-l', 'JavaScript', '-e', PREFLIGHT])
-    if (probe.code !== 0 || probe.stdout.trim() !== '0') {
+    if (probe.code !== 0 || probe.timedOut) {
+      throw new Error('IMESSAGE_CHECK_FAILED')
+    }
+    if (probe.stdout.trim() !== '0') {
       if (probe.stdout.trim() === '-600') {
         return { automation: 'closed', accounts: [] }
+      }
+      if (!['-1743', '-1744'].includes(probe.stdout.trim())) {
+        throw new Error('IMESSAGE_CHECK_FAILED')
       }
       return { automation: probe.stdout.trim() === '-1743' ? 'denied' : 'ask', accounts: [] }
     }
@@ -69,7 +76,13 @@ export async function messagesAccounts(allow: boolean): Promise<{
     if (result.stderr.includes('(-600)')) {
       return { automation: 'closed', accounts: [] }
     }
-    return { automation: result.stderr.includes('-1743') ? 'denied' : 'ask', accounts: [] }
+    if (result.stderr.includes('-1743')) {
+      return { automation: 'denied', accounts: [] }
+    }
+    throw new Error('IMESSAGE_CHECK_FAILED')
   }
-  return { automation: 'allowed', accounts: verifiedAccounts(JSON.parse(result.stdout)) }
+  const rows: unknown = JSON.parse(result.stdout)
+  const accounts = verifiedAccounts(rows)
+  const unverified = !accounts.length && (!Array.isArray(rows) || rows.length > 0)
+  return { automation: 'allowed', accounts, unverified }
 }

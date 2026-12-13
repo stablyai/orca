@@ -12,6 +12,7 @@ on run
   set targetChatGuid to (payload's objectForKey:"chatGuid") as text
   set bodyText to (payload's objectForKey:"text") as text
   tell application "Messages"
+    if not running then launch
     considering case, diacriticals, hyphens, punctuation, white space
       set exactChats to (every chat whose id is targetChatGuid)
       if (count of exactChats) is not 1 then error number 1001
@@ -24,6 +25,8 @@ on run
       set chatParticipants to participants of candidateChat
       if (count of chatParticipants) is not 1 then error number 1005
       if (handle of item 1 of chatParticipants as text) is not expectedHandle then error number 1006
+      set marker to current application's NSString's stringWithString:"ORCA_SEND_STARTED"
+      current application's NSFileHandle's fileHandleWithStandardError()'s writeData:(marker's dataUsingEncoding:4)
       send bodyText to candidateChat
     end considering
   end tell
@@ -39,7 +42,17 @@ export const sendSelfChat: Send = async ({ address, accountId, chatGuid }, text)
     timeoutMs: 15000,
     maxOutputBytes: 4096
   })
-  if (result.timedOut || result.code !== 0) {
+  if (!result.timedOut && result.code === 0) {
+    return
+  }
+  if (result.stderrTruncated || result.stderr.includes('ORCA_SEND_STARTED')) {
     throw new Error('IMESSAGE_DELIVERY_UNKNOWN')
   }
+  if (/-174[34]/.test(result.stderr)) {
+    return 'permission'
+  }
+  if (/\(100[156]\)/.test(result.stderr)) {
+    return 'chat'
+  }
+  return /\(100[234]\)/.test(result.stderr) ? 'account' : 'not-ready'
 }

@@ -164,10 +164,7 @@ export function DirectAppRow({
                   onClick={() => onAnother(connector.id)}
                 />
               ) : null}
-              <ManageButton
-                name={row.name}
-                onClick={() => (connector?.id === 'imessage' ? onAdd(row) : onManage(row))}
-              />
+              <ManageButton name={row.name} onClick={() => onManage(row)} />
             </span>
           ) : (
             <BotAppRowButton

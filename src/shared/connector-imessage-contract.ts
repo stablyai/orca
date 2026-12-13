@@ -16,3 +16,16 @@ export type IMessageSetupView =
   | { step: 'local' | 'in-use' | 'expired' | 'waiting' | 'connected' | 'missing-chat' }
   | { step: 'access'; access: IMessageAccess }
   | { step: 'claim'; code: string; token: string; closed?: boolean }
+
+export type IMessageProblem = 'not-ready' | 'chat' | 'database' | 'account'
+
+export type IMessageCard = {
+  problem?: IMessageProblem
+  botId: string
+  generation: string
+  address: string
+  dedicated: boolean
+  status: 'connected' | 'paused' | 'permission' | 'signed-out'
+  deliveryUnknown: boolean
+  machineName: string
+}

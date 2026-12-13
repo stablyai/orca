@@ -13,7 +13,7 @@ export function useIMessageSetup({ hostId, id }: Bot) {
   const [host, setHost] = useState('')
   const local = hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
   const [view, setView] = useState<IMessageSetupView | undefined>(() =>
-    imessageState.read(hostId) === id ? { step: local ? 'connected' : 'local' } : undefined
+    imessageState.read(hostId)?.botId === id ? { step: local ? 'connected' : 'local' } : undefined
   )
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
