@@ -16,6 +16,7 @@ type ComposerNavigationActionsInput = Pick<
 
 import { useCallback } from 'react'
 import { getTaskSourceRuntimeSettings } from '../../../../../shared/work-items/task-source-context'
+import { openComposerJiraSettings } from './composer-jira-settings-link'
 
 export function useComposerNavigationActions(input: ComposerNavigationActionsInput) {
   const {
@@ -41,14 +42,13 @@ export function useComposerNavigationActions(input: ComposerNavigationActionsInp
     const runtimeEnvironmentId = getTaskSourceRuntimeSettings(
       smartNameJiraSourceContext
     ).activeRuntimeEnvironmentId
-    const targetRuntimeEnvironmentId = runtimeEnvironmentId ?? null
-    void setActiveRuntimeEnvironmentPreference(targetRuntimeEnvironmentId).then((selected) => {
-      if (!selected) {
-        return
+    void openComposerJiraSettings(runtimeEnvironmentId ?? null, {
+      setActiveRuntimeEnvironmentPreference,
+      openIntegrationsSettings: () => {
+        openSettingsTarget({ pane: 'integrations', repoId: null })
+        openSettingsPage()
+        closeModal()
       }
-      openSettingsTarget({ pane: 'integrations', repoId: null })
-      openSettingsPage()
-      closeModal()
     })
   }, [
     closeModal,
