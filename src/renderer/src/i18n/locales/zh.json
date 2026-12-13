@@ -8895,13 +8895,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "选择要强制删除的本地分支，未选择的分支保留在其存储库中",
           "38c947f7c5": "选择全部",
-          "9602129d38": "已选择 {{value1}} 中的 {{value0}}",
-          "ee39e872d5": "可能会取消合并",
           "676db406fd": "头不可用",
-          "285e1e4882": "取消",
-          "keptReason": "这些分支可能包含尚未合并的提交，因此 Git 保留了它们。"
+          "285e1e4882": "取消"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳转到顶部"

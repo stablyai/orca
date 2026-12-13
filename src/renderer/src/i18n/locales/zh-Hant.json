@@ -9902,13 +9902,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "選擇要強制刪除的本機分支。未選擇的分支保留在其存放庫中。",
           "38c947f7c5": "選擇全部",
-          "9602129d38": "已選擇 {{value0}} 個，共 {{value1}} 個",
-          "ee39e872d5": "可能尚未合併",
           "676db406fd": "無法取得分支頂端提交",
-          "285e1e4882": "取消",
-          "keptReason": "Git 保留了這些分支，因為它們可能包含尚未合併的提交。"
+          "285e1e4882": "取消"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳到頂部"
