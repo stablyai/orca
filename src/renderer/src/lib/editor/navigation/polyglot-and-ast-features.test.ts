@@ -534,6 +534,17 @@ describe('Co-worker review regression invariants', () => {
     expect(csKinds).toEqual(['Store:class', 'Store:method', 'Slot:struct'])
   })
 
+  it('classifies Java annotation declarations and C# delegate declarations', async () => {
+    const java = await findAllDefinitionsInText('java', '@interface Marker {}\ninterface Api {}')
+    expect(java.map(({ name, kind }) => [name, kind])).toEqual([
+      ['Marker', 'interface'],
+      ['Api', 'interface']
+    ])
+
+    const cs = await findAllDefinitionsInText('csharp', 'public delegate void Handler(int x);')
+    expect(cs.map(({ name, kind }) => [name, kind])).toEqual([['Handler', 'type']])
+  })
+
   it('classifies out-of-line C++ member definitions as function, not variable', async () => {
     const cppSrc = [
       'class Widget {',
