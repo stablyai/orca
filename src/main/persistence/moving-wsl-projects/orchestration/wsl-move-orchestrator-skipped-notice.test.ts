@@ -13,6 +13,8 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
 import { withWslMoveAutoMoveNoticeConfirmed } from './wsl-move-orchestrator-retake'
+import { withWslMoveOwnMoveNotice, withWslMoveNotice } from './wsl-move-orchestrator-notice'
+import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { createWslMoveOrchestratorStore } from './wsl-move-orchestrator-store'
 
 const refused: WslMoveRefusedProject[] = [
@@ -30,6 +32,20 @@ const movedLeaving = (left: typeof refused): WslMoveResult => ({
   reloadRequired: true,
   refused: left
 })
+
+/** Whether Orca's own run, finding only `refused` left, would tell the user of it now. */
+function earnsLeftBehind(record: WslMoveOrchestratorRecord): boolean {
+  const outcome = classifyWslMoveOutcome({
+    outcome: 'refused',
+    code: 'wsl_move_nothing_new',
+    refused
+  })
+  return (
+    withWslMoveOwnMoveNotice(record, { ...record, state: { kind: 'idle' } }, outcome, {
+      trigger: 'connect'
+    }).notice?.kind === 'left-behind'
+  )
+}
 
 describe('the notice of what an automatic move left on this computer', () => {
   let ports: Fake
@@ -89,7 +105,11 @@ describe('the notice of what an automatic move left on this computer', () => {
       pending: true,
       skipped: [{ id: 'app' }, { id: 'site-again' }]
     })
-    const shown = withWslMoveAutoMoveNoticeConfirmed(waiting!, 'm1').notice
+    // Not shown yet: the list is not told until the move is confirmed and the notice shows.
+    expect(waiting?.toldSkipped).toBeUndefined()
+    const confirmed = withWslMoveAutoMoveNoticeConfirmed(waiting!, 'm1')
+    expect(confirmed.toldSkipped).toEqual(['app', 'site-again'])
+    const shown = confirmed.notice
     expect(shown).toEqual({
       kind: 'moved',
       migrationId: 'm1',
@@ -176,6 +196,23 @@ describe('the notice of what an automatic move left on this computer', () => {
     nothingNew(refused)
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(orchestrator.list()[0]?.notice).toBeUndefined()
+  })
+
+  it('tells a list again when another notice replaced it, which the window may never have shown', async () => {
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    const told = orchestrator.list()[0]!
+    const replaced = withWslMoveNotice(told, {
+      kind: 'needs-attention',
+      reason: 'manifest-too-large'
+    })
+    expect(replaced.toldSkipped).toBeUndefined()
+    // The record as a later run reads it, the park's notice since dismissed.
+    const { notice: _dismissed, ...later } = replaced
+    expect(earnsLeftBehind(later)).toBe(true)
+    // Control: dismissed without a replacement, the list stays told.
+    const { notice: _seen, ...dismissed } = told
+    expect(earnsLeftBehind(dismissed)).toBe(false)
   })
 
   it('does not tell what the user’s own move showed them', async () => {

@@ -43,7 +43,12 @@ export function withWslMoveOwnMoveNotice(
   return withWslMoveNotice(next, earnedNotice(record, next, outcome))
 }
 
-/** `record` showing `notice`; a needs-attention one also records the park it told of. */
+/**
+ * `record` showing `notice`; a needs-attention one also records the park it told of. A list is
+ * marked told once its notice is stored to show (a pending one, once its move is confirmed). One
+ * that replaces a listing notice drops the mark: the window may never have shown that list, so a
+ * later run may tell it again rather than never.
+ */
 export function withWslMoveNotice(
   record: WslMoveOrchestratorRecord,
   notice: WslMoveOrchestratorNotice | null
@@ -51,10 +56,14 @@ export function withWslMoveNotice(
   if (!notice) {
     return record
   }
+  const replaced = record.notice?.kind !== 'needs-attention' && record.notice?.skipped?.length
+  const kept = replaced ? withSkippedSeen(record, {}) : record
   if (notice.kind === 'needs-attention') {
-    return { ...record, notice, toldOf: notice.reason }
+    return { ...kept, notice, toldOf: notice.reason }
   }
-  return withSkippedSeen({ ...record, notice }, notice)
+  return notice.kind === 'moved' && notice.pending
+    ? { ...kept, notice }
+    : withSkippedSeen({ ...kept, notice }, notice)
 }
 
 /** The sorted ids of a skipped list, as `toldSkipped` keeps them. */
@@ -63,7 +72,7 @@ function skippedIds(skipped: readonly WslMoveNoticeSkipped[] | undefined): strin
 }
 
 /** `record` marking `skipped` as what the user last saw listed; none listed clears the mark. */
-function withSkippedSeen(
+export function withSkippedSeen(
   record: WslMoveOrchestratorRecord,
   { skipped }: { skipped?: WslMoveNoticeSkipped[] }
 ): WslMoveOrchestratorRecord {

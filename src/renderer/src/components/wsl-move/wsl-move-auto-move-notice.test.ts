@@ -136,7 +136,7 @@ describe('the notice for what Orca moved on its own', () => {
     const [title, options] = toast.mock.calls.at(-1) ?? []
     expect(title).toBe('Some Ubuntu projects stay on this computer.')
     expect(options.description).toBe(
-      '1 project stayed on this computer because its folder is already a project on the WSL host: app. Remove the copy you don’t need; to move this computer’s copy, use Move on the Ubuntu host in Settings.'
+      '1 project stayed on this computer because its folder is already a project on the WSL host: app. Remove the copy you don’t need. To move this computer’s copy instead, first remove the project on the Ubuntu host, then use Move on that host in Settings.'
     )
   })
 
