@@ -71,11 +71,13 @@ export function useCsvClipboard({
     }
     const initialRevision = revision.current
     try {
-      const { text, hasImage, filePaths } = await window.api.ui.readClipboardPasteContent({
+      const { text } = await window.api.ui.readClipboardPasteContent({
         imageProbe: 'without-text'
       })
-      const holdsOnlyImageOrFiles = text === '' && (hasImage === true || filePaths.length > 0)
-      if (holdsOnlyImageOrFiles || !mounted.current || (requireOwnerFocus && !ownsFocus())) {
+      // An empty text read covers image-only payloads the probe missed, image probe failures, copied
+      // files and the empty desktop clipboard. None of them carries text to paste, so the selection
+      // stays unchanged instead of being cleared by an empty paste.
+      if (text === '' || !mounted.current || (requireOwnerFocus && !ownsFocus())) {
         return
       }
       if (initialRevision !== revision.current) {
