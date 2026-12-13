@@ -101,6 +101,11 @@ export default function TaskProjectSourceCombobox({
   triggerClassName
 }: TaskProjectSourceComboboxProps): React.JSX.Element {
   const t = useTranslate()
+  const projectsLabel = t('auto.components.TaskPage.727069bee5', 'Projects')
+  const searchLabel = t(
+    'auto.components.task.project.source.combobox.searchProjects',
+    'Search projects...'
+  )
   const [open, setOpen] = useState(false)
   const [sourceMenuProjectKey, setSourceMenuProjectKey] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -224,6 +229,7 @@ export default function TaskProjectSourceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={projectsLabel}
           className={cn('h-8 w-full justify-between px-3 text-xs font-normal', triggerClassName)}
         >
           {renderTriggerLabel(groups, selected, t)}
@@ -237,10 +243,8 @@ export default function TaskProjectSourceCombobox({
         <Command shouldFilter={false} value={commandValue} onValueChange={setCommandValue}>
           <CommandInput
             autoFocus
-            placeholder={t(
-              'auto.components.task.project.source.combobox.searchProjects',
-              'Search projects...'
-            )}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
             value={query}
             onValueChange={setQuery}
             className="text-xs"
