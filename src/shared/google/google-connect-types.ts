@@ -34,6 +34,8 @@ export type GoogleServiceReadiness = {
   state: GoogleServiceState
   /** Google's own words, when the state needs them. */
   detail?: string
+  /** A HOST_COPY code for an Orca-written `detail`, so a client can show it in its own language. */
+  detailCode?: string
   enableUrl?: string
 }
 
