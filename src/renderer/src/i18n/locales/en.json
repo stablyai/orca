@@ -4212,7 +4212,8 @@
         "chatOpenDismiss": "Dismiss",
         "chatOpenRetry": "Retry",
         "chatOpenShowDetails": "Show details",
-        "chatOpenHideDetails": "Hide details"
+        "chatOpenHideDetails": "Hide details",
+        "permissionDenied": "Permission denied."
       },
       "ephemeralVmWorktreeCreation": {
         "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout.",
