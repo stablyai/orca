@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '@/shared/workspace-layout/terminal-tab-types'
-import { makePaneKey } from '@/shared/workspace-layout/stable-pane-id'
+} from '../../../../shared/workspace-layout/terminal-tab-types'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   buildTitleDerivedAgentRows
 } from './workspace-card/activity/worktree-title-derived-agent-rows'
