@@ -15,6 +15,49 @@ const ORCA_UNICODE_VERSION = 'orca-11-zwj'
 const UNICODE11_VERSION = '11'
 const ZERO_WIDTH_JOINER = 0x200d
 
+// Unicode 17.0 emoji-data.txt Emoji_Presentation that xterm's Unicode 11 table measures narrow, minus regional indicators.
+const POST_UNICODE11_WIDE_EMOJI: readonly (readonly [number, number])[] = [
+  [0x1f6d6, 0x1f6d8],
+  [0x1f6dc, 0x1f6df],
+  [0x1f6fb, 0x1f6fc],
+  [0x1f7f0, 0x1f7f0],
+  [0x1f90c, 0x1f90c],
+  [0x1f972, 0x1f972],
+  [0x1f977, 0x1f979],
+  [0x1f9a3, 0x1f9a4],
+  [0x1f9ab, 0x1f9ad],
+  [0x1f9cb, 0x1f9cc],
+  [0x1fa74, 0x1fa77],
+  [0x1fa7b, 0x1fa7c],
+  [0x1fa83, 0x1fa8a],
+  [0x1fa8e, 0x1fa8f],
+  [0x1fa96, 0x1fac6],
+  [0x1fac8, 0x1fac8],
+  [0x1facd, 0x1fadc],
+  [0x1fadf, 0x1faea],
+  [0x1faef, 0x1faf8]
+]
+const FIRST_POST_UNICODE11_WIDE_EMOJI = POST_UNICODE11_WIDE_EMOJI[0]![0]
+const LAST_POST_UNICODE11_WIDE_EMOJI = POST_UNICODE11_WIDE_EMOJI.at(-1)![1]
+const POST_UNICODE11_WIDE_EMOJI_MASK = new Uint8Array(
+  LAST_POST_UNICODE11_WIDE_EMOJI - FIRST_POST_UNICODE11_WIDE_EMOJI + 1
+)
+for (const [start, end] of POST_UNICODE11_WIDE_EMOJI) {
+  POST_UNICODE11_WIDE_EMOJI_MASK.fill(
+    1,
+    start - FIRST_POST_UNICODE11_WIDE_EMOJI,
+    end - FIRST_POST_UNICODE11_WIDE_EMOJI + 1
+  )
+}
+
+function isPostUnicode11WideEmoji(codepoint: number): boolean {
+  return (
+    codepoint >= FIRST_POST_UNICODE11_WIDE_EMOJI &&
+    codepoint <= LAST_POST_UNICODE11_WIDE_EMOJI &&
+    POST_UNICODE11_WIDE_EMOJI_MASK[codepoint - FIRST_POST_UNICODE11_WIDE_EMOJI] === 1
+  )
+}
+
 function extractWidth(properties: number): 0 | 1 | 2 {
   return ((properties >> 1) & 3) as 0 | 1 | 2
 }
@@ -33,7 +76,7 @@ class OrcaUnicodeProvider implements IUnicodeVersionProvider {
   public constructor(private readonly baseProvider: IUnicodeVersionProvider) {}
 
   public wcwidth(codepoint: number): 0 | 1 | 2 {
-    return this.baseProvider.wcwidth(codepoint)
+    return isPostUnicode11WideEmoji(codepoint) ? 2 : this.baseProvider.wcwidth(codepoint)
   }
 
   public charProperties(codepoint: number, preceding: number): number {
@@ -47,6 +90,10 @@ class OrcaUnicodeProvider implements IUnicodeVersionProvider {
     if (precedingKind === ZERO_WIDTH_JOINER && precedingWidth > 0 && this.wcwidth(codepoint) > 0) {
       // CLIs budget ZWJ emoji as one wide glyph; Unicode11 otherwise advances for both emoji parts.
       return createProperties(codepoint, precedingWidth, true)
+    }
+
+    if (isPostUnicode11WideEmoji(codepoint)) {
+      return createProperties(0, 2, false)
     }
 
     return this.baseProvider.charProperties(codepoint, preceding)
