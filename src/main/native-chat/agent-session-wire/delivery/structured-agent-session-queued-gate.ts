@@ -7,6 +7,11 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  failureHoldsMail,
+  visibleResumableQueuePause,
+  type DerivedQueuePause
+} from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -76,6 +81,23 @@ export async function usageLimitRefusal(
         )
       }
     : null
+}
+
+/** The resumable pause clients see. They show a usage limit as its own wait, not a pause; a
+ *  person's Stop still shows over it. */
+export async function visibleQueuePauseOverUsageLimit(
+  journal: AgentSessionJournal,
+  pauses: readonly DerivedQueuePause[],
+  cards: readonly QueuedMessageRow[]
+): Promise<DerivedQueuePause | null> {
+  const limited =
+    cards.length > 0 &&
+    pauses.some(failureHoldsMail) &&
+    (await journal.reads.usageLimitCut()) !== null
+  return visibleResumableQueuePause(
+    limited ? pauses.filter((pause) => !failureHoldsMail(pause)) : pauses,
+    cards
+  )
 }
 
 /** Publication uses the same SQL barriers and ordered selector as the writer claim. */
