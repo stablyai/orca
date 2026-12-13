@@ -129,5 +129,14 @@ describe('codaHookService.installRemote', () => {
 })
 
 function handlerCommand(handler: unknown): string {
-  return typeof handler === 'string' ? handler : (handler as { command: string }).command
+  if (typeof handler === 'string') {
+    return handler
+  }
+  if (typeof handler === 'object' && handler !== null && 'command' in handler) {
+    const command: unknown = handler.command
+    if (typeof command === 'string') {
+      return command
+    }
+  }
+  throw new Error(`fixture handler has no string command: ${JSON.stringify(handler)}`)
 }

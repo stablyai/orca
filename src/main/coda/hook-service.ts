@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
@@ -21,11 +21,11 @@ import {
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   applyCodaManagedHooks,
+  handlerCommand,
   parseCodaHooksTable,
   removeCodaManagedHooks,
   type CodaHooksTable
 } from './hook-config'
-import { handlerCommand } from './hook-config'
 
 import {
   getCodaConfigPath,
@@ -88,10 +88,10 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 }
 
 export class CodaHookService {
-  getStatus(): AgentHookInstallStatus {
+  async getStatus(): Promise<AgentHookInstallStatus> {
     const configPath = getCodaConfigPath()
     const scriptPath = getCodaManagedScriptPath()
-    const table = readCodaHooksTable(configPath)
+    const table = await readCodaHooksTable(configPath)
     if (table === null) {
       return {
         agent: 'coda',
@@ -101,7 +101,7 @@ export class CodaHookService {
         detail: 'Could not parse coda settings.json hooks object'
       }
     }
-    const scriptPresent = existsSync(scriptPath)
+    const scriptPresent = await fileExists(scriptPath)
     const managedCommand = getCodaManagedCommand(scriptPath)
     const isManaged = createManagedCommandMatcher(getCodaManagedScriptFileName())
     const missing: string[] = []
@@ -154,10 +154,10 @@ export class CodaHookService {
     return { agent: 'coda', state, configPath, managedHooksPresent, detail }
   }
 
-  install(): AgentHookInstallStatus {
+  async install(): Promise<AgentHookInstallStatus> {
     const configPath = getCodaConfigPath()
     const scriptPath = getCodaManagedScriptPath()
-    const table = readCodaHooksTable(configPath)
+    const table = await readCodaHooksTable(configPath)
     if (table === null) {
       return {
         agent: 'coda',
@@ -169,13 +169,13 @@ export class CodaHookService {
     }
     writeManagedScript(scriptPath, getManagedScript())
     // An absent file is a fresh install, not a parse failure; malformed content still errors.
-    const content = readConfigContent(configPath) || '{}'
+    const content = (await readConfigContent(configPath)) || '{}'
     const edited = applyCodaManagedHooks(
       content,
       CODA_HOOK_EVENTS,
       getCodaManagedCommand(scriptPath)
     )
-    writeConfigContent(configPath, edited.content)
+    await writeConfigContent(configPath, edited.content)
     return this.getStatus()
   }
 
@@ -253,12 +253,12 @@ export class CodaHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getCodaConfigPath()
-    const content = readConfigContent(configPath)
+    const content = await readConfigContent(configPath)
     const removed = removeCodaManagedHooks(content)
     if (removed.changed) {
-      writeConfigContent(configPath, removed.content)
+      await writeConfigContent(configPath, removed.content)
     }
     return this.getStatus()
   }
@@ -266,29 +266,38 @@ export class CodaHookService {
 
 export const codaHookService = new CodaHookService()
 
-function readCodaHooksTable(configPath: string): CodaHooksTable | null {
-  if (!existsSync(configPath)) {
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function readCodaHooksTable(configPath: string): Promise<CodaHooksTable | null> {
+  if (!(await fileExists(configPath))) {
     return {}
   }
   try {
-    return parseCodaHooksTable(readFileSync(configPath, 'utf-8'))
+    return parseCodaHooksTable(await readFile(configPath, 'utf-8'))
   } catch {
     return null
   }
 }
 
-function readConfigContent(configPath: string): string {
+async function readConfigContent(configPath: string): Promise<string> {
   try {
-    return existsSync(configPath) ? readFileSync(configPath, 'utf-8') : ''
+    return (await fileExists(configPath)) ? await readFile(configPath, 'utf-8') : ''
   } catch {
     return ''
   }
 }
 
-function writeConfigContent(configPath: string, content: string): void {
-  if (readConfigContent(configPath) === content) {
+async function writeConfigContent(configPath: string, content: string): Promise<void> {
+  if ((await readConfigContent(configPath)) === content) {
     return
   }
-  mkdirSync(dirname(configPath), { recursive: true })
-  writeFileSync(configPath, content, 'utf-8')
+  await mkdir(dirname(configPath), { recursive: true })
+  await writeFile(configPath, content, 'utf-8')
 }

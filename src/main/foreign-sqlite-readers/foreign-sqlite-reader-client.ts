@@ -27,6 +27,17 @@ import {
   type OpenCodePromptFailureQuery,
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import {
+  parseCodaTranscriptFullResult,
+  parseCodaTranscriptTailResult,
+  parseCodaTitleUpdateResult,
+  codaTranscriptFullFailure,
+  codaTranscriptTailFailure,
+  codaTitleUpdateFailure,
+  type CodaTranscriptFullResult,
+  type CodaTranscriptTailResult,
+  type CodaTitleUpdateResult
+} from './coda-transcript-result'
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
@@ -36,7 +47,12 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeBinderSessions: 60_000,
   openCodePromptFailure: 2_000,
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
-  openCodeGoCredential: 10_000
+  openCodeGoCredential: 10_000,
+  // Transcript reads can return thousands of rows; the chat view waits on them.
+  codaTranscriptFull: 15_000,
+  codaTranscriptTail: 10_000,
+  // A one-row UPDATE; same WAL-rebuild margin as Cursor.
+  codaSessionTitleUpdate: 10_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
@@ -44,7 +60,11 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,
   openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000
+  openCodeGoCredential: 30_000,
+  // Chat scrolling fires tail reads in bursts; 30s covers an active session.
+  codaTranscriptFull: 30_000,
+  codaTranscriptTail: 30_000,
+  codaSessionTitleUpdate: 30_000
 }
 const MAX_CONSECUTIVE_DEATHS = 2
 const MAX_QUEUED_READS = 8
@@ -149,6 +169,9 @@ export class ForeignSqliteReaderClient {
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
+  private readonly codaTranscriptFull: ForeignSqliteReaderLane<CodaTranscriptFullResult>
+  private readonly codaTranscriptTail: ForeignSqliteReaderLane<CodaTranscriptTailResult>
+  private readonly codaSessionTitleUpdate: ForeignSqliteReaderLane<CodaTitleUpdateResult>
 
   constructor(options: {
     workerFactory: WorkerThreadFactory
@@ -187,6 +210,24 @@ export class ForeignSqliteReaderClient {
       openCodeGoStoredCredentialUnreadable,
       settings('openCodeGoCredential')
     )
+    this.codaTranscriptFull = new ForeignSqliteReaderLane(
+      'codaTranscriptFull',
+      parseCodaTranscriptFullResult,
+      codaTranscriptFullFailure,
+      settings('codaTranscriptFull')
+    )
+    this.codaTranscriptTail = new ForeignSqliteReaderLane(
+      'codaTranscriptTail',
+      parseCodaTranscriptTailResult,
+      codaTranscriptTailFailure,
+      settings('codaTranscriptTail')
+    )
+    this.codaSessionTitleUpdate = new ForeignSqliteReaderLane(
+      'codaSessionTitleUpdate',
+      parseCodaTitleUpdateResult,
+      codaTitleUpdateFailure,
+      settings('codaSessionTitleUpdate')
+    )
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
@@ -220,6 +261,9 @@ export class ForeignSqliteReaderClient {
     this.openCodeBinderSessions.dispose()
     this.openCodePromptFailure.dispose()
     this.openCodeGoCredential.dispose()
+    this.codaTranscriptFull.dispose()
+    this.codaTranscriptTail.dispose()
+    this.codaSessionTitleUpdate.dispose()
   }
 
   readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
@@ -239,6 +283,43 @@ export class ForeignSqliteReaderClient {
       kind: 'openCodePromptFailure',
       ...query
     }))
+  }
+
+  readCodaTranscriptFull(dbPath: string, sessionId: string): Promise<CodaTranscriptFullResult> {
+    const key = JSON.stringify([dbPath, sessionId])
+    return this.codaTranscriptFull.read(key, (id) => ({
+      id,
+      kind: 'codaTranscriptFull',
+      dbPath,
+      sessionId
+    }))
+  }
+
+  readCodaTranscriptTail(
+    dbPath: string,
+    sessionId: string,
+    limit: number
+  ): Promise<CodaTranscriptTailResult> {
+    const key = JSON.stringify([dbPath, sessionId, limit])
+    return this.codaTranscriptTail.read(key, (id) => ({
+      id,
+      kind: 'codaTranscriptTail',
+      dbPath,
+      sessionId,
+      limit
+    }))
+  }
+
+  updateCodaSessionTitle(dbPath: string, sessionId: string, title: string): Promise<number> {
+    return this.codaSessionTitleUpdate
+      .read(JSON.stringify([dbPath, sessionId, title]), (id) => ({
+        id,
+        kind: 'codaSessionTitleUpdate',
+        dbPath,
+        sessionId,
+        title
+      }))
+      .then((result) => result.changes)
   }
 }
 

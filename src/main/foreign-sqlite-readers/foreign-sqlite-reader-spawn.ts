@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
@@ -12,12 +11,10 @@ import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import type { CodaTranscriptFullResult, CodaTranscriptTailResult } from './coda-transcript-result'
 
 function defaultWorkerFactory(): Worker {
   const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
-  if (!existsSync(workerPath)) {
-    throw new Error(`Foreign SQLite reader entry not found: ${workerPath}`)
-  }
   return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
 }
 
@@ -145,4 +142,31 @@ export async function readOpenCodeBinderSessions(
     lastEmptyOpenCodeBinderStampByPath.delete(dbPath)
   }
   return result.value
+}
+
+/** Read one coda session's full transcript inside the reader worker. */
+export function readCodaNativeChatTranscriptFull(
+  dbPath: string,
+  sessionId: string
+): Promise<CodaTranscriptFullResult> {
+  return getSharedClient().readCodaTranscriptFull(dbPath, sessionId)
+}
+
+/** Read the newest `limit` messages of one coda session inside the reader worker. */
+export function readCodaNativeChatTranscriptTail(
+  dbPath: string,
+  sessionId: string,
+  limit: number
+): Promise<CodaTranscriptTailResult> {
+  return getSharedClient().readCodaTranscriptTail(dbPath, sessionId, limit)
+}
+
+/** Update the sessions.title column Coda's own UI reads, inside the reader worker.
+ *  Returns rows changed; 0 when the worker cannot answer or the row is missing. */
+export function updateCodaSessionTitle(
+  dbPath: string,
+  sessionId: string,
+  title: string
+): Promise<number> {
+  return getSharedClient().updateCodaSessionTitle(dbPath, sessionId, title)
 }

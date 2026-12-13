@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,8 @@ import {
   startCodaSessionTitleWatcher,
   writeCodaSessionTitle
 } from './session-title-bridge'
+import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 
 const previousCodaHome = process.env.CODA_HOME
 let sessionsDir: string
@@ -48,55 +50,55 @@ describe('sanitizeCodaTitle', () => {
 })
 
 describe('readCodaSessionTitle', () => {
-  it('returns the custom title', () => {
+  it('returns the custom title', async () => {
     setupCodaHome()
     writeBridge('s1', 'My title')
-    expect(readCodaSessionTitle('s1')).toBe('My title')
+    expect(await readCodaSessionTitle('s1')).toBe('My title')
   })
 
-  it('returns null for a missing file or empty title', () => {
+  it('returns null for a missing file or empty title', async () => {
     setupCodaHome()
-    expect(readCodaSessionTitle('missing')).toBeNull()
+    expect(await readCodaSessionTitle('missing')).toBeNull()
     writeBridge('empty', '')
-    expect(readCodaSessionTitle('empty')).toBeNull()
+    expect(await readCodaSessionTitle('empty')).toBeNull()
   })
 })
 
 describe('writeCodaSessionTitle', () => {
-  it('writes the bridge file', () => {
+  it('writes the bridge file', async () => {
     setupCodaHome()
     writeBridge('s2', 'before')
-    const result = writeCodaSessionTitle('s2', 'after')
+    const result = await writeCodaSessionTitle('s2', 'after')
     expect(result.ok).toBe(true)
     const record = JSON.parse(readFileSync(join(sessionsDir, 's2.json'), 'utf-8'))
     expect(record.custom_title).toBe('after')
     expect(record.id).toBe('s2')
   })
 
-  it('rejects an empty title', () => {
+  it('rejects an empty title', async () => {
     setupCodaHome()
-    expect(writeCodaSessionTitle('s3', '   ').ok).toBe(false)
+    expect((await writeCodaSessionTitle('s3', '   ')).ok).toBe(false)
   })
 })
 
 describe('renameCodaSessionForWorktree', () => {
-  it('renames the live coda session of the worktree', () => {
+  it('renames the live coda session of the worktree', async () => {
     setupCodaHome()
     writeBridge('live', 'old')
-    renameCodaSessionForWorktree('wt-1', 'New name', [
+    await renameCodaSessionForWorktree('wt-1', 'New name', [
       { agentType: 'coda', worktreeId: 'wt-1', providerSession: { id: 'live' } },
       { agentType: 'claude', worktreeId: 'wt-1', providerSession: { id: 'other' } }
     ])
-    expect(readCodaSessionTitle('live')).toBe('New name')
+    expect(await readCodaSessionTitle('live')).toBe('New name')
   })
 
-  it('ignores other worktrees and agents', () => {
+  it('ignores other worktrees and agents', async () => {
     setupCodaHome()
     writeBridge('live', 'old')
-    renameCodaSessionForWorktree('wt-2', 'New name', [
+    await renameCodaSessionForWorktree('wt-2', 'New name', [
       { agentType: 'coda', worktreeId: 'wt-1', providerSession: { id: 'live' } }
     ])
-    expect(readCodaSessionTitle('live')).toBe('old')
+    expect(await readCodaSessionTitle('live')).toBe('old')
   })
 })
 
@@ -105,10 +107,20 @@ describe('startCodaSessionTitleWatcher', () => {
     const home = setupCodaHome()
     writeBridge('watched', null)
     const applied: { worktreeId: string; title: string }[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only agentType and worktreeId of a status row.
+    const statusRow = {
+      agentType: 'coda',
+      worktreeId: 'wt-9'
+    } satisfies Partial<AgentStatusIpcPayload> as AgentStatusIpcPayload
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only displayName of the meta.
+    const worktreeMeta = {
+      displayName: 'Old',
+      comment: ''
+    } satisfies Partial<WorktreeMeta> as WorktreeMeta
     const watcher = startCodaSessionTitleWatcher({
       getProviderSessionSourceRowsForSessionId: (sessionId) =>
-        sessionId === 'watched' ? [{ agentType: 'coda', worktreeId: 'wt-9' } as never] : [],
-      getWorktreeMeta: () => ({ displayName: 'Old', comment: '' }) as never,
+        sessionId === 'watched' ? [statusRow] : [],
+      getWorktreeMeta: () => worktreeMeta,
       setWorktreeMeta: (target, meta) => {
         applied.push({ worktreeId: target.id, title: meta.displayName ?? '' })
       },
@@ -117,11 +129,9 @@ describe('startCodaSessionTitleWatcher', () => {
     })
     try {
       writeBridge('watched', 'Fresh title')
-      // The watcher callback is async on some platforms; poll briefly.
-      for (let attempt = 0; attempt < 50 && applied.length === 0; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      }
-      expect(applied).toEqual([{ worktreeId: 'wt-9', title: 'Fresh title' }])
+      await vi.waitFor(() => {
+        expect(applied).toEqual([{ worktreeId: 'wt-9', title: 'Fresh title' }])
+      })
     } finally {
       watcher()
     }

@@ -1,8 +1,8 @@
-import { DatabaseSync } from 'node:sqlite'
 import { watch } from 'node:fs'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
+import { updateCodaSessionTitle } from '../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { displayNameUpdatePinsLabel } from '../../shared/worktree/metadata/display-name-provenance'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
@@ -79,29 +79,31 @@ type CodaBridgeRecord = {
   messages?: unknown
 }
 
-function readBridgeRecord(sessionId: string): CodaBridgeRecord | null {
+async function readBridgeRecord(sessionId: string): Promise<CodaBridgeRecord | null> {
   try {
-    return JSON.parse(
-      readFileSync(join(getSessionsDir(), `${sessionId}.json`), 'utf-8')
-    ) as CodaBridgeRecord
+    const record: CodaBridgeRecord = JSON.parse(
+      await readFile(join(getSessionsDir(), `${sessionId}.json`), 'utf-8')
+    )
+    return record
   } catch {
     return null
   }
 }
 
 /** The session's bridge title, or null when the file is missing, undecodable or titleless. */
-export function readCodaSessionTitle(sessionId: string): string | null {
-  const title = readBridgeRecord(sessionId)?.custom_title
+export async function readCodaSessionTitle(sessionId: string): Promise<string | null> {
+  const title = (await readBridgeRecord(sessionId))?.custom_title
   return typeof title === 'string' && title.trim().length > 0 ? title : null
 }
 
-function writeBridgeFile(sessionId: string, title: string): void {
+async function writeBridgeFile(sessionId: string, title: string): Promise<void> {
   const sessionsDir = getSessionsDir()
-  mkdirSync(sessionsDir, { recursive: true })
+  await mkdir(sessionsDir, { recursive: true })
   const filePath = join(sessionsDir, `${sessionId}.json`)
   let record: CodaBridgeRecord = {}
   try {
-    record = (JSON.parse(readFileSync(filePath, 'utf-8')) as CodaBridgeRecord) ?? {}
+    const existing: CodaBridgeRecord | null = JSON.parse(await readFile(filePath, 'utf-8'))
+    record = existing ?? {}
   } catch {
     // A missing or undecodable file is rewritten from scratch.
   }
@@ -111,28 +113,17 @@ function writeBridgeFile(sessionId: string, title: string): void {
     custom_title: title,
     updated_at: Date.now()
   }
-  writeFileSync(filePath, JSON.stringify(next, null, 2), 'utf-8')
+  await writeFile(filePath, JSON.stringify(next, null, 2), 'utf-8')
 }
 
-function updateCodaDbTitle(
+async function updateCodaDbTitle(
   sessionId: string,
   title: string,
   logger: CodaSessionTitleBridgeLogger | undefined
-): boolean {
-  if (!existsSync(getDbPath())) {
-    logger?.warn('coda.db not found; skipping coda.db title update', { sessionId })
-    return false
-  }
+): Promise<boolean> {
   try {
-    const db = new DatabaseSync(getDbPath())
-    try {
-      const result = db
-        .prepare('UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?')
-        .run(title, Date.now(), sessionId)
-      return result.changes > 0
-    } finally {
-      db.close()
-    }
+    const changes = await updateCodaSessionTitle(getDbPath(), sessionId, title)
+    return changes > 0
   } catch (error) {
     logger?.warn('coda.db title update failed', { sessionId, error: String(error) })
     return false
@@ -141,21 +132,21 @@ function updateCodaDbTitle(
 
 /** Orca -> Coda: writes the bridge file and Coda's own title. A coda.db miss is not a
  *  failure: the bridge file is the integration contract; coda.db only serves Coda's UI. */
-export function writeCodaSessionTitle(
+export async function writeCodaSessionTitle(
   sessionId: string,
   title: string,
   options?: { logger?: CodaSessionTitleBridgeLogger }
-): { ok: boolean; error?: string } {
+): Promise<{ ok: boolean; error?: string }> {
   const sanitized = sanitizeCodaTitle(title)
   if (!sanitized) {
     return { ok: false, error: 'empty title' }
   }
   try {
-    writeBridgeFile(sessionId, sanitized)
+    await writeBridgeFile(sessionId, sanitized)
   } catch (error) {
     return { ok: false, error: `bridge file write failed: ${String(error)}` }
   }
-  updateCodaDbTitle(sessionId, sanitized, options?.logger)
+  await updateCodaDbTitle(sessionId, sanitized, options?.logger)
   return { ok: true }
 }
 
@@ -167,12 +158,12 @@ export type CodaSessionTitleStatusRows = {
 
 /** Orca -> Coda: renames the live Coda session attached to `worktreeId`, if any. Reads the
  *  hook server's status rows; a workspace without a live Coda session renames nothing. */
-export function renameCodaSessionForWorktree(
+export async function renameCodaSessionForWorktree(
   worktreeId: string,
   title: string,
   statusRows: readonly CodaSessionTitleStatusRows[],
   options?: { logger?: CodaSessionTitleBridgeLogger }
-): void {
+): Promise<void> {
   const sanitized = sanitizeCodaTitle(title)
   if (!sanitized) {
     return
@@ -185,7 +176,7 @@ export function renameCodaSessionForWorktree(
     if (!sessionId) {
       continue
     }
-    const written = writeCodaSessionTitle(sessionId, sanitized, options)
+    const written = await writeCodaSessionTitle(sessionId, sanitized, options)
     if (!written.ok) {
       options?.logger?.warn('coda session rename failed', {
         sessionId,
@@ -201,32 +192,17 @@ export function renameCodaSessionForWorktree(
 export function startCodaSessionTitleWatcher(
   deps: CodaSessionTitleBridgeDeps
 ): CodaSessionTitleWatcher {
-  const sessionsDir = getSessionsDir()
-  if (!existsSync(sessionsDir)) {
-    try {
-      mkdirSync(sessionsDir, { recursive: true })
-    } catch (error) {
-      deps.logger?.warn('coda sessions dir unavailable; watcher not started', {
-        error: String(error)
-      })
-      return () => {}
-    }
-  }
   const lastTitles = new Map<string, string | null>()
   const logDir = deps.logDir ?? join(homedir(), '.orca', 'logs')
-  try {
-    mkdirSync(logDir, { recursive: true })
-  } catch {
+  void mkdir(logDir, { recursive: true }).catch(() => {
     // Log dir is best-effort; console logging still works without it.
-  }
+  })
   const log = (message: string, meta?: Record<string, unknown>): void => {
     const line = `[${new Date().toISOString()}] ${message}${meta ? ` ${JSON.stringify(meta)}` : ''}`
     deps.logger?.warn(message, meta)
-    try {
-      appendFileSync(join(logDir, 'coda-title-bridge.log'), `${line}\n`, { flag: 'a' })
-    } catch {
+    appendFile(join(logDir, 'coda-title-bridge.log'), `${line}\n`, { flag: 'a' }).catch(() => {
       // Log file is best-effort; console logging already happened above.
-    }
+    })
   }
   const applyTitle = (sessionId: string, title: string | null): void => {
     if (!title) {
@@ -299,24 +275,39 @@ export function startCodaSessionTitleWatcher(
     if (!sessionId) {
       return
     }
-    const record = readBridgeRecord(sessionId)
-    const title = typeof record?.custom_title === 'string' ? record.custom_title : null
-    applyTitle(sessionId, title)
+    readBridgeRecord(sessionId)
+      .then((record) => {
+        const title = typeof record?.custom_title === 'string' ? record.custom_title : null
+        applyTitle(sessionId, title)
+      })
+      .catch(() => {})
   }
-  try {
-    const watcher = watch(sessionsDir, { persistent: false }, (_event, filename) => {
-      // Node's fs.watch types declare filename as string-only here; guard anyway for runtime Buffers.
-      const name = typeof filename === 'string' ? filename : null
-      if (!name?.endsWith('.json')) {
+  const sessionsDir = getSessionsDir()
+  let activeWatcher: ReturnType<typeof watch> | null = null
+  void mkdir(sessionsDir, { recursive: true })
+    .then(async () => {
+      // Apply titles written while the watcher was not yet active (or Orca was closed).
+      for (const entry of await readdir(sessionsDir)) {
+        if (entry.endsWith('.json')) {
+          ingestFile(join(sessionsDir, entry))
+        }
+      }
+      if (activeWatcher !== null) {
         return
       }
-      ingestFile(join(sessionsDir, name))
+      activeWatcher = watch(sessionsDir, { persistent: false }, (_event, filename) => {
+        // Node's fs.watch types declare filename as string-only here; guard anyway for runtime Buffers.
+        const name = typeof filename === 'string' ? filename : null
+        if (!name?.endsWith('.json')) {
+          return
+        }
+        ingestFile(join(sessionsDir, name))
+      })
     })
-    return () => {
-      watcher.close()
-    }
-  } catch (error) {
-    deps.logger?.warn('coda sessions watcher failed to start', { error: String(error) })
-    return () => {}
+    .catch((error) => {
+      deps.logger?.warn('coda sessions watcher failed to start', { error: String(error) })
+    })
+  return () => {
+    activeWatcher?.close()
   }
 }

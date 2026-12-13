@@ -93,7 +93,7 @@ export function registerWorktreeMetadataHandlers(
         // Remote clients need rename pushes; per-click unread changes must remain event-free.
         runtime.notifyWorktreesChangedForRemoteClients(getRepoIdFromWorktreeId(args.worktreeId))
         // Orca -> Coda: a live Coda session in this workspace takes the user's label.
-        renameCodaSessionForWorktree(
+        void renameCodaSessionForWorktree(
           args.worktreeId,
           args.updates.displayName,
           agentHookServer.getStatusSnapshot(),
@@ -102,7 +102,7 @@ export function registerWorktreeMetadataHandlers(
               warn: (message, meta) => console.warn('[coda-title-bridge]', message, meta ?? '')
             }
           }
-        )
+        ).catch((error) => console.warn('[coda-title-bridge] rename push failed:', error))
       }
       return meta
     }

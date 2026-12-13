@@ -6,6 +6,8 @@ import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
+import { readCodaTranscriptFull, readCodaTranscriptTail } from './readers/coda-transcript'
+import { updateCodaSessionTitle } from './readers/coda-session-title-update'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -23,6 +25,20 @@ export function handleForeignSqliteReaderRequest(
         return { id, ok: true, value: readOpenCodePromptFailure(request) }
       case 'openCodeGoCredential':
         return { id, ok: true, value: readOpenCodeGoStoredCredential(request.dbPath) }
+      case 'codaTranscriptFull':
+        return { id, ok: true, value: readCodaTranscriptFull(request.dbPath, request.sessionId) }
+      case 'codaTranscriptTail':
+        return {
+          id,
+          ok: true,
+          value: readCodaTranscriptTail(request.dbPath, request.sessionId, request.limit)
+        }
+      case 'codaSessionTitleUpdate':
+        return {
+          id,
+          ok: true,
+          value: updateCodaSessionTitle(request.dbPath, request.sessionId, request.title)
+        }
     }
     return unknownKind(id, kind)
   } catch (err) {

@@ -48,7 +48,7 @@ function isChatModelRow(row: CodaCatalogModel): boolean {
 export function parseCodaCatalogModels(content: string): CommitMessageModel[] {
   let parsed: CodaCatalogFile
   try {
-    parsed = JSON.parse(content) as CodaCatalogFile
+    parsed = JSON.parse(content)
   } catch {
     return []
   }
@@ -67,7 +67,7 @@ export function parseCodaCatalogModels(content: string): CommitMessageModel[] {
       if (!isRecord(row)) {
         continue
       }
-      const catalogRow = row as CodaCatalogModel
+      const catalogRow: CodaCatalogModel = row
       if (!isChatModelRow(catalogRow)) {
         continue
       }
