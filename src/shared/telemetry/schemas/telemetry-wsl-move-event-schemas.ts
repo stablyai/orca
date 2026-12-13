@@ -104,7 +104,18 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'distro_gone',
   // Retired with the R38 Restore; kept so older builds' rows still validate.
   'restore_offered',
-  'distro_replaced'
+  'distro_replaced',
+  // Not state changes: Orca's own move waiting for the user (once a day), and its notice.
+  'away_wait',
+  'notice_shown',
+  'notice_seen'
+] as const
+
+/** Why Orca's own move waited: input with the window shown, no idle time, or a fresh wake. */
+export const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
+  'active',
+  'idle_unreadable',
+  'resumed'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
@@ -117,7 +128,8 @@ export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
   'declined',
   'removal_pending',
   'stuck',
-  'finish_pending'
+  'finish_pending',
+  'path_conflict'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS = ['0', '1', '2_3', 'gte_4'] as const
@@ -131,7 +143,8 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
       reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
-      attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS)
+      attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),
+      presence: z.enum(WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES).optional()
     })
     .strict()
 )

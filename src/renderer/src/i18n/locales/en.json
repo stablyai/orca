@@ -28960,7 +28960,14 @@
         "hostUpdate": "the host needs an update first",
         "attemptsExhausted": "it didn't complete after several tries"
       },
-      "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again."
+      "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.",
+      "pathConflict": "Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.",
+      "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",
+      "autoMovedNotice": "Orca moved your {{distro}} projects to its WSL host while you were away.",
+      "autoMovedNoticeDetail": "They open from the host now. The sidebar lists them under Moved to WSL hosts.",
+      "autoMovedNoticeOk": "OK",
+      "autoStoppedNotice": "Orca stopped moving your {{distro}} projects on its own.",
+      "autoStoppedNoticeDetail": "Check the {{distro}} host in Settings, then choose Check again."
     },
     "bridgePrompt": {
       "label": "Move projects to the {{distro}} host",
