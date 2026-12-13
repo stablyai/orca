@@ -37,7 +37,7 @@ export type EnvironmentDoctorDeps = {
   /** GET a JSON endpoint from the machine that runs the agents. */
   fetchJson: (
     url: string,
-    options: { headers: Record<string, string>; timeoutMs: number }
+    options: { timeoutMs: number }
   ) => Promise<{ status: number; body: unknown }>
   /** Runs scripts.setup the way Orca's setup runner does; only called with runSetup. */
   runSetupScript: (args: {

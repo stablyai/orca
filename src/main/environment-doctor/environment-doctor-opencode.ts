@@ -13,9 +13,9 @@ const MAX_LISTED_MODELS = 5
 export type OpenCodeLocalModel = {
   providerID: string
   modelID: string
+  /** The ID OpenCode sends to the server: the model's `id`, else its config key. */
+  apiModelID: string
   baseURL: string
-  /** Only a literal key; `{env:...}`/`{file:...}` templates are left to OpenCode. */
-  apiKey?: string
   contextLimit?: number
 }
 
@@ -49,17 +49,15 @@ export function parseOpenCodeLocalModel(stdout: string): OpenCodeLocalModel | nu
   if (!/^https?:\/\//i.test(baseURL)) {
     return null
   }
-  const apiKey =
-    typeof options.apiKey === 'string' && options.apiKey && !options.apiKey.includes('{')
-      ? options.apiKey
-      : undefined
   const model = isRecord(provider.models) ? provider.models[modelID] : undefined
   const limit = isRecord(model) && isRecord(model.limit) ? model.limit.context : undefined
+  const apiModelID =
+    isRecord(model) && typeof model.id === 'string' && model.id ? model.id : modelID
   return {
     providerID,
     modelID,
+    apiModelID,
     baseURL: baseURL.replace(/\/+$/, ''),
-    ...(apiKey ? { apiKey } : {}),
     ...(typeof limit === 'number' && limit > 0 ? { contextLimit: limit } : {})
   }
 }
@@ -112,13 +110,21 @@ export async function checkOpenCodeLocalModel(
   const shownURL = stripCredentialsFromMessage(url)
   const model = `${local.providerID}/${local.modelID}`
   const configHint = `provider.${local.providerID} in opencode.json`
-  // The key goes only to the provider's own baseURL, as OpenCode would send it.
+  // No credentials: `debug config` masks apiKey, and an older release may print a resolved {env:}/{file:} secret.
   const response = await deps
-    .fetchJson(url, {
-      headers: local.apiKey ? { Authorization: `Bearer ${local.apiKey}` } : {},
-      timeoutMs: PROBE_TIMEOUT_MS
-    })
+    .fetchJson(url, { timeoutMs: PROBE_TIMEOUT_MS })
     .catch((error: unknown) => ({ status: 0, body: null, error }))
+  if (response.status === 401 || response.status === 403) {
+    return [
+      check(
+        'agents',
+        'agent.opencode',
+        'warn',
+        `Could not check ${model}: ${shownURL} needs an API key (HTTP ${response.status}), and the doctor does not send one.`,
+        { remediation: `Check it with an authenticated GET ${shownURL}.` }
+      )
+    ]
+  }
   const served = response.status === 200 ? readServedModels(response.body) : null
   if (!served) {
     const reason =
@@ -135,7 +141,7 @@ export async function checkOpenCodeLocalModel(
       )
     ]
   }
-  const match = served.find((entry) => entry.id === local.modelID)
+  const match = served.find((entry) => entry.id === local.apiModelID)
   if (!match) {
     const listed = served.slice(0, MAX_LISTED_MODELS).map((entry) => entry.id)
     return [
@@ -143,8 +149,8 @@ export async function checkOpenCodeLocalModel(
         'agents',
         'agent.opencode',
         'warn',
-        `OpenCode uses ${model}, but ${shownURL} does not list "${local.modelID}"${listed.length > 0 ? ` (it lists: ${listed.join(', ')})` : ''}.`,
-        { remediation: `Use a served model ID as the model key in ${configHint}.` }
+        `OpenCode uses ${model}, but ${shownURL} does not list "${local.apiModelID}"${listed.length > 0 ? ` (it lists: ${listed.join(', ')})` : ''}.`,
+        { remediation: `Use a served model ID as the model's id (or key) in ${configHint}.` }
       )
     ]
   }

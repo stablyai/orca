@@ -66,8 +66,8 @@ export function createHostEnvironmentDoctorDeps(
       const stats = await statfs(path)
       return Number(stats.bavail) * Number(stats.bsize)
     },
-    fetchJson: async (url, { headers, timeoutMs }) => {
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) })
+    fetchJson: async (url, { timeoutMs }) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
       return { status: response.status, body: await response.json().catch(() => null) }
     },
     runSetupScript: async ({ worktreePath, rootPath, script }) => {
