@@ -19,6 +19,7 @@ on:
           - run-part-a
           - run-part-b
           - run-onehop
+          - run-onehop-shots
       bridge_ref:
         description: Full 40-char commit SHA of PR #63803 (verified against signing audits and used for freeze helper)
         required: false
@@ -138,7 +139,7 @@ jobs:
           fi
 
           case "$ACTION" in
-            idle|dry-run|run-part-a|run-part-b|run-onehop) ;;
+            idle|dry-run|run-part-a|run-part-b|run-onehop|run-onehop-shots) ;;
             *)
               echo "::error::Unsupported action '$ACTION'; expected idle, dry-run, run-part-a, run-part-b, or run-onehop."
               exit 1
@@ -198,7 +199,7 @@ jobs:
           SP_WORKFLOW_SHA=""
           SP_RUN_ATTEMPT=""
 
-          if [ "$ACTION" = "run-part-a" ] || [ "$ACTION" = "run-part-b" ] || [ "$ACTION" = "run-onehop" ]; then
+          if [ "$ACTION" = "run-part-a" ] || [ "$ACTION" = "run-part-b" ] || [ "$ACTION" = "run-onehop" ] || [ "$ACTION" = "run-onehop-shots" ]; then
             if ! [[ "$AZURE_RUN_ID" =~ ^[0-9]+$ ]] || [ -z "$AZURE_ARTIFACT" ]; then
               echo "::error::$ACTION requires numeric azure_signing_run_id and non-empty azure_signing_artifact_name."
               exit 1
@@ -1296,7 +1297,7 @@ jobs:
 
   e2e-onehop:
     needs: resolve-config
-    if: needs.resolve-config.outputs.action == 'run-onehop'
+    if: needs.resolve-config.outputs.action == 'run-onehop' || needs.resolve-config.outputs.action == 'run-onehop-shots'
     strategy:
       fail-fast: false
       matrix:
@@ -1425,6 +1426,7 @@ jobs:
         env:
           TARGET_ARCH: ${{ matrix.arch }}
           ORCA_BACKGROUND_LAUNCH: '1'
+          SUITE: ${{ needs.resolve-config.outputs.action == 'run-onehop-shots' && 'onehop-shots' || 'onehop' }}
           HAS_SP: ${{ needs.resolve-config.outputs.signpath_rehearsal_run_id != '' && matrix.arch == 'x64' }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1432,7 +1434,7 @@ jobs:
           $suiteArgs = @(
             'tests/tools/win-update-e2e-bridge/run-suite.mjs',
             '--arch', $env:TARGET_ARCH,
-            '--suite', 'onehop',
+            '--suite', $env:SUITE,
             '--catalog', (Join-Path $artRoot 'catalog\catalog.json'),
             '--out', (Join-Path $artRoot 'e2e-results')
           )
