@@ -125,7 +125,7 @@ async function runMove(
   if (prepared.blockers.length > 0) {
     return refusal('wsl_move_terminals_blocked', { blockers: prepared.blockers })
   }
-  if (signal.aborted) {
+  if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')
   }
   const { host, scope } = prepared

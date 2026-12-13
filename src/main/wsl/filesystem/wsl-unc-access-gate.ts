@@ -156,12 +156,18 @@ export function wslStopTripwireForPath(path: string, wslDistro?: string | null):
   }
 }
 
-/** Throws when a background touch of `path` (or its Git) would boot a distro, or WSL can't say it won't. */
+/** Throws when a background touch of `path` (or its Git) would boot a distro, or WSL can't say it won't.
+ *  `fresh`: only a running-list read started now counts, never one trusted from the last 15 s. */
 export async function assertWslUncPathRunning(
   path: string,
-  wslDistro?: string | null
+  wslDistro?: string | null,
+  options: { fresh?: boolean } = {}
 ): Promise<void> {
-  const blocked = await blockedWslDistroForPath(path, wslDistro)
+  const blocked = await blockedWslDistroForPath(
+    path,
+    wslDistro,
+    options.fresh ? { leaseMs: 0, fresh: true } : {}
+  )
   if (blocked?.state === 'offline') {
     throw new WslBridgeOfflineError(blocked.distro)
   }
