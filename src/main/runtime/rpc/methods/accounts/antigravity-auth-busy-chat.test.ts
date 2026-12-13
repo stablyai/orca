@@ -245,7 +245,8 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   rig.host.releaseIdleSession = (...args) => {
     const pending = releaseIdle(...args)
     pendingIdleReleases.add(pending)
-    void pending.finally(() => pendingIdleReleases.delete(pending))
+    const cleanup = () => pendingIdleReleases.delete(pending)
+    void pending.then(cleanup, cleanup)
     return pending
   }
   const settleIdleReleases = async () => {
