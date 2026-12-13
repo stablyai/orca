@@ -317,9 +317,11 @@ export class SharedBotHostStore {
       this.removed.delete(entry.environmentId)
       byId.set(entry.shareId, entry)
     })
-    if (anyRemoved || puts.length > 0 || this.unsaved) {
-      const ordered = (changes.order ?? []).flatMap(take)
-      this.write([...byId.values(), ...ordered])
+    const ordered = (changes.order ?? []).flatMap(take)
+    const next = [...byId.values(), ...ordered]
+    const reordered = next.some((entry, i) => entry.shareId !== this.entries[i]?.shareId)
+    if (anyRemoved || puts.length > 0 || reordered || this.unsaved) {
+      this.write(next)
       if (anyRemoved) {
         this.removedListeners.forEach((listener) => listener())
       }
@@ -364,11 +366,8 @@ export class SharedBotHostStore {
     }
     this.entries = entries
     const declined = [...this.declinedAt.values(), ...this.kept.declined]
-    const contents = JSON.stringify(
-      { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined },
-      null,
-      2
-    )
+    const payload = { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined }
+    const contents = JSON.stringify(payload, null, 2)
     const seq = ++this.writeSeq
     this.unsaved = false
     const onError = (error: unknown) => {
