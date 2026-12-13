@@ -59,8 +59,10 @@ function styleOf(node: ReactTestInstance): Record<string, unknown> {
 }
 
 function makeController(): MobileSessionController {
-  // SAFETY: MobileWorkerAutoCloseStrip only reads these four fields from controller.
-  return {
+  const stub: Pick<
+    MobileSessionController,
+    'client' | 'connState' | 'sessionTabs' | 'activeSessionTabId'
+  > = {
     client: null,
     connState: 'connected',
     sessionTabs: [
@@ -74,7 +76,9 @@ function makeController(): MobileSessionController {
       }
     ],
     activeSessionTabId: 'tab-1'
-  } as unknown as MobileSessionController
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MobileWorkerAutoCloseStrip only reads client, connState, sessionTabs, and activeSessionTabId.
+  return stub as MobileSessionController
 }
 
 describe('MobileWorkerAutoCloseStrip', () => {
