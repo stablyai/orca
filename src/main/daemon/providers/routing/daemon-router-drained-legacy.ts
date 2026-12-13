@@ -2,6 +2,7 @@ import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protoco
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
 import { DrainedLegacyRetirementMonitor } from './daemon-legacy-idle-retirement'
+import { supportsLegacyDaemonExitProof } from './daemon-legacy-exit-proof'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 
@@ -97,6 +98,7 @@ export class DaemonDrainedLegacyRetirement {
 
   private isEligibleAdapter(adapter: DaemonPtyAdapter): boolean {
     return (
+      supportsLegacyDaemonExitProof() &&
       !this.disposed &&
       adapter !== this.current &&
       this.legacy.includes(adapter) &&

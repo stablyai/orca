@@ -18,6 +18,7 @@ import {
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
 
 export async function connectSshTargetFromStatusMenu(targetId: string): Promise<void> {
   if (isSshConnectInFlight(targetId)) {
@@ -50,7 +51,7 @@ export function SshTargetStatusRow({
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Share pending connects across surfaces until main broadcasts connecting, so duplicate attempts stay disabled.
   const connectInFlight = useSshConnectInFlight(targetId)
 

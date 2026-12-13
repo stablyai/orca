@@ -97,12 +97,11 @@ export function useMobilePairingGeneration(params: {
               refreshAuthStatus()
             } else {
               setRelayMintFailure(null)
-              // Prefer host reason/guidance across all unavailable states instead of assuming WebSocket failure.
               toast.error(
                 result.guidance ??
                   translate(
-                    'auto.components.mobile.MobilePage.b353e18de1',
-                    'WebSocket transport is not running'
+                    'auto.components.mobile.MobilePage.4c8bd11c1a',
+                    'Failed to generate pairing code'
                   )
               )
             }

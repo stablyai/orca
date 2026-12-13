@@ -99,6 +99,11 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
             hostSend(null, 'aiVault:scanProgress', [update])
           }
         },
+        broadcastScanPartialSessions: (update) => {
+          if (hasLiveDesktopRenderer()) {
+            hostSend(null, 'aiVault:scanPartialSessions', [update])
+          }
+        },
         ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,

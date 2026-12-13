@@ -3,11 +3,14 @@ import { RotateCcw } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
+import { TerminalPredictiveEchoSetting } from './TerminalPredictiveEchoSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalScrollOnUserInputSearchEntry } from './appearance/terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
+import { getTerminalClipboardSearchEntries } from './terminal-clipboard-search'
 import { OSC52_CLIPBOARD_SETTING_ID } from '../../terminal-pane/clipboard/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../../terminal-pane/links/terminal-link-open-hints'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,6 +39,8 @@ export function TerminalInteractionSection({
   searchQuery
 }: TerminalInteractionSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const rightClickToPasteEntries = getTerminalRightClickToPasteSearchEntry()
+  const [copyOnSelectEntry, osc52Entry, trimGutterEntry] = getTerminalClipboardSearchEntries()
   // Context-menu escape always uses Control; call it Control-click on macOS and Ctrl+right-click elsewhere.
   const isMac = isMacPlatform()
   const rightClickPasteDescription = isMac
@@ -71,18 +76,24 @@ export function TerminalInteractionSection({
           'auto.components.settings.TerminalPane.scrollSpeed.description',
           'Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.'
         )}
-        keywords={[
-          'terminal',
-          'scroll',
-          'scrolling',
-          'speed',
-          'wheel',
-          'mouse',
-          'trackpad',
-          'tui',
-          'opencode',
-          'fast scroll'
-        ]}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.scroll', fallback: 'scroll' },
+            { key: 'auto.components.settings.terminal.search.scrolling', fallback: 'scrolling' },
+            { key: 'auto.components.settings.terminal.search.speed', fallback: 'speed' },
+            { key: 'auto.components.settings.terminal.search.wheel', fallback: 'wheel' },
+            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
+            { key: 'auto.components.settings.terminal.search.trackpad', fallback: 'trackpad' },
+            {
+              key: 'auto.components.settings.terminal.search.tui',
+              fallback: 'tui',
+              aliases: ['opencode']
+            },
+            { key: 'components.settings.terminal.search.fastScroll', fallback: 'fast scroll' }
+          ],
+          t
+        )}
       >
         <div className="space-y-3 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -192,11 +203,11 @@ export function TerminalInteractionSection({
         />
       </SearchableSetting>
 
-      {matchesSettingsSearch(searchQuery, getTerminalRightClickToPasteSearchEntry()) ? (
+      {matchesSettingsSearch(searchQuery, rightClickToPasteEntries) ? (
         <SearchableSetting
           title={t('auto.components.settings.TerminalPane.9c178cf8aa', 'Right-click to paste')}
           description={rightClickPasteDescription}
-          keywords={['terminal', 'right click', 'paste', 'context menu']}
+          keywords={rightClickToPasteEntries[0]?.keywords}
         >
           <SettingsSwitchRow
             label={t('auto.components.settings.TerminalPane.9c178cf8aa', 'Right-click to paste')}
@@ -217,7 +228,21 @@ export function TerminalInteractionSection({
           'auto.components.settings.TerminalPane.9129b7e805',
           'Hovering a terminal pane activates it without needing to click.'
         )}
-        keywords={['focus', 'follows', 'mouse', 'hover', 'pane', 'ghostty', 'active']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f5d1e3d472', fallback: 'focus' },
+            { key: 'auto.components.settings.terminal.search.b5116e7b12', fallback: 'follows' },
+            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
+            { key: 'auto.components.settings.terminal.search.d1fa00a9cb', fallback: 'hover' },
+            {
+              key: 'auto.components.settings.terminal.search.846a7a1204',
+              fallback: 'pane',
+              aliases: ['ghostty']
+            },
+            { key: 'auto.components.settings.terminal.search.f036794286', fallback: 'active' }
+          ],
+          t
+        )}
       >
         <SettingsSwitchRow
           label={t('auto.components.settings.TerminalPane.8c07bc4d7a', 'Focus follows mouse')}
@@ -240,20 +265,7 @@ export function TerminalInteractionSection({
           'components.settings.TerminalInteraction.copyOnSelectDescription',
           'Automatically copy text you select in a terminal or chat to the clipboard.'
         )}
-        keywords={[
-          'clipboard',
-          'copy',
-          'select',
-          'selection',
-          'highlight',
-          'chat',
-          'auto',
-          'automatic',
-          'x11',
-          'linux',
-          'gnome',
-          'paste'
-        ]}
+        keywords={copyOnSelectEntry?.keywords}
       >
         <SettingsSwitchRow
           label={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
@@ -276,18 +288,7 @@ export function TerminalInteractionSection({
           'components.settings.TerminalInteraction.copyTrimsGutterDescription',
           'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
         )}
-        keywords={[
-          'clipboard',
-          'copy',
-          'gutter',
-          'indent',
-          'margin',
-          'leading',
-          'whitespace',
-          'spaces',
-          'selection',
-          'paste'
-        ]}
+        keywords={trimGutterEntry?.keywords}
       >
         <SettingsSwitchRow
           label={t('components.settings.TerminalInteraction.4ed43d5060', 'Trim gutter on copy')}
@@ -314,21 +315,7 @@ export function TerminalInteractionSection({
           'auto.components.settings.TerminalPane.69c64a479c',
           'Let Zellij, tmux, Neovim, fzf, and Grok copy to the system clipboard over the PTY (including over SSH).'
         )}
-        keywords={[
-          'osc 52',
-          'osc52',
-          'clipboard',
-          'zellij',
-          'tmux',
-          'neovim',
-          'nvim',
-          'fzf',
-          'grok',
-          'ssh',
-          'remote',
-          'copy',
-          'paste'
-        ]}
+        keywords={osc52Entry?.keywords}
       >
         <SettingsSwitchRow
           label={t(
@@ -347,6 +334,8 @@ export function TerminalInteractionSection({
           }
         />
       </SearchableSetting>
+
+      <TerminalPredictiveEchoSetting settings={settings} updateSettings={updateSettings} />
     </SettingsGroup>
   )
 }

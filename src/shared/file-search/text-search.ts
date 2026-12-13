@@ -8,7 +8,12 @@ import { normalizeSearchResult } from './search-match-count'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
-import { splitSearchGlobPatterns, toGitGlobPathspecs } from './text-search-glob-patterns'
+import {
+  splitSearchGlobPatterns,
+  toGitGlobPathspecs,
+  toRgExcludeGlobs,
+  toRgIncludeGlobs
+} from './text-search-glob-patterns'
 import {
   joinSearchRoot,
   normalizeRelativePath,
@@ -60,16 +65,11 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     args.push('--word-regexp')
   }
   args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
-  if (opts.includePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.includePattern, 'rg')) {
-      // Why: rg reads --glob as a gitignore line, where a leading # makes a comment and drops the filter.
-      args.push('--glob', pat.startsWith('#') ? `\\${pat}` : pat)
-    }
+  for (const glob of toRgIncludeGlobs(opts.includePattern ?? '')) {
+    args.push('--glob', glob)
   }
-  if (opts.excludePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'rg')) {
-      args.push('--glob', `!${pat}`)
-    }
+  for (const glob of toRgExcludeGlobs(opts.excludePattern ?? '')) {
+    args.push('--glob', glob)
   }
   // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
   args.push('--glob', '!{.git,.jj}')

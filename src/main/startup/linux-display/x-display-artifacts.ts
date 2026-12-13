@@ -1,4 +1,5 @@
 import { readFileSync, rmSync, statSync } from 'node:fs'
+import { parseLinuxProcessState } from '../../../shared/linux-process-state'
 
 export function xvfbSocketPath(displayNumber: number): string {
   return `/tmp/.X11-unix/X${displayNumber}`
@@ -24,13 +25,25 @@ export function probeDisplayLock(displayNumber: number): DisplayLockProbe {
   }
   try {
     process.kill(pid, 0)
-    return 'alive'
   } catch (error) {
     // EPERM proves another UID owns a live PID.
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM'
-      ? 'alive'
-      : 'dead'
+    if (
+      !(typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM')
+    ) {
+      return 'dead'
+    }
   }
+  if (process.platform === 'linux') {
+    try {
+      // signal 0 also succeeds for an unreaped child, which cannot serve X11 requests.
+      if (parseLinuxProcessState(readFileSync(`/proc/${pid}/stat`, 'utf8'), pid) === 'Z') {
+        return 'dead'
+      }
+    } catch {
+      // An unavailable proc record does not disprove the signal-0 evidence.
+    }
+  }
+  return 'alive'
 }
 
 /** Missing foreign locks may reflect container socket mounts/WSLg/PID namespaces; unlike crashes (which retain locks), these endpoints must remain usable. */

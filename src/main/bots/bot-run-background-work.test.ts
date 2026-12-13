@@ -17,11 +17,14 @@ import {
   type AgentJournalMessageItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentChildWorkView } from '../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
+import { restateKeptClaudeBackgroundTasks } from '../claude/relay/claude-kept-background-tasks'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 import {
@@ -85,8 +88,8 @@ const taskNotif = (uuid: string, taskId: string, toolUseId: string, summary = 'D
 
 const successResult = (uuid: string) => ({ type: 'result', subtype: 'success', uuid, result: '' })
 
-/** Drives real ClaudeChildWorkDecoder + real ClaudeJournalTranslator + real SQLite journal + watchBotTurnEnds. */
-function createRunHarness() {
+/** Drives real ClaudeChildWorkDecoder + real AgentHookServer + real StatusFeed signal + real SQLite journal + watchBotTurnEnds. */
+function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   const dir = mkdtempSync(join(tmpdir(), 'orca-bot-bg-work-'))
   const db = new Database(join(dir, 'journal.sqlite'))
   migrateJournalDomainSchema(db)
@@ -98,7 +101,7 @@ function createRunHarness() {
     sessionId,
     workspaceId: 'ws-example-1',
     hostId: LOCAL_EXECUTION_HOST_ID,
-    agent: 'claude' as const,
+    agent: provider,
     providerHandle: null
   }
   db.prepare(
@@ -122,7 +125,48 @@ function createRunHarness() {
 
   let clock = NOW
   const childWork = new ClaudeChildWorkDecoder()
-  const liveChildren = new Map<string, AgentChildWorkView>()
+  const server = new AgentHookServer()
+  const location = {
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    wslDistro: null,
+    workspaceId: 'ws-example-1',
+    workspaceKind: 'git-worktree'
+  } as const
+  const sessions = new Map([
+    [
+      sessionId,
+      {
+        params: { provider, location },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: harness journal stub satisfies status-feed publish without opening a worker thread
+        journal: { reads } as never
+      }
+    ]
+  ])
+  const statusFeed = createStructuredAgentSessionHostStatusFeed({
+    sessions,
+    now: () => clock,
+    currentWork: async () => null,
+    deps: () => ({
+      store: {
+        getConversation: () => null,
+        replacedRuntime: () => undefined,
+        listConversations: () => [],
+        isSessionTabRetired: () => false
+      },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      statusSink: {
+        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
+        forget: (subject) => server.dropStructuredStatus(subject),
+        publishChildWork: (subject, evidence, p, authority) =>
+          server.ingestStructuredChildWork(subject, evidence, p, authority),
+        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
+        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
+        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+        readCommandDetail: (subject, childWorkId) =>
+          server.getStructuredCommandDetail(subject, childWorkId)
+      }
+    })
+  })
   let operationReads = 0
   let emitCompletion: (event: {
     type: string
@@ -169,38 +213,14 @@ function createRunHarness() {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  const drainChildWork = (at: number) => {
-    const edges = childWork.drain(at)
-    for (const edge of edges) {
-      if (edge.type === 'live') {
-        const { child } = edge
-        liveChildren.set(child.handle.id, {
-          id: child.handle.id,
-          providerId: child.handle.id,
-          kind: child.kind,
-          state: child.state,
-          membership: 'live',
-          firstObservedAt: at,
-          observedAt: at,
-          stoppable: child.stoppable,
-          invocation: { invocationId: child.handle.runId ?? child.handle.id, generation: 1 }
-        })
-      } else if (edge.type === 'ended') {
-        liveChildren.delete(edge.handle.id)
-      } else if (edge.type === 'session-ended') {
-        liveChildren.clear()
-      }
-    }
+  const admitEvidence = (edges: AgentChildWorkEvidence[]) => {
     if (edges.length > 0) {
-      emitSub({
-        type: 'batch',
-        batch: { items: [], submissions: [], removedItemIds: [] },
-        backgroundTasks:
-          liveChildren.size > 0
-            ? { state: 'monitoring', children: [...liveChildren.values()] }
-            : null
-      })
+      statusFeed.publishChildWork(sessionId, edges)
     }
+  }
+
+  const drainChildWork = (at: number) => {
+    admitEvidence(childWork.drain(at))
   }
 
   const admitPrompt = (clientMessageId: string, text: string, providerUuid: string) => {
@@ -299,7 +319,13 @@ function createRunHarness() {
       return () => {}
     },
     currentWork: async () => null,
-    reads: { readChildWork: () => [...liveChildren.values()] },
+    reads: {
+      readBackgroundWork: (id: string) => statusFeed.backgroundWork.read(id),
+      subscribeBackgroundWork: (
+        fn: Parameters<typeof statusFeed.backgroundWork.subscribe>[0],
+        id?: string
+      ) => statusFeed.backgroundWork.subscribe(fn, id)
+    },
     journalReads: async () => ({
       ...reads,
       operationWindow: async (anchors: Parameters<typeof reads.operationWindow>[0]) => {
@@ -311,11 +337,24 @@ function createRunHarness() {
 
   return {
     host,
+    sessionId,
+    childWork,
+    statusFeed,
+    admitEvidence,
+    emitUiBackgroundBatch: () =>
+      emitSub({
+        type: 'batch',
+        batch: { items: [], submissions: [], removedItemIds: [] },
+        backgroundTasks: {
+          state: 'monitoring',
+          children: statusFeed.readChildWork(sessionId) ?? []
+        }
+      }),
     frame,
     openRunPrompt: openUserTurn,
     openUserTurn,
     notifyTurnEnd,
-    liveChildren,
+    backgroundCount: () => statusFeed.backgroundWork.read(sessionId).count,
     readsCount: () => operationReads,
     launchSubagentTurn: (id: string, turn1Text: string) => {
       frame(bgToolUse(`a-${id}-1`, `toolu_${id}`, 'Agent', { prompt: id, run_in_background: true }))
@@ -428,7 +467,7 @@ describe('automation runs with late Claude background work', () => {
 
     h.launchSubagentTurn('bg1', 'Started background subagent; still running.')
     h.notifyTurnEnd()
-    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(2))
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
     expect(settled).toBe(false)
 
     // Subagent finishes -> task_notification opens Turn 2 -> Turn 2 writes final report.
@@ -466,7 +505,7 @@ describe('automation runs with late Claude background work', () => {
     h.frame(assistantText('a-cmd-2', 'Build is still running in the background.'))
     h.frame(successResult('r-cmd-1'))
     h.notifyTurnEnd()
-    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(2))
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
     expect(settled).toBe(false)
 
     // Real Claude order: task_updated(completed) clears live child and synchronously opens Turn 2.
@@ -478,7 +517,7 @@ describe('automation runs with late Claude background work', () => {
       patch: { status: 'completed', end_time: NOW + 5_000 },
       uuid: 'tu-bash-1'
     })
-    expect(h.liveChildren.size).toBe(0)
+    expect(h.backgroundCount()).toBe(0)
     h.notifyTurnEnd()
     await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThan(readsBeforeUpdate))
     expect(settled).toBe(false)
@@ -579,7 +618,7 @@ describe('automation runs with late Claude background work', () => {
     })
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(0)
-    expect(h.liveChildren.size).toBe(1)
+    expect(h.backgroundCount()).toBe(1)
     expect(settled).toBe(false)
 
     // Cap expires while the second child is still live: failed Turn 2 outcome must be preserved.
@@ -601,16 +640,15 @@ describe('automation runs with late Claude background work', () => {
 
     const mon = createRunHarness()
     const monSend = mon.openRunPrompt('run-mon', 'Watch CI')
-    mon.liveChildren.set('mon-1', {
-      id: 'mon-1',
-      providerId: 'mon-1',
-      kind: 'monitor',
-      state: 'monitoring',
-      membership: 'live',
-      firstObservedAt: NOW,
-      observedAt: NOW,
-      stoppable: true,
-      invocation: { invocationId: 'toolu_mon', generation: 1 }
+    mon.frame({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'mon-1',
+      tool_use_id: 'toolu_mon',
+      task_type: 'monitor',
+      is_backgrounded: true,
+      description: 'Watch CI',
+      uuid: 'ts-mon-1'
     })
     mon.frame(assistantText('a-mon', 'Watching CI now.'))
     mon.frame(successResult('r-mon'))
@@ -628,7 +666,7 @@ describe('automation runs with late Claude background work', () => {
     }).next(steeredSend)
     steered.launchSubagentTurn('st', 'Started alert scan.')
     steered.notifyTurnEnd()
-    await vi.waitFor(() => expect(steered.readsCount()).toBeGreaterThanOrEqual(2))
+    await vi.waitFor(() => expect(steered.readsCount()).toBeGreaterThanOrEqual(1))
 
     steered.frame(taskNotif('tn-st', 'agent_st', 'toolu_st', 'Scan done'))
     steered.steerIntoTurn('tn-st', 'person-steer', 'Also check my personal calendar')
@@ -643,7 +681,7 @@ describe('automation runs with late Claude background work', () => {
       const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true }).next(send)
       h.launchSubagentTurn(id, turn1Text)
       h.notifyTurnEnd()
-      await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(2))
+      await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
       return { h, ended }
     }
 
@@ -710,11 +748,138 @@ describe('automation runs with late Claude background work', () => {
     const bg = createRunHarness()
     const bgSend = bg.openRunPrompt('run-look-1', 'Look around')
     bg.launchSubagentTurn('look', 'Looked around.')
-    expect(bg.liveChildren.size).toBe(1)
+    expect(bg.backgroundCount()).toBe(1)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
     expect(await watchBotTurnEnds(bg.host as never).next(bgSend)).toEqual({
       outcome: 'success',
       message: 'Looked around.'
     })
+  })
+
+  it('causes zero signal listener wakes and zero DB reads on progress ticks and UI batches', async () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const send = h.openRunPrompt('run-prog', 'Audit modules')
+    const listenerWakes: { count: number; blocking: boolean }[] = []
+    h.statusFeed.backgroundWork.subscribe((_, summary) => listenerWakes.push(summary), h.sessionId)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+    let settled = false
+    const endedPromise = watch.next(send).finally(() => (settled = true))
+    await vi.advanceTimersByTimeAsync(0)
+
+    h.launchSubagentTurn('prog', 'Audit running.')
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(listenerWakes).toEqual([{ count: 1, blocking: true }])
+    const readsAtHold = h.readsCount()
+
+    for (let i = 1; i <= 30; i += 1) {
+      h.frame({
+        type: 'system',
+        subtype: 'task_progress',
+        task_id: 'agent_prog',
+        tool_use_id: 'toolu_prog',
+        last_tool_name: 'Read',
+        usage: { total_tokens: i * 1_000, tool_uses: i, duration_ms: i * 500 },
+        uuid: `tp-${i}`
+      })
+      h.emitUiBackgroundBatch()
+    }
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listenerWakes).toHaveLength(1)
+    expect(h.readsCount()).toBe(readsAtHold)
+    expect(settled).toBe(false)
+
+    h.setAgentExited()
+    expect(await endedPromise).toEqual({ outcome: 'success', message: 'Audit running.' })
+    expect(listenerWakes).toEqual([
+      { count: 1, blocking: true },
+      { count: 0, blocking: false }
+    ])
+  })
+
+  it('holds on background check --wait (incl. PowerShell), local_workflow, and kept-restart Bash; skips wrapped worker-start', async () => {
+    const h = createRunHarness()
+    const send = h.openRunPrompt('run-hold-types', 'Dispatch workers and workflow')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const watch = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+    let settled = false
+    const done = watch.next(send).finally(() => (settled = true))
+
+    h.frame({
+      type: 'assistant',
+      uuid: 'a-ht-1',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_cw_ps',
+            name: 'PowerShell',
+            input: {
+              command: 'timeout 60 orca orchestration check --wait',
+              run_in_background: true
+            }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_ws_wrap',
+            name: 'Bash',
+            input: {
+              command: 'timeout 30 orca orchestration worker-start --spec "a"',
+              run_in_background: true
+            }
+          }
+        ]
+      }
+    })
+    h.frame(taskStarted('bash_cw_ps', 'toolu_cw_ps', 'local_bash'))
+    h.frame(taskStarted('bash_ws_wrap', 'toolu_ws_wrap', 'local_bash'))
+    h.frame({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'wf_1',
+      task_type: 'local_workflow',
+      is_backgrounded: true,
+      uuid: 'ts-wf-1'
+    })
+    restateKeptClaudeBackgroundTasks(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate in this test
+      { childWork: h.childWork, backgroundTasks: { restate: () => {} } as never },
+      ['bash_kept'],
+      false
+    )
+    h.admitEvidence(h.childWork.drain(NOW + 10))
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 1, blocking: true })
+    h.frame(assistantText('a-ht-2', 'Waiting on workers and workflow.'))
+    h.frame(successResult('r-ht-1'))
+    h.notifyTurnEnd()
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
+    expect(settled).toBe(false)
+
+    // Ending kept Bash leaves workflow + check --wait blocking (count=0, blocking=true).
+    h.frame(taskNotif('tn-kept', 'bash_kept', 'toolu_kept'))
+    h.frame(successResult('r-ht-kept'))
+    h.notifyTurnEnd()
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
+    expect(settled).toBe(false)
+
+    // Ending workflow leaves only check --wait (+ non-blocking wrapped worker-start) holding.
+    const readsBeforeWfEnd = h.readsCount()
+    h.frame(taskNotif('tn-wf', 'wf_1', 'toolu_wf'))
+    h.frame(successResult('r-ht-wf'))
+    h.notifyTurnEnd()
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThan(readsBeforeWfEnd))
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: true })
+    expect(settled).toBe(false)
+
+    // Ending check --wait settles after its wake turn even while wrapped worker-start is still live.
+    h.frame(taskNotif('tn-cw', 'bash_cw_ps', 'toolu_cw_ps'))
+    h.frame(assistantText('a-ht-3', 'Workers done.'))
+    h.frame(successResult('r-ht-2'))
+    h.notifyTurnEnd()
+    expect(h.statusFeed.backgroundWork.read(h.sessionId)).toEqual({ count: 0, blocking: false })
+    expect(await done).toEqual({ outcome: 'success', message: 'Workers done.' })
   })
 })

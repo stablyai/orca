@@ -35,18 +35,30 @@ export function serializeWorkspaceCleanupRulesForHost(
   return legacyRules
 }
 
-function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostRules {
+export function readWorkspaceCleanupHostRules(
+  settings: Partial<GlobalSettings>
+): WorkspaceCleanupHostRules {
   // Newer hosts always report the key; an older one would reject the strict settings.update.
   if (!settings.workspaceCleanupPolicy) {
     return { state: 'unsupported' }
   }
   const supportsBotWorkspaces = Object.hasOwn(settings.workspaceCleanupPolicy, 'botWorkspaces')
   const normalized = normalizeWorkspaceCleanupRules(settings.workspaceCleanupPolicy)
+  // Keep an older remote host's stored 'archive' action so unrelated saves cannot silently enable deletion.
+  const inactiveAction =
+    settings.workspaceCleanupPolicy.inactive?.action === 'archive'
+      ? ('archive' as const)
+      : normalized.inactive.action
+  const rules: WorkspaceCleanupRules = {
+    ...normalized,
+    ...(!supportsBotWorkspaces ? { botWorkspaces: { enabled: false } } : {}),
+    ...(inactiveAction !== normalized.inactive.action
+      ? { inactive: { ...normalized.inactive, action: inactiveAction } }
+      : {})
+  }
   return {
     state: 'ready',
-    rules: supportsBotWorkspaces
-      ? normalized
-      : { ...normalized, botWorkspaces: { enabled: false } },
+    rules,
     supportsBotWorkspaces
   }
 }
@@ -60,7 +72,7 @@ function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHo
       timeoutMs: HOST_SETTINGS_TIMEOUT_MS
     }
   ).then(
-    (result) => readHostRules(result.settings),
+    (result) => readWorkspaceCleanupHostRules(result.settings),
     (error: unknown): WorkspaceCleanupHostRules => ({
       state: 'error',
       message: errorMessage(error)
@@ -175,7 +187,7 @@ export function useWorkspaceCleanupHostRules(
           },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
-        setRemote({ environmentId, hostRules: readHostRules(result.settings) })
+        setRemote({ environmentId, hostRules: readWorkspaceCleanupHostRules(result.settings) })
         return true
       } catch (error) {
         reportFailure(error)

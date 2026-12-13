@@ -5,7 +5,7 @@ import {
 import { isBrowserNetworkTunnelFrameKind } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 
 type TerminalStreamHandler = (frame: TerminalStreamFrame) => void
-type RawMessageHandler = (bytes: Uint8Array<ArrayBufferLike>) => void
+export type RawMessageHandler = (bytes: Uint8Array<ArrayBufferLike>) => void
 
 export class RuntimeBinaryMessageRouter {
   private readonly terminalHandlers = new Map<string, Map<number, TerminalStreamHandler>>()

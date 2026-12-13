@@ -31,6 +31,7 @@ import {
 import {
   hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
+  settleCaseOnlyRenamedTabs,
   settleTabsBelowChangedFolder,
   supersedeOverflowProbesForBatch
 } from './editor-external-watch-overflow'
@@ -58,7 +59,8 @@ export function buildEditorExternalWatchEventHandler(
     worktreePath: string,
     runtimeEnvironmentId: string | null,
     connectionId: string | undefined
-  ) => EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined
+  ) => EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined,
+  withLinkEvents?: (payload: FsChangedPayload, runtimeId: string | null) => FsChangedPayload
 ): {
   handleFsChanged: (
     payload: FsChangedPayload,
@@ -92,8 +94,10 @@ export function buildEditorExternalWatchEventHandler(
         })
       )
     }
+    // Why only for tabs: link copies serve tabs keyed by a link; other consumers track real paths.
+    const reconciled = withLinkEvents?.(payload, runtimeEnvironmentId) ?? payload
     for (const target of targets) {
-      reconcileTarget(payload, target)
+      reconcileTarget(reconciled, target)
     }
   }
 
@@ -201,6 +205,9 @@ export function buildEditorExternalWatchEventHandler(
           pendingDeletes.set(key, { fileId: file.id, timer })
         }
       }
+    }
+    if (batchPaths.caseOnlyRenamedEditors.length > 0) {
+      settleCaseOnlyRenamedTabs(target, batchPaths.caseOnlyRenamedEditors)
     }
     if (batchPaths.openEditorsBelowDeletedFolders.length > 0) {
       scheduleFolderDeleteSettle(target, batchPaths.openEditorsBelowDeletedFolders)

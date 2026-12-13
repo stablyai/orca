@@ -11,8 +11,8 @@ import { mergeSentImagePreviews } from '../drafts/mobile-native-chat-draft-recon
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import {
-  UNCONFIRMED_SEND_MESSAGE,
-  UNCONFIRMED_SEND_RESTORED_MESSAGE
+  unconfirmedSendMessage,
+  unconfirmedSendRestoredMessage
 } from './use-mobile-native-chat-unconfirmed-sends'
 import { createUnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
 import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
@@ -251,7 +251,7 @@ export function useMobileStructuredSends(args: {
             if (readMobileNativeChatInFlightSend(send.id)) {
               returnMobileNativeChatInFlightSend(send.id)
               onSendError(
-                send.command ? UNCONFIRMED_SEND_MESSAGE : UNCONFIRMED_SEND_RESTORED_MESSAGE
+                send.command ? unconfirmedSendMessage() : unconfirmedSendRestoredMessage()
               )
             }
           }

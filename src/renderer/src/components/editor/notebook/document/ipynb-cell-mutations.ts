@@ -63,22 +63,31 @@ export function updateIpynbCellSources(
   return serializeNotebook(root)
 }
 
-export function updateIpynbCellKind(
-  content: string,
-  index: number,
-  kind: IpynbCellKind,
-  fallbackLanguage: string
-): string {
+// Why: like VS Code's serializer, a cell in the notebook's own language carries no
+// vscode.languageId, so Orca never persists its Monaco ids (e.g. `shell`) to the file.
+function clearVscodeLanguageId(cell: Record<string, unknown>): void {
+  if (!isRecord(cell.metadata)) {
+    cell.metadata = {}
+    return
+  }
+  const vscode = cell.metadata.vscode
+  if (!isRecord(vscode)) {
+    return
+  }
+  delete vscode.languageId
+  if (Object.keys(vscode).length === 0) {
+    delete cell.metadata.vscode
+  }
+}
+
+export function updateIpynbCellKind(content: string, index: number, kind: IpynbCellKind): string {
   const root = parseNotebookRoot(content)
   const cell = ensureCell(root, index)
   cell.cell_type = kind
   if (kind === 'code') {
     cell.outputs = Array.isArray(cell.outputs) ? cell.outputs : []
     cell.execution_count = typeof cell.execution_count === 'number' ? cell.execution_count : null
-    cell.metadata = isRecord(cell.metadata) ? cell.metadata : {}
-    const metadata = cell.metadata as Record<string, unknown>
-    const vscode = isRecord(metadata.vscode) ? metadata.vscode : {}
-    metadata.vscode = { ...vscode, languageId: fallbackLanguage }
+    clearVscodeLanguageId(cell)
   } else {
     delete cell.outputs
     delete cell.execution_count
@@ -86,24 +95,27 @@ export function updateIpynbCellKind(
   return serializeNotebook(root)
 }
 
-export function insertIpynbCell(
-  content: string,
-  index: number,
-  kind: IpynbCellKind,
-  language: string
-): string {
+function nbformatMinor(root: Record<string, unknown>): number {
+  return typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0
+}
+
+// Why: cell ids arrived in nbformat 4.5; older schemas reject one as an unknown property.
+function newCellIdField(root: Record<string, unknown>): { id?: string } {
+  return nbformatMinor(root) >= 5 ? { id: createBrowserUuid() } : {}
+}
+
+export function insertIpynbCell(content: string, index: number, kind: IpynbCellKind): string {
   const root = parseNotebookRoot(content)
   const cells = root.cells as unknown[]
   const nextCell: Record<string, unknown> = {
     cell_type: kind,
-    id: createBrowserUuid(),
+    ...newCellIdField(root),
     metadata: {},
     source: []
   }
   if (kind === 'code') {
     nextCell.execution_count = null
     nextCell.outputs = []
-    nextCell.metadata = { vscode: { languageId: language } }
   }
   cells.splice(Math.min(Math.max(index, 0), cells.length), 0, nextCell)
   return serializeNotebook(root)
@@ -115,7 +127,7 @@ export function deleteIpynbCell(content: string, index: number): string {
   if (cells.length <= 1) {
     cells.splice(0, cells.length, {
       cell_type: 'code',
-      id: createBrowserUuid(),
+      ...newCellIdField(root),
       metadata: {},
       execution_count: null,
       outputs: [],
@@ -208,9 +220,6 @@ export function withIpynbCellIds(content: string): string {
   for (const cell of cells) {
     cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
   }
-  root.nbformat_minor = Math.max(
-    typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,
-    5
-  )
+  root.nbformat_minor = Math.max(nbformatMinor(root), 5)
   return serializeNotebook(root)
 }

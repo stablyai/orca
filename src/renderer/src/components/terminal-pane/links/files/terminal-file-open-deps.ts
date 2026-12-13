@@ -1,4 +1,11 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
+import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import {
+  isPathOutsideAllowedDirectoriesError,
+  isUncHostAccessCancelledError
+} from '../../../../../../shared/file-access/local-file-access'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
@@ -28,4 +35,80 @@ export type TerminalFileOpenDeps = {
   explicitDestination?: ExplicitFileOpenDestination
   /** An explicit 'orca-browser' open that showed no page (refused, unsupported, failed or unroutable). */
   onBrowserOpenFailure?: () => void
+  /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
+  confineToWorktree?: boolean
+  onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+}
+
+/** A terminal whose workspace host no single owner names: refused, never read as this computer's. */
+export function refuseUnresolvedTerminalHost(
+  fileContext: { sourceHostResolved: boolean },
+  deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
+  refuseExplicitNonEditorRoute: () => boolean
+): boolean {
+  if (fileContext.sourceHostResolved) {
+    return false
+  }
+  if (!refuseExplicitNonEditorRoute()) {
+    // Why: with no owner the host is unknown — refuse rather than touch this machine's files.
+    deps.onOpenFailure?.({
+      verdict: 'unverifiable',
+      error: new Error('The terminal workspace host could not be determined')
+    })
+  }
+  return true
+}
+
+export function reportTerminalFileOpenError(
+  error: unknown,
+  isCurrentRequest: () => boolean,
+  deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
+  fileContext: Parameters<typeof statUserOpenedPath>[0],
+  filePath: string
+): void {
+  if (!isCurrentRequest() || !deps.onOpenFailure) {
+    return
+  }
+  const missing = isMissingRuntimePathError(error)
+  // A distro that stopped during the ask is said so, with Start, not "couldn't check".
+  if (!missing && refuseStoppedWslHostFile(fileContext, filePath, true)) {
+    return
+  }
+  // Why: loss of contact with the host is not evidence the file is gone.
+  deps.onOpenFailure({ verdict: missing ? 'missing' : 'unverifiable', error })
+}
+
+/** Stat a confined path directly, refusing symlink escapes, out-of-root errors, and directories. */
+export async function statConfinedFile(
+  fileContext: Parameters<typeof statUserOpenedPath>[0],
+  mappedFilePath: string,
+  isCurrentRequest: () => boolean,
+  deps: Pick<TerminalFileOpenDeps, 'onContainmentRefused' | 'onOpenFailure'>
+): Promise<{ isDirectory: false; escapesWorktree: false } | null> {
+  let statResult: Awaited<ReturnType<typeof statUserOpenedPath>>
+  try {
+    statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+  } catch (error) {
+    if (isUncHostAccessCancelledError(error) || !isCurrentRequest()) {
+      return null
+    }
+    if (isPathOutsideAllowedDirectoriesError(error)) {
+      deps.onContainmentRefused?.('outside-worktree')
+      return null
+    }
+    reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
+    return null
+  }
+  if (!isCurrentRequest()) {
+    return null
+  }
+  if (statResult.escapesWorktree) {
+    deps.onContainmentRefused?.('outside-worktree')
+    return null
+  }
+  if (statResult.isDirectory) {
+    deps.onContainmentRefused?.('is-directory')
+    return null
+  }
+  return { isDirectory: false, escapesWorktree: false }
 }

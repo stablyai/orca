@@ -1,5 +1,6 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
+  BotChatAdoptContinuedHome,
   BotChatSearch,
   BotChatsOwn,
   BotChatTreeRead
@@ -11,7 +12,8 @@ import {
 } from '../../../bots/bot-chat-tree-host'
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
-import { defineMethod } from '../core'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { defineMethod, notShared } from '../core'
 import {
   botChatsOfPerson,
   botShareScopeOf,
@@ -123,6 +125,21 @@ export const BOT_CHAT_TREE_METHODS = [
         viewer.person,
         work
       )
+    }
+  }),
+  defineMethod({
+    name: 'bots.chats.adoptContinuedHome',
+    ...notShared('workspace'),
+    params: BotChatAdoptContinuedHome,
+    handler: async (params, context) => {
+      context.runtime.bots.assertEnabled()
+      const adopted = await runtimeBotChats(context.runtime).adoptContinuedHome(
+        params.botId,
+        'owner',
+        params.replacedSessionId,
+        params.nextSessionId
+      )
+      return { adopted }
     }
   })
 ]

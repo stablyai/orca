@@ -35,6 +35,8 @@ export type AgentModelCatalogSuccess = {
   complete?: boolean
   accountKnown?: boolean
   canPersistVerification?: false
+  /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
+  offlineFallback?: true
   configured?: { model?: string; effort?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string

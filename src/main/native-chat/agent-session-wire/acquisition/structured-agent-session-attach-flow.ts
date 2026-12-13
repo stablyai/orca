@@ -64,6 +64,7 @@ export type AttachFlowInput = {
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
+  stateDirectory?: string
   authority: AgentSessionAttachAuthority
   callerKey: string
   telemetryCaller?: () => string | undefined
@@ -279,7 +280,11 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          stateDirectory: input.stateDirectory,
+          logger: input.logger
+        })
         await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })

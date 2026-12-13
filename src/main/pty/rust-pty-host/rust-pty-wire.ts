@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 
 export const MAX_FRAME_PAYLOAD_BYTES = 16 * 1024 * 1024
 export const MAX_WRITE_CHUNK_BYTES = 64 * 1024
+export const MAX_SESSION_META_BYTES = 16 * 1024
 
 export const KIND_CMD_JSON = 0x01
 export const KIND_CMD_WRITE = 0x02
@@ -78,8 +79,7 @@ function encodeFrame(kind: number, payload: Buffer): Buffer {
 }
 
 export function encodeJsonCommandFrame(command: Record<string, unknown>): Buffer {
-  const payload = Buffer.from(JSON.stringify(command), 'utf8')
-  return encodeFrame(KIND_CMD_JSON, payload)
+  return encodeFrame(KIND_CMD_JSON, Buffer.from(JSON.stringify(command), 'utf8'))
 }
 
 export function encodeWriteCommandFrame(ptyId: number, data: string | Buffer): Buffer {
@@ -103,6 +103,7 @@ export type RustPtySpawnOptions = {
   name?: string
   conptyDllPath?: string
   preferSystemConpty?: boolean
+  meta?: string
   signal?: AbortSignal
   spawnTimeoutMs?: number
 }
@@ -152,6 +153,12 @@ export function buildRustPtySpawnPayload(params: {
   activeProcessLimit: number | null
 }): Record<string, unknown> {
   const { ptyId, file, args, cols, rows, options, conptyDllPath, activeProcessLimit } = params
+  if (
+    options.meta !== undefined &&
+    Buffer.byteLength(options.meta, 'utf8') > MAX_SESSION_META_BYTES
+  ) {
+    throw new RangeError(`Rust PTY session meta exceeds maximum ${MAX_SESSION_META_BYTES} bytes`)
+  }
   const envPairs = buildRustPtySpawnEnv(options)
   return {
     op: 'spawn',
@@ -164,6 +171,7 @@ export function buildRustPtySpawnPayload(params: {
     ...(activeProcessLimit ? { activeProcessLimit } : {}),
     ...(conptyDllPath ? { conptyDllPath } : {}),
     ...(options.preferSystemConpty ? { preferSystemConpty: true } : {}),
+    ...(options.meta !== undefined ? { meta: options.meta } : {}),
     cols,
     rows
   }
@@ -262,17 +270,17 @@ export class RustPtyFrameDecoder {
 
     const frames: DecodedHostFrame[] = []
     while (this.bufferedBytes >= 5) {
-      const buf = this.consolidate()
-      const payloadLen = buf.readUInt32BE(0)
+      const payloadLen = this.peekPayloadLength()
       if (payloadLen > MAX_FRAME_PAYLOAD_BYTES) {
         this.chunks = []
         this.bufferedBytes = 0
         throw new Error(`Rust PTY host frame payload ${payloadLen} exceeds limit`)
       }
       const totalLen = 5 + payloadLen
-      if (buf.length < totalLen) {
+      if (this.bufferedBytes < totalLen) {
         break
       }
+      const buf = this.consolidate()
       const kind = buf.readUInt8(4)
       const payload = buf.subarray(5, totalLen)
       const remaining = buf.subarray(totalLen)
@@ -283,16 +291,31 @@ export class RustPtyFrameDecoder {
         const value: unknown = JSON.parse(payload.toString('utf8'))
         frames.push({ kind: 'json', value })
       } else if (kind === KIND_EVT_DATA && payload.length >= 8) {
-        const ptyId = payload.readUInt32BE(0)
-        const fgPgid = payload.readInt32BE(4)
         // Copy out so the slice does not retain a larger consolidated transport buffer.
-        const data = Buffer.from(payload.subarray(8))
-        frames.push({ kind: 'data', ptyId, fgPgid, data })
+        frames.push({
+          kind: 'data',
+          ptyId: payload.readUInt32BE(0),
+          fgPgid: payload.readInt32BE(4),
+          data: Buffer.from(payload.subarray(8))
+        })
       }
     }
     return frames
   }
 
+  private peekPayloadLength(): number {
+    if (this.chunks[0].length >= 4) {
+      return this.chunks[0].readUInt32BE(0)
+    }
+    let len = 0
+    let remaining = 4
+    for (let c = 0; c < this.chunks.length && remaining > 0; c++) {
+      for (let i = 0; i < this.chunks[c].length && remaining > 0; i++, remaining--) {
+        len = len * 256 + this.chunks[c][i]
+      }
+    }
+    return len >>> 0
+  }
   private consolidate(): Buffer {
     if (this.chunks.length === 1) {
       return this.chunks[0]

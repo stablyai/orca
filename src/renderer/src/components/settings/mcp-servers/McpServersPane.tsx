@@ -30,6 +30,7 @@ import { summarizeMcpWorkspaces } from './mcp-server-workspace-choice'
 import {
   mcpAgentNames,
   mcpAgentsSummary,
+  mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
@@ -61,7 +62,8 @@ export function McpServersPane({
 }: {
   target: RuntimeClientTarget
   hostName: string
-  onOpenServer: (id: string, title: string) => void
+  /** `enterKey`: opened from the row's Enter key action, to land on Headers. */
+  onOpenServer: (id: string, title: string, intent?: { enterKey: true }) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -122,6 +124,11 @@ export function McpServersPane({
         onSignIn={
           mcpServerNeedsSignIn(server)
             ? () => setSigningIn({ id: server.id, name: server.name, detail: server.detail })
+            : undefined
+        }
+        onEnterKey={
+          mcpServerKeyMissing(server) && !server.plugin
+            ? () => onOpenServer(server.id, title, { enterKey: true })
             : undefined
         }
       />

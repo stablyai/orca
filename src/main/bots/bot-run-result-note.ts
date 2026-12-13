@@ -13,7 +13,13 @@ import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-sessio
 import { requireStructuredHost, type runtimeBotChats } from './bot-chat-session'
 import type { Bot } from '../../shared/bot-types'
 import type { BotRunResult } from './bot-run-results'
+import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import {
+  cloudConversation,
+  type ConnectorTurnFor
+} from '../../shared/connectors/connector-cloud-contract'
+import type { ConversationKey } from '../external-conversations/external-conversation-types'
 
 export type BotRunNoteDependencies = {
   /** An Orca note in that person's Home Chat: the agent reads it only with their next message. */
@@ -82,4 +88,35 @@ export function runtimeNoteToChat(
       automationResultNoteClientMessageId(note.runId),
       automationResultNoteBody(note)
     )
+}
+
+export function runtimeReplyInThread(
+  runtime: OrcaRuntimeService
+): (
+  conversation: ConversationKey,
+  replyId: string,
+  text: string,
+  turnFor: ConnectorTurnFor
+) => Promise<ConnectorResult<{ notices?: string[] }>> | null {
+  return (conversation, replyId, text, turnFor) => {
+    if (conversation.source === 'telegram') {
+      const host = runtime.telegramHost
+      if (!host) {
+        return null
+      }
+      return host
+        .deliverScheduledReply(conversation.externalId, text)
+        .then((delivered) =>
+          delivered
+            ? { ok: true, value: {} }
+            : { ok: false, status: 503, error: 'telegram_delivery_failed', retryAfterMs: null }
+        )
+    }
+    const cloud = cloudConversation(conversation)
+    return cloud
+      ? (runtime
+          .getConnectorCloud()
+          ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ?? null)
+      : null
+  }
 }

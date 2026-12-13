@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// The cards re-ask main on every focus while bridge projects exist, card shown or not, so a distro
-// unregistered or (re)registered outside Orca updates them without a restart; main's shared
-// minute keeps that cheap. Check again asks main to read now.
+// The cards re-ask main on focus while a card could show, so a distro unregistered or re-registered
+// outside Orca updates them without a restart; main's shared minute keeps that cheap. Check again
+// asks main to read now.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WslBridgeDistroRegistration } from '../../../../shared/wsl-move/wsl-bridge-distro-registration'
@@ -24,10 +24,10 @@ const gone: WslBridgeDistroRegistration = { name: 'Gone', version: 2 }
 afterEach(cleanup)
 
 describe('wsl-bridge-distro-registry', () => {
-  it('re-asks on every focus while bridge projects exist, so a re-registered distro comes back', async () => {
+  it('re-asks on every focus while a card could show, so a re-registered distro comes back', async () => {
     const read = vi.fn<Read>().mockResolvedValueOnce([ubuntu]).mockResolvedValue([ubuntu, gone])
     const registry = load(read)
-    renderHook(() => registry.useWslBridgeDistroRegistryRefresh(true))
+    renderHook(() => registry.useWslBridgeDistroRegistryRefresh(true, true))
     await vi.waitFor(() =>
       expect(registry.useWslBridgeDistroRegistry.getState().registry?.registered).toEqual(
         new Set(['ubuntu'])
@@ -47,7 +47,7 @@ describe('wsl-bridge-distro-registry', () => {
   it('asks nothing without bridge projects', async () => {
     const read = vi.fn<Read>().mockResolvedValue([ubuntu])
     const registry = load(read)
-    renderHook(() => registry.useWslBridgeDistroRegistryRefresh(false))
+    renderHook(() => registry.useWslBridgeDistroRegistryRefresh(false, true))
     window.dispatchEvent(new Event('focus'))
     expect(read).not.toHaveBeenCalled()
   })

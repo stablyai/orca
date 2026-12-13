@@ -23,6 +23,7 @@ import {
 import type {
   ApplyLayoutResult,
   LayoutQueueEntry,
+  PendingSoftLeaverEntry,
   PtyLayoutState,
   PtyLayoutTarget,
   TerminalResizeEvent
@@ -32,6 +33,7 @@ import { RuntimeTerminalDriverController } from './runtime-terminal-driver-contr
 import { RuntimeEdgeCommandController } from '../../construction/runtime-edge-command-controller'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { isSharedBotWorkspace } from '../../browser/client-pages/server-agent-tab-placement'
 import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser-host-request-registry'
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
@@ -210,6 +212,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
       getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this),
+      isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
       getPairedDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
       resolveBrowserNetworkExecutionHost: (worktree) =>
@@ -287,22 +290,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   })
 
   // Keep the leaving client snapshot by PTY for ~250ms so reconnects/older clients avoid banner flashes and capturing phone-fit restore baselines (docs/mobile-presence-lock.md).
-  protected pendingSoftLeavers = new Map<
-    string,
-    {
-      clientId: string
-      timer: ReturnType<typeof setTimeout>
-      record: {
-        clientId: string
-        viewport: { cols: number; rows: number } | null
-        wasResizedToPhone: boolean
-        previousCols: number | null
-        previousRows: number | null
-        subscribedAt: number
-        lastActedAt: number
-      }
-    }
-  >()
+  protected pendingSoftLeavers = new Map<string, PendingSoftLeaverEntry>()
 
   // Preserve actual renderer pane geometry; phone-fit resizes overwrite ptySizes and must not become desktop restore baselines.
   protected lastRendererSizes = new Map<string, { cols: number; rows: number }>()

@@ -238,3 +238,12 @@ export function findCheckRunDetailsOwner(
   const match = matches.size === 1 ? matches.values().next().value : null
   return match?.repo ? { worktree: match.worktree, repo: match.repo } : null
 }
+
+// Resolve ownership synchronously so a slow log fetch does not retain the renderer snapshot.
+export function captureCheckRunReload(state: AppState, fileId: string) {
+  const file = state.openFiles.find((candidate) => candidate.id === fileId)
+  if (file?.mode !== 'check-details' || !file.checkRunDetails) {
+    return null
+  }
+  return { checkRunDetails: file.checkRunDetails, owner: findCheckRunDetailsOwner(state, file) }
+}

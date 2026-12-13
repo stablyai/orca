@@ -30,6 +30,7 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
   withdrawJournalConnectorReplies
@@ -43,6 +44,7 @@ export type JournalDomainQueueResult =
   | { kind: 'queue-insert'; card: QueuedMessageRow }
   | { kind: 'queue-update'; update: AgentSessionQueuedMessageUpdateResult }
   | { kind: 'queue-hold' }
+  | { kind: 'queue-return' }
   | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
   | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
   | { kind: 'queue-steer'; card: QueuedMessageRow | null }
@@ -176,6 +178,25 @@ export function applyJournalDomainQueueCommand(
           : []
       )
       result = { kind: 'queue-hold' }
+      break
+    case 'queue-return':
+      changes = addressed(operation.messageIds, current).flatMap((prior) =>
+        prior.card.state === 'waiting'
+          ? [
+              {
+                prior,
+                card: {
+                  ...prior.card,
+                  state: 'returned' as const,
+                  holdReason: null,
+                  returnedReason: STOP_WITHDRAWAL.reason,
+                  returnedRejection: STOP_WITHDRAWAL.rejection
+                }
+              }
+            ]
+          : []
+      )
+      result = { kind: 'queue-return' }
       break
     case 'queue-withdraw':
       changes = addressed(operation.messageIds, current).flatMap((prior) =>

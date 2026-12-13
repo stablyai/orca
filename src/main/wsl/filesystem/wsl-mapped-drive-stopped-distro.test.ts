@@ -21,7 +21,8 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
 vi.mock('@orca/process-host', () => ({ runProcess }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: () => 'present',
-  readWslInstallation: async () => 'present'
+  readWslInstallation: async () => 'present',
+  wslServiceRegistryReadable: () => true
 }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
 

@@ -5,6 +5,10 @@ import { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import {
+  resolveEffectiveWorktreeBase,
+  resolveWorktreeBaseCommitOid
+} from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import {
   foldGitRefNameCase,
   getBranchConflictKind,
   getBranchConflictKindStrict,
@@ -56,20 +60,29 @@ export async function canCheckoutExistingLocalBranch(
   explicitReuse = false
 ): Promise<boolean> {
   let localHead = ''
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}^{commit}`],
-      { cwd: repoPath, ...gitOptions }
-    )
-    localHead = stdout.trim()
-  } catch (error) {
-    if (explicitReuse && !(error instanceof Error && 'code' in error && error.code === 1)) {
-      throw error
+  if (explicitReuse) {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}^{commit}`],
+        { cwd: repoPath, ...gitOptions }
+      )
+      localHead = stdout.trim()
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 1)) {
+        throw error
+      }
+      return false
     }
-    return false
-  }
-  if (explicitReuse && !localHead) {
-    return false
+    if (!localHead) {
+      return false
+    }
+  } else {
+    // Implicit reuse requires the exact local branch ref and commit, never a tag named `refs/heads/<branch>`.
+    localHead =
+      (await resolveWorktreeBaseCommitOid(repoPath, `refs/heads/${branchName}`, gitOptions)) ?? ''
+    if (!localHead) {
+      return false
+    }
   }
   const hasExactBranchRef = async (name: string): Promise<boolean> => {
     // Loose refs can resolve aliases on case-insensitive filesystems; require Git's stored spelling.
@@ -85,19 +98,23 @@ export async function canCheckoutExistingLocalBranch(
       `Branch "${branchName}" resolves to a differently named ref. Select its exact branch name, or turn off Reuse branch.`
     )
   }
-  if (!explicitReuse && normalizeLocalBranchName(baseBranch) !== branchName) {
-    if (!localHead) {
+  if (!explicitReuse) {
+    // Always compare against the resolved base commit so a local branch named after a tracking ref or OID cannot bypass the check.
+    let baseHead: string | null = null
+    try {
+      const resolved = await resolveEffectiveWorktreeBase(
+        repoPath,
+        baseBranch,
+        undefined,
+        gitOptions
+      )
+      baseHead =
+        resolved.effectiveBaseOid ??
+        (await resolveWorktreeBaseCommitOid(repoPath, resolved.effectiveBase, gitOptions))
+    } catch {
       return false
     }
-    try {
-      const { stdout } = await gitExecFileAsync(
-        ['rev-parse', '--verify', '--quiet', `${baseBranch}^{commit}`],
-        { cwd: repoPath, ...gitOptions }
-      )
-      if (stdout.trim() !== localHead) {
-        return false
-      }
-    } catch {
+    if (!baseHead || baseHead !== localHead) {
       return false
     }
   }

@@ -14,6 +14,8 @@ vi.mock('../discovery/wsl-installation', () => ({
 }))
 vi.mock('../discovery/wsl-discovery-change', () => ({ notifyWslDiscoveryChanged: vi.fn() }))
 
+// Its own distro: in a shared worker the gate's stop notes for another file's distro outlive it.
+const DISTRO = 'RecheckDistro'
 let running: string[] = []
 const spawned: string[][] = []
 
@@ -33,7 +35,7 @@ beforeEach(() => {
   vi.mocked(runProcess).mockImplementation(async (spec) => {
     const args = [...(spec.args ?? [])]
     spawned.push(args)
-    const listed = args.includes('--running') ? running : ['Ubuntu']
+    const listed = args.includes('--running') ? running : [DISTRO]
     const bytes = listOutput(listed)
     return { code: 0, signal: null, stdout: '', stdoutBytes: bytes, stderr: '', timedOut: false }
   })
@@ -70,10 +72,10 @@ it('keeps a stopped distro down and drains its deferral once started elsewhere',
   let clock = 0
   const recheck = createWslStoppedDistroRecheck(() => clock)
   const verify = vi.fn()
-  deferUntilWslDistroRunning('Ubuntu', 'wsl-orcad-liveness:ubuntu', verify)
+  deferUntilWslDistroRunning(DISTRO, 'wsl-orcad-liveness:recheck', verify)
   await recheck(true)
   expect(verify).not.toHaveBeenCalled()
-  running = ['Ubuntu']
+  running = [DISTRO]
   clock += WSL_STOPPED_DISTRO_RECHECK_MS
   await recheck(true)
   expect(verify).toHaveBeenCalledTimes(1)

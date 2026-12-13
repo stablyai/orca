@@ -135,7 +135,10 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
-      isMainWorktree: worktree.isMainWorktree
+      isMainWorktree: worktree.isMainWorktree,
+      isRuntimeUnreachable:
+        foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable,
+      isRenaming: foundation.titleRenaming
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,

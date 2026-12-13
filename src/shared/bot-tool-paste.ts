@@ -90,16 +90,16 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
       return null
     }
     return Object.entries(block).flatMap(([name, entry]) => {
-      const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
       return read ? [read] : []
     })
   }
-  const single = agentMcpConfigEntry('', root, 'mcp-json')
+  const single = agentMcpConfigEntry('', root, 'pasted-json')
   if (single) {
     return [single]
   }
   return Object.entries(root).flatMap(([name, entry]) => {
-    const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+    const read = agentMcpConfigEntry(name, entry, 'pasted-json')
     return read ? [read] : []
   })
 }

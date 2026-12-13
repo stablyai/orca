@@ -74,7 +74,7 @@ export function isConsentEnvOverridden(): boolean {
   return resolveEnvOverride() !== null
 }
 
-export function resolveConsent(settings: GlobalSettings): ConsentState {
+export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): ConsentState {
   const envOverride = resolveEnvOverride()
   if (envOverride) {
     return envOverride

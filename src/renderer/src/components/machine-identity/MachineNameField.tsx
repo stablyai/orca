@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { MACHINE_NAME_MAX_LENGTH } from '../../../../shared/remote-runtime/host-metadata/machine-name'
 import { DebouncedSettingsTextInput } from '../settings/form-controls/DebouncedSettingsTextInput'
 import { usePublishedMachineName } from './use-published-machine-name'
+import { appStoreActions } from '@/store/actions'
 
 type MachineNameFieldProps = {
   /** Distinct per mount so two surfaces in one DOM never share an input id. */
@@ -20,7 +21,7 @@ export function MachineNameField({
 }: MachineNameFieldProps): React.JSX.Element | null {
   const t = useTranslate()
   const machineName = useAppStore((s) => s.settings?.machineName ?? '')
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const publishedMachineName = usePublishedMachineName(machineName)
   const descriptionId = `${id}-description`
 
