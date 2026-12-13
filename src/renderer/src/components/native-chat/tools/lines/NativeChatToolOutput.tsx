@@ -14,7 +14,7 @@ import {
   nativeChatToolFullPayload,
   nativeChatToolOutputPartialSizes
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
-import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
+import { useNativeChatJournalOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 
 /** Read full output from its owning host on request; keep expansion state independent of live revisions. */
 export function NativeChatToolOutput({
@@ -23,7 +23,7 @@ export function NativeChatToolOutput({
   body: NativeChatToolResultBlock
 }): React.JSX.Element {
   const t = useTranslate()
-  const owner = useNativeChatVisualOwner()
+  const owner = useNativeChatJournalOwner()
   const [expanded, setExpanded] = useState(false)
   const [detail, setDetail] = useState<{
     body: NativeChatToolResultBlock

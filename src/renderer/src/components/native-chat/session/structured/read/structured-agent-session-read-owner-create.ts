@@ -136,6 +136,25 @@ export function createReadOwner(
     commandCredit,
     invalidateOlderPages
   })
+  const preferredReader = (): StructuredAgentSessionReadEffects | undefined =>
+    [...activations.values()].find((effects) => effects.showsPromptSuggestions !== false) ??
+    activations.values().next().value
+  const restartRead = (effects?: StructuredAgentSessionReadEffects): void => {
+    transport.stop()
+    releaseStaging(false)
+    if (effects) {
+      if (getWorkingSnapshot().state.epoch !== null) {
+        beginStaging()
+      }
+      transport.start(effects)
+    }
+  }
+  const reconcileReader = (before: StructuredAgentSessionReadEffects | undefined): void => {
+    const after = preferredReader()
+    if (!before || !after || before.showsPromptSuggestions !== after.showsPromptSuggestions) {
+      restartRead(after)
+    }
+  }
   // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
   const replyTextListeners = new Set<() => void>()
   const replyTextShown = (): boolean =>
@@ -218,36 +237,27 @@ export function createReadOwner(
       const token = Symbol(sessionId)
       shownAsTranscript ||= effects.showsReplyText === true
       const before = replyTextShown()
+      const reader = preferredReader()
       activations.set(token, effects)
-      if (activations.size === 1) {
-        if (getWorkingSnapshot().state.epoch !== null) {
-          beginStaging()
-        }
-        transport.start(effects)
-      }
+      reconcileReader(reader)
       noteReaders(before)
       return () => {
         const wasShown = replyTextShown()
+        const previousReader = preferredReader()
         activations.delete(token)
+        reconcileReader(previousReader)
         noteReaders(wasShown)
         if (activations.size === 0) {
-          transport.stop()
-          releaseStaging(false)
           deleteIfUnused()
         }
       }
     },
     resync: () => {
-      const effects = activations.values().next().value
+      const effects = preferredReader()
       if (!effects) {
         return
       }
-      transport.stop()
-      releaseStaging(false)
-      if (getWorkingSnapshot().state.epoch !== null) {
-        beginStaging()
-      }
-      transport.start(effects)
+      restartRead(effects)
     },
     dispose: () => {
       disposed = true

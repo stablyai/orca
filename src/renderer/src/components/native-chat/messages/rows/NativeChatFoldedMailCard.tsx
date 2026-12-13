@@ -1,3 +1,4 @@
+import { useOpenCodexWorkerSender } from '../agent-senders/use-open-codex-worker-sender'
 import { Fragment, memo, useContext, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -248,6 +249,7 @@ function FoldedMailMessageRow({
   const resolvedName = useAgentMessageSenderName(item.sender, worktreeId, target)
   const label = foldedMailSenderLabel(item.sender, resolvedName, fallback)
   const opens = useAgentMessageSenderOpens(item.sender, worktreeId, target)
+  const openPanel = useOpenCodexWorkerSender(item.sender, target, undefined, item.completion)
   const hasBody = item.body.length > 0
   const bodyShown = hasBody && (open || findActive)
   return (
@@ -284,7 +286,7 @@ function FoldedMailMessageRow({
             botTileClassName={BOT_ROW_TILE}
           />
         </span>
-        {opens && worktreeId ? (
+        {openPanel || (opens && worktreeId) ? (
           <button
             type="button"
             aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', {
@@ -292,15 +294,20 @@ function FoldedMailMessageRow({
             })}
             title={label}
             className="relative shrink-0 rounded-sm font-medium whitespace-nowrap text-chat-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() =>
-              void openAgentMessageSender(
-                from,
-                item.sender,
-                worktreeId,
-                target,
-                undefined,
-                resolvedName
-              )
+            onClick={
+              openPanel ??
+              (() => {
+                if (worktreeId) {
+                  void openAgentMessageSender(
+                    from,
+                    item.sender,
+                    worktreeId,
+                    target,
+                    undefined,
+                    resolvedName
+                  )
+                }
+              })
             }
           >
             {label}

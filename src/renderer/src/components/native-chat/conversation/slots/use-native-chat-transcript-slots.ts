@@ -43,6 +43,7 @@ export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
   agentName,
+  showCodexWorkers,
   ...input
 }: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
@@ -245,6 +246,7 @@ export function useNativeChatTranscriptSlots({
       liveReasoningId,
       forkOffer,
       workers,
+      showCodexWorkers,
       leavingTurnKeys,
       botAnswers,
       botChat,
@@ -264,6 +266,7 @@ export function useNativeChatTranscriptSlots({
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,
+      showCodexWorkers,
       expandedTurnKeys,
       imageSources,
       forkOffer,

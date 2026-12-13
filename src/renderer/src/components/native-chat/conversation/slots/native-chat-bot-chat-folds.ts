@@ -16,6 +16,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
+import { nativeChatCodexWorkerSlots } from './native-chat-codex-worker-slots'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
@@ -109,7 +110,14 @@ export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
+    | 'botChat'
+    | 'workers'
+    | 'messages'
+    | 'showCodexWorkers'
+    | 'typography'
+    | 'foldedRequestMail'
+    | 'timedRows'
+    | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
   const withQuestions = slots.map((slot) => {
@@ -127,7 +135,7 @@ export function nativeChatGroupedSlots(
     }
   })
   if (!input.botChat) {
-    return withQuestions
+    return input.showCodexWorkers ? nativeChatCodexWorkerSlots(withQuestions, input) : withQuestions
   }
   return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }

@@ -82,6 +82,7 @@ export type EarlyAgentLaunchTab = {
 export type AgentLaunchView = {
   early: EarlyAgentLaunchTab | null
   presentation: AgentLaunchParams['presentation']
+  noTab?: true
 }
 
 export function withPlacement(result: AgentLaunchResult, view: AgentLaunchView): AgentLaunchResult {
@@ -123,6 +124,7 @@ export async function publishAgentLaunchTabEarly(
   if (
     params.target.kind !== 'existing' ||
     params.reuseTerminal ||
+    params.noTab ||
     // An explicit chat's tab is the session's; a refusal is answered after admission, not here.
     params.surface === 'chat' ||
     !readsEarlyLaunchTab(context) ||

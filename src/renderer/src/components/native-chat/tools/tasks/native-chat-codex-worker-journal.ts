@@ -1,0 +1,164 @@
+import { useMemo } from 'react'
+import { useCodexWorkerPreviewHistory } from './use-codex-worker-preview-history'
+import { scopeCodexWorkerRoster } from './native-chat-codex-worker-roster'
+import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
+import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { compareAgentJournalItems } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
+import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { projectStructuredItemToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  isSubagentGroupBlock,
+  type NativeChatMessage,
+  type NativeChatSubagentEntry
+} from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
+import type { NativeChatPreviewWorker } from '../../subagents/native-chat-open-subagent'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useStructuredAgentSessionRead } from '../../session/structured/read/use-structured-agent-session-read'
+
+export function codexWorkerSubagentEntry(
+  worker: NativeChatPreviewWorker,
+  options?: AgentJournalSubmission['options']
+): NativeChatSubagentEntry {
+  return {
+    id: worker.dispatchId,
+    label: worker.title,
+    agentType: 'Codex',
+    model: options?.model,
+    effort: options?.effort,
+    state: worker.state,
+    startedAt: worker.startedAt,
+    settledAt: worker.settledAt ?? undefined,
+    lastMessage:
+      worker.state === 'working'
+        ? (worker.progressNote ?? undefined)
+        : (worker.summary ?? undefined)
+  }
+}
+
+export function useCodexWorkerJournalTarget(
+  worker: NativeChatPreviewWorker,
+  coordinator: RuntimeClientTarget
+): RuntimeClientTarget | null {
+  const { host, hostEnvironmentId } = worker
+  return useMemo(() => {
+    if (host === 'local') {
+      return coordinator
+    }
+    // A paired coordinator's pairing IDs aren't the desktop's.
+    return coordinator.kind === 'local' && hostEnvironmentId
+      ? { kind: 'environment', environmentId: hostEnvironmentId }
+      : null
+  }, [coordinator, host, hostEnvironmentId])
+}
+
+export function codexWorkerDispatchJournal(
+  items: readonly AgentJournalRenderItem[],
+  dispatchId: string,
+  submissions: readonly AgentJournalSubmission[] = []
+) {
+  const task = items.find(
+    (item) =>
+      item.body.kind === 'message' &&
+      item.body.role === 'user' &&
+      item.body.from?.orchestration?.message === 'task' &&
+      item.body.from.orchestration.dispatchId === dispatchId
+  )
+  const turn =
+    task && items.findLast((item) => readAgentJournalTurn(item.body)?.userItemId === task.itemId)
+  const lifecycle = readAgentJournalTurn(turn?.body)
+  const nextTurn =
+    turn &&
+    items.find(
+      (item) =>
+        compareAgentJournalItems(item, turn) > 0 &&
+        item.agentId === undefined &&
+        readAgentJournalTurn(item.body)?.turnId !== undefined &&
+        readAgentJournalTurn(item.body)?.turnId !== lifecycle?.turnId
+    )
+  const prompt =
+    task?.body.kind === 'message'
+      ? agentMessageTranscriptText(task.body.blocks, task.body.from, task.shortened)
+      : ''
+  const scoped = turn
+    ? items.filter((item) =>
+        item.turnScope?.kind === 'turn'
+          ? item.turnScope.turnItemId === turn.itemId
+          : item.body.kind === 'agent-start' &&
+            item.agentId === undefined &&
+            compareAgentJournalItems(item, turn) > 0 &&
+            (!nextTurn || compareAgentJournalItems(item, nextTurn) < 0)
+      )
+    : []
+  const roster = turn ? scopeCodexWorkerRoster(items, turn, scoped) : undefined
+  const rows = scoped.flatMap((item) => {
+    const message = item.agentId === undefined && projectStructuredItemToNativeChat(item)
+    return message ? codexWorkerTranscriptRow(message) : []
+  })
+  return {
+    taskFound: task !== undefined,
+    options: task
+      ? submissions.find(
+          (submission) => agentJournalSubmissionKey(submission.clientMessageId) === task.itemId
+        )?.options
+      : undefined,
+    turnId: lifecycle?.turnId,
+    lifecycle,
+    turnItemId: turn?.itemId,
+    prompt,
+    rows,
+    turnItems: roster?.items ?? scoped,
+    missingRoster: roster?.missingRoster ?? false
+  }
+}
+
+export function codexWorkerTranscriptRows(messages: readonly NativeChatMessage[]) {
+  return messages.flatMap(codexWorkerTranscriptRow)
+}
+
+function codexWorkerTranscriptRow(message: NativeChatMessage) {
+  const text = message.role === 'assistant' ? nativeChatProseToMarkdown(message.blocks) : ''
+  const tools = message.blocks.filter(
+    (block) => block.type === 'tool-call' || block.type === 'tool-result'
+  )
+  const groups = message.blocks.filter(isSubagentGroupBlock)
+  return text || tools.length || groups.length || message.agentStartDispatchId
+    ? [{ id: message.id, text, tools, groups }]
+    : []
+}
+
+export function useCodexWorkerDispatchJournal(
+  sessionId: string,
+  target: RuntimeClientTarget,
+  dispatchId: string,
+  isVisible: boolean,
+  showsReplyText = true
+) {
+  const read = useStructuredAgentSessionRead({
+    sessionId,
+    target,
+    isVisible,
+    isViewed: false,
+    showsReplyText,
+    showsPromptSuggestions: false
+  })
+  const journal = useMemo(
+    () => codexWorkerDispatchJournal(read.state.items, dispatchId, read.state.submissions),
+    [read.state.items, dispatchId, read.state.submissions]
+  )
+  const working =
+    read.state.working === true &&
+    journal.turnItemId !== undefined &&
+    journal.turnItemId === read.state.latestTurn?.itemId
+  const history = useCodexWorkerPreviewHistory(
+    read,
+    dispatchId,
+    isVisible,
+    !journal.taskFound || journal.missingRoster
+  )
+  return { ...journal, working, read, history }
+}

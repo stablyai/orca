@@ -55,7 +55,9 @@ export function createReadOwnerTransport(
       apply({ type: 'loading' })
     }
     const transport = startStructuredAgentSessionReadTransport({
-      showsPromptSuggestions: nativeChatShowsPromptSuggestions(effects.getState().settings),
+      showsPromptSuggestions:
+        effects.showsPromptSuggestions ??
+        nativeChatShowsPromptSuggestions(effects.getState().settings),
       replyText: getReplyText(),
       subscribeRetryNow: effects.subscribeRetryNow,
       applyRequests: apply,

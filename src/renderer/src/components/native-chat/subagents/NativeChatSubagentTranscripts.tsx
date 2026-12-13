@@ -30,6 +30,7 @@ import {
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
+import { NativeChatCodexWorkerPreview } from '../tools/tasks/NativeChatCodexWorkerPreview'
 
 /** Where focus goes once the sheet closes: what opened it, else its roster entry or strip row, else the composer. */
 function returnFocusTarget(
@@ -96,7 +97,8 @@ export function NativeChatSubagentTranscripts({
   // A terminal chat's waiting prompt is always its main agent's.
   const waiting =
     host?.waiting !== undefined ? host.waiting : props.awaitingInput ? null : undefined
-  const openId = useNativeChatOpenSubagent(paneKey)?.agentId ?? null
+  const openSheet = useNativeChatOpenSubagent(paneKey)
+  const openId = openSheet?.agentId ?? null
   const open = useCallback(
     (agentId: string | null) => openNativeChatSubagent(paneKey, agentId),
     [paneKey]
@@ -202,28 +204,37 @@ export function NativeChatSubagentTranscripts({
           titleId={titleId}
           onClose={() => open(null)}
         >
-          {/* `/btw` forks from the conversation, never from a subagent's rows. */}
-          <NativeChatSideChatForkPointContext value={undefined}>
-            <NativeChatInSubagentSheet value>
-              {/* The conversation's waiting mail draws in the conversation, not in a subagent's rows. */}
-              <NativeChatWaitingAgentMailRowsContext value={null}>
-                <NativeChatMessageList
-                  key={openId}
-                  session={props.session}
-                  journalItems={props.journalItems}
-                  journalSubmissions={props.journalSubmissions}
-                  journalLatestTurn={props.journalLatestTurn}
-                  subagentRoster={props.subagentRoster}
-                  subagentView={shown}
-                  isVisible={isVisible}
-                  isWorking={false}
-                  expandSignal={props.expandSignal}
-                  structuredAttachments={props.structuredAttachments}
-                  runtimeContext={props.runtimeContext}
-                />
-              </NativeChatWaitingAgentMailRowsContext>
-            </NativeChatInSubagentSheet>
-          </NativeChatSideChatForkPointContext>
+          {openSheet?.workerPreview ? (
+            <NativeChatCodexWorkerPreview
+              key={openSheet.workerPreview.worker.dispatchId}
+              preview={openSheet.workerPreview}
+              isVisible={isVisible}
+              titleId={titleId}
+              onClose={() => open(null)}
+            />
+          ) : (
+            <NativeChatSideChatForkPointContext value={undefined}>
+              <NativeChatInSubagentSheet value>
+                {/* The conversation's waiting mail draws in the conversation, not in a subagent's rows. */}
+                <NativeChatWaitingAgentMailRowsContext value={null}>
+                  <NativeChatMessageList
+                    key={openId}
+                    session={props.session}
+                    journalItems={props.journalItems}
+                    journalSubmissions={props.journalSubmissions}
+                    journalLatestTurn={props.journalLatestTurn}
+                    subagentRoster={props.subagentRoster}
+                    subagentView={shown}
+                    isVisible={isVisible}
+                    isWorking={false}
+                    expandSignal={props.expandSignal}
+                    structuredAttachments={props.structuredAttachments}
+                    runtimeContext={props.runtimeContext}
+                  />
+                </NativeChatWaitingAgentMailRowsContext>
+              </NativeChatInSubagentSheet>
+            </NativeChatSideChatForkPointContext>
+          )}
         </NativeChatSubagentSheet>
       ) : null}
     </NativeChatToolRunWindowProvider>

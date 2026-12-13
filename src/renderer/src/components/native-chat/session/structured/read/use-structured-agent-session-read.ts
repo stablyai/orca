@@ -32,6 +32,7 @@ export function useStructuredAgentSessionRead(args: {
   isViewed?: boolean
   /** Draws reply and reasoning text (a transcript), so a shown window takes live text. */
   showsReplyText?: boolean
+  showsPromptSuggestions?: boolean
 }) {
   const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
@@ -40,8 +41,9 @@ export function useStructuredAgentSessionRead(args: {
   const observationKey = structuredAttentionReadObservation(snapshot.state)
   const lastView = useRef<{ owner: typeof owner; observationKey: string } | null>(null)
   // Read at start; a change re-runs the read so the host learns whether this reader shows them.
-  const showsPromptSuggestions = useAppStore((state) =>
-    nativeChatShowsPromptSuggestions(state.settings)
+  const showsPromptSuggestions = useAppStore(
+    (state) =>
+      args.showsPromptSuggestions !== false && nativeChatShowsPromptSuggestions(state.settings)
   )
 
   useEffect(() => {
@@ -49,6 +51,7 @@ export function useStructuredAgentSessionRead(args: {
       return owner.activate({
         getState: useAppStore.getState,
         showsReplyText,
+        showsPromptSuggestions,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })

@@ -1,0 +1,52 @@
+import { useContext } from 'react'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  openNativeChatWorkerPreview,
+  type NativeChatWorkerPreview
+} from '../../subagents/native-chat-open-subagent'
+import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
+import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
+import {
+  codexWorkerSubagentEntry,
+  useCodexWorkerDispatchJournal
+} from './native-chat-codex-worker-journal'
+import { codexDispatchChildActivity } from './native-chat-codex-dispatch-children'
+
+export function NativeChatCodexDispatchChildRow({
+  rowId,
+  preview,
+  target,
+  isVisible
+}: {
+  rowId: string
+  preview: NativeChatWorkerPreview
+  target: RuntimeClientTarget
+  isVisible: boolean
+}): React.JSX.Element {
+  const host = useContext(NativeChatSubagentSheetHost)
+  const { worker } = preview
+  const journal = useCodexWorkerDispatchJournal(
+    worker.chatSessionId!,
+    target,
+    worker.dispatchId,
+    isVisible
+  )
+  const current = codexDispatchChildActivity(worker, journal)
+  return (
+    <div data-native-chat-row={rowId}>
+      <NativeChatSubagentRun
+        disclosureId={rowId}
+        block={{
+          type: 'subagent-group',
+          groupId: rowId,
+          agents: [codexWorkerSubagentEntry(current, journal.options)]
+        }}
+        onOpenSubagent={
+          host
+            ? () => openNativeChatWorkerPreview(host.paneKey, { ...preview, worker: current })
+            : undefined
+        }
+      />
+    </div>
+  )
+}

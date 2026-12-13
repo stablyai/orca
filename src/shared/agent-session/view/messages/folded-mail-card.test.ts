@@ -8,7 +8,8 @@ import {
   FOLDED_MAIL_ICON_LIMIT,
   foldedMailCard,
   foldedMailSenderLabel,
-  isSelfNamedScriptSender
+  isSelfNamedScriptSender,
+  successfulWorkerMailReport
 } from './folded-mail-card'
 
 type TestMailEntry = {
@@ -17,6 +18,7 @@ type TestMailEntry = {
   type: string
   subject: string
   body?: string
+  payload?: string
 }
 
 function buildFoldedPayload(
@@ -40,6 +42,12 @@ function buildFoldedPayload(
       lines.push(entry.body)
       bodyRange = [bodyStart, bodyStart + entry.body.length]
     }
+    let payloadRange: readonly [number, number] | undefined
+    if (entry.payload) {
+      const payloadStart = offset + lines.join('\n').length + 1 + 'Payload: '.length
+      lines.push(`Payload: ${entry.payload}`)
+      payloadRange = [payloadStart, payloadStart + entry.payload.length]
+    }
     lines.push(`[Reply: orca orchestration reply --id ${entry.id} --body "..."]`)
     lines.push('─'.repeat(60))
     text = `${text}\n\n${lines.join('\n')}`
@@ -49,7 +57,8 @@ function buildFoldedPayload(
       from: entry.from,
       content: {
         subject: subjectRange,
-        ...(bodyRange ? { body: bodyRange } : {})
+        ...(bodyRange ? { body: bodyRange } : {}),
+        ...(payloadRange ? { payload: payloadRange } : {})
       }
     }
   })
@@ -83,6 +92,32 @@ function makeSender(
     ...extra
   }
 }
+
+it('extracts a complete report only from single successful worker mail', () => {
+  const sender = makeSender('term_worker', 'Worker', { agent: 'codex' })
+  const report = {
+    id: 'm1',
+    from: sender.party.address,
+    type: 'worker_done',
+    subject: 'Story ready',
+    body: 'Here is the full story.',
+    payload: '{"taskId":"t1","dispatchId":"d1","outcome":"succeeded"}'
+  }
+  const read = (entries: TestMailEntry[], shortened = false) => {
+    const { blocks, from } = buildFoldedPayload([sender], entries)
+    return successfulWorkerMailReport(blocks, from, shortened)
+  }
+  expect(read([report])).toEqual({
+    taskId: 't1',
+    dispatchId: 'd1',
+    runId: 'run_1',
+    from: 'term_worker',
+    text: 'Story ready\n\nHere is the full story.'
+  })
+  expect(read([report], true)).toBeNull()
+  expect(read([report, { ...report, id: 'm2', type: 'question' }])).toBeNull()
+  expect(read([{ ...report, payload: report.payload.replace('succeeded', 'failed') }])).toBeNull()
+})
 
 describe('foldedMailCard', () => {
   it('returns null for a single orchestration message or non-mail source', () => {

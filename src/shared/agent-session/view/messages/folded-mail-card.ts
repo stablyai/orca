@@ -1,9 +1,10 @@
+import { parseWorkerMailPayload, type WorkerMailCompletion } from './worker-mail-completion'
 import type {
   AgentMessageSender,
   AgentMessageSource,
   OrchestrationMailMessage
 } from '../../journal/agent-session-message-source'
-import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { parseOrcaSessionAddress } from '../../identity/orca-session-address'
 import { isTerminalHandle } from '../../../terminal/terminal-handle-prefix'
 import { BOT_ITEM_MAIL_SENDER } from '../../../bots/bot-item-mail-sender'
@@ -30,6 +31,7 @@ export type FoldedMailItem = Readonly<{
   sender: AgentMessageSender
   type: string | null
   typeLabel: string | null
+  completion?: WorkerMailCompletion
   subject: string
   body: string
 }>
@@ -125,6 +127,55 @@ function extractMessageType(text: string, subjectStart: number): string | null {
   return match?.[1] ?? null
 }
 
+export function singleWorkerMailCompletion(
+  message: Pick<NativeChatMessage, 'blocks' | 'from' | 'shortened'>
+): WorkerMailCompletion | undefined {
+  const notice = message.from?.orchestration
+  const block = message.blocks.length === 1 ? message.blocks[0] : undefined
+  const member =
+    notice?.message === 'mail-notice' && notice.messages.length === 1
+      ? notice.messages[0]
+      : undefined
+  return member && block?.type === 'text'
+    ? extractMailItemFields(block.text, member, message.shortened === true).completion
+    : undefined
+}
+
+/** A standalone, successful completion notice that a worker row can display in full. */
+export function successfulWorkerMailReport(
+  blocks: readonly NativeChatBlock[],
+  from: AgentMessageSource,
+  shortened: boolean
+): { dispatchId: string; taskId: string; runId: string; from: string; text: string } | null {
+  const notice = from.orchestration
+  const block = blocks[0]
+  if (
+    shortened ||
+    notice?.message !== 'mail-notice' ||
+    notice.messages.length !== 1 ||
+    blocks.length !== 1 ||
+    block?.type !== 'text'
+  ) {
+    return null
+  }
+  const mail = notice.messages[0]!
+  const content = mail.content
+  const text = block.text
+  if (!content) {
+    return null
+  }
+  const type = extractMessageType(text, content.subject[0])
+  const subject = sliceRange(text, content.subject, text.length, false)
+  const body = sliceRange(text, content.body, text.length, false)
+  const payload = sliceRange(text, content.payload, text.length, false)
+  const completion = parseWorkerMailPayload(type, payload, mail, true)
+  if (subject && body && completion?.outcome === 'succeeded') {
+    const { dispatchId, taskId, runId, from: sender } = completion
+    return { dispatchId, taskId, runId, from: sender, text: `${subject}\n\n${body}` }
+  }
+  return null
+}
+
 function formatMessageTypeLabel(type: string | null): string | null {
   if (!type) {
     return null
@@ -136,7 +187,7 @@ function extractMailItemFields(
   text: string | null,
   member: OrchestrationMailMessage,
   shortened: boolean
-): { type: string | null; subject: string; body: string } {
+): { type: string | null; subject: string; body: string; completion?: WorkerMailCompletion } {
   if (!text || !member.content) {
     return { type: null, subject: '', body: '' }
   }
@@ -157,7 +208,8 @@ function extractMailItemFields(
   return {
     type,
     subject,
-    body: bodyParts.join('\n\n')
+    body: bodyParts.join('\n\n'),
+    completion: parseWorkerMailPayload(type, rawPayload, member)
   }
 }
 
@@ -209,7 +261,8 @@ export function foldedMailCard(
       type: fields.type,
       typeLabel: formatMessageTypeLabel(fields.type),
       subject: fields.subject,
-      body: fields.body
+      body: fields.body,
+      ...(fields.completion ? { completion: fields.completion } : {})
     }
   })
   const shownSenders = distinctSenders.slice(0, FOLDED_MAIL_ICON_LIMIT)

@@ -182,6 +182,7 @@ export async function commitStructuredAgentSessionCreate(args: {
   /** Whom the chat's tab is for, named by the creator: a client's create the caller's
    *  (`callerTabPerson`), a system create whom it starts the chat for. No one: no tab anywhere. */
   person: NewChatTabPerson
+  noTab?: true
   /** A person's own create (a client's, a launch): whom it acts for is stamped as it is created.
    *  A bot's chat records its own; a worker's person is its Run's. */
   stampsActsFor?: true
@@ -296,6 +297,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   atRest?: true
   /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
   person: NewChatTabPerson
+  noTab?: true
   stampsActsFor?: true
   author?: ChatAuthor
   firstMessage?: StructuredAgentSessionFirstMessage
@@ -308,11 +310,10 @@ export async function createStructuredAgentSessionForWorktree(args: {
   const envelope = args.atRest
     ? { ...args.envelope, payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args) }
     : args.envelope
-  const { signal, beforeDelivery } = args
   // An aborted launch also withdraws the opening message once founding is under way.
-  const deliverable = signal
-    ? () => !signal.aborted && (beforeDelivery?.() ?? true)
-    : beforeDelivery
+  const deliverable = args.signal
+    ? () => !args.signal?.aborted && (args.beforeDelivery?.() ?? true)
+    : args.beforeDelivery
   const prepared = await resolveUncommittedStructuredCreate(
     () =>
       prepareStructuredAgentSessionCreateForWorktree({

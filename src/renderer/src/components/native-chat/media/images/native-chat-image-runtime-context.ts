@@ -204,10 +204,10 @@ function withSshExpectation(
 }
 
 /** Floating pins are addressed by both tab and session identity. */
-export function createNativeChatImageOwnerSelector(tabId: string) {
+export function createNativeChatImageOwnerSelector(tabId: string, workspace?: string | null) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
   return (state: AppState) => {
-    const owner = selectOwner(state)
+    const owner = workspace === undefined ? selectOwner(state) : workspace
     const floatingTab =
       owner && isFloatingWorkspaceId(owner)
         ? firstRegisteredStructuredChatTab(state.unifiedTabsByWorktree[owner], tabId)
@@ -222,8 +222,11 @@ export function createNativeChatImageOwnerSelector(tabId: string) {
 }
 
 /** Keep equal resolved contexts stable without re-deriving routes for unrelated owner inputs. */
-export function createNativeChatImageRuntimeContextSelector(tabId: string) {
-  const selectOwner = createNativeChatImageOwnerSelector(tabId)
+export function createNativeChatImageRuntimeContextSelector(
+  tabId: string,
+  workspace?: string | null
+) {
+  const selectOwner = createNativeChatImageOwnerSelector(tabId, workspace)
   let previousInputs: ReturnType<typeof selectOwner> | undefined
   let baseRoute: NativeChatImageRuntimeContext = null
   let context: NativeChatImageRuntimeContext = null

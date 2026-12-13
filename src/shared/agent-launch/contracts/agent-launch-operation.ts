@@ -24,6 +24,7 @@ export type AgentLaunchFingerprintInput = {
   sessionId?: string
   /** In: unlike the user's default surface, an explicit pick is what the call asks to run. */
   surface?: string
+  noTab?: true
   /** Exclude launchSource, placement and presentation: they change attribution/view, not execution. Replays truthfully retain the first launch's attribution. */
 }
 
@@ -47,7 +48,8 @@ export function computeAgentLaunchFingerprint(input: AgentLaunchFingerprintInput
     // Absent keys are dropped by the canonical form, so every digest without one is unchanged.
     paneKey: input.paneKey,
     sessionId: input.sessionId,
-    surface: input.surface
+    surface: input.surface,
+    noTab: input.noTab
   })
 }
 

@@ -168,6 +168,12 @@ export function NativeChatMessageList({
     timedRows,
     typography,
     agentName: session.agent,
+    showCodexWorkers:
+      session.agent === 'claude' && subagentId === null
+        ? session.returnToLive
+          ? 'history'
+          : 'live'
+        : undefined,
     messages: rows,
     structureMessages,
     unresolvedRowIds: turnRows.unresolvedRowIds,

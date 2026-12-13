@@ -1,3 +1,4 @@
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
@@ -97,6 +98,19 @@ export async function resolveUnlaunchedIntent(
   early: EarlyAgentLaunchTab | null,
   modeOptions: { terminalOnly?: boolean; callerRendersStructured?: boolean } = {}
 ): Promise<{ intent: ResolvedAgentLaunchIntent; decidedMode: AgentLaunchModeReceipt }> {
+  if (
+    params.noTab &&
+    (params.surface !== 'chat' ||
+      params.target.kind !== 'existing' ||
+      params.reuseTerminal ||
+      params.paneKey ||
+      params.presentation === 'focused' ||
+      params.prompt?.delivery === 'draft')
+  ) {
+    throw new AgentLaunchSurfaceUnavailableError(
+      'A launch without a tab requires a fresh chat in an existing workspace, without focus or a draft.'
+    )
+  }
   // Before any workspace exists; a reused terminal already runs its agent, so only new launches refuse.
   if (!params.reuseTerminal) {
     assertTuiAgentLaunchEnabled(
@@ -123,6 +137,12 @@ export async function resolveUnlaunchedIntent(
           }
         )
       : preflight
+  if (params.noTab && decidedMode.mode !== 'structured') {
+    throw new AgentLaunchSurfaceUnavailableError(
+      'The host could not launch this chat without a tab.',
+      decidedMode.reason
+    )
+  }
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
   return { intent, decidedMode }
 }

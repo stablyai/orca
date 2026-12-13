@@ -81,7 +81,12 @@ export function useRecheckNativeChatFileLinksWhenTurnEnds(isWorking: boolean): v
 export function useNativeChatTabFileLinkExistence(
   tabId: string
 ): NativeChatFileLinkExistence | null {
-  const context = useNativeChatFileLinkContext(tabId)
+  return useNativeChatFileLinkExistence(useNativeChatFileLinkContext(tabId))
+}
+
+export function useNativeChatFileLinkExistence(
+  context: ReturnType<typeof useNativeChatFileLinkContext>
+): NativeChatFileLinkExistence | null {
   const worktreeId = context?.worktreeId
   const worktreePath = context?.worktreePath
   // Relative paths are checked where they resolve; files are still addressed from the workspace.

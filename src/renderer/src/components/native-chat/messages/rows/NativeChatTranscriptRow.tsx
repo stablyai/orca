@@ -28,6 +28,7 @@ import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRo
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import { NativeChatCodexWorkerRun } from '../../tools/tasks/NativeChatCodexWorkerRun'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -142,7 +143,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     workRun,
     itemNotes,
     updates,
-    needsYou
+    needsYou,
+    codexWorkerStarts
   } = slot
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
   const members = itemNotes ?? updates ?? [message]
@@ -204,7 +206,13 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
-      {!slot.drawsMessage ? null : updates ? (
+      {!slot.drawsMessage ? null : codexWorkerStarts ? (
+        <NativeChatCodexWorkerRun
+          groupId={message.id}
+          starts={codexWorkerStarts}
+          target={runtimeContext?.target}
+        />
+      ) : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
           foldKey={slot.botUpdateKey}

@@ -81,13 +81,13 @@ const allInputsListed: [UnlistedInput] extends [never] ? true : UnlistedInput = 
 
 void allInputsListed
 
-export function createNativeChatFileLinkContextSelector(tabId: string) {
+export function createNativeChatFileLinkContextSelector(tabId: string, workspace?: string | null) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
   let inputs: unknown[] | null = null
   let context: NativeChatFileLinkContext | null = null
   // Hidden chats still subscribe, so unrelated store writes must not re-resolve directory/owner.
   return (state: NativeChatFileLinkState & Partial<FileLinkContextInputState>) => {
-    const owner = selectOwner(state)
+    const owner = workspace === undefined ? selectOwner(state) : workspace
     const next = [
       owner,
       state.unifiedTabsByWorktree,
@@ -126,7 +126,7 @@ export function resolveNativeChatFileLinkContextForOwner(
     worktreeId,
     worktreePath,
     runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    sourceTabId: terminalTabId,
+    ...(terminalTabId ? { sourceTabId: terminalTabId } : {}),
     ...(pathBase ? { pathBase } : {})
   }
 }

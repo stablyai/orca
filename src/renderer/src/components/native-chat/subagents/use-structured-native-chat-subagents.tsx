@@ -33,7 +33,8 @@ export function useStructuredNativeChatSubagents({
     contextClear: { clears: number }
   }
 }) {
-  const openId = useNativeChatOpenSubagent(paneKey)?.agentId ?? null
+  const openSheet = useNativeChatOpenSubagent(paneKey)
+  const openId = openSheet?.workerPreview ? null : (openSheet?.agentId ?? null)
   const stop = useStructuredSessionTaskStop(sessionId, controller)
   const prompt = controller.prompts[0]
   const background = controller.backgroundTasks
