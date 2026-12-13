@@ -73,7 +73,9 @@ export type WslHookRelayManagerDeps = {
   runInstall: typeof runWslInstallProcess
   waitForSentinel: typeof waitForWslRelaySentinel
   ingest: (envelope: Record<string, unknown>, connectionId: string) => void
-  beginRelaySession?: (connectionId: string) => void
+  beginRelaySession?: (connectionId: string) => number | void
+  markRelaySessionCaughtUp?: (connectionId: string, generation: number) => void
+  endRelaySession?: (connectionId: string, generation: number) => void
   receiveClaudeAgentView?: (body: unknown) => unknown
   /** The guest root a distro's bridge PTY recorded at launch, for that relay's acquisition proof. */
   resolvePaneRoot?: (connectionId: string, distro: string, paneKey: string) => Promise<unknown>
@@ -149,6 +151,10 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     return agentHookServer.ingestRemote(capped as IngestEnvelope, connectionId)
   },
   beginRelaySession: (connectionId) => agentHookServer.beginRemoteRelaySession(connectionId),
+  markRelaySessionCaughtUp: (connectionId, generation) =>
+    agentHookServer.markRemoteRelaySessionCaughtUp(connectionId, generation),
+  endRelaySession: (connectionId, generation) =>
+    agentHookServer.endRemoteRelaySession(connectionId, generation),
   resolvePaneRoot: (connectionId, distro, paneKey) =>
     readBridgePaneRoot(agentHookServer.relayPaneRootIssuer(connectionId), distro, paneKey),
   bindInterruptReconciliation: (mux, connectionId, isCurrent) =>

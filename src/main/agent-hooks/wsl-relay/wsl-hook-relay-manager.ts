@@ -20,7 +20,10 @@ import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import { AGENT_HOOK_REQUEST_REPLAY_METHOD } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { sanitizeWslHookInstanceKey } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
+  sanitizeWslHookInstanceKey,
+  wslHookRelayConnectionId
+} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import {
   recordManagedWslCodexHome,
   wslRuntimeHomePathsEqual
@@ -229,13 +232,18 @@ export class WslHookRelayManager {
   ): Promise<void> {
     const mux = new SshChannelMultiplexer(transport)
     state.mux = mux
+    const connectionId = wslHookRelayConnectionId(state.distro)
+    let sessionGeneration: number | undefined
     wireWslRelayLink({
       requestHandlers: this.deps,
       mux,
       child,
       distro: state.distro,
       ingest: this.idle.noteTraffic(state, this.deps.ingest),
-      beginSession: this.deps.beginRelaySession,
+      beginSession: (id) => {
+        const generation = this.deps.beginRelaySession?.(id)
+        sessionGeneration = typeof generation === 'number' ? generation : undefined
+      },
       receiveClaudeAgentView: (body) =>
         isWslHookRelayAllowed(this.deps) ? (this.deps.receiveClaudeAgentView?.(body) ?? {}) : {},
       warn: this.deps.warn,
@@ -244,6 +252,9 @@ export class WslHookRelayManager {
           return
         }
         state.mux = undefined
+        if (sessionGeneration !== undefined) {
+          this.deps.endRelaySession?.(connectionId, sessionGeneration)
+        }
         const wasRunning = state.phase === 'running'
         if (
           wasRunning &&
@@ -267,7 +278,14 @@ export class WslHookRelayManager {
     this.recovery.scheduleOneShotReinstall(state, REINSTALL_ONE_SHOT_DELAY_MS, () => {
       void maybeRerunWslRelayGuestInstall(this.deps, state)
     })
-    void mux.request(AGENT_HOOK_REQUEST_REPLAY_METHOD).catch(() => {})
+    void mux
+      .request(AGENT_HOOK_REQUEST_REPLAY_METHOD)
+      .then(() => {
+        if (sessionGeneration !== undefined && !this.disposed && state.mux === mux) {
+          this.deps.markRelaySessionCaughtUp?.(connectionId, sessionGeneration)
+        }
+      })
+      .catch(() => {})
   }
   /** Keep retrying failed relaunches while distro-running checks prevent unwanted VM starts. */
   private markFailed(

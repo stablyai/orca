@@ -7,7 +7,7 @@ import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity
 
 type ModelWaitHookEvent = Pick<
   AgentHookEventPayload | IncomingAgentHookEvent,
-  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession'
+  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession' | 'connectionId'
 >
 
 /** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
@@ -46,6 +46,8 @@ type PaneModelWait = {
   clearStall?: () => void
   /** Synthetic wait seeded at startup before pre-restart spooled events arrive. */
   hydrated?: true
+  /** Relay link that last fed this wait; absent for local hooks. */
+  connectionId?: string
 }
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
@@ -143,6 +145,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     delete wait.hydrated
     wait.since = at
     wait.session = session ?? wait.session
+    wait.connectionId = event.connectionId?.trim() || undefined
     if (lead) {
       wait.transcriptPath = event.providerSession?.transcriptPath ?? wait.transcriptPath
     }
@@ -284,7 +287,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (status?.state !== 'working' || status.workingMode === 'monitoring') {
       return this.endModelWait(paneKey)
     }
-    if (wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
+    const blind =
+      wait.connectionId !== undefined && !this.relaySessions.isCaughtUp(wait.connectionId)
+    if (!blind && wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
       rearm(TERMINAL_MODEL_WAIT_MS)
       return
     }
@@ -294,7 +299,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       ? await check(paneKey, {
           since,
           turnKey: wait.turnKey,
-          toolMaybeOpen: wait.tools.size > 0,
+          toolMaybeOpen: blind || wait.tools.size > 0,
           stillWaiting: () => this.modelWaits.get(wait.paneKey) === wait && wait.since === since,
           toolSeenRunning: () => {
             clearWaitStall(wait)

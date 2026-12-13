@@ -101,6 +101,19 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
 
   protected readonly relaySessions = new RelaySessionGenerations()
 
+  /** Call as each relay link starts, before its first envelope. */
+  beginRemoteRelaySession(connectionId: string): number {
+    return this.relaySessions.begin(connectionId)
+  }
+
+  markRemoteRelaySessionCaughtUp(connectionId: string, generation: number): void {
+    this.relaySessions.markCaughtUp(connectionId, generation)
+  }
+
+  endRemoteRelaySession(connectionId: string, generation: number): void {
+    this.relaySessions.end(connectionId, generation)
+  }
+
   private readonly publishRestatedRow = (row: AgentHookEventPayload): void => {
     if (this.server) {
       this.applyRestatedStatus(row)

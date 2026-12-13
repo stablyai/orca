@@ -195,7 +195,9 @@ it('delivers a lone spooled lead PostToolBatch from a fresh relay and app status
 
   // Advance 10s so the spooled batch end (age 5s) is newer than the live PreToolUse and clears tool-1.
   vi.advanceTimersByTime(10_000)
+  const generation = appServer.beginRemoteRelaySession('wsl:Ubuntu')
   appServer.ingestRemote(batchEnvelope!, 'wsl:Ubuntu')
+  appServer.markRemoteRelaySessionCaughtUp('wsl:Ubuntu', generation)
   const stored = appServer.getStatusSnapshot().find((row) => row.paneKey === paneKey)
   expect(stored && 'spooledAgeMs' in stored).toBe(false)
 

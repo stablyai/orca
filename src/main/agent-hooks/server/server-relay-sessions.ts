@@ -13,11 +13,34 @@ export class RelaySessionGenerations {
   private readonly generationByConnectionId = new Map<string, number>()
   /** The pane-root binding issued to each link per pane: the only proof its owners may echo. */
   private readonly paneRootsByConnectionId = new Map<string, Map<string, PaneRootBinding>>()
+  /** Links whose current generation finished replaying its backlog and cached rows. */
+  private readonly caughtUp = new Set<string>()
 
-  begin(connectionId: string): void {
+  begin(connectionId: string): number {
     const key = connectionId.trim()
-    this.generationByConnectionId.set(key, this.generation(key) + 1)
+    const generation = this.generation(key) + 1
+    this.generationByConnectionId.set(key, generation)
     this.paneRootsByConnectionId.delete(key)
+    this.caughtUp.delete(key)
+    return generation
+  }
+
+  markCaughtUp(connectionId: string, generation: number): void {
+    const key = connectionId.trim()
+    if (generation > 0 && this.generation(key) === generation) {
+      this.caughtUp.add(key)
+    }
+  }
+
+  end(connectionId: string, generation: number): void {
+    const key = connectionId.trim()
+    if (this.generation(key) === generation) {
+      this.caughtUp.delete(key)
+    }
+  }
+
+  isCaughtUp(connectionId: string): boolean {
+    return this.caughtUp.has(connectionId.trim())
   }
 
   generation(connectionId: string): number {
