@@ -224,11 +224,21 @@ export async function runUsageLimitContinueSweep(args: {
       const record = deps.host.store.getRecord(id)
       if (record && !cancelsCut(record.usageLimitContinueCancel, cut)) {
         try {
-          await deps.host.store.cancelUsageLimitContinue(id, {
-            turnItemId: cut.turnItemId,
-            resetsAt: cut.resetsAt ?? 0
+          await deps.serialize(id, async () => {
+            const current = activeCut(id, await cold.read(id, true))
+            if (
+              !current ||
+              attemptIdentity(current) !== attemptIdentity(cut) ||
+              !deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, current.turnEndedAt)
+            ) {
+              return
+            }
+            await deps.host.store.cancelUsageLimitContinue(id, {
+              turnItemId: cut.turnItemId,
+              resetsAt: cut.resetsAt ?? 0
+            })
+            deps.publish(id)
           })
-          deps.publish(id)
         } catch (error) {
           deps.host.logger.warn('failed to persist superseded automation usage-limit cancel', {
             scope: 'usage-limit-continue',

@@ -155,6 +155,40 @@ describe('sendDueUsageLimitContinues live-agent cap', () => {
 })
 
 describe('superseded scheduled automation sessions', () => {
+  it('preserves a newer cancellation when the journal advances during a sweep', async () => {
+    const id = 'reused'
+    const old = {
+      turnItemId: 'old',
+      resetsAt: RESET_AT,
+      turnEndedAt: RESET_AT - 1000,
+      chain: 0,
+      fence: 1
+    }
+    const cuts = new Map([[id, old]])
+    const records = new Map([[id, makeRecord(id)]])
+    const { deps, cold, holds } = makeTestHarness({ records, cuts, superseded: new Set([id]) })
+    const newer = { turnItemId: 'new', resetsAt: RESET_AT + 5000 }
+    await runUsageLimitContinueSweep({
+      deps,
+      holds,
+      cold,
+      attempts: new Map(),
+      candidates: [id],
+      activeCut: (_id, read) => read,
+      noteLimitedCut: () => {
+        cuts.set(id, { ...old, ...newer })
+        records.set(id, { ...makeRecord(id), usageLimitContinueCancel: newer })
+      },
+      continuable: () => false,
+      eligible: (
+        _id,
+        _cut
+      ): _cut is HostUsageLimitCut & { resetsAt: number; turnEndedAt: number } => false,
+      publishScheduled: async () => {}
+    })
+    expect(records.get(id)?.usageLimitContinueCancel).toEqual(newer)
+  })
+
   it('reports ended disposition and persists cancel durably across run-history pruning', async () => {
     const id = 'superseded-1'
     const cut: HostUsageLimitCut = {
