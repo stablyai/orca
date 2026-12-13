@@ -204,11 +204,10 @@ describe('wslBridgeMovePrompts', () => {
       ).toEqual([{ distro: 'Ubuntu', projects: 1 }])
     })
 
-    it('counts a project the host already holds under its own id as before', () => {
-      const moved = onHost('dup', '/home/u/dup')
-      expect(wslBridgeMovePrompts(input({ repos: [conflicted, moved], folders: [] }))).toEqual([
-        { distro: 'Ubuntu', projects: 1 }
-      ])
+    it('shows no prompt for a project the host already holds under its own id', () => {
+      // Held whatever its path: the planner lists it as held by id, never as a path conflict.
+      const moved = onHost('dup', '/home/u/elsewhere')
+      expect(wslBridgeMovePrompts(input({ repos: [conflicted, moved], folders: [] }))).toEqual([])
     })
   })
 })

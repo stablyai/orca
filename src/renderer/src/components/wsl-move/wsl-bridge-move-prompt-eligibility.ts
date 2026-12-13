@@ -114,17 +114,16 @@ export function wslBridgeMovableProjectCount(
   const hostRepos = catalog.repos.filter(
     (repo) => repo.executionHostId && hostIds.has(repo.executionHostId) && !repo.connectionId
   )
-  // A repo the host holds under its own id is held, not compared, as in the planner.
+  // A repo the host holds under its own id is held, as in the planner: the move takes nothing.
   const heldIds = new Set(hostRepos.map((repo) => repo.id))
   const movable = new Set(
-    candidates.repoIds.filter((id) => !isWslDriveLegacyGitRepo(catalog.settings, id))
+    candidates.repoIds.filter(
+      (id) => !isWslDriveLegacyGitRepo(catalog.settings, id) && !heldIds.has(id)
+    )
   )
   const conflicts = wslMoveHostPathConflicts(
     catalog.repos.filter(
-      (repo) =>
-        movable.has(repo.id) &&
-        !heldIds.has(repo.id) &&
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      (repo) => movable.has(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     ),
     hostRepos,
     distro,
