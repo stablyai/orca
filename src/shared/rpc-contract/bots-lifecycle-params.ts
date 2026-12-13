@@ -8,6 +8,7 @@ import {
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
+  BOT_MAX_MANAGED_FOLDERS,
   BOT_MAX_MEMBERS,
   BotMemberSchema,
   BotItemsStaleSchema,
@@ -183,6 +184,10 @@ export const BotUpdate = lazyZodSchema(() =>
         telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+        managedFolders: z
+          .array(z.string().min(1).max(4096))
+          .max(BOT_MAX_MANAGED_FOLDERS)
+          .optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.

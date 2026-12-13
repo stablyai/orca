@@ -49,6 +49,7 @@ export function useFileExplorerNameFilter({
   const nameFilterFiles = useRuntimeFileListForWorktree({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
+    rootPathOverride: worktreePath,
     query,
     hostFilterWhenCapped: true
   })
