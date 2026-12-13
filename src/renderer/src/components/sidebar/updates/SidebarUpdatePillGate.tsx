@@ -1,7 +1,9 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeys3 } from '@/store/use-app-store-keys'
 import {
+  classifyAppKind,
   selectHasSidebarUpdatePill,
   selectPillCooldownWakeAt,
   type PillSession
@@ -14,10 +16,24 @@ const SidebarUpdatePill = lazy(() =>
 export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate() {
   const [session, setSession] = useState<PillSession | null>(null)
   const [rev, setRev] = useState(0)
-  const show = useAppStore(
-    useCallback((s) => selectHasSidebarUpdatePill(s, session, undefined, rev), [session, rev])
+  const hasAppUpdate = useAppStoreKeys3(
+    'updateStatus',
+    'dismissedUpdateVersion',
+    'updateUserInitiatedCycle',
+    (status, dismissed, initiated) =>
+      !!classifyAppKind(status, dismissed, initiated, isPairedWebClientWindow())
   )
-  const wakeAt = useAppStore(useCallback((s) => selectPillCooldownWakeAt(s, undefined, rev), [rev]))
+  const show = useAppStoreKey(
+    'agentCliUpdates',
+    useCallback(
+      (hosts) => selectHasSidebarUpdatePill(hasAppUpdate, hosts, session, undefined, rev),
+      [hasAppUpdate, session, rev]
+    )
+  )
+  const wakeAt = useAppStoreKey(
+    'agentCliUpdates',
+    useCallback((hosts) => selectPillCooldownWakeAt(hosts, rev), [rev])
+  )
   useEffect(() => {
     if (!wakeAt) {
       return

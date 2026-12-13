@@ -63,7 +63,12 @@ function chk(
     updateUserInitiatedCycle: false,
     agentCliUpdates: hosts
   }
-  expect(model.selectHasSidebarUpdatePill(st, null, { isWeb: web, mem, now: 1e6 })).toBe(!!exp)
+  expect(
+    model.selectHasSidebarUpdatePill(!!model.classifyAppKind(s, dis, false, web), hosts, null, {
+      mem,
+      now: 1e6
+    })
+  ).toBe(!!exp)
   expect(
     model.deriveSidebarUpdatePillView(st, groups, null, mem, { now: 1e6, isWeb: web })
   ).toEqual(exp ? expect.objectContaining(exp) : null)
@@ -245,9 +250,13 @@ describe('SidebarUpdatePill', () => {
     window.localStorage.clear()
     model.resetPillMemoryCache()
     setSt({ updateStatus: IDLE, agentCliUpdates: H([X]) })
-    expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(true)
+    expect(model.selectHasSidebarUpdatePill(false, useAppStore.getState().agentCliUpdates)).toBe(
+      true
+    )
     writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\ncodex\n2'] })
-    expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(false)
+    expect(model.selectHasSidebarUpdatePill(false, useAppStore.getState().agentCliUpdates)).toBe(
+      false
+    )
   })
 
   it('refreshes mounted pill on cooldown expiry and Later alongside required Orca update', async () => {
