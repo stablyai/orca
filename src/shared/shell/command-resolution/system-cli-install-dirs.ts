@@ -29,7 +29,8 @@ export function getSystemCliInstallDirectories(
     join(homePath, '.opencode', 'bin'),
     join(homePath, '.vite-plus', 'bin'),
     join(homePath, '.grok', 'bin'),
-    join(homePath, '.minimax-code', 'bin')
+    join(homePath, '.minimax-code', 'bin'),
+    join(homePath, '.stepcode', 'bin')
   )
   if (platform === 'darwin') {
     // MacPorts last, matching the seed; ungated since a lookup miss costs the same stat as the seed's `port` gate.
