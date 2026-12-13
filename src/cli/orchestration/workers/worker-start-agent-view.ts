@@ -1,3 +1,5 @@
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {
   formatAgentFieldsText,
   renderOrchestrationArgv,
@@ -102,7 +104,9 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         workspace: findEffectId(value.effects, 'worktree'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,
-        warning: value.lastError ? undefined : value.warning,
+        warning: value.warning
+          ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) || undefined
+          : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.
         residualResources:
           value.state !== 'ready' && !unobserved && residual.length ? residual : undefined,

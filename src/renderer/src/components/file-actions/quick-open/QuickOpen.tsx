@@ -266,12 +266,12 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       />
       <CommandList className="p-2">
         {!isSymbolMode && recentError ? (
-          <div role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
             {recentError}
           </div>
         ) : null}
         {openError ? (
-          <div role="alert" className="px-3 py-2 text-xs text-destructive">
+          <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
             {openError}
           </div>
         ) : null}

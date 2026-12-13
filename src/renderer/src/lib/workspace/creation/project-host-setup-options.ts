@@ -220,7 +220,8 @@ function buildNeedsSetupOptions({
       const pendingSetup = pendingSetupByHost.get(host.id)
       // Disconnected hosts cannot confirm setup/capabilities; connection state takes precedence.
       const unavailableDetail =
-        getHostHealthUnavailableDetail(host.health) ?? getHostSetupUnavailableDetail(host)
+        getHostHealthUnavailableDetail(host.health, host.vmState) ??
+        getHostSetupUnavailableDetail(host)
       const isAvailable = unavailableDetail === null
       const connectAction = getHostConnectAction(host)
       return {

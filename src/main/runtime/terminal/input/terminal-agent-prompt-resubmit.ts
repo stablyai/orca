@@ -39,16 +39,19 @@ type HeldAgentPrompt = {
  *  collapses into `[Pasted ~N lines]` asynchronously, so an Enter that beats it leaves the prompt
  *  unsent (#45760). */
 function armsOpenCodePasteRetry(held: HeldAgentPrompt): boolean {
-  return (
-    // Why: a busy OpenCode steers or queues the send with no new turn edge to end the wait on.
-    held.baseline.status !== 'working' &&
-    held.prompt !== undefined &&
-    openCodeCollapsesPaste(held.prompt)
-  )
+  return held.prompt !== undefined && openCodeCollapsesPaste(held.prompt)
+}
+
+/** Whether an OMP send keeps retrying past its resolution: a starting OMP takes a launch prompt's
+ *  paste but drops the Enter written with it until it lifts its submit gate, after it already
+ *  reports idle (#65585). Only launch sends arm it, since a running OMP hands back some prompts on
+ *  purpose (a bare slash, `!cmd` while busy) that must not be resent. */
+function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): boolean {
+  return options.inputKind === 'launch' && options.composerReady === true
 }
 
 export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
-  /** The extra Enters a send waits for; OpenCode's paste retry runs on after the send instead. */
+  /** The extra Enters a send waits for; OpenCode's and OMP's retries run on after the send instead. */
   protected resubmitHeldAgentPromptForSend(
     ptyId: string,
     generation: number,
@@ -56,14 +59,15 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     held: HeldAgentPrompt
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
-    if (agent !== 'opencode' && agent !== 'opencode2') {
-      // Why: a busy Pi steers or queues the send and clears its editor, with no new turn edge to end the wait on.
-      if (agent === 'pi' && held.baseline.status === 'working') {
-        return Promise.resolve(0)
-      }
+    const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
+    // Why: a busy Pi, OMP or OpenCode steers or queues the send, with no new turn edge to end the wait on.
+    if ((retriesAfterSend || agent === 'pi') && held.baseline.status === 'working') {
+      return Promise.resolve(0)
+    }
+    if (!retriesAfterSend) {
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
-    if (armsOpenCodePasteRetry(held)) {
+    if (agent === 'omp' ? armsOmpLaunchSubmitRetry(options) : armsOpenCodePasteRetry(held)) {
       // Why: its first recheck is a second away, so it must not delay the send's acceptance.
       const retry = this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held).then(
         () => undefined,
