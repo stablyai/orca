@@ -14,6 +14,8 @@ import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-pag
 import {
   closeStreamedBrowserPagePrompt,
   closeWindowBrowserPagePrompt,
+  holdWindowBrowserPagePrompt,
+  onceBrowserPagePromptDetails,
   mayAnswerStreamedBrowserPagePrompt,
   showStreamedBrowserPagePrompt
 } from './browser-page-prompt-viewers'
@@ -224,7 +226,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     standaloneWindow: false,
     renderer: null,
     streamed,
-    details: args.details,
+    details: onceBrowserPagePromptDetails(args.details),
     parseAnswer: args.parseAnswer,
     settles: [bindSettle(args.parseAnswer, args.settle)],
     timer: args.waitsForAnswer
@@ -233,19 +235,20 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     unwatch: [closeWhenGone(requestId, requester, { orNavigates: true })]
   }
   pendingPrompts.set(requestId, pending)
-  // A windowed page may also stream to a device (a relayed WSL host's page); either may answer.
-  const toViewers =
-    args.kind !== 'javascript-dialog' &&
+  const toViewer = (): BrowserPagePromptRequest<BrowserStreamedPagePromptKind> =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details() is typed by kind, and javascript-dialog never streams.
-    showStreamedBrowserPagePrompt(
-      requester.id,
-      {
-        requestId,
-        kind: args.kind,
-        details: args.details()
-      } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>,
-      { windowPage: !streamed }
-    )
+    ({
+      requestId,
+      kind: args.kind,
+      details: pending.details()
+    }) as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
+  // A windowed page also asks its streaming client (a relayed WSL host's page), except what
+  // only this desktop can act on: the page's own dialogs and launching an app here.
+  const toViewers = streamed
+    ? showStreamedBrowserPagePrompt(requester.id, toViewer())
+    : args.kind !== 'javascript-dialog' &&
+      args.kind !== 'external-app' &&
+      holdWindowBrowserPagePrompt(requester.id, requestId, args.kind, toViewer)
   const shown = streamed
     ? toViewers
     : !context || showPrompt(requestId, pending, context) || toViewers

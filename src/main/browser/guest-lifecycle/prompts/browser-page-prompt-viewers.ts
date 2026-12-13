@@ -19,13 +19,16 @@ export type BrowserPagePromptViewer = {
 const isOwnerOnlyPrompt = (kind: BrowserStreamedPagePromptKind): boolean => kind === 'cookie-import'
 type OpenPrompt = {
   guestWebContentsId: number
-  request: StreamedPagePromptRequest
-  /** Asked in a desktop window too: only the client it renders the page for may see it. */
+  kind: BrowserStreamedPagePromptKind
+  /** Built when first shown, so a prompt no viewer sees never reads its details. */
+  request: () => StreamedPagePromptRequest
+  /** Asked in a desktop window too: only the owner-scope client it renders the page for sees it. */
   windowPage: boolean
 }
-const canSeePrompt = (v: BrowserPagePromptViewer, prompt: Omit<OpenPrompt, 'guestWebContentsId'>) =>
-  (!isOwnerOnlyPrompt(prompt.request.kind) || v.ownerOnlyAllowed !== false) &&
-  (!prompt.windowPage || v.windowPagePrompts === true)
+const canSeePrompt = (v: BrowserPagePromptViewer, prompt: OpenPrompt): boolean =>
+  prompt.windowPage
+    ? v.windowPagePrompts === true && v.ownerOnlyAllowed !== false
+    : !isOwnerOnlyPrompt(prompt.kind) || v.ownerOnlyAllowed !== false
 
 const viewersByGuestId = new Map<number, Set<BrowserPagePromptViewer>>()
 const openPrompts = new Map<string, OpenPrompt>()
@@ -39,23 +42,46 @@ export const browserPagePromptStreamTarget = (
 export const hasOwnerBrowserPagePromptViewer = (guestWebContentsId: number): boolean =>
   [...(viewersByGuestId.get(guestWebContentsId) ?? [])].some((v) => v.ownerOnlyAllowed !== false)
 
-/** False when no eligible device streams the page, so nobody was asked. A window's prompt goes
- *  only to the client the window renders the page for, never a teammate or another viewer. */
-export function showStreamedBrowserPagePrompt(
-  guestWebContentsId: number,
-  request: StreamedPagePromptRequest,
-  { windowPage = false }: { windowPage?: boolean } = {}
-): boolean {
-  const prompt = { guestWebContentsId, request, windowPage }
-  const eligible = [...(viewersByGuestId.get(guestWebContentsId) ?? [])].filter((v) =>
+function openStreamedPrompt(requestId: string, prompt: OpenPrompt, record: boolean): boolean {
+  const eligible = [...(viewersByGuestId.get(prompt.guestWebContentsId) ?? [])].filter((v) =>
     canSeePrompt(v, prompt)
   )
-  if (eligible.length === 0) {
-    return false
+  if (record || eligible.length > 0) {
+    openPrompts.set(requestId, prompt)
   }
-  openPrompts.set(request.requestId, prompt)
-  eligible.forEach((viewer) => viewer.show(request))
-  return true
+  eligible.forEach((viewer) => viewer.show(prompt.request()))
+  return eligible.length > 0
+}
+
+/** False when no eligible device streams the page, so nobody was asked. */
+export function showStreamedBrowserPagePrompt(
+  guestWebContentsId: number,
+  request: StreamedPagePromptRequest
+): boolean {
+  const prompt = {
+    guestWebContentsId,
+    kind: request.kind,
+    request: () => request,
+    windowPage: false
+  }
+  return openStreamedPrompt(request.requestId, prompt, false)
+}
+
+/** A prompt a desktop window asks, held for the client the window renders the page for, which may
+ *  start streaming after it opened. Never a teammate's or another viewer's. */
+export function holdWindowBrowserPagePrompt(
+  guestWebContentsId: number,
+  requestId: string,
+  kind: BrowserStreamedPagePromptKind,
+  request: () => StreamedPagePromptRequest
+): boolean {
+  let built: StreamedPagePromptRequest | undefined
+  const once = (): StreamedPagePromptRequest => (built ??= request())
+  return openStreamedPrompt(
+    requestId,
+    { guestWebContentsId, kind, request: once, windowPage: true },
+    true
+  )
 }
 
 /** Answered, timed out or gone: every viewer puts it away. */
@@ -81,7 +107,7 @@ export function mayAnswerStreamedBrowserPagePrompt(
   if (
     !prompt ||
     !pairedDeviceId ||
-    (options?.isBotShare && (prompt.windowPage || isOwnerOnlyPrompt(prompt.request.kind)))
+    (options?.isBotShare && (prompt.windowPage || isOwnerOnlyPrompt(prompt.kind)))
   ) {
     return false
   }
@@ -103,7 +129,7 @@ export function addBrowserPagePromptViewer(
   viewers.add(viewer)
   for (const prompt of openPrompts.values()) {
     if (prompt.guestWebContentsId === guestWebContentsId && canSeePrompt(viewer, prompt)) {
-      viewer.show(prompt.request)
+      viewer.show(prompt.request())
     }
   }
   return () => {
@@ -126,4 +152,10 @@ export function closeWindowBrowserPagePrompt(
   } catch {
     // Renderer may be destroyed between the check and send.
   }
+}
+
+/** A prompt's details, read once however many places show it (an app name lookup can block). */
+export function onceBrowserPagePromptDetails<T>(details: () => T): () => T {
+  let read: { value: T } | null = null
+  return () => (read ??= { value: details() }).value
 }
