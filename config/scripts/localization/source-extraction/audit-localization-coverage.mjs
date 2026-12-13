@@ -10,7 +10,10 @@ import { isVisibleObjectKey } from './localization-visible-object-keys.mjs'
 import {
   COPY_PRESERVING_BINARY_OPERATORS,
   expressionNameText,
+  findAncestor,
   hasAncestorObjectPropertyName,
+  isInsideConditionalConditionOrElementKey,
+  nearestAncestorObjectPropertyName,
   nearestObjectPropertyName,
   propertyNameText
 } from './localization-ast-queries.mjs'
@@ -183,9 +186,6 @@ function ancestorJsxAttributeName(node) {
     if (ts.isJsxAttribute(current)) {
       return propertyNameText(current.name)
     }
-    if (ts.isConditionalExpression(current) && current.condition === child) {
-      return undefined
-    }
     if (
       ts.isJsxExpression(current) ||
       ts.isConditionalExpression(current) ||
@@ -239,28 +239,6 @@ function isRenderedJsxExpression(node) {
   return false
 }
 
-function nearestAncestorObjectPropertyName(node, stopAt) {
-  let current = node.parent
-  while (current && current !== stopAt) {
-    if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
-      return propertyNameText(current.name)
-    }
-    current = current.parent
-  }
-  return undefined
-}
-
-function findAncestor(node, predicate) {
-  let current = node.parent
-  while (current) {
-    if (predicate(current)) {
-      return current
-    }
-    current = current.parent
-  }
-  return undefined
-}
-
 function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
   const call = findAncestor(node, ts.isCallExpression)
   if (!call) {
@@ -294,7 +272,8 @@ function isInsideNonCopyJsxElement(node) {
 function classifyStringNode(node, includeNativeDialogFields = false) {
   if (
     hasAncestorObjectPropertyName(node, CLASS_PROPERTY_NAMES) ||
-    isInsideNonCopyJsxElement(node)
+    isInsideNonCopyJsxElement(node) ||
+    isInsideConditionalConditionOrElementKey(node)
   ) {
     return undefined
   }

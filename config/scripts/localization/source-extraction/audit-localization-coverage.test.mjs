@@ -131,6 +131,18 @@ describe('localization coverage audit', () => {
         objectPropSearchKeywordsSource
       )
     ).toEqual(['user-visible-call: new raw keyword'])
+
+    const conditionalSearchKeywordsSource = [
+      'export function keywords(flags: Record<string, boolean>) {',
+      "  return searchKeywords([flags['advanced'] ? 'power tools' : 'basic tools'])",
+      '}'
+    ].join('\n')
+    expect(
+      scan(
+        'src/renderer/src/components/settings/general/general-search.ts',
+        conditionalSearchKeywordsSource
+      )
+    ).toEqual(['user-visible-call: power tools', 'user-visible-call: basic tools'])
   })
 
   it('enforces file+kind count-capped allowlist entries without covering other kinds', () => {

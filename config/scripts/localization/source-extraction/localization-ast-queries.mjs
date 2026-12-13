@@ -57,3 +57,41 @@ export function hasAncestorObjectPropertyName(node, names) {
   }
   return false
 }
+
+export function findAncestor(node, predicate) {
+  let current = node.parent
+  while (current) {
+    if (predicate(current)) {
+      return current
+    }
+    current = current.parent
+  }
+  return undefined
+}
+
+export function nearestAncestorObjectPropertyName(node, stopAt) {
+  let current = node.parent
+  while (current && current !== stopAt) {
+    if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
+      return propertyNameText(current.name)
+    }
+    current = current.parent
+  }
+  return undefined
+}
+
+export function isInsideConditionalConditionOrElementKey(node) {
+  let child = node
+  let current = node.parent
+  while (current) {
+    if (
+      (ts.isConditionalExpression(current) && current.condition === child) ||
+      (ts.isElementAccessExpression(current) && current.argumentExpression === child)
+    ) {
+      return true
+    }
+    child = current
+    current = current.parent
+  }
+  return false
+}
