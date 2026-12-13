@@ -166,11 +166,10 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Seed unopened lists and the phone sink without reactions or saved-status writes. */
   publishSavedGroup = createSavedStructuredStatusGroup(
-    (id) => this.deps.sessions.has(id),
+    () => this.deps,
     this.published,
     this.sink.bind(this),
-    this.broadcast.bind(this),
-    () => this.deps.statusSink?.()
+    this.broadcast.bind(this)
   )
 
   publish(

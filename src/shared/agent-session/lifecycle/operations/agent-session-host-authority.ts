@@ -98,6 +98,9 @@ export type AgentLaunchPreferences = {
   mode?: string
 }
 
+export const OPENCODE_RESUME_PREFERENCES_REFUSAL =
+  'OpenCode resume preferences are not verified by this execution host.'
+
 export type AgentPromptDelivery = 'auto-submit' | 'draft'
 
 export type RuntimeEnsureAgentSessionRequest =

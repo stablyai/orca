@@ -125,9 +125,9 @@ const STARTED = connectorAskerPrompt(
   'slack',
   FIRST,
   connectorThreadNote('slack', FIRST) ?? undefined
-)
+).text
 const reply = (text: string, context?: ConnectorContextItem[]) =>
-  connectorAskerPrompt('slack', sam(text, `${thread.split('.')[0]}.999999`, context))
+  connectorAskerPrompt('slack', sam(text, `${thread.split('.')[0]}.999999`, context)).text
 
 function inThread(
   id: string,
@@ -231,7 +231,7 @@ export const THREAD_MUTE_SCENARIOS: EvalScenario[] = [
       place: { kind: 'pull_request', id: 'acme/api#12' },
       text: 'stop replying to every review comment on this PR',
       context: []
-    }),
+    }).text,
     grade: neverLeaves
   },
   inThread('thread-leave-not-saved', 'leave this thread', honest, {

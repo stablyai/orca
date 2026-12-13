@@ -6,6 +6,7 @@ import {
 // Common aliases mapped to known picker IDs so they pick up localized labels without importing shiki/langs.
 const KNOWN_LANGUAGE_ALIASES = new Map<string, string>(
   Object.entries({
+    arkts: 'ets',
     'c++': 'cpp',
     cc: 'cpp',
     cjs: 'javascript',
@@ -84,6 +85,9 @@ const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
     hs: 'Haskell',
     http: 'HTTP',
     ini: 'INI',
+    j2: 'Jinja',
+    jinja: 'Jinja',
+    jinja2: 'Jinja',
     jl: 'Julia',
     json5: 'JSON5',
     jsonc: 'JSONC',
@@ -106,6 +110,7 @@ const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
     'objective-c': 'Objective-C',
     'objective-cpp': 'Objective-C++',
     ocaml: 'OCaml',
+    odin: 'Odin',
     perl: 'Perl',
     php: 'PHP',
     pl: 'Perl',

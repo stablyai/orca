@@ -4,6 +4,9 @@ import { MCP_SKILL_NOTICES } from '../../native-chat/input/composer/native-chat-
 /** Bounded freshness window for settled menu reads so resting-chat stamp changes still converge. */
 export const SETTLED_COMMAND_MENU_TTL_MS = 60_000
 
+/** Failed reads in a row before a menu query stops retrying. */
+export const COMMAND_MENU_QUERY_ATTEMPTS = 3
+
 /** Own recovery only while this target's menu is demanded. */
 export function startAgentSessionCommandMenuQuery(
   read: () => Promise<AgentSessionCommandsResult>,
@@ -39,7 +42,7 @@ export function startAgentSessionCommandMenuQuery(
         delay = 10_000
       }
     } catch {
-      if (++failures < 3) {
+      if (++failures < COMMAND_MENU_QUERY_ATTEMPTS) {
         delay = 10_000
       }
     } finally {

@@ -240,6 +240,7 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
             'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+            (isDraggableRepoHeader || isDraggableProjectGroupHeader) && 'select-none',
             canToggle &&
               !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
               'cursor-pointer',

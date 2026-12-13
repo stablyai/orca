@@ -310,25 +310,25 @@ export class BotItemsOwner extends BotItemsWrites {
       )
       .all(afterAction, OWED_MAIL_PAGE)
     const mails = new Map<string, BotItemMail>()
+    const items = new Map<string, BotItemRecord | null>()
     let through: number | null = null
     for (const row of rows) {
       const event = eventRecordOf(row)
-      const item = this.get(event.itemUid)
-      through = Math.max(through ?? 0, Number(row.action))
-      if (!item) {
-        continue
+      let item = items.get(event.itemUid)
+      if (item === undefined) {
+        item = this.get(event.itemUid)
+        items.set(event.itemUid, item)
       }
-      const key = `${String(row.action)} ${item.ownerBotId} ${item.chatId}`
-      const mail = mails.get(key)
-      if (mail) {
-        mail.changes.push({ event, item })
-      } else {
-        mails.set(key, {
-          id: event.id,
-          ownerBotId: item.ownerBotId,
-          chatId: item.chatId,
-          changes: [{ event, item }]
-        })
+      through = Math.max(through ?? 0, Number(row.action))
+      if (item) {
+        const { ownerBotId, chatId } = item
+        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
+        const mail = mails.get(key)
+        if (mail) {
+          mail.changes.push({ event, item })
+        } else {
+          mails.set(key, { id: event.id, ownerBotId, chatId, changes: [{ event, item }] })
+        }
       }
     }
     return { mails: [...mails.values()], through }

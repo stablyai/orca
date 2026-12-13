@@ -15,7 +15,9 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import { stopReportId } from './worker-turn-stop-report'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
 import {
   deliverQuestionAnswer,
@@ -594,4 +596,257 @@ it.each([
   expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
   expect(worker.mail()[0]?.body).toContain('no tool output from wait_agent')
+})
+
+it('sends one 2-hour silence follow-up per running root turn through real runtime wiring', async () => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime, activeRunId } = harness.setup()
+  onTestFinished(async () => {
+    runtime.disposeChatWorkerModelWaits()
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+    harness.cleanup()
+  })
+  const runId = activeRunId!
+  const dispatchId = openDispatch(db, runId)
+  const handle = formatOrcaSessionAddress(SESSION)
+  const { journal } = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+  const append = (
+    turnId: string,
+    ordinal: number,
+    body: AgentJournalItemBody,
+    turnScope: NonNullable<AgentJournalRenderItem['turnScope']> = AGENT_JOURNAL_THREAD_SCOPE
+  ) =>
+    journal.appendItem({ provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal }, body, {
+      fence,
+      ownerFence: fence,
+      turnScope
+    })
+
+  setStructuredAgentSessionHost(rig.host)
+  const sendSpy = vi.spyOn(rig.host, 'send')
+  const cancelSpy = vi.spyOn(rig.host, 'cancel')
+  const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived')
+  const turning = vi.spyOn(journal.reads, 'runningTurn')
+  const visits = vi.spyOn(journal.reads, 'visitItems')
+  const turn1 = await append('turn-silent-1', 0, {
+    kind: 'turn',
+    turnId: 'turn-silent-1',
+    state: 'running'
+  })
+  runtime.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
+  await turning.mock.results[0]?.value
+  await visits.mock.results[0]?.value
+
+  const mail = () => db.getUnreadRunMailbox(runId, 100, ['escalation'])
+  const followups = () =>
+    mail().filter(({ subject }) => subject === 'Worker has shown no new activity for 2 hours')
+
+  // Early 10-minute notice still fires unchanged.
+  await vi.advanceTimersByTimeAsync(10 * MINUTE - 1)
+  expect(mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mail().map(({ subject }) => subject)).toEqual(['Worker has made no progress'])
+  expect(notifySpy).toHaveBeenLastCalledWith(`run:${runId}`, 'escalation', mail()[0]?.id)
+
+  // Activity at 1h59 resets the 2-hour silence clock; nothing fires at 2h00.
+  await vi.advanceTimersByTimeAsync(109 * MINUTE)
+  expect(followups()).toHaveLength(0)
+  await append(
+    'turn-silent-1',
+    1,
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'still working' }] },
+    { kind: 'turn', turnItemId: turn1.itemId }
+  )
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  expect(followups()).toHaveLength(0)
+
+  // Early notice fires 10 min after the reset; follow-up fires at 2 hours of silence, not 1 ms before.
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  expect(mail()).toHaveLength(2)
+  expect(followups()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(110 * MINUTE - 1)
+  expect(followups()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+
+  const expectedFollowupId = stopReportId(
+    dispatchId,
+    `model-waiting-followup:${SESSION}:${turn1.itemId}`
+  )
+  expect(followups()).toHaveLength(1)
+  const [firstFollowup] = followups()
+  expect(firstFollowup).toMatchObject({
+    id: expectedFollowupId,
+    from_handle: handle,
+    type: 'escalation',
+    priority: 'high',
+    subject: 'Worker has shown no new activity for 2 hours',
+    body: `Worker ${handle} has shown no new activity for 2 hours. Check its latest output with orca orchestration worker-read --dispatch ${dispatchId} and decide whether to intervene. The worker is still running. This is the last reminder for this turn.`
+  })
+  expect(firstFollowup?.id).not.toBe(mail()[0]?.id)
+  expect(notifySpy).toHaveBeenLastCalledWith(`run:${runId}`, 'escalation', expectedFollowupId)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(db.getUnreadMessages(`dispatch:${dispatchId}`)).toHaveLength(0)
+  expect(sendSpy).not.toHaveBeenCalled()
+  expect(cancelSpy).not.toHaveBeenCalled()
+
+  // Rechecks and new activity in the same turn never send a second follow-up.
+  await vi.advanceTimersByTimeAsync(40 * MINUTE)
+  expect(followups()).toHaveLength(1)
+  await append(
+    'turn-silent-1',
+    2,
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'later activity' }] },
+    { kind: 'turn', turnItemId: turn1.itemId }
+  )
+  await vi.advanceTimersByTimeAsync(130 * MINUTE)
+  expect(followups()).toHaveLength(1)
+
+  // A new running root turn gets its own follow-up after 2 hours of silence.
+  await append('turn-silent-1', 0, {
+    kind: 'turn',
+    turnId: 'turn-silent-1',
+    state: 'completed'
+  })
+  const turn2 = await append('turn-silent-2', 0, {
+    kind: 'turn',
+    turnId: 'turn-silent-2',
+    state: 'running'
+  })
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(followups()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(110 * MINUTE - 1)
+  expect(followups()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(followups()).toHaveLength(2)
+  expect(followups()[1]?.id).toBe(
+    stopReportId(dispatchId, `model-waiting-followup:${SESSION}:${turn2.itemId}`)
+  )
+  expect(sendSpy).not.toHaveBeenCalled()
+  expect(cancelSpy).not.toHaveBeenCalled()
+})
+
+it('starts a fresh 2-hour clock on restart before the follow-up and suppresses duplicates after', async () => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime, activeRunId } = harness.setup()
+  const extraRuntimes: OrcaRuntimeService[] = []
+  onTestFinished(async () => {
+    runtime.disposeChatWorkerModelWaits()
+    for (const extra of extraRuntimes) {
+      extra.disposeChatWorkerModelWaits()
+    }
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+    harness.cleanup()
+  })
+  const runId = activeRunId!
+  const dispatchId = openDispatch(db, runId)
+  const { journal } = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+  const turn = await journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-restart-1', ordinal: 0 },
+    { kind: 'turn', turnId: 'turn-restart-1', state: 'running' },
+    { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  setStructuredAgentSessionHost(rig.host)
+
+  const seed = async (target: OrcaRuntimeService) => {
+    const turning = vi.spyOn(journal.reads, 'runningTurn')
+    const visits = vi.spyOn(journal.reads, 'visitItems')
+    target.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
+    await turning.mock.results[0]?.value
+    await visits.mock.results[0]?.value
+    turning.mockRestore()
+    visits.mockRestore()
+  }
+
+  const followups = () =>
+    db
+      .getUnreadRunMailbox(runId, 100, ['escalation'])
+      .filter(({ subject }) => subject === 'Worker has shown no new activity for 2 hours')
+
+  await seed(runtime)
+  await vi.advanceTimersByTimeAsync(119 * MINUTE)
+  expect(followups()).toHaveLength(0)
+
+  // Restart just before 2 hours: clock starts fresh and fires once at 2 hours from reseed.
+  runtime.disposeChatWorkerModelWaits()
+  const restartedBefore = new OrcaRuntimeService(null)
+  extraRuntimes.push(restartedBefore)
+  restartedBefore.setOrchestrationDb(db)
+  await seed(restartedBefore)
+  await vi.advanceTimersByTimeAsync(120 * MINUTE - 1)
+  expect(followups()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(followups()).toHaveLength(1)
+  expect(followups()[0]?.id).toBe(
+    stopReportId(dispatchId, `model-waiting-followup:${SESSION}:${turn.itemId}`)
+  )
+
+  // Restart after the follow-up: the persisted per-turn ID suppresses any second follow-up.
+  restartedBefore.disposeChatWorkerModelWaits()
+  const restartedAfter = new OrcaRuntimeService(null)
+  extraRuntimes.push(restartedAfter)
+  restartedAfter.setOrchestrationDb(db)
+  await seed(restartedAfter)
+  await vi.advanceTimersByTimeAsync(130 * MINUTE)
+  expect(followups()).toHaveLength(1)
+})
+
+it('skips the 2-hour follow-up without a running root turn and pauses it during a pending question', async () => {
+  const worker = chatWorker()
+  const { db, run, dispatchId, waiters } = worker
+  const followups = () =>
+    worker
+      .mail()
+      .filter(({ subject }) => subject === 'Worker has shown no new activity for 2 hours')
+
+  // Without an identified running root turn, keep only the early notice.
+  await vi.advanceTimersByTimeAsync(130 * MINUTE)
+  expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker has made no progress'])
+  expect(followups()).toHaveLength(0)
+
+  // With a running root turn, a blocking ask pauses the follow-up until answered.
+  worker.write('turn-guarded', { kind: 'turn', turnId: 'turn-guarded', state: 'running' })
+  const turnStartedAt = Date.now()
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: turnStartedAt })
+  const { message_id: questionId } = db.createQuestion({
+    runId: run.id,
+    dispatchId,
+    askerHandle: formatOrcaSessionAddress(SESSION),
+    question: 'Proceed?'
+  }).question
+  const runtime = {
+    getOrchestrationDb: () => db,
+    waitForMessage: waiters.wait.bind(waiters),
+    notifyMessageWaiters: waiters.notify.bind(waiters),
+    notifyMessageArrived: () => {}
+  }
+  const answer = waitForQuestionAnswer({
+    runtime,
+    questionId,
+    readQuestion: () => db.getQuestion(questionId),
+    closedMessage: 'Question closed',
+    timeoutMs: 180 * MINUTE
+  })
+  await vi.advanceTimersByTimeAsync(110 * MINUTE)
+  expect(followups()).toHaveLength(0)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: turnStartedAt })
+
+  const result = db.answerQuestion({
+    messageId: questionId,
+    runId: run.id,
+    consumerGeneration: run.consumer_generation,
+    body: 'Proceed.'
+  })
+  deliverQuestionAnswer(runtime, result.question)
+  await expect(answer).resolves.toMatchObject({ answer: 'Proceed.' })
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(followups()).toHaveLength(1)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: turnStartedAt })
 })

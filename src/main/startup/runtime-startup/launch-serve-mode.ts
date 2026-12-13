@@ -30,6 +30,8 @@ import { getBrowserIdentityModeStatus } from '../../browser/identity/mode/browse
 import { chatJournalHostServing } from './chat-journal-startup'
 import { e2eHeadlessServeWithoutBrowser } from '../serve-launch/e2e-headless-serve-without-browser'
 import { settleDesktopActivation } from './runtime-launch-activation'
+import { setRepoRemoteClientNotifier } from '../../ipc/repos/repos-changed-notification'
+import { startLazyFolderRepoGitUpgradeWatch } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 
 type RuntimeService = NonNullable<typeof state.core.runtime>
 
@@ -101,6 +103,10 @@ export async function launchServeMode(
   await registerCliForHeadlessServe()
   // Headless automation cannot wait for a renderer that never opens.
   state.core.automations?.start()
+  // No window attaches here, so wire paired-client repo notifications and the Folder-to-Git upgrade watch
+  // that desktop starts with its window; otherwise Folder projects with a .git never upgrade (#59360).
+  setRepoRemoteClientNotifier(runtime)
+  startLazyFolderRepoGitUpgradeWatch(state.store!, null)
   // Arm history-removal GC without a window so interrupted serve deletions do not leak until desktop launch.
   void scheduleAllPendingHistoryTreeRemovals()
   emitServeBrowserIdentityActionLine(getBrowserIdentityModeStatus())

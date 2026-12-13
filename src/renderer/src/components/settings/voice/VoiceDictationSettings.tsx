@@ -8,7 +8,6 @@ import {
   dictationShortcutModeSettings,
   type DictationShortcutMode
 } from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
-import { useAppStore } from '@/store'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -18,7 +17,9 @@ import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
+import { speechModelLabel } from './speech-model-label'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
+import { appStoreActions } from '@/store/actions'
 
 type VoiceDictationSettingsProps = {
   voiceSettings: VoiceSettings
@@ -37,7 +38,7 @@ function dictationStatus(
   shortcut: string,
   t: Translate
 ): string {
-  const model = selectedModel?.label ?? ''
+  const model = selectedModel ? speechModelLabel(selectedModel, t) : ''
   if (selectedModel && selectedState?.needsUpdate) {
     return t(
       'components.settings.voice.dictation.needsUpdate',
@@ -76,7 +77,7 @@ function dictationStatus(
 export function VoiceDictationSettings(props: VoiceDictationSettingsProps): React.JSX.Element {
   const { voiceSettings, permissionPending, onToggleVoiceDictation, onUpdateVoiceSettings } = props
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const shortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
   const shortcutKeys = useShortcutKeyDetails('voice.dictation')
   const mode = dictationShortcutMode(voiceSettings)

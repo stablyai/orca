@@ -15,6 +15,8 @@ function postNodeText(node: unknown): string {
   return label ? `${label} (${href})${text.slice(label.length)}` : href
 }
 
+export const larkReplyAccount = (appId: string): string => `lark:${appId}`
+
 export function larkConversationExternalId(appId: string, containerId: string): string {
   return `${appId}:${containerId}`
 }
@@ -29,12 +31,24 @@ export function parseLarkConversationExternalId(
   return { appId: externalId.slice(0, idx), containerId: externalId.slice(idx + 1) }
 }
 
+// These message types carry only resource keys and metadata, never readable text.
+const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
+  'image',
+  'file',
+  'audio',
+  'media',
+  'sticker'
+])
+
 export function extractLarkMessageText(
   msgType: string,
   content: string,
   mentions: readonly LarkMessageMention[],
   botOpenId?: string
-): string {
+): string | null {
+  if (ATTACHMENT_ONLY_MSG_TYPES.has(msgType)) {
+    return null
+  }
   let rawText = content
   try {
     const parsed = asLarkRecord(JSON.parse(content))

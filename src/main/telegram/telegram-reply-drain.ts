@@ -137,7 +137,7 @@ async function drainAnswer(
         stateStore: p.stateStore,
         externalId,
         target,
-        markdown: fill.prose?.trim() || outcomeSentence(fill.outcome, botName),
+        markdown: fill.prose?.trim() || outcomeSentence(fill.outcome, botName, fill.toolsRan),
         botName,
         replyToMessageId: progress.slot?.replyToMessageId,
         durationSec,

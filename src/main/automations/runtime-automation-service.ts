@@ -14,6 +14,7 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
@@ -129,15 +130,20 @@ export function createRuntimeAutomationService(input: {
       }
     }
   )
-  const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
-    getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
-    getAcceptedReply: (paneKey, leadTurnKey) => runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
-    subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
-    agentCommandsForRun: (run) =>
-      automationAgentCommands(
-        store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
-      )
-  })
+  const observer = createRuntimeAutomationRunTerminalObserver(
+    runtime,
+    {
+      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAcceptedReply: (paneKey, leadTurnKey) =>
+        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+      agentCommandsForRun: (run) =>
+        automationAgentCommands(
+          store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        )
+    },
+    createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
+  )
   const service = new AutomationService(store, {
     claudeUsage,
     codexUsage,
@@ -189,11 +195,7 @@ export function createRuntimeAutomationService(input: {
                     await import('./observation/self-sent-run-restart-recovery')
                   ).selfSentRunReceipt(runtime, run)
                 : null)
-            const agent =
-              tuiAgentDisplayName(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.agentId ??
-                  'Agent'
-              ) ?? 'Agent'
+            const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
             if (!receipt) {
               if (automation && bot) {
                 runtimeBotRunsNotLaunched(runtime)(automation)
@@ -238,16 +240,19 @@ export function createRuntimeAutomationService(input: {
           if (run.sessionKind === 'chat') {
             try {
               // A bot automation sends its own prompt; any other chat run is launched with a receipt.
-              const sentByRun = Boolean(
-                store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
-              )
+              const automation = store
+                .listAutomations()
+                .find((entry) => entry.id === run?.automationId)
+              const sentByRun = Boolean(automation?.bot)
               const { observeAutomationChatRun } =
                 await import('./observation/runtime-chat-run-observer')
               if (sentByRun) {
                 const recovery = await import('./observation/self-sent-run-restart-recovery')
                 await recovery.sendRunPromptKeptAtRestart(runtime, run, options.signal)
               }
-              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun)
+              return await observeAutomationChatRun(runtime, run, options.signal, sentByRun, {
+                automation
+              })
             } catch (error) {
               if (options.signal.aborted) {
                 throw error

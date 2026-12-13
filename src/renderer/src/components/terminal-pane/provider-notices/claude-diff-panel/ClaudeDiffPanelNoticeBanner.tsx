@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { paneClaudeTarget } from '../../host-state/terminal-pane-claude-target'
 import { PaneTopWarningBanner } from '../../appearance/pane-top-banner/PaneTopWarningBanner'
+import { appStoreActions } from '@/store/actions'
 
 const RESIZE_RECHECK_MS = 300
 
@@ -73,7 +74,7 @@ export function ClaudeDiffPanelNoticeBanner({
   const t = useTranslate()
   const paneKey = makePaneKey(tabId, leafId)
   const seen = useAppStore((state) => state.claudeDiffPanelNoticeSeen)
-  const markSeen = useAppStore((state) => state.markClaudeDiffPanelNoticeSeen)
+  const markSeen = appStoreActions.markClaudeDiffPanelNoticeSeen
   // Why either signal: a typed claude is seen by the process read, or by its hooks.
   const claudeInPane = useAppStore(
     (state) =>

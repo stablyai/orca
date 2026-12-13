@@ -1,16 +1,11 @@
-import { resolve } from 'node:path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   getLocalProjectWorktreeGitOptions,
   type LocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import { comparableLocalPath } from './paths/comparable-local-path'
 import type { Repo } from '../../../shared/repository/repo-types'
-
-function comparableLocalPath(value: string): string {
-  const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
-}
 
 function getCandidateLocalWorktreePaths(
   worktreePath: string,

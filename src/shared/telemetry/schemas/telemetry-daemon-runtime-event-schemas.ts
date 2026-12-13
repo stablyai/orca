@@ -3,6 +3,11 @@ import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agen
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
+export {
+  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
+  type RustNativeDaemonLaunchDetail
+} from './rust-native-daemon-launch-details'
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
@@ -251,7 +256,8 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'startup_timeout',
         'handover_failed',
         'disabled_after_failure'
-      ])
+      ]),
+      detail: z.enum(RUST_NATIVE_DAEMON_LAUNCH_DETAILS).optional()
     })
     .strict()
 )

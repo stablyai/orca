@@ -2,6 +2,7 @@
 import {
   BOT_LARK_OFF,
   LARK_APP_ID_PATTERN,
+  type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
   type ConnectorLarkDiagnosticsResult,
   type ConnectorLarkManualConnectResult,
@@ -99,8 +100,23 @@ export const BOT_LARK_METHODS = [
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
         const bots = ctx.runtime.bots.list()
-        if (!bots.some((bot) => bot.id === params.botId)) {
+        const targetBot = bots.find((bot) => bot.id === params.botId)
+        if (!targetBot) {
           return fail('bot_not_found')
+        }
+        if (params.replaceAppId) {
+          if (params.replaceAppId !== params.appId) {
+            return fail('app_id_mismatch')
+          }
+          const existingApp = botLarkApps(targetBot).find(
+            (app) => app.appId === params.replaceAppId
+          )
+          if (!existingApp) {
+            return fail('app_not_found')
+          }
+          if (existingApp.region !== params.region) {
+            return fail('region_mismatch')
+          }
         }
         if (
           bots.some(
@@ -142,15 +158,25 @@ export const BOT_LARK_METHODS = [
     handler: (
       { appId },
       ctx
-    ): Promise<ConnectorLarkResult<{ paired: boolean; ownerOpenId?: string }>> =>
-      withHost<{ paired: boolean; ownerOpenId?: string }>(ctx, async (host) => {
-        const cred = await host.credentialStore.getApp(appId)
-        if (!cred?.ownerOpenId) {
-          return ok({ paired: false })
+    ): Promise<
+      ConnectorLarkResult<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>
+    > =>
+      withHost<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>(
+        ctx,
+        async (host) => {
+          const cred = await host.credentialStore.getApp(appId)
+          if (!cred?.ownerOpenId) {
+            return ok({ paired: false })
+          }
+          host.router.clearPairingCode(appId)
+          const live = (await host.listAppStates(cred.botId)).find((entry) => entry.appId === appId)
+          return ok({
+            paired: true,
+            ownerOpenId: cred.ownerOpenId,
+            ...(live ? { app: toLarkAppStatus(live) } : {})
+          })
         }
-        host.router.clearPairingCode(appId)
-        return ok({ paired: true, ownerOpenId: cred.ownerOpenId })
-      })
+      )
   }),
   defineMethod({
     name: 'bots.lark.checkApproval',
@@ -165,10 +191,33 @@ export const BOT_LARK_METHODS = [
         }
         const client =
           host.getRestClient(appId) ??
-          new LarkRestClient({ appId: cred.appId, appSecret: cred.appSecret, region: cred.region })
+          new LarkRestClient({
+            appId: cred.appId,
+            appSecret: cred.appSecret,
+            region: cred.region,
+            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+          })
         const probe = await client.probeAccess()
         if (probe.status !== 'auth_error') {
-          await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
+          await host.updateAppMetadata(appId, {
+            groupMsgStatus: probe.groupMsgStatus,
+            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+            ...(probe.botName ? { botName: probe.botName } : {})
+          })
+          const savedEntry = ctx.runtime.bots
+            .list()
+            .find((b) => b.id === cred.botId)
+            ?.larkApps?.find((entry) => entry.appId === appId)
+          const nextBotName = probe.botName ?? cred.botName
+          if (nextBotName && nextBotName !== savedEntry?.botName) {
+            await ctx.runtime.bots
+              .update(cred.botId, (saved) => ({
+                larkApps: (saved.larkApps ?? []).map((entry) =>
+                  entry.appId === appId ? { ...entry, botName: nextBotName } : entry
+                )
+              }))
+              .catch(() => undefined)
+          }
         }
         return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
       })

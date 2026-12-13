@@ -1,5 +1,5 @@
-// The newest item event each bot's owner has seen: the host's `itemsSeen` (one mark per bot, shared with a
-// paired phone), raised at once by this window's own marks so the Activity dot clears before the bot list
+// The newest item event this caller has seen on each bot: the host's `itemsSeen` (the caller's own mark from
+// the host), raised at once by this window's own marks so the Activity dot clears before the bot list
 // re-reads. Per-item marks are Activity's persisted `botItemActivityMarks`. Activity's clear of every item
 // through an event (`itemsCleared`) is this window's own until the bot list carries it.
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'

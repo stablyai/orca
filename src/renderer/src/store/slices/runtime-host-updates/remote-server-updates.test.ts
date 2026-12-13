@@ -289,3 +289,98 @@ it('drops a check result that arrives after its server was re-paired, and re-che
   // The default check was running, so the earlier RC track was not used for the new pairing.
   expect(call).not.toHaveBeenCalled()
 })
+
+it('re-checks a re-paired server on its own store’s track, not on another store’s running check', async () => {
+  const { state, list, call } = setup()
+  const other = createTestStore()
+  const publishOther = other.getState().setRuntimeEnvironments
+  publishOther(paired(1))
+  await other.getState().refreshRemoteServerUpdates()
+  let releaseList = (): void => {}
+  list.mockImplementationOnce(
+    () => new Promise((resolve) => (releaseList = () => resolve(paired(1))))
+  )
+  const rcCheck = state().refreshRemoteServerUpdates({ includePrerelease: true })
+  call.mockClear()
+
+  publishOther(paired(2))
+  await vi.waitFor(() =>
+    expect(other.getState().remoteServerUpdates.get(HOST)?.phase).toBe('available')
+  )
+  expect(call).not.toHaveBeenCalled()
+  releaseList()
+  await rcCheck
+})
+
+it('settles a re-paired server’s row when the client version read fails', async () => {
+  const { state, publish, getVersion } = setup()
+  publish(paired(1))
+  await state().refreshRemoteServerUpdates()
+  getVersion.mockRejectedValueOnce(new Error('Fixture version unavailable'))
+
+  publish(paired(2))
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('checking')
+  await vi.waitFor(() =>
+    expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+      phase: 'offline',
+      error: 'Fixture version unavailable'
+    })
+  )
+})
+
+it('runs a re-check requested during an update once the update ends, with no surface waiting', async () => {
+  const { state, list, call } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  list.mockClear()
+  call.mockImplementationOnce(async () => {
+    state().requestRemoteServerUpdatesRecheck()
+    expect(list).not.toHaveBeenCalled()
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  await vi.waitFor(() => expect(state().remoteServerUpdatesChecking).toBe(false))
+  expect(list).toHaveBeenCalledTimes(1)
+  expect(state().remoteServerUpdatesRecheckOwed).toBe(false)
+})
+
+it('keeps a running update’s result when an out-of-order list briefly reverts its pairing', async () => {
+  const { state, publish, call } = setup()
+  publish(paired(2))
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    publish(paired(1))
+    publish(paired(2))
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'failed',
+    error: 'Fixture download unavailable'
+  })
+})
+
+it('keeps a queued server’s row and result when a list reverts its pairing while others update', async () => {
+  const { state, publish, list, call } = setup()
+  const ids = ['fixture-host-a', 'fixture-host-b', 'fixture-host-c']
+  const servers = (pairingRevision: number) =>
+    ids.map((id) => publicRuntimeEnvironment({ id, pairingRevision }))
+  list.mockResolvedValue(servers(2))
+  publish(servers(2))
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    expect(state().remoteServerUpdates.get(ids[2])?.phase).toBe('queued')
+    publish(servers(1))
+    publish(servers(2))
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates(ids, check)
+  for (const id of ids) {
+    expect(state().remoteServerUpdates.get(id)).toMatchObject({
+      phase: 'failed',
+      error: 'Fixture download unavailable'
+    })
+  }
+})

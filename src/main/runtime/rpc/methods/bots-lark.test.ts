@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_LARK_OFF } from '../../../../shared/connector-bot-lark-contract'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { FakeLarkServer } from '../../../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../lark/lark-host-service'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
@@ -277,7 +278,7 @@ describe('BOT_LARK_METHODS', () => {
     expect(await store.listApps()).toEqual([])
   })
 
-  it('connects manually with owner/org names, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
+  it('connects manually without extra tenant/contact scopes, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
     process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     await host.start()
 
@@ -290,15 +291,7 @@ describe('BOT_LARK_METHODS', () => {
     vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
       creatorId: 'ou_owner_maya'
     })
-    vi.spyOn(LarkRestClient.prototype, 'authedGet').mockImplementation(async (path) => {
-      if (path.includes('/tenant/v2/tenant/query')) {
-        return { data: { tenant: { name: 'Northstar Labs' } } }
-      }
-      if (path.includes('/contact/v3/users/ou_owner_maya')) {
-        return { data: { user: { name: 'Maya Lin' } } }
-      }
-      return {}
-    })
+    const authedGetSpy = vi.spyOn(LarkRestClient.prototype, 'authedGet')
 
     // A3: initial WS connect error does not abort setup and retries with backoff.
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -317,12 +310,11 @@ describe('BOT_LARK_METHODS', () => {
         app: {
           appId: APP_ID,
           region: 'feishu',
-          ownerOpenId: 'ou_owner_maya',
-          ownerName: 'Maya Lin',
-          tenantName: 'Northstar Labs'
+          ownerOpenId: 'ou_owner_maya'
         }
       }
     })
+    expect(authedGetSpy).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(wsSpy).toHaveBeenCalledTimes(2))
 
     stateStore.recordSeenPerson(APP_ID, 'ou_daniel', 'Daniel Cho', 1_700_000_000_000)
@@ -437,5 +429,101 @@ describe('BOT_LARK_METHODS', () => {
     const liveCode = refreshed.value?.apps.find((entry) => entry.appId === APP_ID)?.pairingCode
     expect(liveCode).toMatch(/^\d{6}$/)
     expect(host.router.getActivePairingCode(APP_ID)).toBe(liveCode)
+  })
+
+  it('returns refreshed Lark app name through FakeLarkServer manual pairing', async () => {
+    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+    const server = new FakeLarkServer()
+    server.registerApp({
+      appId: APP_ID,
+      appSecret: APP_SECRET,
+      botOpenId: 'ou_bot_larkscout',
+      botName: '',
+      activateStatus: 1,
+      groupMsgMissing: true
+    })
+    await server.start()
+    const liveHost = new LarkHostService({
+      userDataPath: tmpDir,
+      credentialStore: store,
+      stateStore,
+      getBots: () => bots,
+      seam: () => null,
+      host: () => ({}),
+      domainOverride: server.baseUrl,
+      connectRetryBaseMs: 25
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext wired to live LarkHostService + FakeLarkServer
+    const liveCtx = {
+      runtime: {
+        larkHost: liveHost,
+        bots: ctx.runtime.bots
+      }
+    } as unknown as RpcContext
+    try {
+      await liveHost.start()
+      const connected = await callMethod<{
+        ok: boolean
+        value?: { status: string; pairingCode?: string; app: { botName?: string } }
+      }>(
+        'bots.lark.connectManual',
+        { botId: 'bot-scout', region: 'lark', appId: APP_ID, appSecret: APP_SECRET },
+        liveCtx
+      )
+      expect(connected.ok).toBe(true)
+      expect(connected.value?.status).toBe('pairing_needed')
+      expect(connected.value?.app.botName).toBeUndefined()
+      await server.waitForClient(APP_ID)
+
+      // Publish app version as LarkScout, then send `pair <code>` over real WS.
+      server.registerApp({
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        botOpenId: 'ou_bot_larkscout',
+        botName: 'LarkScout',
+        activateStatus: 2,
+        groupMsgMissing: false,
+        chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
+      })
+      await server.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_pair_live',
+          chat_id: 'oc_dm_maya',
+          chat_type: 'p2p',
+          message_type: 'text',
+          content: JSON.stringify({ text: `pair ${connected.value?.pairingCode}` })
+        }
+      })
+      await vi.waitFor(() =>
+        expect(server.ops.some((op) => op.content?.includes('Owner linked.'))).toBe(true)
+      )
+
+      const paired = await callMethod<{
+        ok: boolean
+        value?: {
+          paired: boolean
+          ownerOpenId?: string
+          app?: { appId: string; botName?: string; ownerOpenId?: string }
+        }
+      }>('bots.lark.completePairing', { appId: APP_ID }, liveCtx)
+      expect(paired).toMatchObject({
+        ok: true,
+        value: {
+          paired: true,
+          ownerOpenId: 'ou_owner_maya',
+          app: {
+            appId: APP_ID,
+            botName: 'LarkScout',
+            ownerOpenId: 'ou_owner_maya',
+            groupMsgStatus: 'active'
+          }
+        }
+      })
+    } finally {
+      liveHost.stop()
+      await stateStore.flush()
+      await server.close()
+    }
   })
 })
