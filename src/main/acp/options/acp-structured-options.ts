@@ -49,8 +49,7 @@ export class AcpStructuredOptions {
   writeRevision = 0
   /** Orca's own writes in flight; config changes outside them are the agent's own. */
   writing = 0
-  /** Orca's own write is adopting the agent's reply; its echo is not selector drift. */
-  applyingOwnWrite = false
+  applyingOwnWrite = false // 自分の書き込みの応答反映中（エコーはドリフトではない）
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
   // What a launch-line or model-command selection resolved to. The agent never echoes the raw
