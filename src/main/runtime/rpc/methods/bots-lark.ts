@@ -39,10 +39,6 @@ import { defineMethod } from '../core'
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
 
-function hasConfiguredLarkApp(context: RpcContext): boolean {
-  return context.runtime.bots.list().some((entry) => (entry.larkApps?.length ?? 0) > 0)
-}
-
 async function withHost<T>(
   context: RpcContext,
   run: (host: LarkHostService) => Promise<ConnectorLarkResult<T>>
@@ -63,17 +59,21 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> => {
-      if (
-        larkConnectorOn() &&
-        !ctx.runtime.larkHost &&
-        ctx.runtime.ensureLarkHost &&
-        !hasConfiguredLarkApp(ctx)
-      ) {
-        return ok({ apps: [] })
+      if (!larkConnectorOn()) {
+        return fail(BOT_LARK_OFF)
       }
-      return withHost(ctx, async (host) =>
-        ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) })
-      )
+      const host =
+        ctx.runtime.larkHost ??
+        (ctx.runtime.ensureLarkHost
+          ? await ctx.runtime.ensureLarkHost({ ifConfigured: true })
+          : undefined)
+      if (host === undefined) {
+        return fail(BOT_LARK_OFF)
+      }
+      if (!host) {
+        return larkConnectorOn() ? ok({ apps: [] }) : fail(BOT_LARK_OFF)
+      }
+      return ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) })
     }
   }),
   defineMethod({

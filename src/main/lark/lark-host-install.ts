@@ -1,5 +1,8 @@
 // Lazy host installer for Feishu/Lark: loads zero service/WS modules and opens zero files until a Lark app is configured or setup starts.
+import { credentialFileExists } from '../credentials/credential-file-io'
+import { defaultLarkCredentialStorePath } from './lark-credential-store'
 import type { LarkHostService, LarkHostServiceDeps } from './lark-host-service'
+export type { LarkHostService } from './lark-host-service'
 import { larkConnectorOn, onLarkConnectorSwitched } from './lark-switch'
 
 export type InstallLarkHostOptions = {
@@ -13,7 +16,7 @@ export type InstallLarkHostOptions = {
 
 export type InstalledLarkHost = {
   stop: () => void
-  ensureStarted: () => Promise<LarkHostService | null>
+  ensureStarted: (options?: { ifConfigured?: boolean }) => Promise<LarkHostService | null>
 }
 
 export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkHost {
@@ -63,8 +66,26 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     return activating
   }
 
-  const hasConfiguredApps = (): boolean =>
-    options.deps.getBots().some((b) => (b.larkApps?.length ?? 0) > 0)
+  const hasConfiguredApps = async (): Promise<boolean> =>
+    options.deps.getBots().some((b) => (b.larkApps?.length ?? 0) > 0) ||
+    credentialFileExists(
+      options.deps.credentialStore?.path ??
+        defaultLarkCredentialStorePath(options.deps.userDataPath)
+    )
+  const ensureStarted = async (opts?: {
+    ifConfigured?: boolean
+  }): Promise<LarkHostService | null> => {
+    if (stopped || !isEnabled()) {
+      return null
+    }
+    if (instance) {
+      return instance
+    }
+    if (opts?.ifConfigured && !(await hasConfiguredApps())) {
+      return null
+    }
+    return activate()
+  }
   const stopInstance = (): void => {
     const current = instance
     instance = null
@@ -77,17 +98,17 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
   const unwatch = onLarkConnectorSwitched((on) => {
     if (!on) {
       stopInstance()
-    } else if (hasConfiguredApps()) {
-      void activate()
+    } else {
+      void ensureStarted({ ifConfigured: true })
     }
   })
 
-  if (isEnabled() && hasConfiguredApps()) {
-    void activate()
+  if (isEnabled()) {
+    void ensureStarted({ ifConfigured: true })
   }
 
   return {
-    ensureStarted: activate,
+    ensureStarted,
     stop: () => {
       stopped = true
       unwatch()
