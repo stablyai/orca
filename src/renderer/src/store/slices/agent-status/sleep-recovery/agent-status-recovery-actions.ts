@@ -7,6 +7,8 @@ import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtim
 import { collectSleepingAgentSessionRecordsForWorktree } from './agent-status-recovery-collection'
 import { removeSleepingRecordsReplacedByManualWorktreeSleep } from './agent-status-sleeping-records'
 import { capturedResumeRecord } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getLaunchConfigForEntry } from '../launch-config/agent-status-launch-config'
 import {
   findAgentPaneWorktreeId,
@@ -68,7 +70,11 @@ export function createAgentStatusRecoveryActions(
             capturedAt,
             worktreeIdOf: () => entry.worktreeId ?? findAgentPaneWorktreeId(s, entry.paneKey),
             tabOf: (worktreeId) => findTabForAgentEntry(s, worktreeId, entry),
-            launchConfigOf: () => getLaunchConfigForEntry(s, entry)
+            launchConfigOf: () => getLaunchConfigForEntry(s, entry),
+            // Why the shell check: a witnessed exit cleared the record; the agent's last status must not restore it.
+            keepsFinishedSession:
+              isMirroredPaneKey(entry.paneKey) &&
+              !s.paneForegroundAgentByPaneKey[entry.paneKey]?.shellForeground
           })
           if (record) {
             updates.set(record.paneKey, record)
@@ -165,4 +171,10 @@ export function createAgentStatusRecoveryActions(
       })
     }
   }
+}
+
+/** A pane mirroring a host's tab; its statuses arrive as host frames, not through the live path. */
+function isMirroredPaneKey(paneKey: string): boolean {
+  const tabId = parsePaneKey(paneKey)?.tabId
+  return tabId !== undefined && isWebTerminalSurfaceTabId(tabId)
 }

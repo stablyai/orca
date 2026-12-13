@@ -10,8 +10,7 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
-import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
+import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
 type HomeHost = { hostId: string; client: RpcClient | null }
@@ -108,7 +107,7 @@ export function useHomeWslAgents(
     )
   }, [homeHosts, picks])
   const combineRows = useCallback(
-    (results: QueryObserverResult<readonly Worktree[]>[]) =>
+    (results: QueryObserverResult<HomeWslHostRows>[]) =>
       picks.map((pick, at) => {
         const result = results[at]
         return result?.data && isLive(pick.desktopHostId, result.dataUpdatedAt)

@@ -1,9 +1,14 @@
-import { codeToTokens, isSupportedLanguage } from '@pierre/highlights'
+import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
 import darkPlus from '@pierre/highlights/themes/dark-plus'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
+import { arkTsLexerInput, isArkTs } from '../syntax-highlighting/arkts'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
+import {
+  ensurePierreHighlightsLoaded,
+  isPierreHighlightsReady
+} from '../syntax-highlighting/pierre-highlights-loader'
 
 export type MarkdownCodeSpan = {
   text: string
@@ -19,9 +24,16 @@ const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
 
 const DUAL_THEMES = { light: lightPlus, dark: darkPlus } as const
 
-function buildTokenStyle(htmlStyle: Record<string, string> | undefined): string | undefined {
+function buildTokenStyle(
+  htmlStyle: Record<string, string> | undefined,
+  styles: Map<Record<string, string>, string>
+): string | undefined {
   if (!htmlStyle) {
     return undefined
+  }
+  const cached = styles.get(htmlStyle)
+  if (cached) {
+    return cached
   }
   const light = htmlStyle.color
   const dark = htmlStyle['--hls-dark']
@@ -41,7 +53,9 @@ function buildTokenStyle(htmlStyle: Record<string, string> | undefined): string 
   if (htmlStyle['font-weight']) {
     parts.push(`font-weight:${htmlStyle['font-weight']}`)
   }
-  return parts.join(';')
+  const style = parts.join(';')
+  styles.set(htmlStyle, style)
+  return style
 }
 
 function normalizeLanguage(language: string | null | undefined): string | null {
@@ -51,8 +65,10 @@ function normalizeLanguage(language: string | null | undefined): string | null {
   const normalized = language.trim().toLowerCase()
   if (
     PLAIN_LANGUAGES.has(normalized) ||
+    // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
+    normalized === 'ansi' ||
     isMarkdownCarouselLanguage(normalized) ||
-    !isSupportedLanguage(normalized)
+    (!isArkTs(normalized) && !isSupportedLanguage(normalized))
   ) {
     return null
   }
@@ -68,6 +84,10 @@ export function highlightMarkdownCodeSpans(
   if (!lang || !code) {
     return null
   }
+  if (!isPierreHighlightsReady()) {
+    void ensurePierreHighlightsLoaded().catch(() => {})
+    return null
+  }
   const cacheKey = code.length <= CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null
   if (cacheKey) {
     const cached = highlightCache.get(cacheKey)
@@ -79,7 +99,11 @@ export function highlightMarkdownCodeSpans(
   let spans: MarkdownCodeSpan[]
   try {
     const sanitized = code.replace(/\r(?!\n)/g, ' ')
-    const { tokens } = codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
+    const { tokens } = isArkTs(lang)
+      ? codeToTokens(arkTsLexerInput(sanitized), { lang: 'typescript', themes: DUAL_THEMES })
+      : codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
+    // Pierre reuses theme style objects across tokens in a block.
+    const styles = new Map<Record<string, string>, string>()
     spans = []
     let cursor = 0
     for (let lineIndex = 0; lineIndex < tokens.length; lineIndex += 1) {
@@ -92,7 +116,7 @@ export function highlightMarkdownCodeSpans(
       for (const token of lineTokens) {
         const text = code.slice(cursor, cursor + token.content.length)
         cursor += text.length
-        const style = buildTokenStyle(token.htmlStyle)
+        const style = buildTokenStyle(token.htmlStyle, styles)
         spans.push(style ? { text, style } : { text })
       }
     }
@@ -147,6 +171,10 @@ function visitPreCode(node: Root | Element): void {
       )
       if (codeEl) {
         const lang = extractLanguageFromCodeElement(codeEl)
+        // Why: preview renders mermaid fences as diagrams from the code's raw text children.
+        if (lang === 'mermaid') {
+          continue
+        }
         const text = collectText(codeEl.children)
         const spans = highlightMarkdownCodeSpans(lang, text)
         if (spans) {

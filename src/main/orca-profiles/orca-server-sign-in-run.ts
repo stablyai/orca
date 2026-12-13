@@ -5,6 +5,7 @@ import type {
   OrcaAccountSignInIntent,
   OrcaAccountSignInPrompt
 } from '../../shared/orca-account-server-sign-in'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import type { OrcaAccountService } from './orca-account-service'
 import {
@@ -129,6 +130,10 @@ export async function runServerSignIn(
     },
     { signal: channel.signal, requireSealedStorage: true, expectedLinkEpoch: epoch }
   )
+  if (result.status === 'failed' && result.errorCode) {
+    // A coded refusal keeps its code, so the flow can hand it to the client beside the English.
+    throw new HostCopyError(result.errorCode, result.errorParams)
+  }
   if (result.status !== 'connected') {
     throw new Error(
       result.status === 'failed'

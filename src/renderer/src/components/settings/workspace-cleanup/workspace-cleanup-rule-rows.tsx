@@ -24,7 +24,8 @@ import type { WorkspaceCleanupRuleKey } from './workspace-cleanup-rule-keys'
 import type { WorkspaceCleanupRulePreviewController } from './use-workspace-cleanup-rule-previews'
 import {
   WorkspaceCleanupRuleRowCard,
-  type WorkspaceCleanupRuleMatches
+  type WorkspaceCleanupRuleMatches,
+  type WorkspaceCleanupWellPinKeep
 } from './workspace-cleanup-rule-preview-well'
 
 export type { WorkspaceCleanupRuleMatches }
@@ -55,6 +56,14 @@ type RuleRowsProps = {
   onChange: (change: (rules: WorkspaceCleanupRules) => WorkspaceCleanupRules) => void
   /** What each rule that is on would remove now; omitted where no preview is read. */
   matches?: Partial<Record<WorkspaceCleanupRuleKey, WorkspaceCleanupRuleMatches>>
+  /** Preloaded matches for disabled rules (setup dialog: chips load on open and start collapsed). */
+  preloadedMatches?: {
+    loading: boolean
+    failed: boolean
+    onRetry: () => void
+    byRule: Partial<Record<WorkspaceCleanupRuleKey, WorkspaceCleanupRuleMatches>>
+    pinKeepForRule?: (key: WorkspaceCleanupRuleKey) => WorkspaceCleanupWellPinKeep | undefined
+  }
   /** On-demand read-only preview for disabled rules; omitted on hosts that cannot preview them. */
   previewRule?: WorkspaceCleanupRulePreviewController
   operation?: WorkspaceCleanupRuleOperation
@@ -65,6 +74,7 @@ type RuleRowsProps = {
   /** Natively disables every control while a change is in flight. */
   disabled?: boolean
   forceVisible?: boolean
+  revealAdvancedForSearch?: boolean
   botRule: 'only' | 'hidden' | 'included'
 }
 
@@ -83,12 +93,14 @@ export function WorkspaceCleanupRuleRows({
   onToggle,
   onChange,
   matches,
+  preloadedMatches,
   previewRule,
   operation,
   flushAdvanced = false,
   inactiveDraftKey,
   disabled = false,
   forceVisible = false,
+  revealAdvancedForSearch = true,
   botRule
 }: RuleRowsProps): React.JSX.Element {
   const t = useTranslate()
@@ -96,6 +108,7 @@ export function WorkspaceCleanupRuleRows({
   const query = useAppStateValue((state) => state.settingsSearchQuery)
   const search = getWorkspaceCleanupSettingsSearchParts()
   const advancedMatches =
+    revealAdvancedForSearch &&
     query.trim() !== '' &&
     matchesSettingsSearch(query, [search.automationRuns, search.orchestrationWorkers])
 
@@ -121,9 +134,22 @@ export function WorkspaceCleanupRuleRows({
     // Every switch ignores a toggle while a change is in flight, the pending one included.
     const held = Boolean(operation?.busy) || phase !== null
     const previewEntry = !rules[key].enabled ? previewRule?.entries[key] : undefined
-    const checking = phase === 'checking' || previewEntry?.state === 'loading'
-    const checkFailed = failed || previewEntry?.state === 'error'
-    const canPreview = !shownOn && !rules[key].enabled && Boolean(previewRule)
+    const preloadedRule = preloadedMatches?.byRule[key]
+    const checking =
+      phase === 'checking' ||
+      previewEntry?.state === 'loading' ||
+      Boolean(preloadedMatches?.loading)
+    const checkFailed =
+      failed ||
+      previewEntry?.state === 'error' ||
+      Boolean(preloadedMatches?.failed && !preloadedRule)
+    const canPreview = !shownOn && !rules[key].enabled && Boolean(previewRule) && !preloadedMatches
+    const readyPreview =
+      previewEntry?.state === 'ready'
+        ? { matches: previewEntry.matches, version: previewEntry.version }
+        : !rules[key].enabled && preloadedRule
+          ? { matches: preloadedRule, version: 0 }
+          : undefined
     return (
       <SearchableSetting {...search[key]} forceVisible={forceVisible}>
         <WorkspaceCleanupRuleRowCard
@@ -136,14 +162,19 @@ export function WorkspaceCleanupRuleRows({
           checking={checking}
           checkFailed={checkFailed}
           errorId={failed ? errorId : undefined}
-          onRetry={() => (failed ? operation?.onRetry() : previewRule?.onPreview(key))}
-          onPreview={() => previewRule?.onPreview(key)}
-          matches={matches?.[key]}
-          readyPreview={
-            previewEntry?.state === 'ready'
-              ? { matches: previewEntry.matches, version: previewEntry.version }
-              : undefined
+          onRetry={() =>
+            failed
+              ? operation?.onRetry()
+              : preloadedMatches
+                ? preloadedMatches.onRetry()
+                : previewRule?.onPreview(key)
           }
+          onPreview={() => previewRule?.onPreview(key)}
+          matches={matches?.[key] ?? preloadedRule}
+          readyPreview={readyPreview}
+          startCollapsed={Boolean(preloadedMatches)}
+          alwaysShowChip={Boolean(preloadedMatches)}
+          pinKeep={preloadedMatches?.pinKeepForRule?.(key)}
           control={
             <Switch
               ref={operation ? (element) => operation.switchRef(key, element) : undefined}

@@ -4,6 +4,23 @@ import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { NOT_CLIENT_ENVIRONMENT_SQL } from '../../federation/client-asks/client-ask-environment'
+import { everyColumnOf } from '../row-column-lists'
+
+const PEER_MAIL_CONVERSATION_COLUMNS = everyColumnOf<PeerMailConversationRow>()([
+  'conversation_id',
+  'role',
+  'environment_id',
+  'peer_fingerprint',
+  'local_party',
+  'local_pane_key',
+  'created_at'
+])
+const PEER_MAIL_MESSAGE_COLUMNS = everyColumnOf<PeerMailMessageRow>()([
+  'message_id',
+  'conversation_id',
+  'sender_label',
+  'remote_party'
+])
 
 export type PeerMailConversationRow = {
   conversation_id: string
@@ -47,10 +64,10 @@ export function openHomePeerMailConversation(
       params.localParty,
       params.localPaneKey
     )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PEER_MAIL_CONVERSATION_COLUMNS names every column of PeerMailConversationRow.
   return this.db
     .prepare(
-      `SELECT * FROM peer_mail_conversations
+      `SELECT ${PEER_MAIL_CONVERSATION_COLUMNS} FROM peer_mail_conversations
        WHERE role = 'home' AND environment_id = ? AND local_party = ? AND peer_fingerprint = ?`
     )
     .get(params.environmentId, params.localParty, params.peerFingerprint) as PeerMailConversationRow
@@ -60,9 +77,11 @@ export function getPeerMailConversation(
   this: OrchestrationDb,
   conversationId: string
 ): PeerMailConversationRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PEER_MAIL_CONVERSATION_COLUMNS names every column of PeerMailConversationRow.
   return this.db
-    .prepare('SELECT * FROM peer_mail_conversations WHERE conversation_id = ?')
+    .prepare(
+      `SELECT ${PEER_MAIL_CONVERSATION_COLUMNS} FROM peer_mail_conversations WHERE conversation_id = ?`
+    )
     .get(conversationId) as PeerMailConversationRow | undefined
 }
 
@@ -100,10 +119,10 @@ export function getPeerMailMessage(
   this: OrchestrationDb,
   messageId: string
 ): PeerMailMessageRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT over this table returns exactly its row shape.
-  return this.db.prepare('SELECT * FROM peer_mail_messages WHERE message_id = ?').get(messageId) as
-    | PeerMailMessageRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PEER_MAIL_MESSAGE_COLUMNS names every column of PeerMailMessageRow.
+  return this.db
+    .prepare(`SELECT ${PEER_MAIL_MESSAGE_COLUMNS} FROM peer_mail_messages WHERE message_id = ?`)
+    .get(messageId) as PeerMailMessageRow | undefined
 }
 
 export function isPeerMailSenderLabel(this: OrchestrationDb, label: string): boolean {

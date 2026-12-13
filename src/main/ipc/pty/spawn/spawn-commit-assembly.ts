@@ -8,6 +8,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { Store, PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -82,6 +83,8 @@ export type PtySpawnCommitState = {
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null
   agentTeamsLeaderHandle?: string | null
+  antigravityLaunchAccountId?: string
+  antigravityLaunchSelectionRevision?: number
 }
 
 /** Process facts for the common commit; hidden delivery remains transport-owned. */
@@ -214,6 +217,17 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       state.pendingRegistrationClaim
     )
     state.pendingRegistrationPtyId = null
+  }
+  if (
+    result.isReattach !== true &&
+    state.antigravityLaunchAccountId &&
+    AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
+  ) {
+    runtime?.noteAntigravityTerminalLaunched?.(
+      result.id,
+      state.antigravityLaunchAccountId,
+      state.args.resumeProviderSession?.id ?? null
+    )
   }
   return publishCommittedPtySpawn(input)
 }

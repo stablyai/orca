@@ -23,13 +23,11 @@ export function agyQuotaGroup(model?: string): AgyQuotaGroup {
   if (!id) {
     return 'all'
   }
-  if (/^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)) {
-    return 'gemini'
-  }
-  if (/^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)) {
-    return '3p'
-  }
-  return 'all'
+  return /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
+    ? 'gemini'
+    : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
+      ? '3p'
+      : 'all'
 }
 
 export function agyRecordResumeCursor(
@@ -53,15 +51,13 @@ export function agyRecordQuotaGroup(
   if (cursor === null) {
     return ''
   }
-  if (cache && sessionId) {
-    const cached = cache.get(sessionId)
-    if (cached && cached.cursor === cursor) {
-      return cached.group
-    }
+  const cached = sessionId ? cache?.get(sessionId) : undefined
+  if (cached && cached.cursor === cursor) {
+    return cached.group
   }
   const group = agyQuotaGroup(readAgyConversationBackend(cursor)?.model)
-  if (cache && sessionId) {
-    cache.set(sessionId, { cursor, group })
+  if (sessionId) {
+    cache?.set(sessionId, { cursor, group })
   }
   return group
 }
@@ -76,19 +72,11 @@ export function isAgyAccountCoolingDown(
   group: AgyQuotaGroup,
   now: number
 ): boolean {
-  if (!cooldowns) {
-    return false
-  }
-  if ((cooldowns[agyCooldownKey(accountId, 'all')] ?? 0) > now) {
-    return true
-  }
-  if (group === 'all') {
-    return (
-      (cooldowns[agyCooldownKey(accountId, 'gemini')] ?? 0) > now ||
-      (cooldowns[agyCooldownKey(accountId, '3p')] ?? 0) > now
-    )
-  }
-  return (cooldowns[agyCooldownKey(accountId, group)] ?? 0) > now
+  const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
+  return Boolean(
+    cooldowns &&
+    (active('all') || (group === 'all' ? active('gemini') || active('3p') : active(group)))
+  )
 }
 
 export function isAgyCredentialSignedIn(
@@ -146,13 +134,12 @@ export function readAgySwitchBackups(
       flags.notSignedIn = true
     }
   }
-  const noBackupReason = pickAutomaticSwitchSkipReason(flags)
   return {
     selectedAccountId: vault.selectedAccountId,
     selected: source,
     accountCount: vault.accounts.length,
     backups,
-    noBackupReason
+    noBackupReason: pickAutomaticSwitchSkipReason(flags)
   }
 }
 
@@ -165,10 +152,10 @@ export function pickAgySwitchCandidate(
   staleMs: number
 ): { accountId: string; label: string } | undefined {
   for (const { account } of backups) {
-    if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
-      continue
-    }
-    if (agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)) {
+    if (
+      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)
+    ) {
       continue
     }
     return {
@@ -181,7 +168,8 @@ export function pickAgySwitchCandidate(
 
 type AgySwitchCutLike = {
   id: string
-  record: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
+  record?: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
+  subject?: { kind: 'terminal'; model?: string }
   cut: { chain: number; turnEndedAt: number; fence?: number; resetsAt?: number; turnItemId: string }
   home: AgentSessionRecord['accountHome']
   onward?: { accountId: string; signedOutAt: number }
@@ -199,7 +187,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     sameHome: boolean
   }
 ) {
-  const { cut, record, onward } = trigger
+  const { cut, record, subject, onward } = trigger
   const handledOk = onward
     ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId)
     : !handled.has(deps.cutId)
@@ -215,22 +203,38 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
   ) {
     return undefined
   }
+  if (!record) {
+    return subject?.kind === 'terminal'
+      ? {
+          trigger,
+          cutId: deps.cutId,
+          source: deps.source,
+          handle: undefined,
+          group: agyQuotaGroup(subject.model)
+        }
+      : undefined
+  }
   const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
-  const resumable = handle?.agent === 'antigravity' && handle.transport === 'acp'
-  const backend = resumable ? readAgyConversationBackend(handle.resumeCursor) : undefined
-  if (!resumable || backend?.auth !== 'agy-login') {
-    return undefined
-  }
-  return {
-    trigger,
-    cutId: deps.cutId,
-    source: deps.source,
-    handle,
-    group: agyQuotaGroup(backend.model)
-  }
+  const backend =
+    handle?.agent === 'antigravity' && handle.transport === 'acp'
+      ? readAgyConversationBackend(handle.resumeCursor)
+      : undefined
+  return backend?.auth === 'agy-login' &&
+    handle?.agent === 'antigravity' &&
+    handle.transport === 'acp'
+    ? {
+        trigger,
+        cutId: deps.cutId,
+        source: deps.source,
+        handle,
+        group: agyQuotaGroup(backend.model)
+      }
+    : undefined
 }
 
-export function collectAgyGroupResets<T extends Pick<AgySwitchCutLike, 'id' | 'record' | 'cut'>>(
+export function collectAgyGroupResets<
+  T extends Pick<AgySwitchCutLike, 'id' | 'record' | 'subject' | 'cut'>
+>(
   cuts: readonly T[],
   source: string,
   group: AgyQuotaGroup,
@@ -254,13 +258,18 @@ export function collectAgyGroupResets<T extends Pick<AgySwitchCutLike, 'id' | 'r
     ) {
       continue
     }
-    const h = agentSessionProviderHandleChainHead(other.record.providerHandleChain)?.handle
-    if (h?.agent !== 'antigravity' || h.transport !== 'acp') {
-      continue
-    }
-    const otherGroup = agyQuotaGroup(readAgyConversationBackend(h.resumeCursor)?.model)
-    const otherReset = cutCooldownResetAt(other.cut, now)
-    if (otherReset <= now) {
+    const h = other.record
+      ? agentSessionProviderHandleChainHead(other.record.providerHandleChain)?.handle
+      : undefined
+    const otherGroup = other.record
+      ? h?.agent === 'antigravity' && h.transport === 'acp'
+        ? agyQuotaGroup(readAgyConversationBackend(h.resumeCursor)?.model)
+        : null
+      : other.subject?.kind === 'terminal'
+        ? agyQuotaGroup(other.subject.model)
+        : null
+    const otherReset = otherGroup ? cutCooldownResetAt(other.cut, now) : 0
+    if (!otherGroup || otherReset <= now) {
       continue
     }
     if (otherGroup === group) {
@@ -281,27 +290,25 @@ export function agyReadingVetoesGroup(
   now: number,
   staleMs: number
 ): boolean {
-  if (
-    !reading ||
+  return !reading ||
     reading.status !== 'ok' ||
     reading.error !== null ||
     reading.extraUsage?.enabled ||
     now - reading.updatedAt > staleMs ||
     !reading.buckets?.length
-  ) {
-    return false
-  }
-  return reading.buckets.some((bucket) => {
-    const matches =
-      group === 'all'
-        ? true
-        : bucket.id
-          ? bucket.id.startsWith(`${group}-`)
-          : group === 'gemini'
-            ? /^gemini\b/i.test(bucket.group ?? '')
-            : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group))
-    return (
-      matches && bucket.usedPercent >= 100 && (bucket.resetsAt === null || bucket.resetsAt > now)
-    )
-  })
+    ? false
+    : reading.buckets.some((bucket) => {
+        const matches =
+          group === 'all' ||
+          (bucket.id
+            ? bucket.id.startsWith(`${group}-`)
+            : group === 'gemini'
+              ? /^gemini\b/i.test(bucket.group ?? '')
+              : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
+        return (
+          matches &&
+          bucket.usedPercent >= 100 &&
+          (bucket.resetsAt === null || bucket.resetsAt > now)
+        )
+      })
 }

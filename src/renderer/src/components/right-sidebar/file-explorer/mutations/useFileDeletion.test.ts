@@ -11,6 +11,7 @@ import {
   undoFileExplorer
 } from './fileExplorerUndoRedo'
 import { useFileDeletion } from './useFileDeletion'
+import type { TreeNode } from '../tree/file-explorer-types'
 
 vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
@@ -22,9 +23,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function fileNode(name: string, isSymlink = false): TreeNode {
+  return {
+    name,
+    path: `/repo/${name}`,
+    relativePath: name,
+    isDirectory: false,
+    isSymlink,
+    depth: 0,
+    operationOwner: { kind: 'local' }
+  }
+}
+
 function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   closeFile: ReturnType<typeof vi.fn>
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
+  deleteBatch: (names: string[]) => Promise<void>
+  startDelete: (name: string, isSymlink?: boolean) => void
+  waitForDeleteEnd: () => Promise<void>
+  holdNextRefresh: () => { started: Promise<void>; release: () => void }
 } {
   vi.stubGlobal('api', {
     fs: {
@@ -46,32 +63,58 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   })
   const closeFile = vi.fn()
   const setSelectedPaths = vi.fn()
+  let heldRefresh: { started: () => void; released: Promise<void> } | null = null
+  const holdNextRefresh = (): { started: Promise<void>; release: () => void } => {
+    const started = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    heldRefresh = { started: started.resolve, released: released.promise }
+    return { started: started.promise, release: released.resolve }
+  }
+  const refreshDir = async (): Promise<void> => {
+    const hold = heldRefresh
+    heldRefresh = null
+    if (hold) {
+      hold.started()
+      await hold.released
+    }
+  }
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       openFiles: [],
       closeFile,
-      refreshDir: async () => {},
+      refreshDir,
       setSelectedPaths,
       isWindows: false
     })
   )
-  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
+  const startDelete = (name: string, isSymlink = false): void => {
     setSelectedPaths.mockClear()
+    result.current.requestDelete(fileNode(name, isSymlink))
+  }
+  const waitForDeleteEnd = (): Promise<void> =>
+    vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
     await act(async () => {
-      result.current.requestDelete({
-        name,
-        path: `/repo/${name}`,
-        relativePath: name,
-        isDirectory: false,
-        isSymlink,
-        depth: 0,
-        operationOwner: { kind: 'local' }
-      })
-      await vi.waitFor(() => expect(setSelectedPaths).toHaveBeenLastCalledWith(new Set()))
+      startDelete(name, isSymlink)
+      await waitForDeleteEnd()
     })
   }
-  return { closeFile, deleteFile }
+  const deleteBatch = async (names: string[]): Promise<void> => {
+    await act(async () => {
+      setSelectedPaths.mockClear()
+      result.current.requestDeleteAll(names.map((name) => fileNode(name)))
+      await waitForDeleteEnd()
+    })
+  }
+  return {
+    closeFile,
+    deleteFile,
+    deleteBatch,
+    startDelete,
+    waitForDeleteEnd,
+    holdNextRefresh
+  }
 }
 
 it('undoes a delete only when the file text can be written back as the same entry', async () => {
@@ -141,4 +184,41 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   }
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
   expect(closeFile).toHaveBeenCalledTimes(1)
+})
+
+it('keeps a batch text delete undoable while its unrestorable delete protects older history', async () => {
+  const disk = new Map([
+    ['/repo/older.txt', Buffer.from('older\n')],
+    ['/repo/x.txt', Buffer.from('x\n')],
+    ['/repo/latin1.bin', Buffer.from('café\n', 'latin1')]
+  ])
+  const { deleteFile, deleteBatch } = renderDeletionOnDisk(disk)
+
+  await deleteFile('older.txt')
+  await deleteBatch(['x.txt', 'latin1.bin'])
+  expect(disk.has('/repo/latin1.bin')).toBe(false)
+  await expect(undoFileExplorer()).resolves.toBe(true)
+  expect(disk.get('/repo/x.txt')?.toString()).toBe('x\n')
+  await expect(undoFileExplorer()).resolves.toBe(false)
+  expect(disk.has('/repo/older.txt')).toBe(false)
+})
+
+it('does not let Undo during the refresh after an unrestorable delete revert an older change', async () => {
+  const disk = new Map([
+    ['/repo/older.txt', Buffer.from('older\n')],
+    // A link reads as its target's text, so its delete records no undo entry.
+    ['/repo/link.md', Buffer.from('# rules\n')]
+  ])
+  const { deleteFile, startDelete, waitForDeleteEnd, holdNextRefresh } = renderDeletionOnDisk(disk)
+  await deleteFile('older.txt')
+
+  const refresh = holdNextRefresh()
+  await act(async () => {
+    startDelete('link.md', true)
+    await refresh.started
+    await expect(undoFileExplorer()).resolves.toBe(false)
+    expect(disk.has('/repo/older.txt')).toBe(false)
+    refresh.release()
+    await waitForDeleteEnd()
+  })
 })

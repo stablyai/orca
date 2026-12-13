@@ -114,6 +114,31 @@ it('reads Grok Build 2.0 usage from grok usage --json even when an expired xAI r
   expect(result.planType).toBe('Premium')
 })
 
+it.each([
+  // A monthly window weeks out names its date, not a weekday that reads as this week.
+  ['monthly', new Date(2026, 11, 29, 9), 'Dec 29, 9:00 AM'],
+  ['weekly', new Date(2026, 11, 4, 9), 'Fri 9:00 AM']
+])('says when a %s Grok window resets', async (period, resetsAt, description) => {
+  writeAuth({ 'cursor::session': cursorSession })
+  const result = await fetchGrokRateLimits({
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand: async ({ args }: { args?: readonly string[] }) => ({
+      code: 0,
+      signal: null,
+      stdout:
+        args?.[0] === '--help'
+          ? GROK_HELP_WITH_USAGE_AND_SESSIONS
+          : JSON.stringify({ status: 'ok', period, usedPercent: 40, resetsAt }),
+      stderr: '',
+      timedOut: false
+    })
+  })
+
+  expect((result.monthly ?? result.weekly)?.resetDescription).toBe(description)
+})
+
 it('returns error instead of unsupported when grok usage --json fails transiently', async () => {
   writeAuth({ 'cursor::session': cursorSession })
   const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) =>

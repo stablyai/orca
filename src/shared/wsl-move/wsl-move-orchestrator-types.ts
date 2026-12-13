@@ -40,6 +40,11 @@ export type WslMoveOrchestratorParkReason =
   | 'stuck'
   /** An earlier move committed on the host; the next start, or the user's Move, finishes it here. */
   | 'finish-pending'
+  /**
+   * The host already lists a different project at a path this move carries (`conflictPath`). No
+   * retry or new build fixes that; only the user's Check again tries once they removed one.
+   */
+  | 'path-conflict'
 
 export type WslMoveOrchestratorState =
   /** Nothing of the distro left to move. */
@@ -49,11 +54,13 @@ export type WslMoveOrchestratorState =
   /** "Finishing your move": the move waits on busy terminals, automations or dispatches. */
   /** `rechecks` counts timer re-checks; after the last one, only a user action or wake re-checks. */
   | { kind: 'deferred'; blockers: WslMoveBlocker[]; rechecks: number }
-  | { kind: 'moving' }
+  /** Carries the `waits` and `retries` of the state it started from, so a failure to start counts on. */
+  | { kind: 'moving'; waits?: number; retries?: number }
   /** The move may have reached the host; it resumes when the host answers. */
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
-  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number }
+  /** `retries`: failures that paused nothing, which back off on their own and never park. */
+  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number; retries?: number }
   | {
       kind: 'parked'
       reason: WslMoveOrchestratorParkReason
@@ -62,6 +69,8 @@ export type WslMoveOrchestratorState =
       cause?: WslMoveOrchestratorDeclineCause
       /** Held because Orca set aside an unreadable record that may have held the user's decline. */
       stateLost?: true
+      /** For `path-conflict`: the path the host already lists under another project. */
+      conflictPath?: string
     }
   /**
    * `nextCheckAt` / `waits` while a newer preview waits on this move to finish settling:
@@ -125,7 +134,18 @@ export type WslMoveOrchestratorRecord = {
    * waiting for it: they ran here before the move, so they are never left off unseen.
    */
   retakeAutomations?: string[]
+  /**
+   * What Orca's own moves (Stage 2) did while the user was away, shown until they dismiss it,
+   * whatever state the distro reaches since.
+   */
+  notice?: WslMoveOrchestratorNotice
 }
+
+export type WslMoveOrchestratorNotice =
+  /** It moved the distro's projects. `pending`: it may have reached the host; shown once committed. */
+  | { kind: 'moved'; migrationId: string; pending?: true }
+  /** It stopped for good and needs the user. */
+  | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {
@@ -155,6 +175,8 @@ export type WslMoveOrchestratorUserAction =
   | 'remove-not-found'
   /** The renderer added these present projects' folders on the host (`projects`: kind:id keys). */
   | 'added-on-host'
+  /** The user dismissed the notice of a move Orca made on its own. */
+  | 'notice-seen'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */
