@@ -1339,6 +1339,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
   'agentCliUpdate.autoPlan': AgentCliAutoPlanParams,
+  'agentCliUpdate.autoReceipts': null,
   'agentCliUpdate.autoResult': AgentCliAutoResultParams,
   'agentCliUpdate.autoRun': AgentCliAutoRunParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,

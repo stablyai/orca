@@ -704,6 +704,7 @@
     "agent.wait",
     "agentActivity.orchestration",
     "agentCliUpdate.autoPlan",
+    "agentCliUpdate.autoReceipts",
     "agentCliUpdate.autoResult",
     "agentCliUpdate.autoRun",
     "agentCliUpdate.check",

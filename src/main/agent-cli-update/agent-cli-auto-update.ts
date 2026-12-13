@@ -1,3 +1,6 @@
+import { createAgentCliSchedule } from './agent-cli-schedule'
+import { ReceiptHistory } from './agent-cli-receipt-history'
+import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 import { agentCliAutoUpdateOffer, cachedTarget } from './agent-cli-auto-update-offer'
 import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
@@ -9,8 +12,7 @@ import {
 } from '../../shared/updater/agent-cli-update-mode'
 import {
   getActiveAgentCliPolicy,
-  captureAgentCliPolicy,
-  onTeamCapabilitiesInvalidated
+  captureAgentCliPolicy
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { claudeUpdateChannel } from '../claude/managed-runtime/claude-managed-runtime'
 import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
@@ -31,26 +33,23 @@ import { runAgentCliUpdate } from './agent-cli-update-service'
 type Fence = ReturnType<typeof captureAgentCliPolicy>
 
 export function createAgentCliAutoUpdate(
-  store: Pick<RuntimeStore, 'getSettings' | 'updateSettingsAndFlush'>,
+  store: Pick<RuntimeStore, 'getSettings' | 'updateSettingsAndFlush' | 'onSettingsChanged'>,
   busy: () => boolean,
   notify: (state: AgentCliAutoUpdateState) => void
 ) {
   let controller: AbortController | undefined
-  let localController: AbortController | undefined
+  const history = new ReceiptHistory()
+  let started = false
   let recovery: Promise<void> | undefined
-  let current = captureAgentCliPolicy()
   let disposed = false
-  const unsubscribe = onTeamCapabilitiesInvalidated(() => {
-    if (current !== captureAgentCliPolicy()) {
-      current = captureAgentCliPolicy()
-      controller?.abort()
-      notify({ agent: 'claude', status: 'idle' })
-    }
-  })
   const automatic = (fence: Fence) =>
+    !disposed &&
+    history.current() &&
     !consentWrite(store) &&
     effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto' &&
     allowed(fence)
+  const queued = () => (started ? undefined : controller)
+  const schedule = createAgentCliSchedule(store, automatic, busy, evaluate, queued, notify, recover)
   const implicit = (settings: ReturnType<RuntimeStore['getSettings']>) =>
     getActiveAgentCliPolicy() === 'member' &&
     resolveAgentCliUpdateMode(settings) === 'remind' &&
@@ -121,22 +120,24 @@ export function createAgentCliAutoUpdate(
 
   async function execute(request: AutoRunRequest, fence: Fence): Promise<Receipt> {
     const collision = !!controller
-    if (!collision) {
-      current = fence
-    }
     controller ??= new AbortController()
     try {
       await recover()
-      const retained = await readReceipt(request.requestId, true)
+      const retained = await readReceipt(request.requestId, true, history.root)
       if (retained) {
         checkRequest(retained, request)
         return retained
       }
       const row: Receipt = { ...request, retryUsed: false, outcome: 'deferred' }
       const terminal = collision ? row : await evaluate(fence, row)
+      if (terminal && (terminal.outcome === 'failed' || terminal.outcome === 'succeeded')) {
+        return terminal
+      }
       return await saveReceipt(
         terminal ?? { ...row, outcome: 'deferred' },
-        row.outcome === 'pending' && !terminal
+        row.outcome === 'pending' && !terminal,
+        undefined,
+        history
       )
     } finally {
       if (!collision) {
@@ -146,7 +147,7 @@ export function createAgentCliAutoUpdate(
   }
 
   function recover() {
-    recovery ??= reconcileAgentCliAutoUpdateAttempts().catch((error) => {
+    recovery ??= reconcileAgentCliAutoUpdateAttempts(history).catch((error) => {
       recovery = undefined
       throw error
     })
@@ -154,16 +155,13 @@ export function createAgentCliAutoUpdate(
   }
 
   async function evaluate(fence: Fence, row?: Receipt): Promise<Receipt | undefined> {
+    const scheduled = !row
     const changed = row ? undefined : notify
     const authorized = () => !disposed && automatic(fence)
     if (!row && (!authorized() || controller)) {
       return
     }
-    if (!controller) {
-      controller = new AbortController()
-      current = fence
-      localController = controller
-    }
+    controller ??= new AbortController()
     const { signal } = controller
     try {
       await recover()
@@ -180,7 +178,8 @@ export function createAgentCliAutoUpdate(
         return
       }
       const { candidate, cli, targetVersion } = eligible
-      const install = { program: cli.program, channel: await claudeUpdateChannel(cli.env) }
+      const channel = await claudeUpdateChannel(cli.env)
+      const install = { root: history.root, program: cli.program, channel }
       const valid = () =>
         !signal.aborted &&
         authorized() &&
@@ -204,20 +203,18 @@ export function createAgentCliAutoUpdate(
       if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
         return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
       }
-      if (row) {
-        row.installKey = installKey(install)
-        row.attemptedAt = attempt.attemptedAt
-        row.outcome = 'pending'
-        const accepted = await saveReceipt(row, false, retryAt)
-        if (accepted.outcome !== 'pending') {
-          return accepted
-        }
+      row ??= history.scheduled(targetVersion)
+      row.installKey = installKey(install)
+      row.attemptedAt = attempt.attemptedAt
+      row.outcome = 'pending'
+      const accepted = await saveReceipt(row, false, retryAt, history)
+      if (accepted.outcome !== 'pending') {
+        return accepted
       }
       if (!valid()) {
         return
       }
       let reserved = false
-      let started = false
       const result = await runAgentCliUpdate('claude', eligible.settings, {
         valid,
         cli,
@@ -251,44 +248,58 @@ export function createAgentCliAutoUpdate(
         const detail =
           !result.ok && result.output === "Couldn't verify update" ? result.output : 'Update failed'
         const update = { agent: 'claude' as const, targetVersion }
+        if (!(await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome }))) {
+          throw new Error('CLI attempt write failed')
+        }
+        const settled = await saveReceipt({ ...row, outcome }, false, undefined, history, {
+          previousVersion: eligible.installedVersion,
+          failure: result.ok ? undefined : detail === 'Update failed' ? 'install' : 'verification'
+        })
+        notifyAgentCliUpdateFinished('claude')
         if (!disposed && allowed(fence)) {
           changed?.(
             result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
           )
         }
-        if (!(await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome }))) {
-          throw new Error('CLI attempt write failed')
-        }
-        return row && { ...row, outcome }
+        return settled
       }
     } catch (error) {
-      if (row) {
+      if (!scheduled) {
         throw error
       }
       if (!signal.aborted) {
         console.warn('[agent-cli-update] Automatic update deferred', error)
       }
     } finally {
-      if (!row) {
-        controller = undefined
-        localController = undefined
+      try {
+        if (scheduled && !started && row?.outcome === 'pending') {
+          await saveReceipt(row, false, undefined, history, 'remove')
+        }
+      } finally {
+        if (scheduled) {
+          controller = undefined
+        }
+        started = false
       }
     }
     return undefined
   }
 
   return {
+    ...schedule,
+    installing: () => started,
+    token: () => history.snapshot?.token,
+    receipts: () => recover().then(() => history.read()),
     autoPlan,
     autoRun,
     autoResult: async (id: string) =>
-      (await readReceipt(id, !flights.has(id)).catch(() => null)) ?? null,
+      (await readReceipt(id, !flights.has(id) && !controller, history.root).catch(() => null)) ??
+      null,
     claimPrompt,
     evaluate: (fence = captureAgentCliPolicy()) => evaluate(fence),
     dispose: () => {
       disposed = true
-      unsubscribe()
-      controller?.abort()
-    },
-    cancel: () => localController?.abort()
+      schedule.dispose()
+    }
   }
 }

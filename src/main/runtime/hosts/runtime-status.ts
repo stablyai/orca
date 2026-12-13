@@ -151,8 +151,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const consent = host.agentCliConsentOwner(this) !== undefined
     const autoUpdate = host.supportsAgentCliAutoUpdate()
     const capabilitiesMask =
-      (consent ? 1 << 28 : 0) |
-      (autoUpdate ? 1 << 27 : 0) |
+      host.cliCapabilityMask(consent, autoUpdate) |
       (hasRenderer ? 1 : 0) |
       (hasOffscreen ? 1 << 1 : 0) |
       (hasHeadlessCommands ? 1 << 2 : 0) |
@@ -216,6 +215,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(
+        ...(consent && autoUpdate ? ['agent-cli-receipts.v1'] : []),
         ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
         ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,

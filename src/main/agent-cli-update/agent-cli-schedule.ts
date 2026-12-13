@@ -1,0 +1,103 @@
+import {
+  captureAgentCliPolicy,
+  onTeamCapabilitiesInvalidated
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
+import type { AgentCliAutoUpdateState } from '../../shared/updater/agent-cli-update-mode'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { consentWrite } from './agent-cli-consent'
+import { cachedTarget } from './agent-cli-auto-update-offer'
+
+type Fence = ReturnType<typeof captureAgentCliPolicy>
+export function createAgentCliSchedule(
+  store: Pick<RuntimeStore, 'onSettingsChanged'>,
+  automatic: (fence: Fence) => boolean,
+  busy: () => boolean,
+  evaluate: (fence: Fence) => Promise<unknown>,
+  queued: () => AbortController | undefined,
+  notify: (state: AgentCliAutoUpdateState) => void,
+  start: () => Promise<void>
+) {
+  let current = captureAgentCliPolicy()
+  let timer: NodeJS.Timeout | undefined
+  let stop: (() => void) | undefined
+  let disposed = false
+  function cancel() {
+    clearTimeout(timer)
+    timer = undefined
+    queued()?.abort()
+  }
+  const unsubscribe = onTeamCapabilitiesInvalidated(() => {
+    if (current !== captureAgentCliPolicy()) {
+      current = captureAgentCliPolicy()
+      cancel()
+      notify({ agent: 'claude', status: 'idle' })
+    }
+    schedule()
+  })
+  function schedule(hourly = false) {
+    if (!stop || disposed) {
+      return
+    }
+    const pending = consentWrite(store)
+    if (pending instanceof Promise) {
+      void pending.then(() => schedule(hourly))
+      return
+    }
+    if (!automatic(captureAgentCliPolicy())) {
+      return cancel()
+    }
+    if (timer) {
+      return
+    }
+    const tick = async () => {
+      const due = timer
+      const fence = captureAgentCliPolicy()
+      try {
+        if (automatic(fence) && !busy()) {
+          if (!cachedTarget()) {
+            const { latestAgentCliReleaseWithFreshness } =
+              await import('./agent-cli-latest-release')
+            if (automatic(fence)) {
+              await latestAgentCliReleaseWithFreshness({ kind: 'claude' })
+            }
+          }
+          if (due === timer) {
+            await evaluate(fence)
+          }
+        }
+      } catch (error) {
+        console.warn('[agent-cli-update] Scheduled check failed', error)
+      } finally {
+        if (due === timer) {
+          timer = undefined
+          schedule(true)
+        }
+      }
+    }
+    timer = setTimeout(tick, (hourly ? 3600000 : 15000) + Math.random() * 30000).unref()
+  }
+
+  return {
+    activate() {
+      if (disposed || stop) {
+        return
+      }
+      stop =
+        store.onSettingsChanged?.((updates) => {
+          if ('agentCliUpdateMode' in updates || 'checkAgentCliUpdates' in updates) {
+            schedule()
+          }
+        }) ?? (() => {})
+      schedule()
+      return start()
+    },
+    schedule,
+    cancel,
+    dispose() {
+      disposed = true
+      unsubscribe()
+      stop?.()
+      cancel()
+    }
+  }
+}
