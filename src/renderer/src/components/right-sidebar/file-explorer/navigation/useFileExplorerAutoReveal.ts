@@ -104,6 +104,16 @@ export function useFileExplorerAutoReveal({
     ) {
       return
     }
+    // Do not pull selection back to an earlier preview open while actively navigating tree rows.
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null
+    if (
+      activeEl instanceof Element &&
+      activeEl.closest('[data-file-explorer-row]') !== null &&
+      selectedPath !== null &&
+      selectedPath !== filePath
+    ) {
+      return
+    }
 
     if (rowProjection.hasPath(filePath)) {
       setSelectedPath(filePath)

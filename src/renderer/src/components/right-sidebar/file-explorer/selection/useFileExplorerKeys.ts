@@ -20,6 +20,7 @@ import {
   applyFileExplorerNavigation,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
+import { createFileExplorerPreviewScheduler } from './file-explorer-preview-navigation'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
@@ -49,6 +50,7 @@ export function useFileExplorerKeys(opts: {
   selectedPaths: Set<string>
   selectedNode: TreeNode | null
   activateNode: (node: TreeNode) => void
+  previewNode?: (node: TreeNode) => void
   moveSelection: (targetPath: string, mode: SelectionMode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   startRename: (node: TreeNode) => void
@@ -78,10 +80,12 @@ export function useFileExplorerKeys(opts: {
   selectedNodeRef.current = opts.selectedNode
   const pathOwnerRef = useRef(opts.pathOwner)
   const onOpenSearchRef = useRef(opts.onOpenSearch)
+  const previewNodeRef = useRef(opts.previewNode)
   useLayoutEffect(() => {
     pathOwnerRef.current = opts.pathOwner
     onOpenSearchRef.current = opts.onOpenSearch
-  }, [opts.pathOwner, opts.onOpenSearch])
+    previewNodeRef.current = opts.previewNode
+  }, [opts.pathOwner, opts.onOpenSearch, opts.previewNode])
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -145,6 +149,7 @@ export function useFileExplorerKeys(opts: {
     }
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
+    const previewScheduler = createFileExplorerPreviewScheduler(() => previewNodeRef.current)
 
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
@@ -215,7 +220,9 @@ export function useFileExplorerKeys(opts: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,
               scrollToIndex: scrollToIndexRef.current,
-              focusRowAtIndex
+              focusRowAtIndex,
+              onNavigateNode: previewScheduler.schedule,
+              cancelPendingPreview: previewScheduler.cancel
             }
           },
           e
@@ -237,6 +244,7 @@ export function useFileExplorerKeys(opts: {
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
         e.preventDefault()
+        previewScheduler.cancel()
         activateNodeRef.current(node)
         return
       }
@@ -304,6 +312,9 @@ export function useFileExplorerKeys(opts: {
     }
 
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    return () => {
+      previewScheduler.cancel()
+      removeAppKeyListener('keydown', onKeyDown)
+    }
   }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
 }
