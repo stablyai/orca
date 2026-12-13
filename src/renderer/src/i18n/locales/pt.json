@@ -4164,6 +4164,15 @@
       "worktrees": {
         "defaultsTitle": "Padrões de worktree",
         "defaultsDesc": "Branch padrão, diretório e visibilidade para novas worktrees."
+      },
+      "search": {
+        "connector": "conector",
+        "secretsManager": "gerenciador de segredos",
+        "variables": "variáveis",
+        "multiRepo": "multirrepositório",
+        "members": "membros",
+        "repositories": "repositórios",
+        "folders": "pastas"
       }
     },
     "projectGroup": {

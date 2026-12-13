@@ -2207,6 +2207,15 @@
       "worktrees": {
         "defaultsTitle": "Valores predeterminados de worktrees",
         "defaultsDesc": "Rama predeterminada, directorio y visibilidad para nuevos worktrees."
+      },
+      "search": {
+        "connector": "conector",
+        "secretsManager": "gestor de secretos",
+        "variables": "variables",
+        "multiRepo": "multirrepositorio",
+        "members": "miembros",
+        "repositories": "repositorios",
+        "folders": "carpetas"
       }
     },
     "projectGroup": {
