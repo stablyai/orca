@@ -36,12 +36,15 @@ export async function connectTelegramWithToken(p: {
   if (refused) {
     return { ok: false, error: refused }
   }
-  let activeHost: TelegramHostService | null = typeof p.host === 'function' ? null : p.host
+  const { host } = p
+  const recovering = typeof host === 'function'
+  let activeHost: TelegramHostService | null = recovering ? null : host
   const id = extractTelegramBotIdFromToken(p.token)
   const known = id ? (activeHost?.getCredential(id) ?? null) : null
   const usedElsewhere =
     (known && known.botId !== p.bot.id) ||
     Boolean(
+      recovering &&
       id &&
       p.allBots?.some(
         (entry) =>
@@ -52,15 +55,15 @@ export async function connectTelegramWithToken(p: {
     return { ok: false, error: BOT_TELEGRAM_TOKEN_IN_USE }
   }
   const savedLink =
-    !known && id ? botTelegramBots(p.bot).find((entry) => entry.telegramBotId === id) : undefined
-  const { host } = p
-  const connectHost: TelegramConnectHost =
-    typeof host === 'function'
-      ? async (cred) => {
-          activeHost = await host(cred)
-          return activeHost
-        }
-      : host
+    recovering && id
+      ? botTelegramBots(p.bot).find((entry) => entry.telegramBotId === id)
+      : undefined
+  const connectHost: TelegramConnectHost = recovering
+    ? async (cred) => {
+        activeHost = await host(cred)
+        return activeHost
+      }
+    : host
   const res = await finishTelegramConnect({
     ...p,
     host: connectHost,
