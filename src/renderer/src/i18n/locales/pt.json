@@ -2666,7 +2666,11 @@
     "followSymlinkedDirectoriesDescription": "Busque em pastas vinculadas na Abertura rápida e expanda pastas vinculadas locais no Explorador de arquivos.",
     "accounts": {
       "codexRemoveHome": "O Orca exclui a pasta do Codex desta conta em {{host}}, incluindo o login e os logins de MCP. Isso não pode ser desfeito. Se ela estiver selecionada, o próximo Codex que você iniciar usará o Padrão do sistema.",
-      "claudeRemoveProfile": "O Orca exclui a pasta do Claude desta conta e o login salvo nela em {{host}}. Seu login do Padrão do sistema e o histórico de chats compartilhado com ele permanecem. Se ela estiver selecionada, o próximo Claude que você iniciar usará o Padrão do sistema."
+      "claudeRemoveProfile": "O Orca exclui a pasta do Claude desta conta e o login salvo nela em {{host}}. Seu login do Padrão do sistema e o histórico de chats compartilhado com ele permanecem. Se ela estiver selecionada, o próximo Claude que você iniciar usará o Padrão do sistema.",
+      "search": {
+        "region": "região",
+        "group": "grupo"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "Operação do Git em outro lugar",
@@ -3486,8 +3490,6 @@
       "googleNotConnected": "Ainda não conectado",
       "composioKey": "Chave Composio",
       "composioKeyDescription": "Uma chave para todos os bots neste computador, para os apps que você conecta no Composio. Seus logins nos apps ficam com o Composio.",
-      "askNewHomeChat": "Perguntar antes de um novo Home Chat",
-      "askNewHomeChatDescription": "Confirmar antes que Novo Home Chat substitua a conversa que o bot mantém.",
       "notifyCouldNotFinishOnHostDescription": "Uma execução de automação ou worker falha. Só os celulares pareados com {{host}} são avisados.",
       "group": {
         "noAccount": "Conta Orca",
@@ -33993,15 +33995,7 @@
       "mentionOwnChats": "Seus outros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
-    "newAgentChat": "Novo chat do {{agent}}",
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "sideChatsWith": "Chats laterais com {{name}}",
-    "newHomeChat": {
-      "action": "Novo Home Chat",
-      "hint": "começa do zero",
-      "title": "Iniciar um novo Home Chat?",
-      "description": "{{name}} mantém sua alma e memória, mas não esta conversa."
-    },
     "agentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
       "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",

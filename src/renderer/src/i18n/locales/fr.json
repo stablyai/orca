@@ -1280,7 +1280,11 @@
     "followSymlinkedDirectoriesDescription": "Recherchez les dossiers liés dans Quick Open et développez les dossiers liés locaux dans l'Explorateur de fichiers.",
     "accounts": {
       "codexRemoveHome": "Orca supprime le dossier Codex de ce compte sur {{host}}, y compris sa connexion et ses connexions MCP. Cette action est irréversible. Si ce compte est sélectionné, le prochain Codex que vous démarrez utilise la valeur par défaut du système.",
-      "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion par défaut du système et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la valeur par défaut du système."
+      "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion par défaut du système et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la valeur par défaut du système.",
+      "search": {
+        "region": "région",
+        "group": "groupe"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "Opération Git en cours ailleurs",
@@ -1816,8 +1820,6 @@
         "showMore": "Afficher {{count}} de plus",
         "notLoaded": "Aucun agent ne la charge"
       },
-      "askNewHomeChat": "Demander avant un nouveau Home Chat",
-      "askNewHomeChatDescription": "Demander confirmation avant de remplacer le Home Chat d’un bot par une nouvelle conversation.",
       "memoryAlreadySaved": "Ce fait est déjà en mémoire.",
       "memoryNoFact": "Ajoutez d’abord quelques mots.",
       "muteNotifications": "Couper les notifications",
@@ -30910,15 +30912,7 @@
       "mentionOwnChats": "Vos autres chats",
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
-    "newAgentChat": "Nouveau chat {{agent}}",
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
-    "sideChatsWith": "Chats annexes avec {{name}}",
-    "newHomeChat": {
-      "action": "Nouveau Home Chat",
-      "hint": "repart de zéro",
-      "title": "Démarrer un nouveau Home Chat ?",
-      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation."
-    },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",

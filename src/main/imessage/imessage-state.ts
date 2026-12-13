@@ -20,7 +20,20 @@ export function openIMessageState(userData: string): DatabaseSync {
     db.exec(`CREATE TABLE IF NOT EXISTS connection (
       singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
       generation TEXT UNIQUE NOT NULL, secret BLOB NOT NULL, target TEXT NOT NULL
-    ) STRICT`)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS checkpoint (
+      generation TEXT PRIMARY KEY REFERENCES connection(generation) ON DELETE CASCADE,
+      file TEXT NOT NULL, baseline INTEGER NOT NULL, cursor INTEGER NOT NULL,
+      connected INTEGER NOT NULL, paused INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS observed (
+      key TEXT PRIMARY KEY, generation TEXT NOT NULL REFERENCES connection(generation) ON DELETE CASCADE,
+      source_id INTEGER NOT NULL UNIQUE, created INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS missing_join (
+      source_id INTEGER PRIMARY KEY, expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS observed_date ON observed(created)`)
     return db
   } catch (error) {
     db.close()
@@ -87,6 +100,7 @@ export function disconnect(
 ): void {
   transaction(state, () => {
     connectionKey(state, connection, target)
+    state.exec('DELETE FROM missing_join')
     state.prepare('DELETE FROM connection WHERE generation=?').run(connection.generation)
   })
 }
