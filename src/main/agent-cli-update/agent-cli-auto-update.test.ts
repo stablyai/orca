@@ -498,7 +498,8 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(runner.installing()).toBe(true)
       expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'running' }))
-      expect((await runner.receipts()).receipts[0].outcome).toBe('pending')
+      const { requestId } = (await runner.receipts()).receipts[0]
+      expect((await runner.autoRun({ ...base, requestId })).outcome).toBe('pending')
       expect(finished).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1000)
       await done
@@ -568,7 +569,16 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
         expect(finished).not.toHaveBeenCalled()
         expect(changed).toHaveBeenLastCalledWith({ agent: 'claude', status: 'idle' })
         expect(runner.installing()).toBe(false)
-        expect((await runner.receipts()).receipts[0].outcome).toBe('pending')
+        if (failure === 'unavailable') {
+          await vi.advanceTimersByTimeAsync(60000)
+          receipt.mockImplementation(save).mockClear()
+          ledger.mockClear()
+          const [snapshot] = await Promise.all([runner.receipts(), runner.receipts()])
+          expect(snapshot.receipts[0].outcome).toBe('failed')
+          expect(receipt).toHaveBeenCalledOnce()
+          expect(ledger).not.toHaveBeenCalled()
+          expect(finished).toHaveBeenCalledExactlyOnceWith('claude')
+        }
         runner.dispose()
         const restarted = setup().runner
         expect((await restarted.receipts()).receipts[0].outcome).toBe(

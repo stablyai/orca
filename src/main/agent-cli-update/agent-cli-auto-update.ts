@@ -1,6 +1,5 @@
 import { createAgentCliSchedule } from './agent-cli-schedule'
 import { ReceiptHistory } from './agent-cli-receipt-history'
-import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 import { agentCliAutoUpdateOffer, cachedTarget } from './agent-cli-auto-update-offer'
 import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
@@ -123,7 +122,7 @@ export function createAgentCliAutoUpdate(
     controller ??= new AbortController()
     try {
       await recover()
-      const retained = await readReceipt(request.requestId, true, history.root)
+      const retained = await readReceipt(request.requestId, !collision, history.root)
       if (retained) {
         checkRequest(retained, request)
         return retained
@@ -151,7 +150,7 @@ export function createAgentCliAutoUpdate(
       recovery = undefined
       throw error
     })
-    return recovery
+    return history.resume?.() ?? recovery
   }
 
   async function evaluate(fence: Fence, row?: Receipt): Promise<Receipt | undefined> {
@@ -199,8 +198,11 @@ export function createAgentCliAutoUpdate(
       if (!valid()) {
         return
       }
-      if (canRecordAgentCliAttempt(previous, attempt, retryAt)) {
-        row ??= history.scheduled(targetVersion)
+      if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
+        return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
+      }
+      row ??= history.scheduled(targetVersion)
+      if (row.outcome === 'deferred') {
         row.installKey = installKey(install)
         row.attemptedAt = attempt.attemptedAt
         row.outcome = 'pending'
@@ -208,8 +210,6 @@ export function createAgentCliAutoUpdate(
         if (accepted.outcome !== 'pending') {
           return accepted
         }
-      } else {
-        return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
       }
       if (!valid()) {
         return
@@ -248,14 +248,15 @@ export function createAgentCliAutoUpdate(
         const detail =
           !result.ok && result.output === "Couldn't verify update" ? result.output : 'Update failed'
         const update = { agent: 'claude' as const, targetVersion }
-        const finalAttempt = { ...attempt, outcome } as const
-        await history.persist(() => recordAgentCliAutoUpdateAttempt(install, finalAttempt))
+        let recorded = false
         const terminal: Receipt = { ...row, outcome }
         const code = detail === 'Update failed' ? 'install' : 'verification'
         const failure = result.ok ? undefined : code
         const info = { previousVersion: eligible.installedVersion, failure } as const
-        await history.persist(() => saveReceipt(terminal, false, undefined, history, info))
-        notifyAgentCliUpdateFinished('claude')
+        await history.persist(async () => {
+          recorded ||= await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome })
+          return recorded && saveReceipt(terminal, false, undefined, history, info)
+        })
         if (!disposed && allowed(fence)) {
           changed?.(
             result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
@@ -264,14 +265,14 @@ export function createAgentCliAutoUpdate(
         return terminal
       }
     } catch (error) {
-      if (started) {
-        changed?.({ agent: 'claude', status: 'idle' })
+      if (!changed) {
+        throw error
+      }
+      if (started && !disposed) {
+        changed({ agent: 'claude', status: 'idle' })
       }
       if (!signal.aborted) {
         console.warn('[agent-cli-update] Automatic update deferred', error)
-      }
-      if (!changed) {
-        throw error
       }
     } finally {
       try {

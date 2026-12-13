@@ -1,3 +1,4 @@
+import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 import { AgentCliAutoRunParams } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createHash, randomUUID } from 'node:crypto'
@@ -36,23 +37,28 @@ export class ReceiptHistory {
   snapshot?: ReturnType<typeof project>
   read = () => this.snapshot ?? Promise.reject(new Error('CLI receipts unavailable'))
   current = () => this.root === getProfileUserDataPath()
-
-  async persist(write: () => Promise<Receipt | boolean>): Promise<void> {
-    for (const delay of [1000, 2000, 4000, 0]) {
+  resume?: () => Promise<void>
+  async persist(write: () => Promise<Receipt | false>, lazy = false): Promise<void> {
+    const failed = new Error('CLI settlement failed')
+    for (const delay of lazy ? [0] : [1000, 2000, 4000, 0]) {
       const saved = await write().catch(() => undefined)
-      if (saved) {
-        return
+      if (saved !== undefined) {
+        this.resume = undefined
+        return saved ? notifyAgentCliUpdateFinished('claude') : Promise.reject(failed)
       }
-      if (saved === false || !delay) {
-        throw new Error('CLI settlement failed')
+      if (!delay) {
+        let flight: Promise<void> | undefined
+        this.resume = () => (flight ??= this.persist(write, true))
+        break
       }
       await new Promise<void>((resolve) => setTimeout(resolve, delay).unref())
     }
+    throw failed
   }
 
   scheduled(targetVersion: string): Receipt {
     const requestId = randomUUID()
-    return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'pending' }
+    return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
   }
 
   async recover(rows: Receipt[]) {
