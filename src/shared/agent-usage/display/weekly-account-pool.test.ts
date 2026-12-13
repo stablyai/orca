@@ -114,4 +114,17 @@ describe('computeAccountWindowPool', () => {
     expect(pool.pooledUsedPercent).toBe(80)
     expect(computeAccountWindowPool([members[0]], 'remaining', NOW)).toBeNull()
   })
+
+  it('reports no elapsed share when a pooled account has no reset time', () => {
+    const pool = computeAccountWindowPool(
+      [
+        { id: 'a', usedPercent: 80, windowMinutes: 300, resetsAt: null, updatedAt: NOW },
+        { id: 'b', usedPercent: 20, windowMinutes: 300, resetsAt: NOW + 240 * MIN, updatedAt: NOW }
+      ],
+      'used',
+      NOW
+    )
+    expect(pool?.pooledUsedPercent).toBe(50)
+    expect(pool?.meanElapsedShare).toBeNull()
+  })
 })
