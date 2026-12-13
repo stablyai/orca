@@ -87,9 +87,7 @@ export function pasteStartupDraftInCustody(
   const target = ptyId ? host.readPty(ptyId) : undefined
   if (!target) {
     console.warn('[worktree-create] agent did not become ready for draft paste')
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      onNotPasted?.()
-    }
+    onNotPasted?.()
     return
   }
   void holdTerminalInputCustody(
@@ -114,9 +112,7 @@ export function pasteStartupDraftInCustody(
       if (!readyPtyId) {
         assertLive()
         console.warn('[worktree-create] agent did not become ready for draft paste')
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          onNotPasted?.()
-        }
+        onNotPasted?.()
         return
       }
       let finalText = draft.content
@@ -188,8 +184,6 @@ export function pasteStartupDraftInCustody(
     }
   ).catch((error) => {
     console.warn('[worktree-create] failed to paste startup draft:', error)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      onNotPasted?.()
-    }
+    onNotPasted?.()
   })
 }
