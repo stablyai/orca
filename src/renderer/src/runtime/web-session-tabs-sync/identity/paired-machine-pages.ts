@@ -39,3 +39,13 @@ export function pairedMachinePages(
   }
   return pages
 }
+
+/** Whether a page is a relayed WSL host's: the paired machine renders it, so its load error comes only
+ *  from that machine's frame, never from the host's record of the page. */
+export function isRelayedWslHostPage(
+  state: Pick<AppState, 'remoteBrowserPageHandlesByPageId'>,
+  pageId: string
+): boolean {
+  const environmentId = state.remoteBrowserPageHandlesByPageId[pageId]?.environmentId
+  return environmentId !== undefined && parseRelayedWslHostEnvironmentId(environmentId) !== null
+}
