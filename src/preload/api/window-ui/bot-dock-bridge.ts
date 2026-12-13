@@ -29,5 +29,6 @@ export const botDockApi = {
   setExpanded: (expanded: boolean): Promise<void> =>
     ipcRenderer.invoke('botDock:setExpanded', expanded),
   openBot: (request: BotDockOpenRequest): Promise<void> =>
-    ipcRenderer.invoke('botDock:openBot', request)
+    ipcRenderer.invoke('botDock:openBot', request),
+  supported: (): Promise<boolean> => ipcRenderer.invoke('botDock:supported')
 } satisfies BotDockApi

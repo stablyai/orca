@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '@/components/ui/label'
@@ -16,6 +17,18 @@ export function BotDockExperimentalSetting({
   const t = useTranslate()
   const entry = getExperimentalSearchEntry().botDock
   const enabled = settings.experimentalBotDock === true
+  const [supported, setSupported] = useState(true)
+  useEffect(() => {
+    let live = true
+    void window.api.botDock?.supported().then((next) => {
+      if (live) {
+        setSupported(next)
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [])
   return (
     <SearchableSetting
       title={entry.title}
@@ -30,17 +43,26 @@ export function BotDockExperimentalSetting({
           <p className="text-xs text-muted-foreground">
             {t(
               'components.botDock.setting.copy',
-              'Keeps your bots at the edge of the screen, above other apps, with the state the Bots sidebar shows. Hover it to see their names; click a bot to open it in Orca. It never takes the keyboard from the app you are in, and does not show over full-screen apps.'
+              'Keeps your bots at the edge of the screen, above other apps, with the state the Bots sidebar shows. Hover it to see their names; click a bot to open it in Orca. It never takes the keyboard from the app you are in.'
             )}
           </p>
+          {supported ? null : (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'components.botDock.setting.unsupported',
+                'Not available on Wayland, where apps can’t keep a window at a screen edge.'
+              )}
+            </p>
+          )}
         </div>
         <Switch
-          checked={enabled}
+          checked={enabled && supported}
+          disabled={!supported}
           aria-label={entry.title}
           onCheckedChange={(checked) => updateSettings({ experimentalBotDock: checked })}
         />
       </div>
-      {enabled ? (
+      {enabled && supported ? (
         <div className="ml-4 flex items-start justify-between gap-4 border-l border-border pl-4">
           <Label>{t('components.botDock.setting.side', 'Screen edge')}</Label>
           <SettingsSegmentedControl

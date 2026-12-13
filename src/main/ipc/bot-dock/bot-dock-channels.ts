@@ -5,5 +5,6 @@ export const BOT_DOCK_IPC_CHANNELS = [
   'botDock:publishPictures',
   'botDock:requestSnapshot',
   'botDock:setExpanded',
-  'botDock:openBot'
+  'botDock:openBot',
+  'botDock:supported'
 ] as const

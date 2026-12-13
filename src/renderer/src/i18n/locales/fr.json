@@ -26673,10 +26673,11 @@
       "setting": {
         "title": "Dock des bots",
         "description": "Les bots au bord de l’écran, au-dessus des autres apps.",
-        "copy": "Garde vos bots au bord de l’écran, au-dessus des autres apps, avec l’état qu’affiche la barre latérale Bots. Survolez-le pour voir leurs noms ; cliquez sur un bot pour l’ouvrir dans Orca. Il ne prend jamais le clavier à l’app où vous êtes et ne s’affiche pas au-dessus des apps en plein écran.",
+        "copy": "Garde vos bots au bord de l’écran, au-dessus des autres apps, avec l’état qu’affiche la barre latérale Bots. Survolez-le pour voir leurs noms ; cliquez sur un bot pour l’ouvrir dans Orca. Il ne prend jamais le clavier à l’app où vous êtes.",
         "side": "Bord de l’écran",
         "left": "Gauche",
-        "right": "Droite"
+        "right": "Droite",
+        "unsupported": "Indisponible sous Wayland, où les apps ne peuvent pas garder une fenêtre au bord de l’écran."
       },
       "search": {
         "bots": "bots",

@@ -23,9 +23,10 @@ const BotDockBotSchema = lazyZodSchema(() =>
     hostId: z.string().min(1).max(200),
     id: z.string().min(1).max(200),
     name: z.string().max(200),
-    avatar: z.string().max(400).nullable(),
-    avatarColor: BotAvatarColorSchema.nullable().optional(),
-    avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
+    // A picture the dock can't take draws as the initial rather than dropping every bot's state.
+    avatar: z.string().max(400).nullable().catch(null),
+    avatarColor: BotAvatarColorSchema.nullable().optional().catch(null),
+    avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(null),
     /** The sidebar's signal: attention (Needs you, a permission or a paired server's ask), unread
      *  replies, or working; null when quiet. */
     signal: z.enum(['attention', 'unread', 'working']).nullable(),

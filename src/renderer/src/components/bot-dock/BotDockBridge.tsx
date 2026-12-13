@@ -93,6 +93,11 @@ export default function BotDockBridge(): null {
       if (requestedUploads.current !== uploadKeys) {
         return
       }
+      // A read that failed (its host away) is tried again on the next change, as the bots list
+      // changes when that host comes back.
+      if (entries.some(([, src]) => src === undefined)) {
+        requestedUploads.current = null
+      }
       const pictures: Record<string, string> = {}
       for (const [key, src] of entries) {
         if (src?.startsWith('data:image/') && src.length <= BOT_DOCK_MAX_PICTURE_LENGTH) {

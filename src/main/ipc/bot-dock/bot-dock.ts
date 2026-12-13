@@ -58,6 +58,9 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
     }
   })
 
+  // Settings asks, so it can say why the switch does nothing here.
+  ipc.handle('botDock:supported', (): boolean => isBotDockSupported())
+
   ipc.handle('botDock:open', (event): void => {
     if (isTrustedUIRenderer(event.sender) && isEnabled(store)) {
       openBotDock(sideOf(store))

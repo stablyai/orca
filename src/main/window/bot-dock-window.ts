@@ -25,6 +25,8 @@ const PADDING = 10
 const EDGE_GAP = 6
 /** The dock leaves the top and bottom of the screen free; more bots scroll inside it. */
 const MAX_HEIGHT_SHARE = 0.8
+/** Electron says nothing when a quit is called off: one still running after this long was. */
+const QUIT_CALLED_OFF_MS = 5000
 
 let dockWindow: BrowserWindow | null = null
 let side: BotDockSide = 'right'
@@ -32,6 +34,7 @@ let botCount = 0
 let expanded = false
 let hiddenForQuit = false
 let detach: (() => void) | null = null
+let quitTimer: ReturnType<typeof setTimeout> | null = null
 
 export function getBotDockWindow(): BrowserWindow | null {
   return dockWindow && !dockWindow.isDestroyed() && !dockWindow.webContents.isDestroyed()
@@ -129,12 +132,18 @@ function createDock(): BrowserWindow {
     }
   })
   const onDisplaysChanged = (): void => place()
-  // A quit can still be called off, so the dock only hides for it and comes back on the next feed.
+  // A quit can still be called off, so the dock only hides for it and comes back if the app stays.
   const onBeforeQuit = (): void => {
-    if (!window.isDestroyed() && window.isVisible()) {
-      hiddenForQuit = true
-      window.hide()
+    if (window.isDestroyed() || !window.isVisible()) {
+      return
     }
+    hiddenForQuit = true
+    window.hide()
+    clearQuitTimer()
+    quitTimer = setTimeout(() => {
+      quitTimer = null
+      showAfterQuitCalledOff()
+    }, QUIT_CALLED_OFF_MS)
   }
   screen.on('display-metrics-changed', onDisplaysChanged)
   screen.on('display-added', onDisplaysChanged)
@@ -157,6 +166,21 @@ function createDock(): BrowserWindow {
   return window
 }
 
+function clearQuitTimer(): void {
+  if (quitTimer) {
+    clearTimeout(quitTimer)
+    quitTimer = null
+  }
+}
+
+function showAfterQuitCalledOff(): void {
+  const window = getBotDockWindow()
+  if (hiddenForQuit && window) {
+    hiddenForQuit = false
+    showWindowWithoutStealingFocus(window)
+  }
+}
+
 export function openBotDock(nextSide: BotDockSide): void {
   side = nextSide
   if (getBotDockWindow()) {
@@ -173,13 +197,10 @@ export function setBotDockSide(nextSide: BotDockSide): void {
   place()
 }
 
-/** The bots it lists set its height; a dock hidden for a quit that didn't happen shows again. */
+/** The bots it lists set its height; a feed after a quit shows the quit was called off. */
 export function setBotDockBotCount(count: number): void {
-  const window = getBotDockWindow()
-  if (hiddenForQuit && window) {
-    hiddenForQuit = false
-    showWindowWithoutStealingFocus(window)
-  }
+  clearQuitTimer()
+  showAfterQuitCalledOff()
   if (count !== botCount) {
     botCount = count
     place()
@@ -203,6 +224,7 @@ export function setBotDockExpanded(next: boolean): void {
 export function closeBotDock(): void {
   const window = dockWindow
   dockWindow = null
+  clearQuitTimer()
   detach?.()
   detach = null
   if (!window || window.isDestroyed()) {

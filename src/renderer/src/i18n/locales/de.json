@@ -26587,10 +26587,11 @@
       "setting": {
         "title": "Bot-Dock",
         "description": "Bots am Bildschirmrand, über anderen Apps.",
-        "copy": "Hält deine Bots am Bildschirmrand, über anderen Apps, mit dem Status aus der Bots-Seitenleiste. Fahre darüber, um ihre Namen zu sehen; klicke auf einen Bot, um ihn in Orca zu öffnen. Es nimmt der App, in der du arbeitest, nie die Tastatur weg und erscheint nicht über Vollbild-Apps.",
+        "copy": "Hält deine Bots am Bildschirmrand, über anderen Apps, mit dem Status aus der Bots-Seitenleiste. Fahre darüber, um ihre Namen zu sehen; klicke auf einen Bot, um ihn in Orca zu öffnen. Es nimmt der App, in der du arbeitest, nie die Tastatur weg.",
         "side": "Bildschirmrand",
         "left": "Links",
-        "right": "Rechts"
+        "right": "Rechts",
+        "unsupported": "Unter Wayland nicht verfügbar, da Apps dort kein Fenster am Bildschirmrand halten können."
       },
       "search": {
         "bots": "bots",
