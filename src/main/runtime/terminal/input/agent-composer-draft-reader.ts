@@ -12,6 +12,7 @@ import {
   hasAntigravityWorkingComposerBox,
   isAntigravityScreenInputVeto
 } from '../wait/antigravity-readiness-screen'
+import { readScreenInputVeto } from '../wait/screen-input-veto'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
@@ -282,23 +283,39 @@ export function isAntigravityProviderComposerEmpty(
   )
 }
 
-/** True only when a caught-up headless emulator proves Antigravity's idle composer is mounted and empty. */
-export function isAntigravityEmulatorComposerEmpty(emulator: {
+/** Distinguish an empty inline composer from an empty full-screen composer before submit. */
+export function classifyAntigravityEmulatorComposer(emulator: {
   isSynchronizedOutput: boolean
   isAlternateScreen: boolean
   getCursorLineContext(): TerminalCursorContext | null
   getVisibleRows(): Parameters<typeof projectTerminalRows>[0]
-}): boolean {
-  if (emulator.isSynchronizedOutput || emulator.isAlternateScreen) {
-    return false
+}): 'empty' | 'empty-full-screen' | 'ready' {
+  if (emulator.isSynchronizedOutput) {
+    return 'ready'
   }
   const cursor = emulator.getCursorLineContext()
-  if (
-    !cursor ||
-    readAntigravityComposerDraft(cursor) === null ||
-    antigravityComposerHoldsDraft(cursor)
-  ) {
-    return false
+  const draft = readAntigravityComposerDraft(cursor)
+  if (!cursor || draft === null || antigravityComposerHoldsDraft(cursor)) {
+    return 'ready'
   }
-  return isAntigravityVisibleComposerEmpty(projectTerminalRows(emulator.getVisibleRows()).lines)
+  const { lines } = projectTerminalRows(emulator.getVisibleRows())
+  if (emulator.isAlternateScreen) {
+    // Full-screen overlays and unstyled text can resemble a composer without owning input.
+    const screen = { lines, alternateScreen: true }
+    if (
+      cursor.cursorHidden ||
+      draft !== '' ||
+      readScreenInputVeto(
+        'antigravity',
+        () => screen,
+        () => screen
+      ) !== false
+    ) {
+      return 'ready'
+    }
+  }
+  if (!isAntigravityVisibleComposerEmpty(lines)) {
+    return 'ready'
+  }
+  return emulator.isAlternateScreen ? 'empty-full-screen' : 'empty'
 }

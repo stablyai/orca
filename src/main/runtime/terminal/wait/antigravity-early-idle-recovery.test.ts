@@ -133,6 +133,119 @@ describe('Antigravity full-screen composer readiness (#67170)', () => {
   })
 })
 
+describe('Antigravity full-screen first-paste submission', () => {
+  it.each([
+    { name: 'dropped paste', echoMs: null, userEdited: false, submits: false },
+    { name: 'slow echo', echoMs: 700, userEdited: false, submits: true },
+    { name: 'late echo', echoMs: 2200, userEdited: false, submits: false },
+    { name: 'user typing while echo is pending', echoMs: 700, userEdited: true, submits: false }
+  ])('$name', async ({ echoMs, userEdited, submits }) => {
+    const runtime = new OrcaRuntimeService()
+    const ptyId = 'pty-agy-full-screen-submit'
+    const prompt = 'Read the test brief.'
+    const paste = `${AGENT_PROMPT_BRACKETED_PASTE_START}${prompt}${AGENT_PROMPT_BRACKETED_PASTE_END}`
+    const writes: string[] = []
+    const submittedDrafts: { text: string; afterEcho: boolean }[] = []
+    const fullScreen = COMPOSER_MOUNT_CHUNK.replace(
+      '\x1b[?1049l\r\x1b[J',
+      '\x1b[?1049h\x1b[H\x1b[2J'
+    )
+      .replace(
+        /> Auto mode:[^\r]+/,
+        '>\x1b[2m Accept-edits mode: file edits auto-approved (shift+tab to cycle)\x1b[22m'
+      )
+      .replace('? for shortcuts', '0% context')
+      .replace('1.5.29', '1.5.30')
+    let seq = 1
+    let acceptedDraft = ''
+    let echoed = false
+    let echo: Promise<void> | undefined
+    runtime.setPtyController({
+      write: (_id, bytes) => {
+        writes.push(bytes)
+        if (bytes === paste) {
+          if (echoMs !== null) {
+            acceptedDraft += prompt
+          }
+          if (writes.length === 1) {
+            queueMicrotask(() => runtime.onPtyData(ptyId, HEADER_CURSOR_UP_REDRAW, ++seq))
+            if (echoMs !== null) {
+              echo = new Promise((resolve) =>
+                setTimeout(() => {
+                  if (userEdited) {
+                    const userDraft = ' My draft'
+                    runtime.terminalRunFacts.recordInput(ptyId, 'driving', userDraft)
+                    acceptedDraft += userDraft
+                  }
+                  runtime.onPtyData(
+                    ptyId,
+                    `\x1b[H\x1b[2J${RULE}\r\n> ${acceptedDraft}\r\n${RULE}\r\n0% context\r\x1b[2A\x1b[${acceptedDraft.length + 2}C`,
+                    ++seq
+                  )
+                  echoed = true
+                  resolve()
+                }, echoMs)
+              )
+            }
+          }
+        } else if (bytes === '\r') {
+          submittedDrafts.push({ text: acceptedDraft, afterEcho: echoed })
+        }
+        return true
+      },
+      kill: () => true,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 35 })
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
+    const internals = runtime as unknown as {
+      registerPty: (id: string, worktreeId: string) => void
+      issuePtyHandle: (pty: RuntimePtyWorktreeRecord) => string
+      ptysById: Map<string, RuntimePtyWorktreeRecord>
+      headlessTerminals: Map<string, { writeChain: Promise<void> }>
+    }
+    internals.registerPty(ptyId, 'wt-agy-full-screen-submit')
+    const pty = internals.ptysById.get(ptyId)!
+    pty.launchCommandAgent = 'antigravity'
+    const handle = internals.issuePtyHandle(pty)
+    try {
+      runtime.onPtyData(ptyId, fullScreen, ++seq)
+      await internals.headlessTerminals.get(ptyId)!.writeChain
+      expect(
+        (await waitForWorkerStartComposer(runtime, handle, 'antigravity', 100)).satisfied
+      ).toBe(true)
+      const result = await runtime
+        .sendTerminalAgentPrompt(handle, prompt, {
+          inputKind: 'orchestration',
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          requestId: 'req-agy-full-screen-submit',
+          withholdSubmitOnDialog: true
+        })
+        .then(
+          (sent) => {
+            const submit = sent.prompt?.submit
+            return submit && 'enteredAt' in submit ? 'submitted' : submit?.withheldFor
+          },
+          (error: unknown) => String(error)
+        )
+      await echo
+      expect({ writes, submittedDrafts, result }).toEqual({
+        writes: submits ? [paste, '\r'] : [paste],
+        submittedDrafts: submits ? [{ text: prompt, afterEcho: true }] : [],
+        result: submits
+          ? 'submitted'
+          : userEdited
+            ? 'terminal-input'
+            : 'Error: agent_prompt_paste_unconfirmed'
+      })
+      expect(acceptedDraft).toBe(echoMs === null ? '' : userEdited ? `${prompt} My draft` : prompt)
+    } finally {
+      await runtime.onPtyExit(ptyId, 0)
+    }
+  })
+})
+
 describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', () => {
   it('holds tui-idle when OSC 7501 state=idle arrives during alt-screen Signing in... after spinner CR redraws, across caught-up, lagging, and tail-only paths', async () => {
     const runtime = new OrcaRuntimeService()

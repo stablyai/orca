@@ -17,12 +17,13 @@ import {
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
-  isAntigravityEmulatorComposerEmpty,
+  classifyAntigravityEmulatorComposer,
   isAntigravityProviderComposerEmpty
 } from './agent-composer-draft-reader'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { AgentPromptComposerState } from './agent-prompt-submit-delivery'
 
 const SUBMIT_HOLD_SCREEN_RETRIES = 2
 
@@ -247,14 +248,14 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     }
   }
 
-  /** Classifies an Antigravity worker composer before submit: `'empty'` triggers re-paste, `'stale'` requests one fresh provider screen read (#63212). */
+  /** Classifies an Antigravity worker composer before submit, using a fresh screen when available. */
   protected classifyAntigravityComposerBeforeSubmit(
     ptyId: string,
     options: RuntimeAgentPromptWriteOptions,
     permissionBaseline: AgentPromptActivity,
     baseline: AgentPromptActivity,
     caughtUpScreen: RuntimeVisibleTerminalState | null
-  ): 'empty' | 'stale' | 'ready' {
+  ): AgentPromptComposerState {
     if (
       options.composerReady ||
       !options.withholdSubmitOnDialog ||
@@ -278,11 +279,10 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       return isAntigravityProviderComposerEmpty(caughtUpScreen) ? 'empty' : 'ready'
     }
     const state = this.readWholeScreenModel(ptyId)
-    return Boolean(state) &&
-      state!.unrepaintedReflowGrid === undefined &&
-      state!.outputSequence >= this.getPtyOutputSequence(ptyId) &&
-      isAntigravityEmulatorComposerEmpty(state!.emulator)
-      ? 'empty'
+    return state &&
+      state.unrepaintedReflowGrid === undefined &&
+      state.outputSequence >= this.getPtyOutputSequence(ptyId)
+      ? classifyAntigravityEmulatorComposer(state.emulator)
       : 'ready'
   }
 
