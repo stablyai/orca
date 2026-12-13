@@ -51,9 +51,9 @@ async function decide(
 }
 
 /**
- * `agent.prompt.before` for a turn Orca sends into a chat (a bot's wake, a connector message, mail,
- * a task): the body to send, with its text rewritten when a plugin changed it. Throws
- * PluginHookDeniedError on a deny. What a person types in an Orca chat is never hooked.
+ * `agent.prompt.before` for a turn Orca sends into a chat (a connector message, mail, a task): the
+ * body to send, with its text rewritten when a plugin changed it. Throws PluginHookDeniedError on a
+ * deny. What a person types in an Orca chat is never hooked.
  */
 export function structuredTurnPromptPluginHook(input: {
   sessionId: string
@@ -63,6 +63,12 @@ export function structuredTurnPromptPluginHook(input: {
   readRecord: (sessionId: string) => ChatRecord | null
 }): Promise<AgentJournalMessageItem> {
   const { body, sessionId } = input
+  const key = `${sessionId}\n${input.operationId}`
+  // Before the subscription check: a plugin disabled since the first try must not change a retry.
+  const known = decided.get(key)
+  if (known) {
+    return known
+  }
   // A connector's message (Slack, Linear, GitHub) is someone's text Orca relays, so it is hooked.
   const typedInOrca = input.personsMessage && body.origin !== 'connector'
   if (typedInOrca || body.role !== 'user' || !pluginHookWanted('agent.prompt.before')) {
@@ -72,11 +78,6 @@ export function structuredTurnPromptPluginHook(input: {
   const record = input.readRecord(sessionId)
   if (prompt === null || !record || Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES) {
     return Promise.resolve(body)
-  }
-  const key = `${sessionId}\n${input.operationId}`
-  const known = decided.get(key)
-  if (known) {
-    return known
   }
   const next = decide(sessionId, record, body, prompt)
   if (decided.size >= MAX_REMEMBERED_SENDS) {
