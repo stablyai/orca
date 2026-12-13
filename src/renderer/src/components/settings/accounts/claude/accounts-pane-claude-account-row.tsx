@@ -183,9 +183,11 @@ export function renderClaudeAccountRow(
       }
       orderHandle={orderHandle}
       tags={
-        <AccountCardTag tone="runtime">
-          {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
-        </AccountCardTag>
+        accountRuntimeView.runtime === 'wsl' && (
+          <AccountCardTag tone="runtime">
+            {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
+          </AccountCardTag>
+        )
       }
       active={isActive}
       paused={isPaused}

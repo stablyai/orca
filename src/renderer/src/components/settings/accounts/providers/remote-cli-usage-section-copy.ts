@@ -45,28 +45,17 @@ export function remoteCliSearchKeywords(provider: RemoteCliUsageProvider): strin
 
 export function remoteCliHeaderCopy(
   provider: RemoteCliUsageProvider,
-  hostLabel: string,
   t: Translate
-): { title: string; description: string; linkLabel: string } {
+): { title: string; linkLabel: string } {
   if (provider === 'grok') {
     return {
       title: t('auto.components.settings.GrokAccountsSection.a1b2c3d4e5', 'Grok (xAI)'),
-      description: t(
-        'auto.components.settings.RemoteCliUsageAccountsSection.grokSubtitle',
-        'Shows Grok CLI usage reported by {{server}}.',
-        { server: hostLabel }
-      ),
       linkLabel: t('auto.components.settings.GrokAccountsSection.0d8e77bc40', 'Grok CLI docs')
     }
   }
   if (provider === 'cursor') {
     return {
       title: t('auto.components.settings.CursorAccountsSection.title', 'Cursor'),
-      description: t(
-        'auto.components.settings.RemoteCliUsageAccountsSection.cursorSubtitle',
-        'Shows Cursor plan usage reported by {{server}}.',
-        { server: hostLabel }
-      ),
       linkLabel: t(
         'auto.components.settings.CursorAccountsSection.dashboardLink',
         'Cursor dashboard'
@@ -75,11 +64,6 @@ export function remoteCliHeaderCopy(
   }
   return {
     title: t('auto.components.settings.CopilotAccountsSection.title', 'GitHub Copilot'),
-    description: t(
-      'auto.components.settings.RemoteCliUsageAccountsSection.copilotSubtitle',
-      'Shows GitHub Copilot AI credit usage reported by {{server}}.',
-      { server: hostLabel }
-    ),
     linkLabel: t('auto.components.settings.CopilotAccountsSection.settingsLink', 'Copilot settings')
   }
 }

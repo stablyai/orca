@@ -92,8 +92,6 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
     localAccountRuntime: { runtime: 'host', label: 'This device' },
     localAccountRuntimeSentenceLabel: 'this device',
     isRemoteAccountScope: false,
-    remoteServerName: null,
-    remoteAccountScopeNotice: null,
     accountRuntime: { runtime: 'host', label: 'This device' },
     accountRuntimeSentenceLabel: 'this device',
     accountRuntimeUnavailable: false,

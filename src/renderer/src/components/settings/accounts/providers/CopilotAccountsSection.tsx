@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { ShieldCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
-import { Button } from '../../../ui/button'
 import type { CopilotAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   COPILOT_AIC_BUCKET_NAME,
@@ -16,11 +13,9 @@ import {
 } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { CliProviderSection } from './CliProviderSection'
 import { appStoreActions } from '@/store/actions'
 
-const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
 const SEARCH_KEYWORDS = ['copilot', 'github', 'aic', 'ai credits', 'usage', 'rate limit']
 
 function secondaryBucketLabel(name: string, t: Translate): string {
@@ -146,31 +141,16 @@ export function CopilotAccountsSection(): React.JSX.Element {
       : null
 
   return (
-    <div id={ACCOUNTS_SECTION_IDS.copilot} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent="copilot" size={16} />
-            {t('auto.components.settings.CopilotAccountsSection.title', 'GitHub Copilot')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.CopilotAccountsSection.subtitle',
-          'Shows AI credit usage for your Copilot CLI sign-in on this computer. Orca never uses or stores your GitHub token.'
-        )}
-        action={
-          <a
-            href={COPILOT_SETTINGS_URL}
-            target="_blank"
-            onClick={openAppHttpLinkFromAnchor}
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.CopilotAccountsSection.settingsLink', 'Copilot settings')}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
+    <CliProviderSection
+      provider="copilot"
+      loading={loading}
+      signedIn={signedIn}
+      identity={status?.login}
+      failed={Boolean(status?.error || copilotUsage?.status === 'error')}
+      refreshing={refreshing}
+      onRefresh={handleRefreshUsage}
+    >
+      <div aria-busy={loading || refreshing}>
         <div className="flex items-start gap-3 py-3">
           <ShieldCheck
             className={cn(
@@ -236,20 +216,6 @@ export function CopilotAccountsSection(): React.JSX.Element {
             )}
             {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
           </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={refreshing}
-            onClick={() => void handleRefreshUsage()}
-            className="shrink-0"
-          >
-            {refreshing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.CopilotAccountsSection.refreshUsage', 'Refresh usage')}
-          </Button>
         </div>
 
         {buckets.length > 0 ? (
@@ -321,7 +287,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>
           </SearchableSetting>
         ) : null}
-      </SettingsGroup>
-    </div>
+      </div>
+    </CliProviderSection>
   )
 }

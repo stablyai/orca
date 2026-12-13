@@ -2,9 +2,8 @@ import { translate } from '../../../../i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
-import { OpenCodeGoIcon } from '../../../status-bar/accounts/provider-icons'
+import { SettingsGroupDisclosure } from '../../section-layout/SettingsGroupDisclosure'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { OpenCodeGoCredentials } from '../usage/accounts-pane-opencode-credentials'
@@ -15,21 +14,12 @@ export function renderOpenCodeAccountsSection(
 ): React.JSX.Element {
   const { recordFeatureInteraction, recordOpenCodeSettingEdit, settings, updateSettings } = model
   return (
-    <div key="opencode-go" id="accounts-opencode-go" className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <OpenCodeGoIcon size={16} />
-            {t('auto.components.settings.AccountsPane.4ac10b4d08', 'OpenCode Go')}
-          </span>
-        }
-        description={t(
-          'auto.components.settings.AccountsPane.ea631977b5',
-          'Configure OpenCode Go provider settings.'
-        )}
-      >
-        <OpenCodeGoCredentials onSaved={() => recordOpenCodeSettingEdit('apiKey')} />
-
+    <OpenCodeGoCredentials
+      key="opencode-go"
+      onSaved={() => recordOpenCodeSettingEdit('apiKey')}
+      remote={model.isRemoteAccountScope}
+    >
+      <SettingsGroupDisclosure flush forceOpen={Boolean(model.searchQuery)}>
         <SearchableSetting
           title={t(
             'auto.components.settings.AccountsPane.4d274a02f0',
@@ -143,7 +133,7 @@ export function renderOpenCodeAccountsSection(
             ).
           </p>
         </SearchableSetting>
-      </SettingsGroup>
-    </div>
+      </SettingsGroupDisclosure>
+    </OpenCodeGoCredentials>
   )
 }

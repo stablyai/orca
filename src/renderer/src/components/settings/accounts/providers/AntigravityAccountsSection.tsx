@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
@@ -22,14 +21,12 @@ import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { AntigravityChatAuthRows } from '../../../provider-accounts/AntigravityChatAuthRows'
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { structuredChatUnavailableOnPlatform } from '../../../../../../shared/agent-session/capabilities/structured-chat-platform-support'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ProviderSection, ProviderRefresh } from '../ProviderSection'
 import { useOnLaterChange } from './use-on-later-change'
 import { useAntigravityAccountRun } from './use-antigravity-account-run'
 import {
@@ -42,6 +39,7 @@ import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
 import {
   AntigravityAgyAccountRows,
+  currentAgyExpiry,
   type AntigravityAccountAction,
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
@@ -217,13 +215,6 @@ export function AntigravityAccountsSection({
     }
   }
 
-  const logoTitle = (title: string) => (
-    <span className="flex items-center gap-2">
-      <AgentIcon agent="antigravity" size={16} />
-      {title}
-    </span>
-  )
-  // A pick moves new chats between agy's own home and Orca's, which the description follows.
   const reread = () => void run('List', undefined, true)
   // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
   // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
@@ -238,49 +229,40 @@ export function AntigravityAccountsSection({
   // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
   useOnLaterChange(chats && shown ? endedFlow : null, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', reread)
-  const description = windowsHost
-    ? t(
-        'accounts.antigravity.descriptionWindows',
-        "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead."
-      )
-    : chats
-      ? t(
-          'accounts.antigravity.description',
-          "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead."
-        )
-      : t(
-          'accounts.antigravity.terminalDescription',
-          "Uses agy's own saved accounts. Switching applies to new agy sessions."
-        )
-
+  const current = state?.currentAccount
+  const active = state?.accounts.find((account) => account.id === state.activeAccountId)
   return (
-    <div id={ACCOUNTS_SECTION_IDS.antigravity} className="scroll-mt-6 space-y-6">
-      <SettingsGroup
-        title={logoTitle(t('accounts.antigravity.title', 'Antigravity'))}
-        description={description}
-        action={
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
-                disabled={busy}
-                onClick={() => void run('List')}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin text-muted-foreground" />
-                ) : (
-                  <RefreshCw className="text-muted-foreground" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t('accounts.antigravity.refresh', 'Refresh accounts')}
-            </TooltipContent>
-          </Tooltip>
-        }
-      >
+    <ProviderSection
+      id={ACCOUNTS_SECTION_IDS.antigravity}
+      title={t('accounts.antigravity.title', 'Antigravity')}
+      icon={<AgentIcon agent="antigravity" size={18} />}
+      status={
+        !state
+          ? t('accounts.loading', 'Loading…')
+          : state.agyAdcAuth
+            ? 'gcloud'
+            : (active?.displayName ??
+              current?.email ??
+              (current
+                ? t('accounts.signedIn', 'Signed in')
+                : t('accounts.signedOut', 'Signed out')))
+      }
+      error={
+        currentAgyExpiry(state) !== undefined
+          ? t('accounts.signInExpired', 'Sign-in expired')
+          : error || signInControls?.alert
+            ? t('accounts.checkFailed', 'Account check failed')
+            : null
+      }
+      action={
+        <ProviderRefresh
+          label={t('accounts.antigravity.refresh', 'Refresh accounts')}
+          busy={busy}
+          onRefresh={() => void run('List')}
+        />
+      }
+    >
+      <div aria-busy={busy}>
         {chatsHere ? <AntigravityChatAuthRows owner={owner} onSaved={reread} /> : null}
         <AntigravityAgyAccountRows
           state={state}
@@ -329,10 +311,10 @@ export function AntigravityAccountsSection({
             onChange={(value) => updateSettings({ antigravityAccountSwitchRunningSessions: value })}
           />
         ) : null}
-      </SettingsGroup>
-      {chats && !chatsHere ? (
-        <ChatUnavailableOnWindowsNote label={t('accounts.antigravity.title', 'Antigravity')} />
-      ) : null}
-    </div>
+        {chats && !chatsHere ? (
+          <ChatUnavailableOnWindowsNote label={t('accounts.antigravity.title', 'Antigravity')} />
+        ) : null}
+      </div>
+    </ProviderSection>
   )
 }
