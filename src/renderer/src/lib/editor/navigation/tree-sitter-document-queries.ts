@@ -266,7 +266,7 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   if (parentType === 'type_spec') {
     let typeChild = declNode.childForFieldName('type')
     while (typeChild?.type === 'parenthesized_type') {
-      typeChild = typeChild.namedChild(0)
+      typeChild = typeChild.namedChildren.find((child) => child?.type !== 'comment') ?? null
     }
     const specType = typeChild?.type
     if (specType === 'struct_type') {

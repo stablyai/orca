@@ -414,8 +414,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Worker', 'run', 'helper']
     },
     go: {
-      code: `package p\ntype Server struct{}\ntype Handler interface{}\ntype List[T any] struct{ items []T }\ntype ID int64\ntype Wrapped (struct{})\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
-      expectedNames: ['Server', 'Handler', 'List', 'ID', 'Wrapped', 'Start', 'New']
+      code: `package p\ntype Server struct{}\ntype Handler interface{}\ntype List[T any] struct{ items []T }\ntype ID int64\ntype Wrapped (struct{})\ntype Noted (/* doc */ struct{})\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
+      expectedNames: ['Server', 'Handler', 'List', 'ID', 'Wrapped', 'Noted', 'Start', 'New']
     },
     rust: {
       code: `pub struct Engine {}\npub trait Runner {}\npub fn init() {}\n`,
@@ -477,6 +477,7 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(goKinds.get('List')).toBe('struct')
     expect(goKinds.get('ID')).toBe('type')
     expect(goKinds.get('Wrapped')).toBe('struct')
+    expect(goKinds.get('Noted')).toBe('struct')
 
     const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
     expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
