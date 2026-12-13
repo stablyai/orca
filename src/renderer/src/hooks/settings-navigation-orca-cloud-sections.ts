@@ -4,6 +4,7 @@ import {
   getOrcaCloudEnvironmentsSearchEntries,
   getOrcaCloudLocalCommandsSearchEntries,
   getOrcaCloudMcpSearchEntries,
+  getOrcaCloudPredictiveWakeSearchEntries,
   getOrcaCloudSkillsSearchEntries,
   getOrcaCloudSecretsSearchEntries,
   getOrcaCloudTeamAdminSearchEntries,
@@ -139,10 +140,11 @@ export function buildOrcaCloudSettingsSections(
       searchEntries: getOrcaCloudLocalCommandsSearchEntries(),
       group
     },
-    // API keys and connected apps are managed in the web console: the page is one link row.
+    // Orca API keys (for the Orca CLI and MCP clients, not agents' model keys) and connected apps are
+    // managed in the web console: the page is one link row. Named so it isn't taken for Agent API keys.
     {
       id: 'cloud-api-keys',
-      title: t('settings.cloudConsole.api.title', 'API keys & connected apps'),
+      title: t('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys'),
       description: t(
         'settings.cloudConsole.api.navDescription',
         'Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.'
@@ -199,7 +201,12 @@ export function gatherOrcaCloudSettingsGroup(
         'settings.accountBilling.description',
         'Your Orca account, plan, sandbox hours and payment.'
       ),
-      searchEntries: [...section.searchEntries, ...billingEntries, ...teamAdminEntries]
+      searchEntries: [
+        ...section.searchEntries,
+        ...billingEntries,
+        ...teamAdminEntries,
+        ...getOrcaCloudPredictiveWakeSearchEntries()
+      ]
     }))
   const rest = sections.filter(
     (section) => !leadIds.includes(section.id) && section.id !== 'cloud-billing'

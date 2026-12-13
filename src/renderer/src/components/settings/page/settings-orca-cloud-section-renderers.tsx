@@ -50,7 +50,7 @@ export function renderOrcaCloudSettingsSections(
       pane: (
         <CloudConsoleLinkRow
           section="api"
-          label={t('settings.cloudConsole.api.title', 'API keys & connected apps')}
+          label={t('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys')}
           description={t(
             'settings.cloudConsole.api.description',
             'Create and revoke keys, and disconnect apps.'
