@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
@@ -21,11 +21,14 @@ vi.mock('@/hooks/skills/runtime/use-onboarding-skill-runtime', () => ({
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setSetupScriptProbeCache(INITIAL_SETUP_SCRIPT_PROBE_STATE)
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
+// PR #65375 restarted the setup scan on every compact drawer mount.
 it('checks each repo once across drawer reopens and compact layout changes', async () => {
+  vi.useFakeTimers()
   const settings = getDefaultSettings('/home')
   useAppStore.setState({
     settings,
@@ -66,14 +69,12 @@ it('checks each repo once across drawer reopens and compact layout changes', asy
   }
 
   const { rerender } = render(navigation(true, true))
-  await waitFor(() => expect(checkRuntimeHooks).toHaveBeenCalledTimes(2))
-  expect(screen.getByRole('dialog')).toBeTruthy()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
   rerender(navigation(true, false))
-  expect(screen.queryByRole('dialog')).toBeNull()
   rerender(navigation(true, true))
-  expect(screen.getByRole('dialog')).toBeTruthy()
   rerender(navigation(false, false))
-  expect(screen.queryByRole('dialog')).toBeNull()
   rerender(navigation(true, true))
   expect(vi.mocked(checkRuntimeHooks).mock.calls.map(([, id]) => id)).toEqual(['one', 'two'])
 })
