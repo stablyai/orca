@@ -70,7 +70,9 @@ export function setLocalWorkspaceSession(
     ? { worktreeIds: new Set<string>(), tabIds: new Set<string>(), whole: false }
     : undefined
   session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, sanitizeRewrites)
-  verifyMembershipRebaseOracle(beforeSanitize, prior, session, sanitizeRewrites)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyMembershipRebaseOracle(beforeSanitize, prior, session, sanitizeRewrites)
+  }
   if (rewrites && sanitizeRewrites) {
     for (const worktreeId of sanitizeRewrites.worktreeIds) {
       rewrites.worktreeIds.add(worktreeId)
@@ -100,7 +102,9 @@ export function setLocalWorkspaceSession(
       remapTabIds: leaseTabIds
     }
   )
-  verifyPaneNormalizationOracle(normalized, prior?.terminalLayoutsByTabId, leaseTabIds)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyPaneNormalizationOracle(normalized, prior?.terminalLayoutsByTabId, leaseTabIds)
+  }
   for (const entry of normalized.migrationUnsupportedEntries) {
     setMigrationUnsupportedPty(entry)
   }
@@ -132,7 +136,9 @@ export function setLocalWorkspaceSession(
     prior,
     context.bindingRecovery
   )
-  verifyBindingReplayOracle(session, prior, context.bindingRecovery, afterReplay)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyBindingReplayOracle(session, prior, context.bindingRecovery, afterReplay)
+  }
   const bindingsReplayed = afterReplay !== session
   session = afterReplay
   // Re-prune only when pane normalization or binding recovery actually changed a prune input.
@@ -162,7 +168,9 @@ export function setLocalWorkspaceSession(
   const beforeRowOrder = session
   const rowReordered = rewrites ? new Set<string>() : undefined
   session = orderTerminalRowsByTabGroups(session, rowReordered, prior)
-  verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
+  }
   if (rewrites && rowReordered) {
     for (const worktreeId of rowReordered) {
       rewrites.worktreeIds.add(worktreeId)

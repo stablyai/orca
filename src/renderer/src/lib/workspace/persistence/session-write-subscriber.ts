@@ -275,7 +275,9 @@ export function createSessionWriteSubscriber({
       apply()
       if (canAdvance && !runner.isDisposed() && prev !== null) {
         const nextTabs = store.getState().unifiedTabsByWorktree
-        verifyUnifiedTabBaselineUpdateOracle(beforeTabs, nextTabs)
+        if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+          verifyUnifiedTabBaselineUpdateOracle(beforeTabs, nextTabs)
+        }
         const unifiedTabs = unifiedTabsProjection.project(nextTabs)
         prevUnifiedTabsSource = nextTabs
         prevUnifiedTabs = unifiedTabs

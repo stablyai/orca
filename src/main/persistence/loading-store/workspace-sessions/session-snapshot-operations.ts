@@ -248,7 +248,9 @@ export class SessionSnapshotOperations {
       const beforeRowOrder = session
       const rowReordered = rewrites ? new Set<string>() : undefined
       session = orderTerminalRowsByTabGroups(session, rowReordered, previous)
-      verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
+      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+        verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
+      }
       if (rewrites && rowReordered) {
         for (const worktreeId of rowReordered) {
           rewrites.worktreeIds.add(worktreeId)

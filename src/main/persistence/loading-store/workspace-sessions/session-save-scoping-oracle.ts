@@ -20,16 +20,6 @@ import {
   type WorkspaceSessionTerminalBindingReplayOptions
 } from './workspace-session-terminal-binding-replay'
 
-function oracleActive(session: WorkspaceSessionState): boolean {
-  if (
-    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
-    !isMainLayoutCacheOracleEnabled()
-  ) {
-    return false
-  }
-  return Object.keys(session.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-}
-
 /** Verify incremental membership rebase matches a full unshared-reference rebase. */
 export function verifyMembershipRebaseOracle(
   incoming: WorkspaceSessionState,
@@ -37,7 +27,12 @@ export function verifyMembershipRebaseOracle(
   actual: WorkspaceSessionState,
   actualRewrites?: MembershipRewrites
 ): void {
-  if (!prior || !oracleActive(incoming)) {
+  if (
+    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
+    !prior ||
+    !isMainLayoutCacheOracleEnabled() ||
+    Object.keys(incoming.tabsByWorktree ?? {}).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
     return
   }
   const clonedIncoming = structuredClone(incoming)
@@ -113,7 +108,11 @@ export function verifyPaneNormalizationOracle(
   priorLayoutsByTabId: Record<string, TerminalLayoutSnapshot> | undefined,
   remapTabIds: ReadonlySet<string> | undefined
 ): void {
-  if (!oracleActive(actual.session)) {
+  if (
+    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
+    !isMainLayoutCacheOracleEnabled() ||
+    Object.keys(actual.session.tabsByWorktree ?? {}).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
     return
   }
   const recheck = normalizeWorkspaceSessionPaneIdentities(
@@ -174,7 +173,12 @@ export function verifyBindingReplayOracle(
   actual: WorkspaceSessionState,
   options?: WorkspaceSessionTerminalBindingReplayOptions
 ): void {
-  if (!prior || !oracleActive(inputSession)) {
+  if (
+    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
+    !prior ||
+    !isMainLayoutCacheOracleEnabled() ||
+    Object.keys(inputSession.tabsByWorktree ?? {}).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
     return
   }
   const expected = preserveMissingWorkspaceSessionTerminalBindings(
@@ -206,7 +210,11 @@ export function verifyRowOrderOracle(
   actual: WorkspaceSessionState,
   actualReordered?: ReadonlySet<string>
 ): void {
-  if (!oracleActive(inputSession)) {
+  if (
+    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
+    !isMainLayoutCacheOracleEnabled() ||
+    Object.keys(inputSession.tabsByWorktree ?? {}).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
     return
   }
   const expectedReordered = new Set<string>()
