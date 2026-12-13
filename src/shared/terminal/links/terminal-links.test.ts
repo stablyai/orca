@@ -309,12 +309,17 @@ describe('terminal path helpers', () => {
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
     ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
+    ['/home/u/app/script.groovy: 5: unexpected token: }', 3, '/home/u/app/script.groovy', 5],
+    ['script.groovy: 12: Apparent variable', 2, 'script.groovy', 12],
     ['see src/a.ts lines 3', 5, 'src/a.ts', null],
     ['see src/a.ts linear 3', 5, 'src/a.ts', null],
     ['see src/a.ts line 3x', 5, 'src/a.ts', null]
-  ])('reads the line Perl, PHP and shells print after %s', (lineText, column, pathText, line) => {
-    expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
-  })
+  ])(
+    'reads the line Perl, PHP, shells and Groovy print after %s',
+    (lineText, column, pathText, line) => {
+      expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
+    }
+  )
 
   it.each([
     ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
@@ -329,12 +334,19 @@ describe('terminal path helpers', () => {
     ['/home/u/app/a.nim(12, 5) Error: undeclared identifier', 3, '/home/u/app/a.nim', 12, 5],
     ['/home/u/app/a.nim(3, 1) Hint: x is declared but not used', 3, '/home/u/app/a.nim', 3, 1],
     ['/home/u/app/a.pas(12,5) Error: Identifier not found', 3, '/home/u/app/a.pas', 12, 5],
+    ['C:\\src\\Program.vb(12,5) : error BC30451: not declared', 4, 'C:\\src\\Program.vb', 12, 5],
+    ['/home/u/main.bicep(12,5) : Error BCP057: not found', 3, '/home/u/main.bicep', 12, 5],
+    ['Program.vb(3) : error BC30002: Type not defined', 2, 'Program.vb', 3, null],
     ['see math.ts(12, 5) for details', 5, 'math.ts', null, null],
     ['/home/u/app/src/A.hs:(12,5)-(14,9): error: [GHC-83865]', 3, '/home/u/app/src/A.hs', 12, 5],
     ['  f :: Int (bound at src/A.hs:(3,1)-(4,9))', 21, 'src/A.hs', 3, 1],
-    ['see src/a.hs:(12,5) for details', 5, 'src/a.hs', null, null]
+    ['see src/a.hs:(12,5) for details', 5, 'src/a.hs', null, null],
+    ['src/main.js (3:7)', 2, 'src/main.js', 3, 8],
+    ['[plugin babel] src/a.js (12:5): Unexpected token', 15, 'src/a.js', 12, 6],
+    ['/home/u/src/a.js (12:0)', 3, '/home/u/src/a.js', 12, 1],
+    ['see a.js (12:x)', 5, 'a.js', null, null]
   ])(
-    'reads the line and column MSVC, dotnet, Nim, FreePascal and GHC print after %s',
+    'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC and Rollup print after %s',
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])

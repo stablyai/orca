@@ -47,9 +47,10 @@ function withQuotedLineSuffix(
 
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
 // JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]` and kotlinc `A.kt: (12, 5)`
-// (as VS Code reads); webpack prints `ERROR in ./a.js 12:5-9` with a 0-based column, so only its line is read.
+// (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)` count the column from 0,
+// so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)/y
+  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)/y
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -64,8 +65,8 @@ function withToolLineSuffix(
   TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
   const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
   const location = parseLineColumn(
-    match?.[1] ?? match?.[3] ?? match?.[5] ?? match?.[7],
-    match?.[2] ?? match?.[4] ?? match?.[6]
+    match?.[1] ?? match?.[3] ?? match?.[5] ?? match?.[7] ?? match?.[8] ?? match?.[9],
+    match?.[2] ?? match?.[4] ?? match?.[6] ?? oneBasedColumnDigits(match?.[10])
   )
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
@@ -79,12 +80,12 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
   }
 }
 
-// MSVC, MSBuild and dotnet build print `path(line,col):`; Nim `path(line, col) Error:`, FreePascal
-// `path(line,col) Error:`, and GHC a multi-line span as `path:(line,col)-(line,col)`. The path scanner
-// may keep `(line` (it stops before `,` or `)`), so read from the paren and require the `):`,
-// `) Severity:` or `)-(line,col)` these tools always print.
+// MSVC, MSBuild and dotnet build print `path(line,col):`; VB and Bicep `path(line,col) : error`; Nim
+// `path(line, col) Error:`, FreePascal `path(line,col) Error:`, and GHC a multi-line span as
+// `path:(line,col)-(line,col)`. The path scanner may keep `(line` (it stops before `,` or `)`), so read
+// from the paren and require the `):`, `) :`, `) Severity:` or `)-(line,col)` these tools always print.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
-const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?::| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
+const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
 
 function withParenLineSuffix(
   link: ParsedTerminalFileLink,
