@@ -5327,6 +5327,7 @@
         "b15ceb409d": "Rechercher des tickets GitHub...",
         "eee4df4c66": "Rechercher des PR GitHub...",
         "e592d99051": "Tous les sites Jira",
+        "jiraSiteLabel": "Site Jira",
         "d09b7631b7": "Échec du changement de site Jira.",
         "8029e2bd4d": "Sélectionnez une équipe Linear à ouvrir dans Linear",
         "609532fae7": "Échec de l'enregistrement de la source de tâches par défaut.",
