@@ -63,11 +63,31 @@ export function withCodexStartupImageCommand(command: string, shell: AgentStartu
   return `${command.slice(0, start)}${POSIX_PREFIX}${command.slice(start)}`
 }
 
+function isPosixWrapperLeadingPrefix(leading: string): boolean {
+  if (!/[ \t]$/.test(leading)) {
+    return false
+  }
+  const parsed = tokenizeStartupCommand(leading.trimEnd(), 'posix')
+  if (!parsed.ok || parsed.tokens.length === 0 || parsed.spans.some((s) => s.divergesFromShell)) {
+    return false
+  }
+  const firstSpan = parsed.spans[0]
+  const first = leading.slice(firstSpan.start, firstSpan.end)
+  if ((first === 'command' || first === 'exec') && parsed.tokens.length === 1) {
+    return true
+  }
+  return first === 'env' && extractLeadingEnvAssignments(parsed.tokens.slice(1)).rest.length === 0
+}
+
 /** Recognize the original startup executable and flags through the generated command. */
 export function unwrapCodexStartupImageCommand(command: string): string {
   const trimmed = command.trimStart()
   if (trimmed.startsWith(POSIX_PREFIX)) {
     return trimmed.slice(POSIX_PREFIX.length)
+  }
+  const posixPrefixIndex = trimmed.indexOf(POSIX_PREFIX)
+  if (posixPrefixIndex > 0 && isPosixWrapperLeadingPrefix(trimmed.slice(0, posixPrefixIndex))) {
+    return trimmed.slice(posixPrefixIndex + POSIX_PREFIX.length)
   }
   if (command.startsWith(POWERSHELL_PREFIX) && command.endsWith(POWERSHELL_SUFFIX)) {
     return command.slice(POWERSHELL_PREFIX.length, -POWERSHELL_SUFFIX.length)
