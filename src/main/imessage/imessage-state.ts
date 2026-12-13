@@ -33,7 +33,22 @@ export function openIMessageState(userData: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS missing_join (
       source_id INTEGER PRIMARY KEY, expires INTEGER NOT NULL
     ) STRICT;
-    CREATE INDEX IF NOT EXISTS observed_date ON observed(created)`)
+    CREATE INDEX IF NOT EXISTS observed_date ON observed(created);
+    CREATE TABLE IF NOT EXISTS send_budget (
+      generation TEXT PRIMARY KEY REFERENCES connection(generation) ON DELETE CASCADE,
+      used INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS request (
+      key TEXT PRIMARY KEY REFERENCES observed(key) ON DELETE CASCADE,
+      digest TEXT NOT NULL, direction INTEGER NOT NULL, created INTEGER NOT NULL, companion TEXT
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS companion_lookup ON request(digest,created) WHERE companion IS NULL;
+    CREATE TABLE IF NOT EXISTS attempt (
+      reply TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL REFERENCES request(key) ON DELETE CASCADE,
+      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS echo_lookup ON attempt(digest,sent);
+    CREATE INDEX IF NOT EXISTS budget ON attempt(sent)`)
     return db
   } catch (error) {
     db.close()
