@@ -190,7 +190,7 @@ function MobileNativeChatMessageImpl({
   const tookOver = message.orcaNotice === 'took-over' ? message.tookOver : undefined
   if (message.orcaNotice === 'took-over' && !tookOver?.goal) {
     return tookOver ? (
-      <MobileNativeChatTookOverRow rowId={rowId} workspace={tookOver.workspace} />
+      <MobileNativeChatTookOverRow {...{ rowId, fontScale }} workspace={tookOver.workspace} />
     ) : (
       <View testID={mobileNativeChatRowId(rowId)} />
     )
@@ -244,7 +244,6 @@ function MobileNativeChatMessageImpl({
     )
   }
   const isChatTurn = message.role === 'user' || message.role === 'assistant'
-  const isReply = message.role === 'assistant' && !agentFrom
   // Paced prose calls this from its own renders too, so the key must not depend on earlier calls.
   const proseRow = (block: Chat.NativeChatBlock, key: number, text: string, revealing = false) => {
     const textKey = `${message.id}:text:${key}`
@@ -269,7 +268,7 @@ function MobileNativeChatMessageImpl({
         />
       </View>
     ) : (
-      <View key={key} style={isReply && styles.replyText}>
+      <View key={key}>
         <Prose
           rowKey={textKey}
           block={block}
@@ -288,7 +287,9 @@ function MobileNativeChatMessageImpl({
     blocks.map((block, index) => proseRow(block, index, Chat.isTextBlock(block) ? block.text : ''))
   return (
     <>
-      {tookOver ? <MobileNativeChatTookOverRow workspace={tookOver.workspace} /> : null}
+      {tookOver ? (
+        <MobileNativeChatTookOverRow workspace={tookOver.workspace} fontScale={fontScale} />
+      ) : null}
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
@@ -353,7 +354,7 @@ function MobileNativeChatMessageImpl({
                   {(block, index, shown) => proseRow(block, index, shown.text, shown.revealing)}
                 </MobileNativeChatAnswerProse>
               )}
-              {showFull && !isUser ? <View style={styles.replyText}>{showFull}</View> : null}
+              {showFull && !isUser ? showFull : null}
             </>
           )}
           {(isReasoning ? [] : backgroundTasks).map((task) => (

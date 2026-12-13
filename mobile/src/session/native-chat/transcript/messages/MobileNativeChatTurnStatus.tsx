@@ -22,7 +22,8 @@ import {
   scaledType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  turnLineHit
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
@@ -118,7 +119,11 @@ export function MobileNativeChatTurnStatus({
           {label}
         </Text>
         <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight
+            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
       </Pressable>
     )

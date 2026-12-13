@@ -13,14 +13,13 @@ import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-di
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 import {
   PREVIEW_MAX_SCALE,
-  chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
-const CHEVRON_SIZE = 13
 /** A row's glyph, centred in the transcript's icon column. */
 export const EVENT_GLYPH_SIZE = 16
 const ICON = EVENT_GLYPH_SIZE
@@ -130,7 +129,11 @@ export function MobileNativeChatEventRow({
       pointerEvents="none"
       style={[styles.icon, subtitle ? styles.trailing : line, open && styles.chevronOpen]}
     >
-      <ChevronRight size={CHEVRON_SIZE * fontScale} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRight
+        size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+        color={colors.textMuted}
+        strokeWidth={2}
+      />
     </View>
   ) : null
   return (
@@ -180,7 +183,7 @@ export function MobileNativeChatEventRow({
         {subtitle ? chevron : null}
         {subtitle || after ? null : <View pointerEvents="none" style={styles.spacer} />}
         {time ? (
-          <Text pointerEvents="none" style={[styles.time, chatMetaType(fontScale)]}>
+          <Text pointerEvents="none" style={[styles.time, type]}>
             {time.short}
           </Text>
         ) : null}
