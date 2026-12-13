@@ -11,6 +11,7 @@ import { cloudSecretScopeLabel } from './cloud-secrets-copy'
 import type { CloudSecretPeople } from './CloudSecretList'
 import { ReadOnlyNotice, ScopeTab } from './CloudSecretScopeTab'
 import { CloudSecretsEffectiveView } from './CloudSecretsEffectiveView'
+import { CloudSecretsProjectLinks } from './CloudSecretsProjectLinks'
 import { useCloudSecretsEffective, type CloudSecretsApi } from './use-cloud-secrets'
 
 export type CloudSecretRepoChoice = {
@@ -258,7 +259,8 @@ export function CloudSecretsPane({
         ) : null}
 
         <TabsContent value="repo">
-          <div className="space-y-3 pt-2">
+          <div className="space-y-5 pt-2">
+            <CloudSecretsProjectLinks />
             {repos.length === 0 ? (
               <div className="rounded-md border border-border/60">
                 <CloudEmptyState
@@ -298,8 +300,8 @@ export function CloudSecretsPane({
                       'Ask an owner or admin to change this project’s secrets.'
                     )}
                     description={t(
-                      'cloudSecrets.repo.projectDescription',
-                      'Cloud workspaces of this project get these, for whoever starts them. A project on Orca Cloud also sets them in Project Settings → Secrets & environment.'
+                      'cloudSecrets.repo.savedPerRepository',
+                      'Saved per repository before projects ran on Orca Cloud. Its cloud workspaces still get these, for whoever starts them.'
                     )}
                     emptyTitle={t(
                       'cloudSecrets.repo.projectEmptyTitle',

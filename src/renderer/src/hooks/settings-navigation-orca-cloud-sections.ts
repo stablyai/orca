@@ -73,9 +73,11 @@ export function buildOrcaCloudSettingsSections(
     {
       id: 'cloud-secrets',
       title: t('cloudSecrets.title', 'Cloud secrets'),
+      // Agents' model keys are listed with Agent API keys and sign-ins with Agent accounts; projects
+      // on Orca Cloud set their own in Project › Secrets & environment.
       description: t(
-        'cloudSecrets.descriptionEdge',
-        'Model keys and agent sign-ins never enter the workspace. Other secrets become environment variables any code there can read.'
+        'cloudSecrets.descriptionVariables',
+        'Variables for your cloud workspaces: yours, your team’s, and per project. Any code in a workspace can read them.'
       ),
       icon: LockKeyhole,
       searchEntries: getOrcaCloudSecretsSearchEntries(),

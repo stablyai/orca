@@ -36689,8 +36689,8 @@
       "noProject": "No project",
       "noProjectsTitle": "No projects on GitHub yet",
       "noProjectsDetail": "Project secrets follow the project’s GitHub repository. Add a project with a GitHub remote to set them.",
-      "projectDescription": "Cloud workspaces of this project get these, for whoever starts them. A project on Orca Cloud also sets them in Project Settings → Secrets & environment.",
-      "projectEmptyTitle": "No secrets for this project"
+      "projectEmptyTitle": "No secrets for this project",
+      "savedPerRepository": "Saved per repository before projects ran on Orca Cloud. Its cloud workspaces still get these, for whoever starts them."
     },
     "readOnly": {
       "team": "Ask an owner or admin to change team secrets.",
@@ -36780,7 +36780,12 @@
     },
     "loading": "Loading cloud secrets…",
     "unavailable": "Cloud secrets aren’t available for this account yet.",
-    "descriptionEdge": "Model keys and agent sign-ins never enter the workspace. Other secrets become environment variables any code there can read.",
+    "projects": {
+      "description": "A project on Orca Cloud sets its variables in its own settings, under Secrets & environment with Orca Cloud as the host.",
+      "none": "No project runs on Orca Cloud yet. Turn it on in a project’s settings, under Orca Cloud.",
+      "open": "Open secrets"
+    },
+    "descriptionVariables": "Variables for your cloud workspaces: yours, your team’s, and per project. Any code in a workspace can read them.",
     "agentKeysMoved": "Agent model keys (Anthropic, OpenAI and others) are in Settings → Agent API keys, under Orca Cloud."
   },
   "cloudMcpSync": {
