@@ -15,7 +15,7 @@ import {
 } from './worker-model-warning'
 
 function mockStructuredSession(
-  models: readonly AgentSessionModelOption[] | null
+  models: readonly (AgentSessionModelOption & { resolvedModel?: string | null })[] | null
 ): WorkerStructuredSession {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only exercise host.deps.modelCatalog.peek and identity.sessionId.
   return {
@@ -58,9 +58,11 @@ describe('preambleDispatchState typed failure data', () => {
       thrown = error
     }
     expect(thrown).toBeInstanceOf(OrchestrationError)
-    const err = thrown as OrchestrationError
-    expect(err.code).toBe('dispatch_preamble_undelivered')
-    expect(err.data).toEqual({
+    if (!(thrown instanceof OrchestrationError)) {
+      throw new Error('expected OrchestrationError')
+    }
+    expect(thrown.code).toBe('dispatch_preamble_undelivered')
+    expect(thrown.data).toEqual({
       failureKind: 'modelUnavailable',
       agentUpdate: '18.1.9',
       failureDetail: 'omp/new-model'
@@ -84,7 +86,10 @@ describe('preambleDispatchState typed failure data', () => {
       thrown = error
     }
     expect(thrown).toBeInstanceOf(OrchestrationError)
-    expect((thrown as OrchestrationError).data).toBeUndefined()
+    if (!(thrown instanceof OrchestrationError)) {
+      throw new Error('expected OrchestrationError')
+    }
+    expect(thrown.data).toBeUndefined()
   })
 })
 
@@ -124,6 +129,23 @@ describe('workerModelNotFoundStartWarning', () => {
     )
   })
 
+  it('uses hedged wording for OMP modelUnavailable even when catalog misses the role selector', () => {
+    const ompSession = mockStructuredSession([
+      { id: 'anthropic/claude-sonnet-4-6', label: 'Sonnet 4.6', isDefault: true, efforts: [] }
+    ])
+    const warning = workerModelNotFoundStartWarning({
+      error: preambleError('not delivered', {
+        failureKind: 'modelUnavailable',
+        failureDetail: 'smol'
+      }),
+      structuredSession: ompSession,
+      agent: 'omp',
+      requestedModel: 'smol',
+      requestedEffort: null
+    })
+    expect(warning).toBe('OMP could not use model smol. The user may need to update their OMP CLI.')
+  })
+
   it.each([
     ['antigravity', 'gemini-4-neon', 'Unknown model ID: gemini-4-neon'],
     ['claude', 'claude-fable-5-2', 'model_not_found: claude-fable-5-2'],
@@ -157,6 +179,8 @@ describe('workerModelNotFoundStartWarning', () => {
     'unknown model option',
     'invalid model parameter',
     'Unknown model ID: insufficient permissions',
+    'Unknown model ID: foo (sign-in required)',
+    'Model configuration file not found',
     "The model 'gpt-6.3-astra' does not exist or you do not have access to it",
     'Model claude-fable-5-2 is not available on your current plan',
     'Model foo is not supported',
@@ -244,7 +268,7 @@ describe('workerModelNotFoundStartWarning', () => {
         isDefault: false,
         efforts: [],
         resolvedModel: 'claude-opus-5-5-20261001'
-      } as AgentSessionModelOption
+      }
     ])
     const agySession = mockStructuredSession([
       {

@@ -15,9 +15,9 @@ import type { WorkerStructuredSession } from '../placement/worker-surface-factor
 const MAX_WARNING_MODEL_CHARS = 120
 const MAX_ERROR_SCAN_CHARS = 2048
 
-// Excludes auth, account-tier/entitlement, permission, and non-model option/parameter diagnostics.
+// Excludes auth, account-tier/entitlement, permission, config/file, and non-model option diagnostics.
 const MODEL_NOT_FOUND_EXCLUSION =
-  /\b(?:not signed in|sign in|unauthenticated|unauthorized|invalid api key|api key|authentication|credentials?|oauth|token expired|account|subscription|tier|plan|billing|credits?|quota|entitled|entitlement|upgrade your plan|do not have access|don't have access|no access|access denied|organization|enterprise|allowlist|waitlist|permission denied|insufficient permissions|option|parameter|reasoning[_\s-]?effort|effort|thinking[_\s-]?level|fast[_\s-]?mode|service[_\s-]?tier|permission[_\s-]?mode|sandbox|approval)\b/i
+  /\b(?:not signed in|sign[\s-]in|unauthenticated|unauthorized|invalid api key|api key|authentication|credentials?|oauth|token expired|account|subscription|tier|plan|billing|credits?|quota|entitled|entitlement|upgrade your plan|do not have access|don't have access|no access|access denied|organization|enterprise|allowlist|waitlist|permission denied|insufficient permissions|configuration|config|file|path|option|parameter|reasoning[_\s-]?effort|effort|thinking[_\s-]?level|fast[_\s-]?mode|service[_\s-]?tier|permission[_\s-]?mode|sandbox|approval)\b/i
 
 const EXPLICIT_MODEL_NOT_FOUND =
   /\b(?:unknown model(?: id| key)?|model[_\s-]?not[_\s-]?found|invalid model(?: id| name)?|not a valid model|unrecognized model|no such model)\b/i
@@ -163,7 +163,7 @@ export function workerModelNotFoundStartWarning(args: {
     return formatWorkerModelNotFoundWarning(
       agent,
       requestedModel,
-      catalogStatus === 'missing' ? 'not-found' : 'unavailable'
+      catalogStatus === 'missing' && agent !== 'omp' ? 'not-found' : 'unavailable'
     )
   }
   if (isModelNotFoundProviderRejection(error.message)) {

@@ -214,7 +214,7 @@ describe('a worker start cut before its agent ran', () => {
       reportUnconfirmedWorkerStart: async () => {}
     })
     const launch = {
-      requested: { agent: 'antigravity' as const, model: 'foo', effort: null },
+      requested: { agent: 'antigravity' as const, model: 'requested-model', effort: 'low' },
       effective: { agent: 'antigravity' as const, model: 'foo', effort: null }
     }
     const modelError = new OrchestrationError(
