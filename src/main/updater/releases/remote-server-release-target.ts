@@ -1,0 +1,84 @@
+import {
+  getVersionChannel,
+  hasDedicatedReleaseRepo,
+  normalizeTagToVersion
+} from '../../../shared/updater/release-channel'
+import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
+import { isPerfPrereleaseTag } from './updater-prerelease-feed'
+import { isTagOldEnoughForDelay, validatePinnedInstallPolicy } from './updater-pinned-remote-target'
+import { probeRemoteServerTagReadiness } from './updater-release-readiness'
+import { isTeamUpdatesDisabled, managesUpdates } from './updater-release-policy'
+import {
+  effectiveTeamPolicyForServer,
+  serverReleaseSelection,
+  type RemoteServerPolicyContext,
+  type RemoteServerReleaseDeps,
+  type RemoteServerReleaseResolution,
+  type RemoteServerTargetInfo,
+  type ServerCheckOptions
+} from './remote-server-release-policy'
+
+export type RemoteServerTargetValidation =
+  | RemoteServerReleaseResolution
+  | {
+      kind: 'refused'
+      code: 'remote_update_policy_blocked' | 'remote_update_requested_version_unavailable'
+    }
+
+/** Checks one requested release against the policy the resolver applies; never substitutes another. */
+export async function validateRemoteServerReleaseTarget(
+  requestedTag: string,
+  target: RemoteServerTargetInfo,
+  options: ServerCheckOptions,
+  policyContext: RemoteServerPolicyContext,
+  deps: RemoteServerReleaseDeps = {}
+): Promise<RemoteServerTargetValidation> {
+  const currentVersion = target.currentVersion.trim()
+  const version = normalizeTagToVersion(requestedTag.trim())
+  const channel = getVersionChannel(version)
+  if (!isValidVersion(version) || !channel || hasDedicatedReleaseRepo(channel)) {
+    return { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
+  }
+  if (compareVersions(version, currentVersion) <= 0) {
+    return { kind: 'not-available', delayedUpdate: null }
+  }
+  const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
+    return { kind: 'disabled' }
+  }
+  const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
+  const tag = `v${version}`
+  const channelAllowed = isPerfPrereleaseTag(tag)
+    ? selection.isPerfCheck
+    : !isPrereleaseVersion(version) || selection.includePrerelease
+  if (
+    !channelAllowed ||
+    (managesUpdates(effectiveTeam) &&
+      validatePinnedInstallPolicy(currentVersion, version, policyContext) !== 'allow')
+  ) {
+    return { kind: 'refused', code: 'remote_update_policy_blocked' }
+  }
+  if (
+    selection.delayDays > 0 &&
+    !(await isTagOldEnoughForDelay({
+      currentVersion,
+      tag,
+      delayDays: selection.delayDays,
+      includePrerelease: selection.includePrerelease,
+      minimumVersion: selection.minimumVersion,
+      hostPlatform: target.hostPlatform,
+      installMode: target.installMode,
+      fetchReleaseTags: deps.fetchReleaseTags,
+      now: deps.now,
+      signal: deps.signal
+    }))
+  ) {
+    return { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
+  }
+  const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
+  const { readiness } = await probeReadiness(tag, target, deps.signal)
+  if (readiness !== 'ready') {
+    return { kind: readiness }
+  }
+  return { kind: 'target', targetTag: tag, delayedUpdate: null }
+}

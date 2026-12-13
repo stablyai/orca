@@ -6,8 +6,16 @@ import {
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
-import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import {
+  getLinuxPackageType,
+  isExternallyManagedLinuxInstall
+} from '../linux-package/linux-update-package-type'
+import type {
+  InstallReadiness,
+  QuitAndInstallAdmission,
+  UpdateStatus
+} from '../../../shared/updater/update-status-types'
+import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -21,27 +29,63 @@ import type { UpdateInstallTrigger } from './updater-state'
 export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
 
+  private isInstallBusy(): boolean {
+    return (
+      this.localBuildSelectionInProgress ||
+      this.pinnedBuildSelectionInProgress ||
+      this.pendingQuitAndInstallTimer !== null ||
+      this.quitAndInstallInProgress ||
+      isMacInstallRequested()
+    )
+  }
+
+  /** Previews a manual restart without holding, aborting, or publishing status. */
+  getInstallReadiness(expectedVersion?: string): InstallReadiness {
+    if (this.isInstallBusy()) {
+      return { ok: false, reason: 'busy' }
+    }
+    const version = this.getPendingInstallVersion()
+    if (
+      this.currentStatus.state !== 'downloaded' ||
+      !this.hasInstallableDownloadedVersion() ||
+      (expectedVersion !== undefined && version !== expectedVersion)
+    ) {
+      return { ok: false, reason: 'version-mismatch' }
+    }
+    if (!this.allowsCurrentTeamUpdate(version)) {
+      return { ok: false, reason: 'team-policy' }
+    }
+    const packageType = getLinuxPackageType()
+    if (
+      this.updateInstallMode === 'unsupported-headless-serve' ||
+      packageType === 'deb' ||
+      packageType === 'rpm' ||
+      packageType === 'unusable'
+    ) {
+      return { ok: false, reason: 'unsupported-install' }
+    }
+    return wslMoveInstallHold() ? { ok: false, reason: 'wsl-move-hold' } : { ok: true }
+  }
+
   protected quitAndInstall(
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
-  ): void {
-    if (
-      this.localBuildSelectionInProgress ||
-      this.pinnedBuildSelectionInProgress ||
-      this.pendingQuitAndInstallTimer ||
-      this.quitAndInstallInProgress ||
-      isMacInstallRequested()
-    ) {
-      return
+  ): QuitAndInstallAdmission {
+    if (this.isInstallBusy()) {
+      return { accepted: false, reason: 'busy' }
+    }
+    // A background check that cleared the offer must not restart into nothing.
+    if (trigger === 'manual' && !this.hasInstallableDownloadedVersion()) {
+      return { accepted: false, reason: 'version-mismatch' }
     }
 
     const version = this.getPendingInstallVersion()
     if (this.holdUpdateForTeamPolicy(version)) {
       this.sendToMainWindow('updater:quitAndInstallAborted')
-      return
+      return { accepted: false, reason: 'team-policy' }
     }
     if (this.deferHeadlessServeInstall('install', version)) {
-      return
+      return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
     this.finishActiveUpdateCheckAttempt()
@@ -55,7 +99,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
         (status) => this.sendStatus(status)
       )
     ) {
-      return
+      return { accepted: true, deferred: true }
     }
 
     if (process.platform === 'darwin') {
@@ -65,6 +109,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     this.pendingQuitAndInstallTimer = setTimeout(() => {
       void this.performRecordedInstall(trigger, isCurrentTeamRestart)
     }, QUIT_AND_INSTALL_DELAY_MS)
+    return { accepted: true }
   }
 
   protected publishUpdateOffer(
