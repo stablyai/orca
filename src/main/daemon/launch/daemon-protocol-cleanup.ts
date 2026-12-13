@@ -6,8 +6,20 @@ import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './dae
 import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { countEndedDaemonRelays, countRunningDaemonWork } from '../protocol/daemon-running-work'
 
-const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+
+/** `shutdown` was sent, but the endpoint was still up when the wait ran out; the daemon may be exiting. */
+export class DaemonShutdownExitTimeoutError extends Error {
+  readonly endedRelayCount: number | undefined
+
+  constructor(endedRelayCount: number | undefined) {
+    super('Timed out waiting for daemon self-shutdown')
+    this.name = 'DaemonShutdownExitTimeoutError'
+    this.endedRelayCount = endedRelayCount
+  }
+}
 
 export type OrphanedDaemonCleanupResult = {
   /** Reports shutdown or confirmed stale-process termination. */
@@ -16,6 +28,8 @@ export type OrphanedDaemonCleanupResult = {
   killedCount: number
   /** Live chat relays the stop ended (v63+ daemons); kept apart so PTY counts read as before. */
   killedRelayCount?: number
+  /** `unlessRunning` only: ended relays the stop discarded along with their uncollected output. */
+  endedRelayCount?: number
 }
 
 export async function cleanupDaemonForProtocol(
@@ -25,6 +39,8 @@ export async function cleanupDaemonForProtocol(
   expectedOwnerPid?: number,
   options?: {
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
+    /** Stop only when no PTY or agent still runs; ended relays' uncollected output goes with it. */
+    unlessRunning?: boolean
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -49,6 +65,7 @@ export async function cleanupDaemonForProtocol(
   const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
   let killedCount = 0
   let killedRelayCount = 0
+  let endedRelayCount: number | undefined
   let didRequestShutdown = false
   let didKillStaleDaemon = false
   try {
@@ -65,9 +82,19 @@ export async function cleanupDaemonForProtocol(
       }
       didRequestShutdown = true
     } else {
-      const sessions: ListSessionsResult = await client
+      const listed = await client
         .request<ListSessionsResult>('listSessions', undefined)
-        .catch(() => ({ sessions: [] }))
+        .catch(() => null)
+      // Checked here, not by the daemon: a stale daemon runs old code that has no such check. The
+      // listing is the last request before `shutdown`, but work started in between (for example a
+      // second Orca instance opening a terminal on this daemon) is still ended by the stop.
+      if (options?.unlessRunning === true) {
+        if (!listed || countRunningDaemonWork(listed) !== 0) {
+          return { cleaned: false, killedCount: 0 }
+        }
+        endedRelayCount = countEndedDaemonRelays(listed)
+      }
+      const sessions: ListSessionsResult = listed ?? { sessions: [] }
       killedCount = sessions.sessions.filter((s) => s.isAlive).length
       // Ended relays kept for collection have no agent left to kill.
       killedRelayCount =
@@ -112,9 +139,9 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0 }
       }
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
-      throw new Error('Timed out waiting for daemon self-shutdown')
+      throw new DaemonShutdownExitTimeoutError(endedRelayCount)
     }
-    return { cleaned: true, killedCount, killedRelayCount }
+    return { cleaned: true, killedCount, killedRelayCount, ...withEnded(endedRelayCount) }
   }
 
   try {
@@ -123,7 +150,16 @@ export async function cleanupDaemonForProtocol(
     // PID cleanup must not turn successful shutdown into failure.
   }
 
-  return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
+  return {
+    cleaned: didRequestShutdown || didKillStaleDaemon,
+    killedCount,
+    killedRelayCount,
+    ...withEnded(endedRelayCount)
+  }
+}
+
+function withEnded(endedRelayCount: number | undefined): { endedRelayCount?: number } {
+  return endedRelayCount === undefined ? {} : { endedRelayCount }
 }
 
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {

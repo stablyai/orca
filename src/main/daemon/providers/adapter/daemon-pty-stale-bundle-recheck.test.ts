@@ -10,7 +10,7 @@ vi.mock('../../launch/daemon-bundle-staleness', () => ({
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { STALE_BUNDLE_RECHECK_MS } from './stale-bundle-recheck'
 
-let live: { sessions: number; relays: number }
+let live: { sessions: number; relays: number; running?: number }
 
 function staleAdapter(): { adapter: DaemonPtyAdapter; respawns: string[] } {
   const respawns: string[] = []
@@ -37,7 +37,8 @@ function staleAdapter(): { adapter: DaemonPtyAdapter; respawns: string[] } {
             sessionId: `s-${index}`,
             isAlive: true
           })),
-          liveRelays: live.relays
+          liveRelays: live.relays,
+          runningRelays: live.running
         }
       }
     }
@@ -48,7 +49,7 @@ function staleAdapter(): { adapter: DaemonPtyAdapter; respawns: string[] } {
 beforeEach(() => {
   vi.useFakeTimers()
   stale.value = true
-  live = { sessions: 1, relays: 1 }
+  live = { sessions: 1, relays: 1, running: 1 }
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
@@ -65,11 +66,27 @@ it('keeps re-checking a busy stale daemon and replaces it at its first idle chec
   await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
   expect(respawns).toEqual([])
   // Terminals gone, an agent still kept: the agent alone keeps it too.
-  live = { sessions: 0, relays: 1 }
+  live = { sessions: 0, relays: 1, running: 1 }
   await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
   expect(respawns).toEqual([])
 
   live = { sessions: 0, relays: 0 }
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  expect(respawns).toEqual(['stale_bundle'])
+  adapter.dispose()
+})
+
+it('replaces a stale daemon whose agents ended but were never settled by its old code', async () => {
+  const { adapter, respawns } = staleAdapter()
+  adapter.watchStaleBundleDaemon()
+
+  // Relays it can't say are running keep it.
+  live = { sessions: 0, relays: 1 }
+  await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  expect(respawns).toEqual([])
+
+  // Held relays whose agents all exited no longer do: old code never drops them (#57828).
+  live = { sessions: 0, relays: 2, running: 0 }
   await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
   expect(respawns).toEqual(['stale_bundle'])
   adapter.dispose()
