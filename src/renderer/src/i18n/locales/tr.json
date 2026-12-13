@@ -16737,8 +16737,8 @@
           "BulkActionBar": {
             "selectedCount_other": "{{count}} seçili",
             "selectedCount_one": "{{count}} seçili",
-            "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})",
+            "stageCount": "Stage'e ekle ({{count}})",
+            "unstageCount": "Stage'den çıkar ({{count}})",
             "clearSelection": "Seçimi temizle"
           },
           "ChecksPanel": {
@@ -17052,8 +17052,8 @@
             "eef5446523": "{{value0}} #{{value1}} zaten açık",
             "0453ca3a9a": "{{value0}} oluşturuldu, ancak Orca henüz yenileyemedi.",
             "eae7a1da5f": "Notlar temizlenemedi.",
-            "df5040e3c3": "Unstage",
-            "8cde1a2fb0": "Stage",
+            "df5040e3c3": "Stage'den çıkar",
+            "8cde1a2fb0": "Stage'e ekle",
             "d54dd48b0b": "Değişiklikleri at",
             "989f3d5e34": "Dosyayı geri yükle",
             "11463f7a98": "İzlenmeyen dosyayı sil",
@@ -22668,7 +22668,7 @@
         "continueRebaseNeedsNewerHost": "Rebase’e devam etmek için bu ana bilgisayarda daha yeni bir Orca gerekir. O ana bilgisayarda Orca’yı güncelleyin."
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Orca sürümü gerekir. Orca’yı güncelleyin veya Unstage seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
+        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Orca sürümü gerekir. Orca’yı güncelleyin veya “Stage'den çıkar” seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
         "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Orca sürümü gerekir. Bu ana makinedeki Orca’yı güncelleyin."
       },
       "bitbucket": {
