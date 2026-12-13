@@ -37,9 +37,8 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         if (botSidebarFolders === current) {
           return
         }
-        const ui = window.api.ui
-        await (ui.setWithAck ?? ui.set)({ botSidebarFolders })
-        set({ botSidebarFolders })
+        const saved = await window.api.ui.saveBotSidebarFolders(botSidebarFolders)
+        set({ botSidebarFolders: saved })
       })
       folderWrites = write.catch(() => {})
       return write

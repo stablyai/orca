@@ -4,6 +4,7 @@ import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { normalizeBotSidebarFolderState } from '../../../../shared/bots/bot-sidebar-folders'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
 import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import {
@@ -34,6 +35,7 @@ type ProfilePreferencesRuntime = Pick<
   StoreRuntimeState,
   | 'activeViewPreference'
   | 'dataFile'
+  | 'dirtyProfileStateDomains'
   | 'githubCacheDirty'
   | 'githubCachePersistedAt'
   | 'githubCacheLegacyFileHash'
@@ -189,6 +191,27 @@ export class ProfilePreferences {
 
   updateUI(updates: Partial<PersistedState['ui']>): void {
     updatePersistedUI(getUIUpdateOperations(this), updates)
+  }
+
+  async updateBotSidebarFoldersAndFlush(folders: unknown) {
+    const { runtime } = this[profilePreferencesContext]
+    const botSidebarFolders = normalizeBotSidebarFolderState(folders)
+    await runtime.runDurableMutation(() => {
+      const previous = runtime.state.ui.botSidebarFolders
+      runtime.state.ui = { ...runtime.state.ui, botSidebarFolders }
+      runtime.dirtyProfileStateDomains?.add('ui')
+      return {
+        value: undefined,
+        rollback: () => {
+          if (runtime.state.ui.botSidebarFolders === botSidebarFolders) {
+            runtime.state.ui = { ...runtime.state.ui, botSidebarFolders: previous }
+            notifyUIChanged(this)
+          }
+        }
+      }
+    })
+    notifyUIChanged(this)
+    return botSidebarFolders
   }
 
   recordFeatureInteraction(id: FeatureInteractionId): PersistedState['ui'] {

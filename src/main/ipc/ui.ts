@@ -82,6 +82,13 @@ export function registerUIHandlers(
     }
   })
 
+  ipcMain.handle('ui:saveBotSidebarFolders', (event, folders: unknown) => {
+    if (!isTrustedUIRendererMainFrame(event) || isWslMoveWindowWriteHeld()) {
+      throw new Error('Cannot save bot sidebar folders from this window')
+    }
+    return store.updateBotSidebarFoldersAndFlush(folders)
+  })
+
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
   ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
     if (!isWslMoveWindowWriteHeld()) {

@@ -17,6 +17,7 @@ export const uiStateAndMenuCommandsApi = {
   mutateJiraSavedFilters: (mutation) => ipcRenderer.invoke('ui:mutateJiraSavedFilters', mutation),
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => ipcRenderer.invoke('ui:set', args),
+  saveBotSidebarFolders: (folders) => ipcRenderer.invoke('ui:saveBotSidebarFolders', folders),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
   patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
