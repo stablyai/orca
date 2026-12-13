@@ -23,6 +23,7 @@ export class WslMoveOrchestratorAwayWaits {
   private readonly reported = new Map<string, number>()
   /** Re-checks in a row that could not tell whether the distro runs, for their backoff. */
   private readonly unverified = new Map<string, number>()
+  private stopped = false
 
   constructor(
     private readonly ports: Pick<WslMoveOrchestratorPorts, 'now' | 'schedule' | 'track'>,
@@ -61,19 +62,30 @@ export class WslMoveOrchestratorAwayWaits {
         : WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS[
             Math.min(unverified, WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS.length - 1)
           ]
-    this.timers.set(
-      key,
-      this.ports.schedule(delay, () => {
-        this.timers.delete(key)
-        // The step takes the mark as it starts; a wake absorbed (busy distro, Stage 2 off) drops it.
-        this.rechecks.add(key)
-        void Promise.resolve(this.fire(record.distro)).finally(() => this.rechecks.delete(key))
-      })
-    )
+    this.arm(key, record, delay)
     this.reportDaily(
       key,
       record,
       'away' in end ? { kind: 'away-wait', presence: end.away } : { kind: 'host-unverified' }
+    )
+  }
+
+  private arm(key: string, record: WslMoveOrchestratorRecord, delay: number): void {
+    this.timers.set(
+      key,
+      this.ports.schedule(delay, () => {
+        this.timers.delete(key)
+        // The step takes the mark as it starts. A wake absorbed (a step under way, say the state
+        // timer's due in the same tick) leaves it: that step may end held, re-arming nothing, so
+        // the re-check comes again after the same wait unless a step armed it since. (One that
+        // ends otherwise cancels or replaces it.)
+        this.rechecks.add(key)
+        void Promise.resolve(this.fire(record.distro)).finally(() => {
+          if (this.rechecks.delete(key) && !this.timers.has(key) && !this.stopped) {
+            this.arm(key, record, delay)
+          }
+        })
+      })
     )
   }
 
@@ -110,7 +122,9 @@ export class WslMoveOrchestratorAwayWaits {
     }
   }
 
+  /** On dispose: nothing re-arms after it. */
   cancelAll(): void {
+    this.stopped = true
     for (const cancel of this.timers.values()) {
       cancel()
     }

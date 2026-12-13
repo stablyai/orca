@@ -70,6 +70,44 @@ describe("Stage 2's away re-check and stored parks", () => {
     expect(ports.prepareHost).toHaveBeenCalledTimes(1)
   })
 
+  it('re-checks again when the state timer due in the same tick held the step (no host up)', async () => {
+    // The deferred state's next timer and the away re-check both fall due five minutes on.
+    const o = startWith(record({ state: { kind: 'deferred', blockers: [], rechecks: 1 } }))
+    await o.trigger('Ubuntu', 'project-opened')
+    away = true
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    // The state timer's step took the tick and held; the re-check found it under way.
+    expect(ports.prepareHost).not.toHaveBeenCalled()
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    expect(ports.prepareHost).toHaveBeenCalledTimes(1)
+  })
+
+  it('restarts the unverified backoff once the user came back and stepped away again', async () => {
+    const times: number[] = []
+    vi.mocked(ports.prepareHost).mockImplementation(async () => {
+      times.push(ports.clock.now)
+      return 'unverifiable'
+    })
+    const [first, second, third] = WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS
+    const o = startWith(record({}))
+    await o.trigger('Ubuntu', 'project-opened')
+    away = true
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    await ports.advance(first)
+    await ports.advance(second)
+    expect(times).toHaveLength(3)
+    // Back at the machine for the next re-check: it waits for them again, unread.
+    away = false
+    await ports.advance(third)
+    expect(times).toHaveLength(3)
+    away = true
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    await ports.advance(first)
+    await ports.advance(second)
+    const gaps = times.slice(4).map((at, i) => at - times[i + 3])
+    expect(gaps).toEqual([first, second])
+  })
+
   it('backs off a re-check that cannot tell whether the distro runs, reporting it once a day', async () => {
     const times: number[] = []
     vi.mocked(ports.prepareHost).mockImplementation(async () => {
@@ -104,6 +142,8 @@ describe("Stage 2's away re-check and stored parks", () => {
       expect(o.list()[0]?.notice).toBeUndefined()
       await o.trigger('Ubuntu', 'project-opened')
       expect(o.list()[0]?.notice).toEqual({ kind: 'needs-attention', reason })
+      // Raised by a step's commit, so its shown row pairs with the seen row of the dismissal.
+      expect(events('notice-shown')).toHaveLength(1)
       await o.userAction('Ubuntu', 'notice-seen')
       const dismissed = o.list()[0]
       expect(dismissed?.notice).toBeUndefined()
