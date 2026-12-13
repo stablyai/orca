@@ -226,7 +226,10 @@
         "notInstalled": "Orca not installed"
       },
       "memoryAlreadySaved": "That fact is already in memory.",
-      "memoryNoFact": "Add some words first."
+      "memoryNoFact": "Add some words first.",
+      "itemQuickRepliesHeading": "Bot item quick replies",
+      "itemRevealOptionsAtBottom": "Show choices at bottom",
+      "itemRevealOptionsAtBottomDescription": "Keep quick-reply choices collapsed while reading a bot item, and expand them when you scroll to the bottom."
     },
     "sharedLinks": {
       "title": "Shared links",

@@ -165,7 +165,9 @@ export function useMobileBotItemAskSlot({
   host,
   send,
   commentScope,
-  hasDraft = false
+  hasDraft = false,
+  deferredUntilBottom = false,
+  onExpandDeferred
 }: {
   /** The item on its host, whose card keeps its unsent picks and words when the page closes. */
   itemKey: string
@@ -181,6 +183,9 @@ export function useMobileBotItemAskSlot({
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
   commentScope?: string | null
   hasDraft?: boolean
+  /** Keeps the card folded to its strip until the reader scrolls to the bottom or expands it manually. */
+  deferredUntilBottom?: boolean
+  onExpandDeferred?: () => void
 }): {
   card: React.JSX.Element | null
   /** The card or its strip stands for the question. */
@@ -213,7 +218,7 @@ export function useMobileBotItemAskSlot({
     commentFocused || hasDraft || commentMicBusy
   )
   const askOpen = ask !== null && !replying
-  const hidden = folded === key || typingDeferral.deferred
+  const hidden = folded === key || typingDeferral.deferred || deferredUntilBottom
   const askShown = askOpen && !hidden && online && !commentMicBusy
   useEffect(() => {
     // The card takes the comment box's place: a keyboard up for the box would type into it unseen.
@@ -247,6 +252,7 @@ export function useMobileBotItemAskSlot({
             expand: () => {
               setFolded(null)
               typingDeferral.expand()
+              onExpandDeferred?.()
             }
           }
         : null,

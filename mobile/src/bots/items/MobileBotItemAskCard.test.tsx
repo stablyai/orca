@@ -148,7 +148,9 @@ function Card({
   send,
   mic = null,
   dictationHost = null,
-  dictationLive = null
+  dictationLive = null,
+  deferredUntilBottom = false,
+  onExpandDeferred
 }: {
   itemKey: string
   ask: Ask
@@ -157,6 +159,8 @@ function Card({
   mic?: MobileNativeChatMicProps | null
   dictationHost?: MobileDictationHost | null
   dictationLive?: MobileDictationLive | null
+  deferredUntilBottom?: boolean
+  onExpandDeferred?: () => void
 }) {
   return createElement(
     MobileDictationHostContext.Provider,
@@ -167,7 +171,14 @@ function Card({
       createElement(
         BotItemCommentMicContext.Provider,
         { value: mic },
-        createElement(CardInner, { itemKey, ask, host, send })
+        createElement(CardInner, {
+          itemKey,
+          ask,
+          host,
+          send,
+          deferredUntilBottom,
+          onExpandDeferred
+        })
       )
     )
   )
@@ -177,12 +188,16 @@ function CardInner({
   itemKey,
   ask,
   host,
-  send
+  send,
+  deferredUntilBottom = false,
+  onExpandDeferred
 }: {
   itemKey: string
   ask: Ask
   host: Host
   send: Send
+  deferredUntilBottom?: boolean
+  onExpandDeferred?: () => void
 }) {
   const slot = useMobileBotItemAskSlot({
     itemKey,
@@ -191,7 +206,9 @@ function CardInner({
     replying: false,
     host,
     send,
-    commentScope: 'bot-item-comment:item-1'
+    commentScope: 'bot-item-comment:item-1',
+    deferredUntilBottom,
+    onExpandDeferred
   })
   lastSlot = slot
   return slot.card
@@ -582,4 +599,54 @@ it('expands from inline to stacked dictation bar while recording or showing a ke
   })
   expect(otherInput()?.props.inline).toBe(false)
   expect(otherInput()?.props.leading).toBeTruthy()
+})
+
+it('folds to the strip while deferredUntilBottom is true and notifies on manual expand', () => {
+  const onExpandDeferred = vi.fn()
+  queries = documentQueryClient()
+  act(() => {
+    tree = create(
+      queries!.wrap(
+        createElement(Card, {
+          itemKey: 'host\0bot\0item-deferred-1',
+          ask: ask1,
+          host: read('e1'),
+          send: () => {},
+          deferredUntilBottom: true,
+          onExpandDeferred
+        })
+      )
+    )
+  })
+
+  expect(lastSlot?.askOpen).toBe(true)
+  expect(lastSlot?.askShown).toBe(false)
+  expect(lastSlot?.strip?.title).toBe('Which branch?')
+
+  // Tapping the strip notifies the deferral controller so the reader can expand manually.
+  act(() => lastSlot!.strip!.expand())
+  expect(onExpandDeferred).toHaveBeenCalledTimes(1)
+
+  // Clearing deferredUntilBottom expands the card.
+  act(() => {
+    tree!.update(
+      queries!.wrap(
+        createElement(Card, {
+          itemKey: 'host\0bot\0item-deferred-1',
+          ask: ask1,
+          host: read('e1'),
+          send: () => {},
+          deferredUntilBottom: false,
+          onExpandDeferred
+        })
+      )
+    )
+  })
+  expect(lastSlot?.askShown).toBe(true)
+  expect(lastSlot?.strip).toBeNull()
+
+  // Folding manually after reveal keeps the card collapsed to its strip.
+  act(() => lastSlot!.fold())
+  expect(lastSlot?.askShown).toBe(false)
+  expect(lastSlot?.strip?.title).toBe('Which branch?')
 })

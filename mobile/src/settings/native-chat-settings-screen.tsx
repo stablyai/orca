@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -21,6 +22,10 @@ import {
 } from './native-chat-text-controls'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
+import {
+  setBotItemRevealOptionsAtBottom,
+  useBotItemRevealOptionsAtBottom
+} from '../bots/items/bot-item-reveal-options-preference'
 
 const IOS = Platform.OS === 'ios'
 
@@ -49,6 +54,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const t = useMobileTranslation()
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
+  const revealOptionsAtBottom = useBotItemRevealOptionsAtBottom()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
@@ -124,6 +130,29 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           </SettingsSection>
         ) : null}
+
+        <SettingsSection
+          title={t('settings.bots.itemQuickRepliesHeading', 'Bot item quick replies')}
+          footer={t(
+            'settings.bots.itemRevealOptionsAtBottomDescription',
+            'Keep quick-reply choices collapsed while reading a bot item, and expand them when you scroll to the bottom.'
+          )}
+        >
+          <ListRow
+            title={t('settings.bots.itemRevealOptionsAtBottom', 'Show choices at bottom')}
+            accessory={
+              <MobileSwitch
+                value={revealOptionsAtBottom}
+                onValueChange={setBotItemRevealOptionsAtBottom}
+                testID="bot-item-reveal-options-at-bottom"
+                accessibilityLabel={t(
+                  'settings.bots.itemRevealOptionsAtBottom',
+                  'Show choices at bottom'
+                )}
+              />
+            }
+          />
+        </SettingsSection>
       </SettingsScreen>
     </GestureHandlerRootView>
   )
