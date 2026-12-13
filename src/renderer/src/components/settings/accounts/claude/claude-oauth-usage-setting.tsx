@@ -5,7 +5,7 @@ import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getAccountsClaudeSearchEntries } from '../accounts-claude-search'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 type ClaudeOAuthUsageSettingProps = Pick<
@@ -28,20 +28,7 @@ export function ClaudeOAuthUsageSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={searchKeywords(
-        [
-          { key: 'auto.components.settings.accounts.search.e14049e1a8', fallback: 'claude' },
-          {
-            key: 'auto.components.settings.accounts.search.cursor.kw.usage',
-            fallback: 'usage'
-          },
-          { key: 'auto.components.settings.accounts.search.933deaf732', fallback: 'oauth' },
-          { key: 'auto.components.settings.accounts.search.7118d2f908', fallback: 'credentials' },
-          { key: 'auto.components.settings.accounts.search.e949b08ffb', fallback: 'rate limit' },
-          { key: 'auto.components.settings.accounts.search.86edc96bc9', fallback: 'status bar' }
-        ],
-        t
-      )}
+      keywords={getAccountsClaudeSearchEntries()[2]?.keywords}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="flex min-w-0 items-center gap-1">

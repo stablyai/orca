@@ -9,7 +9,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { MiniMaxCredentialsModel } from './use-minimax-credentials'
@@ -151,16 +151,7 @@ export function MiniMaxCredentials({
           'auto.components.settings.AccountsPane.33bba5ad83',
           'Paste your MiniMax session cookie for local rate-limit fetching.'
         )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.accounts.search.d16378a88f', fallback: 'minimax' },
-            { key: 'auto.components.settings.accounts.search.61f7d1fcbe', fallback: 'cookie' },
-            { key: 'auto.components.settings.accounts.search.9c4e40cf6b', fallback: 'session' },
-            { key: 'auto.components.settings.accounts.search.e949b08ffb', fallback: 'rate limit' },
-            { key: 'auto.components.settings.accounts.search.86edc96bc9', fallback: 'status bar' }
-          ],
-          t
-        )}
+        keywords={getAccountsMiniMaxRowKeywords().cookie}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">
@@ -285,23 +276,7 @@ export function MiniMaxCredentials({
                 { host: host.label }
               )
         }
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.accounts.search.d16378a88f', fallback: 'minimax' },
-            {
-              key: 'auto.components.settings.accounts.search.3a9b6d2c4e',
-              fallback: 'api key',
-              aliases: ['api', 'key', 'bearer']
-            },
-            {
-              key: 'auto.components.settings.accounts.search.5d8f1a3b7c',
-              fallback: 'china',
-              aliases: ['cn']
-            },
-            { key: 'auto.components.settings.accounts.search.e949b08ffb', fallback: 'rate limit' }
-          ],
-          t
-        )}
+        keywords={getAccountsMiniMaxRowKeywords().apiKey}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">

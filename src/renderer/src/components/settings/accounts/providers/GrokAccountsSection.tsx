@@ -9,10 +9,9 @@ import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
@@ -69,16 +68,7 @@ export function GrokAccountsSection(): React.JSX.Element {
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
       ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
-  const grokUsageKeywords = searchKeywords(
-    [
-      { key: 'auto.components.settings.accounts.search.d2c6a0e8f1', fallback: 'grok' },
-      { key: 'auto.components.settings.accounts.search.c1b5f9d7e0', fallback: 'xai' },
-      { key: 'auto.components.settings.accounts.search.cursor.kw.usage', fallback: 'usage' },
-      { key: 'auto.components.stats.stats.search.d6e9f0a1b2', fallback: 'credits' },
-      { key: 'auto.components.settings.accounts.search.b0a4e8c6d9', fallback: 'oauth' }
-    ],
-    t
-  )
+  const grokUsageKeywords = getAccountsGrokSearchEntries()[0]?.keywords
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.grok} className="scroll-mt-6">
