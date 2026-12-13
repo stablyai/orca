@@ -30,8 +30,6 @@ export type RelayedWslHostStatusStore = {
 }
 
 type StatusRead = {
-  /** What its machine listed of the host when the read was sent. */
-  listing: string
   read: Promise<RuntimeStatus | null>
   /** Null until it answers. */
   answeredAt: number | null
@@ -44,9 +42,10 @@ const readsByStore = new WeakMap<RelayedWslHostStatusStore, Map<string, StatusRe
  *  keeps the last answer, since its machine's listing already says whether the host is reachable.
  *  A host its machine stopped idle is never read: the read would wake it, and its listing already
  *  says it sleeps.
- *  A launch runs several all-host catalog loads in a row and each reads the list, so a host listed
- *  as before shares the read already out for it or its answer while a call's own probe would still
- *  trust one. A `fresh` list was read because something changed, and always reads the host again. */
+ *  A launch runs several all-host catalog loads in a row and each reads the list, so a host that
+ *  stayed followable shares the read already out for it, or its answer while a call's own probe
+ *  would still trust one. A `fresh` list was read because something changed, and always reads the
+ *  host again. */
 export async function syncRelayedWslHostStatuses(
   views: readonly RelayedWslHostView[],
   store: RelayedWslHostStatusStore,
@@ -61,25 +60,24 @@ export async function syncRelayedWslHostStatuses(
   }
   const reads = readsByStore.get(store) ?? new Map<string, StatusRead>()
   readsByStore.set(store, reads)
+  const followable = views.filter(isFollowableRelayedWslHost)
+  // A host that stopped being followable may come back restarted: its read says nothing of it then.
+  const followed = new Set(followable.map((view) => view.environmentId))
   for (const id of reads.keys()) {
-    if (!listed.has(id)) {
+    if (!followed.has(id)) {
       reads.delete(id)
     }
   }
   await Promise.all(
-    views
+    followable
       .filter(
-        (view) =>
-          (options.machineId === undefined || view.pairedEnvironmentId === options.machineId) &&
-          isFollowableRelayedWslHost(view)
+        (view) => options.machineId === undefined || view.pairedEnvironmentId === options.machineId
       )
-      .map(async (view) => {
-        const { environmentId } = view
-        const listing = JSON.stringify(view)
+      .map(async ({ environmentId }) => {
         const last = reads.get(environmentId)
         if (
           !options.fresh &&
-          last?.listing === listing &&
+          last &&
           (last.answeredAt === null ||
             (Date.now() - last.answeredAt < RUNTIME_CAPABILITY_STATUS_TTL_MS &&
               store.answered(environmentId) &&
@@ -91,16 +89,19 @@ export async function syncRelayedWslHostStatuses(
           return
         }
         const next: StatusRead = {
-          listing,
           read: readStatus(environmentId).catch(() => null),
           answeredAt: null
         }
         reads.set(environmentId, next)
         const status = await next.read
+        // A read sent since, or the host no longer being followed, outdates this answer.
+        if (reads.get(environmentId) !== next) {
+          return
+        }
         if (status) {
           next.answeredAt = Date.now()
           store.publish(environmentId, status)
-        } else if (reads.get(environmentId) === next) {
+        } else {
           // A failed read is not an answer: the next list read asks again.
           reads.delete(environmentId)
         }

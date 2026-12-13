@@ -123,7 +123,7 @@ describe('a paired machine’s relayed WSL host status', () => {
     machines = []
     await refreshRelayedWslHosts()
   })
-  it('shares one status read among catalog loads that list the host the same way', async () => {
+  it('shares one status read among catalog loads while the host stays followable', async () => {
     const store = appStore()
     const publish = vi.spyOn(store, 'publish')
     const answer = Promise.withResolvers<RuntimeStatus | null>()
@@ -149,27 +149,40 @@ describe('a paired machine’s relayed WSL host status', () => {
       // A list read because something changed.
       await syncRelayedWslHostStatuses([view], store, read, { fresh: true })
       expect(read).toHaveBeenCalledTimes(2)
-      // Its machine lists it differently.
-      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      // Its machine listed it stopped in between: it may have come back restarted.
+      await syncRelayedWslHostStatuses([{ ...view, stopped: true }], store, read)
+      await syncRelayedWslHostStatuses([view], store, read)
       expect(read).toHaveBeenCalledTimes(3)
       // Its entry no longer holds the answer.
       useAppStore.getState().clearRuntimeEnvironmentStatus(relayedId)
-      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      await syncRelayedWslHostStatuses([view], store, read)
       expect(read).toHaveBeenCalledTimes(4)
       // A call's own probe to it failed since: only a new answer clears that.
       rememberRuntimeEnvironmentCompatibility(relayedId, {
         ...compatibilityEntry(),
         failedAt: Date.now()
       })
-      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      await syncRelayedWslHostStatuses([view], store, read)
       expect(read).toHaveBeenCalledTimes(5)
       // The answer is older than a call's own probe would trust.
       vi.advanceTimersByTime(RUNTIME_CAPABILITY_STATUS_TTL_MS)
-      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      await syncRelayedWslHostStatuses([view], store, read)
       expect(read).toHaveBeenCalledTimes(6)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps the newer read’s answer when an older read answers after it', async () => {
+    const store = appStore()
+    const older = Promise.withResolvers<RuntimeStatus | null>()
+    const first = syncRelayedWslHostStatuses([view], store, () => older.promise)
+    const restarted = { ...status, runtimeId: 'wsl-restarted' }
+    await syncRelayedWslHostStatuses([view], store, async () => restarted, { fresh: true })
+    older.resolve(status)
+    await first
+    const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(relayedId)
+    expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
   })
 
   it('asks again on the next list read after a failed status read', async () => {
