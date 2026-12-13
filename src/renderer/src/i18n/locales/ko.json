@@ -15728,7 +15728,8 @@
           "terminalTuiScrollSensitivity": "TUI 스크롤 속도",
           "terminalUseSeparateLightTheme": "별도의 라이트 테마 사용",
           "terminalWordSeparator": "단어 구분 기호",
-          "windowMaterial": "창 재질"
+          "windowMaterial": "창 재질",
+          "terminalLetterSpacing": "자간"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "이 저장소에 맞게 사용자 지정됨",
@@ -24564,7 +24565,14 @@
           "drop": "드롭",
           "accessibility": "접근성",
           "washedOut": "흐릿한",
-          "fastScroll": "빠른 스크롤"
+          "fastScroll": "빠른 스크롤",
+          "letterSpacing": {
+            "title": "자간",
+            "description": "문자 사이에 추가할 픽셀 수입니다. 음수 값을 사용하면 텍스트가 좁아집니다.",
+            "keyword": "자간",
+            "characterSpacing": "글자 간격",
+            "kerning": "커닝"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "이 컴퓨터의 Claude Code는 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 실시간으로 따라갑니다. 끄면 이전 Claude Code 테마로 복원됩니다. Claude Code에서 테마를 직접 고르면 동기화가 중단됩니다.",
@@ -25276,6 +25284,9 @@
         "styleUnderline": "밑줄",
         "styleDim": "흐리게",
         "styleNone": "없음"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "자간"
       },
       "accounts": {
         "hostBadgeShowing": "{{value0}}의 계정을 표시하는 중입니다.",

@@ -10,6 +10,7 @@ import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-t
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
+import { normalizeTerminalLetterSpacing } from '../../../../../shared/terminal/appearance/terminal-letter-spacing-settings'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { normalizeTerminalTuiMouseWheelMultiplier } from '@/lib/pane-manager/terminal-input/pane-terminal-tui-wheel-reports'
 import {
@@ -196,6 +197,7 @@ export function createTerminalPaneManagerOptions(
         ),
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
         lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),
+        letterSpacing: normalizeTerminalLetterSpacing(currentSettings?.terminalLetterSpacing),
         wordSeparator: currentSettings?.terminalWordSeparator
       }
     },

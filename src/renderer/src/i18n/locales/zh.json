@@ -15728,7 +15728,8 @@
           "terminalTuiScrollSensitivity": "TUI 滚动速度",
           "terminalUseSeparateLightTheme": "单独使用浅色主题",
           "terminalWordSeparator": "分词符",
-          "windowMaterial": "窗口材质"
+          "windowMaterial": "窗口材质",
+          "terminalLetterSpacing": "字间距"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "已为此仓库自定义",
@@ -24564,7 +24565,14 @@
           "drop": "拖放",
           "accessibility": "无障碍",
           "washedOut": "泛白",
-          "fastScroll": "快速滚动"
+          "fastScroll": "快速滚动",
+          "letterSpacing": {
+            "title": "字间距",
+            "description": "字符之间额外增加的像素。使用负值可使文本更紧凑。",
+            "keyword": "字间距",
+            "characterSpacing": "字符间距",
+            "kerning": "字距调整"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "此计算机上的 Claude Code 会使用你的终端配色，并实时跟随主题变化（包括在 Orca 之外），关闭后将恢复你之前的 Claude Code 主题，在 Claude Code 中选择主题会停止同步",
@@ -25276,6 +25284,9 @@
         "styleUnderline": "下划线",
         "styleDim": "变暗",
         "styleNone": "无"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "字间距"
       },
       "accounts": {
         "hostBadgeShowing": "正在显示来自 {{value0}} 的账户。",

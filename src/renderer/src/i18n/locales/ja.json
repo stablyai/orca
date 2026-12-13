@@ -15728,7 +15728,8 @@
           "terminalTuiScrollSensitivity": "TUI スクロール速度",
           "terminalUseSeparateLightTheme": "ライトモードで別テーマを使用",
           "terminalWordSeparator": "単語区切り文字",
-          "windowMaterial": "ウィンドウマテリアル"
+          "windowMaterial": "ウィンドウマテリアル",
+          "terminalLetterSpacing": "文字間隔"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "このリポジトリ用にカスタマイズ済み",
@@ -24564,7 +24565,14 @@
           "drop": "ドロップ",
           "accessibility": "アクセシビリティ",
           "washedOut": "色あせ",
-          "fastScroll": "高速スクロール"
+          "fastScroll": "高速スクロール",
+          "letterSpacing": {
+            "title": "文字間隔",
+            "description": "文字の間に追加するピクセル数。負の値で文字を詰めます。",
+            "keyword": "文字間隔",
+            "characterSpacing": "字間",
+            "kerning": "カーニング"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "このコンピュータの Claude Code がターミナルの配色を使用し、Orca の外でもテーマの変更にリアルタイムで追従します。オフにすると、以前の Claude Code のテーマに戻ります。Claude Code でテーマを選ぶと同期は停止します。",
@@ -25276,6 +25284,9 @@
         "styleUnderline": "下線",
         "styleDim": "薄く表示",
         "styleNone": "なし"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "文字間隔"
       },
       "accounts": {
         "hostBadgeShowing": "{{value0}} のアカウントを表示しています。",

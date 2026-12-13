@@ -101,6 +101,7 @@ export type TerminalGridSizeSettings = {
   terminalFontSize?: number
   terminalFontFamily?: string
   terminalLineHeight?: number
+  terminalLetterSpacing?: number
   terminalFontWeight?: number | string
   terminalScrollbackRows?: number
   terminalPaddingX?: number
@@ -112,7 +113,7 @@ function terminalGridSizeCacheKey(
   settings?: TerminalGridSizeSettings | null
 ): string {
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
-  return `${defaultFontSize}|${settings?.terminalFontFamily ?? ''}|${settings?.terminalLineHeight ?? ''}|${settings?.terminalFontWeight ?? ''}|${settings?.terminalScrollbackRows ?? ''}|${settings?.terminalPaddingX ?? ''}|${settings?.terminalPaddingY ?? ''}|${dpr}`
+  return `${defaultFontSize}|${settings?.terminalFontFamily ?? ''}|${settings?.terminalLineHeight ?? ''}|${settings?.terminalLetterSpacing ?? ''}|${settings?.terminalFontWeight ?? ''}|${settings?.terminalScrollbackRows ?? ''}|${settings?.terminalPaddingX ?? ''}|${settings?.terminalPaddingY ?? ''}|${dpr}`
 }
 
 /** Mark cached DOM grid measurements stale after layout resize, fit, mount/unmount, or font change. */

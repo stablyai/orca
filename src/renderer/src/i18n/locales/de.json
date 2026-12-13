@@ -16787,7 +16787,8 @@
           "terminalTuiScrollSensitivity": "TUI-Scrollgeschwindigkeit",
           "terminalUseSeparateLightTheme": "Separates helles Design",
           "terminalWordSeparator": "Worttrennzeichen",
-          "windowMaterial": "Fenstermaterial"
+          "windowMaterial": "Fenstermaterial",
+          "terminalLetterSpacing": "Zeichenabstand"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "Für dieses Repository angepasst",
@@ -25613,7 +25614,14 @@
           "drop": "ablegen",
           "accessibility": "Barrierefreiheit",
           "washedOut": "verblasst",
-          "fastScroll": "schnelles Scrollen"
+          "fastScroll": "schnelles Scrollen",
+          "letterSpacing": {
+            "title": "Zeichenabstand",
+            "description": "Zusätzliche Pixel zwischen Zeichen. Verwende einen negativen Wert, um Text enger zu setzen.",
+            "keyword": "zeichenabstand",
+            "characterSpacing": "buchstabenabstand",
+            "kerning": "unterschneidung"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
@@ -26325,6 +26333,9 @@
         "styleUnderline": "Unterstrichen",
         "styleDim": "Abgedunkelt",
         "styleNone": "Keine"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "Zeichenabstand"
       },
       "accounts": {
         "hostBadgeShowing": "Konten von {{value0}} werden angezeigt.",

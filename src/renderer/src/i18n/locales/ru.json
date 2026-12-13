@@ -17306,7 +17306,8 @@
           "terminalTuiScrollSensitivity": "Скорость прокрутки TUI",
           "terminalUseSeparateLightTheme": "Отдельная светлая тема",
           "terminalWordSeparator": "Разделители слов",
-          "windowMaterial": "Материал окна"
+          "windowMaterial": "Материал окна",
+          "terminalLetterSpacing": "Межбуквенный интервал"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "Настроено для этого репозитория",
@@ -26556,7 +26557,14 @@
           "drop": "перетаскивание",
           "accessibility": "доступность",
           "washedOut": "блёклый",
-          "fastScroll": "быстрая прокрутка"
+          "fastScroll": "быстрая прокрутка",
+          "letterSpacing": {
+            "title": "Межбуквенный интервал",
+            "description": "Дополнительные пиксели между символами. Используйте отрицательное значение, чтобы сжать текст.",
+            "keyword": "межбуквенный интервал",
+            "characterSpacing": "интервал между символами",
+            "kerning": "кернинг"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code на этом компьютере использует цвета вашего терминала и сразу следует изменениям темы, в том числе вне Orca. Если выключить, восстановится ваша прежняя тема Claude Code. Выбор темы в Claude Code останавливает синхронизацию.",
@@ -27298,6 +27306,9 @@
         "styleUnderline": "Подчёркивание",
         "styleDim": "Приглушённый",
         "styleNone": "Нет"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "Межбуквенный интервал"
       },
       "accounts": {
         "hostBadgeShowing": "Показаны аккаунты с {{value0}}.",

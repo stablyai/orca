@@ -166,11 +166,20 @@ describe('getCachedTerminalGroupGridSizes', () => {
       expect(remeasuredPadding).toEqual(first)
       expect(callsAfterPadding).toBeGreaterThan(callsAfterFont)
 
+      // Letter spacing changes cell width, so a cached measurement would size panes wrong.
+      const remeasuredSpacing = getCachedTerminalGroupGridSizes(14, {
+        ...settings,
+        terminalLetterSpacing: 2
+      })
+      const callsAfterSpacing = querySpy.mock.calls.length
+      expect(remeasuredSpacing).toEqual(first)
+      expect(callsAfterSpacing).toBeGreaterThan(callsAfterPadding)
+
       invalidateTerminalGroupGridSizes()
       const third = getCachedTerminalGroupGridSizes(14, settings)
       const callsAfterInvalidate = querySpy.mock.calls.length
       expect(third).toEqual(first)
-      expect(callsAfterInvalidate).toBeGreaterThan(callsAfterPadding)
+      expect(callsAfterInvalidate).toBeGreaterThan(callsAfterSpacing)
 
       // Different font size misses and clears cache without caching undefined as a stale hit.
       const zoomed = getCachedTerminalGroupGridSizes(16, settings)

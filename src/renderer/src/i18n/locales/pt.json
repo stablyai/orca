@@ -13261,7 +13261,8 @@
           "terminalTuiScrollSensitivity": "Velocidade de rolagem TUI",
           "terminalUseSeparateLightTheme": "Tema claro separado",
           "terminalWordSeparator": "Separador de palavras",
-          "windowMaterial": "Material da janela"
+          "windowMaterial": "Material da janela",
+          "terminalLetterSpacing": "Espaçamento entre letras"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "Personalizado para este repositório",
@@ -26949,7 +26950,14 @@
           "drop": "soltar",
           "accessibility": "acessibilidade",
           "washedOut": "desbotado",
-          "fastScroll": "rolagem rápida"
+          "fastScroll": "rolagem rápida",
+          "letterSpacing": {
+            "title": "Espaçamento entre letras",
+            "description": "Pixels extras entre os caracteres. Use um valor negativo para aproximar o texto.",
+            "keyword": "espaçamento entre letras",
+            "characterSpacing": "espaçamento de caracteres",
+            "kerning": "kerning"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "O Claude Code neste computador usa as cores do seu terminal e acompanha as mudanças de tema em tempo real, inclusive fora do Orca. Desativar isso restaura seu tema anterior do Claude Code. Escolher um tema no Claude Code interrompe a sincronização.",
@@ -27676,6 +27684,9 @@
         "styleUnderline": "Sublinhado",
         "styleDim": "Esmaecido",
         "styleNone": "Nenhum"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "Espaçamento entre letras"
       },
       "accounts": {
         "hostBadgeShowing": "Mostrando contas de {{value0}}.",

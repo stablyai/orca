@@ -25,6 +25,7 @@ import type { PluginFileTypeSuggestionSettings } from '../plugins/contributions/
 import type { PluginUpdatePolicySettings } from '../plugins/catalog/plugin-update-policy'
 import type { PluginSystemSettings } from '../plugins/plugin-system-settings'
 import type { TerminalBoldBrightSettings } from '../terminal/appearance/terminal-bold-bright-settings'
+import type { TerminalLetterSpacingSettings } from '../terminal/appearance/terminal-letter-spacing-settings'
 import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scroll-settings'
 import type { TerminalDividerSettings } from '../terminal/appearance/terminal-divider-settings'
 import type { TerminalPredictiveEchoGlobalSettings } from '../terminal/predictive-echo/settings'
@@ -102,6 +103,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &
   TerminalScrollSettings &
+  TerminalLetterSpacingSettings &
   TerminalBoldBrightSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &

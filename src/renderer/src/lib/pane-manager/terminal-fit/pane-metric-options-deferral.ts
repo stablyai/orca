@@ -8,6 +8,7 @@ export type PaneMetricOptions = {
   fontWeight?: string | number
   fontWeightBold?: string | number
   lineHeight?: number
+  letterSpacing?: number
 }
 
 type PaneTerminal = ManagedPane['terminal']
@@ -61,7 +62,8 @@ export function paneMetricOptionsAlreadySettled(
     (options.fontFamily === undefined || target.fontFamily === options.fontFamily) &&
     (options.fontWeight === undefined || target.fontWeight === options.fontWeight) &&
     (options.fontWeightBold === undefined || target.fontWeightBold === options.fontWeightBold) &&
-    (options.lineHeight === undefined || target.lineHeight === options.lineHeight)
+    (options.lineHeight === undefined || target.lineHeight === options.lineHeight) &&
+    (options.letterSpacing === undefined || target.letterSpacing === options.letterSpacing)
   )
 }
 
@@ -105,6 +107,9 @@ function writePaneMetricOptions(
   }
   if (options.lineHeight !== undefined) {
     target.lineHeight = options.lineHeight
+  }
+  if (options.letterSpacing !== undefined) {
+    target.letterSpacing = options.letterSpacing
   }
 }
 
