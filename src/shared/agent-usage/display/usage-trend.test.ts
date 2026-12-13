@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildUsageReadingSeriesKey } from '../rate-limits/usage-readings-types'
 import { buildUsageWindowTrend } from './usage-trend'
+import { computeUsageNextRefill } from './usage-details-view'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
@@ -190,5 +191,127 @@ describe('buildUsageWindowTrend', () => {
     expect(trend.runOutAtMs).not.toBeNull()
     expect(trend.runOutAtMs! - NOW_MS).toBeGreaterThanOrEqual(40 * MIN_MS)
     expect(trend.runOutAtMs!).toBeLessThan(trend.endMs)
+  })
+
+  it('gives back the usage of every account that resets at the same moment', () => {
+    const resetsAt = NOW_MS + 2 * HOUR_MS
+    const account = (id: string, usedPercent: number, reset: number) => ({
+      id,
+      label: `${id}@example.test`,
+      usedPercent,
+      resetsAt: reset,
+      updatedAt: NOW_MS,
+      stale: false
+    })
+    const refill = computeUsageNextRefill(
+      [account('a', 80, resetsAt), account('b', 60, resetsAt), account('c', 10, resetsAt + DAY_MS)],
+      NOW_MS
+    )
+    expect(refill).toEqual({ inMs: 2 * HOUR_MS, gainPercent: 47 })
+  })
+
+  const oneAccountTrend = (points: [number, number, number | null][], liveUsed: number) => {
+    const resetMs = NOW_MS + 3 * DAY_MS
+    return buildUsageWindowTrend({
+      hostId: 'local',
+      provider: 'codex',
+      readingWindowKey: 'weekly',
+      windowMinutes: 10_080,
+      display: 'used',
+      nowMs: NOW_MS,
+      accounts: [
+        {
+          id: 'acct',
+          label: 'ben@example.test',
+          usedPercent: liveUsed,
+          resetsAt: resetMs,
+          updatedAt: NOW_MS,
+          stale: false
+        }
+      ],
+      readings: {
+        version: 1,
+        series: {
+          [buildUsageReadingSeriesKey('local', 'codex', 'acct', 'weekly')]: {
+            windowMinutes: 10_080,
+            points: points.map(([tMs, used, r]) => [
+              Math.floor(tMs / 1000),
+              used,
+              r === null ? null : Math.floor(r / 1000)
+            ])
+          }
+        }
+      }
+    })
+  }
+
+  it('counts a stored reset as usage even when the usage barely drops', () => {
+    const startMs = NOW_MS + 3 * DAY_MS - 7 * DAY_MS
+    const firstReset = startMs + 3 * HOUR_MS
+    const trend = oneAccountTrend(
+      [
+        [startMs + HOUR_MS, 40, firstReset],
+        [startMs + 5 * HOUR_MS, 35, NOW_MS + 3 * DAY_MS]
+      ],
+      35
+    )
+    // 40% before the reset, then 35% used since it: the reset gives 35% of new usage.
+    expect(trend.paceBuckets[0]?.pooledBurn).toBe(35)
+  })
+
+  it('keeps the old usage until the reading that shows a reset with no stored reset time', () => {
+    const startMs = NOW_MS + 3 * DAY_MS - 7 * DAY_MS
+    const trend = oneAccountTrend(
+      [
+        [startMs + HOUR_MS, 95, null],
+        [startMs + 2.5 * DAY_MS, 25, null]
+      ],
+      25
+    )
+    expect(trend.paceBuckets[0]?.pooledBurn).toBe(0)
+    expect(trend.paceBuckets[2]?.pooledBurn).toBe(25)
+  })
+
+  it('derives the fallback elapsed share per account, as the pooled ring does', () => {
+    const account = (id: string, usedPercent: number, resetInMin: number) => ({
+      id,
+      label: `${id}@example.test`,
+      usedPercent,
+      resetsAt: NOW_MS + resetInMin * 60_000,
+      updatedAt: NOW_MS,
+      stale: false
+    })
+    const trend = buildUsageWindowTrend({
+      hostId: 'local',
+      provider: 'codex',
+      readingWindowKey: 'session',
+      windowMinutes: 300,
+      display: 'used',
+      nowMs: NOW_MS,
+      accounts: [account('a', 30, 400), account('b', 40, 60)],
+      readings: null
+    })
+    // Elapsed shares 0 and 0.8 average 0.4, so 35% used lasts until reset.
+    expect(trend.runOutAtMs).toBeNull()
+  })
+
+  it('counts a reset that the live reading at now is the first to show', () => {
+    const trend = oneAccountTrend([[NOW_MS - 2 * HOUR_MS, 60, null]], 10)
+    // The bucket ending at now holds the drop to 10%: the 10% used since the reset counts.
+    expect(trend.paceBuckets[3]?.endMs).toBe(NOW_MS)
+    expect(trend.paceBuckets[3]?.pooledBurn).toBe(10)
+  })
+
+  it('ignores a stored reset time that had already passed when it was read', () => {
+    const startMs = NOW_MS + 3 * DAY_MS - 7 * DAY_MS
+    const staleReset = startMs
+    const trend = oneAccountTrend(
+      [
+        [startMs + HOUR_MS, 40, staleReset],
+        [startMs + 5 * HOUR_MS, 45, staleReset]
+      ],
+      45
+    )
+    expect(trend.paceBuckets[0]?.pooledBurn).toBe(5)
   })
 })
