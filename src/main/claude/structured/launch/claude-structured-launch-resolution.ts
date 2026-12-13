@@ -36,7 +36,7 @@ import {
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
-import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
+import { claudeLaunchServersFor, resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
@@ -255,9 +255,12 @@ export function claudeStructuredLaunchPart(
       offered,
       () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    // Headers on argv are readable by every local user, so there the bot's relay key stays in env.
-    const delivered =
-      flags.mcpServersDelivery === 'argv' ? deliveredHere.namingRelayKeyInEnv() : deliveredHere
+    const { tools: delivered, mcpServersDelivery } = await claudeLaunchServersFor(
+      deliveredHere,
+      flags.mcpServersDelivery,
+      async (flag, ...budget) =>
+        deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown'
+    )
     void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     return {
       launch: {
@@ -269,7 +272,10 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, {
+            ...flags,
+            mcpServersDelivery
+          })),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,

@@ -11,9 +11,11 @@ import { withSessionMcpToolsEnv, type SessionMcpTools } from '../mcp-servers/ses
 import {
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport,
-  claudeManagedSettingsRefuse
+  claudeManagedSettingsRefuse,
+  type ClaudeCliFlagCheck
 } from '../claude/cli-capabilities/claude-cli-flag-support'
 import {
+  claudeLaunchServersFor,
   claudeMcpServersDelivery,
   learnClaudeMcpServersDeliveryRefusal
 } from '../claude/structured/launch/claude-structured-launch-flags'
@@ -34,11 +36,13 @@ export async function claudeBotToolProblems(
     cwd: cli.folder,
     env: cli.env
   }
-  const mcpServersDelivery = await claudeMcpServersDelivery((flag, ...budget) =>
+  const check: ClaudeCliFlagCheck = (flag, ...budget) =>
     claudeCliFlagSupport.check(flag, cliLaunch, ...budget)
+  const { tools, mcpServersDelivery } = await claudeLaunchServersFor(
+    launchTools,
+    await claudeMcpServersDelivery(check),
+    check
   )
-  // Headers on argv are readable by every local user, so there the bot's relay key stays in env.
-  const tools = mcpServersDelivery === 'argv' ? launchTools.namingRelayKeyInEnv() : launchTools
   const launch: ClaudeStreamJsonLaunch = {
     pathToClaudeCodeExecutable: cli.command,
     prefixArgs: cli.prefixArgs,

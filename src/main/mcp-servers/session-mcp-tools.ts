@@ -183,13 +183,18 @@ export class SessionMcpTools {
     )
   }
 
+  /** A bot launch whose servers carry its relay key outright. */
+  get carriesRelayKey(): boolean {
+    return this.relayKey !== null && this.servers.some(isRelayedServer)
+  }
+
   /**
    * For servers sent on argv, where every local user can read their headers: each names the relay
    * key's variable and the environment carries the relay key in place of the identity key, as before
    * the keys were split. Only a bot's launch changes.
    */
   namingRelayKeyInEnv(): SessionMcpTools {
-    if (this.relayKey === null || !this.servers.some(isRelayedServer)) {
+    if (!this.carriesRelayKey || this.relayKey === null) {
       return this
     }
     const authorization = `Bearer \${${BOT_TOOLS_TOKEN_ENV}}`
@@ -226,6 +231,26 @@ export class SessionMcpTools {
       Object.keys(this.env).length > 0 ||
       Object.keys(this.commandEnv).length > 0 ||
       this.servers.some(isRelayedServer)
+    )
+  }
+
+  /** Without the servers that carry the bot's relay key; the identity key stays. */
+  withoutRelayKey(): SessionMcpTools {
+    if (!this.carriesRelayKey) {
+      return this
+    }
+    const servers = this.servers.filter((server) => !isRelayedServer(server))
+    const names = new Set(servers.map((server) => server.name))
+    return new SessionMcpTools(
+      servers,
+      this.env,
+      this.commandEnv,
+      false,
+      new Set([...this.hostNames].filter((name) => names.has(name))),
+      this.front,
+      this.botId,
+      this.hostMcpConfigAbsent,
+      null
     )
   }
 
