@@ -1484,6 +1484,13 @@
       "keywords": "formateur formatage enregistrer prettier biome gofmt",
       "47b45a6179": "Formater à l’enregistrement"
     },
+    "editorFileLinkPlacement": {
+      "title": "Ouvrir les liens de fichier en",
+      "description": "« Scindé » ouvre un lien de fichier venu d’un terminal ou d’un chat à côté du volet où vous avez cliqué. « Onglet » l’ouvre dans un onglet de ce volet, sauf si un volet affiche déjà le fichier.",
+      "keywordFileLink": "lien de fichier",
+      "split": "Scindé",
+      "tab": "Onglet"
+    },
     "editorInsertFinalNewline": {
       "description": "Ajoute un saut de ligne à l’enregistrement d’un fichier de code non vide qui n’en possède pas à la fin. Désactivé par défaut.",
       "keywordNewline": "saut de ligne",

@@ -1831,6 +1831,13 @@
       "keywords": "biçimlendirici kaydederken biçimlendir prettier biome gofmt",
       "47b45a6179": "Kaydederken biçimlendir"
     },
+    "editorFileLinkPlacement": {
+      "title": "Dosya bağlantılarını şöyle aç",
+      "description": "“Bölünmüş”, terminal veya sohbetteki bir dosya bağlantısını tıkladığınız bölmenin yanında açar. “Sekme”, dosya zaten bir bölmede gösterilmiyorsa onu o bölmede bir sekme olarak açar.",
+      "keywordFileLink": "dosya bağlantısı",
+      "split": "Bölünmüş",
+      "tab": "Sekme"
+    },
     "editorInsertFinalNewline": {
       "description": "Boş olmayan bir kod dosyası kaydedilirken sonunda satır sonu yoksa ekleyin. Varsayılan olarak kapalıdır.",
       "keywordNewline": "yeni satır",
