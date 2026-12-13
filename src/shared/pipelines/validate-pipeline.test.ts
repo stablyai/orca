@@ -6,12 +6,31 @@ import { validatePipeline } from './validate-pipeline'
 const example = readFileSync(new URL('./__fixtures__/dev-review.yaml', import.meta.url), 'utf8')
 
 describe('pipeline validation', () => {
+  it('bounds malformed template diagnostics while retaining an invalid verdict', () => {
+    const parsed = validatePipeline(
+      example.replace('Implement {{inputs.task}}', '{{not-an-input}}'.repeat(4000))
+    )
+    expect(parsed.valid).toBe(false)
+    expect(parsed.diagnostics).toHaveLength(32)
+    expect(parsed.diagnostics[31]).toEqual({ path: '$', message: 'Additional diagnostics omitted' })
+  })
   it('refuses invalid dependency graphs and incompatible formats at the offending path', () => {
     for (const [content, path] of [
       [example.replace('needs: []', 'needs: [watch-pr]'), 'stages[0].needs'],
       [example.replace('needs: [dev]', 'needs: [missing]'), 'stages[1].needs[0]'],
       [example.replace('needs: [review]', 'needs: [dev]'), 'stages[3].auto[0]'],
       [example.replace('version: 1', 'version: 2'), 'version'],
+      [
+        example.replace('inputs:', 'inputs:\n  __proto__: {type: string, required: false}'),
+        'inputs.__proto__'
+      ],
+      [
+        example.replace(
+          'inputs:',
+          'inputs:\n  true: {type: string, required: true}\n  "true": {type: boolean, required: false}'
+        ),
+        '$'
+      ],
       [example.replace('effort: high', 'effort: high\n    typo: true'), 'stages[0].typo'],
       [example.replace('Implement {{inputs.task}}', '{{inputs.task'), 'stages[0].prompt'],
       [example.replace('Implement {{inputs.task}}', '}} {{inputs.task}}'), 'stages[0].prompt']
