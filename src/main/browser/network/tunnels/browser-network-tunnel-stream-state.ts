@@ -9,6 +9,9 @@ export type BrowserNetworkTunnelFlowControl = {
   streamWindowBytes: number
   /** Bytes each side may have unacknowledged in flight across all streams; null is unbounded. */
   connectionWindow: { toClientBytes: number; toSessionBytes: number } | null
+  /** Largest window this side grows a stream it receives to, below the `streamWindowBytes` it
+   *  still accepts from its peer; unset grows to `streamWindowBytes`. */
+  receiveWindowLimitBytes?: number
 }
 
 // Per-stream throughput is capped at window / RTT, so 256 KiB is ~2.9 MB/s over a 90 ms link.
@@ -22,6 +25,18 @@ export const BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL: BrowserNetworkTunnelFlo
 export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL: BrowserNetworkTunnelFlowControl = {
   streamWindowBytes: 2 * 1024 * 1024,
   connectionWindow: { toClientBytes: 16 * 1024 * 1024, toSessionBytes: 4 * 1024 * 1024 }
+}
+
+// What a tunnel sharing its socket with terminals lets its host have in flight per stream: every
+// byte in flight can sit ahead of a terminal's echo. ~0.2 s of queue at 20 Mbps; caps one stream
+// at ~10 MB/s over a 50 ms link.
+export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES = 512 * 1024
+
+// A tunnel on a socket other traffic shares (a relayed WSL host's, on its machine's relay). The host
+// may still grant this side the v2 window, so only what this side grants is held smaller.
+export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL: BrowserNetworkTunnelFlowControl = {
+  ...BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
+  receiveWindowLimitBytes: BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES
 }
 
 // Every relay stream shares one stdio pipe; the connection windows bound what either side queues on it.

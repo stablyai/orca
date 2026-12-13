@@ -53,6 +53,7 @@ export class BrowserNetworkTunnelConnectionCredit {
   private receiveGrowthBytes: number
   private readonly growthByStream = new Map<number, StreamGrowth>()
   private readonly window: { sendBytes: number; receiveBytes: number } | null
+  private readonly receiveWindowLimit: number
 
   constructor(
     flowControl: BrowserNetworkTunnelFlowControl,
@@ -70,6 +71,7 @@ export class BrowserNetworkTunnelConnectionCredit {
     // Batch acknowledgements without ever holding back enough credit to stall the sender.
     this.acknowledgeThreshold = this.window ? Math.ceil(this.window.receiveBytes / 16) : 0
     this.receiveGrowthBytes = this.window?.receiveBytes ?? 0
+    this.receiveWindowLimit = flowControl.receiveWindowLimitBytes ?? Number.POSITIVE_INFINITY
   }
 
   /**
@@ -98,7 +100,8 @@ export class BrowserNetworkTunnelConnectionCredit {
       stream.receiveWindowBytes -= shrink
       return -shrink
     }
-    const wanted = Math.min(consumedBytes, stream.windowBytes - stream.receiveWindowBytes)
+    const ceiling = Math.min(stream.windowBytes, this.receiveWindowLimit)
+    const wanted = Math.max(0, Math.min(consumedBytes, ceiling - stream.receiveWindowBytes))
     if (wanted > this.receiveGrowthBytes) {
       this.releaseIdleGrowth(stream.id)
     }
