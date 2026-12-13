@@ -145,13 +145,7 @@ export function folderLabel(pathValue: string | null): string {
   }
   // NFC so one folder renders the same header whichever spelling (macOS NFD vs
   // agent-recorded NFC) reaches the group first.
-  const parts = normalizeRuntimePathSeparators(pathValue.normalize('NFC'))
-    .split('/')
-    .filter(Boolean)
-  if (parts.length >= 2) {
-    return parts.slice(-2).join('/')
-  }
-  return parts[0] ?? pathValue
+  return normalizeRuntimePathSeparators(pathValue.normalize('NFC'))
 }
 
 /** Normalize trailing separators and NFD/NFC without folding distinct POSIX case-sensitive folders. Match folder: project keys so fallback and project grouping agree. */
@@ -178,7 +172,7 @@ export function parseVaultQuery(query: string): ParsedQuery {
 export type AiVaultQueryOperatorTarget = {
   cwd: string | null
   filePath: string
-  /** Prefer the resolved project label; fall back to the last two path segments. */
+  /** Prefer the resolved project label; fall back to the normalized folder label. */
   repoLabel?: string
 }
 

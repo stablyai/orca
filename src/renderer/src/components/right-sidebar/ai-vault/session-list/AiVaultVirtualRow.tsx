@@ -10,7 +10,7 @@ import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/res
 import { cn } from '@/lib/class-names'
 import { VaultGroupHeader } from '../panel/AiVaultPanelControls'
 import { VaultSessionRow } from './AiVaultSessionRow'
-import type { AiVaultSessionGroup } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import type { AiVaultLabeledSessionGroup } from './ai-vault-session-filters'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import {
   aiVaultSessionResumeLabel,
@@ -39,7 +39,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 export type AiVaultListRow =
-  | { type: 'group'; group: AiVaultSessionGroup }
+  | { type: 'group'; group: AiVaultLabeledSessionGroup }
   | { type: 'session'; groupKey: string; session: AiVaultSession }
 
 type AiVaultVirtualRowProps = {
