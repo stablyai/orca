@@ -4,9 +4,10 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
+// OCaml prints a location that spans lines as `lines 5-7`, which opens at its first line.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, line | line: |: line )(\d+)(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -45,13 +46,21 @@ function withQuotedLineSuffix(
   return { ...link, ...location }
 }
 
+// TSLint's verbose formatter prints `path[line, column]: message`. Brackets are valid path characters, so the path
+// scanner keeps `[line` (`app/[slug]/page.tsx[3`); read from the bracket and require `]:`.
+const BRACKET_LINE_SWALLOWED_REGEX = /\[\d+$/
+const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
+
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
 // JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]`, SpotBugs `Foo.java:[lines 12-14]`
 // and kotlinc `A.kt: (12, 5)` (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)`
 // count the column from 0, so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`,
-// fish `x.fish (line 12): message` and MATLAB `File: a.m Line: 3 Column: 5`.
+// fish `x.fish (line 12): message` and MATLAB `File: a.m Line: 3 Column: 5`. Black before 26.10 prints
+// `path: Cannot parse: 12:5: <source>`, `path: Cannot parse for target version Python 3.11: 12:5: <source>`, from 26.5
+// `path: Cannot parse: 12:5` ending the line, and blackd `cannot parse: 12:5`, all with a 0-based column; 26.10 and
+// later print `path:12:5`, which the path scanner already reads.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)/y
+  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)|: [Cc]annot parse(?: for target version Python \d+\.\d+)?: (\d+):(\d+)(?=:|$)/my
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -73,8 +82,13 @@ function withToolLineSuffix(
       match?.[8] ??
       match?.[9] ??
       match?.[11] ??
-      match?.[12],
-    match?.[2] ?? match?.[4] ?? match?.[6] ?? match?.[13] ?? oneBasedColumnDigits(match?.[10])
+      match?.[12] ??
+      match?.[14],
+    match?.[2] ??
+      match?.[4] ??
+      match?.[6] ??
+      match?.[13] ??
+      oneBasedColumnDigits(match?.[10] ?? match?.[15])
   )
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
@@ -88,23 +102,25 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
   }
 }
 
-// MSVC, MSBuild and dotnet build print `path(line,col):`; VB and Bicep `path(line,col) : error`; Nim
-// `path(line, col) Error:`, FreePascal `path(line,col) Error:`, and GHC a multi-line span as
-// `path:(line,col)-(line,col)`. The path scanner may keep `(line` (it stops before `,` or `)`), so read
-// from the paren and require the `):`, `) :`, `) Severity:` or `)-(line,col)` these tools always print.
-const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
-const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
+// MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
+// `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
+// scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
+const PAREN_LINE_SUFFIX_REGEX =
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
 
-function withParenLineSuffix(
+function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
-  lineText: string
+  lineText: string,
+  swallowedRegex: RegExp,
+  suffixRegex: RegExp
 ): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  const swallowed = PAREN_LINE_SWALLOWED_REGEX.exec(link.pathText)?.[0].length ?? 0
-  PAREN_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
-  const match = PAREN_LINE_SUFFIX_REGEX.exec(lineText)
+  const swallowed = swallowedRegex.exec(link.pathText)?.[0].length ?? 0
+  suffixRegex.lastIndex = link.endIndex - swallowed
+  const match = suffixRegex.exec(lineText)
   const location = parseLineColumn(match?.[1], match?.[2])
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
@@ -157,17 +173,22 @@ function withMessageLocationSuffix(
 }
 
 // Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`; Agda prints
-// `path:12.5-10` (before 2.8, `path:12,5-10`), Vala and Bison only `path:12.5-14`. All count from 1; the path
-// scanner already read the line. Why the comma is Agda's alone: elsewhere `a.ts:12,15` names two lines.
+// `path:12.5-10` (before 2.8, `path:12,5-10`), Vala, Bison and SML/NJ only `path:12.5-14`. All count from 1; the
+// path scanner already read the line. Why the comma is Agda's alone: elsewhere `a.ts:12,15` names two lines.
 const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
 const AGDA_COLUMN_SUFFIX_REGEX = /[.,](\d+)(?!\w)/y
 const AGDA_PATH_REGEX = /\.(?:agda|lagda(?:\.(?:md|tex|rst|org|tree|typ))?)$/
 const DOT_COLUMN_SUFFIX_REGEX = /\.(\d+)(?!\w)/y
-const DOT_COLUMN_PATH_REGEX = /\.(?:vala|ypp|yy|y)$/
+const DOT_COLUMN_PATH_REGEX = /\.(?:vala|ypp|yy|y|sml|sig|fun)$/
 
 // Dart Sass ends with `path 12:3  root stylesheet`; its column counts from 1, unlike webpack's 0-based range.
 const STYLESHEET_PATH_REGEX = /\.(?:s[ac]ss|css)$/
 const STYLESHEET_COLUMN_SUFFIX_REGEX = / \d+:(\d+)(?=  +\S)/y
+
+// gfortran before 5.0 prints `path:12.4:` (a second locus on the line adds `-15`) with the column counted
+// from 0, and no column at the first character; later versions use the colon form the path scanner already reads.
+const FORTRAN_PATH_REGEX = /\.(?:f|for|f90|f95|f03|f08|fpp|ftn)$/i
+const FORTRAN_COLUMN_SUFFIX_REGEX = /\.(\d+)(?:-\d+)?:/y
 
 function readColumnSuffix(regex: RegExp, lineText: string, index: number): number | null {
   regex.lastIndex = index
@@ -175,7 +196,23 @@ function readColumnSuffix(regex: RegExp, lineText: string, index: number): numbe
   return isPositiveSafeInteger(column) ? column : null
 }
 
+export function readFortranColumnSuffix(
+  pathText: string,
+  lineText: string,
+  index: number
+): number | null {
+  if (!FORTRAN_PATH_REGEX.test(pathText)) {
+    return null
+  }
+  const zeroBasedColumn = readColumnSuffix(FORTRAN_COLUMN_SUFFIX_REGEX, lineText, index)
+  return zeroBasedColumn === null ? null : zeroBasedColumn + 1
+}
+
 function readPathColumnSuffix(pathText: string, lineText: string, index: number): number | null {
+  const fortranColumn = readFortranColumnSuffix(pathText, lineText, index)
+  if (fortranColumn !== null) {
+    return fortranColumn
+  }
   const columnRegex = AGDA_PATH_REGEX.test(pathText)
     ? AGDA_COLUMN_SUFFIX_REGEX
     : STYLESHEET_PATH_REGEX.test(pathText)
@@ -207,7 +244,18 @@ export function createTerminalLineSuffixReader(
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
     let resolved = withQuotedLineSuffix(link, lineText)
-    resolved = withParenLineSuffix(resolved, lineText)
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      BRACKET_LINE_SWALLOWED_REGEX,
+      BRACKET_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      PAREN_LINE_SUFFIX_REGEX
+    )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     return withTrailingColumnSuffix(resolved, lineText)

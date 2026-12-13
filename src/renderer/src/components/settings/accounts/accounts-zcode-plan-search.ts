@@ -4,8 +4,11 @@ import { getZcodeCliSetupSearchEntry } from '../agents/launch/zcode-cli-setup-se
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
+export const ACCOUNTS_ZCODE_SECTION_ID = 'accounts-zcode'
+
 const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
+    targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,
     title: translate(
       'auto.components.settings.accounts.search.zcodePlan.0db9d0465f',
       'GLM coding plan'

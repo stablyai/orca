@@ -14,7 +14,7 @@ const HOST = 'wsl:Ubuntu'
 // does not take in the desktop's module graph, which these modules reach.
 type Gate = { requireRunningWithoutStart: (environmentId: string, wake: unknown) => Promise<void> }
 type GateModule = {
-  phoneWakeFor: (method: string | undefined) => unknown
+  phoneWakeFor: (method: string | undefined, background?: boolean) => unknown
   WslHostPhoneGate: new (host: {
     statuses: () => readonly never[]
     records: () => readonly { environmentId: string; distro: string }[]
@@ -39,9 +39,14 @@ async function loadDesktop(): Promise<[GateModule, IdleStopModule]> {
 }
 
 const { relay } = vi.hoisted(() => {
-  const state: { gate: null | Gate; wakeFor: (method: string) => unknown } = {
+  const state: {
+    gate: null | Gate
+    wakeFor: (method: string, background?: boolean) => unknown
+    background: boolean[]
+  } = {
     gate: null,
-    wakeFor: () => 'never'
+    wakeFor: () => 'never',
+    background: []
   }
   return { relay: state }
 })
@@ -56,9 +61,11 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     method: string,
     _params: unknown,
     _timeoutMs: number,
-    envelope?: { executionHost?: string },
+    envelope?: { executionHost?: string; idlePassive?: true },
     validateStatus?: (status: unknown) => void
   ) => {
+    // The machine's relay reads the request's own idlePassive tag (mobile-desktop-relay.ts).
+    relay.background.push(envelope?.idlePassive === true)
     validateStatus?.({
       id: 's',
       ok: true,
@@ -71,7 +78,7 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     try {
       await relay.gate!.requireRunningWithoutStart(
         decodeURIComponent(envelope!.executionHost!.slice('runtime:'.length)),
-        relay.wakeFor(method)
+        relay.wakeFor(method, envelope?.idlePassive === true)
       )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -168,5 +175,44 @@ describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
     expect((await cli().call('status.get')).ok).toBe(true)
     expect(wakeIdleStopped).toHaveBeenCalledTimes(8)
     expect(isWslHostIdleStopped(HOST)).toBe(false)
+  })
+
+  it('never wakes it for `orca status` or `orca open`, even with the status allowance unused', async () => {
+    const [{ phoneWakeFor, WslHostPhoneGate }, idle] = await loadDesktop()
+    const { isWslHostIdleStopped, noteWslHostIdleStop, wakeWslHostAfterIdleStop } = idle
+    relay.wakeFor = phoneWakeFor
+    relay.background.length = 0
+    const host = 'wsl:Fresh'
+    const wakeIdleStopped = vi.fn(async (environmentId: string) => {
+      await wakeWslHostAfterIdleStop(environmentId, async () => {})
+      return true
+    })
+    // A fresh gate: no status read has woken this host yet.
+    relay.gate = new WslHostPhoneGate({
+      statuses: () => [],
+      records: () => [{ environmentId: host, distro: 'Fresh' }],
+      connector: {
+        get: () => (isWslHostIdleStopped(host) ? null : {}),
+        reachability: async () => (isWslHostIdleStopped(host) ? 'unreachable' : 'available')
+      },
+      isEnabled: () => true,
+      hasServerFiles: () => true,
+      wakeIdleStopped
+    })
+    noteWslHostIdleStop(host)
+    const cli = () => new RuntimeClient('/data', 5_000, null, 'relayed-wsl:windows:wsl%3AFresh')
+
+    for (const probe of [() => cli().getCliStatus({ probe: true }), () => cli().openOrca()]) {
+      await expect(probe()).rejects.toMatchObject({
+        code: 'remote_runtime_unavailable',
+        message: expect.stringMatching(/idle or stopped/)
+      })
+    }
+    expect(wakeIdleStopped).not.toHaveBeenCalled()
+    expect(relay.background).toEqual([true, true])
+
+    // A person's command still wakes it.
+    expect((await cli().call('repo.list')).result).toEqual({ ran: 'repo.list' })
+    expect(wakeIdleStopped).toHaveBeenCalledOnce()
   })
 })

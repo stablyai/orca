@@ -17,7 +17,10 @@ import {
   getAccountsMiniMaxSearchEntries
 } from './accounts-minimax-search'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
-import { getAccountsZcodePlanSearchEntries } from './accounts-zcode-plan-search'
+import {
+  ACCOUNTS_ZCODE_SECTION_ID,
+  getAccountsZcodePlanSearchEntries
+} from './accounts-zcode-plan-search'
 
 export {
   getAccountsDeepSeekSearchEntries,
@@ -27,6 +30,7 @@ export {
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
+  zcode: ACCOUNTS_ZCODE_SECTION_ID,
   minimax: ACCOUNTS_MINIMAX_SECTION_ID,
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
@@ -225,7 +229,7 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
     ]
   },
   {
-    targetSectionId: ACCOUNTS_SECTION_IDS.antigravity,
+    targetSectionId: 'accounts-antigravity-terminals',
     ...getRunningSessionSwitchSearchEntries().antigravity
   }
 ])
