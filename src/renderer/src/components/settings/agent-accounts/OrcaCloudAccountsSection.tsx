@@ -1,7 +1,6 @@
 // Wires Cloud agent sign-ins to main: the setup steps run there, and this only reads states and sends intents.
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeCreationClock } from '@/components/worktree-creation/worktree-creation-clock'
 import { orcaCloudAccountRow } from '@/lib/orca-cloud/orca-cloud-agent-accounts-model'
@@ -73,12 +72,7 @@ export function OrcaCloudAccountsSection({
           .then(() => toast.success(t('orcaCloudAccounts.codeCopied', 'Code copied')))
           .catch(() => {})
       },
-      retryLoad: () => void reloadOrcaCloudAgentAccounts(),
-      signIn: () =>
-        void useAppStore
-          .getState()
-          .connectCurrentOrcaProfile()
-          .then(() => reloadOrcaCloudAgentAccounts())
+      retryLoad: () => void reloadOrcaCloudAgentAccounts()
     }
   }, [t])
   return (

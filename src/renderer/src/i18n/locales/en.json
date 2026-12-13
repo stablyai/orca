@@ -19331,13 +19331,12 @@
             "orcaCloudRenew": "Renew",
             "orcaCloudPaymentFailed": "Payment failed",
             "orcaCloudSignInButton": "Sign in",
-            "orcaCloudHosted": "Sandbox",
             "orcaCloudSpecs2": "{{value0}} vCPU · {{value1}} GB",
             "orcaCloudPlanEnded": "Your Team plan ended",
             "orcaCloudCapReached": "Spend cap reached",
             "orcaCloudTurnOnOverage": "Turn on overage",
             "currentSuffix": "(current)",
-            "orcaCloudSignInDetail": "Sign in to start a sandbox",
+            "orcaCloudSignInDetail": "Sign in to run on Orca Cloud",
             "orcaCloudChecking": "Checking your plan…",
             "orcaCloudOutOfHours": "Out of sandbox hours",
             "orcaCloudRaiseSpendCap": "Raise spend cap",
@@ -37505,8 +37504,6 @@
       "saved": "set up"
     },
     "loading": "Loading agent accounts…",
-    "signedOut": "Sign in to Orca to use your accounts in cloud workspaces.",
-    "signIn": "Sign in",
     "loadFailed": "Couldn’t load your agent accounts.",
     "title": "Orca Cloud",
     "policy": "Your Claude and ChatGPT accounts are used only in your own workspaces. Teammates never use them.",
@@ -38415,7 +38412,8 @@
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
       "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
-      "projectOrEnvironment": "Project"
+      "projectOrEnvironment": "Project",
+      "notOnForTeam": "Cloud bots aren’t turned on for this team yet"
     },
     "page": {
       "runs": "Runs",

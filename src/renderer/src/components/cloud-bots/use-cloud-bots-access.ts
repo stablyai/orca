@@ -23,6 +23,25 @@ export function cloudBotsAccessFor(auth: OrcaProfileAuthStatus | null): CloudBot
   return flags[CLOUD_BOTS_READ_CAPABILITY] === true ? 'read' : 'off'
 }
 
+/**
+ * Why New bot shows Orca Cloud but can't place a bot there yet, where Orca Cloud is shown at all:
+ * - `sign-in`: nobody is signed in and sign-in is set up (Run on's `needs-sign-in`); the row signs in.
+ *   `cloud.bots` is only known after.
+ * - `not-on`: signed in, but the account doesn't have `cloud.bots`; the row says so, disabled.
+ * Null: Orca Cloud is placeable (`create`) or not shown at all.
+ */
+export type CloudBotsOfferGap = 'sign-in' | 'not-on'
+
+export function cloudBotsOfferGapFor(auth: OrcaProfileAuthStatus | null): CloudBotsOfferGap | null {
+  if (!auth || !orcaCloudEnabledFor(auth)) {
+    return null
+  }
+  if (auth.state === 'connected') {
+    return cloudBotsAccessFor(auth) === 'create' ? null : 'not-on'
+  }
+  return auth.configured ? 'sign-in' : null
+}
+
 // Fixtures pin the answers; null follows the account. A pinned access reads as a team admin unless
 // the admin answer is pinned too.
 let pinned: CloudBotsAccess | null = null
@@ -72,4 +91,12 @@ export function useCloudBotsAccess(): CloudBotsAccess {
   // The web client has no main process to hold the bots token.
   const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
   return pin ?? (bridged ? fromAccount : 'off')
+}
+
+/** New bot's Orca Cloud row when it can't place a bot yet (`cloudBotsOfferGapFor`). */
+export function useCloudBotsOfferGap(): CloudBotsOfferGap | null {
+  const fromAccount = useAppStore((s) => cloudBotsOfferGapFor(s.orcaProfileAuthStatus))
+  const pinned = usePins().access !== null
+  const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
+  return !pinned && bridged ? fromAccount : null
 }

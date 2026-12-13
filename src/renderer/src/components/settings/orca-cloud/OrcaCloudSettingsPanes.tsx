@@ -1,5 +1,4 @@
 import { Fragment } from 'react'
-import { CircleUserRound } from 'lucide-react'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useOrcaAccountKey } from '@/hooks/use-orca-account-key'
@@ -10,14 +9,12 @@ import {
   CloudEnvironmentSection,
   useOrcaCloudEnvironmentsAvailability
 } from '../../cloud-environment/CloudEnvironmentSection'
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
-import { CloudEmptyState } from './CloudEmptyState'
 import { CloudSecretsSection } from '../cloud-secrets/CloudSecretsSection'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { CloudPredictiveWakeSetting } from './CloudPredictiveWakeSetting'
 import { OrcaCloudLocalCommandsPane } from './OrcaCloudLocalCommandsPane'
 import { OrcaCloudSkillsPane } from './cloud-skills/OrcaCloudSkillsPane'
 import { TeamWorkspacesSettings } from '../cloud-workspaces/TeamWorkspacesSettings'
+import { OrcaCloudSignedOutNotice } from './OrcaCloudSignedOutNotice'
 
 type OrcaCloudAccount = {
   orgId: string | null
@@ -25,44 +22,6 @@ type OrcaCloudAccount = {
   userId: string | null
   billing: boolean
   sandbox: boolean
-}
-
-export function OrcaCloudSignedOutNotice(): React.JSX.Element {
-  const t = useTranslate()
-  const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
-  return (
-    <SettingsGroup>
-      <CloudEmptyState
-        icon={CircleUserRound}
-        title={
-          reconnect
-            ? t('settings.orcaCloud.signedOut.reconnectTitle', 'Sign in again')
-            : t('auto.components.settings.cloudApi.signedOut.title', 'Sign in to Orca')
-        }
-        description={
-          reconnect
-            ? t(
-                'auto.components.settings.orcaAccount.reconnectRequired',
-                'Your session expired. Sign in again to use Orca Cloud.'
-              )
-            : t(
-                'settings.orcaCloud.signedOut.body',
-                'Orca Cloud settings belong to your Orca account. Sign in to manage them.'
-              )
-        }
-        action={
-          <div className="flex flex-col items-center gap-2">
-            <OrcaSignInButton size="sm">
-              {reconnect
-                ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
-            </OrcaSignInButton>
-            <OrcaSignInWaitNotice />
-          </div>
-        }
-      />
-    </SettingsGroup>
-  )
 }
 
 /** Every Orca Cloud pane needs the account: show sign-in instead of an empty or failing pane. */

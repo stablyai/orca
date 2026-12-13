@@ -30,9 +30,25 @@ const choice: BotCreateHostChoice = {
   reset: () => {}
 }
 
-function Picker({ selected }: { selected: boolean }): React.JSX.Element {
+function Picker({
+  selected,
+  gap
+}: {
+  selected: boolean
+  gap?: 'sign-in' | 'not-on'
+}): React.JSX.Element {
   const [picked, setPicked] = useState(selected)
-  const cloud: CloudBotPlacement = { offered: true, selected: picked, setSelected: setPicked }
+  const unplaceable = { offered: false, selected: false, setSelected: () => {} }
+  const cloud: CloudBotPlacement =
+    gap === 'sign-in'
+      ? { ...unplaceable, signIn: () => {} }
+      : gap === 'not-on'
+        ? {
+            ...unplaceable,
+            notOn: true,
+            unavailableReason: 'Cloud bots aren’t turned on for this team yet'
+          }
+        : { offered: true, selected: picked, setSelected: setPicked }
   return (
     <div className="h-[260px] p-2">
       <BotComputerPicker hostChoice={choice} cloud={cloud} />
@@ -55,4 +71,18 @@ export const listOpen = defineFixture({
 export const cloudPicked = defineFixture({
   width: 360,
   render: () => <Picker selected />
+})
+
+/** Signed out: Run on's own Orca Cloud sign-in row. */
+export const signedOutListOpen = defineFixture({
+  width: 360,
+  render: () => <Picker selected={false} gap="sign-in" />,
+  interact: open
+})
+
+/** Signed in without cloud.bots: shown, disabled, saying why. */
+export const notOnListOpen = defineFixture({
+  width: 360,
+  render: () => <Picker selected={false} gap="not-on" />,
+  interact: open
 })

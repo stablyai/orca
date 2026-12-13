@@ -7,7 +7,7 @@ import { FIXTURE_NAMES, fixtureCloudSecretsApi } from '../cloud-secrets/cloud-se
 import { CloudMcpSyncPanel } from '../runtime-environments/cloud-mcp/CloudMcpSyncPanel'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { OrcaCloudMcpServersView, type OrcaCloudMcpWorkspace } from './OrcaCloudMcpServersPane'
-import { OrcaCloudSignedOutNotice } from './OrcaCloudSettingsPanes'
+import { OrcaCloudSignedOutNotice } from './OrcaCloudSignedOutNotice'
 import { CloudConsoleLinkRowView } from './CloudConsoleLinkRow'
 
 const noop = (): void => {}
