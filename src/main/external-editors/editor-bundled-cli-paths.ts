@@ -55,6 +55,9 @@ export function findBundledEditorCli(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string | null {
+  if (platform === 'darwin' && command === 'webstorm') {
+    return listMacApplicationsPaths('WebStorm.app/Contents/MacOS/webstorm').find(fileExists) ?? null
+  }
   return (
     [
       ...listVsCodeCliInstallPaths(command, platform),

@@ -5,6 +5,7 @@ import antigravityIconUrl from '../../../../../shared/agent-icons/antigravity.pn
 import cursorIconUrl from '../../../../../shared/agent-icons/cursor.png?url'
 import devinIconUrl from '../../../../../shared/agent-icons/devin.png?url'
 import vscodeIconUrl from '@/assets/editor-brands/vscode.png?url'
+import webstormIconUrl from '@/assets/editor-brands/webstorm.svg?url'
 import zedIconUrl from '@/assets/editor-brands/zed.png?url'
 import { cn } from '../../class-names'
 import { translate } from '@/i18n/i18n'
@@ -39,6 +40,12 @@ export const getOpenInAppPresets = createLocalizedCatalog(() => [
     iconUrl: zedIconUrl,
     // Why: Zed's mark is black on transparent, so it disappears on dark menus.
     iconClassName: 'dark:invert'
+  },
+  {
+    id: 'webstorm',
+    label: translate('settings.openInApp.preset.webstorm', 'WebStorm'),
+    command: BUILT_IN_EDITOR_COMMANDS.webstorm,
+    iconUrl: webstormIconUrl
   },
   {
     id: 'devin-desktop',

@@ -5,6 +5,7 @@ export const BUILT_IN_EDITOR_COMMANDS = {
   vscode: 'code',
   cursor: 'cursor',
   zed: 'zed',
+  webstorm: 'webstorm',
   // Devin Desktop (formerly Windsurf) installs this launcher; `devin` is the Devin CLI agent.
   'devin-desktop': 'devin-desktop',
   // Antigravity IDE's bundled launcher; `agy` is the Antigravity CLI agent.
