@@ -1,6 +1,7 @@
 import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { HostCopyCode } from '../host-copy/host-copy'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
@@ -186,6 +187,9 @@ export type ConnectCurrentOrcaProfileResult =
       status: 'failed'
       auth: OrcaProfileAuthStatus
       error: string
+      /** A HOST_COPY code for `error`, so a client can show it in its own language. */
+      errorCode?: HostCopyCode
+      errorParams?: Record<string, string>
     }
 
 export type CreateCloudLinkedOrcaProfileResult =

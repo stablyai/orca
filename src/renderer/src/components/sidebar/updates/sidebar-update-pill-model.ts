@@ -19,6 +19,7 @@ export type PillState = Pick<
   AppState,
   'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle' | 'agentCliUpdates'
 >
+type Hosts = PillState['agentCliUpdates']
 type PillMem = { memory: cliCard.AgentCliUpdateCardMemory; seen: ReadonlySet<string> }
 type PillOpts = { isWeb?: boolean; mem?: PillMem; now?: number; t?: Translate; rev?: number }
 
@@ -65,8 +66,7 @@ const appVerOf = (s: UpdateStatus): string | null =>
       : null
 
 /** Allocation-free desktop status classifier; ignores download `percent` ticks. */
-export function classifyAppKind(st: PillState, isWeb: boolean) {
-  const { updateStatus: s, dismissedUpdateVersion: dv, updateUserInitiatedCycle: cyc } = st
+export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean, isWeb: boolean) {
   if (isWeb) {
     return null
   }
@@ -108,7 +108,7 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
 const isDone = (h: cliRuns.AgentCliUpdateHost | undefined, a: Agent) =>
   Boolean(h && (h.updated?.[a] || !h.updates.some((u) => u.agent === a)))
 
-const unseenOfferClosedAt = (hosts: PillState['agentCliUpdates'], mem?: PillMem): number => {
+const unseenOfferClosedAt = (hosts: Hosts, mem?: PillMem): number => {
   for (const [hk, h] of hosts) {
     if (!h.updates.length) {
       continue
@@ -125,23 +125,21 @@ const unseenOfferClosedAt = (hosts: PillState['agentCliUpdates'], mem?: PillMem)
 }
 
 /** Returns a constant wake timestamp when unseen CLI offers are waiting on cooldown, else 0. */
-export function selectPillCooldownWakeAt(s: PillState, o?: PillOpts, _rev?: number): number {
-  const at = unseenOfferClosedAt(s.agentCliUpdates, o?.mem)
-  return at > 0 && at + DAY > (o?.now ?? Date.now()) ? at + DAY : 0
+export function selectPillCooldownWakeAt(hosts: Hosts, _rev: number): number {
+  const at = unseenOfferClosedAt(hosts)
+  return at > 0 && at + DAY > Date.now() ? at + DAY : 0
 }
 
 /** Allocation-free primitive boolean selector for `SidebarUpdatePillGate`. */
 export function selectHasSidebarUpdatePill(
-  s: PillState,
+  hasAppUpdate: boolean,
+  hosts: Hosts,
   session?: PillSession | null,
   o?: PillOpts,
   _rev?: number
 ): boolean {
-  if (classifyAppKind(s, o?.isWeb ?? isPairedWebClientWindow())) {
-    return true
-  }
-  const hosts = s.agentCliUpdates
   if (
+    hasAppUpdate ||
     session?.exiting ||
     session?.targets.some((x) => {
       const h = hosts.get(x.hostKey)
@@ -177,7 +175,7 @@ export function deriveSidebarUpdatePillView(
   const { updateStatus: s, agentCliUpdates: hosts } = st
   const { isWeb = isPairedWebClientWindow(), t = translate } = o
   const prod = (a: Agent) => agentCliProductName(a, t, 'short')
-  const appKind = classifyAppKind(st, isWeb)
+  const appKind = classifyAppKind(s, st.dismissedUpdateVersion, st.updateUserInitiatedCycle, isWeb)
   const appVer = appKind ? appVerOf(s) : null
   const appUp = appKind === 'dl' || appKind === 'prep'
   const rows = groups.flatMap((g) => g.rows)

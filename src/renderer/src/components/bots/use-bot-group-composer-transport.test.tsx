@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { dispatchNativeChatStructuredComposerText } from '../native-chat/composer/submit/native-chat-structured-composer-dispatch'
 import type { StructuredAgentSessionAttachmentPreparationControls } from '../native-chat/session/structured/delivery/structured-agent-session-send-slot'
 
@@ -92,6 +93,7 @@ describe('useBotGroupComposerTransport staged remote uploads', () => {
         roomId: remoteGroup.id,
         threadId: undefined,
         group: remoteGroup,
+        bots: [],
         chosen: undefined,
         onSent,
         onError,
@@ -177,6 +179,7 @@ describe('useBotGroupComposerTransport staged remote uploads', () => {
         roomId: remoteGroup.id,
         threadId: 'thread-1',
         group: remoteGroup,
+        bots: [],
         chosen: undefined,
         onSent,
         onError
@@ -288,6 +291,7 @@ describe('useBotGroupComposerTransport staged remote uploads', () => {
           roomId,
           threadId,
           group,
+          bots: [],
           chosen: undefined,
           onSent,
           onError
@@ -355,6 +359,7 @@ describe('useBotGroupComposerTransport staged remote uploads', () => {
         roomId: remoteGroup.id,
         threadId: undefined,
         group: remoteGroup,
+        bots: [],
         chosen: undefined,
         onSent,
         onError
@@ -417,5 +422,27 @@ describe('useBotGroupComposerTransport staged remote uploads', () => {
 
     expect(onError).toHaveBeenCalledTimes(1)
     expect(onError).toHaveBeenCalledWith('groupChangedBeforeSend')
+  })
+})
+
+describe('useBotGroupComposerTransport quoted replies', () => {
+  const bot = (id: string, name: string) => makeTestBot({ id, name })
+
+  it('addresses the quoted member, and leaves a departed one to the room default', () => {
+    const { result } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        bots: [bot('bot-1', 'Sage')],
+        chosen: undefined,
+        onSent: vi.fn(),
+        onError: vi.fn()
+      })
+    )
+    const { addressReply } = result.current.transport
+    expect(addressReply?.('why?', 'bot-1')).toEqual({ text: '@Sage why?' })
+    expect(addressReply?.('why?', 'bot-gone')).toEqual({ text: 'why?' })
+    expect(addressReply?.('why?')).toEqual({ text: 'why?' })
   })
 })
