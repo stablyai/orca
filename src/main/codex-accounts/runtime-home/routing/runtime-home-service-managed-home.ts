@@ -13,8 +13,8 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import {
-  resolveHostCodexManagedHomeVerdict,
-  ManagedCodexHomeTemporarilyUnavailableError
+  createManagedCodexHomeUnavailableError,
+  resolveHostCodexManagedHomeVerdict
 } from '../../managed-homes/host-codex-managed-home-ownership'
 import {
   managedHomeOwnershipOptions,
@@ -114,7 +114,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     const resolved = this.resolveSelfContainedManagedHome(account)
     if (resolved.kind === 'indeterminate') {
       // Refuse launch without switching accounts behind a UI that still shows this selection.
-      throw new ManagedCodexHomeTemporarilyUnavailableError()
+      throw createManagedCodexHomeUnavailableError(resolved.reason, { cause: resolved.error })
     }
     if (resolved.kind === 'untrusted') {
       this.clearSelfContainedManagedSelection(account)
@@ -220,9 +220,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   }
 
   /** Only `untrusted` permits deselection; `indeterminate` must preserve durable state. */
-  protected resolveSelfContainedManagedHome(
-    account: CodexManagedAccount
-  ): { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' } {
+  protected resolveSelfContainedManagedHome(account: CodexManagedAccount) {
     return toSelfContainedManagedHomeResolution(
       account,
       resolveHostCodexManagedHomeVerdict(
@@ -231,11 +229,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     )
   }
 
-  protected resolveSelfContainedManagedHomeAsync(
-    account: CodexManagedAccount
-  ): Promise<
-    { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' }
-  > {
+  protected resolveSelfContainedManagedHomeAsync(account: CodexManagedAccount) {
     return resolveSelfContainedManagedHomeAsync(account, this.getManagedAccountsRoot())
   }
 

@@ -2,17 +2,40 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import {
+  createManagedCodexHomeUnavailableError,
+  isManagedCodexHomePermissionDeniedError,
+  MANAGED_HOME_MARKER,
+  MISSING_MANAGED_HOME_MESSAGE,
+  SystemCodexHomeReadError,
+  UntrustedManagedCodexHomeError,
+  type ManagedCodexHomeUnavailabilityReason
+} from './host-codex-managed-home-unreadable'
+
+export {
+  createManagedCodexHomeUnavailableError,
+  isManagedCodexHomePermissionDeniedError,
+  isWindowsEpermError,
+  MANAGED_HOME_MARKER,
+  MANAGED_HOME_UNREADABLE_FOR_USER_MESSAGE,
+  ManagedCodexHomeTemporarilyUnavailableError,
+  ManagedCodexHomeUnreadableForUserError,
+  MISSING_MANAGED_HOME_MESSAGE,
+  retryOnWindowsEperm,
+  SystemCodexHomeReadError,
+  UntrustedManagedCodexHomeError,
+  type ManagedCodexHomeUnavailabilityReason,
+  type WindowsPermissionRetryOptions
+} from './host-codex-managed-home-unreadable'
 
 type HostCodexManagedHomeOwnershipOptions = {
   candidatePath: string
   managedAccountsRoot: string
   systemCodexHomePath: string
   expectedAccountId?: string
+  platform?: NodeJS.Platform
 }
 
-export const MISSING_MANAGED_HOME_MESSAGE = 'Managed Codex home directory does not exist on disk.'
-
-export const MANAGED_HOME_MARKER = '.orca-managed-home'
 /**
  * Replaces the marker before a Windows home gets junctions: older builds refuse to use or delete
  * a home without the first one, and their recursive delete would follow a junction into ~/.codex.
@@ -44,19 +67,15 @@ function* readMarker(home: string): HomeProbe<string | undefined> {
 export type HostCodexManagedHomeVerdict =
   | { kind: 'owned'; homePath: string }
   | { kind: 'untrusted'; reason: string }
-  | { kind: 'indeterminate'; error: unknown }
+  | { kind: 'indeterminate'; reason: ManagedCodexHomeUnavailabilityReason; error: unknown }
 
-/** Thrown for a proven trust failure; safe to clear selection on. */
-export class UntrustedManagedCodexHomeError extends Error {}
-
-/** Refuse the operation while preserving selection, credentials and home directories. */
-export class ManagedCodexHomeTemporarilyUnavailableError extends Error {
-  constructor(
-    message = 'Codex account files are temporarily locked. Retry in a moment.',
-    options?: { cause?: unknown }
-  ) {
-    super(message, options)
-  }
+function classifyUnavailability(
+  error: unknown,
+  platform?: NodeJS.Platform
+): ManagedCodexHomeUnavailabilityReason {
+  return isManagedCodexHomePermissionDeniedError(error, platform)
+    ? 'unreadable-for-user'
+    : 'temporarily-locked'
 }
 
 function pathsEqual(left: string, right: string): boolean {
@@ -92,7 +111,8 @@ function* evaluate({
   candidatePath,
   managedAccountsRoot,
   systemCodexHomePath,
-  expectedAccountId
+  expectedAccountId,
+  platform
 }: HostCodexManagedHomeOwnershipOptions): HomeProbe<HostCodexManagedHomeVerdict> {
   const resolvedCandidate = resolve(candidatePath)
   const resolvedRoot = resolve(managedAccountsRoot)
@@ -105,16 +125,31 @@ function* evaluate({
     if (isDefinitiveAbsence(error)) {
       return { kind: 'untrusted', reason: MISSING_MANAGED_HOME_MESSAGE }
     }
-    return { kind: 'indeterminate', error }
+    return { kind: 'indeterminate', reason: classifyUnavailability(error, platform), error }
   }
 
   let canonicalRoot: string
   let canonicalSystemHome: string
   try {
     canonicalRoot = (yield { kind: 'realpath', path: resolvedRoot })!
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return {
+        kind: 'untrusted',
+        reason: `Managed Codex home is outside current storage root (expected under ${resolvedRoot}).`
+      }
+    }
+    return { kind: 'indeterminate', reason: classifyUnavailability(error, platform), error }
+  }
+  try {
     canonicalSystemHome = yield* canonicalizeIfPresent(systemCodexHomePath)
   } catch (error) {
-    return { kind: 'indeterminate', error }
+    // ~/.codex read errors must stay non-escalating so retry paths never blame managed account sign-in.
+    return {
+      kind: 'indeterminate',
+      reason: 'temporarily-locked',
+      error: new SystemCodexHomeReadError(error)
+    }
   }
 
   if (expectedAccountId !== undefined) {
@@ -127,7 +162,7 @@ function* evaluate({
         join(canonicalRoot, expectedAccountId, 'home')
       )
     } catch (error) {
-      return { kind: 'indeterminate', error }
+      return { kind: 'indeterminate', reason: classifyUnavailability(error, platform), error }
     }
     if (
       !candidateUsesManagedRootSpelling ||
@@ -165,7 +200,7 @@ function* evaluate({
     if (isDefinitiveAbsence(error)) {
       return { kind: 'untrusted', reason: 'Managed Codex home is missing Orca ownership marker.' }
     }
-    return { kind: 'indeterminate', error }
+    return { kind: 'indeterminate', reason: classifyUnavailability(error, platform), error }
   }
   if (markerContents === undefined) {
     return {
@@ -243,7 +278,7 @@ export function assertOwnedHostCodexManagedHomePath(
   if (verdict.kind === 'untrusted') {
     throw new UntrustedManagedCodexHomeError(verdict.reason)
   }
-  throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: verdict.error })
+  throw createManagedCodexHomeUnavailableError(verdict.reason, { cause: verdict.error })
 }
 
 /** An account folder whose home may be Orca's, before ownership is checked. */

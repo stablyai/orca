@@ -42,18 +42,34 @@ export function useAccountsPaneCodexStatus({
         authKind: activeCodexAccountId === null ? systemCodexIdentity?.authKind : undefined
       })
     : null
+  const activeCodexAccountUpdatedAt =
+    activeCodexAccountId !== null
+      ? (codexAccounts.accounts.find((account) => account.id === activeCodexAccountId)?.updatedAt ??
+        null)
+      : null
+  const syncScopeKey =
+    !isRemoteAccountScope && accountRuntime.runtime === 'host'
+      ? `${activeCodexAccountId ?? ''}:${activeCodexAccountUpdatedAt ?? ''}:${codexAccountsLoaded ? '1' : '0'}`
+      : null
   // An unusable ~/.codex leaves the mirror serving stale settings; surface why edits are ignored.
-  const [codexConfigSync, setCodexConfigSync] = useState<CodexConfigSyncStatus | null>(null)
+  const [observedConfigSync, setObservedConfigSync] = useState<{
+    scopeKey: string
+    status: CodexConfigSyncStatus | null
+  } | null>(null)
   useEffect(() => {
     // Sync status describes local host homes; WSL/remote scopes mirror unrelated homes.
-    if (isRemoteAccountScope || accountRuntime.runtime !== 'host') {
-      setCodexConfigSync(null)
+    if (syncScopeKey === null) {
       return
     }
-    // Retry transient managed-home locks serially; lock release changes no effect dependency and overlapping polls could apply stale results.
-    return watchCodexConfigSyncStatus(setCodexConfigSync)
-    // Selection changes choose a different mirrored home; refetch rather than describe the previous account.
-  }, [isRemoteAccountScope, accountRuntime.runtime, activeCodexAccountId, codexAccountsLoaded])
+    // Retry transient managed-home locks serially; scopeKey prevents stale results after switching accounts.
+    return watchCodexConfigSyncStatus((status) =>
+      setObservedConfigSync({ scopeKey: syncScopeKey, status })
+    )
+  }, [syncScopeKey])
+  const codexConfigSync =
+    syncScopeKey !== null && observedConfigSync?.scopeKey === syncScopeKey
+      ? observedConfigSync.status
+      : null
   const codexConfigSyncWarning = getCodexConfigSyncWarning(codexConfigSync)
   const systemCodexMissingSignIn = activeCodexAuthWarning === 'missing-sign-in'
   const systemCodexNeedsSignIn = activeCodexAccountId === null && Boolean(activeCodexAuthWarning)
