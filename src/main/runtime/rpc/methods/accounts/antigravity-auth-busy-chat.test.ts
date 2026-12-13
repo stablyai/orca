@@ -448,6 +448,16 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     }
     await expect(applying).resolves.toEqual({ method: 'gemini-api-key' })
     expect(chat.children[0]?.closed).toBe(false)
+    const afterSwitch = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    expect(
+      afterSwitch.ok &&
+        afterSwitch.page.items.some(
+          (item) => item.body.kind === 'status' && item.body.providerFrame?.provider === 'orca'
+        )
+    ).toBe(false)
 
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
     await chat.waitForCompletedTurns(1)
