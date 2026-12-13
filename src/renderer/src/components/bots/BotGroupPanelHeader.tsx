@@ -17,7 +17,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
+import {
+  BotGroupRoomUnavailableError,
+  openBotGroup,
+  selectActiveBotGroupRoomId
+} from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
@@ -81,8 +85,12 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
     <DropdownMenuRadioGroup
       value={active ?? ''}
       onValueChange={(roomId) =>
-        void openBotGroup(group, roomId === group.id ? undefined : roomId).catch((error: unknown) =>
-          toast.error(botErrorMessage(error))
+        void openBotGroup(group, roomId === group.id ? undefined : roomId).catch(
+          (error: unknown) => {
+            if (!(error instanceof BotGroupRoomUnavailableError && error.userNotified)) {
+              toast.error(botErrorMessage(error))
+            }
+          }
         )
       }
     >
