@@ -94,6 +94,24 @@ describe('Orca Cloud settings group', () => {
     expect(buildOrcaCloudSettingsSections(options({ isWebClient: true }))).toEqual([])
   })
 
+  it('names the console keys "Orca API keys", apart from Agent API keys', () => {
+    const page = buildOrcaCloudSettingsSections(options({})).find(
+      (section) => section.id === 'cloud-api-keys'
+    )
+    expect(page?.title).toBe('Orca API keys')
+    expect(page?.searchEntries[0]?.title).toBe('Orca API keys')
+  })
+
+  it('finds waking workspaces early on Account & billing', () => {
+    const account = gatherOrcaCloudSettingsGroup(
+      buildSetupSettingsSections(options({})),
+      options({})
+    ).find((section) => section.id === 'orca-account')
+    expect(account?.searchEntries.map((entry) => entry.title)).toContain(
+      'Wake sleeping workspaces early'
+    )
+  })
+
   it('leaves Set Up with the account, and describes it by what it now holds', () => {
     const setup = buildSetupSettingsSections(options({}))
     expect(setup.some((section) => section.id.startsWith('cloud-'))).toBe(false)

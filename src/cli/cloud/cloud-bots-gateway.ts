@@ -14,7 +14,7 @@ import { resolveCloudCredentials } from './cloud-credentials'
 import type { CloudHandlerDeps } from './cloud-operations'
 
 const LOGIN_STEP =
-  'Create an Orca API key with Cloud bots access in the Orca Cloud console (Orca → Settings → API keys & connected apps), then run `orca cloud login`.'
+  'Create an Orca API key with Cloud bots access in the Orca Cloud console (Orca → Settings → Orca API keys), then run `orca cloud login`.'
 export type Gateway = {
   call<K extends CloudBotsGatewayOp>(
     op: K,

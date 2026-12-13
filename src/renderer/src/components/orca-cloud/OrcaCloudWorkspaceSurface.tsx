@@ -60,10 +60,14 @@ import { openMoveToThisComputer } from '@/lib/orca-cloud/orca-cloud-move-store'
 import { useCloudWorkspaceActions } from './use-cloud-workspace-actions'
 import { keepWorkspaceAwakeDuringSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 
-/** Machine sizes live on the team's cloud environments (MEMGUARD's "Consider a larger machine"). */
-function openMachineSizes(): void {
+/**
+ * Machine sizes live on the Cloud environment (MEMGUARD's "Consider a larger machine"): the workspace's
+ * project's Settings › Orca Cloud where Cloud projects are served, else the Cloud environments page.
+ */
+function openMachineSizes(workspaceId: string): void {
   const store = useAppStore.getState()
-  store.openSettingsTarget({ pane: 'cloud-environments', repoId: null })
+  const repoId = findWorktreeById(store, workspaceId)?.repoId ?? null
+  store.openSettingsTarget({ pane: 'cloud-environments', repoId })
   store.openSettingsPage()
 }
 
@@ -288,7 +292,7 @@ function CloudSurface({ workspaceId }: { workspaceId: string }): React.JSX.Eleme
         notice={{ kind: 'oom', oom: view.oom }}
         restarting={view.pending === 'restart'}
         onRestart={restart}
-        onMachineSize={openMachineSizes}
+        onMachineSize={() => openMachineSizes(workspaceId)}
         onDismiss={() => dismissCloudOom(workspaceId)}
       />
     )

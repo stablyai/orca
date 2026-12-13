@@ -86,6 +86,16 @@ import type {
   ListSlackAppsResponse,
   ListSlackChannelsResponse
 } from '../cloud-bots/cloud-bots-slack-wire'
+import type {
+  CreateScheduleRequest,
+  ListScheduleFiresResponse,
+  ListSchedulesResponse,
+  PatchScheduleRequest,
+  PreviewScheduleRequest,
+  PreviewScheduleResponse,
+  RunScheduleResponse,
+  ScheduleResponse
+} from '../cloud-bots/cloud-bots-schedule-wire'
 
 type In<T extends z.ZodType> = z.input<T>
 type Out<T extends z.ZodType> = z.output<T>
@@ -135,6 +145,35 @@ export type CloudBotsOps = {
   putRoute: {
     params: { botId: string; routeId: string; body: In<typeof PutRouteRequest> }
     result: Out<typeof PutRouteResponse>
+  }
+  /** The bot's schedules (`inspect`); create, edit, stop need `configure`, run now `ask`. */
+  listSchedules: { params: { botId: string }; result: Out<typeof ListSchedulesResponse> }
+  createSchedule: {
+    params: { botId: string; body: In<typeof CreateScheduleRequest> }
+    result: Out<typeof ScheduleResponse>
+  }
+  /** Edit, pause or resume, against the etag the caller read. */
+  patchSchedule: {
+    params: { botId: string; scheduleId: string; body: In<typeof PatchScheduleRequest> }
+    result: Out<typeof ScheduleResponse>
+  }
+  stopSchedule: {
+    params: { botId: string; scheduleId: string; body: In<typeof MutationOnlyRequest> }
+    result: Out<typeof ScheduleResponse>
+  }
+  runSchedule: {
+    params: { botId: string; scheduleId: string; body: In<typeof MutationOnlyRequest> }
+    result: Out<typeof RunScheduleResponse>
+  }
+  /** Newest first; `before` is the previous page's opaque `nextBefore`. */
+  listScheduleFires: {
+    params: { botId: string; scheduleId: string; before?: string; limit?: number }
+    result: Out<typeof ListScheduleFiresResponse>
+  }
+  /** Validates a rule and lists its next runs, for the editor (any member). */
+  previewSchedule: {
+    params: { body: In<typeof PreviewScheduleRequest> }
+    result: Out<typeof PreviewScheduleResponse>
   }
   /** The repos, base branches and environments a cloud bot can be set up on. */
   listRepoOptions: { params: Record<string, never>; result: Out<typeof ListRepoOptionsResponse> }
