@@ -200,6 +200,7 @@ export function runtimeHostsPagesOnThisDesktop(
   }
   const status = hostStatusOf(statuses, runtimeEnvironmentId)
   return expectsBrowserClientHosting({
+    environmentId: runtimeEnvironmentId,
     enabled: state.settings?.browserClientHostedRemoteEnabled !== false,
     preference,
     deviceScope: status?.deviceScope,
