@@ -16,6 +16,9 @@ export const HOST_COPY = {
     'This device has an invalid organization policy ({{error}}). Contact your IT administrator.',
   orcaAccountOrgNotApproved:
     'This device is managed by your organization. Sign in with an account belonging to an approved organization.',
+  gitAmInProgress: 'Finish or abort the git am in progress before committing.',
+  noMergeInProgress: 'There is no merge in progress.',
+  rebaseStateChanged: 'Rebase state changed while checking.',
   ...ANTIGRAVITY_HOST_COPY
 } as const
 
@@ -27,6 +30,15 @@ export function hostCopyEnglish(code: HostCopyCode, params: Record<string, strin
     Object.hasOwn(params, name) ? params[name] : slot
   )
 }
+
+/** Orca's own git refusals; git's output never carries a code. */
+export type GitHostCopyCode = Extract<
+  HostCopyCode,
+  'gitAmInProgress' | 'noMergeInProgress' | 'rebaseStateChanged'
+>
+
+/** A commit or merge result: `error` stays English for older readers and logs. */
+export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
 
 export type SkillSourceLabelCode = Extract<HostCopyCode, `skillSource${string}`>
 

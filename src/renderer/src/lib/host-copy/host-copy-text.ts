@@ -39,6 +39,25 @@ export function hostRpcErrorText(error: Error, t: Translate = translate): string
   return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
 }
 
+/** A host result's coded sentence in the UI language; no code or an unknown one keeps the host's English. */
+export function hostCopyCodedText(
+  code: string | undefined,
+  english: string,
+  t: Translate = translate
+): string {
+  switch (code) {
+    case 'gitAmInProgress':
+      return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
+    case 'noMergeInProgress':
+      return t('hostCopy.noMergeInProgress', HOST_COPY.noMergeInProgress)
+    case 'rebaseStateChanged':
+      return t('hostCopy.rebaseStateChanged', HOST_COPY.rebaseStateChanged)
+    case undefined:
+    default:
+      return english
+  }
+}
+
 function param(source: SkillDiscoverySource, name: string): string | null {
   const value = source.labelParams?.[name]
   return typeof value === 'string' ? value : null
