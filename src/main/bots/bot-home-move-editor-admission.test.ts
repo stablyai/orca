@@ -103,42 +103,59 @@ it('holds and retires bot files opened under a parent workspace key', () => {
   )
 })
 
-it('refuses restored editor workspace migration during and after a home move', async () => {
-  const store = createStore()
-  const command = {
-    type: 'moveTabToWorkspace' as const,
-    workspace: 'folder:restore-parent',
-    toWorkspace: 'folder:restore-bot',
-    tabs: [],
-    groupId: 'restore-group',
-    file: { filePath: '/restore-before/file.md', relativePath: 'file.md', language: 'markdown' }
-  }
-  const release = acquireBotHomeEditorMoveHold(command.toWorkspace, [
-    '/restore-before',
-    '/restore-after'
-  ])
-  try {
-    expect(await store.applyLayoutCommand(command)).toMatchObject({
-      ok: false,
-      code: 'invalid_params'
-    })
+it.each(['same', 'cross'])(
+  'guards a valid %s-partition editor migration until the home returns',
+  async (partition) => {
+    const store = createStore()
+    const home = `/restore-${partition}`
+    const target = `${home}-after`
+    const command = {
+      type: 'moveTabToWorkspace' as const,
+      workspace: 'folder:restore-parent',
+      toWorkspace: 'folder:restore-bot',
+      tabs: [{ tabId: 'source-tab', newTabId: 'restored-tab', newEntityId: `${home}/file.md` }],
+      groupId: 'restore-group',
+      file: { filePath: `${home}/file.md`, relativePath: 'file.md', language: 'markdown' }
+    }
     expect(
-      await store.moveTabToWorkspaceAcrossPartitions(command, 'local', 'remote')
-    ).toMatchObject({ ok: false, code: 'invalid_params' })
-  } finally {
-    release()
+      await store.applyLayoutCommand({
+        type: 'openEditorTab',
+        workspace: command.workspace,
+        contentType: 'editor',
+        tabId: 'source-tab',
+        fileId: command.file.filePath,
+        file: command.file
+      })
+    ).toMatchObject({ ok: true })
+    const migrate = () =>
+      partition === 'same'
+        ? store.applyLayoutCommand(command)
+        : store.moveTabToWorkspaceAcrossPartitions(command, 'local', 'remote')
+    const release = acquireBotHomeEditorMoveHold(command.toWorkspace, [home, target])
+    try {
+      expect(await migrate()).toMatchObject({ ok: false, code: 'invalid_params' })
+    } finally {
+      release()
+    }
+    retireBotHomeEditorPaths(command.toWorkspace, [home, target], target)
+    expect(await migrate()).toMatchObject({ ok: false, code: 'invalid_params' })
+    retireBotHomeEditorPaths(command.toWorkspace, [home, target], home)
+    expect(await migrate()).toMatchObject({ ok: true })
   }
-  retireBotHomeEditorPaths(
-    command.toWorkspace,
-    ['/restore-before', '/restore-after'],
-    '/restore-after'
-  )
-  expect(await store.applyLayoutCommand(command)).toMatchObject({
-    ok: false,
-    code: 'invalid_params'
-  })
-  expect(await store.moveTabToWorkspaceAcrossPartitions(command, 'local', 'remote')).toMatchObject({
-    ok: false,
-    code: 'invalid_params'
-  })
+)
+
+it('admits a new owner of a reused home while refusing stale opens from its former owner', () => {
+  const first = 'folder:former'
+  const next = 'folder:current'
+  const file = '/reuse/a/file.md'
+  retireBotHomeEditorPaths(first, ['/reuse/a', '/reuse/b'], '/reuse/b')
+  retireBotHomeEditorPaths(next, ['/reuse/d', '/reuse/a'], '/reuse/a')
+  expect(() => assertBotHomeEditorAdmission(next, file)).not.toThrow()
+  expect(() => assertBotHomeEditorAdmission('folder:parent', file)).not.toThrow()
+  expect(() => assertBotHomeEditorAdmission(first, file)).toThrow('Reopen its files')
+  retireBotHomeEditorPaths(next, ['/reuse/a', '/reuse/d'], '/reuse/d')
+  expect(() => assertBotHomeEditorAdmission('folder:parent', file)).toThrow('Reopen its files')
+  retireBotHomeEditorPaths(first, ['/reuse/b', '/reuse/a'], '/reuse/a')
+  expect(() => assertBotHomeEditorAdmission(first, file)).not.toThrow()
+  expect(() => assertBotHomeEditorAdmission(next, file)).toThrow('Reopen its files')
 })

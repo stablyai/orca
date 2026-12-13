@@ -4,6 +4,9 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session/works
 
 const holds = new Map<string, number>()
 const heldPaths = new Map<symbol, readonly string[]>()
+// Vacant homes block every workspace. After reuse only former owners
+// must still reject their own delayed opens and snapshots.
+const vacantHomes = new Set<string>()
 const retired = new Map<string, Set<string>>()
 const message = 'This bot home is moving or moved. Reopen its files from Bot settings.'
 
@@ -46,9 +49,11 @@ export function retireBotHomeEditorPaths(
 ): void {
   workspaceId = physicalWorkspaceOf(workspaceId)
   const paths = retired.get(workspaceId) ?? new Set<string>()
+  vacantHomes.delete(to)
   paths.delete(to)
   for (const home of homes) {
     if (home !== to) {
+      vacantHomes.add(home)
       paths.add(home)
     }
   }
@@ -62,7 +67,7 @@ export function assertBotHomeEditorAdmission(workspaceId: string, filePath?: str
   }
   if (
     filePath &&
-    [...heldPaths.values(), ...retired.values()].some((roots) =>
+    [...heldPaths.values(), vacantHomes, retired.get(physical) ?? []].some((roots) =>
       [...roots].some((root) => botHomeContainsEditorPath(root, filePath))
     )
   ) {
