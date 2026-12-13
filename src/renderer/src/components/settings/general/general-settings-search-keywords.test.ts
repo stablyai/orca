@@ -7,7 +7,10 @@ import {
 import { getAdvancedNetworkSearchEntries } from '../advanced/network/advanced-network-search'
 import { getAgentCacheTimerDurationSearchEntry } from '../agents/behavior/agent-cache-timer-search'
 import { getAgentsPaneSearchEntries } from '../agents/agents-search'
-import { getZcodeCliSetupSearchEntry } from '../agents/launch/zcode-cli-setup-search'
+import {
+  getZcodeCliSetupSearchEntry,
+  isZcodeCliSetupVisible
+} from '../agents/launch/zcode-cli-setup-search'
 import { getFloatingWorkspaceSearchEntries } from '../floating-workspaces/floating-workspace-search'
 import { getInputPaneSearchEntries } from '../input/input-search'
 import { buildSettingsNavigationMetadata } from '../navigation/useSettingsNavigationMetadata'
@@ -230,5 +233,115 @@ describe('Remaining settings search keywords and gates across locales', () => {
         { disableUpdates: true, minimumVersion: '2.0.0' }
       )
     ).toBe(true)
+  })
+
+  it('evaluates ZCode CLI setup visibility for default destination host and WSL vs remote scopes', async () => {
+    const runtimeEnvironments = [
+      { id: 'wsl-ubuntu', orcadDeployment: { kind: 'wsl' as const, distro: 'Ubuntu' } },
+      { id: 'remote-ssh', orcadDeployment: { kind: 'ssh' as const, sshTarget: 'dev@host' } }
+    ]
+    const localHost = { kind: 'local' as const }
+    const wslHost = { kind: 'environment' as const, environmentId: 'wsl-ubuntu' }
+    const remoteHost = { kind: 'environment' as const, environmentId: 'remote-ssh' }
+
+    // Palette (omitted pickedHost) uses the default destination host.
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: false,
+        defaultHost: localHost,
+        runtimeEnvironments
+      })
+    ).toBe(true)
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: false,
+        defaultHost: remoteHost,
+        runtimeEnvironments
+      })
+    ).toBe(false)
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: false,
+        defaultHost: wslHost,
+        runtimeEnvironments
+      })
+    ).toBe(true)
+
+    // Explicit host selection: WSL uses local account ownership, remote server excludes CLI setup.
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: false,
+        pickedHost: wslHost,
+        defaultHost: localHost,
+        runtimeEnvironments
+      })
+    ).toBe(true)
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: false,
+        pickedHost: remoteHost,
+        defaultHost: localHost,
+        runtimeEnvironments
+      })
+    ).toBe(false)
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: false,
+        pickedHost: localHost,
+        defaultHost: remoteHost,
+        runtimeEnvironments
+      })
+    ).toBe(true)
+
+    // Web clients never show local ZCode CLI setup.
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: true,
+        pickedHost: localHost,
+        defaultHost: localHost,
+        runtimeEnvironments
+      })
+    ).toBe(false)
+    expect(
+      isZcodeCliSetupVisible({
+        isWebClient: true,
+        pickedHost: wslHost,
+        defaultHost: wslHost,
+        runtimeEnvironments
+      })
+    ).toBe(false)
+
+    // End-to-end Accounts section search honors the resolved visibility flag.
+    await setRendererUiLanguage('de')
+    const wslAccountsEntries =
+      buildSettingsNavigationMetadata({
+        isMac: false,
+        isWindows: true,
+        isWebClient: false,
+        repos: [],
+        showZcodeCliSetup: isZcodeCliSetupVisible({
+          isWebClient: false,
+          pickedHost: wslHost,
+          defaultHost: localHost,
+          runtimeEnvironments
+        })
+      }).find((section) => section.id === 'accounts')?.searchEntries ?? []
+    expect(matchesSettingsSearch('GLM mit ZCode verwenden', wslAccountsEntries)).toBe(true)
+
+    const defaultRemoteAccountsEntries =
+      buildSettingsNavigationMetadata({
+        isMac: true,
+        isWindows: false,
+        isWebClient: false,
+        repos: [],
+        showZcodeCliSetup: isZcodeCliSetupVisible({
+          isWebClient: false,
+          defaultHost: remoteHost,
+          runtimeEnvironments
+        })
+      }).find((section) => section.id === 'accounts')?.searchEntries ?? []
+    expect(matchesSettingsSearch('GLM mit ZCode verwenden', defaultRemoteAccountsEntries)).toBe(
+      false
+    )
   })
 })

@@ -1,7 +1,22 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { resolveAccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
+
+export function isZcodeCliSetupVisible(args: {
+  isWebClient: boolean
+  pickedHost?: RuntimeClientTarget
+  defaultHost: RuntimeClientTarget
+  runtimeEnvironments: Parameters<typeof resolveAccountOwner>[1]
+}): boolean {
+  if (args.isWebClient) {
+    return false
+  }
+  const effectiveTarget = args.pickedHost ?? args.defaultHost
+  return resolveAccountOwner(effectiveTarget, args.runtimeEnvironments).target.kind === 'local'
+}
 
 export const getZcodeCliSetupSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('auto.components.settings.ZcodeCliSetupSection.title', 'Use GLM with ZCode'),

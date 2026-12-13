@@ -33,6 +33,7 @@ import {
 import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -93,8 +94,17 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
     })
   )
+  // Why: navigation is shared with the palette, which has no host picker.
+  const runtimeTarget = defaultScopeHost(settings)
   const promptCacheTimerEnabled = settings?.promptCacheTimerEnabled === true
-  const showZcodeCliSetup = !isWebClient && pickedHost?.kind !== 'environment'
+  const showZcodeCliSetup = useAppStore((state) =>
+    isZcodeCliSetupVisible({
+      isWebClient,
+      pickedHost,
+      defaultHost: runtimeTarget,
+      runtimeEnvironments: state.runtimeEnvironments
+    })
+  )
   const showUpdateDelay = useAppStore((state) =>
     isUpdateDelaySettingVisible(
       state.settings,
@@ -102,8 +112,6 @@ export function useSettingsNavigationMetadata(
     )
   )
   const showRemoteServerUpdates = useAppStore((state) => state.remoteServerUpdates.size > 0)
-  // Why: navigation is shared with the palette, which has no host picker.
-  const runtimeTarget = defaultScopeHost(settings)
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
