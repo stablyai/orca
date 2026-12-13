@@ -18,6 +18,7 @@ import {
 } from '../layout/main-owned-workspace-runtime-fixture'
 import { MainRowStatusMembersCollector } from '../../session-graph/main-row-status-members'
 import type { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
+import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 
 const SPLIT_LEAF = '33333333-3333-4333-8333-333333333333'
 const BAD_LEAF_COLON = '44444444-4444-4444-8444-444444444444'
@@ -43,6 +44,16 @@ type RuntimeInternals = {
     worktreeId: string,
     state?: { connected?: boolean; incarnationId?: string | null }
   ) => unknown
+  windowNotifierFor: (worktreeId: string) => unknown
+  ptysById: Map<string, { incarnationId?: string | null }>
+  createRuntimeOwnedMobileSessionTerminal: (
+    worktreeId: string,
+    activate: boolean,
+    afterTabId?: string,
+    opts?: {
+      createMutation?: { clientIdentity: string; id: string }
+    }
+  ) => Promise<unknown>
 }
 
 describe('late pane start racing rapid split/equalize/close', () => {
@@ -265,6 +276,153 @@ describe('late pane start racing rapid split/equalize/close', () => {
         .filter((tab) => tab.type === 'terminal')
         .every((tab) => !tab.parentTabId.includes(':'))
     ).toBe(true)
+  })
+
+  it('does not kill a same-ID replacement registered during reveal', async () => {
+    const fixture = await setupMainOwnedWorkspace({ split: true })
+    const { runtime } = fixture
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise internal store/command hooks on OrcaRuntimeService.
+    const internals = runtime as unknown as RuntimeInternals
+    const killed: string[] = []
+    let seenIncarnation: string | undefined
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
+    runtime.setPtyController({
+      spawn: async () => {
+        const current = fixture.session()
+        const layout = current.terminalLayoutsByTabId[TAB_ID]!
+        internals.store.setWorkspaceSession({
+          ...current,
+          terminalLayoutsByTabId: {
+            ...current.terminalLayoutsByTabId,
+            [TAB_ID]: {
+              ...layout,
+              ptyIdsByLeafId: { ...layout.ptyIdsByLeafId, [SPLIT_LEAF]: LATE_PTY_ID }
+            }
+          },
+          terminalPtyIncarnationsByPaneKey: {
+            ...current.terminalPtyIncarnationsByPaneKey,
+            [`${TAB_ID}:${SPLIT_LEAF}`]: 'initial'
+          }
+        })
+        return { id: LATE_PTY_ID, incarnationId: 'initial' }
+      },
+      write: () => true,
+      kill: (ptyId: string) => {
+        killed.push(ptyId)
+        return true
+      },
+      getForegroundProcess: async () => null
+    } as never)
+
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+
+    const originalWindowNotifierFor = internals.windowNotifierFor.bind(runtime)
+    let replacedDuringReveal = false
+    vi.spyOn(internals, 'windowNotifierFor').mockImplementation((worktreeId) => {
+      if (
+        !replacedDuringReveal &&
+        internals.ptysById.get(LATE_PTY_ID)?.incarnationId === 'initial'
+      ) {
+        replacedDuringReveal = true
+        queueMicrotask(() => {
+          internals.recordPtyWorktree(LATE_PTY_ID, WORKTREE_ID, {
+            connected: true,
+            incarnationId: 'next'
+          })
+        })
+      }
+      return originalWindowNotifierFor(worktreeId)
+    })
+
+    const originalDeliverFollowup = internals.deliverTerminalStartupFollowup.bind(runtime)
+    vi.spyOn(internals, 'deliverTerminalStartupFollowup').mockImplementation(
+      (terminal, launchOpts, adoptedStablePane) => {
+        seenIncarnation = (terminal as { incarnationId?: string }).incarnationId
+        return originalDeliverFollowup(terminal, launchOpts, adoptedStablePane)
+      }
+    )
+
+    await expect(
+      runtime.applyLayoutCommand({
+        type: 'splitPane',
+        workspace: WORKTREE_ID,
+        tabId: TAB_ID,
+        leafId: LEAF_A,
+        direction: 'vertical',
+        newLeafId: SPLIT_LEAF
+      })
+    ).resolves.toMatchObject({ ok: true })
+
+    await runtime
+      .ensureRestoredPaneStarted(
+        { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: SPLIT_LEAF },
+        { byLayoutCommand: true }
+      )
+      .catch(() => null)
+
+    expect(replacedDuringReveal).toBe(true)
+    expect(seenIncarnation).toBe('initial')
+    expect(killed).toEqual([])
+  })
+
+  it('does not kill an unstamped inventory survivor on retry reconciliation before pane restore', async () => {
+    const fixture = await setupMainOwnedWorkspace({ split: true })
+    const { runtime } = fixture
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise internal runtime methods on OrcaRuntimeService.
+    const internals = runtime as unknown as RuntimeInternals
+    const killed: string[] = []
+    const spawn = vi.fn()
+    const clientIdentity = 'mobile-client-1'
+    const mutationId = 'retry-mutation-1'
+    const terminalHandle = deriveRemoteRuntimeTerminalCreateHandle(
+      clientIdentity,
+      WORKTREE_ID,
+      mutationId
+    )
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listProcesses, spawn, write and kill are the controller calls exercised by reconciliation.
+    runtime.setPtyController({
+      spawn,
+      listProcesses: async () => [
+        {
+          id: 'survivor',
+          pid: 4242,
+          title: 'Shell',
+          worktreeId: WORKTREE_ID,
+          terminalHandle
+        }
+      ],
+      write: () => true,
+      kill: (ptyId: string) => {
+        killed.push(ptyId)
+        return true
+      },
+      getForegroundProcess: async () => null
+    } as never)
+
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+
+    await expect(
+      internals.createRuntimeOwnedMobileSessionTerminal(WORKTREE_ID, true, undefined, {
+        createMutation: { clientIdentity, id: mutationId }
+      })
+    ).rejects.toThrow('terminal_handle_stale')
+
+    expect(spawn).not.toHaveBeenCalled()
+    expect(killed).toEqual([])
   })
 
   it('retries orphan stop on late completion when closePane kill dispatch fails', async () => {
