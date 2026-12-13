@@ -26,8 +26,11 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     run_command: ['CommandLine', 'command', 'cmd'],
     glob: ['pattern'],
     search_file_content: ['pattern'],
-    web_fetch: ['url'],
+    // Gemini's web_fetch takes only a prompt that carries the URLs.
+    web_fetch: ['url', 'prompt'],
     google_web_search: ['query'],
+    // Gemini sends dir_path; Qwen Code sends path.
+    list_directory: ['dir_path', 'path'],
     exec_command: ['cmd', 'command'],
     shell_command: ['cmd', 'command'],
     run_terminal_cmd: ['command'],
@@ -39,7 +42,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     apply_patch: ['path', 'file_path'],
     view_image: ['path', 'file_path'],
     AskUser: ['question', 'prompt', 'message'],
-    ask_user: ['question', 'prompt', 'message'],
+    // Copilot sends a question string; Gemini sends questions: [{ question }].
+    ask_user: ['question', 'questions', 'prompt', 'message'],
     AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
     ask_user_question: ['questions', 'question', 'prompt', 'message'],
     bash: ['command'],
