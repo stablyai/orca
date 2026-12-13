@@ -2001,11 +2001,9 @@
     },
     "signInImport": {
       "title": "Conectado a {{site}} no {{browser}}?",
-      "detail": "Importe os cookies de {{site}} do {{browser}} ({{profile}}) para usar esse login aqui. Os outros sites não mudam.",
       "never": "Não perguntar para este site",
       "importing": "Importando…",
       "retry": "Tentar novamente",
-      "import": "Importar do {{browser}}",
       "notNow": "Agora não",
       "imported_one": "{{count}} cookie de {{site}} importado do {{browser}}",
       "imported_many": "{{count}} cookies de {{site}} importados do {{browser}}",
@@ -3842,7 +3840,8 @@
         "all": "Todos os espaços de trabalho",
         "none": "Nenhum espaço de trabalho",
         "allBut": "Todos, exceto {{names}}",
-        "only": "Somente {{names}}"
+        "only": "Somente {{names}}",
+        "botsHint": "Para bots, ative também “{{setting}}” nas configurações de Ferramentas de cada bot."
       },
       "catalog": {
         "noMatch": "Nenhum servidor corresponde a “{{query}}”.",
@@ -5912,7 +5911,7 @@
           "fd84d3e9b8": "As notificações estão ativadas",
           "4f7bce5644": "O macOS vai avisá-lo quando os agentes terminarem ou os terminais precisarem de atenção.",
           "95d99b52fa": "Permitir notificações para o Orca",
-          "4f6a1da718": "Abrir Configurações do Sistema",
+          "4f6a1da718": "Abrir Ajustes do Sistema",
           "90b5d2e363": "O macOS não está entregando as notificações do Orca"
         },
         "OnboardingFlow": {
@@ -6002,7 +6001,7 @@
             "permission": {
               "card": {
                 "f696515944": "Clique em Permitir na caixa de diálogo do macOS.",
-                "721d2bedb6": "Ative Permitir notificações para o Orca nas Configurações do Sistema."
+                "721d2bedb6": "Ative Permitir notificações para o Orca nos Ajustes do Sistema."
               }
             }
           }
@@ -8511,10 +8510,10 @@
           "statusEntitled": "Autorizado",
           "statusCheckManually": "Verificar manualmente",
           "localNetworkPromptCheck": "Verificar se há um aviso do macOS",
-          "localNetworkPromptGuidance": "Se solicitado, escolha Permitir. Se nenhum aviso aparecer, abra as Configurações do Sistema e ative o Orca em Privacidade e Segurança → Rede Local.",
-          "localNetworkOpenSettings": "Abrir Configurações do Sistema",
-          "openSettingsFailed": "Não foi possível abrir as Configurações do Sistema",
-          "localNetworkOpenSystemSettings": "Abrir Configurações do Sistema",
+          "localNetworkPromptGuidance": "Se solicitado, escolha Permitir. Se nenhum aviso aparecer, abra os Ajustes do Sistema e ative o Orca em Privacidade e Segurança → Rede Local.",
+          "localNetworkOpenSettings": "Abrir Ajustes do Sistema",
+          "openSettingsFailed": "Não foi possível abrir os Ajustes do Sistema",
+          "localNetworkOpenSystemSettings": "Abrir Ajustes do Sistema",
           "statusManagedByMacOS": "Gerenciado pelo macOS",
           "connectionTestInvalidTarget": "Digite um hostname ou IP de LAN privada e uma porta de 1 a 65535.",
           "connectionTestTimeout": "A conexão expirou. Verifique o destino, o serviço e as configurações de Rede Local do macOS.",
@@ -11890,7 +11889,7 @@
           "notice": "O Orca Relay está em beta."
         },
         "shortcutDefinitionCatalog": {
-          "missionControlConflict": "Bloqueado pelo Mission Control. Remapeie aqui ou altere nas Configurações do Sistema.",
+          "missionControlConflict": "Bloqueado pelo Mission Control. Remapeie aqui ou altere nos Ajustes do Sistema.",
           "bindingConflict": "{{binding}} conflita com {{actions}}."
         },
         "machine": {
@@ -12730,7 +12729,7 @@
           "settings": {
             "copy": {
               "macFailureTitle": "O macOS não exibiu a notificação",
-              "macFailureDescription": "Ative Permitir notificações para o Orca nas Configurações do Sistema.",
+              "macFailureDescription": "Ative Permitir notificações para o Orca nos Ajustes do Sistema.",
               "windowsFailureTitle": "O Windows não exibiu a notificação",
               "windowsFailureDescription": "Ative as notificações para o Orca nas Configurações do Windows."
             }
@@ -25882,10 +25881,6 @@
         "settings": "Configurações de login…",
         "switched": "O Antigravity agora usa {{method}}.",
         "switchFailed": "O Orca não conseguiu alterar como o Antigravity entra. Tente novamente.",
-        "confirmTitle": "Mudar para {{method}}?",
-        "confirmBody": "Os chats do Antigravity em execução neste host serão reiniciados. Uma resposta em andamento é interrompida; suas conversas permanecem.",
-        "cancel": "Cancelar",
-        "confirm": "Mudar",
         "otherWays": "Você pode entrar com uma chave de API ou com o gcloud.",
         "moreOptions": "Mais opções…",
         "useApiKey": "Usar sua chave de API do Gemini",
@@ -33019,8 +33014,6 @@
         "unconfigured": "O Orca em {{host}} foi compilado sem login no Orca Cloud. Instale a versão oficial do Orca lá para entrar.",
         "unread": "Não foi possível ler o login do Orca de {{host}}.",
         "updateFirst": "Atualize o Orca em {{host}} e faça login nele por aqui.",
-        "waitingFirst": "Entre com a conta do Orca que {{host}} deve usar, no navegador do Orca para {{host}}. Verifique se a página mostra {{code}}.",
-        "waiting": "Aprove no navegador do Orca para {{host}}. Verifique se a página mostra {{code}}.",
         "copied": "Link copiado.",
         "copyLink": "Copiar link",
         "cancel": "Cancelar",
@@ -35237,6 +35230,7 @@
     "offline": "Offline",
     "unconfirmed": "Não confirmado",
     "loading": "Carregando…",
+    "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",

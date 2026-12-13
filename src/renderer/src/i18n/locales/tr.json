@@ -623,7 +623,7 @@
         "importFailed": "{{browser}} tarayıcısından çerezler içe aktarılamadı.",
         "importFailedTryClosing": "{{browser}} tarayıcısından çerezler içe aktarılamadı. Önce {{browser}} tarayıcısını kapatmayı deneyin.",
         "importFailedWithLog": "{{browser}} tarayıcısından çerezler içe aktarılamadı: {{detail}}. Ayrıntılar {{logPath}} konumuna yazıldı.",
-        "safariFullDiskAccess": "macOS, Safari çerezlerine erişimi reddetti. System Settings → Privacy & Security → Full Disk Access bölümünde Orca'ya Tam Disk Erişimi izni verin.",
+        "safariFullDiskAccess": "macOS, Safari çerezlerine erişimi reddetti. Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi bölümünde Orca'ya Tam Disk Erişimi izni verin.",
         "connectionEnded": "İçe aktarma sırasında bu sunucuyla bağlantı kesildi. Yeniden bağlanıp tekrar deneyin.",
         "serverRepaired": "Bu sunucu içe aktarma sırasında yeniden eşleştirildi. Tekrar deneyin.",
         "macFullDiskAccess": "macOS, {{browser}} çerezlerine erişimi reddetti. Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi bölümünden Orca’ya Tam Disk Erişimi verin, ardından Orca’yı yeniden başlatın.",
@@ -934,11 +934,9 @@
     },
     "signInImport": {
       "title": "{{browser}} içinde {{site}} oturumunuz açık mı?",
-      "detail": "Bu oturumu burada kullanmak için {{site}} çerezlerini {{browser}} ({{profile}}) üzerinden içe aktarın. Diğer siteler değişmez.",
       "never": "Bu site için sorma",
       "importing": "İçe aktarılıyor…",
       "retry": "Tekrar dene",
-      "import": "{{browser}} üzerinden içe aktar",
       "notNow": "Şimdi değil",
       "imported_one": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
       "imported_other": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
@@ -2805,7 +2803,8 @@
         "all": "Tüm çalışma alanları",
         "none": "Çalışma alanı yok",
         "allBut": "{{names}} dışındakilerin tümü",
-        "only": "Yalnızca {{names}}"
+        "only": "Yalnızca {{names}}",
+        "botsHint": "Botlar için ayrıca her botun Araçlar ayarlarında “{{setting}}” açık olmalıdır."
       },
       "catalog": {
         "noMatch": "“{{query}}” ile eşleşen sunucu yok.",
@@ -7069,7 +7068,7 @@
             "7c1313d237": "Yeni Terminal:",
             "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMD Prompt",
+            "1a8af49530": "Komut İstemi",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Sekmeleri sola kaydır",
             "232e075b07": "Sekmeleri sağa kaydır"
@@ -10823,7 +10822,7 @@
           "statusEntitled": "Yetkili",
           "statusCheckManually": "Manuel kontrol edin",
           "localNetworkPromptCheck": "macOS istemini kontrol edin",
-          "localNetworkPromptGuidance": "İzin istenirse Allow seçeneğini seçin. İzin isteği görünmüyorsa System Settings uygulamasını açın ve Privacy & Security → Local Network bölümünde Orca'yı etkinleştirin.",
+          "localNetworkPromptGuidance": "İzin istenirse İzin Ver seçeneğini seçin. İzin isteği görünmüyorsa Sistem Ayarları uygulamasını açın ve Gizlilik ve Güvenlik → Yerel Ağ bölümünde Orca'yı etkinleştirin.",
           "localNetworkOpenSettings": "Sistem Ayarlarını Aç",
           "openSettingsFailed": "Sistem Ayarları açılamadı",
           "localNetworkOpenSystemSettings": "Sistem Ayarlarını Aç",
@@ -16124,9 +16123,9 @@
           "settings": {
             "copy": {
               "macFailureTitle": "macOS'te bildirim gösterilemedi",
-              "macFailureDescription": "System Settings bölümünde Orca için Allow notifications seçeneğini etkinleştirin.",
+              "macFailureDescription": "Sistem Ayarları bölümünde Orca için Bildirimlere İzin Ver seçeneğini etkinleştirin.",
               "windowsFailureTitle": "Windows'ta bildirim gösterilemedi",
-              "windowsFailureDescription": "Windows Settings bölümünde Orca için bildirimleri etkinleştirin."
+              "windowsFailureDescription": "Windows Ayarları bölümünde Orca için bildirimleri etkinleştirin."
             }
           }
         },
@@ -16737,8 +16736,8 @@
           "BulkActionBar": {
             "selectedCount_other": "{{count}} seçili",
             "selectedCount_one": "{{count}} seçili",
-            "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})",
+            "stageCount": "Stage'e ekle ({{count}})",
+            "unstageCount": "Stage'den çıkar ({{count}})",
             "clearSelection": "Seçimi temizle"
           },
           "ChecksPanel": {
@@ -17052,8 +17051,8 @@
             "eef5446523": "{{value0}} #{{value1}} zaten açık",
             "0453ca3a9a": "{{value0}} oluşturuldu, ancak Orca henüz yenileyemedi.",
             "eae7a1da5f": "Notlar temizlenemedi.",
-            "df5040e3c3": "Unstage",
-            "8cde1a2fb0": "Stage",
+            "df5040e3c3": "Stage'den çıkar",
+            "8cde1a2fb0": "Stage'e ekle",
             "d54dd48b0b": "Değişiklikleri at",
             "989f3d5e34": "Dosyayı geri yükle",
             "11463f7a98": "İzlenmeyen dosyayı sil",
@@ -18515,7 +18514,7 @@
           "powerShell": "PowerShell",
           "powerShellPwsh": "Kullanılabildiğinde PowerShell 7+ kullanır, yedek olarak Windows PowerShell.",
           "powerShellInbox": "Desteklenen her Windows kurulumunda bulunan Windows PowerShell'i kullanır.",
-          "commandPrompt": "Command Prompt",
+          "commandPrompt": "Komut İstemi",
           "commandPromptDescription": "Yeni terminal bölmelerini klasik cmd.exe davranışıyla açar.",
           "gitBash": "Git Bash",
           "gitBashDescription": "Unix tarzı kabuk iş akışları için Git for Windows kapsamındaki bash.exe dosyasını kullanır.",
@@ -22668,7 +22667,7 @@
         "continueRebaseNeedsNewerHost": "Rebase’e devam etmek için bu ana bilgisayarda daha yeni bir Orca gerekir. O ana bilgisayarda Orca’yı güncelleyin."
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Orca sürümü gerekir. Orca’yı güncelleyin veya Unstage seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
+        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Orca sürümü gerekir. Orca’yı güncelleyin veya “Stage'den çıkar” seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
         "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Orca sürümü gerekir. Bu ana makinedeki Orca’yı güncelleyin."
       },
       "bitbucket": {
@@ -24717,10 +24716,6 @@
         "settings": "Oturum açma ayarları…",
         "switched": "Antigravity artık {{method}} yöntemini kullanıyor.",
         "switchFailed": "Orca, Antigravity’nin oturum açma yöntemini değiştiremedi. Yeniden deneyin.",
-        "confirmTitle": "{{method}} yöntemine geçilsin mi?",
-        "confirmBody": "Bu bilgisayarda çalışan Antigravity sohbetleri yeniden başlatılır. Yazılmakta olan yanıt durur; sohbetleriniz korunur.",
-        "cancel": "İptal",
-        "confirm": "Geçiş Yap",
         "otherWays": "Bunun yerine API anahtarıyla veya gcloud ile oturum açabilirsiniz.",
         "moreOptions": "Diğer seçenekler…",
         "useApiKey": "Gemini API anahtarınızı kullanın",
@@ -31950,8 +31945,6 @@
         "unconfigured": "{{host}} üzerindeki Orca, Orca Cloud oturum açma desteği olmadan derlenmiş. Oturum açmak için oraya Orca'nın yayın sürümünü yükleyin.",
         "unread": "{{host}} üzerindeki Orca oturumu okunamadı.",
         "updateFirst": "{{host}} üzerindeki Orca'yı güncelleyin, ardından buradan oturum açın.",
-        "waitingFirst": "{{host}} için Orca tarayıcısını açın ve {{host}} üzerinde kullanılacak Orca hesabıyla oturum açın. Sayfada {{code}} kodunu gördüğünüzden emin olun.",
-        "waiting": "{{host}} için Orca tarayıcısında sayfanın {{code}} kodunu gösterdiğini kontrol edip onaylayın.",
         "copied": "Bağlantı kopyalandı.",
         "copyLink": "Bağlantıyı kopyala",
         "cancel": "İptal",
@@ -34665,6 +34658,7 @@
     "offline": "Çevrimdışı",
     "unconfirmed": "Doğrulanmadı",
     "loading": "Yükleniyor…",
+    "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",

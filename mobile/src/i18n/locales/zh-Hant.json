@@ -9720,6 +9720,7 @@
     "allWorkspaces": "所有工作區",
     "includingLater": "包含之後新增的工作區",
     "appliesToNewNote": "變更會套用至新的工作階段。",
+    "workspacesBotsHint": "機器人還需在各自的工具設定中開啟「{{setting}}」。",
     "allAgents": "所有代理程式",
     "agentsOf": "{{on}}/{{total}} 個",
     "workspacesAll": "全部",

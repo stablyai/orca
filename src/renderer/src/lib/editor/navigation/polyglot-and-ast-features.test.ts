@@ -561,7 +561,7 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
-  it('lists Java and C# class fields as properties', async () => {
+  it('lists Java, C# and PHP class fields as properties', async () => {
     const javaSrc = [
       'public class Repo {',
       '  private final String name;',
@@ -585,6 +585,19 @@ describe('Co-worker review regression invariants', () => {
     expect(crowded).toHaveLength(500)
     expect(crowded.map((s) => s.name).slice(0, 3)).toEqual(['Big', 'f0', 'f1'])
     expect(crowded.find((s) => s.name === 'target')?.kind).toBe('method')
+
+    const manyProperties = Array.from({ length: 520 }, (_, i) => `  public $p${i};`)
+    const crowdedPhpSrc = [
+      '<?php',
+      'class Big {',
+      ...manyProperties,
+      '  public function save() {}',
+      '}',
+      ''
+    ].join('\n')
+    const crowdedPhp = await findAllDefinitionsInText('php', crowdedPhpSrc)
+    expect(crowdedPhp).toHaveLength(500)
+    expect(crowdedPhp.find((s) => s.name === 'save')?.kind).toBe('method')
 
     const csSrc = ['public class Store {', '  private readonly string _name;', '}', ''].join('\n')
     const csKinds = new Map(

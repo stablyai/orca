@@ -184,19 +184,19 @@ it('opens agent-CLI sign-in URLs through openConnectorPageIn with the chosen bro
   )
 })
 
-it('defaults paired-host desktop owned sign-in to paired browser matching choices[0]', async () => {
+it('defaults paired-host desktop owned sign-in to regular browser matching choices[0]', async () => {
   const choices = botToolSignInBrowserChoices(remoteBot.hostId, {
     owned: true,
     pairedWebClient: false
   })
-  expect(choices).toEqual(['paired', 'regular'])
+  expect(choices).toEqual(['regular', 'paired'])
 
   await connectBotTool(remoteBot, 'posthog', true)
 
   expect(rpc).toHaveBeenCalledWith(remoteBot, 'bots.tools.signIn.start', {
     botId: remoteBot.id,
     name: 'posthog',
-    mode: 'routed'
+    mode: 'paste'
   })
   expect(openConnectorPageIn).toHaveBeenCalledWith(
     choices![0],
@@ -214,7 +214,7 @@ it('agrees on browser choices across local, paired desktop, paired web, and CLI-
   ])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: true, pairedWebClient: false })
-  ).toEqual(['paired', 'regular'])
+  ).toEqual(['regular', 'paired'])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: true, pairedWebClient: true })
   ).toEqual(['regular'])
@@ -273,7 +273,7 @@ it('restarts a waiting paired Orca sign-in in the regular browser when chosen fr
   const { result } = renderHook(() => useBotToolSignInAction(remoteBot, tool, undefined))
 
   expect(result.current.face).toBe('waiting')
-  expect(result.current.action?.choices).toEqual(['paired', 'regular'])
+  expect(result.current.action?.choices).toEqual(['regular', 'paired'])
 
   act(() => result.current.action?.run('regular'))
   await vi.waitFor(() => {
@@ -306,7 +306,7 @@ it('keeps the browser picker on a waiting desktop row during paste-back fallback
 
   expect(result.current.face).toBe('waiting')
   expect(result.current.pasteBack).toBe(true)
-  expect(result.current.action?.choices).toEqual(['paired', 'regular'])
+  expect(result.current.action?.choices).toEqual(['regular', 'paired'])
 })
 
 it('omits browser choices on Windows only for local Claude agent-CLI tools', () => {

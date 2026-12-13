@@ -52,6 +52,44 @@ export function resolveAdmittedTargetSelection(
   }
 }
 
+export function refuseUnsupportedTargetPick(
+  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'agents' | 'adapter'>,
+  record: NonNullable<
+    ReturnType<StructuredAgentSessionMutationContext['deps']['store']['getRecord']>
+  >,
+  targetAgentId: StructuredAgentSessionTargetSelection['agent']
+) {
+  const approvalRefusal = queuedPickApprovalRefusal(targetAgentId, record)
+  if (approvalRefusal) {
+    return refuse(
+      'agent_session_operation_invalid',
+      { reason: 'pickDropsApprovals' },
+      approvalRefusal
+    )
+  }
+  if (!hostSupportsTargetAgent(deps, record, targetAgentId)) {
+    const agent = isTuiAgent(record.provider) ? record.provider : undefined
+    const targetAgent = isTuiAgent(targetAgentId) ? targetAgentId : undefined
+    const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
+    return refuse(
+      'agent_session_operation_invalid',
+      {
+        reason: 'pickUnavailable',
+        ...(agent ? { agent } : {}),
+        ...(targetAgent ? { targetAgent } : {})
+      },
+      agentSessionFailureSentence(
+        agentSessionFailureFact('agentSwitchFailed', {
+          agentSwitch: { toAgent: targetAgentId, cause: 'unavailable' }
+        }),
+        'rejection',
+        { agentName }
+      )
+    )
+  }
+  return null
+}
+
 export async function clearMatchingStagedTargetOnSwitchFailure(
   ctx: Pick<StructuredAgentSessionMutationContext, 'deps' | 'publishWorkChanged' | 'now'>,
   sessionId: string,
@@ -125,40 +163,9 @@ export async function setStructuredAgentSessionTargetSelection(
           ctx.publish()
           return { ok: true as const, value: { stagedTargetSelection: null } }
         }
-        const approvalRefusal = queuedPickApprovalRefusal(target.agent, record)
-        if (approvalRefusal) {
-          return {
-            ok: false as const,
-            refusal: refuse(
-              'agent_session_operation_invalid',
-              { reason: 'pickDropsApprovals' },
-              approvalRefusal
-            )
-          }
-        }
-        if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
-          const agent = isTuiAgent(record.provider) ? record.provider : undefined
-          const targetAgent = isTuiAgent(target.agent) ? target.agent : undefined
-          const agentName =
-            tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
-          return {
-            ok: false as const,
-            refusal: refuse(
-              'agent_session_operation_invalid',
-              {
-                reason: 'pickUnavailable',
-                ...(agent ? { agent } : {}),
-                ...(targetAgent ? { targetAgent } : {})
-              },
-              agentSessionFailureSentence(
-                agentSessionFailureFact('agentSwitchFailed', {
-                  agentSwitch: { toAgent: target.agent, cause: 'unavailable' }
-                }),
-                'rejection',
-                { agentName }
-              )
-            )
-          }
+        const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target.agent)
+        if (pickRefusal) {
+          return { ok: false as const, refusal: pickRefusal }
         }
         const filteredOptions = filterSupportedSwitchOptions(
           context.deps.agents,
