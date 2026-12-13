@@ -293,5 +293,8 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   if (/field|property/.test(parentType)) {
     return 'property'
   }
+  if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {
+    return 'constant'
+  }
   return 'variable'
 }
