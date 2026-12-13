@@ -1,4 +1,5 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
@@ -22,7 +23,9 @@ import {
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/lifecycle/browser-page-window-close'
-import { setBrowserPageAgentViewportSize } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import { setBrowserPageScreencastViewportSize } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import { mirrorBrowserAgentViewports } from '@/components/browser-pane/assemble-chrome/viewport/browser-viewport-preset-apply'
+import { handleScreencastViewportApplied } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport-box-sizing'
 import {
   beginAgentInputFocusGuard,
   clearAgentInputFocusGuards,
@@ -34,13 +37,12 @@ import {
   showBrowserAgentCursor
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import { registerBrowserPasskeyRequestIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state'
+import { registerBrowserSignInImportOfferIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-sign-in-import-offer-state'
 
 /** Client-hosted webview events originate in this desktop even for remote workspaces; runtime-active guards would incorrectly drop them. */
 function isClientHostedBrowserPage(browserPageId: string): boolean {
-  return (
-    useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]?.placement?.kind ===
-    'client'
-  )
+  const handle = useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]
+  return handle ? isBrowserPagePlacedOnThisDesktop(handle) : false
 }
 
 /** Local floating pages stay hosted in this desktop even while viewing a remote server. */
@@ -118,6 +120,7 @@ export function registerBrowserStateIpcBridge(
   }
   // Why no runtime guard: only guests in this process report, including client-hosted remote tabs.
   registerBrowserPasskeyRequestIpcBridge(unsubs)
+  registerBrowserSignInImportOfferIpcBridge(unsubs)
   unsubs.push(listenForBrowserLoadStalls())
   // Why no runtime guard: only guests in this process report, and streamed pages have none here.
   const unsubscribeAudioState = window.api.browser.onAudioStateChanged?.(
@@ -193,12 +196,14 @@ export function registerBrowserStateIpcBridge(
       capturePaintHolds.releaseAll()
     })
   }
-  const unsubscribeAgentViewport = window.api.browser.onAgentViewportApplied?.(
-    ({ browserPageId, width, height }) =>
-      setBrowserPageAgentViewportSize(browserPageId, { width, height })
+  unsubs.push(mirrorBrowserAgentViewports())
+  const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
+    handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
+      window.api.browser.screencastViewportReady?.(token)
+    )
   )
-  if (unsubscribeAgentViewport) {
-    unsubs.push(unsubscribeAgentViewport)
+  if (unsubScreencast) {
+    unsubs.push(unsubScreencast)
   }
   const unsubscribeAgentInputFocusGuard = window.api.browser.onAgentInputFocusGuard?.(
     ({ browserPageId, token, active }) => {

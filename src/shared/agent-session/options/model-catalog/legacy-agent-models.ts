@@ -25,8 +25,9 @@ function compareVersions(left: readonly number[], right: readonly number[]): num
   return 0
 }
 
-// Superseded within its family (6-sol by 6.1-sol), or from an older major line than the newest listed.
-// Why one pass: native chat reclassifies on every streamed render.
+// Superseded within its family (6-sol by 6.1-sol), or from an older major line than the newest listed,
+// and no newer than the oldest model kept (6.1-sol stays beside 6-luna even with 6.2-sol listed).
+// Why linear passes: native chat reclassifies on every streamed render.
 function supersededCodexModels(models: readonly ListedModel[]): (model: ListedModel) => ModelClass {
   const parsed = new Map<string, VersionedModelId>()
   const newestInFamily = new Map<string, number[]>()
@@ -44,11 +45,21 @@ function supersededCodexModels(models: readonly ListedModel[]): (model: ListedMo
     }
     newestMajor.set(own.prefix, Math.max(newestMajor.get(own.prefix) ?? 0, own.version[0]))
   }
+  const superseded = (own: VersionedModelId): boolean =>
+    compareVersions(newestInFamily.get(`${own.prefix}\0${own.family}`) ?? [], own.version) > 0 ||
+    (newestMajor.get(own.prefix) ?? 0) > own.version[0]
+  const oldestKept = new Map<string, number[]>()
+  for (const own of parsed.values()) {
+    const oldest = oldestKept.get(own.prefix)
+    if (!superseded(own) && (!oldest || compareVersions(own.version, oldest) < 0)) {
+      oldestKept.set(own.prefix, own.version)
+    }
+  }
   return ({ id }) => {
     const own = parsed.get(id)
     return own &&
-      (compareVersions(newestInFamily.get(`${own.prefix}\0${own.family}`) ?? [], own.version) > 0 ||
-        (newestMajor.get(own.prefix) ?? 0) > own.version[0])
+      superseded(own) &&
+      compareVersions(own.version, oldestKept.get(own.prefix) ?? []) <= 0
       ? 'legacy'
       : null
   }

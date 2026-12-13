@@ -1,7 +1,7 @@
 // `orca bot reply --note path:line:text`: the inline notes a reply carries.
 import { ConnectorReview } from '../../shared/connector-review-contract'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { getRepeatedStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 const NOTE = /^(.+?):(\d+):(.+)$/s
@@ -20,7 +20,7 @@ function parseNote(note: string): unknown {
 
 /** Undefined without --note. */
 export function readReplyNotes(flags: HandlerContext['flags']): ConnectorReview | undefined {
-  const comments = getRepeatedStringFlag(flags, 'note').map(parseNote)
+  const comments = getPresentNonBlankRepeatedStringFlag(flags, 'note').map(parseNote)
   if (comments.length === 0) {
     return undefined
   }

@@ -403,6 +403,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
   let now = NOW + 1
   let stateVersion = 'v1'
   let readyToMove = false
+  let superseded = false
   const observed: { provider: AutomaticSwitchProvider; launchedAccountId?: string }[] = []
   let committed = 0
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
@@ -422,6 +423,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
+        isSupersededRun: () => superseded,
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
@@ -446,7 +448,14 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
                 if (!readyToMove) {
                   return undefined
                 }
+                superseded = stateVersion === 'v2'
                 return request.commitAtCut(trigger, async () => {
+                  if (stateVersion === 'v3') {
+                    superseded = true
+                    if (!request.isCurrent(trigger)) {
+                      return undefined
+                    }
+                  }
                   committed += 1
                   return trigger
                 })
@@ -473,7 +482,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
     expect(observed).toEqual([{ provider: 'opencode', launchedAccountId: profileId }])
     expect(committed).toBe(0)
 
-    // State change clears backoff; commit succeeds and writes the Orca note with adapter.label.
+    // A newer run wins while the adapter is choosing an account.
     stateVersion = 'v2'
     readyToMove = true
     now += 1_000
@@ -482,6 +491,16 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
       { provider: 'opencode', launchedAccountId: profileId },
       { provider: 'opencode', launchedAccountId: profileId }
     ])
+    expect(committed).toBe(0)
+
+    superseded = false
+    stateVersion = 'v3'
+    await host.usageLimitContinue.tick()
+    expect(committed).toBe(0)
+
+    superseded = false
+    stateVersion = 'v4'
+    await host.usageLimitContinue.tick()
     expect(committed).toBe(1)
 
     const snapshot = await readTestJournalSnapshot(journal)

@@ -1,6 +1,6 @@
 import type { ExtraUsageBalance, ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
 
-function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
+export function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
   if (!extra?.enabled) {
     return false
   }

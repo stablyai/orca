@@ -131,7 +131,8 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     variadicPositional: true,
     notes: [
       ...ITEM_NOTES,
-      "<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot."
+      "<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
+      "Linked `.html` files in the bot's folder can be opened live in the browser: rewrite the file in place to update it and keep any assets self-contained or in a subfolder; use `item comment --file` for frozen snapshots."
     ]
   },
   {

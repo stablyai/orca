@@ -1,4 +1,3 @@
-import type * as BrowserErrorTypes from '../../browser-error'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const { execFileMock, webContentsFromIdMock, existsSyncMock, readFileSyncMock, stdinWrites } =
@@ -52,11 +51,6 @@ vi.mock('../../browser-error', () => ({
     }
   }
 }))
-
-vi.mock('../../cdp/commands/cdp-bridge', async () => {
-  const { BrowserError } = await vi.importMock<typeof BrowserErrorTypes>('../../browser-error')
-  return { BrowserError }
-})
 
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 

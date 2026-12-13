@@ -15,7 +15,7 @@ import type {
   WslMoveOrchestratorState,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { parkedMayStart } from './wsl-move-orchestrator-park'
+import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
 import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** Delay after failed automatic attempt n; the attempt after the last delay parks if it fails. */
@@ -287,7 +287,10 @@ function failedAttempt(
  * The record after a preview or move result. `start` marks the move running; the caller runs it
  * and applies its result next.
  */
-export function applyWslMoveOutcome(
+export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, context) =>
+  withNewBuildRetrySpent(record, outcomeRecord(record, outcome, context), context.appVersion)
+
+function outcomeRecord(
   record: WslMoveOrchestratorRecord,
   outcome: WslMoveOutcome,
   context: { now: number; appVersion: string; trigger: WslMoveOrchestratorTrigger }

@@ -40,4 +40,22 @@ describe('formatCommandHelp', () => {
     ).map((spec) => spec.path.join(' '))
     expect(withConditions).toEqual(['terminal wait'])
   })
+
+  it("shows worktree rm's --force removal text on worktree rm only", () => {
+    const withRemovalText = COMMAND_SPECS.filter((spec) =>
+      formatCommandHelp(spec).includes('does not force branch deletion')
+    ).map((spec) => spec.path.join(' '))
+    expect(withRemovalText).toEqual(['worktree rm'])
+  })
+
+  it('describes --force on every command that accepts it', () => {
+    const bareForce = COMMAND_SPECS.filter((spec) => spec.allowedFlags.includes('force'))
+      .filter((spec) =>
+        formatCommandHelp(spec)
+          .split('\n')
+          .some((line) => line.trim() === '--force')
+      )
+      .map((spec) => spec.path.join(' '))
+    expect(bareForce).toEqual([])
+  })
 })

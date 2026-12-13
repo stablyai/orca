@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
+import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import type { MobileSessionWorktreeInputs } from './types'
@@ -25,7 +26,7 @@ export function buildMobileMarkdownTab(
     return null
   }
   const draftVersion = inputs.editorDraftVersionByFileId.get(sourceFile.id)
-  const title = file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'Markdown'
+  const title = editorTabFileName(file.relativePath, file.filePath) || 'Markdown'
   const unifiedTabId = unifiedTab?.id
   const tabReference =
     unifiedTabId && !sourceFile.isUntitled && !isVirtualEditorFile(file)
@@ -67,7 +68,7 @@ export function buildMobileFileTab(
   file: AppState['openFiles'][number],
   unifiedTab?: Tab
 ): RuntimeMobileSessionFileTab {
-  const title = file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'File'
+  const title = editorTabFileName(file.relativePath, file.filePath) || 'File'
   const diffSource = isMobileFileDiffSource(file.diffSource) ? file.diffSource : undefined
   const unifiedTabId = unifiedTab?.id
   const tabReference =

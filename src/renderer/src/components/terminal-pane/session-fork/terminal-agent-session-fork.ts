@@ -16,6 +16,7 @@ import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
@@ -189,6 +190,18 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   if (confirmedSetup === 'cancelled') {
     return false
   }
+  const forkNameTemplate = (name: string): string =>
+    translate(
+      'auto.components.terminal.pane.terminal.agent.session.fork.displayName',
+      'Fork of {{name}}',
+      { name }
+    )
+  const forkDisplayName = forkNameTemplate(
+    sliceAtCodeUnitLimit(
+      sourceWorktree.displayName || forkName,
+      Math.max(1, 120 - forkNameTemplate('').length)
+    )
+  )
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
     created = await store.createWorktree(
@@ -198,7 +211,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       confirmedSetup.setupDecision,
       undefined,
       'terminal_context_menu',
-      `Fork of ${sourceWorktree.displayName || forkName}`,
+      forkDisplayName,
       undefined,
       undefined,
       undefined,

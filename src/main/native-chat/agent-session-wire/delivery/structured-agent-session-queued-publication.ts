@@ -274,14 +274,15 @@ export async function readQueuePublication(
       !queuePauseLiftOnItsWay(
         resumable,
         sending,
+        // Only the person's send lifts a Stop or restart hold; pending mail cannot hide the bar.
         (submission) =>
-          resumable.reason !== 'stopped' || journalSubmissionIsPersonal(personal, submission)
+          resumable.reason === 'failed' || journalSubmissionIsPersonal(personal, submission)
       )
         ? resumable
         : null
     const working = input.work.activeTurnId() !== null || state.owedEnteredSubmissions.length > 0
     const queuePause =
-      pause?.reason === 'stopped' || (pause?.reason === 'failed' && !working)
+      pause && pause.reason !== 'cleared' && (pause.reason !== 'failed' || !working)
         ? { reason: pause.reason }
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null

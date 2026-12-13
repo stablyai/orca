@@ -6,6 +6,9 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable
 } from '../../../../shared/runtime/bun-compiled-executable'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
@@ -40,6 +43,8 @@ const WORKER_ENV_ALLOWLIST = [
   // Windows profile folders (paths, not credentials): the `orca` CLI finds the running app under %APPDATA%.
   'APPDATA',
   'LOCALAPPDATA',
+  // Windows OpenSSH exits at startup without %ProgramData%.
+  'PROGRAMDATA',
   // The profile Orca runs from (a path, not a credential), so a worker's `orca` CLI reaches this app.
   'ORCA_USER_DATA_PATH',
   // The user's TLS trust settings (paths and a flag, not credentials), so corporate CAs verify
@@ -92,4 +97,26 @@ export function buildPluginWorkerEnv(
 export function pluginWorkerEnv(): Record<string, string> {
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
   return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+}
+
+export function resolvePluginHostAotLaunch(): {
+  program: string
+  args: string[]
+  env: Record<string, string>
+  serialization: 'json' | 'advanced'
+} | null {
+  const desktopAotRuntime = isBunAotExecutable() ? null : resolveDesktopBunAotRuntimePath()
+  const program = isBunAotExecutable() ? process.execPath : desktopAotRuntime
+  if (!program) {
+    return null
+  }
+  const env = pluginWorkerEnv()
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  return {
+    program,
+    args: buildOrcaInternalChildArgs('plugin-host-entry'),
+    env,
+    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization: desktopAotRuntime ? 'json' : 'advanced'
+  }
 }

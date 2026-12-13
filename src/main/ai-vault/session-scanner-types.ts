@@ -104,6 +104,12 @@ export type FileWithMtime = {
   nlink?: number
 }
 
+/** Takes files past a scan's `limit` instead of keeping them; `settle` applies its backpressure. */
+export type UnlimitedOverflowSink = {
+  add(file: FileWithMtime): void
+  settle(): Promise<void>
+}
+
 /** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
 export function fileVersionStamp(
   file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>

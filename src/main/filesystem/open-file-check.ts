@@ -163,17 +163,21 @@ async function findFiles(
 }
 
 // Linux can't be told reliably: an undumpable process (Codex is one) hides its descriptors, and
-// another PID or mount namespace hides the process itself. So the answer there is always unknown.
+// another PID or mount namespace hides the process itself. Bun on Windows ignores the no-sharing
+// flag and opens a held file anyway. So the answer there is always unknown.
+export function canFindOpenFiles(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'darwin' || (platform === 'win32' && !process.versions.bun)
+}
+
 function openOnThisPlatform(): (
   targets: Target[],
   shouldStop: () => boolean,
   signal?: AbortSignal
 ) => Promise<Set<string> | null> {
-  return process.platform === 'win32'
-    ? openOnWindows
-    : process.platform === 'linux'
-      ? async () => null
-      : openOnMac
+  if (!canFindOpenFiles()) {
+    return async () => null
+  }
+  return process.platform === 'win32' ? openOnWindows : openOnMac
 }
 
 /**

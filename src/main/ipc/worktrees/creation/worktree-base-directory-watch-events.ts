@@ -22,6 +22,31 @@ export type ActiveWatch = WorktreeBaseNotificationWatch & {
   watcherFailureRefresh: WorktreeWatcherFailureRefreshCooldown
 }
 
+const gitCommonWatchByRepoId = new Map<string, ActiveWatch>()
+
+export function updateGitCommonWatchIndex(watch: ActiveWatch, add: boolean): void {
+  if (watch.kind !== 'git-common') {
+    return
+  }
+  for (const repoId of watch.repos.keys()) {
+    if (add) {
+      gitCommonWatchByRepoId.set(repoId, watch)
+    } else if (gitCommonWatchByRepoId.get(repoId) === watch) {
+      gitCommonWatchByRepoId.delete(repoId)
+    }
+  }
+}
+
+export function isLiveNativeGitCommonWatchRepo(repoId: string): boolean {
+  const watch = gitCommonWatchByRepoId.get(repoId)
+  return (
+    watch !== undefined &&
+    !watch.disposed &&
+    watch.subscription.isNativeLive?.() === true &&
+    !watch.mainWindow.isDestroyed()
+  )
+}
+
 export function handleLocalWatchEvents(
   watch: ActiveWatch,
   error: Error | null,

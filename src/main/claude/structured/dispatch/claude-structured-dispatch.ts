@@ -1,3 +1,5 @@
+import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
+import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
@@ -19,7 +21,8 @@ import {
   claudeDispatchInvokesSlashCommand,
   claudeDispatchRenamesSession,
   claudeDispatchMessageContent,
-  claudeDispatchRejection
+  claudeDispatchRejection,
+  rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
@@ -144,6 +147,7 @@ export async function dispatchClaudeTurn(
   let content: unknown[]
   try {
     content = await claudeDispatchMessageContent(input.body)
+    rejectClaudeBuiltinReset(content, session.commands)
   } catch (error) {
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
   }
@@ -163,6 +167,10 @@ export async function dispatchClaudeTurn(
   }
   // Classify the mapped trailing prompt so command detection matches what Claude receives.
   const acceptsResult = claudeDispatchInvokesSlashCommand(content)
+  // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
+  // send that never reached Claude.
+  const appContext = acceptsResult ? null : peekMcpAppModelContext(input.sessionId)
+  content = withClaudeMcpAppContext(content, appContext?.text)
   const sentUuid =
     input.sentUuid ??
     (input.sessionId && input.clientMessageId
@@ -262,6 +270,7 @@ export async function dispatchClaudeTurn(
     if (waiter.settledUuid) {
       const uuid = await replay.promise
       if (uuid) {
+        appContext?.delivered()
         return {
           state: 'accepted',
           providerIdentity: { provider: 'claude', sessionId: session.providerSessionId, uuid }
@@ -282,8 +291,10 @@ export async function dispatchClaudeTurn(
       retireWaiter(session, waiter)
       waiter.resolve(null)
     }
+    appContext?.delivered()
     return { state: 'unknown', reason: dispatchWriteOutcomeUnknownReason(error) }
   }
+  appContext?.delivered()
   // Admit on write: an echo may wait for the current turn; replay settles delivery later.
   return { state: 'admitted' }
 }

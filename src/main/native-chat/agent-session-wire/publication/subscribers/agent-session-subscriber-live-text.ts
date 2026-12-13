@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
@@ -197,7 +198,8 @@ function liveTextOf(
 ): readonly AgentJournalRenderItem[] {
   const { takes, ...readers } = subscriberLiveTextReaders(subscriber)
   const scoped = (id: string) => only?.().has(id) !== false && takes?.(id) !== false
-  return port.hooks.readLiveText?.(subscriber.sessionId, { ...readers, takes: scoped }) ?? []
+  const rows = port.hooks.readLiveText?.(subscriber.sessionId, { ...readers, takes: scoped }) ?? []
+  return subscriber.scope === 'own-agent' ? rows.filter(isRootAgentJournalItem) : rows
 }
 
 /** A phone page is already sized to its frame and never re-split, so its live rows follow as a batch. */
@@ -279,6 +281,9 @@ export async function publishSubscriberLiveText(
     const rows: SubscriberLiveRow[] = []
     const fresh: SubscriberLiveRow[] = []
     for (const source of items) {
+      if (subscriber.scope === 'own-agent' && !isRootAgentJournalItem(source)) {
+        continue
+      }
       // Rechecked as it is sent: a viewer may have said it is hidden while this waited in its lane.
       if (isAppendOnlyLiveRow(source) && (!subscriber.holdsTextBase || !shownViewer(subscriber))) {
         continue
