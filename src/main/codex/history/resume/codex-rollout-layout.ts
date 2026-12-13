@@ -1,6 +1,9 @@
 import { realpath } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
-import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isWindowsAbsolutePathLike,
+  relativePathInsideRoot
+} from '../../../../shared/file-access/cross-platform-path'
 
 /**
  * Codex archives a rollout idle 7+ days as a flat `.jsonl.zst` in `archived_sessions`, a sibling of
@@ -92,7 +95,9 @@ export function claimsCodexRolloutLayout(transcriptPath: string | undefined): bo
   if (!persistedPath) {
     return false
   }
-  const slashPath = persistedPath.replace(/\\/g, '/')
+  const slashPath = isWindowsAbsolutePathLike(persistedPath)
+    ? persistedPath.replace(/\\/g, '/')
+    : persistedPath
   return (
     CODEX_ROLLOUT_LAYOUT_PATH.test(slashPath) ||
     /(?:^|\/)archived_sessions\/rollout-[^/]+\.jsonl(?:\.zst)?$/i.test(slashPath)

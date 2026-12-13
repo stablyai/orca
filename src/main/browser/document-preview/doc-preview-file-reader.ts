@@ -3,7 +3,8 @@ import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runt
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
 import { FONT_FILE_MIME_TYPES } from '../../../shared/file-preview/font-file-extensions'
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
-import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { isDocPreviewHtmlPath } from '../../../shared/document-preview/doc-preview-file-access'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import {
   resolveDocPreviewAuthorityPaths,
@@ -24,8 +25,10 @@ import {
   readGrantedDocPreviewFileInChunks,
   readRuntimeDocPreviewFileInChunks,
   RUNTIME_TOO_LARGE_ERROR,
+  type DocPreviewHtmlSource,
   type DocPreviewMediaRequest,
-  type DocPreviewMediaSource
+  type DocPreviewMediaSource,
+  type PagedDocPreviewFile
 } from './doc-preview-ranged-read'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
@@ -47,6 +50,7 @@ function isTooLargeReadError(error: unknown): boolean {
 
 export type DocPreviewReadOutcome =
   | { ok: true; bytes: Buffer; contentType: string }
+  | { ok: true; html: DocPreviewHtmlSource; contentType: string }
   | { ok: true; media: DocPreviewMediaSource; contentType: string }
   | { ok: false; status: number; reason: DocPreviewFileFailureReason; message: string }
 
@@ -103,6 +107,21 @@ const UNSUPPORTED_ASSET_OUTCOME: DocPreviewReadOutcome = {
   status: 415,
   reason: 'unsupported-asset',
   message: UNSERVABLE_ASSET_PREVIEW_MESSAGE
+}
+
+function toPagedOutcome(file: PagedDocPreviewFile, contentType: string): DocPreviewReadOutcome {
+  if ('html' in file) {
+    // Reject a short probe before the browser can start interpreting the document.
+    if (file.html.first.length < BINARY_PROBE_BYTES) {
+      return notFoundOutcome()
+    }
+    return isBinaryBuffer(file.html.first)
+      ? UNSUPPORTED_ASSET_OUTCOME
+      : { ok: true, html: file.html, contentType }
+  }
+  return !file.mimeType && isBinaryBuffer(file.bytes)
+    ? UNSUPPORTED_ASSET_OUTCOME
+    : { ok: true, bytes: file.bytes, contentType }
 }
 
 function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewReadOutcome {
@@ -208,6 +227,7 @@ export async function readDocPreviewFile(
   }
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
+  const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
   try {
     const runtimeOwner = grant.owner
     const terminalRead =
@@ -227,12 +247,10 @@ export async function readDocPreviewFile(
           const paged = await readGrantedDocPreviewFileInChunks(
             grant,
             grantedFile,
-            mediaRequest.signal
+            mediaRequest.signal,
+            streamHtml
           )
-          // The sniff the host applies to a whole text read.
-          return !paged.mimeType && isBinaryBuffer(paged.bytes)
-            ? UNSUPPORTED_ASSET_OUTCOME
-            : { ok: true, bytes: paged.bytes, contentType }
+          return toPagedOutcome(paged, contentType)
         }
       }
       const source = await openGrantedDocPreviewMedia(grant, grantedFile, mediaRequest).catch(
@@ -278,12 +296,11 @@ export async function readDocPreviewFile(
       const paged = await readRuntimeDocPreviewFileInChunks(
         grant,
         runtimeOwner.environmentId,
-        params
+        params,
+        mediaRequest.signal,
+        streamHtml
       )
-      // The sniff the host applies to a whole text read.
-      return !paged.mimeType && isBinaryBuffer(paged.bytes)
-        ? UNSUPPORTED_ASSET_OUTCOME
-        : { ok: true, bytes: paged.bytes, contentType }
+      return toPagedOutcome(paged, contentType)
     }
   } catch (error) {
     return isTooLargeReadError(error)

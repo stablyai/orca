@@ -16,7 +16,7 @@ function lastPathSegment(filePath: string): string {
 }
 
 // Codex archives idle rollouts as .jsonl.zst and restores the .jsonl on resume, so both names alias one rollout.
-function codexRolloutAliasName(fileName: string): string {
+export function codexRolloutAliasName(fileName: string): string {
   return fileName.endsWith('.zst') ? fileName.slice(0, -'.zst'.length) : fileName
 }
 

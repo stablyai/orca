@@ -50,11 +50,11 @@ export function uniqueNormalizedCmdJPaletteKeywords(values: readonly string[]): 
   return [...new Set(values.map(normalizeCmdJPaletteQuery).filter(Boolean))]
 }
 
-// Keep Unicode words so localized queries cannot silently bypass coverage requirements.
+// Keep whole Unicode words, vowel signs included (किताब), so localized queries cannot bypass coverage.
+const CMD_J_PALETTE_WORD_RE = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu
+
 export function tokenizeCmdJPaletteQuery(value: string): string[] {
-  return normalizeCmdJPaletteQuery(value)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
+  return normalizeCmdJPaletteQuery(value).match(CMD_J_PALETTE_WORD_RE) ?? []
 }
 
 // Reverse containment serves unsegmented Han/Kana/Hangul; Latin substring coincidences such as database/base must not score.

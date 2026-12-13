@@ -61,7 +61,7 @@ export function applySharedBotMine(
   read: number
 ): SharedBotHostEntry[] {
   const { store, held } = deps
-  held.applyMine(shares)
+  held.applyMine(shares, read)
   const listed = new Set(shares.map((share) => share.shareId))
   const gone = store.list().filter((entry) => !listed.has(entry.shareId))
   gone.forEach((entry) => deps.closeLink(entry.shareId))

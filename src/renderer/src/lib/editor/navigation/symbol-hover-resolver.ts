@@ -7,7 +7,8 @@ import {
   type ResolveDefinitionRequest,
   type SymbolDefinitionTarget
 } from './symbol-definition-resolver'
-import { isIdentifierAtPosition } from './tree-sitter-document-queries'
+import { isIdentifierAtPosition } from './navigation-worker-client'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 export type SymbolHoverPreview = {
   /** Declaration signature snippet (without body). */
@@ -87,7 +88,7 @@ export function extractDeclarationSnippet(
     if (remaining <= 0) {
       break
     }
-    const bounded = trimmed.length > remaining ? `${trimmed.slice(0, remaining)}…` : trimmed
+    const bounded = ellipsizeCodeUnits(trimmed, remaining)
     sigLines.push(bounded)
     totalChars += bounded.length
 
@@ -190,9 +191,7 @@ function cleanDocComment(lines: readonly string[]): string | null {
   if (!cleaned) {
     return null
   }
-  return cleaned.length > MAX_DOC_COMMENT_CHARS
-    ? `${cleaned.slice(0, MAX_DOC_COMMENT_CHARS)}…`
-    : cleaned
+  return ellipsizeCodeUnits(cleaned, MAX_DOC_COMMENT_CHARS)
 }
 
 function dedentLines(lines: readonly string[]): string[] {
@@ -257,6 +256,7 @@ export async function resolveSymbolHoverPreview(
   const targets = await resolveSymbolDefinitions(
     {
       ...request,
+      passive: true,
       disableWorkspaceSearch: true,
       stopIfCursorOnOwnDefinition: true
     },

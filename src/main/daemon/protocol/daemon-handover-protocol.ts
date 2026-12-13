@@ -50,6 +50,7 @@ export type ImportHandoverStateRequest = {
 export type ImportHandoverStateResult = {
   ok: true
   importedCount: number
+  failedCount?: number
 }
 
 export type CompleteHandoverRetirementRequest = {

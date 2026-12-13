@@ -108,16 +108,9 @@ export async function resolveTrustedCodexSessionResumeHome(args: {
   return (await resolveTrustedCodexSessionResume(args))?.homePath ?? null
 }
 
-export async function resolveCodexSessionResumeProvenance(args: {
-  sessionId: string
-  transcriptPath: string | undefined
-  trustedCodexHomes: readonly string[]
-  getSelectedAccountCodexHome: () => string | null
-  systemCodexHomePath: string | null
-  sharedRuntimeCodexHomePath: string | null
-  fileIsRegular?: (filePath: string) => boolean
-  listSessionFiles?: (sessionsRoot: string) => AsyncIterable<string>
-}): Promise<
+export async function resolveCodexSessionResumeProvenance(
+  args: Parameters<typeof findTrustedCodexSessionResume>[0]
+): Promise<
   | { outcome: 'resume'; homePath: string; transcriptPath: string }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 > {

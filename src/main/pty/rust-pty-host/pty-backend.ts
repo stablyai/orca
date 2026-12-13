@@ -2,13 +2,14 @@ import type * as pty from 'node-pty'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { registerWslConsolePtyBackend } from '../../wsl/discovery/wsl-console-running-distros'
 import {
+  adoptDetachedRustPtyHost,
   connectCandidateRustPtyHost,
   raceWithAbortSignal,
   spawnNodePtyFallback
 } from './node-pty-fallback'
 import { isRustPtyHostEnabled, resolveRustPtyHostBinaryCandidates } from './rust-pty-binary-path'
 import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty-host-endpoint'
-import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
+import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
 import {
   classifyRustPtyHostLaunchError,
   isRustPtyHostStartupTimeoutError,
@@ -224,28 +225,16 @@ export async function adoptSharedRustPtyHostClient(
     }
     await sharedClient.detach()
   }
-  let client: RustPtyHostClient | null = null
-  client = await RustPtyHostClient.connectDetached({
+  const client = await adoptDetachedRustPtyHost({
     endpoint,
     binaryPath: options?.binaryPath,
     claimController: options?.claimController ?? true,
     startBuffered: options?.startBuffered ?? true,
-    onClosed: () => {
-      if (client) {
-        clearSharedClient(client)
-      }
+    onClosed: clearSharedClient,
+    notifyHostControllerChange: async (pid) => {
+      await notifyHostControllerChange(pid)
     }
   })
-  try {
-    await notifyHostControllerChange(client.hostPid)
-    if (client.isClosed) {
-      throw new Error('Adopted detached Rust PTY host closed before controller setup completed')
-    }
-  } catch (error) {
-    await client.detach().catch(() => {})
-    await notifyHostControllerChange(null)
-    throw error
-  }
   sharedClient = client
   failedBinaryUntil = 0
   return client

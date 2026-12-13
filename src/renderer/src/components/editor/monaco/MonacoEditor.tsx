@@ -45,6 +45,8 @@ import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-u
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useTranslate } from '@/i18n/use-translate'
 import { JsonSchemaProblems } from './JsonSchemaProblems'
+import { VimStatusBar } from './VimStatusBar'
+import { appStoreActions } from '@/store/actions'
 
 type MonacoEditorProps = {
   fileId: string
@@ -104,8 +106,8 @@ export default function MonacoEditor({
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
   const languageRef = useRef(language)
   useEffect(
-    () => applyModelLanguage([mountedEditor?.getModel()], language),
-    [mountedEditor, language]
+    () => applyModelLanguage([mountedEditor?.getModel()], language, filePath),
+    [mountedEditor, language, filePath]
   )
   const unregisterFileSearchSelectionRef = useRef<(() => void) | null>(null)
   const { setupCopy, toastNode } = useContextualCopySetup()
@@ -123,8 +125,8 @@ export default function MonacoEditor({
   const selectionClipboard = useAppStore(
     (s) => s.settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
   )
-  const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
-  const setEditorCursorLine = useAppStore((s) => s.setEditorCursorLine)
+  const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
+  const setEditorCursorLine = appStoreActions.setEditorCursorLine
   const typography = useEditorTypography()
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
@@ -370,7 +372,11 @@ export default function MonacoEditor({
   return (
     <div
       ref={editorContainerRef}
-      className={autoHeight ? 'relative' : `relative h-full ${MONACO_CARD_INSET_CLASS}`}
+      className={
+        autoHeight
+          ? 'relative'
+          : `relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] ${MONACO_CARD_INSET_CLASS}`
+      }
       style={renderedEditorHeight === null ? undefined : { height: renderedEditorHeight }}
     >
       <MonacoMarkdownAnnotationOverlay
@@ -397,6 +403,9 @@ export default function MonacoEditor({
         saveViewState={false}
         keepCurrentModel
       />
+      {!readOnly && !autoHeight && mountedEditor && (
+        <VimStatusBar editor={mountedEditor} onSave={onSave} />
+      )}
 
       {toastNode}
       {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
