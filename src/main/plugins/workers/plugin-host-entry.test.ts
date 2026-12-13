@@ -127,7 +127,17 @@ describe('plugin host entry after its parent dies', () => {
     intermediate.kill('SIGKILL')
     await parentExit
     await writeFile(markers.parentKilled, '')
-    const exitCode = await vi.waitFor(() => readFile(markers.exit, 'utf8'), { timeout: 5000 })
+    const exitCode = await vi.waitFor(
+      async () => {
+        const code = await readFile(markers.exit, 'utf8')
+        // writeFileSync creates the file before it writes the code, so an empty read is too early.
+        if (code === '') {
+          throw new Error('exit marker not written yet')
+        }
+        return code
+      },
+      { timeout: 5000 }
+    )
     return { exitCode, cleanup: await readFile(markers.cleanup, 'utf8').catch(() => null) }
   }
 

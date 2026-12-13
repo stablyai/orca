@@ -162,23 +162,31 @@ export function homesFollowed(
   return kept.length > 0 ? Object.fromEntries(kept) : undefined
 }
 
-/** Applies follow-entry changes to the stored bot, under the controller's write order. */
+/** Applies each bot's follow-entry changes in one save, under the controller's write order. */
 export function saveHomePermissionFollowed(
   deps: {
     getStore: () => RuntimeStore | null
     notifyBotsWritten: (catalogChanged: boolean) => void
   },
-  botId: string,
-  changes: BotHomeFollowChanges
+  changesByBot: ReadonlyMap<string, BotHomeFollowChanges>
 ): void {
   const store = requireBotStore(deps.getStore())
-  const bot = store.getBots().find((entry) => entry.id === botId)
-  if (!bot) {
-    return
+  const pending = new Map(changesByBot)
+  const changed: Bot[] = []
+  const now = Date.now()
+  for (const bot of store.getBots()) {
+    const changes = pending.get(bot.id)
+    if (!changes) {
+      continue
+    }
+    pending.delete(bot.id)
+    const next = homesFollowed(bot, changes)
+    if (JSON.stringify(next) !== JSON.stringify(bot.homePermissionFollowed)) {
+      changed.push({ ...bot, homePermissionFollowed: next, updatedAt: now })
+    }
   }
-  const next = homesFollowed(bot, changes)
-  if (JSON.stringify(next) !== JSON.stringify(bot.homePermissionFollowed)) {
-    store.saveBot({ ...bot, homePermissionFollowed: next, updatedAt: Date.now() })
+  if (changed.length > 0) {
+    store.saveBot(...changed)
     deps.notifyBotsWritten(false)
   }
 }

@@ -18,6 +18,7 @@ import {
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 
 describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
@@ -473,5 +474,36 @@ describe('Co-worker review regression invariants', () => {
       jHost
     )
     expect(unnamedRejected).toEqual([])
+  })
+
+  it('classifies decorated Python class methods as method, not function', async () => {
+    const pySrc = [
+      '@cache',
+      'def top_helper():',
+      '    return 1',
+      '',
+      '@dataclass',
+      'class Service:',
+      '    @property',
+      '    def status(self):',
+      '        @wrap',
+      '        def inner_helper():',
+      '            return 2',
+      '        return inner_helper()',
+      '',
+      '    @trace',
+      '    @classmethod',
+      '    async def fetch(cls):',
+      '        return cls()',
+      ''
+    ].join('\n')
+
+    const symbols = await findAllDefinitionsInText('python', pySrc)
+    const kinds = new Map(symbols.map((s) => [s.name, s.kind]))
+    expect(kinds.get('Service')).toBe('class')
+    expect(kinds.get('status')).toBe('method')
+    expect(kinds.get('fetch')).toBe('method')
+    expect(kinds.get('top_helper')).toBe('function')
+    expect(kinds.get('inner_helper')).toBe('function')
   })
 })
