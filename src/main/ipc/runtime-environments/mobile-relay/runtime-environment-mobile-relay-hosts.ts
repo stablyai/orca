@@ -20,6 +20,7 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
   onWslHostStatusesChanged
@@ -62,6 +63,11 @@ export function retireMobileDesktopRelayEnvironment(environmentId: string): void
 const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
   recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
+}
+// A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
+const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
+  ...PHONE_CALL_PREPARATION,
+  background: true
 }
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
@@ -121,7 +127,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
-            ? { wslDistro: environment.orcadDeployment.distro }
+            ? {
+                wslDistro: environment.orcadDeployment.distro,
+                // Listed ready, as a phone's own call may wake it; clients follow it only awake.
+                ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
+              }
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
@@ -136,14 +146,14 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal) => {
+    resolve: async (environmentId, openingMethod, signal, openingBackground) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        PHONE_CALL_PREPARATION,
+        openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION,
         openingMethod,
         signal
       )
@@ -169,6 +179,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         undefined,
         {
           preparation: PHONE_CALL_PREPARATION,
+          ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId
             ? { expectedEnvironmentRuntimeId: options.expected.runtimeId }

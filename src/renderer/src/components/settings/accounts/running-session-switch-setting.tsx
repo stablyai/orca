@@ -1,3 +1,4 @@
+import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
@@ -43,14 +44,7 @@ export function RunningSessionSwitchSetting({
       forceVisible
       title={title}
       description={description}
-      keywords={[
-        ...(copy.agent === 'antigravity' ? ['antigravity', 'agy'] : ['claude']),
-        'account',
-        'switch',
-        'restart',
-        'running',
-        'session'
-      ]}
+      keywords={getRunningSessionSwitchSearchEntries()[copy.agent].keywords}
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
     >
       <div className="min-w-0 flex-1 basis-64 space-y-0.5">

@@ -29,6 +29,10 @@ vi.mock('@/lib/bot-lark-state', () => ({
   refreshBotLark: vi.fn().mockResolvedValue(undefined)
 }))
 
+vi.mock('@/lib/bot-catalog', () => ({
+  refreshBotHost: vi.fn().mockResolvedValue(undefined)
+}))
+
 vi.mock('@/lib/connector-setup-open', () => ({
   useConnectorSetupOpen: () => undefined
 }))

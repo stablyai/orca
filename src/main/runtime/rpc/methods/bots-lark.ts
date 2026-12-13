@@ -20,7 +20,12 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
 import { larkConnectorOn } from '../../../lark/lark-switch'
+import {
+  LarkCredentialStore,
+  type LarkAppCredentialInput
+} from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
@@ -39,15 +44,13 @@ import { defineMethod } from '../core'
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
 
-async function withHost<T>(
-  context: RpcContext,
-  run: (host: LarkHostService) => Promise<ConnectorLarkResult<T>>
-): Promise<ConnectorLarkResult<T>> {
-  if (!larkConnectorOn() || !context.runtime.larkHost) {
-    return fail(BOT_LARK_OFF)
-  }
-  return run(context.runtime.larkHost)
-}
+const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>({
+  offError: BOT_LARK_OFF,
+  isEnabled: larkConnectorOn,
+  getHost: (ctx) => ctx.runtime.larkHost,
+  getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
+  overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
+})
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -56,7 +59,11 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: null,
     handler: (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
-      withHost(ctx, async (host) => ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) }))
+      larkRpc.readState(
+        ctx,
+        async (host) => ({ apps: (await host.listAppStates()).map(toLarkAppStatus) }),
+        { apps: [] }
+      )
   }),
   defineMethod({
     name: 'bots.lark.startQr',
@@ -64,7 +71,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
-      withHost(ctx, async () => {
+      larkRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
         return bot ? startLarkQrSession(botId, bot.name, region) : fail('bot_not_found')
       })
@@ -75,8 +82,8 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkQrSession,
     handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> =>
-      withHost(ctx, (host) =>
-        pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId)
+      larkRpc.withSetupHost(ctx, (host, recovery) =>
+        pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId, recovery)
       )
   }),
   defineMethod({
@@ -85,7 +92,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkQrSession,
     handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
-      withHost(ctx, async () => {
+      larkRpc.withSetupHost(ctx, async () => {
         cancelLarkQrSession(sessionId)
         return ok(undefined)
       })
@@ -96,12 +103,26 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkConnectManual,
     handler: (params, ctx): Promise<ConnectorLarkResult<ConnectorLarkManualConnectResult>> =>
-      withHost(ctx, async (host) => {
+      larkRpc.withSetupHost(ctx, async (host, recovery) => {
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
         const bots = ctx.runtime.bots.list()
-        if (!bots.some((bot) => bot.id === params.botId)) {
+        const targetBot = bots.find((bot) => bot.id === params.botId)
+        if (!targetBot) {
           return fail('bot_not_found')
+        }
+        let existingApp: ReturnType<typeof botLarkApps>[number] | undefined
+        if (params.replaceAppId) {
+          if (params.replaceAppId !== params.appId) {
+            return fail('app_id_mismatch')
+          }
+          existingApp = botLarkApps(targetBot).find((app) => app.appId === params.replaceAppId)
+          if (!existingApp) {
+            return fail('app_not_found')
+          }
+          if (existingApp.region !== params.region) {
+            return fail('region_mismatch')
+          }
         }
         if (
           bots.some(
@@ -119,7 +140,17 @@ export const BOT_LARK_METHODS = [
           const res = await saveAndConnectLarkApp(
             host,
             (id, u) => ctx.runtime.bots.update(id, u),
-            params
+            {
+              ...params,
+              ...(!host && existingApp
+                ? {
+                    ownerOpenId: existingApp.ownerOpenId,
+                    ownerName: existingApp.ownerName,
+                    tenantName: existingApp.tenantName
+                  }
+                : {})
+            },
+            recovery
           )
           if (res.status === 'auth_error') {
             return ok(res)
@@ -146,7 +177,7 @@ export const BOT_LARK_METHODS = [
     ): Promise<
       ConnectorLarkResult<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>
     > =>
-      withHost<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>(
+      larkRpc.withHost<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>(
         ctx,
         async (host) => {
           const cred = await host.credentialStore.getApp(appId)
@@ -169,7 +200,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkCheckApprovalResult>> =>
-      withHost(ctx, async (host) => {
+      larkRpc.withHost(ctx, async (host) => {
         const cred = await host.credentialStore.getApp(appId)
         if (!cred) {
           return fail('app_not_found')
@@ -213,7 +244,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      withHost(ctx, async (host) =>
+      larkRpc.withHost(ctx, async (host) =>
         ok({ people: await listLarkCandidatePeople(host, appId, query) })
       )
   }),
@@ -223,7 +254,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkDisconnect,
     handler: ({ botId, appId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
-      withHost(ctx, async (host) => {
+      larkRpc.withHost(ctx, async (host) => {
         const cred = await host.credentialStore.getApp(appId)
         if (cred && cred.botId !== botId) {
           return fail('app_not_found')
@@ -249,7 +280,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkDiagnosticsResult>> =>
-      withHost(ctx, async (host) => {
+      larkRpc.withHost(ctx, async (host) => {
         const app = (await host.listAppStates()).find((entry) => entry.appId === appId)
         if (!app) {
           return fail('app_not_found')

@@ -1,3 +1,4 @@
+import { getAccountsGeminiSearchEntries } from '../accounts-gemini-search'
 import { translate } from '../../../../i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'
 import { Label } from '../../../ui/label'
@@ -39,15 +40,7 @@ export function renderGeminiAccountsSection(
           'auto.components.settings.AccountsPane.d676c41fc6',
           'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.'
         )}
-        keywords={[
-          'gemini',
-          'cli',
-          'oauth',
-          'credentials',
-          'experimental',
-          'rate limit',
-          'status bar'
-        ]}
+        keywords={getAccountsGeminiSearchEntries()[0]?.keywords}
         className="flex items-center justify-between gap-4 py-3"
       >
         <div className="space-y-0.5">

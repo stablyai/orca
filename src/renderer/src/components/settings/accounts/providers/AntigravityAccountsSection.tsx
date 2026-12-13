@@ -1,3 +1,4 @@
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
@@ -224,7 +225,9 @@ export function AntigravityAccountsSection({
           if (mounted.current && !keepShown && action !== 'Select') {
             setActionError({
               message:
-                cause instanceof Error ? cause.message : 'Antigravity account action failed.',
+                cause instanceof Error
+                  ? hostRpcErrorText(cause, t)
+                  : 'Antigravity account action failed.',
               accountId: accountId ?? null
             })
           }

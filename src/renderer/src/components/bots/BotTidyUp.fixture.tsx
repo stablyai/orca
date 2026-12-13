@@ -66,7 +66,7 @@ const RUN_WITH_TIDIED: NonNullable<BotTidyUpView['last']> = {
 }
 
 const VIEW: BotTidyUpView = {
-  setting: { on: true, every: 'night' },
+  setting: { on: true, every: 'night', at: '03:00' },
   last: RUN,
   running: false,
   turnedOff: null,
@@ -167,7 +167,7 @@ export const turnedOff = defineFixture({
   width: 860,
   setup: stubTidyUp({
     ...VIEW,
-    setting: { on: false, every: 'night' },
+    setting: { on: false, every: 'night', at: '03:00' },
     turnedOff: "The last tidy-up didn't reply with a new MEMORY.md."
   }),
   render: () => (

@@ -61,4 +61,11 @@ describe('resolvePlainFolderTaskRootPath', () => {
       branchName: 'UI-UX-fix'
     })
   })
+
+  it('keeps the workspace folder independent of reserved branch component suffixes', async () => {
+    await expect(resolveTaskNames('release.lock/handoff.lock')).resolves.toEqual({
+      folder: 'release.lock-handoff.lock',
+      branchName: 'release-lock/handoff-lock'
+    })
+  })
 })

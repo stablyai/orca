@@ -235,7 +235,6 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const normalizedCurrentRel = request.relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const includePattern = getFamilyIncludePattern(grammar.family)
   const searchResult = await host
     .searchFiles(
@@ -245,7 +244,7 @@ export async function resolveSymbolDefinitions(
         caseSensitive: true,
         wholeWord: true,
         includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
+        excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
         maxResults: MAX_RIPGREP_RESULTS,
         searchLane: 'navigation'
       },

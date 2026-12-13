@@ -1,3 +1,4 @@
+import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -33,7 +34,7 @@ import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/li
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
-  AgentSessionAccountHome,
+  AgentSessionAccountHome as AccountHome,
   SwitchAccountHomeResolver
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
@@ -124,7 +125,7 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   /** Launch-time permission mode, memory-only (updated if a first-start Auto falls back to Ask). */
   permissionMode?: AgentChatPermissionChoice
   /** The account home it was launched under, in memory only; absent when its adapter reports none. */
-  readonly accountHome?: AgentSessionAccountHome
+  readonly accountHome?: AccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
   readonly accountKey?: string
   /** The launch source that may publish observations for this child. */
@@ -184,6 +185,7 @@ export type StructuredAgentSessionHostSession = {
 }
 
 export type StructuredAgentSessionHostDeps = {
+  bindWorkerRuntime?: (id: string) => ((ran?: Record<string, string>) => void) | undefined
   readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
   /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
   sessionMembershipCurrent?: (sessionId: string) => boolean
@@ -230,7 +232,7 @@ export type StructuredAgentSessionHostDeps = {
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
-      home: AgentSessionAccountHome
+      home: AccountHome
     ) => Promise<UsageLimitAccountScope | undefined>
     /** Synchronous witness of every source `accountUsage` reads; an attribution holds while it does. */
     accountWitness?: (provider: AgentSessionRecord['provider']) => string
@@ -240,10 +242,7 @@ export type StructuredAgentSessionHostDeps = {
     /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
     normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
-    legacyHitAccountId?: (
-      record: AgentSessionRecord,
-      home: AgentSessionAccountHome
-    ) => string | undefined
+    legacyHitAccountId?: (record: AgentSessionRecord, home: AccountHome) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
     accountLabel?: (
       provider: AgentSessionRecord['provider'],
@@ -259,6 +258,8 @@ export type StructuredAgentSessionHostDeps = {
     isAutomaticAccountSwitchingOn?: () => boolean
     /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
     allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
+    /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */
+    isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -274,6 +275,8 @@ export type StructuredAgentSessionHostDeps = {
   onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Advisory tab-hidden notice; failures are logged. */
   onSessionTabHidden?: (sessionId: string, tabId?: string) => void
+  /** A permission pick committed, by `callerKey`; must not throw. */
+  onPermissionPicked?: (sessionId: string, callerKey: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */
   assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
   /** Where every failure the host carries on past is reported. Required: a host without one would
@@ -310,7 +313,7 @@ export type StructuredAgentSessionHostDeps = {
   launchAccountHome?: (
     record: AgentSessionRecord,
     purpose?: 'read' | 'identity'
-  ) => Promise<AgentSessionAccountHome | null>
+  ) => Promise<AccountHome | null>
   /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
    *  what its next launch would get; a chat that got none never refreshes for tools. */
   launchTools?: {

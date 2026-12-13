@@ -478,7 +478,6 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
-      "editAndResend": "编辑并重新发送",
       "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
@@ -630,9 +629,19 @@
       "reason": "原因： ",
       "denyAndSend": "拒绝并发送",
       "sendAndKeepPlanning": "发送并继续规划",
-      "declineWords": "或告诉 {{agent}} 改做什么…",
+      "declineWords": "改告诉 {{agent}}…",
       "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
-      "declineWordsHint": "你的说明将随「{{option}}」一起发送"
+      "declineWordsHint": "你的说明将随「{{option}}」一起发送",
+      "runCommandTitle": "运行此命令？",
+      "allowForSession": "本次会话允许",
+      "denyAndStop": "拒绝并停止",
+      "showAll": "显示全部",
+      "showMore": "更多",
+      "showLess": "收起",
+      "showMoreReason": "显示完整原因",
+      "showLessReason": "收起原因",
+      "declineWordsLabel": "拒绝并告诉 {{agent}} 改做什么",
+      "declineWordsPlanLabel": "继续规划并告诉 {{agent}} 要修改什么"
     },
     "promptCard": {
       "answerInTerminal": "在终端中回答",
@@ -1529,7 +1538,9 @@
     },
     "fileAttachment": {
       "attachFailed": "无法附加该文件",
-      "uploadFailed": "无法上传 {{name}}"
+      "uploadFailed": "无法上传 {{name}}",
+      "overLimit": "{{fileName}} 超过 {{max}} MB",
+      "thatFile": "该文件"
     },
     "promptSend": {
       "answerInTerminalView": "请在终端视图中回答此问题",
@@ -1544,6 +1555,12 @@
       "responseNotSent": "回复未发送",
       "responseNotSentDisconnected": "回复未发送（已断开连接）",
       "responseUnconfirmed": "回复未确认——重试前请先查看聊天"
+    },
+    "listHeader": {
+      "earlierUnavailable": "无法加载更早的消息。",
+      "loadEarlierFailed": "无法加载更早的消息",
+      "loadingEarlier": "正在加载更早的消息",
+      "tryAgain": "重试"
     }
   },
   "common": {
@@ -2215,6 +2232,28 @@
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
         "unread": "立即发送 · 等待读取"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "seconds": "{{seconds}} 秒"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "已添加 {{count}} 项",
+        "summaryAdded_other": "已添加 {{count}} 项",
+        "summaryChanges_one": "{{count}} 项变更",
+        "summaryChanges_other": "{{count}} 项变更",
+        "summaryNotesChanged_one": "{{count}} 条笔记已变更",
+        "summaryNotesChanged_other": "{{count}} 条笔记已变更",
+        "summaryRemoved_one": "已移除 {{count}} 项",
+        "summaryRemoved_other": "已移除 {{count}} 项",
+        "summarySeparator": "、",
+        "title": "记忆已更新"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "通用"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2440,6 +2479,54 @@
         "pageRouteGrantMissing": "此界面需要更新版本的应用",
         "pageRouteUnlisted": "主机的工作区不包含此界面"
       }
+    },
+    "analysis": {
+      "authRejected": "电脑在认证期间拒绝了此设备。",
+      "authRejectedNextStep": "请确认此设备仍处于配对状态；如果持续被拒绝，请重新配对。",
+      "beforeBoundary": "在{{boundary}}之前：{{likelyCause}}",
+      "boundaryAppResumed": "上次应用恢复前台",
+      "boundaryNetworkChanged": "上次网络变更",
+      "checkNetworkAndDesktop": "请检查局域网/VPN 网络，并确认电脑处于唤醒状态。",
+      "connectedHost": "已连接的主机",
+      "directTimeout": "已保存的直连端点在连接超时前没有响应。",
+      "handshakeTimeout": "端点已打开，但 Orca 加密握手未完成。",
+      "handshakeTimeoutNextStep": "请确认电脑正在运行兼容的 Orca 版本后重试。",
+      "healthy": "连接正常。",
+      "healthyViaPath": "通过 {{path}} 的连接正常。",
+      "keepOpenRetryAuto": "请保持 Orca 打开；恢复机制会自动重试。",
+      "livenessTimeout": "{{path}} 停止响应已认证的健康检查。",
+      "livenessTimeoutNextStep": "Orca 已关闭失效会话并开始恢复。",
+      "noActionNeeded": "无需操作。",
+      "pathLanDirect": "局域网/直连",
+      "pathTailscaleDirect": "Tailscale/直连",
+      "relayCredentialRefused": "Relay 拒绝了此设备的 Relay 凭据（关闭代码 {{code}}）。",
+      "relayCredentialRefusedNextStep": "请在电脑所在网络上连接一次以刷新 Relay 访问权限，或重新配对。",
+      "relayDialBeforeCell": "在 Relay 节点响应之前拨号失败。",
+      "relayDialClosedNextStep": "Relay 恢复重试期间请保持 Orca 打开。",
+      "relayDialClosedRetry": "Relay 以代码 {{code}} 关闭了拨号；恢复机制将重试。",
+      "relayHostOffline": "Relay 已响应，但电脑尚未连接到 Relay（关闭代码 {{code}}，主机离线）。",
+      "relayHostOfflineNextStep": "请确认电脑处于唤醒状态、Orca 正在运行，并且已登录 Orca Cloud。",
+      "relayPending": "已选择 Relay 恢复，但尚未记录更具体的失败原因。",
+      "relayPendingNextStep": "请保持此页面打开，以记录下一次恢复事件。",
+      "relayRecoveryInProgress": "Relay 恢复进行中；重试期间请保持 Orca 打开。",
+      "relayResumeRejected": "Relay 拒绝了已保存的续连凭据。",
+      "relaySessionFailed": "活动 Relay 会话意外关闭。",
+      "relaySessionFailedNextStep": "Orca 已启动 Relay 恢复；事件历史中包含节点关闭原因。",
+      "relayUnavailable": "Relay 服务暂时不可用。",
+      "relayUnavailableRetry": "Relay 服务暂时不可用，并要求 Orca 在 {{delay}} 后重试。",
+      "relayUnreachable": "手机无法连接到 Relay 节点（传输关闭代码 {{code}}）。",
+      "relayUnreachableNextStep": "请检查此手机的网络连接；Relay 恢复会自动重试。",
+      "repairPhone": "请重新配对此手机。",
+      "suspendedDial": "连接超时通知送达延迟；应用可能曾被系统挂起。",
+      "suspendedDialNextStep": "Orca 正在重新拨号以检查连接。重试期间请保持应用打开。",
+      "tailscaleTimeout": "已保存的 Tailscale 端点在连接超时前没有响应。",
+      "unknown": "无法从已记录的事件中确定单一失败原因。",
+      "unknownNextStep": "请在下一次连接尝试后重新运行诊断并复制报告。"
+    },
+    "hostReachability": {
+      "cannotReach": "无法连接到 {{host}}",
+      "cannotReachTailscale": "无法连接到 {{host}} — 请检查 Tailscale",
+      "invalidEndpoint": "无效端点"
     }
   },
   "dictation": {
@@ -2921,6 +3008,7 @@
       "updateComputerFirst": "请先更新 {{computer}}",
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
+      "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
       "updateInstructions": "更新说明："
     },
     "updateNotice": {
@@ -4402,9 +4490,11 @@
       "requestLimit": "Orca 已达到请求上限。"
     },
     "workerAutoClose": {
+      "badge": "工作者",
+      "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
-      "running": "完成 2 分钟后关闭",
-      "finished": "{{countdown}} 后关闭"
+      "running": "完成2分钟后关闭",
+      "finished": "{{countdown}}后关闭"
     },
     "terminalLayoutSheet": {
       "title": "终端布局",
@@ -4622,6 +4712,12 @@
       "runtimeIncompatible": "请在其主机的原生工作区中打开此聊天，然后重试。",
       "runtimeRepairRequired": "请检查主机上的项目运行时设置，为此聊天恢复原生 Windows 执行环境后再重试。",
       "sourceUnavailable": "请确认该聊天包含已保存的对话，并检查主机上的智能体命令和设置后重试。"
+    },
+    "terminal": {
+      "inputLabel": "终端输入"
+    },
+    "terminalSelection": {
+      "selectAll": "全选"
     }
   },
   "settings": {
@@ -4693,8 +4789,12 @@
       "troubleshooting": "故障排查",
       "voice": "语音"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "在聊天中打开智能体会话"
+    "defaultAgentView": {
+      "title": "智能体默认视图",
+      "chat": "聊天界面",
+      "tui": "TUI",
+      "chatDescription": "阅读排版清晰的消息和代码。",
+      "tuiDescription": "在终端中操控智能体。"
     },
     "menuScreen": {
       "privacyPolicy": "隐私政策",
@@ -5694,7 +5794,23 @@
     "itemComments": {
       "noComments": "暂无评论",
       "oneComment": "1 条评论",
-      "commentCount": "{{commentCount}} 条评论"
+      "commentCount": "{{commentCount}} 条评论",
+      "closeIssue": "关闭议题",
+      "closeMergeRequest": "关闭合并请求",
+      "closePullRequest": "关闭拉取请求",
+      "gitlabTodoKind": "{{target}} 待办",
+      "linearTicket": "Linear 工单",
+      "openInGitLab": "在 GitLab 中打开",
+      "openInJira": "在 Jira 中打开",
+      "openInLinear": "在 Linear 中打开",
+      "reopenIssue": "重新打开议题",
+      "reopenMergeRequest": "重新打开合并请求",
+      "reopenPullRequest": "重新打开拉取请求",
+      "resolvedReview": "已解决的评审",
+      "resolvedReviewThread": "已解决的评审主题",
+      "review": "评审",
+      "reviewThread": "评审主题",
+      "topLevelComment": "顶层评论"
     },
     "listState": {
       "loading": "正在加载任务…"
@@ -6084,6 +6200,29 @@
       "partialLoadFailed_other": "{{count}} 个仓库中有 {{failed}} 个加载失败。",
       "localHooks": "本地钩子",
       "repositoryHooks": "仓库钩子"
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "需要批准",
+        "assigned": "已指派",
+        "buildFailed": "构建失败",
+        "directlyAddressed": "直接提及",
+        "marked": "已标记",
+        "memberAccessRequested": "请求成员权限",
+        "mentioned": "已提及",
+        "mergeTrainRemoved": "已从合并队列移除",
+        "okToMerge": "可以合并",
+        "reviewRequested": "请求评审",
+        "reviewSubmitted": "已提交评审",
+        "unmergeable": "无法合并"
+      },
+      "status": {
+        "locked": "已锁定",
+        "restricted": "受限"
+      },
+      "target": {
+        "gitlabTodo": "GitLab 待办"
+      }
     }
   },
   "terminal": {
@@ -6828,8 +6967,6 @@
       "folder": "文件夹",
       "copyPath": "复制路径",
       "pathCopied": "路径已复制",
-      "tidyNightLine": "每晚凌晨 3 点之后",
-      "tidyWeekLine": "每周一次，凌晨 3 点之后",
       "withAccess": "{{service}} {{people}} 人有访问权限",
       "requests_one": "{{count}} 个请求",
       "requests_other": "{{count}} 个请求",
@@ -6862,7 +6999,9 @@
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
       "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
-      "backToAgent": "返回智能体和模型"
+      "backToAgent": "返回智能体和模型",
+      "tidyEveryDayLine": "每天 {{time}} 之后",
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之后"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -7472,12 +7611,8 @@
       "nowFailed": "无法开始整理。请重试",
       "undoSuperseded": "此次整理之后记忆已有变化，因此保持原样",
       "undoFailed": "无法撤销此次整理",
-      "everyNight": "每晚",
-      "everyWeek": "每周一次",
       "title": "记忆维护",
-      "on": "夜间整理记忆",
       "turnedOff": "连续 10 次整理失败后已关闭",
-      "every": "频率",
       "lastTidied": "上次整理",
       "never": "尚未整理",
       "tidying": "正在整理…",
@@ -7495,12 +7630,20 @@
       "summaryTitle": "上次整理",
       "undoStale": "此后又运行了一次更新的整理。请先查看再撤销",
       "backToTidyUp": "返回记忆维护",
-      "footerShort": "只会更改记忆文件。会消耗你的智能体套餐额度",
       "undoNoteShort": "将 MEMORY.md 恢复到这次整理之前的状态",
       "merged_one": "合并了 {{count}} 行重复内容",
       "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
       "moved_one": "已将 {{count}} 行旧内容移至归档",
-      "readChats_one": "读取了 {{count}} 个聊天"
+      "readChats_one": "读取了 {{count}} 个聊天",
+      "everyDay": "每天",
+      "everySevenDays": "每 7 天",
+      "everyDayAfter": "每天 {{time}} 之后",
+      "everySevenDaysAfter": "每 7 天 {{time}} 之后",
+      "usesComputerClock": "使用电脑时钟。",
+      "onLabel": "整理记忆",
+      "schedule": "计划",
+      "repeat": "重复",
+      "runAfter": "运行时间"
     },
     "search": {
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
@@ -8786,7 +8929,9 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "memoryIndex": "它的记忆索引，包含分享的笔记",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",
@@ -9608,5 +9753,20 @@
     "endpointLabel": {
       "unknown": "未知端点"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最强，适合最困难、耗时最长的任务",
+      "claudeHaiku": "速度最快，适合快速回答",
+      "claudeOpus": "最适合日常复杂任务",
+      "claudeSonnet": "高效处理日常例行任务",
+      "grok45": "较早期的 xAI 前沿模型",
+      "grok46": "xAI 的上一代前沿模型",
+      "grok47": "xAI 最新的前沿模型"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca 已移除此服务器。你的下一条消息将在不含此服务器的情况下重启聊天。",
+    "transcriptUnavailable": "无法获取对话记录"
   }
 }

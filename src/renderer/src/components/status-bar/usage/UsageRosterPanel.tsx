@@ -95,7 +95,7 @@ export function UsageRow({
           </span>
         </>
       ) : null}
-      {p.provider === 'antigravity' ? (
+      {p.provider === 'antigravity' && !p.usageMetadata?.chatBilledMethod ? (
         <span
           data-usage-placeholder=""
           className={cn(

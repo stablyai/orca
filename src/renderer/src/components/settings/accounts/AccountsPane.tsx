@@ -14,9 +14,8 @@ import {
   getAccountsLocationSearchEntries,
   getAccountsOpencodeSearchEntries
 } from './accounts-search'
-import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { AccountDirectory } from './account-directory'
+import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
+import { AccountDirectory, remoteAccountScopeNotice } from './account-directory'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
@@ -113,16 +112,6 @@ export function AccountsPane({
     ? accountRuntime.label
     : getRuntimeSentenceLabel(accountRuntime)
   const localAccountRuntimeSentenceLabel = getRuntimeSentenceLabel(localAccountRuntime)
-  // Reassure desktop users that remote scope did not delete local accounts (#8186); web clients cannot switch back to local accounts.
-  const remoteAccountScopeNotice =
-    isRemoteAccountScope && !isWebClientLocation() ? (
-      <ProviderHostScopeControl
-        labelPrefix={t('auto.components.settings.AccountsPane.accountScopePrefix', 'Account scope')}
-        scope={getRemoteAccountsPaneScope(remoteServerName, t)}
-        className="text-xs"
-      />
-    ) : null
-
   const roster = useAccountsPaneRoster(scopeEnvironmentId)
   const remoteRateLimits =
     scopeEnvironmentId && roster.ownerUsage?.environmentId === scopeEnvironmentId
@@ -258,7 +247,7 @@ export function AccountsPane({
     localAccountRuntimeSentenceLabel,
     isRemoteAccountScope,
     remoteServerName,
-    remoteAccountScopeNotice,
+    remoteAccountScopeNotice: remoteAccountScopeNotice(isRemoteAccountScope, remoteServerName, t),
     accountRuntime,
     accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,
@@ -330,17 +319,21 @@ export function AccountsPane({
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
-      <AntigravityAccountsSection
+      <SettingsSearchScope
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
-        owner={accountOwner}
-        accountSwitchingEnabled={accountOrder !== undefined}
-        reorderEnabled={automaticSwitching?.enabled === true}
-        pausedAccounts={automaticSwitching?.pausedAccounts}
-        target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
-        label={accountRuntimeSentenceLabel}
-        {...usage.antigravity}
-        ownerPlatform={accountOwnerPlatform}
-      />
+        entries={getAccountsAntigravitySearchEntries()}
+      >
+        <AntigravityAccountsSection
+          owner={accountOwner}
+          accountSwitchingEnabled={accountOrder !== undefined}
+          reorderEnabled={automaticSwitching?.enabled === true}
+          pausedAccounts={automaticSwitching?.pausedAccounts}
+          target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
+          label={accountRuntimeSentenceLabel}
+          {...usage.antigravity}
+          ownerPlatform={accountOwnerPlatform}
+        />
+      </SettingsSearchScope>
     ) : null,
     // A paired web client can't change its server's setting yet.
     !isWebClientLocation()
@@ -348,7 +341,9 @@ export function AccountsPane({
       : null,
     matches(getAccountsGrokSearchEntries()) ? (
       readsOwnerLocalAccounts ? (
-        <GrokAccountsSection key="grok" />
+        <SettingsSearchScope key="grok" entries={getAccountsGrokSearchEntries()}>
+          <GrokAccountsSection />
+        </SettingsSearchScope>
       ) : scopeEnvironmentId ? (
         <RemoteCliUsageAccountsSection
           key={`grok:${accountOwnerKey}`}

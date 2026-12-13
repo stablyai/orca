@@ -248,7 +248,7 @@ function ProjectPasteInput(props: Props): React.JSX.Element {
         </Button>
       </div>
       {props.pasteError ? (
-        <div className="mt-1 text-[11px] text-destructive">{props.pasteError}</div>
+        <div className="mt-1 text-[11px] text-destructive wrap-anywhere">{props.pasteError}</div>
       ) : null}
     </div>
   )

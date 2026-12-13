@@ -1,3 +1,6 @@
+import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
+import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +18,21 @@ import { appStoreActions } from '@/store/actions'
 import { HostAccountSignInPrompt } from './sign-in/HostAccountSignInPrompt'
 import { CodexLoginLinkNotice } from './codex/CodexLoginLinkNotice'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+
+export function remoteAccountScopeNotice(
+  isRemoteAccountScope: boolean,
+  remoteServerName: string | null,
+  t: ReturnType<typeof useTranslate>
+) {
+  // Reassure desktop users that remote scope did not delete local accounts (#8186); web clients cannot switch back to local accounts.
+  return isRemoteAccountScope && !isWebClientLocation() ? (
+    <ProviderHostScopeControl
+      labelPrefix={t('auto.components.settings.AccountsPane.accountScopePrefix', 'Account scope')}
+      scope={getRemoteAccountsPaneScope(remoteServerName, t)}
+      className="text-xs"
+    />
+  ) : null
+}
 
 function revealHeader(group: HTMLElement | null, focus: boolean) {
   requestAnimationFrame(() => {
