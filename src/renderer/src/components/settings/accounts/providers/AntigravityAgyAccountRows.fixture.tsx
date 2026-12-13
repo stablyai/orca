@@ -120,6 +120,20 @@ export const unifiedLoginSignedIn = defineFixture({
   render: () => rows({ ...unifiedLogin, chatUsesAgy: true }, { signIn: signInControls() })
 })
 
+export const unifiedLoginWithSelectedSavedAccount = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        ...unifiedLogin,
+        accounts: [saved],
+        selectedAccountId: saved.id,
+        chatUsesAgy: true
+      },
+      { signIn: signInControls() }
+    )
+})
+
 export const unifiedLoginSignedOut = defineFixture({
   width,
   render: () => rows({ ...unifiedLogin, chatAgySignedOut: true }, { signIn: signInControls() })
