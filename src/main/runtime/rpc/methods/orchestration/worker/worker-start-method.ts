@@ -85,7 +85,7 @@ export async function startWorker(
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
-  const selected = chooseWorkerLaunch(runtime, startParams, parentPermission, !!startFollowUp)
+  const selected = await chooseWorkerLaunch(ctx, startParams, parentPermission, !!startFollowUp)
   const input = checked ? { ...selected, origin: checked.origin } : selected
   const prepared = await prepareWorkerStart(input, ctx, startFollowUp)
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =

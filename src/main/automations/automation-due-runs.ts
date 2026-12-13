@@ -52,7 +52,7 @@ export async function runDueAutomations(input: {
       continue
     }
     try {
-      if (automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
+      if (automation.once && automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
         continue
       }
       await (automation.once

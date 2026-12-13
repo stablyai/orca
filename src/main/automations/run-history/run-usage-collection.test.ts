@@ -123,35 +123,38 @@ it("matches a chat run's Claude usage by the head of its record's provider handl
   })
 })
 
-it("matches a folder chat run's Codex usage by its record's thread id", async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
-  const record = agentSessionRecordFixture()
-  const view = agentSessionConversationView({
-    ...record,
-    provider: 'codex',
-    providerHandleChain: [
-      { ...record.providerHandleChain[0], handle: codexProviderHandle(BOT_CODEX_THREAD_ID) }
-    ]
-  })
-  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
-    getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
-    listRecords: () => [view]
-  })
-  const state = botRunCodexUsageState()
+it.each(['claude', 'codex'] as const)(
+  'attributes a Codex chat to its thread when the saved provider is %s',
+  async (agentId) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+    const record = agentSessionRecordFixture()
+    const view = agentSessionConversationView({
+      ...record,
+      provider: 'codex',
+      providerHandleChain: [
+        { ...record.providerHandleChain[0], handle: codexProviderHandle(BOT_CODEX_THREAD_ID) }
+      ]
+    })
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+      listRecords: () => [view]
+    })
+    const state = botRunCodexUsageState()
 
-  const usage = await collectAutomationRunUsage({
-    automation: { ...AUTOMATION, agentId: 'codex' },
-    run: CHAT_RUN,
-    claudeUsage: null,
-    codexUsage: {
-      getAutomationRunUsage: (input) =>
-        resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
-    }
-  })
+    const usage = await collectAutomationRunUsage({
+      automation: { ...AUTOMATION, agentId },
+      run: CHAT_RUN,
+      claudeUsage: null,
+      codexUsage: {
+        getAutomationRunUsage: (input) =>
+          resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
+      }
+    })
 
-  expect(usage).toMatchObject({
-    status: 'known',
-    providerSessionId: BOT_CODEX_THREAD_ID,
-    totalTokens: 1250
-  })
-})
+    expect(usage).toMatchObject({
+      status: 'known',
+      providerSessionId: BOT_CODEX_THREAD_ID,
+      totalTokens: 1250
+    })
+  }
+)

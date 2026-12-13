@@ -3,7 +3,8 @@ import type { AccountSwitchSettings } from './automatic-account-switch'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type {
   ProviderRateLimits,
-  RateLimitWindow
+  RateLimitWindow,
+  RateLimitBucket
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { validFallbacks, type BotAgentSetup } from '../../../shared/bots/bot-agent-setup'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
@@ -15,10 +16,12 @@ type LaunchSettings = ReturnType<Parameters<typeof botStartOptions>[0]>
 type Availability = 'spent' | 'room' | 'unknown'
 type Decision = 'primary' | 'defer' | BotAgentSetup
 
-function windows(reading: ProviderRateLimits, model?: string): RateLimitWindow[] {
+type SubscriptionWindow = RateLimitWindow & Pick<RateLimitBucket, 'remainingFraction'>
+
+function windows(reading: ProviderRateLimits, model?: string): SubscriptionWindow[] {
   if (reading.provider === 'antigravity') {
     // Other buckets on this login pay for different model families.
-    const result: RateLimitWindow[] = []
+    const result: SubscriptionWindow[] = []
     for (const id of ['gemini-weekly', 'gemini-5h']) {
       const matches = reading.buckets?.filter((b) => b.id === id)
       if (matches?.length !== 1) {
@@ -59,24 +62,48 @@ function subscription(
     return 'unknown'
   }
   const bands = windows(reading, botStartOptions(() => settings, setup, true).model)
-  if (
-    !bands.length ||
-    bands.some(
-      (w) =>
-        !Number.isFinite(w.usedPercent) ||
-        w.usedPercent < 0 ||
-        w.usedPercent > 100 ||
-        !Number.isFinite(w.windowMinutes) ||
-        w.windowMinutes <= 0 ||
-        w.resetsAt === null ||
-        !Number.isFinite(w.resetsAt) ||
-        w.resetsAt <= now ||
-        w.resetsAt > reading.updatedAt + (w.windowMinutes + 5) * 60000
-    )
-  ) {
+  if (!bands.length) {
     return 'unknown'
   }
-  return bands.some((w) => w.usedPercent === 100) ? 'spent' : 'room'
+  let spent = false
+  let incomplete = false
+  for (const w of bands) {
+    const at = w.observedAt ?? reading.updatedAt
+    const gemini = reading.provider === 'antigravity'
+    const fraction = gemini ? w.remainingFraction : undefined
+    if (
+      !Number.isFinite(w.usedPercent) ||
+      w.usedPercent < 0 ||
+      w.usedPercent > 100 ||
+      !Number.isFinite(w.windowMinutes) ||
+      w.windowMinutes <= 0 ||
+      !Number.isFinite(at) ||
+      at > reading.updatedAt ||
+      (fraction !== undefined && (!Number.isFinite(fraction) || fraction < 0 || fraction > 1))
+    ) {
+      return 'unknown'
+    }
+    if (now - at > STALE_THRESHOLD_MS || (w.resetsAt !== null && w.resetsAt <= now)) {
+      incomplete = true
+      continue
+    }
+    if (gemini && fraction === 1 && w.usedPercent === 0 && w.resetsAt === null) {
+      continue
+    }
+    if (
+      w.resetsAt === null ||
+      !Number.isFinite(w.resetsAt) ||
+      w.resetsAt > at + (w.windowMinutes + 5) * 60000
+    ) {
+      return 'unknown'
+    }
+    if (gemini && fraction === undefined && w.usedPercent === 100) {
+      incomplete = true
+      continue
+    }
+    spent ||= fraction !== undefined ? fraction === 0 : w.usedPercent === 100
+  }
+  return spent ? 'spent' : incomplete ? 'unknown' : 'room'
 }
 
 /** A missing reading cannot authorize a new provider or prove that every candidate is spent. */

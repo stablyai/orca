@@ -67,6 +67,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
           message: 'Missing --task or --spec'
         })
       }
+      if (params.on && (params.fallbackSetup || params.secondFallbackSetup)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['on'],
+          message: 'Subscription fallback requires a local worker. Omit --on or remove the backups.'
+        })
+      }
       if (params.task && params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

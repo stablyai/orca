@@ -1,3 +1,15 @@
+import { isWslUncPath } from '../../../../../../../shared/file-access/wsl-paths'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../../shared/execution-host/execution-host'
+import {
+  resolveLocalLaunchScopeRuntime,
+  resolveLocalProjectRuntimeForRepo
+} from '../../../../../../workspaces/execution-host/local-project-runtime-resolution'
+import type { OrchestrationEntryCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
+import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import {
   BotAgentSetupSchema,
   validFallbacks
@@ -9,17 +21,63 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { CoordinatorChatPermission } from './worker-chat-permission'
 import type { WorkerStartInput } from './worker-start-input'
 
+/** Never let the host's readings decide whether a WSL or remote project can run. */
+async function workerUsesHostSubscriptions(
+  runtime: OrcaRuntimeService,
+  params: WorkerStartInput,
+  caller: OrchestrationEntryCaller | undefined
+): Promise<boolean> {
+  const requestedWorktree = params.worktree ?? 'current'
+  const callerWorktreeId = await resolveDispatchCallerWorktreeId(runtime, params.from, caller)
+  const store = runtime.requireStore()
+  if (requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level') {
+    const target = await resolveWorkerWorktreeCreationTarget({
+      runtime,
+      requestedWorktree,
+      callerWorktreeId,
+      repo: params.repo
+    })
+    const repo = await runtime.showRepo(target.repoSelector)
+    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID || isWslUncPath(repo.path)) {
+      return false
+    }
+    const project = resolveLocalProjectRuntimeForRepo(store, repo)
+    return project
+      ? project.status === 'resolved' && project.runtime.kind !== 'wsl'
+      : process.platform !== 'win32'
+  }
+  const scope = await runtime.showTerminalWorkspaceLaunchScope(
+    requestedWorktree === 'current' ? `id:${callerWorktreeId}` : requestedWorktree
+  )
+  if (
+    scope.connectionId ||
+    isWslUncPath(scope.path) ||
+    (scope.repo && getRepoExecutionHostId(scope.repo) !== LOCAL_EXECUTION_HOST_ID) ||
+    (scope.folderWorkspace?.executionHostId &&
+      scope.folderWorkspace.executionHostId !== LOCAL_EXECUTION_HOST_ID)
+  ) {
+    return false
+  }
+  const project = resolveLocalLaunchScopeRuntime(store, scope)
+  return project
+    ? project.status === 'resolved' && project.runtime.kind !== 'wsl'
+    : process.platform !== 'win32'
+}
+
 function refuse(message: string): never {
   throw new OrchestrationError('invalid_argument', message, { effectsApplied: false })
 }
 
 /** Resolve before creating a task or worktree, leaving placement and worker permission checks intact. */
-export function chooseWorkerLaunch(
-  runtime: OrcaRuntimeService,
+export async function chooseWorkerLaunch(
+  {
+    runtime,
+    orchestrationCaller
+  }: { runtime: OrcaRuntimeService; orchestrationCaller?: OrchestrationEntryCaller },
   params: WorkerStartInput,
   permission: CoordinatorChatPermission | undefined,
   followUp: boolean
-): WorkerStartInput {
+): Promise<WorkerStartInput> {
   const { fallbackSetup: first, secondFallbackSetup: second, ...start } = params
   if (!first && !second) {
     return params
@@ -50,6 +108,9 @@ export function chooseWorkerLaunch(
     ) {
       refuse('Set a fallback model and optionally its effort.')
     }
+  }
+  if (!(await workerUsesHostSubscriptions(runtime, params, orchestrationCaller))) {
+    return start
   }
   const choice = chooseSubscription(runtime, primary.data, first, second)
   if (choice === 'primary') {

@@ -23,6 +23,15 @@ function decide(
   if (!fallback.success || (second && !second.success)) {
     return 'primary'
   }
+  // A bot switch can move an inherited primary onto one of the previously saved backups.
+  if (!target.agentSetup) {
+    if (primary.agent === fallback.data.agent) {
+      return second ? chooseSubscription(runtime, primary, second.data) : 'primary'
+    }
+    if (primary.agent === second?.data.agent) {
+      return chooseSubscription(runtime, primary, fallback.data)
+    }
+  }
   return chooseSubscription(runtime, primary, fallback.data, second?.data)
 }
 /** Leave the occurrence unclaimed so the next scheduler pass can see a replenished window.

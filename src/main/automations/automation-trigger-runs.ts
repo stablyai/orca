@@ -101,6 +101,10 @@ export async function runScheduledOccurrence(
     return
   }
 
+  // Keep the occurrence eligible only within its ordinary grace window.
+  if (!refusal && automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
+    return
+  }
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }

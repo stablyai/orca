@@ -62,11 +62,32 @@ it('uses the first available backup, checking only Gemini buckets on Antigravity
   usage.set('codex', reading('codex', 5))
   expect(choose()).toBe(codex)
   usage.set('codex', reading('codex', 100))
-  buckets[1].usedPercent = 100
+  Object.assign(buckets[1], { usedPercent: 0, remainingFraction: 1, resetsAt: null })
+  expect(choose()).toBe(gemini)
+  Object.assign(buckets[1], { ...windowAt(100), remainingFraction: 0.004 })
+  expect(choose()).toBe(gemini)
+  Object.assign(buckets[1], { remainingFraction: 0 })
   expect(choose()).toBe('defer')
   buckets.splice(1, 1)
   expect(choose()).toBe('primary')
   usage.set('claude', reading('claude', 12))
+  expect(choose()).toBe('primary')
+})
+
+it('separates stale windows from affirmative evidence of exhaustion', () => {
+  const exhausted = reading('claude', 100)
+  const backup = reading('codex', 20)
+  const usage = new Map([
+    ['claude', exhausted],
+    ['codex', backup]
+  ])
+  exhausted.session = { ...windowAt(0), resetsAt: now - 1 }
+  const choose = () => selectRunSetup(claude, codex, undefined, (p) => usage.get(p) ?? null, now)
+  expect(choose()).toBe(codex)
+  backup.weekly = { ...windowAt(20), observedAt: 1 }
+  expect(choose()).toBe('primary')
+  backup.weekly = windowAt(20)
+  exhausted.weekly = { ...windowAt(100), observedAt: 1 }
   expect(choose()).toBe('primary')
 })
 
