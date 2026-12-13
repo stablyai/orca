@@ -28,6 +28,7 @@ import {
   projectLastKnownRelayPtyIdForSession,
   projectPtyIdsByTabIdForSession
 } from './main-owned-terminal-layout-keyed'
+import { UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 
 export type { WorkspaceSessionWrite }
 
@@ -286,7 +287,7 @@ export function createSessionWriteSubscriber({
         const unifiedTabs = unifiedTabsProjection.project(fresh.unifiedTabsByWorktree)
         prevUnifiedTabsSource = fresh.unifiedTabsByWorktree
         prevUnifiedTabs = unifiedTabs
-        prev = { ...prev, unifiedTabsByWorktree: unifiedTabs }
+        prev = { ...prev, [UNIFIED_TITLE_SCOPE]: unifiedTabs }
       }
     } finally {
       hydrating = false
