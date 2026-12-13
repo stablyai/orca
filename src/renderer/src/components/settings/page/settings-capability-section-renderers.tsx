@@ -32,7 +32,7 @@ export function renderAgentsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('agents')}
     >
       {view.isSectionMounted('agents') ? (
-        <div className="space-y-8">
+        <div className="space-y-10">
           {/* A web page's server is set from a desktop; its caption names "this computer". */}
           {model.showDesktopOnlySettings || model.settingsHostScope.target.kind === 'local' ? (
             <AgentDefaultSurfaceSection

@@ -211,7 +211,7 @@ export function LinearApiKeyDialog({
             />
           </div>
           {connectState === 'error' && connectError ? (
-            <p id={apiKeyErrorId} className="text-xs text-destructive">
+            <p id={apiKeyErrorId} className="text-xs text-destructive wrap-anywhere">
               {connectError}
             </p>
           ) : null}

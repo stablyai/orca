@@ -12,6 +12,17 @@ export type AgentCliUpdateCardMemory = {
 }
 
 const NO_MEMORY: AgentCliUpdateCardMemory = { closedAt: 0, seen: [] }
+let memoryWriteRev = 0
+const memoryListeners = new Set<() => void>()
+
+export function subscribeAgentCliUpdateCardMemory(listener: () => void): () => void {
+  memoryListeners.add(listener)
+  return () => memoryListeners.delete(listener)
+}
+
+export function agentCliUpdateCardMemoryRev(): number {
+  return memoryWriteRev
+}
 
 /** One CLI release on one host. */
 export function agentCliUpdateOfferKey(row: AgentCliUpdateRow): string | null {
@@ -41,10 +52,14 @@ export function readAgentCliUpdateCardMemory(): AgentCliUpdateCardMemory {
 }
 
 export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
+  memoryWriteRev += 1
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory))
   } catch {
     // Unwritable storage only means the card may offer again next launch.
+  }
+  for (const listener of memoryListeners) {
+    listener()
   }
 }
 

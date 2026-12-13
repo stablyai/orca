@@ -640,9 +640,19 @@
       "reason": "Причина: ",
       "denyAndSend": "Отклонить и отправить",
       "sendAndKeepPlanning": "Отправить и продолжить планирование",
-      "declineWords": "Или укажите агенту {{agent}}, что сделать вместо этого…",
+      "declineWords": "Написать {{agent}} вместо этого…",
       "declineWordsPlan": "Или укажите агенту {{agent}}, что изменить…",
-      "declineWordsHint": "Ваше примечание будет отправлено вместе с «{{option}}»"
+      "declineWordsHint": "Ваше примечание будет отправлено вместе с «{{option}}»",
+      "runCommandTitle": "Выполнить эту команду?",
+      "allowForSession": "Разрешить на сессию",
+      "denyAndStop": "Отклонить и остановить",
+      "showAll": "Показать всё",
+      "showMore": "Ещё",
+      "showLess": "Свернуть",
+      "showMoreReason": "Показать причину целиком",
+      "showLessReason": "Свернуть причину",
+      "declineWordsLabel": "Отклонить и указать {{agent}}, что сделать вместо этого",
+      "declineWordsPlanLabel": "Продолжить планирование и указать {{agent}}, что изменить"
     },
     "promptCard": {
       "answerInTerminal": "Ответить в терминале",
@@ -3047,6 +3057,7 @@
       "failedPolicy": "Это обновление запрещено вашей политикой обновлений.",
       "failedServerPolicy": "Политика администратора этого сервера не разрешает это обновление.",
       "failedVersionMismatch": "Загруженное обновление изменилось до установки. Проверьте ещё раз, прежде чем повторить попытку.",
+      "failedRuntimeChanged": "Orca перезапустилась после последней проверки. Проверьте ещё раз, прежде чем повторить попытку.",
       "failedGone": "Компьютер больше не предлагает это обновление.",
       "failedDownload": "Скачивание прервано.",
       "failedTimeout": "Компьютер перестал отвечать на запросы об обновлении.",
@@ -4253,6 +4264,7 @@
     "queuedMessageCardRow": {
       "images_few": "{{count}} изображения",
       "images_many": "{{count}} изображений",
+      "automation": "Автоматизация",
       "images_one": "{{count}} изображение",
       "images_other": "{{count}} изображения",
       "moreActions": "Другие действия",
@@ -4950,8 +4962,12 @@
       "troubleshooting": "Устранение неполадок",
       "voice": "Голос"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Открывать сессии агентов в чате"
+    "defaultAgentView": {
+      "title": "Вид агента по умолчанию",
+      "chat": "Чат",
+      "tui": "TUI",
+      "chatDescription": "Читайте сообщения и код с разметкой.",
+      "tuiDescription": "Управляйте агентом в терминале."
     },
     "menuScreen": {
       "privacyPolicy": "Политика конфиденциальности",
@@ -6917,7 +6933,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Нет данных об использовании с {{server}}",
-            "remoteOwnerNotConfigured": "Не настроено на {{server}}",
+            "remoteOwnerNotConfigured": "Не настроено",
             "claudeUnknownOnHost": "Данные об использовании Claude недоступны с {{server}}. Возможно, там не выполнен вход или используется оплата по API-ключу.",
             "remoteOwnerSignInSavedHere": "Данные входа сохранены только на этом компьютере.",
             "f8b8dbed85": "Данные об использовании недоступны",
@@ -7142,8 +7158,6 @@
       "folder": "Папка",
       "copyPath": "Копировать путь",
       "pathCopied": "Путь скопирован",
-      "tidyNightLine": "Каждую ночь после 3:00",
-      "tidyWeekLine": "Раз в неделю, после 3:00",
       "withAccess": "{{service}}: доступ у {{people}}",
       "requests_one": "{{count}} запрос",
       "requests_other": "Запросов: {{count}}",
@@ -7188,7 +7202,9 @@
       "memoryFiles_one": "{{count}} файл",
       "memoryFiles_few": "{{count}} файла",
       "memoryFiles_many": "{{count}} файлов",
-      "memoryFiles_other": "{{count}} файла"
+      "memoryFiles_other": "{{count}} файла",
+      "tidyEveryDayLine": "Ежедневно после {{time}}",
+      "tidyEveryWeekLine": "Каждые 7 дней после {{time}}"
     },
     "newHomeChat": {
       "action": "Новый главный чат",
@@ -7765,11 +7781,7 @@
       "nowFailed": "Не удалось начать уборку. Повторите попытку.",
       "undoSuperseded": "Память изменилась после этой уборки, поэтому её оставили как есть.",
       "undoFailed": "Не удалось отменить уборку.",
-      "everyNight": "Каждую ночь",
-      "everyWeek": "Раз в неделю",
-      "on": "Наводить порядок в памяти по ночам",
       "turnedOff": "Выключено после 10 неудачных уборок подряд.",
-      "every": "Как часто",
       "lastTidied": "Последняя уборка",
       "tidying": "Наводим порядок…",
       "now": "Навести порядок сейчас",
@@ -7797,8 +7809,16 @@
       "undoAll": "Отменить эту уборку",
       "summaryTitle": "Последняя уборка",
       "undoStale": "С тех пор прошла более новая уборка. Проверьте её перед отменой.",
-      "footerShort": "Меняет только файлы памяти. Расходует лимит вашего тарифа агента.",
-      "undoNoteShort": "Возвращает MEMORY.md к состоянию до этой уборки."
+      "undoNoteShort": "Возвращает MEMORY.md к состоянию до этой уборки.",
+      "everyDay": "Каждый день",
+      "everySevenDays": "Каждые 7 дней",
+      "everyDayAfter": "Ежедневно после {{time}}",
+      "everySevenDaysAfter": "Каждые 7 дней после {{time}}",
+      "usesComputerClock": "По часам компьютера.",
+      "onLabel": "Приводить память в порядок",
+      "schedule": "Расписание",
+      "repeat": "Повторять",
+      "runAfter": "Запускать после"
     },
     "items": {
       "filter": {
@@ -8849,7 +8869,11 @@
         "flagLine": "{{flag}}, строка {{line}}",
         "suggested": "Предложено · {{when}}",
         "memoryIndex": "Его индекс памяти с общими заметками",
-        "flagIn": "{{flag}} в {{where}}"
+        "flagIn": "{{flag}} в {{where}}",
+        "files_one": "{{count}} файл",
+        "files_few": "{{count}} файла",
+        "files_many": "{{count}} файлов",
+        "files_other": "{{count}} файла"
       },
       "notShared": "Нет общего доступа",
       "loadingLinks": "Загрузка общих ссылок…",

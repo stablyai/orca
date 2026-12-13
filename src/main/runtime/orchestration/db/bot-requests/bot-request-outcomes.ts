@@ -12,7 +12,9 @@ export const BOT_REQUEST_OUTCOME_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_request_outcomes (
   message_id  TEXT PRIMARY KEY,
   outcome     TEXT NOT NULL CHECK(outcome IN ('answered', 'posted', 'unanswered', 'dropped')),
-  recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+  recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- When an answered handoff's work ended: a clean turn on it left nothing running. Unset while open.
+  ended_at    TEXT
 );
 `
 
@@ -67,6 +69,28 @@ export function getBotRequestOutcome(
     .prepare('SELECT outcome FROM bot_request_outcomes WHERE message_id = ?')
     .get(messageId) as { outcome: BotRequestOutcome } | undefined
   return row?.outcome ?? null
+}
+
+/** The outcome and, for an answered handoff whose work ended, when it ended. */
+export function getBotRequestOutcomeEnd(
+  this: OrchestrationDb,
+  messageId: string
+): { outcome: BotRequestOutcome; endedAt: string | null } | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CHECK above pins outcome to BotRequestOutcome; ended_at is TEXT or NULL.
+  const row = this.db
+    .prepare('SELECT outcome, ended_at FROM bot_request_outcomes WHERE message_id = ?')
+    .get(messageId) as { outcome: BotRequestOutcome; ended_at: string | null } | undefined
+  return row ? { outcome: row.outcome, endedAt: row.ended_at } : null
+}
+
+/** An answered handoff's work ended: its turn ended with nothing running for it. The first end stands. */
+export function recordBotHandoffEnded(this: OrchestrationDb, messageId: string): void {
+  this.db
+    .prepare(
+      `UPDATE bot_request_outcomes SET ended_at = datetime('now')
+       WHERE message_id = ? AND ended_at IS NULL AND outcome IN ('answered', 'posted')`
+    )
+    .run(messageId)
 }
 
 /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
@@ -149,6 +173,8 @@ export type BotRequestOutcomeMethods = {
   recordBotRequestOutcome: typeof recordBotRequestOutcome
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
+  getBotRequestOutcomeEnd: typeof getBotRequestOutcomeEnd
+  recordBotHandoffEnded: typeof recordBotHandoffEnded
   listUnreadBotRequests: typeof listUnreadBotRequests
   listOpenBotHandoffs: typeof listOpenBotHandoffs
   hasOpenChildBotRequest: typeof hasOpenChildBotRequest
@@ -159,6 +185,8 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
+    getBotRequestOutcomeEnd,
+    recordBotHandoffEnded,
     listUnreadBotRequests,
     listOpenBotHandoffs,
     hasOpenChildBotRequest

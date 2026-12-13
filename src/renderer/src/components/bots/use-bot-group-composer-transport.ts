@@ -6,19 +6,16 @@ import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import {
-  botGroupOwnerMessageBlocks,
-  type BotGroup,
-  type BotGroupMessage
-} from '../../../../shared/bots/bot-group'
+import type { Bot } from '../../../../shared/bot-types'
+import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
+import { botGroupQuotedReplyDraft } from '../../../../shared/bots/bot-group-mentions'
+import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import {
   discardBotItemPendingUpload,
-  pendingCommentImages,
   prepareBotItemPendingUpload,
   registerBotItemPendingUpload,
   releaseBotItemPendingUpload
 } from '../../../../shared/bots/bot-item-pending-comment-uploads'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
@@ -26,25 +23,7 @@ import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from './use-bot-host-label'
-
-export type BotGroupPendingPost = {
-  id: string
-  text: string
-  images: string[]
-  upload?: 'uploading' | 'failed'
-  stalled?: true
-}
-
-export const botGroupPendingPostMessage = (post: BotGroupPendingPost): NativeChatMessage => ({
-  id: post.id,
-  role: 'user',
-  blocks: botGroupOwnerMessageBlocks({
-    text: post.text,
-    images: pendingCommentImages(post.images)
-  }),
-  timestamp: null,
-  source: 'transcript'
-})
+import type { BotGroupPendingPost } from './bot-group-pending-post'
 
 type PendingUploadControl = {
   id: string
@@ -75,12 +54,14 @@ export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
   group: BotGroup | undefined
+  /** The room's members on its host, whom a quoted reply addresses. */
+  bots: readonly Bot[]
   chosen: BotGroupSession | undefined
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
   const t = useTranslate()
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
@@ -185,6 +166,12 @@ export function useBotGroupComposerTransport(props: {
       ? { sessionPending: true, sessionPendingNotice: hostTooOldNotice }
       : {}),
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
+    addressReply: (text, botId) => {
+      const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
+      return sent === null
+        ? { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
+        : { text: sent }
+    },
     acceptsImages,
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,

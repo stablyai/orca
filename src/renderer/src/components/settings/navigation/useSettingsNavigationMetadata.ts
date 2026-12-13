@@ -88,11 +88,13 @@ export function buildSettingsNavigationMetadata(
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
     Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
       showAgentDashboardExperiment?: boolean
+      /** Whether the default host Settings describes runs Windows terminals. */
+      isWindowsTerminalHost?: boolean
     },
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isWindowsTerminalHost, isMac },
+    { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
@@ -108,7 +110,6 @@ export function buildSettingsNavigationMetadata(
     isMac,
     isWindows,
     isLocalWindowsHost,
-    isWindowsTerminalHost,
     isWebClient,
     botsEnabled,
     hostQueuesMessages,

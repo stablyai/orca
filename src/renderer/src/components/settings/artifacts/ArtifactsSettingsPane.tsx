@@ -150,7 +150,7 @@ export function ArtifactsSettingsPane({
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SettingsSwitchRow
           label={t(

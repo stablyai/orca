@@ -1,9 +1,11 @@
+import { useContext } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
+import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
@@ -28,6 +30,7 @@ export function NativeChatAgentControls({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const replyBot = useContext(NativeChatReplyBotContext)
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
     'Scroll this message to top'
@@ -52,7 +55,8 @@ export function NativeChatAgentControls({
           source={{
             messageId,
             author: 'agent',
-            text: withoutNativeChatVisualDirectiveLines(markdown)
+            text: withoutNativeChatVisualDirectiveLines(markdown),
+            ...replyBot
           }}
         />
       ) : null}

@@ -43,9 +43,12 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   kiro: 'Kiro'
 }
 
-export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
+export function formatAgentTypeLabel(
+  agentType: AgentType | null | undefined,
+  fallbackLabel = 'Agent'
+): string {
   if (!agentType || agentType === 'unknown') {
-    return 'Agent'
+    return fallbackLabel
   }
   // Own-property check avoids Object.prototype hits like __proto__ or constructor.
   return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType]! : agentType

@@ -220,3 +220,24 @@ it.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'diffs a POSIX file whose backslash name starts with a submodule path as a plain file',
+  async () => {
+    await writeFile(join(repo, 'sub\\notes.md'), 'old\n')
+    await git(['add', '--', 'sub\\notes.md'])
+    await commit('notes')
+    const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    await git(['update-index', '--add', '--cacheinfo', `160000,${head},sub`])
+    await writeFile(join(repo, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n')
+    await git(['add', '--', '.gitmodules'])
+    await commit('gitlink')
+    await writeFile(join(repo, 'sub\\notes.md'), 'new\n')
+
+    expect(await getDiff(repo, 'sub\\notes.md', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'old\n',
+      modifiedContent: 'new\n'
+    })
+  }
+)

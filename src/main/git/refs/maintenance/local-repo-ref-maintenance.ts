@@ -9,7 +9,11 @@ import {
   type RepoRefMaintenanceOptions,
   type RepoRefMaintenanceTarget
 } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
-import { isWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  isWslUncPath,
+  toWindowsWslPath,
+  wslDistroForCommand
+} from '../../../../shared/file-access/wsl-paths'
 import { withSpan } from '../../../observability/tracer'
 import { PackRefsLockOwnership } from './pack-refs-lock-ownership'
 import {
@@ -17,7 +21,17 @@ import {
   isUnsetGitConfigError,
   maintainRepoPackIndex
 } from './repo-pack-index-maintenance'
+import { isGitAutoMaintenanceDisabled, withoutLegacyGitConfigEnv } from './repo-pack-repack-guards'
+export { isGitAutoMaintenanceDisabled } from './repo-pack-repack-guards'
+import { isMappedDriveClassificationVerified } from './repo-pack-repack-store'
+import {
+  PACK_REPACK_THRESHOLD,
+  PACK_REPACK_SEVERE_THRESHOLD,
+  repackRepoPacks
+} from './repo-pack-repack-maintenance'
+import { readPackStoreCount } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
   assertWslUncPathRunning,
   wslDistroForPath
@@ -27,12 +41,15 @@ import { readRepoCommonDirFromGit } from '../../worktrees/catalog/worktree-list-
 // Maintain native/WSL repos locally; SSH maintenance belongs on its execution host.
 
 export type RepoMaintenanceActivityProbe = () => boolean
+export type RepoMaintenanceRepoAgentBusyProbe = (repoPath: string, repoKey: string) => boolean
 
 const REPO_BUSY_PROBE_MAX = 64
 
 let activityProbe: RepoMaintenanceActivityProbe | null = null
 let packIndexActivityProbe: RepoMaintenanceActivityProbe | null = null
+let repoAgentBusyProbe: RepoMaintenanceRepoAgentBusyProbe | null = null
 let shared: RepoRefMaintenance | null = null
+let activePackRepackTermination: Promise<void> | null = null
 // All arming paths must share the current per-repo busy probe.
 const repoBusyProbes = new Map<string, () => boolean>()
 
@@ -52,10 +69,12 @@ export function setRepoRefMaintenanceBusyProbe(key: string, probe: () => boolean
 /** The main entry point supplies agent, battery, creation and quit activity unavailable in the Git layer. */
 export function setRepoMaintenanceActivityProbe(
   probe: RepoMaintenanceActivityProbe | null,
-  packIndexProbe: RepoMaintenanceActivityProbe | null = probe
+  packIndexProbe: RepoMaintenanceActivityProbe | null = probe,
+  perRepoAgentBusyProbe: RepoMaintenanceRepoAgentBusyProbe | null = null
 ): void {
   activityProbe = probe
   packIndexActivityProbe = packIndexProbe
+  repoAgentBusyProbe = perRepoAgentBusyProbe
 }
 
 function isDisabled(): boolean {
@@ -82,11 +101,15 @@ export function getLocalRepoRefMaintenance(): RepoRefMaintenance {
   return shared
 }
 
-/** Cancel timers and await the rewrite window; never kill pack-refs, which can strand ref locks. */
+/** Cancel timers and await the rewrite window and any admitted pack maintenance; never kill writers mid-write. */
 export function disposeLocalRepoRefMaintenance(): Promise<void> {
-  const settling = shared?.awaitPackedRefsLockRelease() ?? Promise.resolve()
+  const settling = Promise.all([
+    shared?.awaitPackedRefsLockRelease() ?? Promise.resolve(),
+    activePackRepackTermination ?? Promise.resolve()
+  ]).then(() => {})
   shared?.dispose()
   shared = null
+  activePackRepackTermination = null
   repoBusyProbes.clear()
   clearRepoPackIndexMaintenanceCache()
   return settling
@@ -131,17 +154,6 @@ function refsDirectoryForMainProcess(commonDir: string, wslDistro: string | unde
   return (isWindowsAbsolutePathLike(commonDir) ? win32 : posix).join(commonDir, 'refs')
 }
 
-/** Read user opt-outs; Orca's per-command maintenance suppression never appears in persisted config. */
-export function isGitAutoMaintenanceDisabled(configOutput: string): boolean {
-  return configOutput
-    .split('\n')
-    .some(
-      (line) =>
-        /^\s*maintenance\.auto\s+(?:false|no|off|0)?\s*$/i.test(line) ||
-        /^\s*gc\.auto\s+[+-]?0+(?:[kmg])?\s*$/i.test(line)
-    )
-}
-
 /** Choose path syntax after WSL-to-UNC conversion; choosing before it would derive . instead. */
 function gitCommonDirForMainProcess(commonDir: string, wslDistro: string | undefined): string {
   const refs = refsDirectoryForMainProcess(commonDir, wslDistro)
@@ -166,7 +178,15 @@ export function armLocalRepoRefMaintenance(args: LocalRepoRefMaintenanceTargetAr
 export function createLocalRepoRefMaintenanceTarget(
   args: LocalRepoRefMaintenanceTargetArgs
 ): RepoRefMaintenanceTarget {
-  const gitOptions = args.wslDistro ? { wslDistro: args.wslDistro } : {}
+  // Match command routing priority: native UNC cwd > explicit hint > project runtime router.
+  const effectiveWslDistro =
+    wslDistroForCommand(args.repoPath, args.wslDistro) ??
+    localGitRuntimeDistro(args.repoPath) ??
+    undefined
+  // Re-evaluate mapped WSL drives at execution time (background drive checks can finish during the quiet period).
+  const resolveWslAccessDistro = (): string | undefined =>
+    wslDistroForPath(args.repoPath) ?? effectiveWslDistro
+  const gitOptions = effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}
   // Reuse the required pre-pack probe instead of spending another rev-parse.
   let commonDir: string | undefined
   const resolveCommonDir = async (signal?: AbortSignal): Promise<string | undefined> => {
@@ -176,23 +196,76 @@ export function createLocalRepoRefMaintenanceTarget(
     })
     return commonDir
   }
+  const runRepack = async (
+    signal: AbortSignal,
+    span: Parameters<NonNullable<RepoRefMaintenanceTarget['repackPacks']>>[1],
+    canWrite: () => boolean,
+    severeOnly: boolean
+  ) => {
+    if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
+      return 'deferred' as const
+    }
+    await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
+    // Gate on the shared common dir so small stores skip every repack Git probe; errors fall through to report.
+    const resolved = await resolveCommonDir(signal)
+    if (resolved) {
+      const count = await readPackStoreCount(
+        gitCommonDirForMainProcess(resolved, effectiveWslDistro),
+        PACK_REPACK_THRESHOLD,
+        signal,
+        'eligible'
+      ).catch(() => undefined)
+      if (
+        count !== undefined &&
+        count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
+      ) {
+        const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
+        span.setAttribute('git.pack_repack_outcome', outcome)
+        return outcome
+      }
+    }
+    const liveWslDistro = resolveWslAccessDistro()
+    return repackRepoPacks({
+      repoPath: args.repoPath,
+      ...(liveWslDistro ? { wslDistro: liveWslDistro } : {}),
+      signal,
+      span,
+      canWrite,
+      ...(severeOnly ? { severeOnly: true } : {}),
+      onActiveWriter: (termination) => {
+        const trackedTermination = termination.finally(() => {
+          if (activePackRepackTermination === trackedTermination) {
+            activePackRepackTermination = null
+          }
+        })
+        activePackRepackTermination = trackedTermination
+      }
+    })
+  }
   return {
     key: args.key,
     isBusy: () => repoBusyProbes.get(args.key)?.() ?? false,
+    isAgentBusy: () => repoAgentBusyProbe?.(args.repoPath, args.key) ?? false,
     async resolveRefsDirectory(signal: AbortSignal) {
       const resolved = await resolveCommonDir(signal)
-      return resolved ? refsDirectoryForMainProcess(resolved, args.wslDistro) : undefined
+      return resolved ? refsDirectoryForMainProcess(resolved, effectiveWslDistro) : undefined
     },
     async isOptedOut(signal: AbortSignal) {
-      // E9: this runs off a quiet-period timer, by which time the distro may have stopped; a refusal
-      // here defers and retries like any failed probe, so no maintenance step boots it.
-      if (wslDistroForPath(args.repoPath, args.wslDistro)) {
-        await assertWslUncPathRunning(args.repoPath, args.wslDistro)
+      // E9: require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
+      if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
+        throw new Error('Mapped drive classification is not verified')
       }
+      await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
       try {
         const { stdout } = await gitExecFileAsync(
-          ['config', '--get-regexp', '^(maintenance\\.auto|gc\\.auto)$'],
-          { cwd: args.repoPath, ...gitOptions, admissionTier: 'background', signal }
+          ['config', '--get-regexp', '-z', '^(maintenance\\.auto|gc\\.auto)$'],
+          {
+            cwd: args.repoPath,
+            ...gitOptions,
+            env: withoutLegacyGitConfigEnv(),
+            admissionTier: 'background',
+            signal
+          }
         )
         return isGitAutoMaintenanceDisabled(stdout)
       } catch (error) {
@@ -203,20 +276,23 @@ export function createLocalRepoRefMaintenanceTarget(
         throw error
       }
     },
-    async maintainPackIndex(signal, span, canWrite) {
+    async maintainPackIndex(signal, span, canWrite, forceRepair) {
       const resolved = await resolveCommonDir(signal)
       if (resolved) {
         return maintainRepoPackIndex({
           repoPath: args.repoPath,
-          commonDir: gitCommonDirForMainProcess(resolved, args.wslDistro),
+          commonDir: gitCommonDirForMainProcess(resolved, effectiveWslDistro),
           ...gitOptions,
           signal,
           span,
-          canWrite
+          canWrite,
+          ...(forceRepair ? { forceRepair: true } : {})
         })
       }
       return 'failed'
     },
+    repackPacks: (signal, span, canWrite) => runRepack(signal, span, canWrite, false),
+    repackSeverePacks: (signal, span, canWrite) => runRepack(signal, span, canWrite, true),
     async packRefs(
       lock: PackedRefsLockReporter,
       admissionSignal?: AbortSignal,
@@ -224,7 +300,7 @@ export function createLocalRepoRefMaintenanceTarget(
     ) {
       const resolved = await resolveCommonDir()
       const owner = resolved
-        ? new PackRefsLockOwnership(gitCommonDirForMainProcess(resolved, args.wslDistro))
+        ? new PackRefsLockOwnership(gitCommonDirForMainProcess(resolved, effectiveWslDistro))
         : null
       const claim = owner ? await owner.claim() : { ok: true as const }
       if (!claim.ok) {

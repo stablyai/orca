@@ -133,6 +133,8 @@ function LinksPreview({
       ))}
       {rows.length > preview.length ? (
         <ListRow
+          emphasis="content"
+          compactText
           title={t('pullRequest.screens.allCount', 'All {{count}}', { count: rows.length })}
           leading={<View />}
           accent

@@ -11,6 +11,19 @@ import {
 import { MobileNativeChatDictationPreviewContext } from './mobile-native-chat-dictation-preview-context'
 import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
 
+// Only the shared draft store needs a destination. A field with its own writer keeps none: nothing
+// would ever close it, and each tab update scans every one held.
+function draftWriter(scope: string): (insert: (draft: string) => string) => boolean | void {
+  const destination = mobileNativeChatDraftDestination(scope)
+  return (insert) => {
+    // A retired tab's late dictation must not revive its draft.
+    if (!destination.active) {
+      return false
+    }
+    setMobileNativeChatDraftText(destination, insert)
+  }
+}
+
 // The composer's side of dictation: where its words land, and the grey words heard so far.
 export function useMobileNativeChatComposerDictation({
   draftScopeKey,
@@ -35,20 +48,13 @@ export function useMobileNativeChatComposerDictation({
     if (!draftScopeKey) {
       return
     }
-    const destination = mobileNativeChatDraftDestination(draftScopeKey)
-    const write =
-      insertDictation ??
-      ((insert: (draft: string) => string) => setMobileNativeChatDraftText(destination, insert))
+    const write = insertDictation ?? draftWriter(draftScopeKey)
     return registerMobileNativeChatTextDestination(draftScopeKey, () => {
       const anchor = selectionRef.current
       return {
         scope: draftScopeKey,
         anchor,
         insert: (text) => {
-          // A retired tab's late dictation must not revive its draft.
-          if (!destination.active) {
-            return false
-          }
           const landed = { caret: 0, text: '' }
           const inserted = write((draft) => {
             const next = insertDictationText(draft, text, anchor)

@@ -3,6 +3,7 @@ import { SharedLinksSettingsPane } from '../bots/SharedLinksSettingsPane'
 import { SessionHistorySettingsPane } from '../session-history/SessionHistorySettingsPane'
 import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
+import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
 import { IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
@@ -87,12 +88,11 @@ export function renderGeneralSettingsSection(
   return (
     <SettingsSection
       id="general"
-      hideHeader
-      title={t('auto.components.settings.Settings.7807c11c4d', 'General')}
-      description={t(
-        'auto.components.settings.Settings.f9b77539fd',
-        'Workspace defaults, app setup, and maintenance.'
-      )}
+      title={
+        model.generalSubPage
+          ? getGeneralSubPageTitle(model.generalSubPage, t)
+          : t('auto.components.settings.Settings.7807c11c4d', 'General')
+      }
       searchEntries={navigation.getSectionSearchEntries('general')}
     >
       {view.isSectionMounted('general') ? (

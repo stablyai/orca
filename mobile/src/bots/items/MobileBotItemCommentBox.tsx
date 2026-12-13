@@ -5,7 +5,15 @@
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle it is a 44 pt pill, one
 // line between + and Send; in use, a card whose field takes its width above them (MobileBotItemCommentBoxRow).
-import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { WifiOff, X } from 'lucide-react-native'
 import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
@@ -146,6 +154,10 @@ export function MobileBotItemCommentBox({
     [setText, key]
   )
   const boxRef = useRef<HostInstance>(null)
+  const imageSource = useMemo(
+    () => (client ? { client, worktreeId: folderWorkspaceKey(bot.folderWorkspaceId) } : undefined),
+    [client, bot.folderWorkspaceId]
+  )
   const catalog = useMobileNativeChatWorkspaceCatalog(
     {
       hostId,
@@ -258,6 +270,7 @@ export function MobileBotItemCommentBox({
       <MobileNativeChatComposerAttachments
         images={photos.images}
         files={NO_FILES}
+        imageSource={imageSource}
         onRemoveImage={photos.remove}
         numbered
       />
