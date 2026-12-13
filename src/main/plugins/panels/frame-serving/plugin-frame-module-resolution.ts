@@ -31,7 +31,8 @@ function relativeSpecifier(fromPath: string, toPath: string): string {
 export async function resolvePluginModuleSpecifier(
   fromPath: string,
   specifier: string,
-  exists: PluginFileExists
+  exists: PluginFileExists,
+  existsAsAlias?: PluginFileExists
 ): Promise<PluginModuleSpecifierResolution> {
   if (isOrcaSpecifier(specifier) || isUrlSpecifier(specifier)) {
     return { kind: 'keep' }
@@ -56,9 +57,13 @@ export async function resolvePluginModuleSpecifier(
   if (target === '..' || target.startsWith('../')) {
     return { kind: 'refuse', reason: `cannot import "${specifier}": it is outside the plugin` }
   }
-  for (const candidate of pluginModuleCandidatePaths(target.replace(/\/$/, ''))) {
-    if (await exists(candidate)) {
-      return { kind: 'rewrite', specifier: relativeSpecifier(fromPath, candidate) + suffix }
+  const candidates = pluginModuleCandidatePaths(target.replace(/\/$/, ''))
+  // Why two passes: an alias of an earlier candidate must not displace a listed name.
+  for (const lookup of existsAsAlias ? [exists, existsAsAlias] : [exists]) {
+    for (const candidate of candidates) {
+      if (await lookup(candidate)) {
+        return { kind: 'rewrite', specifier: relativeSpecifier(fromPath, candidate) + suffix }
+      }
     }
   }
   return {

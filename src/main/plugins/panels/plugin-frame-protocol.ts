@@ -46,6 +46,7 @@ import {
   type PluginSourceModuleCompiler
 } from './frame-serving/plugin-frame-module-transform'
 import {
+  pluginAliasExistsIn,
   pluginFileExistsIn,
   pluginSourceModuleDocumentBody,
   PLUGIN_SOURCE_MODULE_QUERY
@@ -193,7 +194,8 @@ export function createPluginFrameRequestHandler(
         const code = await compile({
           relativePath,
           bytes,
-          exists: pluginFileExistsIn(plugin.rootDir, digests)
+          exists: pluginFileExistsIn(plugin.rootDir, digests),
+          existsAsAlias: pluginAliasExistsIn(plugin.rootDir, digests)
         })
         return bufferedResponse(request, contentType, Buffer.from(code, 'utf8'))
       }

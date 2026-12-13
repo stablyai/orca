@@ -43,6 +43,7 @@ export type PluginSourceModuleCompiler = (input: {
   relativePath: string
   bytes: Uint8Array
   exists: PluginFileExists
+  existsAsAlias?: PluginFileExists
 }) => Promise<string>
 
 /**
@@ -126,7 +127,7 @@ export function createPluginSourceModuleCompiler(
     return started
   }
 
-  return async ({ relativePath, bytes, exists }) => {
+  return async ({ relativePath, bytes, exists, existsAsAlias }) => {
     if (bytes.byteLength > PLUGIN_SOURCE_MODULE_MAX_BYTES) {
       return pluginErrorModule(
         relativePath,
@@ -141,7 +142,12 @@ export function createPluginSourceModuleCompiler(
     let code = transpiled.code
     // Back to front, so earlier offsets stay valid as specifiers change length.
     for (const entry of transpiled.imports.toReversed()) {
-      const resolution = await resolvePluginModuleSpecifier(relativePath, entry.specifier, exists)
+      const resolution = await resolvePluginModuleSpecifier(
+        relativePath,
+        entry.specifier,
+        exists,
+        existsAsAlias
+      )
       if (resolution.kind === 'refuse') {
         // Located at the specifier's opening quote.
         return pluginErrorModule(

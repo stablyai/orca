@@ -9,14 +9,25 @@ export function pluginFileExistsIn(
   digests: PluginFrameFileDigests
 ): PluginFileExists {
   if (digests !== null) {
-    return async (relativePath) =>
-      (await findVerifiedPluginPath(rootDir, digests, relativePath)) !== null
+    return async (relativePath) => digests.has(relativePath)
   }
   return async (relativePath) =>
     resolveContainedPluginArtifact(rootDir, relativePath).then(
       () => true,
       () => false
     )
+}
+
+/** For a verified tree only: whether the disk opens a listed file under this other spelling. */
+export function pluginAliasExistsIn(
+  rootDir: string,
+  digests: PluginFrameFileDigests
+): PluginFileExists | undefined {
+  if (digests === null) {
+    return undefined
+  }
+  return async (relativePath) =>
+    (await findVerifiedPluginPath(rootDir, digests, relativePath)) !== null
 }
 
 /** Marks the request for a `.ts` frame entry's module; the same path without it is its page. */

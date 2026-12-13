@@ -82,13 +82,17 @@ describe('installed plugin files asked for under another spelling', () => {
     expect((await get('lib/helpers.js')).status).toBe(404)
   })
 
-  it('resolves a source module import under another spelling', async () => {
+  it('resolves a source import under another spelling, after every listed name', async () => {
     const { root, get } = await installedPlugin({
-      'main.ts': "import './helpers'\n",
-      'Helpers.ts': 'export default 1\n'
+      'alias.ts': "import './helpers'\n",
+      'listed.ts': "import './Utils'\n",
+      'Helpers.ts': 'export default 1\n',
+      'Utils.js': 'export default 2\n',
+      'utils.ts': 'export default 3\n'
     })
-    expect(await (await get('main.ts')).text()).toContain(
+    expect(await (await get('alias.ts')).text()).toContain(
       existsSync(join(root, 'helpers.ts')) ? './helpers.ts' : 'no such file in the plugin'
     )
+    expect(await (await get('listed.ts')).text()).toContain('./Utils.js')
   })
 })
