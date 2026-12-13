@@ -162,7 +162,7 @@ export function buildSkillDiscoverySources(
     source(
       'home-codex',
       'Codex home',
-      pathApi.join(home, '.codex', 'skills'),
+      providerRootOverrides.codex ?? pathApi.join(home, '.codex', 'skills'),
       'home',
       ['codex'],
       'codex'
