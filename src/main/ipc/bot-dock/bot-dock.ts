@@ -7,17 +7,16 @@ import {
   admitBotDockOpenRequest,
   admitBotDockPictures,
   admitBotDockSnapshot,
-  type BotDockPictures,
-  type BotDockSide,
-  type BotDockSnapshot
+  type BotDockSide
 } from '../../../shared/bots/bot-dock-snapshot'
 import {
   closeBotDock,
-  getBotDockWindow,
   isBotDockRenderer,
   isBotDockSupported,
   openBotDock,
-  setBotDockBotCount,
+  publishBotDockPictures,
+  publishBotDockSnapshot,
+  replayBotDockFeed,
   setBotDockExpanded,
   setBotDockSide
 } from '../../window/bot-dock-window'
@@ -26,22 +25,12 @@ import { isBackgroundLaunch } from '../../window/activation/foreground-activatio
 import { getTrustedUIRendererWindow, isTrustedUIRenderer } from '../ui'
 import { BOT_DOCK_IPC_CHANNELS } from './bot-dock-channels'
 
-// Replayed to a dock that (re)loads; cleared when it closes so a new one never shows an old list.
-let lastSnapshot: BotDockSnapshot | null = null
-let lastPictures: BotDockPictures | null = null
-
 function sideOf(store: Store): BotDockSide {
   return store.getSettings().botDockSide === 'left' ? 'left' : 'right'
 }
 
 function isEnabled(store: Store): boolean {
   return store.getSettings().experimentalBotDock === true && isBotDockSupported()
-}
-
-function close(): void {
-  lastSnapshot = null
-  lastPictures = null
-  closeBotDock()
 }
 
 export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
@@ -52,7 +41,7 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
   }
   store.onSettingsChanged((updates) => {
     if ('experimentalBotDock' in updates && !isEnabled(store)) {
-      close()
+      closeBotDock()
     } else if ('botDockSide' in updates) {
       setBotDockSide(sideOf(store))
     }
@@ -69,7 +58,7 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
 
   ipc.handle('botDock:close', (event): void => {
     if (isTrustedUIRenderer(event.sender)) {
-      close()
+      closeBotDock()
     }
   })
 
@@ -82,9 +71,7 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
       console.warn('[bot-dock] rejected a malformed snapshot; the dock keeps its last one')
       return
     }
-    lastSnapshot = snapshot
-    setBotDockBotCount(snapshot.bots.length)
-    getBotDockWindow()?.webContents.send('botDock:snapshot', snapshot)
+    publishBotDockSnapshot(snapshot)
   })
 
   ipc.handle('botDock:publishPictures', (event, raw: unknown): void => {
@@ -96,19 +83,12 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
       console.warn('[bot-dock] rejected malformed pictures; the dock keeps its last ones')
       return
     }
-    lastPictures = pictures
-    getBotDockWindow()?.webContents.send('botDock:pictures', pictures)
+    publishBotDockPictures(pictures)
   })
 
   ipc.handle('botDock:requestSnapshot', (event): void => {
-    if (!isBotDockRenderer(event.sender)) {
-      return
-    }
-    if (lastSnapshot) {
-      event.sender.send('botDock:snapshot', lastSnapshot)
-    }
-    if (lastPictures) {
-      event.sender.send('botDock:pictures', lastPictures)
+    if (isBotDockRenderer(event.sender)) {
+      replayBotDockFeed(event.sender)
     }
   })
 

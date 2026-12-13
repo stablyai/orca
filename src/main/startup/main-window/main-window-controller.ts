@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from 'electron'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
+import { showBotDockAfterQuitCalledOff } from '../../window/bot-dock-window'
 import {
   recordCrashBreadcrumb,
   recordCoalescedCrashBreadcrumb
@@ -114,6 +115,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     onQuitAborted: () => {
       state.isQuitting = false
       clearExpectedRendererReload()
+      showBotDockAfterQuitCalledOff()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(

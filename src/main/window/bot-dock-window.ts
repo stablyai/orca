@@ -7,8 +7,11 @@ import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'el
 import {
   BOT_DOCK_COLLAPSED_WIDTH,
   BOT_DOCK_EXPANDED_WIDTH,
-  type BotDockSide
+  type BotDockPictures,
+  type BotDockSide,
+  type BotDockSnapshot
 } from '../../shared/bots/bot-dock-snapshot'
+import { isCurrentLinuxWaylandSession } from '../startup/linux-display/current-linux-wayland-session'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { showWindowWithoutStealingFocus } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
@@ -25,8 +28,6 @@ const PADDING = 10
 const EDGE_GAP = 6
 /** The dock leaves the top and bottom of the screen free; more bots scroll inside it. */
 const MAX_HEIGHT_SHARE = 0.8
-/** Electron says nothing when a quit is called off: one still running after this long was. */
-const QUIT_CALLED_OFF_MS = 5000
 
 let dockWindow: BrowserWindow | null = null
 let side: BotDockSide = 'right'
@@ -34,7 +35,9 @@ let botCount = 0
 let expanded = false
 let hiddenForQuit = false
 let detach: (() => void) | null = null
-let quitTimer: ReturnType<typeof setTimeout> | null = null
+// Replayed to a dock that (re)loads; forgotten when the dock is closed, so a new one never shows an old list.
+let lastSnapshot: BotDockSnapshot | null = null
+let lastPictures: BotDockPictures | null = null
 
 export function getBotDockWindow(): BrowserWindow | null {
   return dockWindow && !dockWindow.isDestroyed() && !dockWindow.webContents.isDestroyed()
@@ -48,11 +51,7 @@ export function isBotDockRenderer(sender: WebContents): boolean {
 
 /** Wayland gives no app a say in where its windows go, so the dock can't keep to an edge there. */
 export function isBotDockSupported(): boolean {
-  return !(
-    process.platform === 'linux' &&
-    process.env.XDG_SESSION_TYPE === 'wayland' &&
-    app.commandLine.getSwitchValue('ozone-platform') !== 'x11'
-  )
+  return !isCurrentLinuxWaylandSession()
 }
 
 /** Centered on the primary display's free area, against the chosen edge. */
@@ -76,11 +75,17 @@ function place(): void {
 }
 
 function loadDock(window: BrowserWindow): void {
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/dock.html`)
-  } else {
-    void window.loadFile(desktopRendererHtmlPath('dock.html'))
-  }
+  const loading =
+    !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+      ? window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/dock.html`)
+      : window.loadFile(desktopRendererHtmlPath('dock.html'))
+  // A dock whose page never loaded is let go, so the next open makes a new one instead of reusing it.
+  loading.catch((error: unknown) => {
+    if (dockWindow === window) {
+      console.warn('[bot-dock] the dock page failed to load', error)
+      destroyDock()
+    }
+  })
 }
 
 function createDock(): BrowserWindow {
@@ -132,18 +137,13 @@ function createDock(): BrowserWindow {
     }
   })
   const onDisplaysChanged = (): void => place()
-  // A quit can still be called off, so the dock only hides for it and comes back if the app stays.
-  const onBeforeQuit = (): void => {
-    if (window.isDestroyed() || !window.isVisible()) {
+  // A quit can still be called off, so the dock only hides for it; see showBotDockAfterQuitCalledOff.
+  const onBeforeQuit = (event: Electron.Event): void => {
+    if (event.defaultPrevented || window.isDestroyed() || !window.isVisible()) {
       return
     }
     hiddenForQuit = true
     window.hide()
-    clearQuitTimer()
-    quitTimer = setTimeout(() => {
-      quitTimer = null
-      showAfterQuitCalledOff()
-    }, QUIT_CALLED_OFF_MS)
   }
   screen.on('display-metrics-changed', onDisplaysChanged)
   screen.on('display-added', onDisplaysChanged)
@@ -166,14 +166,8 @@ function createDock(): BrowserWindow {
   return window
 }
 
-function clearQuitTimer(): void {
-  if (quitTimer) {
-    clearTimeout(quitTimer)
-    quitTimer = null
-  }
-}
-
-function showAfterQuitCalledOff(): void {
+/** The main window called off the quit the dock hid for. */
+export function showBotDockAfterQuitCalledOff(): void {
   const window = getBotDockWindow()
   if (hiddenForQuit && window) {
     hiddenForQuit = false
@@ -197,13 +191,27 @@ export function setBotDockSide(nextSide: BotDockSide): void {
   place()
 }
 
-/** The bots it lists set its height; a feed after a quit shows the quit was called off. */
-export function setBotDockBotCount(count: number): void {
-  clearQuitTimer()
-  showAfterQuitCalledOff()
-  if (count !== botCount) {
-    botCount = count
+/** The main window's feed: its bots, whose count sets the dock's height. */
+export function publishBotDockSnapshot(snapshot: BotDockSnapshot): void {
+  lastSnapshot = snapshot
+  if (snapshot.bots.length !== botCount) {
+    botCount = snapshot.bots.length
     place()
+  }
+  getBotDockWindow()?.webContents.send('botDock:snapshot', snapshot)
+}
+
+export function publishBotDockPictures(pictures: BotDockPictures): void {
+  lastPictures = pictures
+  getBotDockWindow()?.webContents.send('botDock:pictures', pictures)
+}
+
+export function replayBotDockFeed(sender: WebContents): void {
+  if (lastSnapshot) {
+    sender.send('botDock:snapshot', lastSnapshot)
+  }
+  if (lastPictures) {
+    sender.send('botDock:pictures', lastPictures)
   }
 }
 
@@ -220,11 +228,18 @@ export function setBotDockExpanded(next: boolean): void {
   getBotDockWindow()?.setIgnoreMouseEvents(!next, { forward: true })
 }
 
-/** Hides, then destroys: macOS ends the whole process when a visible transparent panel is destroyed. */
+/** Puts the dock away and forgets its feed: turned off, or its main window closed. */
 export function closeBotDock(): void {
+  lastSnapshot = null
+  lastPictures = null
+  botCount = 0
+  destroyDock()
+}
+
+/** Hides, then destroys: macOS ends the whole process when a visible transparent panel is destroyed. */
+function destroyDock(): void {
   const window = dockWindow
   dockWindow = null
-  clearQuitTimer()
   detach?.()
   detach = null
   if (!window || window.isDestroyed()) {
