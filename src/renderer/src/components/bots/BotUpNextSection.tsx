@@ -21,6 +21,7 @@ import { useBotPanelFold } from './use-bot-panel-fold'
 import { dismissSuggestion, lookNow, startSuggestion } from './bot-up-next-actions'
 import {
   dismissalsToSend,
+  settledStillListed,
   withSuggestionLine,
   type SuggestionLine,
   type SuggestionLines
@@ -28,9 +29,8 @@ import {
 import { BotLookSteps } from './BotLookSteps'
 import { markBotUpNextSeen } from '@/lib/bot-up-next-unseen'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useNativeChatComposerGlow } from '@/components/native-chat/native-chat-composer-glow'
 import { cn } from '@/lib/class-names'
-import { botUpNextGlowScope } from './bot-up-next-reveal'
+import { useBotUpNextReveal } from './bot-up-next-reveal'
 
 const LOOKED_TIME = { hour: 'numeric', minute: '2-digit' } as const
 const LOOKED_DATE = { month: 'short', day: 'numeric' } as const
@@ -135,7 +135,7 @@ function UpNextLookButton({
 }
 
 const NONE_SENT: ReadonlySet<string> = new Set()
-/** Without hover nothing says the owner left the rows, so the lines go on a timer. */
+/** Without hover nothing says the owner left the section, so the lines go on a timer. */
 const LINES_WITHOUT_HOVER_MS = 8_000
 
 /** Suggestions in a bot's Activity list: what its last look suggests; nothing without any. */
@@ -154,24 +154,21 @@ export function BotUpNextSection({
   const { looking, lookNowClicked } = useLooking(bot, state)
   const [stepsOpen, setStepsOpen] = useState(false)
   const runSessionId = state.running ? state.runSessionId : undefined
-  const glowing = useNativeChatComposerGlow(botUpNextGlowScope(bot.id))
+  // A reveal lists them all, and they stay listed after its flash.
+  const [expanded, setExpanded] = useState(false)
+  const glowing = useBotUpNextReveal(bot.id, () => setExpanded(true))
   const fold = useBotPanelFold(bot.id, 'suggestions')
   // A reveal shows them even when folded; folded, they stay unseen until opened (the sidebar doesn't count them).
   const open = fold.open || glowing
   const seenWhenOpened = useSeenWhenOpened(bot, upNext, open && !hidden)
   const offline = useBotHostOffline(bot.hostId)
-  // A reveal lists them all, and they stay listed after its flash.
-  const [expanded, setExpanded] = useState(glowing)
-  const [wasGlowing, setWasGlowing] = useState(glowing)
-  if (glowing !== wasGlowing) {
-    setWasGlowing(glowing)
-    if (glowing) {
-      setExpanded(true)
-    }
-  }
   const [lines, setLines] = useState<SuggestionLines | null>(null)
-  // Gone from here until the host's list drops them.
-  const [sent, setSent] = useState(NONE_SENT)
+  // Gone from here until the host's list drops them; then forgotten, so they never outgrow that list.
+  const [settled, setSettled] = useState(NONE_SENT)
+  const sent = settledStillListed(settled, items)
+  if (sent !== settled) {
+    setSettled(sent)
+  }
   const rowsRef = useRef<HTMLDivElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -179,22 +176,30 @@ export function BotUpNextSection({
       sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [glowing])
+  // The host did not take a Start or Dismiss: the suggestion is listed again, to try again.
+  const restore = (id: string): void => {
+    setLines((current) => withSuggestionLine(current, [], id, null))
+    setSettled((ids) => new Set([...ids].filter((kept) => kept !== id)))
+  }
   // Offline, a dismissal waits for the host; unmounting then drops it and the suggestion stays listed.
   const settle = useLatestHandler((): void => {
     if (!lines || offline) {
       return
     }
-    dismissalsToSend(lines).forEach((id) => void dismissSuggestion(bot, id))
-    setSent((ids) => new Set([...ids, ...lines.kinds.keys()]))
+    dismissalsToSend(lines).forEach(
+      (id) => void dismissSuggestion(bot, id).then((taken) => taken || restore(id))
+    )
+    setSettled((ids) => new Set([...ids, ...lines.kinds.keys()]))
     setLines(null)
   })
-  // The lines go once neither the pointer nor keyboard focus is in the rows.
+  // The lines go once neither the pointer nor keyboard focus is in the section, header included.
   const leave = useLatestHandler((to: EventTarget | null): void => {
-    const rows = rowsRef.current
-    const inRows =
-      rows !== null &&
-      ((to instanceof Node && rows.contains(to)) || rows.matches(':hover, :has(:focus-visible)'))
-    if (!inRows) {
+    const section = sectionRef.current
+    const inSection =
+      section !== null &&
+      ((to instanceof Node && section.contains(to)) ||
+        section.matches(':hover, :has(:focus-visible)'))
+    if (!inSection) {
       settle()
     }
   })
@@ -204,7 +209,11 @@ export function BotUpNextSection({
     if (!lines || window.matchMedia('(hover: hover)').matches) {
       return
     }
-    const timer = setTimeout(settle, LINES_WITHOUT_HOVER_MS)
+    // Keyboard focus in the section keeps Undo; the lines then go as it leaves.
+    const timer = setTimeout(
+      () => sectionRef.current?.matches(':has(:focus-visible)') || settle(),
+      LINES_WITHOUT_HOVER_MS
+    )
     return () => clearTimeout(timer)
   }, [lines, settle])
 
@@ -249,6 +258,9 @@ export function BotUpNextSection({
     <BotPanelSection
       ref={sectionRef}
       className={cn('rounded-lg', glowing && 'native-chat-composer-glow')}
+      onPointerLeave={() => leave(null)}
+      // A window losing focus is not the owner leaving the section.
+      onBlur={(event) => document.hasFocus() && leave(event.relatedTarget)}
       title={t('bots.upNext.title', 'Suggestions')}
       fold={{ open, onOpenChange: fold.onOpenChange }}
       // Folded, nothing else says what it hides.
@@ -269,13 +281,7 @@ export function BotUpNextSection({
       live={looking ? lookButton : null}
     >
       {runSessionId && stepsOpen ? <BotLookSteps bot={bot} sessionId={runSessionId} /> : null}
-      <div
-        ref={rowsRef}
-        className="flex flex-col"
-        onPointerLeave={() => leave(null)}
-        // A window losing focus is not the owner leaving the rows.
-        onBlur={(event) => document.hasFocus() && leave(event.relatedTarget)}
-      >
+      <div ref={rowsRef} className="flex flex-col">
         {(expanded ? list : list.slice(0, SUGGESTION_LIMITS.shown)).map((item) => {
           const kind = lines?.kinds.get(item.id)
           return kind ? (
@@ -294,7 +300,7 @@ export function BotUpNextSection({
               offline={offline}
               onStart={() => {
                 setLine(item.id, 'drafted')
-                void startSuggestion(bot, item.id)
+                void startSuggestion(bot, item.id).then((taken) => taken || restore(item.id))
                 // Started from the keyboard, focus goes to the message box and the line with it.
                 leave(null)
               }}

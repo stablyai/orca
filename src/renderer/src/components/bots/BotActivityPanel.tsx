@@ -9,6 +9,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { ChatWorkersActivity } from './ChatWorkersActivity'
 import { BotUpNextSection } from './BotUpNextSection'
+import { useBotUpNextReveal } from './bot-up-next-reveal'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from './use-bot-activity'
 import { useBotAutomationDelete } from './use-bot-automation-delete'
 import { hiddenAutomationCardKeys, withoutHiddenAutomations } from './bot-automation-delete-hides'
@@ -174,6 +175,11 @@ function BotActivityTab({
         }
       }
     : null
+  // The sidebar's suggestion count shows Suggestions, which no filter lists: the reveal clears them.
+  useBotUpNextReveal(bot.id, () => {
+    setFilter(BOT_ITEM_NO_FILTER)
+    setPicked(null)
+  })
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   // "Today at…" and "next" roll over with the clock; a minute is fine-grained enough.
   const clock = useNow(60_000)
