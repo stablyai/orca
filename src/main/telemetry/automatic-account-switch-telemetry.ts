@@ -232,9 +232,15 @@ type PendingContinuation = {
 }
 
 export function continuedReleaseResult(
-  keepCut: { signedOut?: unknown } | null | undefined
+  keepCut: { signedOut?: unknown; modelUnavailable?: unknown } | null | undefined
 ): AutomaticAccountSwitchContinuedResult {
-  return keepCut?.signedOut ? 'signed_out_onward' : keepCut ? 'limit_again' : 'not_continued'
+  return keepCut?.signedOut
+    ? 'signed_out_onward'
+    : keepCut?.modelUnavailable
+      ? 'failed_other'
+      : keepCut
+        ? 'limit_again'
+        : 'not_continued'
 }
 
 /** Tracks moved chat cuts until their continuation settles once; cleared with the verdict map. */

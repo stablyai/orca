@@ -6,6 +6,7 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
+  hasUsageLimitOnwardFailure,
   switchFreeIdentity as attemptIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
@@ -28,7 +29,8 @@ export function resolveUsageLimitReadState(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
 }): AgentSessionStatusSummary['usageLimitContinue'] {
   const { deps, holds, attempts, id, active, eligible } = args
-  const cut = active && !active.signedOut ? holds.withSwitchReset(id, active) : null
+  const cut =
+    active && !hasUsageLimitOnwardFailure(active) ? holds.withSwitchReset(id, active) : null
   const now = deps.now()
   if (
     !cut ||
@@ -209,12 +211,12 @@ export async function runUsageLimitContinueSweep(args: {
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       noteLimitReached?.(id, read)
-      if (!deps.accountSwitch?.wasSwitched(id, read)) {
+      if (hasUsageLimitOnwardFailure(read) || !deps.accountSwitch?.wasSwitched(id, read)) {
         automatic?.collect(id, read)
       }
       await holds.attribute(id, deps.host, read, deps.now())
     }
-    noteLimitedCut(id, read?.signedOut ? null : read)
+    noteLimitedCut(id, hasUsageLimitOnwardFailure(read) ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
     if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
       attempts.delete(id)
@@ -253,7 +255,11 @@ export async function runUsageLimitContinueSweep(args: {
         await deps.accountSwitch.releaseSwitched(
           id,
           read,
-          read.signedOut ? 'signed_out_onward' : 'not_continued'
+          read.signedOut
+            ? 'signed_out_onward'
+            : read.modelUnavailable
+              ? 'failed_other'
+              : 'not_continued'
         )
       }
       continue
@@ -264,7 +270,11 @@ export async function runUsageLimitContinueSweep(args: {
         await deps.accountSwitch.releaseSwitched(
           id,
           read,
-          read.signedOut ? 'signed_out_onward' : 'not_continued'
+          read.signedOut
+            ? 'signed_out_onward'
+            : read.modelUnavailable
+              ? 'failed_other'
+              : 'not_continued'
         )
       }
       continue

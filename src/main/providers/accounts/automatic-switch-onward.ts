@@ -12,8 +12,11 @@ import {
   normalizeAntigravityHitAccountId
 } from '../../antigravity/agy-usage-limit-accounts'
 import {
+  readUsageLimitOnwardFailure,
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   usageLimitContinueIdentity,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type UsageLimitOnwardFailureReason
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
@@ -33,18 +36,39 @@ export const automaticSwitchStopMarker = (cutId: string): string => `${cutId}:st
 export const countAutomaticSwitchOutMarkers = (handled: ReadonlySet<string>, cutId: string) =>
   [...handled].filter((entry) => entry.startsWith(`${cutId}:out:`)).length
 
+export function automaticSwitchOutAccountIds(
+  handled: ReadonlySet<string>,
+  cutId: string
+): Set<string> {
+  const prefix = `${cutId}:out:`
+  const ids = new Set<string>()
+  for (const entry of handled) {
+    if (entry.startsWith(prefix)) {
+      ids.add(entry.slice(prefix.length))
+    }
+  }
+  return ids
+}
+
+export const onwardSwitchMaxHops = (accountCount?: number): number =>
+  accountCount === undefined
+    ? USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+    : Math.min(USAGE_LIMIT_CONTINUE_CHAIN_LIMIT, Math.max(0, accountCount - 1))
+
 export function isOnwardSwitchCutEligible(
   handled: ReadonlySet<string>,
   cutId: string,
   accountId: string,
-  accountCount?: number
+  accountCount?: number,
+  failedHops?: number
 ): boolean {
-  const maxHops = accountCount === undefined ? 3 : Math.min(3, Math.max(0, accountCount - 1))
+  const outCount = countAutomaticSwitchOutMarkers(handled, cutId)
   return (
     handled.has(cutId) &&
     !handled.has(automaticSwitchStopMarker(cutId)) &&
     !handled.has(automaticSwitchOutMarker(cutId, accountId)) &&
-    countAutomaticSwitchOutMarkers(handled, cutId) < maxHops
+    outCount < onwardSwitchMaxHops(accountCount) &&
+    (failedHops === undefined || outCount < failedHops)
   )
 }
 
@@ -54,7 +78,8 @@ export const resolveOnwardHostAccount = (
   selectedId: string | null | undefined,
   cutId: string,
   failedAccountId: string | undefined,
-  accountCount?: number
+  accountCount?: number,
+  failedHops?: number
 ): string | undefined =>
   selectedId &&
   (failedAccountId === undefined || failedAccountId === selectedId) &&
@@ -62,7 +87,8 @@ export const resolveOnwardHostAccount = (
     readAutomaticAccountSwitchHandledCuts(settings, provider),
     cutId,
     selectedId,
-    accountCount
+    accountCount,
+    failedHops
   )
     ? selectedId
     : undefined
@@ -74,25 +100,30 @@ export function isSignedOutContinueBlockedOnHost(
   authAt: number,
   signedOutAt: number,
   failedAccountId: string | undefined,
-  cutId: string
+  cutId: string,
+  reason: UsageLimitOnwardFailureReason = 'notSignedIn',
+  failedHops?: number
 ): boolean {
   if (selectedId === undefined) {
     return true
   }
   if (failedAccountId !== undefined) {
-    return selectedId === failedAccountId && authAt <= signedOutAt
+    return (
+      selectedId === failedAccountId && (reason === 'modelUnavailable' || authAt <= signedOutAt)
+    )
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const after = automaticAccountSwitchAfter(settings, provider)
+  const hoppedPastFailure =
+    Boolean(selectedId) &&
+    countAutomaticSwitchOutMarkers(handled, cutId) >= Math.max(1, failedHops ?? 1) &&
+    !handled.has(automaticSwitchStopMarker(cutId)) &&
+    !handled.has(automaticSwitchOutMarker(cutId, selectedId!))
+  if (reason === 'modelUnavailable') {
+    return (!Number.isFinite(after) || after <= signedOutAt) && !hoppedPastFailure
+  }
   return (
-    authAt <= signedOutAt &&
-    (!Number.isFinite(after) || after <= signedOutAt) &&
-    !(
-      selectedId &&
-      countAutomaticSwitchOutMarkers(handled, cutId) > 0 &&
-      !handled.has(automaticSwitchStopMarker(cutId)) &&
-      !handled.has(automaticSwitchOutMarker(cutId, selectedId))
-    )
+    authAt <= signedOutAt && (!Number.isFinite(after) || after <= signedOutAt) && !hoppedPastFailure
   )
 }
 
@@ -120,22 +151,39 @@ export function onwardAdapterMethods(
   }
   return {
     ...(provider === 'antigravity' ? { holdsAcquire: true } : {}),
-    onwardAccount: (cutId, record, failedId) => {
+    onwardAccount: (cutId, record, failedId, failedHops) => {
       const s = settings()
       const target =
         provider === 'antigravity'
           ? { id: AGY_HOST_SELECTION.target(), count: undefined }
           : readSelected(s, record)
-      const normalizedFailed = provider === 'antigravity' ? stripBusinessPrefix(failedId) : failedId
-      return resolveOnwardHostAccount(s, provider, target.id, cutId, normalizedFailed, target.count)
+      const stripped = provider === 'antigravity' ? stripBusinessPrefix(failedId) : failedId
+      const handled = readAutomaticAccountSwitchHandledCuts(s, provider)
+      const normalizedFailed =
+        stripped !== undefined && handled.has(automaticSwitchOutMarker(cutId, stripped))
+          ? undefined
+          : stripped
+      return resolveOnwardHostAccount(
+        s,
+        provider,
+        target.id,
+        cutId,
+        normalizedFailed,
+        target.count,
+        failedHops
+      )
     },
-    isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId) => {
+    isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId, reason, failedHops) => {
       const s = settings()
       const { id, authAt } = readSelected(s, record)
+      const stripped = provider === 'antigravity' ? stripBusinessPrefix(failedId) : failedId
+      const handled = readAutomaticAccountSwitchHandledCuts(s, provider)
       const normalizedFailed =
-        provider === 'antigravity' && failedId !== undefined
-          ? normalizeAntigravityHitAccountId(failedId)
-          : failedId
+        stripped !== undefined && handled.has(automaticSwitchOutMarker(cutId, stripped))
+          ? undefined
+          : provider === 'antigravity' && failedId !== undefined
+            ? normalizeAntigravityHitAccountId(failedId)
+            : failedId
       return isSignedOutContinueBlockedOnHost(
         s,
         provider,
@@ -143,7 +191,9 @@ export function onwardAdapterMethods(
         authAt,
         signedOutAt,
         normalizedFailed,
-        cutId
+        cutId,
+        reason,
+        failedHops
       )
     }
   }
@@ -151,13 +201,24 @@ export function onwardAdapterMethods(
 
 export const signedOutCutFence = (
   launchedFence: number | undefined,
-  limited: { fence?: number; signedOut?: { fence?: number } }
-): number | undefined =>
-  limited.signedOut?.fence !== undefined &&
-  launchedFence !== undefined &&
-  launchedFence < limited.signedOut.fence
-    ? limited.fence
-    : (limited.signedOut?.fence ?? limited.fence)
+  limited: {
+    fence?: number
+    signedOut?: { fence?: number }
+    modelUnavailable?: { fence?: number }
+  }
+): number | undefined => {
+  const failureFence = limited.signedOut?.fence ?? limited.modelUnavailable?.fence
+  if (failureFence === undefined || launchedFence === undefined) {
+    return failureFence ?? limited.fence
+  }
+  if (launchedFence < failureFence) {
+    // Keep launchedFence when acquire launched the fallback account before open() failed.
+    return limited.fence !== undefined && launchedFence > limited.fence
+      ? launchedFence
+      : limited.fence
+  }
+  return failureFence
+}
 
 export function isSignedOutReSignInMove(
   host: Parameters<typeof isSignedOutContinueAllowed>[0],
@@ -174,6 +235,16 @@ export function isSignedOutReSignInMove(
   )
 }
 
+export function failedOnwardLaunch(
+  record: Pick<AgentSessionRecord, 'launchedAccount'>,
+  cut: HostUsageLimitCut
+) {
+  const resolved = signedOutCutFence(record.launchedAccount?.fence, cut)
+  return resolved !== undefined && resolved !== cut.fence
+    ? usageLimitCutLaunch(record.launchedAccount, resolved)
+    : { home: null, accountId: undefined }
+}
+
 export function isSignedOutContinueAllowed(
   host: {
     store: { getRecord: (id: string) => AgentSessionRecord | null }
@@ -185,21 +256,24 @@ export function isSignedOutContinueAllowed(
   id: string,
   cut: HostUsageLimitCut
 ): boolean {
-  if (!cut.signedOut) {
+  const failure = readUsageLimitOnwardFailure(cut)
+  if (!failure) {
     return true
   }
   const record = host.store.getRecord(id)
   if (!record) {
     return false
   }
-  const failedId = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence).accountId
+  const failedId = failedOnwardLaunch(record, cut).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   if (adapter?.isSignedOutContinueBlocked) {
     return !adapter.isSignedOutContinueBlocked(
       record,
-      cut.signedOut.at,
+      failure.at,
       failedId,
-      `${id}:${usageLimitContinueIdentity(cut)}`
+      `${id}:${usageLimitContinueIdentity(cut)}`,
+      failure.reason,
+      failure.hops
     )
   }
   const selectedId = host.usageLimitAutoContinue?.launchAccountId?.(record)

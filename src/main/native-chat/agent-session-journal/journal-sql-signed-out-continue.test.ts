@@ -97,7 +97,8 @@ function submit(
   origin: 'host' | 'client',
   fence: number,
   state: 'accepted' | 'rejected',
-  at: number
+  at: number,
+  rejectionKind: 'notSignedIn' | 'modelUnavailable' = 'notSignedIn'
 ): void {
   const body = {
     kind: 'message' as const,
@@ -136,7 +137,7 @@ function submit(
                 clientMessageId,
                 fence,
                 state: 'rejected',
-                ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+                ...agentSessionFailureWords(agentSessionFailureFact(rejectionKind), {
                   surface: 'rejection'
                 })
               }
@@ -208,7 +209,7 @@ it('sees through signed-out host continues (failed turn, multi-hop, and refused 
       chain: 0,
       fence: 1,
       turnEndedAt: NOW - 5_000,
-      signedOut: { at: NOW + 500, fence: 2 }
+      signedOut: { at: NOW + 500, fence: 2, hops: 1 }
     }
   })
 
@@ -222,7 +223,7 @@ it('sees through signed-out host continues (failed turn, multi-hop, and refused 
       chain: 0,
       fence: 1,
       turnEndedAt: NOW - 5_000,
-      signedOut: { at: NOW + 2_000, fence: 3 }
+      signedOut: { at: NOW + 2_000, fence: 3, hops: 2 }
     }
   })
 
@@ -259,4 +260,52 @@ it('does not repeat request-boundary SQLite queries for healthy completed chats'
   }
   const baseRows = countRows(readJournalSqlUsageLimitCut)
   expect(countRows(readJournalSqlSweepCut)).toBe(baseRows)
+})
+
+it('sees through modelUnavailable host continues (refused start and failed turn, multi-hop) without leaking into usageLimitCut', () => {
+  const resetsAt = NOW + 2 * HOUR
+  submit('user-m1', 'client', 1, 'accepted', NOW - 10_000)
+  const turnItemId = appendFailedTurn(
+    'turn-m1',
+    'user-m1',
+    1,
+    NOW - 5_000,
+    agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+  )
+  const tag = usageLimitContinueTag({ turnItemId, resetsAt })
+
+  const continue1 = usageLimitContinueMessageId(NOW, tag, '0000000000000011')
+  submit(continue1, 'host', 2, 'rejected', NOW, 'modelUnavailable')
+  expect(readCuts()).toEqual({
+    usageLimitCut: null,
+    signedOutContinue: {
+      turnItemId,
+      resetsAt,
+      chain: 0,
+      fence: 1,
+      turnEndedAt: NOW - 5_000,
+      modelUnavailable: { at: NOW, fence: 2, hops: 1 }
+    }
+  })
+
+  const continue2 = usageLimitContinueMessageId(NOW + 2_000, tag, '0000000000000012')
+  submit(continue2, 'host', 3, 'accepted', NOW + 2_000)
+  appendFailedTurn(
+    'turn-m2',
+    continue2,
+    3,
+    NOW + 2_500,
+    agentSessionFailureFact('modelUnavailable')
+  )
+  expect(readCuts()).toEqual({
+    usageLimitCut: null,
+    signedOutContinue: {
+      turnItemId,
+      resetsAt,
+      chain: 0,
+      fence: 1,
+      turnEndedAt: NOW - 5_000,
+      modelUnavailable: { at: NOW + 2_500, fence: 3, hops: 2 }
+    }
+  })
 })

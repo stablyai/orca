@@ -101,7 +101,11 @@ export function createAutomaticSwitchNoteWriter(
       if (!('reasons' in result)) {
         const text =
           result.movedFrom && result.movedTo
-            ? automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
+            ? automaticAccountSwitchOnwardMovedText(
+                result.movedFrom,
+                result.movedTo,
+                result.onwardReason
+              )
             : result.movedTo
               ? automaticSwitchMovedToSentence(result.movedTo)
               : `Switched this host to the next ${label} account automatically.`
@@ -120,10 +124,10 @@ export function createAutomaticSwitchNoteWriter(
             }
           }
         }
-        for (const { cut, reason, onwardFrom, hop } of result.skippedReasons ?? []) {
+        for (const { cut, reason, onwardFrom, onwardReason, hop } of result.skippedReasons ?? []) {
           if (canWriteReason(cut)) {
             const text = onwardFrom
-              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
+              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label, onwardReason, reason)
               : automaticAccountSwitchReasonText(reason, label)
             const wrote = await write(cut.id, cut.cut, text, hop)
             if (onwardFrom) {
@@ -145,10 +149,10 @@ export function createAutomaticSwitchNoteWriter(
       }
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
       let ok = !result.deferred?.length
-      for (const { cut, reason, onwardFrom, hop } of result.reasons) {
+      for (const { cut, reason, onwardFrom, onwardReason, hop } of result.reasons) {
         if (canWriteReason(cut)) {
           const text = onwardFrom
-            ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
+            ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label, onwardReason, reason)
             : automaticAccountSwitchReasonText(reason, label)
           const wrote = await write(cut.id, cut.cut, text, hop)
           if (onwardFrom) {

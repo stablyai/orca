@@ -27752,7 +27752,10 @@
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
-      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
+      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
+      "onwardModelUnavailableMoved": "{{from}} couldn't use this model. Switched to {{to}}.",
+      "onwardModelUnavailableWaiting": "{{from}} couldn't use this model. Waiting for an eligible {{agent}} account to reset.",
+      "onwardModelUnavailableStopped": "{{from}} couldn't use this model, and no other {{agent}} account is ready. Pick another model or account to continue."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",

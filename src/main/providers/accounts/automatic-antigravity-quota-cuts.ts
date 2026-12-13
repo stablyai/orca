@@ -195,9 +195,11 @@ export function createAgyCandidatePicker(
   /** `cacheOnly` reads only checks already settled, so a retried cut never reads an account twice. */
   return async (
     group: AgyQuotaGroup,
-    cacheOnly = false
+    cacheOnly = false,
+    excludedAccountIds?: ReadonlySet<string>
   ): Promise<AgySwitchCandidateResolution | undefined> => {
-    const key = `${group}|${cacheOnly}`
+    const excludedKey = excludedAccountIds?.size ? [...excludedAccountIds].sort().join(',') : ''
+    const key = `${group}|${cacheOnly}|${excludedKey}`
     if (!byGroup.has(key)) {
       const verifyAccount = rateLimits
         ? cacheOnly
@@ -212,7 +214,7 @@ export function createAgyCandidatePicker(
         target,
         now,
         staleMs,
-        { verifyAccount, isCurrent }
+        { verifyAccount, isCurrent, excludedAccountIds }
       )
       if (!picked) {
         return undefined
@@ -236,6 +238,7 @@ export async function resolveAgySwitchCandidate(
       lastAuthenticatedAt: number
     ) => Promise<SwitchAccountCheckResult>
     isCurrent?: () => boolean
+    excludedAccountIds?: ReadonlySet<string>
   }
 ): Promise<AgySwitchCandidateResolution | undefined> {
   const flags = { coolingDown: false, notSignedIn: false, couldNotCheck: false }
@@ -243,6 +246,9 @@ export async function resolveAgySwitchCandidate(
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
+    }
+    if (options?.excludedAccountIds?.has(account.id)) {
+      continue
     }
     if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
       flags.coolingDown = true

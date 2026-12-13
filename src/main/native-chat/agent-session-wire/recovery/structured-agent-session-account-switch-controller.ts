@@ -3,6 +3,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
   readSavedUsageLimitSweepCut,
+  readUsageLimitOnwardFailure,
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -139,7 +140,9 @@ export function createAccountSwitchController(
           const now = context.now()
           const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
             .map((c, i) =>
-              c.onward ? `${candidateKeys[i]}:onward:${c.onward.accountId}` : candidateKeys[i]
+              c.onward
+                ? `${candidateKeys[i]}:onward:${c.onward.reason ?? 'notSignedIn'}:${c.onward.accountId}:${c.onward.signedOutAt}`
+                : candidateKeys[i]
             )
             .join(',')}`
           const record = (m?: Extract<typeof result, AutomaticAccountSwitchCut>) =>
@@ -162,9 +165,11 @@ export function createAccountSwitchController(
                 if (!read || read.fence !== trigger.cut.fence || !isCurrent(trigger)) {
                   return undefined
                 }
+                const onwardFailure = readUsageLimitOnwardFailure(read)
                 const sameSignedOut = trigger.onward
-                  ? read.signedOut?.at === trigger.onward.signedOutAt
-                  : !read.signedOut
+                  ? onwardFailure?.reason === (trigger.onward.reason ?? 'notSignedIn') &&
+                    onwardFailure.at === trigger.onward.signedOutAt
+                  : !onwardFailure
                 const currentCut =
                   sameSignedOut &&
                   read.chain === 0 &&
@@ -199,7 +204,9 @@ export function createAccountSwitchController(
               : true
           if (moved) {
             const movedList = moved.handled?.length ? moved.handled : [moved]
-            movedAny ||= movedList.some((c) => !verdicts.wasSwitched(c.id, c.cut))
+            movedAny ||= movedList.some(
+              (c) => c.onward !== undefined || !verdicts.wasSwitched(c.id, c.cut)
+            )
             skipped.delete(provider)
             record(moved)
             if (active()) {

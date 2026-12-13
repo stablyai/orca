@@ -3,6 +3,7 @@ import type {
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
 import {
+  hasUsageLimitOnwardFailure,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -153,7 +154,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     if (
       !this.disposed &&
       read &&
-      !read.signedOut &&
+      !hasUsageLimitOnwardFailure(read) &&
       read.turnEndedAt !== undefined &&
       read.turnEndedAt >= this.startedAt
     ) {
@@ -197,7 +198,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
     const active = this.activeCut(id, read)
     this.noteLimitReached(id, active)
-    this.noteLimitedCut(id, active?.signedOut ? null : active)
+    this.noteLimitedCut(id, hasUsageLimitOnwardFailure(active) ? null : active)
     return resolveUsageLimitReadState({
       deps: this.deps,
       holds: this.holds,

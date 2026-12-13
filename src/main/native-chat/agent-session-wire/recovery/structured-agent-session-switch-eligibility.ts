@@ -1,5 +1,8 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  hasUsageLimitOnwardFailure,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import {
   cancelsCut,
   isUsageLimitChatOpen
@@ -43,7 +46,7 @@ export function eligibleAccountSwitchCut(
     return null
   }
   let entry: AutomaticAccountSwitchCut | undefined
-  if (cut.signedOut) {
+  if (hasUsageLimitOnwardFailure(cut)) {
     entry = buildOnwardSwitchCut(
       id,
       record,

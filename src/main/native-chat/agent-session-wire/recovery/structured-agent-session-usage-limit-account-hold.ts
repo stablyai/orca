@@ -11,6 +11,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  hasUsageLimitOnwardFailure,
   switchFreeIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut,
@@ -103,7 +104,7 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const savedGroup = this.savedAccounts.groupFor(id, record)
-    if (record && !limited.signedOut) {
+    if (record && !hasUsageLimitOnwardFailure(limited)) {
       this.savedAccounts.note(
         record.provider,
         normalizedHitAccountId,

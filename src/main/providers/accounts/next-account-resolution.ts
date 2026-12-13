@@ -54,26 +54,20 @@ export type AccountCandidate = {
   label: string
 }
 
-export function hostCooldownAccountKey(
+export const hostCooldownAccountKey = (
   provider: OrderedAccountProvider,
   accountId: string | null,
   coveredBySystemDefault = false
-): string {
-  return coveredBySystemDefault || accountId === null
-    ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
-    : accountId
-}
+): string =>
+  coveredBySystemDefault || accountId === null ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider] : accountId
 
-function latestAccountReading(
+const latestAccountReading = (
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   accountId: string | null
-) {
-  return (
-    (observations &&
-      getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
-    null
-  )
-}
+) =>
+  (observations &&
+    getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
+  null
 
 const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
   chats.some((entry) =>
@@ -117,6 +111,7 @@ export async function resolveNextHostAccount(input: {
     lastAuthenticatedAt: number
   ) => Promise<SwitchAccountCheckResult>
   liveAccountHomes?: readonly string[]
+  excludedAccountIds?: ReadonlySet<string>
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
@@ -187,6 +182,9 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
+    if (input.excludedAccountIds?.has(account.id)) {
+      continue
+    }
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const canReadLogin =

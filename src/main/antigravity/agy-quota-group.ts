@@ -20,14 +20,13 @@ export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
 export function agyQuotaGroup(model?: string): AgyQuotaGroup {
   const id = model?.trim()
-  if (!id) {
-    return 'all'
-  }
-  return /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
-    ? 'gemini'
-    : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
-      ? '3p'
-      : 'all'
+  return !id
+    ? 'all'
+    : /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
+      ? 'gemini'
+      : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
+        ? '3p'
+        : 'all'
 }
 
 export function agyRecordResumeCursor(
@@ -62,9 +61,8 @@ export function agyRecordQuotaGroup(
   return group
 }
 
-export function agyCooldownKey(accountId: string, group: AgyQuotaGroup): string {
-  return `${accountId}:${group}`
-}
+export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
+  `${accountId}:${group}`
 
 export function isAgyAccountCoolingDown(
   cooldowns: Readonly<Record<string, number>> | undefined,
@@ -79,16 +77,13 @@ export function isAgyAccountCoolingDown(
   )
 }
 
-export function isAgyCredentialSignedIn(
+export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
   now: number
-): boolean {
-  return (
-    Boolean(parsed.refreshToken) ||
-    parsed.accessTokenExpiresAt === null ||
-    parsed.accessTokenExpiresAt > now
-  )
-}
+): boolean =>
+  Boolean(parsed.refreshToken) ||
+  parsed.accessTokenExpiresAt === null ||
+  parsed.accessTokenExpiresAt > now
 
 export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
@@ -172,7 +167,12 @@ type AgySwitchCutLike = {
   subject?: { kind: 'terminal'; model?: string }
   cut: { chain: number; turnEndedAt: number; fence?: number; resetsAt?: number; turnItemId: string }
   home: AgentSessionRecord['accountHome']
-  onward?: { accountId: string; signedOutAt: number }
+  onward?: {
+    accountId: string
+    signedOutAt: number
+    reason?: 'notSignedIn' | 'modelUnavailable'
+    hops?: number
+  }
 }
 
 export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
@@ -189,7 +189,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
 ) {
   const { cut, record, subject, onward } = trigger
   const handledOk = onward
-    ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId)
+    ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId, undefined, onward.hops)
     : !handled.has(deps.cutId)
   if (
     cut.chain !== 0 ||

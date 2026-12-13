@@ -4,11 +4,15 @@ import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  readUsageLimitOnwardFailure,
+  type HostUsageLimitCut,
+  type UsageLimitOnwardFailureReason
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   markAntigravityVaultAccountSignedOut,
-  stopOnwardSwitchCuts,
+  recordHandledSwitchCuts,
   type AccountSwitchSettings,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
@@ -19,8 +23,12 @@ import type {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
-  isOnwardSwitchCutEligible
+  failedOnwardLaunch,
+  isOnwardSwitchCutEligible,
+  onwardSwitchMaxHops
 } from './automatic-switch-onward'
+
+type HandledCutsPatch = Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
 
 export function buildOnwardSwitchCut(
   id: string,
@@ -29,11 +37,17 @@ export function buildOnwardSwitchCut(
   cutId: string,
   adapter: AutomaticSwitchAdapter | undefined
 ): AutomaticAccountSwitchCut | undefined {
-  if (!cut.signedOut) {
+  const failure = readUsageLimitOnwardFailure(cut)
+  if (!failure) {
     return undefined
   }
-  const failedLaunch = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence)
-  const onwardAccountId = adapter?.onwardAccount?.(cutId, record, failedLaunch.accountId)
+  const failedLaunch = failedOnwardLaunch(record, cut)
+  const onwardAccountId = adapter?.onwardAccount?.(
+    cutId,
+    record,
+    failedLaunch.accountId,
+    failure.hops
+  )
   const cutLaunch = usageLimitCutLaunch(record.launchedAccount, cut.fence)
   if (
     !onwardAccountId ||
@@ -47,7 +61,12 @@ export function buildOnwardSwitchCut(
     cut,
     home: failedLaunch.home ?? record.accountHome,
     launchedAccountId: onwardAccountId,
-    onward: { accountId: onwardAccountId, signedOutAt: cut.signedOut.at }
+    onward: {
+      accountId: onwardAccountId,
+      signedOutAt: failure.at,
+      ...(failure.reason !== 'notSignedIn' ? { reason: failure.reason } : {}),
+      ...(failure.hops !== undefined ? { hops: failure.hops } : {})
+    }
   }
 }
 
@@ -60,31 +79,45 @@ export function onwardSwitchMeta(
   stop?: {
     provider: 'claude' | 'codex'
     settings: () => AccountSwitchSettings
-    saveState: (
-      patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-    ) => void
+    saveState: (patch: HandledCutsPatch) => void
   }
 ) {
-  const onwardHop = onward
-    ? Math.max(...cuts.map((e) => countAutomaticSwitchOutMarkers(handled, cutIdOf(e)))) + 1
-    : undefined
+  const reasonOf = (c: AutomaticAccountSwitchCut): UsageLimitOnwardFailureReason =>
+    c.onward?.reason ?? 'notSignedIn'
+  const hopOf = (c: AutomaticAccountSwitchCut) =>
+    countAutomaticSwitchOutMarkers(handled, cutIdOf(c)) + 1
   const onwardFrom = onward ? fromLabel : undefined
+  const triggerReason = onward && cuts[0] ? reasonOf(cuts[0]) : undefined
+  const triggerHop = onward && cuts[0] ? hopOf(cuts[0]) : undefined
   return {
-    ...(onwardFrom ? { onwardFrom } : {}),
-    ...(onwardHop !== undefined ? { onwardHop } : {}),
-    reasonResult: (reason: AutomaticAccountSwitchSkipReason) =>
-      onward && stop
-        ? stopOnwardSwitchCuts(
-            stop.settings(),
-            stop.provider,
-            cuts,
-            cutIdOf,
-            reason,
-            onwardFrom,
-            onwardHop,
-            stop.saveState
-          )
-        : { reasons: cuts.map((cut) => ({ cut, reason })) }
+    signedOutCuts: onward
+      ? cuts.filter((c) => reasonOf(c) !== 'modelUnavailable')
+      : ([] as AutomaticAccountSwitchCut[]),
+    movedMeta: {
+      ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
+      ...(triggerReason ? { onwardReason: triggerReason } : {}),
+      ...(triggerHop !== undefined ? { hop: triggerHop } : {})
+    },
+    reasonResult: (reason: AutomaticAccountSwitchSkipReason) => {
+      if (!onward) {
+        return { reasons: cuts.map((cut) => ({ cut, reason })) }
+      }
+      const stopIds = cuts
+        .filter((c) => !(reason === 'all-cooling-down' && reasonOf(c) === 'modelUnavailable'))
+        .map((c) => `${cutIdOf(c)}:stop`)
+      if (stop && stopIds.length) {
+        stop.saveState(recordHandledSwitchCuts(stop.settings(), stop.provider, stopIds))
+      }
+      return {
+        reasons: cuts.map((cut) => ({
+          cut,
+          reason,
+          ...(onwardFrom ? { onwardFrom } : {}),
+          onwardReason: reasonOf(cut),
+          hop: hopOf(cut)
+        }))
+      }
+    }
   }
 }
 
@@ -111,7 +144,7 @@ export function filterManagedSwitchCuts(
     return c.onward
       ? id !== null &&
           c.onward.accountId === id &&
-          isOnwardSwitchCutEligible(handled, cutIdOf(c), id, accountCount)
+          isOnwardSwitchCutEligible(handled, cutIdOf(c), id, accountCount, c.onward.hops)
       : cutResetAt(c.cut, now) > now &&
           (c.launchedAccountId === undefined || c.launchedAccountId === id) &&
           !handled.has(cutIdOf(c))
@@ -173,9 +206,7 @@ export async function prepareAgyOnwardCut(
   },
   deps: {
     settings: () => AccountSwitchSettings
-    saveState: (
-      patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-    ) => void
+    saveState: (patch: HandledCutsPatch) => void
     flushState: () => Promise<void>
   },
   onSettingsUpdated: () => void,
@@ -185,41 +216,48 @@ export async function prepareAgyOnwardCut(
   if (!trigger.onward) {
     return {
       skip: false as const,
+      movedMeta: {},
       pushReason: async (reason: AutomaticAccountSwitchSkipReason) => {
         reasons.push({ cut: trigger, reason })
       }
     }
   }
-  const hop = countAutomaticSwitchOutMarkers(handled, cutId) + 1
+  const outCount = countAutomaticSwitchOutMarkers(handled, cutId)
+  const hop = outCount + 1
+  const onwardReason: UsageLimitOnwardFailureReason = trigger.onward.reason ?? 'notSignedIn'
   if (
-    !isOnwardSwitchCutEligible(handled, cutId, source, snapshot.accountCount) ||
-    snapshot.selected.updatedAt > trigger.onward.signedOutAt ||
-    (await markAntigravityVaultAccountSignedOut(service, source, trigger.onward.signedOutAt)) !==
-      true ||
-    !stillValid()
+    !isOnwardSwitchCutEligible(handled, cutId, source, undefined, trigger.onward.hops) ||
+    (onwardReason === 'notSignedIn' &&
+      (snapshot.selected.updatedAt > trigger.onward.signedOutAt ||
+        (await markAntigravityVaultAccountSignedOut(
+          service,
+          source,
+          trigger.onward.signedOutAt
+        )) !== true ||
+        !stillValid()))
   ) {
     return { skip: true as const }
   }
   const label = getOptionalEmailAccountInlineLabel(snapshot.selected, 'Google account')
+  const stopCut = async (reason: AutomaticAccountSwitchSkipReason) => {
+    deps.saveState(recordHandledSwitchCuts(deps.settings(), 'antigravity', [`${cutId}:stop`]))
+    reasons.push({ cut: trigger, reason, onwardFrom: label, onwardReason, hop })
+    onSettingsUpdated()
+    await deps.flushState()
+  }
+  if (outCount >= onwardSwitchMaxHops(snapshot.accountCount)) {
+    await stopCut('no-other-account')
+    return { skip: true as const }
+  }
   return {
     skip: false as const,
-    hop,
-    label,
+    movedMeta: { movedFrom: label, onwardReason, hop },
     pushReason: async (reason: AutomaticAccountSwitchSkipReason) => {
-      reasons.push(
-        ...stopOnwardSwitchCuts(
-          deps.settings(),
-          'antigravity',
-          [trigger],
-          () => cutId,
-          reason,
-          label,
-          hop,
-          deps.saveState
-        ).reasons
-      )
-      onSettingsUpdated()
-      await deps.flushState()
+      if (onwardReason === 'modelUnavailable' && reason === 'all-cooling-down') {
+        reasons.push({ cut: trigger, reason, onwardFrom: label, onwardReason, hop })
+        return
+      }
+      await stopCut(reason)
     }
   }
 }

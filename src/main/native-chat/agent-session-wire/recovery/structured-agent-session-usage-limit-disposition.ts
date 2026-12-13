@@ -4,6 +4,7 @@ import type {
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
+  hasUsageLimitOnwardFailure,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from './structured-agent-session-usage-limit-chain'
@@ -191,7 +192,7 @@ export function readUsageLimitCutDispositionForController(
   return cold.read(id, true).then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
-    const cut = active && !active.signedOut ? active : null
+    const cut = active && !hasUsageLimitOnwardFailure(active) ? active : null
     const attempt = attempts.get(id)
     return usageLimitCutDisposition({
       cut,

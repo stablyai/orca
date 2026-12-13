@@ -3,7 +3,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type {
+  HostUsageLimitCut,
+  UsageLimitOnwardFailureReason
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
 
@@ -25,8 +28,13 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
-  /** Set when hopping onward from a switched-to account that failed sign-in on continue. */
-  onward?: { accountId: string; signedOutAt: number }
+  /** Set when hopping onward from a switched-to account that failed sign-in or refused the chat's model on continue. */
+  onward?: {
+    accountId: string
+    signedOutAt: number
+    reason?: UsageLimitOnwardFailureReason
+    hops?: number
+  }
 }
 
 export type HostAutomaticAccountSwitchRequest = {
@@ -40,8 +48,9 @@ export type HostAutomaticAccountSwitchRequest = {
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
   reason: AutomaticAccountSwitchSkipReason
-  /** Present when an onward hop stopped on this signed-out account. */
+  /** Present when an onward hop stopped or paused on this account. */
   onwardFrom?: string
+  onwardReason?: UsageLimitOnwardFailureReason
   hop?: number
 }
 
@@ -49,6 +58,7 @@ export type AutomaticAccountSwitchResult =
   | (AutomaticAccountSwitchCut & {
       movedFrom?: string
       movedTo?: string
+      onwardReason?: UsageLimitOnwardFailureReason
       hop?: number
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
@@ -113,14 +123,17 @@ export type AutomaticSwitchAdapter = {
   onwardAccount?: (
     cutId: string,
     record: AgentSessionRecord,
-    failedAccountId: string | undefined
+    failedAccountId: string | undefined,
+    failedHops?: number
   ) => string | undefined
-  /** True while a signed-out continue's failing account is still selected and not re-authenticated. */
+  /** True while a failed continue's account is still selected and blocking another automatic continue. */
   isSignedOutContinueBlocked?: (
     record: AgentSessionRecord,
     signedOutAt: number,
     failedAccountId: string | undefined,
-    cutId: string
+    cutId: string,
+    reason?: UsageLimitOnwardFailureReason,
+    failedHops?: number
   ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
   switch(

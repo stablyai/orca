@@ -27,7 +27,10 @@ export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold, AccountSwitchRuntimeHooks }
 
 type CutRef = { turnItemId: string; resetsAt?: number } | null | undefined
-type KeptCut = (NonNullable<CutRef> & { signedOut?: unknown }) | null | undefined
+type KeptCut =
+  | (NonNullable<CutRef> & { signedOut?: unknown; modelUnavailable?: unknown })
+  | null
+  | undefined
 type ContResult = AutomaticAccountSwitchContinuedResult
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */

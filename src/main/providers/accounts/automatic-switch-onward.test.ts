@@ -7,7 +7,14 @@ import { ANTIGRAVITY_AUTH_ACCOUNT_IDS } from '../../antigravity/agy-usage-limit-
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
-import { isSignedOutContinueBlockedOnHost, onwardAdapterMethods } from './automatic-switch-onward'
+import {
+  isOnwardSwitchCutEligible,
+  isSignedOutContinueAllowed,
+  isSignedOutContinueBlockedOnHost,
+  onwardAdapterMethods,
+  signedOutCutFence
+} from './automatic-switch-onward'
+import { buildOnwardSwitchCut, onwardSwitchMeta } from './automatic-switch-onward-cuts'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -190,5 +197,245 @@ describe('automatic-switch-onward invariants', () => {
     )
     expect(holdsC.verdict('chat-1', cut, NOW).resetsAt).toBe(NOW + 2 * HOUR)
     expect(holdsC.ready('chat-1', cut, NOW + 15_000)).toBe(false)
+  })
+
+  it('tracks hop counts for modelUnavailable refusals so hopped-to accounts continue without double-hopping', () => {
+    const hop1Settings: AutomaticAccountSwitchSettings = {
+      automaticAccountSwitching: true,
+      automaticAccountSwitchFloors: { antigravity: NOW - 10_000 },
+      automaticAccountSwitchHandledCuts: { antigravity: ['c', 'c:out:acct-b'] }
+    }
+    // After hopping B -> C (1 out marker) for a 1-hop failure, C is unblocked and does not hop again prematurely.
+    expect(
+      isOnwardSwitchCutEligible(
+        new Set(hop1Settings.automaticAccountSwitchHandledCuts!.antigravity),
+        'c',
+        'acct-c',
+        3,
+        1
+      )
+    ).toBe(false)
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        hop1Settings,
+        'antigravity',
+        'acct-c',
+        0,
+        NOW,
+        undefined,
+        'c',
+        'modelUnavailable',
+        1
+      )
+    ).toBe(false)
+
+    // Once C also fails (failedHops = 2), C is blocked from retrying and eligible to hop onward.
+    expect(
+      isOnwardSwitchCutEligible(
+        new Set(hop1Settings.automaticAccountSwitchHandledCuts!.antigravity),
+        'c',
+        'acct-c',
+        3,
+        2
+      )
+    ).toBe(true)
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        hop1Settings,
+        'antigravity',
+        'acct-c',
+        0,
+        NOW,
+        undefined,
+        'c',
+        'modelUnavailable',
+        2
+      )
+    ).toBe(true)
+
+    // Re-signing in to the same refusing account does not unblock a modelUnavailable refusal.
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        hop1Settings,
+        'antigravity',
+        'acct-b',
+        NOW + 10_000,
+        NOW,
+        'acct-b',
+        'c',
+        'modelUnavailable',
+        1
+      )
+    ).toBe(true)
+
+    // A start-time refusal at the original cut's fence does not blame the original limited account A.
+    const recordOnA = agentSessionRecordFixture({
+      sessionId: 'chat-1',
+      provider: 'antigravity',
+      launchedAccount: {
+        fence: 1,
+        accountHome: { variable: 'GEMINI_HOME', path: '/a' },
+        accountId: 'acct-a'
+      }
+    })
+    let observedFailedId: string | undefined = 'sentinel'
+    const allowed = isSignedOutContinueAllowed(
+      {
+        store: { getRecord: () => recordOnA },
+        usageLimitAutoContinue: {
+          automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+            [
+              'antigravity',
+              {
+                ...unblockedAdapter,
+                provider: 'antigravity',
+                label: 'Antigravity',
+                isSignedOutContinueBlocked: (_r, _at, failedId) => {
+                  observedFailedId = failedId
+                  return true
+                }
+              }
+            ]
+          ])
+        }
+      },
+      'chat-1',
+      {
+        turnItemId: 'turn-1',
+        resetsAt: NOW + HOUR,
+        chain: 0,
+        fence: 1,
+        modelUnavailable: { at: NOW, fence: 1, hops: 1 }
+      }
+    )
+    expect(allowed).toBe(false)
+    expect(observedFailedId).toBeUndefined()
+
+    // Keep fence 3 (B's failing launch) rather than falling back to fence 1 (A) when open() fails after acquire.
+    expect(
+      signedOutCutFence(3, {
+        fence: 1,
+        modelUnavailable: { fence: 4 }
+      })
+    ).toBe(3)
+    expect(
+      signedOutCutFence(1, {
+        fence: 1,
+        modelUnavailable: { fence: 4 }
+      })
+    ).toBe(1)
+
+    // 5-account pool: 3 out markers (b, c, d) still allows hop 4 (e -> a), capped at accountCount - 1 = 4.
+    const fourBackupHandled = new Set(['c', 'c:out:acct-b', 'c:out:acct-c', 'c:out:acct-d'])
+    expect(isOnwardSwitchCutEligible(fourBackupHandled, 'c', 'acct-e', 5, 4)).toBe(true)
+    const fiveOutHandled = new Set([...fourBackupHandled, 'c:out:acct-e'])
+    expect(isOnwardSwitchCutEligible(fiveOutHandled, 'c', 'acct-a', 5, 5)).toBe(false)
+
+    // Fallback B open() failure resolves failedId='acct-b' so toggling keeps B blocked and switching to C unblocks C.
+    const recordOnB = agentSessionRecordFixture({
+      sessionId: 'chat-2',
+      provider: 'antigravity',
+      launchedAccount: {
+        fence: 2,
+        accountHome: { variable: 'GEMINI_HOME', path: '/b' },
+        accountId: 'acct-b'
+      }
+    })
+    const openFailCut = {
+      turnItemId: 'turn-1',
+      resetsAt: NOW + HOUR,
+      chain: 0,
+      fence: 1,
+      turnEndedAt: NOW - 1_000,
+      modelUnavailable: { at: NOW, fence: 3, hops: 1 }
+    }
+    const cutId = `chat-2:${JSON.stringify(['turn-1', NOW + HOUR])}`
+    let activeTarget = 'acct-b'
+    let switchSettings: AutomaticAccountSwitchSettings = {
+      automaticAccountSwitchFloors: { antigravity: NOW + 5_000 },
+      automaticAccountSwitchHandledCuts: { antigravity: [cutId] }
+    }
+    vi.spyOn(AGY_HOST_SELECTION, 'target').mockImplementation(() => activeTarget)
+    const agyMethods = onwardAdapterMethods(
+      'antigravity',
+      () => ({ ...getDefaultSettings('/tmp'), ...switchSettings }),
+      () => activeTarget
+    )
+    const agyAdapter: AutomaticSwitchAdapter = {
+      ...unblockedAdapter,
+      provider: 'antigravity',
+      label: 'Antigravity',
+      ...agyMethods
+    }
+    const agyHost = {
+      store: { getRecord: () => recordOnB },
+      usageLimitAutoContinue: {
+        automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+          ['antigravity', agyAdapter]
+        ])
+      }
+    }
+    // Staying on B after toggle off->on (floor > signedOutAt) stays blocked.
+    expect(isSignedOutContinueAllowed(agyHost, 'chat-2', openFailCut)).toBe(false)
+    // Concurrent switch to healthy C unblocks C and does NOT build an onward cut blaming C.
+    activeTarget = 'acct-c'
+    expect(isSignedOutContinueAllowed(agyHost, 'chat-2', openFailCut)).toBe(true)
+    expect(
+      buildOnwardSwitchCut('chat-2', recordOnB, openFailCut, cutId, agyAdapter)
+    ).toBeUndefined()
+
+    // Once B is in :out:, a hop-2 failure on C before proveOwner clears stale failedId='acct-b' so C stays eligible.
+    switchSettings = {
+      automaticAccountSwitchFloors: { antigravity: NOW - 10_000 },
+      automaticAccountSwitchHandledCuts: { antigravity: [cutId, `${cutId}:out:acct-b`] }
+    }
+    const hop2PreProveCut = {
+      ...openFailCut,
+      modelUnavailable: { at: NOW + 1_000, fence: 4, hops: 2 }
+    }
+    expect(isSignedOutContinueAllowed(agyHost, 'chat-2', hop2PreProveCut)).toBe(false)
+    expect(
+      buildOnwardSwitchCut('chat-2', recordOnB, hop2PreProveCut, cutId, agyAdapter)
+    ).toMatchObject({
+      onward: { accountId: 'acct-c', reason: 'modelUnavailable', hops: 2 }
+    })
+
+    // Mixed cuts on all-cooling-down write :stop only for notSignedIn and preserve per-cut reason and hop.
+    const savedPatches: AutomaticAccountSwitchSettings['automaticAccountSwitchHandledCuts'][] = []
+    const baseHandled = new Set(['cut-m', 'cut-s', 'cut-s:out:acct-x'])
+    const mixedMeta = onwardSwitchMeta(
+      true,
+      baseHandled,
+      [
+        {
+          id: 'cut-m',
+          cut: { turnItemId: 't1', chain: 0, turnEndedAt: NOW },
+          home: { variable: 'CODEX_HOME', path: '/b' },
+          onward: { accountId: 'acct-b', signedOutAt: NOW, reason: 'modelUnavailable', hops: 1 }
+        },
+        {
+          id: 'cut-s',
+          cut: { turnItemId: 't2', chain: 0, turnEndedAt: NOW },
+          home: { variable: 'CODEX_HOME', path: '/b' },
+          onward: { accountId: 'acct-b', signedOutAt: NOW, reason: 'notSignedIn', hops: 2 }
+        }
+      ],
+      (c) => c.id,
+      'b@example.invalid',
+      {
+        provider: 'codex',
+        settings: () => ({
+          ...getDefaultSettings('/tmp'),
+          automaticAccountSwitchHandledCuts: { codex: [...baseHandled] }
+        }),
+        saveState: (patch) => savedPatches.push(patch.automaticAccountSwitchHandledCuts)
+      }
+    )
+    const mixedResult = mixedMeta.reasonResult('all-cooling-down')
+    expect(savedPatches).toEqual([{ codex: ['cut-m', 'cut-s', 'cut-s:out:acct-x', 'cut-s:stop'] }])
+    expect(mixedResult.reasons).toMatchObject([
+      { reason: 'all-cooling-down', onwardReason: 'modelUnavailable', hop: 1 },
+      { reason: 'all-cooling-down', onwardReason: 'notSignedIn', hop: 2 }
+    ])
   })
 })

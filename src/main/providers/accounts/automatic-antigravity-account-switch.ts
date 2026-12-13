@@ -38,7 +38,7 @@ import {
   recordHandledSwitchCuts,
   restoreAutomaticSwitchStatePatch
 } from './automatic-switch-reason'
-import { automaticSwitchOutMarker } from './automatic-switch-onward'
+import { automaticSwitchOutAccountIds, automaticSwitchOutMarker } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import {
   agyCutAccount as sourceOf,
@@ -77,8 +77,7 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  const request = { cuts, isCurrent: input.isCurrent }
-  return withQueuedAgyCuts(service, request, async (waiting) => {
+  return withQueuedAgyCuts(service, { cuts, isCurrent: input.isCurrent }, async (waiting) => {
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
     const now = deps.now()
@@ -93,8 +92,7 @@ export async function switchAntigravityAfterLimit(
     if ('result' in run) {
       return run.result
     }
-    const signIn = antigravityChatSignIn.get().revision
-    const envRev = hostShellEnvironmentRevision()
+    const [signIn, envRev] = [antigravityChatSignIn.get().revision, hostShellEnvironmentRevision()]
     const hostTarget = { runtime: 'host' as const, wslDistro: null }
     const stillValid = () =>
       settings.automaticAccountSwitching === true &&
@@ -146,8 +144,9 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const peek = run.cacheOnly(entry)
+      const excludedAccountIds = onward ? automaticSwitchOutAccountIds(handled, cutId) : undefined
       const resolution = snapshot.backups.length
-        ? await pickCandidate(group, peek)
+        ? await pickCandidate(group, peek, excludedAccountIds)
         : { reason: snapshot.noBackupReason }
       if (!resolution || !stillValid()) {
         return run.settle()
@@ -241,11 +240,11 @@ export async function switchAntigravityAfterLimit(
                 await deps.flushState()
                 const personal = await agySignsInWithPersonalGoogle(homePath)
                 return () => {
-                  if (
-                    !personal ||
-                    !stillEligible(deps.now()) ||
-                    !(releaseWrite = reserveAntigravityAutomaticLoginWrite())
-                  ) {
+                  const ok =
+                    personal &&
+                    stillEligible(deps.now()) &&
+                    Boolean((releaseWrite = reserveAntigravityAutomaticLoginWrite()))
+                  if (!ok) {
                     throw new AntigravitySelectionSuperseded()
                   }
                 }
@@ -260,7 +259,7 @@ export async function switchAntigravityAfterLimit(
           const skippedReasons = reasons.filter((e) => !handledSet.has(cutIdOf(e.cut)))
           return {
             ...trigger,
-            ...(onward ? { movedFrom: onwardState.label, hop: onwardState.hop } : {}),
+            ...onwardState.movedMeta,
             movedTo: candidate.label,
             handled: onward
               ? [trigger]
@@ -274,10 +273,9 @@ export async function switchAntigravityAfterLimit(
           }
           return undefined
         } finally {
-          const acquiredWrite = Boolean(releaseWrite)
           releaseWrite?.()
           const patch =
-            !committed && (!acquiredWrite || definiteUnpublished) && recorded && beforeState
+            !committed && (!releaseWrite || definiteUnpublished) && recorded && beforeState
               ? restoreAutomaticSwitchStatePatch(
                   deps.settings(),
                   beforeState,

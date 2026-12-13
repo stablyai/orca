@@ -11,7 +11,8 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import {
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type UsageLimitOnwardFailureReason
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
@@ -26,7 +27,16 @@ import {
   type LatestRequestBoundary
 } from './journal-sql-status-cuts'
 
-function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor: number): boolean {
+function onwardFailureKind(failure: unknown): UsageLimitOnwardFailureReason | null {
+  const kind = readWholeAgentSessionFailureFact(failure)?.kind
+  return kind === 'notSignedIn' || kind === 'modelUnavailable' ? kind : null
+}
+
+function turnOnwardFailure(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  floor: number
+): UsageLimitOnwardFailureReason | null {
   const row = state.scope.db
     .prepare(
       `SELECT 1 AS hit FROM journal_items INDEXED BY journal_items_stop_turn
@@ -36,8 +46,18 @@ function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor
     .get(...state.scope.prefix, turnItemId, ...(floor ? [floor] : []))
   if (row) {
     state.scope.examined(row)
+    return 'notSignedIn'
   }
-  return Boolean(row)
+  for (const { item } of state.select({ kind: 'scoped-statuses', turnItemId, floor })) {
+    const displayed = state.displayed(item.itemId)
+    if (
+      displayed?.body.kind === 'status' &&
+      readWholeAgentSessionFailureFact(displayed.body.failure)?.kind === 'modelUnavailable'
+    ) {
+      return 'modelUnavailable'
+    }
+  }
+  return null
 }
 
 function signedOutOpener(
@@ -50,13 +70,11 @@ function signedOutOpener(
   let openerId: string
   let at: number | undefined
   let fence: number | undefined
+  let kind: UsageLimitOnwardFailureReason | null = null
   if (item.body.kind === 'message' && item.body.role === 'user') {
     input = state.inputForItem(item.itemId)
-    if (
-      !input ||
-      input.dispatchState !== 'rejected' ||
-      readWholeAgentSessionFailureFact(input.rejection)?.kind !== 'notSignedIn'
-    ) {
+    kind = input && input.dispatchState === 'rejected' ? onwardFailureKind(input.rejection) : null
+    if (!input || !kind) {
       return null
     }
     openerId = item.itemId
@@ -67,8 +85,7 @@ function signedOutOpener(
     if (
       !turn?.userItemId ||
       agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) !==
-        'failure' ||
-      !turnSignedOut(state, item.itemId, floor)
+        'failure'
     ) {
       return null
     }
@@ -80,7 +97,7 @@ function signedOutOpener(
     input = state.inputForItem(
       alias ? String(state.scope.examined(alias).item_id) : turn.userItemId
     )
-    if (!input) {
+    if (!input || input.origin !== 'host') {
       return null
     }
     openerId = turn.userItemId
@@ -91,15 +108,23 @@ function signedOutOpener(
     input.origin === 'host'
       ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
       : undefined
-  return tag && at !== undefined
-    ? {
-        tag,
-        input,
-        openerKeys: new Set([openerId, agentJournalSubmissionKey(input.clientMessageId)]),
-        at,
-        fence
-      }
-    : null
+  if (!tag || at === undefined) {
+    return null
+  }
+  if (!kind) {
+    kind = turnOnwardFailure(state, item.itemId, floor)
+    if (!kind) {
+      return null
+    }
+  }
+  return {
+    kind,
+    tag,
+    input,
+    openerKeys: new Set([openerId, agentJournalSubmissionKey(input.clientMessageId)]),
+    at,
+    fence
+  }
 }
 
 /** Sibling sweep-only read: sees through signed-out host continues to the original usage-limit cut. */
@@ -164,13 +189,20 @@ export function readJournalSqlSignedOutContinue(
         return null
       }
       const fence = state.itemFence(prev.item.itemId)
+      const failure = {
+        at: head.at,
+        ...(head.fence !== undefined ? { fence: head.fence } : {}),
+        hops: hops + 1
+      }
       return {
         turnItemId: prev.item.itemId,
         chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
         ...(fence === undefined ? {} : { fence }),
         ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
         turnEndedAt: prev.item.recoveredAt ?? prevTurn.completedAt,
-        signedOut: { at: head.at, ...(head.fence !== undefined ? { fence: head.fence } : {}) }
+        ...(head.kind === 'modelUnavailable'
+          ? { modelUnavailable: failure }
+          : { signedOut: failure })
       }
     }
     const prior = signedOutOpener(state, prev, floor)

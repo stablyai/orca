@@ -16,6 +16,7 @@ import type { AntigravityAccountVault } from '../../antigravity/native-account-s
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+import type { UsageLimitOnwardFailureReason } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 
 const MAX_HANDLED_SWITCH_CUTS = 64
 
@@ -220,21 +221,46 @@ export function automaticAccountSwitchReasonText(
   }
 }
 
-export function automaticAccountSwitchOnwardMovedText(from: string, to: string): string {
-  return translate(
-    'accounts.automaticSwitchReason.onwardMoved',
-    "{{from}} isn't signed in. Switched to {{to}}.",
-    { from, to }
-  )
-}
+export const automaticAccountSwitchOnwardMovedText = (
+  from: string,
+  to: string,
+  reason: UsageLimitOnwardFailureReason = 'notSignedIn'
+): string =>
+  reason === 'modelUnavailable'
+    ? translate(
+        'accounts.automaticSwitchReason.onwardModelUnavailableMoved',
+        "{{from}} couldn't use this model. Switched to {{to}}.",
+        { from, to }
+      )
+    : translate(
+        'accounts.automaticSwitchReason.onwardMoved',
+        "{{from}} isn't signed in. Switched to {{to}}.",
+        { from, to }
+      )
 
-export function automaticAccountSwitchOnwardStoppedText(from: string, agent: string): string {
-  return translate(
-    'accounts.automaticSwitchReason.onwardStopped',
-    "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
-    { from, agent }
-  )
-}
+export const automaticAccountSwitchOnwardStoppedText = (
+  from: string,
+  agent: string,
+  onwardReason: UsageLimitOnwardFailureReason = 'notSignedIn',
+  skipReason?: AutomaticAccountSwitchSkipReason
+): string =>
+  onwardReason === 'modelUnavailable'
+    ? skipReason === 'all-cooling-down'
+      ? translate(
+          'accounts.automaticSwitchReason.onwardModelUnavailableWaiting',
+          "{{from}} couldn't use this model. Waiting for an eligible {{agent}} account to reset.",
+          { from, agent }
+        )
+      : translate(
+          'accounts.automaticSwitchReason.onwardModelUnavailableStopped',
+          "{{from}} couldn't use this model, and no other {{agent}} account is ready. Pick another model or account to continue.",
+          { from, agent }
+        )
+    : translate(
+        'accounts.automaticSwitchReason.onwardStopped',
+        "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
+        { from, agent }
+      )
 
 export function markAntigravityVaultAccountSignedOut(
   service: {
@@ -265,33 +291,4 @@ export function markAntigravityVaultAccountSignedOut(
       return true
     })
   )
-}
-
-export function stopOnwardSwitchCuts<T>(
-  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
-  provider: AutomaticAccountSwitchProvider,
-  cuts: readonly T[],
-  cutIdOf: (cut: T) => string,
-  reason: AutomaticAccountSwitchSkipReason,
-  onwardFrom: string | undefined,
-  hop: number | undefined,
-  saveState: (
-    patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-  ) => void
-) {
-  saveState(
-    recordHandledSwitchCuts(
-      settings,
-      provider,
-      cuts.map((c) => `${cutIdOf(c)}:stop`)
-    )
-  )
-  return {
-    reasons: cuts.map((cut) => ({
-      cut,
-      reason,
-      ...(onwardFrom ? { onwardFrom } : {}),
-      ...(hop !== undefined ? { hop } : {})
-    }))
-  }
 }

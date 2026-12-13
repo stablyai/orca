@@ -28,14 +28,41 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`
 }
 
+export type UsageLimitOnwardFailureReason = 'notSignedIn' | 'modelUnavailable'
+
+export type UsageLimitOnwardFailure = {
+  at: number
+  fence?: number
+  /** Count of consecutive failed host continues since the original usage-limit turn. */
+  hops?: number
+}
+
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
   fence?: number
   /** Set when a host-tagged continue for this cut failed with notSignedIn on a switched-to account. */
-  signedOut?: { at: number; fence?: number }
+  signedOut?: UsageLimitOnwardFailure
+  /** Set when a host-tagged continue for this cut failed because a switched-to account refused the chat's model. */
+  modelUnavailable?: UsageLimitOnwardFailure
 }
+
+export function readUsageLimitOnwardFailure(
+  cut: Pick<HostUsageLimitCut, 'signedOut' | 'modelUnavailable'> | null | undefined
+): (UsageLimitOnwardFailure & { reason: UsageLimitOnwardFailureReason }) | undefined {
+  if (cut?.signedOut) {
+    return { ...cut.signedOut, reason: 'notSignedIn' }
+  }
+  if (cut?.modelUnavailable) {
+    return { ...cut.modelUnavailable, reason: 'modelUnavailable' }
+  }
+  return undefined
+}
+
+export const hasUsageLimitOnwardFailure = (
+  cut: Pick<HostUsageLimitCut, 'signedOut' | 'modelUnavailable'> | null | undefined
+): boolean => Boolean(cut?.signedOut || cut?.modelUnavailable)
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(

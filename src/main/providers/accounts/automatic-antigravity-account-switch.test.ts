@@ -558,3 +558,128 @@ it.skipIf(process.platform === 'win32')(
     expect(h3.vault().accounts.find((a) => a.id === 'c')?.signedOutAt).toBeTypeOf('number')
   }
 )
+
+it('hops onward on modelUnavailable (A->B->C) without signing B out, skips B if C also refuses, and returns to A after reset in the 2-account case', async () => {
+  // 3-account case: A hits limit -> B refuses model -> C takes over -> if C also refuses, waits for A without bouncing to B.
+  let now = NOW
+  const h3 = await createAgyHarness({
+    accounts: [
+      storedAccount('a', SOURCE),
+      storedAccount('b', DESTINATION),
+      storedAccount('c', THIRD)
+    ],
+    now: () => now
+  })
+  const cutA = await h3.makeCut('chat-model-3', 'a', 'claude-opus-5-5-high', RESET)
+  expect(await h3.runSwitch([cutA])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h3.vault().selectedAccountId).toBe('b')
+
+  // B refuses the model: switch B -> C, keep B signed in, record :out:b.
+  now = NOW + 1_000
+  const onwardB: HostAutomaticAccountSwitchRequest['cuts'][number] = {
+    ...cutA,
+    launchedAccountId: 'b',
+    onward: { accountId: 'b', signedOutAt: NOW + 500, reason: 'modelUnavailable', hops: 1 }
+  }
+  expect(await h3.runSwitch([onwardB])).toMatchObject({
+    movedFrom: 'b@example.invalid',
+    movedTo: 'c@example.invalid',
+    onwardReason: 'modelUnavailable',
+    hop: 1
+  })
+  expect(h3.vault().selectedAccountId).toBe('c')
+  expect(h3.vault().accounts.find((a) => a.id === 'b')?.signedOutAt).toBeUndefined()
+
+  // C also refuses the model while A is still cooling down: skips B (:out:b), reports all-cooling-down, writes NO :stop.
+  now = NOW + 2_000
+  const onwardC: HostAutomaticAccountSwitchRequest['cuts'][number] = {
+    ...cutA,
+    launchedAccountId: 'c',
+    onward: { accountId: 'c', signedOutAt: NOW + 1_500, reason: 'modelUnavailable', hops: 2 }
+  }
+  expect(await h3.runSwitch([onwardC])).toMatchObject({
+    reasons: [
+      {
+        reason: 'all-cooling-down',
+        onwardFrom: 'c@example.invalid',
+        onwardReason: 'modelUnavailable',
+        hop: 2
+      }
+    ]
+  })
+  expect(h3.vault().selectedAccountId).toBe('c')
+  expect(h3.vault().accounts.find((a) => a.id === 'c')?.signedOutAt).toBeUndefined()
+  expect(
+    h3.settings().automaticAccountSwitchHandledCuts?.antigravity?.some((e) => e.endsWith(':stop'))
+  ).toBe(false)
+
+  // Once A's cooldown expires, switches C -> A.
+  now = RESET + 1_000
+  expect(await h3.runSwitch([onwardC])).toMatchObject({
+    movedFrom: 'c@example.invalid',
+    movedTo: 'a@example.invalid',
+    onwardReason: 'modelUnavailable',
+    hop: 2
+  })
+  expect(h3.vault().selectedAccountId).toBe('a')
+
+  // 2-account case: A hits limit -> B refuses model -> waits without :stop -> returns to A when A resets.
+  now = NOW
+  const h2 = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+    now: () => now
+  })
+  const cut2 = await h2.makeCut('chat-model-2', 'a', 'claude-opus-5-5-high', RESET)
+  expect(await h2.runSwitch([cut2])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h2.vault().selectedAccountId).toBe('b')
+
+  now = NOW + 1_000
+  const onward2B: HostAutomaticAccountSwitchRequest['cuts'][number] = {
+    ...cut2,
+    launchedAccountId: 'b',
+    onward: { accountId: 'b', signedOutAt: NOW + 500, reason: 'modelUnavailable', hops: 1 }
+  }
+  expect(await h2.runSwitch([onward2B])).toMatchObject({
+    reasons: [
+      {
+        reason: 'all-cooling-down',
+        onwardFrom: 'b@example.invalid',
+        onwardReason: 'modelUnavailable',
+        hop: 1
+      }
+    ]
+  })
+  expect(h2.vault().selectedAccountId).toBe('b')
+  expect(h2.vault().accounts.find((a) => a.id === 'b')?.signedOutAt).toBeUndefined()
+
+  now = RESET + 1_000
+  expect(await h2.runSwitch([onward2B])).toMatchObject({
+    movedFrom: 'b@example.invalid',
+    movedTo: 'a@example.invalid',
+    onwardReason: 'modelUnavailable',
+    hop: 1
+  })
+  expect(h2.vault().selectedAccountId).toBe('a')
+
+  // If A also refuses after returning, pool is exhausted: write :stop and report no-other-account cleanly.
+  now = RESET + 2_000
+  const onward2A: HostAutomaticAccountSwitchRequest['cuts'][number] = {
+    ...cut2,
+    launchedAccountId: 'a',
+    onward: { accountId: 'a', signedOutAt: RESET + 1_500, reason: 'modelUnavailable', hops: 2 }
+  }
+  expect(await h2.runSwitch([onward2A])).toMatchObject({
+    reasons: [
+      {
+        reason: 'no-other-account',
+        onwardFrom: 'a@example.invalid',
+        onwardReason: 'modelUnavailable',
+        hop: 2
+      }
+    ]
+  })
+  expect(
+    h2.settings().automaticAccountSwitchHandledCuts?.antigravity?.some((e) => e.endsWith(':stop'))
+  ).toBe(true)
+  expect(await h2.runSwitch([onward2A])).toBeUndefined()
+})
