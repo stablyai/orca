@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
+import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 
 const NAV_TIP_DISMISSED_KEY = 'orca.bots.quick-reply-nav-tip-dismissed'
 const navTipListeners = new Set<() => void>()
 let navTipDismissed = false
+let navTipStorageFailed = false
 
-const TIP_CAP = 'h-[19px] min-w-[19px] rounded-[4.5px] border border-current/20 px-1 leading-none'
+const TIP_CAP =
+  'inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-[4.5px] border border-current/20 bg-current/15 px-1 text-2xs font-medium leading-none'
 
 function readNavTipDismissed(): boolean {
+  if (navTipStorageFailed && navTipDismissed) {
+    return true
+  }
   try {
     navTipDismissed = window.localStorage.getItem(NAV_TIP_DISMISSED_KEY) === '1'
   } catch {
@@ -26,7 +31,7 @@ export function dismissQuickReplyNavTip(): void {
   try {
     window.localStorage.setItem(NAV_TIP_DISMISSED_KEY, '1')
   } catch {
-    // Keep dismissed in memory for this session.
+    navTipStorageFailed = true
   }
   for (const listener of navTipListeners) {
     listener()
@@ -58,7 +63,7 @@ export function BotItemQuickReplyNavTip({
     return null
   }
 
-  const modKey = isMac ? '⌘' : 'Ctrl'
+  const modKey = getScreenSubmitModifierLabel()
 
   return (
     <div
@@ -72,16 +77,10 @@ export function BotItemQuickReplyNavTip({
       />
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="inline-flex shrink-0 items-center gap-[3px]">
-          <ShortcutKeyCombo keys={[modKey]} size="compact" onFill keyCapClassName={TIP_CAP} />
+          <kbd className={TIP_CAP}>{modKey}</kbd>
           {!isMac ? <span className="text-[10px] opacity-75">+</span> : null}
-          <ShortcutKeyCombo
-            keys={['↑', '↓']}
-            size="compact"
-            onFill
-            doubleTap
-            className="gap-[3px]"
-            keyCapClassName={TIP_CAP}
-          />
+          <kbd className={TIP_CAP}>↑</kbd>
+          <kbd className={TIP_CAP}>↓</kbd>
         </span>
         <span className="whitespace-nowrap text-xs font-medium tracking-[-0.005em]">
           {t('bots.items.ask.navigateTip', 'Navigate')}
