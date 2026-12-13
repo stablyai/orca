@@ -11,18 +11,18 @@ import {
 } from '../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 
 function toolTiming(body: NativeChatToolMetadata): AgentReadToolTiming | undefined {
-  if (body.durationMs !== undefined) {
+  if (body.durationMs !== undefined && Number.isFinite(body.durationMs) && body.durationMs >= 0) {
     return { source: 'provider', durationMs: body.durationMs }
   }
   const observed = body.observedTiming
-  if (!observed) {
+  if (!observed || !Number.isFinite(observed.startedAt) || observed.startedAt < 0) {
     return undefined
   }
   const { startedAt, completedAt } = observed
   return {
     source: 'host-observed',
     startedAt,
-    ...(completedAt === undefined || completedAt < startedAt
+    ...(completedAt === undefined || !Number.isFinite(completedAt) || completedAt < startedAt
       ? {}
       : { completedAt, durationMs: completedAt - startedAt })
   }

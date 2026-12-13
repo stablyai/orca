@@ -3,9 +3,13 @@ import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
-import * as toolItems from './claude-structured-item-translation'
+import { claudeStreamingMessageBody as streamingBody } from './claude-structured-item-translation'
 import { createClaudeTurnActivityPublisher } from '../turns/claude-turn-activity'
-import * as providerFrames from '../launch/claude-structured-provider-fallback'
+import {
+  claudeProviderFrameKind,
+  createClaudeProviderFrameFallback,
+  isClaudeProgressFrame
+} from '../launch/claude-structured-provider-fallback'
 import { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
 import { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import { createClaudeStreamedThinking } from './claude-streamed-thinking'
@@ -40,7 +44,7 @@ export function createClaudeJournalTranslator(
   const coverage = createClaudeFinalOutputCoverage(deps.sink)
   deps = { ...deps, sink: coverage.sink }
   const delivery = deps.delivery ?? new ClaudeJournalBoundDelivery(deps.sink)
-  const tools = new Map<string, toolItems.ClaudeToolUse>()
+  const tools = new Map<string, contract.ClaudeToolUse>()
   // A resumed CLI can replay before its first new send; receipt time is not execution time.
   let replayingTools = true
   const turnScope = () => turn.turnScope
@@ -68,11 +72,7 @@ export function createClaudeJournalTranslator(
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
-  const providerFallback = providerFrames.createClaudeProviderFrameFallback(
-    deps.sink,
-    fallbackId,
-    turnScope
-  )
+  const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
@@ -105,10 +105,10 @@ export function createClaudeJournalTranslator(
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: subagents.linkage,
     sink: deps.sink,
-    liveBody: (text) => toolItems.claudeStreamingMessageBody(text),
+    liveBody: (text) => streamingBody(text),
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
-      deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
+      deps.sink.appendItem(identity, streamingBody(text), scoped, onCommitted)
       deps.sink.publish()
     }
   })
@@ -187,7 +187,7 @@ export function createClaudeJournalTranslator(
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
     const announced = event.type === 'message' && subagents.observeFrame(event.message)
     // Only ahead of a frame that can write a row: one per thinking token rewrote the whole row.
-    if (!(event.type === 'message' && providerFrames.isClaudeProgressFrame(event.message))) {
+    if (!(event.type === 'message' && isClaudeProgressFrame(event.message))) {
       flush()
     }
     if (announced) {
@@ -218,7 +218,7 @@ export function createClaudeJournalTranslator(
         )
       ) {
         providerFallback.append(
-          providerFrames.claudeProviderFrameKind(event.message),
+          claudeProviderFrameKind(event.message),
           event.message,
           undefined,
           undefined,
