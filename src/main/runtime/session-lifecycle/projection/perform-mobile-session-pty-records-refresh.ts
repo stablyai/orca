@@ -284,21 +284,17 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         opts.clientNavigationId
       )
     }
+    // A window owns desktop order/group authority; without one the host records the pick itself,
+    // before a page start that a later pick could overtake.
+    const recordsPick = targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab)
+    if (recordsPick) {
+      this.activateHeadlessMobileSessionSurfaceTab(worktreeId, snapshot!, tab)
+    }
     if (tab.type === 'browser' && tab.browserPageId) {
       await this.serveBrowserTabs.start(worktreeId, tab.browserPageId)
     }
-    // A window owns desktop order/group authority; without one the host records the pick itself.
-    if (targetsHost) {
-      if (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab) {
-        // Re-read: starting a saved browser page republishes the snapshot.
-        const held = this.mobileSessionTabsByWorktree.get(worktreeId)
-        const row = held?.tabs.find((candidate) => candidate.id === tab.id)
-        if (held && row) {
-          this.activateHeadlessMobileSessionSurfaceTab(worktreeId, held, row)
-        }
-      } else {
-        this.notifier.focusEditorTab(tab.id, worktreeId)
-      }
+    if (targetsHost && !recordsPick) {
+      this.notifier?.focusEditorTab?.(tab.id, worktreeId)
     }
     const current = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: opts.includeAgentSenders

@@ -17,7 +17,8 @@ it("saves a headless host's chat pick, and on closing it the tab the desktop wou
   publishHeadlessRuntimeGraph(r.runtime)
   startTerminalsOnTheHost(r)
   const worktree = `id:${r.workspace}`
-  await openTerminal(r, 'owner-desk')
+  const terminalRow = (await openTerminal(r, 'owner-desk')).id
+  const lastTerminal = terminalRow.split('::')[0]
   const chats: string[] = []
   for (let index = 0; index < 3; index += 1) {
     chats.push(await r.create('owner-desk', worktree))
@@ -28,10 +29,16 @@ it("saves a headless host's chat pick, and on closing it the tab the desktop wou
     await chatTabCommandsSettled()
     return {
       listed: (await r.runtime.listMobileSessionTabs(r.workspace)).activeTabId,
-      saved: r.profile.getWorkspaceSession('local').tabGroups?.[r.workspace]?.[0]?.activeTabId
+      saved: r.profile.getWorkspaceSession('local').tabGroups?.[r.workspace]?.[0]?.activeTabId,
+      lastTerminal: r.profile.getWorkspaceSession('local').activeTabIdByWorktree?.[r.workspace]
     }
   }
 
+  await r.call('owner-desk', 'session.tabs.activate', {
+    worktree,
+    tabId: terminalRow,
+    navigation: 'host'
+  })
   await r.call('owner-desk', 'session.tabs.activate', {
     worktree,
     tabId: `agent-session:${shown}`,
@@ -39,12 +46,14 @@ it("saves a headless host's chat pick, and on closing it the tab the desktop wou
   })
   expect(await selection()).toEqual({
     listed: `agent-session:${shown}`,
-    saved: structuredAgentSessionTabId(shown)
+    saved: structuredAgentSessionTabId(shown),
+    lastTerminal
   })
 
   await r.call('owner-desk', 'agentSession.close', { sessionId: shown })
   expect(await selection()).toEqual({
     listed: `agent-session:${rightNeighbour}`,
-    saved: structuredAgentSessionTabId(rightNeighbour)
+    saved: structuredAgentSessionTabId(rightNeighbour),
+    lastTerminal
   })
 })

@@ -5,7 +5,7 @@ import type {
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
-/** Selects a listed row in the saved layout, whose tab ids differ from chat and browser row ids. */
+/** Selects a listed row's tab in its saved group; the last-active terminal id stays a terminal's. */
 export function withSavedActiveSessionTab(
   session: WorkspaceSessionState,
   worktreeId: string,
@@ -39,8 +39,7 @@ export function withSavedActiveSessionTab(
         group === owner ? { ...group, activeTabId: savedId } : group
       )
     },
-    activeGroupIdByWorktree: { ...session.activeGroupIdByWorktree, [worktreeId]: owner.id },
-    activeTabIdByWorktree: { ...session.activeTabIdByWorktree, [worktreeId]: savedId }
+    activeGroupIdByWorktree: { ...session.activeGroupIdByWorktree, [worktreeId]: owner.id }
   }
 }
 

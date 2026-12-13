@@ -293,14 +293,21 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   }
 
   /** Main's layout close leaves a headless group with no pick; save the one clients were handed. */
-  protected persistHeadlessCloseSuccessor(worktreeId: string): void {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    const successor = snapshot && resolveMobileSessionActiveTab(snapshot, snapshot.tabs)
-    const group = this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]?.find(
-      (candidate) => candidate.id === snapshot?.activeGroupId
-    )
-    if (!this.hasAuthoritativeWindow() && successor && group?.activeTabId === null) {
-      this.persistHeadlessActiveSessionTab(worktreeId, successor, snapshot)
+  protected async persistHeadlessCloseSuccessors(
+    queued: Promise<void>,
+    worktreeIds: readonly string[]
+  ): Promise<void> {
+    await queued
+    for (const worktreeId of worktreeIds) {
+      const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+      const successor = snapshot && resolveMobileSessionActiveTab(snapshot, snapshot.tabs)
+      const session = this.getWorkspaceSessionForWorktree(worktreeId)
+      const group = session?.tabGroups?.[worktreeId]?.find(
+        (candidate) => candidate.id === snapshot?.activeGroupId
+      )
+      if (!this.hasAuthoritativeWindow() && successor && group?.activeTabId === null) {
+        this.persistHeadlessActiveSessionTab(worktreeId, successor, snapshot)
+      }
     }
   }
 }

@@ -196,11 +196,23 @@ export function retireHeadlessMobileSessionEditorTab(
       new Set([tab.id])
     )
     if (resolveMobileSessionActiveTab(existing, existing.tabs)?.id === tab.id) {
-      saved = withSavedActiveSessionTab(
+      const picked = withSavedActiveSessionTab(
         next,
         worktreeId,
         resolveMobileSessionActiveTab(retired, retired.tabs)
       )
+      const group = picked.tabGroups?.[worktreeId]?.find(
+        (candidate) => candidate.id === picked.activeGroupIdByWorktree?.[worktreeId]
+      )
+      if (picked !== next && group) {
+        saved = {
+          ...picked,
+          activeTabIdByWorktree: {
+            ...picked.activeTabIdByWorktree,
+            [worktreeId]: group.activeTabId
+          }
+        }
+      }
     }
     host.storeMobileSessionSnapshot(worktreeId, retired)
   }
