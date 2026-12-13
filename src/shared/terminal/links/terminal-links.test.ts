@@ -269,11 +269,13 @@ describe('terminal path helpers', () => {
     ['C:\\src\\Main.vala:3.2-3.5: error', 5, 'C:\\src\\Main.vala', 3, 2],
     ['src/parser.y:12.5-14: error: unexpected', 3, 'src/parser.y', 12, 5],
     ['/home/u/app/grammar.yy:3.1-4.9: error', 10, '/home/u/app/grammar.yy', 3, 1],
+    ['src/main.sml:3.5-3.10 Error: unbound variable', 3, 'src/main.sml', 3, 5],
+    ['/home/u/app/Main.fun:12.7 Error: syntax error', 12, '/home/u/app/Main.fun', 12, 7],
     ['see src/a.ts:12.5 here', 5, 'src/a.ts', 12, null],
     ['src/main.vala:12,15: error', 3, 'src/main.vala', 12, null],
     ['src/parser.y:12,15: error', 3, 'src/parser.y', 12, null]
   ])(
-    'reads the column Vala and Bison print after the line in %s',
+    'reads the column Vala, Bison and SML/NJ print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
