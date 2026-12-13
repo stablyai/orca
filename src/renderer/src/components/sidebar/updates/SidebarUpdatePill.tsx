@@ -10,6 +10,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import * as model from './sidebar-update-pill-model'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 export const DONE_HIDE_MS = 3000
 export const EXIT_MS = 150
@@ -129,7 +130,7 @@ export function SidebarUpdatePill({ rev = 0, session, onSessionChange, onDismiss
   const notice = v.appKind ? appUpdateNotice(updateStatus, t) : null
   const [Icon, ic] =
     v.phase === 'updating'
-      ? [Loader2, 'animate-spin text-muted-foreground motion-reduce:animate-none']
+      ? [Loader2, 'text-muted-foreground']
       : v.phase === 'failed'
         ? [CircleAlert, '']
         : v.phase === 'done' || v.appKind === 'ready' || v.appKind === 'ready-man'
@@ -181,7 +182,13 @@ export function SidebarUpdatePill({ rev = 0, session, onSessionChange, onDismiss
         <div data-sidebar-update-pill="" data-phase={v.phase} className={cn(PILL, tone)}>
           <PopoverTrigger asChild>
             <button type="button" title={v.title} aria-label={v.title ?? v.label} className={TRIG}>
-              <Icon className={cn('size-3.5 shrink-0', ic)} />
+              {v.phase === 'updating' ? (
+                <SpinnerFrame>
+                  <Icon className={cn('block size-3.5', ic)} />
+                </SpinnerFrame>
+              ) : (
+                <Icon className={cn('size-3.5 shrink-0', ic)} />
+              )}
               <span className="truncate font-medium">{v.label}</span>
             </button>
           </PopoverTrigger>

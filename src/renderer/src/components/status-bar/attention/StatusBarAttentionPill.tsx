@@ -22,13 +22,18 @@ import {
 import { useStatusBarAttention, type AttentionHost } from './use-status-bar-attention'
 import { openAttentionUpdate } from './attention-open-update'
 import type { RestartContinueAdmission } from '../../native-chat-recovery/offers/native-chat-restart-action-turn'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 function headlineIcon(headline: AttentionHeadline): React.ReactNode {
   switch (headline.kind) {
     case 'resume':
       return <RotateCcw className="size-3" />
     case 'resuming':
-      return <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+      return (
+        <SpinnerFrame>
+          <Loader2 className="block size-3" />
+        </SpinnerFrame>
+      )
     case 'failed':
       return <AlertCircle className="size-3 text-status-warning-text" />
     case 'resumed':

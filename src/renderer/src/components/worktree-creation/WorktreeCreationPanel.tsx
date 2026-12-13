@@ -12,6 +12,7 @@ import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
 import { PaneCard } from '@/components/tab-group/panel/PaneCard'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
 export default function WorktreeCreationPanel({
@@ -114,7 +115,9 @@ export default function WorktreeCreationPanel({
         ) : (
           <div className="flex min-h-0 max-w-3xl flex-col gap-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-              <Loader2 className="size-3.5 shrink-0 animate-spin" />
+              <SpinnerFrame>
+                <Loader2 className="block size-3.5" />
+              </SpinnerFrame>
               <span id={progressLabelId} className="tabular-nums">
                 {getCreationProgressLabel(entry, t)}
               </span>

@@ -3,6 +3,7 @@ import { Circle, CircleCheck, CircleX, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/class-names'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatElapsedTime } from './worktree-creation-clock'
@@ -31,7 +32,9 @@ export function StepIcon({ state }: { state: WorktreeSetupStep['state'] }): Reac
   switch (state) {
     case 'running':
       return (
-        <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+        <SpinnerFrame>
+          <Loader2 className="block size-3.5 text-muted-foreground" />
+        </SpinnerFrame>
       )
     case 'done':
       return <CircleCheck aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />

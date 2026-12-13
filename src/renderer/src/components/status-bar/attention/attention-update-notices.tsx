@@ -7,6 +7,7 @@ import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-sto
 import { updatedSkillsLabel } from '../../skills/freshness/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import type { AttentionUpdateFact } from './attention-summary'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 export type AttentionUpdateId = 'app' | 'servers' | 'wsl-runtime' | 'skills'
 
@@ -69,9 +70,9 @@ export function appUpdateNotice(
       id: 'app',
       name,
       icon: (
-        <Loader2
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
+        <SpinnerFrame>
+          <Loader2 className="block size-3.5 text-muted-foreground" />
+        </SpinnerFrame>
       ),
       status: t('updates.installBlock.preparingLabel', 'Preparing update'),
       tooltip: t(
@@ -138,9 +139,9 @@ export function serverUpdatesNotice(
       id: 'servers',
       name,
       icon: (
-        <RefreshCw
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
+        <SpinnerFrame>
+          <RefreshCw className="block size-3.5 text-muted-foreground" />
+        </SpinnerFrame>
       ),
       status: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.updating',
@@ -226,9 +227,9 @@ export function skillUpdateNotice(run: SkillUpdateRun, t: Translate): AttentionU
       id: 'skills',
       name,
       icon: (
-        <Loader2
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
+        <SpinnerFrame>
+          <Loader2 className="block size-3.5 text-muted-foreground" />
+        </SpinnerFrame>
       ),
       status: t(
         'auto.components.status.bar.SkillUpdateStatusSegment.runningLabel',

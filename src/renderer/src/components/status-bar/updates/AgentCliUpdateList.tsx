@@ -15,6 +15,7 @@ import {
   type AgentCliUpdateHostRow
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 export type AgentCliUpdateRow = AgentCliUpdateHostRow & { hostKey: string }
 
@@ -97,7 +98,9 @@ function AgentCliUpdateListRow({
               <span className="text-2xs text-muted-foreground">
                 {t('agentCliUpdate.updating', 'Updating…')}
               </span>
-              <Loader2 className="size-3 animate-spin text-muted-foreground motion-reduce:animate-none" />
+              <SpinnerFrame>
+                <Loader2 className="block size-3 text-muted-foreground" />
+              </SpinnerFrame>
             </>
           ) : run?.phase === 'failed' ? (
             <>

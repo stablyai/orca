@@ -4,6 +4,8 @@ import type { AutomationRunStatus } from '../../../../../shared/automations/hist
 import { useTranslate } from '@/i18n/use-translate'
 import { getToneForAutomationRunStatus } from '../../../../../shared/automation-last-run'
 import { getAutomationRunStatusLabel } from '../automation-page-parts'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 /** A run's outcome at a glance; the status word next to it carries the meaning. */
 export function AutomationRunStatusDot({
@@ -16,12 +18,14 @@ export function AutomationRunStatusDot({
   const tone = getToneForAutomationRunStatus(status)
   return (
     <span
+      ref={tone === 'running' ? observeOffscreenAnimation : undefined}
+      onAnimationStart={tone === 'running' ? handlePulseAnimationStart : undefined}
       aria-hidden="true"
       className={cn(
         'size-2 shrink-0 rounded-full',
         tone === 'failed' && 'bg-destructive',
         tone === 'succeeded' && 'bg-status-success',
-        tone === 'running' && 'animate-pulse bg-foreground motion-reduce:animate-none',
+        tone === 'running' && 'agent-working-pulse bg-foreground',
         (tone === 'skipped' || tone === 'unknown' || tone === 'never') &&
           'border-[1.5px] border-muted-foreground',
         className

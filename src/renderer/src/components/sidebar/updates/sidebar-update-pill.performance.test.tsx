@@ -156,7 +156,7 @@ describe('sidebar update pill performance', () => {
     useAppStore.setState({ agentCliUpdates: hosts })
     const { container } = render(<SidebarUpdatePillGate />)
     await screen.findByText('Updating 1/30…')
-    expect(container.querySelectorAll('.animate-spin')).toHaveLength(1)
+    expect(container.querySelectorAll('.animate-spin, .loading-spinner')).toHaveLength(1)
     expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
   })
 })

@@ -14,6 +14,7 @@ import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Translate): string {
   switch (presentation) {
@@ -101,7 +102,11 @@ function NativeChatWarningHostStatusCard({
         <div className="flex flex-wrap items-center gap-2">
           {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
           <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
-            {running ? <Loader2 className="animate-spin" /> : null}
+            {running ? (
+              <SpinnerFrame>
+                <Loader2 className="block" />
+              </SpinnerFrame>
+            ) : null}
             {running
               ? t('agentCliUpdate.updating', 'Updating…')
               : failed
