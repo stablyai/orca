@@ -12,6 +12,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      historyInPreviousAccount: (values) =>
+        t(
+          'session.failure.historyInPreviousAccount',
+          'Switch back to the previous account to continue this chat with its latest history.',
+          values
+        ),
       mcpServerFailed: (values) =>
         t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>

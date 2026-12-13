@@ -120,6 +120,7 @@ export async function acquireOwner(
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,
+      awaitingOpen: true,
       ...(acquired.link ? { link: acquired.link } : {}),
       ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
       ...(launchedAccountId ? { launchedAccountId } : {}),

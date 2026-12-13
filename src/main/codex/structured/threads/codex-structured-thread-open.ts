@@ -1,4 +1,5 @@
 import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { CodexRolloutContinuityError } from '../../history/resume/codex-rollout-continuity'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
@@ -150,11 +151,11 @@ export async function openCodexThread(
         try {
           await launch.verifyResume()
         } catch (cause) {
+          if (!(cause instanceof CodexRolloutContinuityError)) {
+            throw cause
+          }
           throw Object.assign(
-            new AgentSessionAcquisitionRefusal(
-              'Cannot verify Codex history. Switch back to the previous account to continue.',
-              'historyInOtherAccount'
-            ),
+            new AgentSessionAcquisitionRefusal(cause.message, 'historyInOtherAccount'),
             { cause }
           )
         }

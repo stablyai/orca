@@ -17,6 +17,7 @@ import {
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   launchedAgentSessionAccount,
+  recordOpenedAccount,
   withMovedAccountHome,
   type createAgentSessionOwnerProof
 } from '../ownership/agent-session-owner-proof'
@@ -100,6 +101,7 @@ export type AgentSessionRecordCommand =
       /** The launch's instructions, recorded when the open confirms the agent was given them. */
       launched?: { key: string; rebuilt: boolean } | null
     }
+  | { kind: 'opened-account'; args: WithoutRecord<typeof recordOpenedAccount> }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
@@ -217,6 +219,9 @@ export function applyAgentSessionRecordCommand(
         command.launched,
         command.args.link
       )
+      break
+    case 'opened-account':
+      next = recordOpenedAccount({ ...command.args, record })
       break
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)

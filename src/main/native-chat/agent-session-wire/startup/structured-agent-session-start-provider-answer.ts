@@ -118,12 +118,29 @@ export async function recordStartedHandle(
 ): Promise<boolean> {
   const { store, logger } = context.deps
   const { link } = event
-  if (!link) {
-    // Only an already-proven handle permits open without a new link.
-    return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
-  }
   try {
     const openedAccountHome = context.sessions.get(event.sessionId)?.child?.accountHome
+    if (!link) {
+      const record = store.getRecord(event.sessionId)
+      if (
+        !record ||
+        record.lease.runtimeFence !== event.fence ||
+        !record.lease.provenHandleLinkId
+      ) {
+        return false
+      }
+      if (
+        record.provider === 'codex' &&
+        openedAccountHome &&
+        record.launchedAccount?.fence !== event.fence
+      ) {
+        await store.updateRecord(event.sessionId, {
+          kind: 'opened-account',
+          args: { fence: event.fence, accountHome: openedAccountHome, now: context.now() }
+        })
+      }
+      return true
+    }
     const committed = await store.updateRecord(event.sessionId, {
       kind: 'provider-handle',
       args: {

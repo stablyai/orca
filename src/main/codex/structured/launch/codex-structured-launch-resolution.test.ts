@@ -210,7 +210,11 @@ it.each(['copy', 'link'])('keeps the latest turn on a return switch with a %s', 
     resumeThreadId: thread
   })
   const fence = record.lease.runtimeFence
-  const proved = launchedAgentSessionAccount(record, { fence, launchedAccountHome: b })
+  const proved = launchedAgentSessionAccount(record, {
+    fence,
+    awaitingOpen: true,
+    launchedAccountHome: b
+  })
   expect(proved).toEqual(record.launchedAccount)
   const opened = recordAgentSessionProviderHandle({
     record,
@@ -233,9 +237,13 @@ it.each(['copy', 'link'])('keeps the latest turn on a return switch with a %s', 
   expect(readFileSync(moved, 'utf8')).toContain('only in B')
   copyFileSync(moved, original)
   const { launch } = await retry()
-  expect(launchedAgentSessionAccount(record, { fence: fence + 1, launchedAccountHome: a })).toEqual(
-    record.launchedAccount
-  )
+  expect(
+    launchedAgentSessionAccount(record, {
+      fence: fence + 1,
+      awaitingOpen: true,
+      launchedAccountHome: a
+    })
+  ).toEqual(record.launchedAccount)
   const request = vi.fn(async () => {
     appendFileSync(moved, '{"turn":"B during retry"}\n')
     throw new CodexAppServerRequestError('thread/resume', -32600, `thread ${thread} is closing`)
@@ -250,6 +258,20 @@ it.each(['copy', 'link'])('keeps the latest turn on a return switch with a %s', 
     )
   }
   await expect(open()).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
+  const unreadable = Object.assign(new Error('permission denied'), { code: 'EACCES' })
+  await expect(
+    openCodexThread(
+      { request },
+      {
+        ...launch,
+        cwd: root,
+        verifyResume: async () => {
+          throw unreadable
+        }
+      },
+      null
+    )
+  ).rejects.toBe(unreadable)
   expect(request).toHaveBeenCalledTimes(1)
   expect(readFileSync(original, 'utf8')).not.toContain('B during retry')
   prepare.mockImplementationOnce(async () => {
