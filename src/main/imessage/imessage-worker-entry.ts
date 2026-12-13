@@ -1,3 +1,4 @@
+import { probeMessages } from './imessage-probe'
 import { parentPort, workerData } from 'node:worker_threads'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import { sendSelfChat } from './messages-sender'
 import { retryRead } from './imessage-retry'
 import { openIMessageState } from './imessage-state'
 import { lockLogin, workerCommands } from './imessage-worker'
-import type { Command } from './imessage-transport'
+import type { Probe, Command } from './imessage-transport'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 
 const port = parentPort
@@ -24,8 +25,13 @@ function start(directory: string) {
   return workerCommands(state, join(home, 'Library', 'Messages', 'chat.db'), sendSelfChat)
 }
 let run: ReturnType<typeof start> | undefined
-port.on('message', async ({ id, command }: { id: number; command: Command }) => {
+port.on('message', async ({ id, command }: { id: number; command: Command | Probe }) => {
   try {
+    if (command.kind === 'probe') {
+      const path = join(userInfo().homedir, 'Library', 'Messages', 'chat.db')
+      port.postMessage({ id, evidence: retryRead(() => probeMessages(path, command)) })
+      return
+    }
     run ??= start(userData)
     port.postMessage({ id, ...(await run(command)) })
   } catch (error) {

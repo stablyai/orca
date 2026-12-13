@@ -129,7 +129,12 @@ export function DirectAppRow({
   const full =
     connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES
   const another =
-    row.added && connector && connector.id !== 'google' && !full && !startupError
+    row.added &&
+    connector &&
+    connector.id !== 'google' &&
+    connector.id !== 'imessage' &&
+    !full &&
+    !startupError
       ? connector.id === 'github'
         ? {
             label: t('bots.connectors.addOrg', 'Add org'),
@@ -159,7 +164,10 @@ export function DirectAppRow({
                   onClick={() => onAnother(connector.id)}
                 />
               ) : null}
-              <ManageButton name={row.name} onClick={() => onManage(row)} />
+              <ManageButton
+                name={row.name}
+                onClick={() => (connector?.id === 'imessage' ? onAdd(row) : onManage(row))}
+              />
             </span>
           ) : (
             <BotAppRowButton
