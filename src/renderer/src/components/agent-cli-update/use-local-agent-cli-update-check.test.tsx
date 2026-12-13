@@ -105,10 +105,39 @@ describe('useLocalAgentCliUpdateCheck', () => {
         vi.advanceTimersByTime(15000 + 3600000)
       })
       expect(check).toHaveBeenCalledTimes(mode === 'off' ? 0 : 2)
-      expect(evaluate).toHaveBeenCalledTimes(mode === 'auto' ? 2 : 0)
+      expect(evaluate).toHaveBeenCalledTimes(mode === 'auto' ? 3 : 0)
       expect(onChanged).toHaveBeenCalledTimes(mode === 'auto' ? 1 : 0)
     }
   )
+
+  it('evaluates local auto consent even if a recent reminder suppresses the next check', async () => {
+    const evaluate = vi.fn(async () => [])
+    vi.stubGlobal('api', {
+      ...window.api,
+      agentCliAutoUpdate: {
+        evaluate,
+        onChanged: () => vi.fn(),
+        getState: async () => ({ status: 'idle' })
+      }
+    })
+    renderHook(() => useLocalAgentCliUpdateCheck())
+    act(() => {
+      vi.advanceTimersByTime(15000)
+    })
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
+    act(() =>
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({
+          agentCliUpdateMode: 'auto',
+          agentCliAutoUpdateScope: 'local'
+        })
+      })
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(evaluate).toHaveBeenCalledWith([])
+  })
 
   it('scans once after a status burst and skips unchanged identities', async () => {
     const catalog = [publicRuntimeEnvironment({ id: 'a' })]
@@ -179,7 +208,11 @@ describe('useLocalAgentCliUpdateCheck', () => {
       }
       const evaluate = vi.fn(async (hosts) => {
         publish(generation)
-        return hosts.map((h: object) => ({ ...h, outcome: 'succeeded' }))
+        return hosts.map((h: object) => ({
+          ...h,
+          outcome: 'succeeded',
+          offers: { updates: [], current: ['claude'] }
+        }))
       })
       vi.stubGlobal('api', {
         ...window.api,
@@ -190,6 +223,12 @@ describe('useLocalAgentCliUpdateCheck', () => {
         }
       })
       useAppStore.setState({
+        agentCliUpdates: new Map([
+          [
+            'a',
+            { updates: [], runs: { claude: { phase: 'failed', output: 'failed', finishedAt: 1 } } }
+          ]
+        ]),
         runtimeEnvironments: [host],
         settings: createGlobalSettingsFixture({
           agentCliUpdateMode: 'auto',
@@ -205,7 +244,9 @@ describe('useLocalAgentCliUpdateCheck', () => {
         { environmentId: 'a', runtimeId: 'r', connectionGeneration: 1, pairingRevision: 1 }
       ])
       expect(useAppStore.getState().agentCliBatch).toHaveLength(generation === 1 ? 1 : 0)
-      expect(useAppStore.getState().agentCliUpdates.size).toBe(0)
+      expect(useAppStore.getState().agentCliUpdates.get('a')?.runs.claude?.phase).toBe(
+        generation === 1 ? undefined : 'failed'
+      )
     }
   )
   it('reuses the active follower across auto → remind → auto and settles once', () => {

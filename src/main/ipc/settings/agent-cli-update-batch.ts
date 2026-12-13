@@ -24,18 +24,43 @@ const receiptSchema = lazyZodSchema(() =>
     outcome: z.enum(['succeeded', 'failed', 'deferred', 'manual', 'pending', 'interrupted'])
   })
 )
+const models = lazyZodSchema(() =>
+  z.array(z.object({ id: z.string(), name: z.string(), minVersion: z.string() }))
+)
 const update = lazyZodSchema(() =>
   z.object({
     agent: z.literal('claude'),
     installedVersion: z.string(),
     latestVersion: z.string(),
     command: z.string(),
-    runnable: z.boolean()
+    runnable: z.boolean(),
+    models: models.optional()
   })
 )
-const offersSchema = lazyZodSchema(() => z.object({ updates: z.array(update).max(1) }))
+const offersSchema = lazyZodSchema(() =>
+  z.object({
+    updates: z.array(update).max(1),
+    current: z.array(z.literal(agent)).max(1).optional(),
+    channelLags: z
+      .array(
+        z.object({
+          agent: z.literal(agent),
+          installedVersion: z.string(),
+          channelLatestVersion: z.string(),
+          models,
+          switchCommand: z.string().optional()
+        })
+      )
+      .max(1)
+      .optional()
+  })
+)
 
-export async function remoteCliBatch(hosts: CliBatchHost[], allowed: () => boolean) {
+export async function remoteCliBatch(
+  hosts: CliBatchHost[],
+  allowed: () => boolean,
+  checked?: (runtimeId: string) => void
+) {
   const checks = new PrioritySemaphore(4)
   const installs = new PrioritySemaphore(2)
   const seen = new Set<string>()
@@ -50,8 +75,15 @@ export async function remoteCliBatch(hosts: CliBatchHost[], allowed: () => boole
     const call = async (method: string, params: object) => {
       const capability =
         method === 'check' ? AGENT_CLI_UPDATE_RUNTIME_CAPABILITY : AGENT_CLI_AUTO_UPDATE_CAPABILITY
+      let dispatched = false
+      const onDispatched = () => {
+        dispatched = true
+        if (method === 'autoPlan' || method === 'check') {
+          checked?.(runtimeId)
+        }
+      }
       const liveOnly = () =>
-        allowed() &&
+        (dispatched || allowed()) &&
         generation === getRuntimeEnvironmentTransportGeneration(id) &&
         !!supports(capability)
       if (!liveOnly()) {
@@ -65,7 +97,7 @@ export async function remoteCliBatch(hosts: CliBatchHost[], allowed: () => boole
         method === 'autoRun' ? AGENT_CLI_UPDATE_RUN_TIMEOUT_MS : AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
         pairingRevision,
         undefined,
-        { liveOnly, background: true, expectedEnvironmentRuntimeId: runtimeId }
+        { liveOnly, onDispatched, background: true, expectedEnvironmentRuntimeId: runtimeId }
       )
       if (!response.ok || !liveOnly()) {
         throw new Error('CLI batch unavailable')
@@ -74,12 +106,10 @@ export async function remoteCliBatch(hosts: CliBatchHost[], allowed: () => boole
     }
     const release = await checks.acquire(0)
     try {
-      if (supports(AGENT_CLI_UPDATE_RUNTIME_CAPABILITY)) {
+      if (!supports(AGENT_CLI_AUTO_UPDATE_CAPABILITY)) {
         row.offers = offersSchema.parse(await call('check', { agents: [agent] }))
         row.outcome = 'reminder'
-        if (!row.offers.updates.length) {
-          return row
-        }
+        return row
       }
       const plan = planSchema.nullable().parse(await call('autoPlan', { agent }))
       if (!plan) {
@@ -105,7 +135,7 @@ export async function remoteCliBatch(hosts: CliBatchHost[], allowed: () => boole
           outcome === 'manual' ? 'reminder' : outcome === 'interrupted' ? 'pending' : outcome
       }
       if (row.outcome === 'succeeded') {
-        row.offers = { updates: [] }
+        row.offers = { updates: [], current: [agent] }
       }
     } catch {
       return row

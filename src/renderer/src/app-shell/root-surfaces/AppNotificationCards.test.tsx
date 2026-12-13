@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
+import { observedCliOffers } from '../../store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { useAppStore } from '../../store/index'
 import type { AgentCliUpdateHost } from '../../store/slices/runtime-host-updates/agent-cli-updates'
 // Load the lazy module before timed DOM assertions on cold test workers.
@@ -293,6 +294,23 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
       checkAgentCliUpdates: true
     })
     expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('rechecks a remote offer when focus returns after it expires', async () => {
+    const update = { ...CODEX_UPDATE, agent: 'claude' as const }
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100_000_000)
+    observedCliOffers.set(update, Date.now())
+    const { claimPrompt } = invite(false, false, false)
+    await act(async () => {
+      useAppStore.setState({
+        agentCliUpdates: new Map([['remote', { updates: [update], runs: {} }]])
+      })
+    })
+    now.mockReturnValue(104_000_000)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    fireEvent.focus(window)
+    await screen.findByRole('button', { name: 'Update 1' })
+    expect(claimPrompt).not.toHaveBeenCalled()
   })
 
   it('withdraws a background offer when the foreground window covers the release', async () => {

@@ -130,9 +130,7 @@ export function AgentCliUpdateCard({
     (gate === 'invite' || (gate === 'seen' && claiming)) &&
     offerRows.find(
       ({ hostKey, agent, update }) =>
-        agent === 'claude' &&
-        update?.runnable &&
-        (!hostKey || (observedCliOffers.get(update) ?? 0) > clock - 3600000)
+        agent === 'claude' && update?.runnable && (!hostKey || observedCliOffers.has(update))
     )
   const candidate = offer ? agentCliUpdateOfferKey(offer) : null
   const finishInvite = useCallback(() => {
@@ -155,7 +153,7 @@ export function AgentCliUpdateCard({
     return (
       <AgentCliAutoUpdateOptInCard
         key={candidate}
-        remote={!!offer && !!offer.hostKey}
+        remoteOffer={offer && offer.hostKey ? offer.update : null}
         offerKey={candidate}
         onClaim={setClaiming}
         onFinish={finishInvite}

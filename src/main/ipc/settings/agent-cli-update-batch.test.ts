@@ -13,7 +13,10 @@ vi.mock('../runtime-environments/connections/runtime-environment-transport-gener
 vi.mock('../runtime-environments/connections/runtime-environment-request-connections', () => ({
   getRuntimeEnvironmentStatusSnapshot: (id: string) => ({
     status: {
-      capabilities: id === 'legacy' ? ['agent-cli-update.v1'] : ['agent-cli-auto-update.v1']
+      capabilities:
+        id === 'legacy'
+          ? ['agent-cli-update.v1']
+          : ['agent-cli-update.v1', 'agent-cli-auto-update.v1']
     }
   })
 }))
@@ -46,13 +49,15 @@ it('bounds discovery and remote installations separately and deduplicates aliase
   expect(call.mock.calls.every((c) => c[7].background && !c[7].wake && c[7].liveOnly())).toBe(true)
 })
 it('uses a grouped offer without attempting a legacy installation', async () => {
+  const models = [{ id: 'm', name: 'Model', minVersion: '2' }]
   const updates = [
     {
       agent: 'claude',
       installedVersion: '1',
       latestVersion: '2',
       command: 'update',
-      runnable: true
+      runnable: true,
+      models
     }
   ]
   call.mockResolvedValue({ ok: true, result: { updates } })
@@ -60,6 +65,78 @@ it('uses a grouped offer without attempting a legacy installation', async () => 
     { outcome: 'reminder', offers: { updates } }
   ])
   expect(call.mock.calls.map((c) => c[2])).toEqual(['agentCliUpdate.check'])
+})
+it('preserves current and channel lag details from older hosts', async () => {
+  const offers = {
+    updates: [],
+    current: ['claude'],
+    channelLags: [
+      {
+        agent: 'claude',
+        installedVersion: '1',
+        channelLatestVersion: '1',
+        models: [{ id: 'm', name: 'Model', minVersion: '2' }],
+        switchCommand: 'switch'
+      }
+    ]
+  }
+  call.mockResolvedValue({ ok: true, result: offers })
+  expect((await remoteCliBatch([host('legacy')], () => true))[0].offers).toEqual(offers)
+})
+it('plans independently of disabled reminders and clears a prior failed run', async () => {
+  call.mockImplementation(async (_path, _id, method, params) => ({
+    ok: true,
+    result:
+      method === 'agentCliUpdate.check'
+        ? { updates: [] }
+        : method === 'agentCliUpdate.autoPlan'
+          ? plan
+          : { ...params, outcome: 'succeeded' }
+  }))
+  const [row] = await remoteCliBatch([host('off')], () => true)
+  expect(call.mock.calls.map((c) => c[2])).toEqual([
+    'agentCliUpdate.autoPlan',
+    'agentCliUpdate.autoRun'
+  ])
+  expect(row.offers).toEqual({ updates: [], current: ['claude'] })
+})
+it('keeps dispatched results when hidden and leaves queued hosts due', async () => {
+  let visible = true
+  const checked = vi.fn()
+  call.mockImplementation(
+    async (_path, id, method, params, _timeout, _revision, _envelope, options) => {
+      options.onDispatched()
+      if (method === 'agentCliUpdate.autoPlan') {
+        if (id === 'd') {
+          visible = false
+        }
+        return { ok: true, result: null }
+      }
+      return { ok: true, result: { ...params, outcome: 'succeeded' } }
+    }
+  )
+  const rows = await remoteCliBatch(['a', 'b', 'c', 'd', 'e'].map(host), () => visible, checked)
+  expect(checked.mock.calls.flat()).toEqual(['a', 'b', 'c', 'd'])
+  expect(rows.map((r) => r.outcome)).toEqual([
+    'deferred',
+    'deferred',
+    'deferred',
+    'deferred',
+    'skipped'
+  ])
+})
+it('keeps a successful installation if the owner hides after dispatch', async () => {
+  let visible = true
+  call
+    .mockResolvedValueOnce({ ok: true, result: plan })
+    .mockImplementationOnce(
+      async (_path, _id, _method, params, _timeout, _revision, _envelope, options) => {
+        options.onDispatched()
+        visible = false
+        return { ok: true, result: { ...params, outcome: 'succeeded' } }
+      }
+    )
+  expect(await remoteCliBatch([host('a')], () => visible)).toMatchObject([{ outcome: 'succeeded' }])
 })
 it('withdraws queued work on desktop policy or transport changes', async () => {
   await remoteCliBatch([host('a'), host('b')], () => false)

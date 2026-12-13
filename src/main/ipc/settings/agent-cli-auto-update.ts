@@ -33,12 +33,11 @@ export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeSer
     async ({ sender }, hosts: CliBatchHost[] = []): Promise<CliBatchAnswer[]> => {
       const owner = BrowserWindow.fromWebContents(sender)
       const start = epoch
-      const current = () =>
+      const current = (dispatch = true) =>
         start === epoch &&
         owner &&
         !owner.isDestroyed() &&
-        owner.isVisible() &&
-        !owner.isMinimized() &&
+        (!dispatch || (owner.isVisible() && !owner.isMinimized())) &&
         readDesktopCoreOwner() === 'main' &&
         resolveAgentCliUpdateMode(store.getSettings()) === 'auto'
       if (leased || !current()) {
@@ -57,17 +56,17 @@ export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeSer
           allowed() && store.getSettings().agentCliAutoUpdateScope === 'connected'
         const now = Date.now()
         const targets = connected() ? hosts.filter((h) => (due.get(h.runtimeId) ?? 0) <= now) : []
-        for (const h of targets) {
-          due.set(h.runtimeId, now + 3600000)
-        }
+        const checked = (id: string) => due.set(id, Date.now() + 3600000)
         const before = state
         const [rows]: [CliBatchAnswer[], unknown] = await Promise.all([
           targets.length
-            ? import('./agent-cli-update-batch').then((m) => m.remoteCliBatch(targets, connected))
+            ? import('./agent-cli-update-batch').then((m) =>
+                m.remoteCliBatch(targets, connected, checked)
+              )
             : [],
           get().then((r) => (allowed() ? r.evaluate() : undefined))
         ])
-        if (!allowed()) {
+        if (!current(false) || !desktopPolicyAllowsCliUpdates()) {
           return []
         }
         if (state !== before && (state.status === 'failed' || state.status === 'succeeded')) {

@@ -124,7 +124,7 @@ export async function callPairedRuntimeEnvironment(
       timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
       envelope,
       options.signal,
-      { idlePassive: true, beforeSend: guard }
+      { idlePassive: true, beforeSend: guard, onDispatched: options.onDispatched }
     )
     guard()
     return response

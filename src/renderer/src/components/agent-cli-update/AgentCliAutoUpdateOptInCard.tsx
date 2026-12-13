@@ -1,3 +1,5 @@
+import type { AgentCliUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import { observedCliOffers } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,12 +19,12 @@ import {
 let claimFailed = false
 
 export function AgentCliAutoUpdateOptInCard({
-  remote,
+  remoteOffer,
   offerKey,
   onClaim,
   onFinish
 }: {
-  remote: boolean
+  remoteOffer: AgentCliUpdate | null
   offerKey: string
   onClaim: (key: string) => void
   onFinish: () => void
@@ -41,14 +43,16 @@ export function AgentCliAutoUpdateOptInCard({
       window.removeEventListener('focus', request)
       if (
         !claim.current &&
-        (claimFailed || useAppStore.getState().settings?.agentCliAutoUpdatePromptSeen)
+        (claimFailed ||
+          useAppStore.getState().settings?.agentCliAutoUpdatePromptSeen ||
+          (remoteOffer && (observedCliOffers.get(remoteOffer) ?? 0) <= Date.now() - 3600000))
       ) {
         onFinish()
         return
       }
       // The host broadcasts seen before the winning invocation resolves.
       if (!claim.current) {
-        claim.current = window.api.agentCliAutoUpdate.claimPrompt(remote)
+        claim.current = window.api.agentCliAutoUpdate.claimPrompt(!!remoteOffer)
       }
       void claim.current
         .then(({ claimed }) => {
@@ -85,7 +89,7 @@ export function AgentCliAutoUpdateOptInCard({
       window.removeEventListener('storage', sync)
       window.removeEventListener('focus', request)
     }
-  }, [remote, offerKey, onFinish, onClaim])
+  }, [remoteOffer, offerKey, onFinish, onClaim])
   if (saveState === 'pending') {
     return null
   }

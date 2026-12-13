@@ -94,8 +94,15 @@ export function useLocalAgentCliUpdateCheck(): void {
               }
               if (offers) {
                 const prior = agentCliUpdates.get(id) ?? { updates: [], runs: {} }
-                const { updates, current } = offers
-                const answer = merge(prior, updates, [], current, new Set(['claude']), start)
+                const { updates, current, channelLags = [] } = offers
+                const answer = merge(
+                  prior,
+                  updates,
+                  channelLags,
+                  current,
+                  new Set(['claude']),
+                  start
+                )
                 agentCliUpdates.set(id, answer)
               }
               return [row]
@@ -122,7 +129,7 @@ export function useLocalAgentCliUpdateCheck(): void {
       }
     }
     const stop = auto && connected ? statuses.subscribeStatuses(schedule) : undefined
-    if (auto && connected) {
+    if (auto) {
       document.addEventListener('visibilitychange', schedule)
       schedule()
     }
