@@ -27,14 +27,9 @@ const KINDS = {
 } as const
 
 /** Live pop-out of one board, or null. */
-export function getDashboardPopoutWindow(
-  kind: DashboardPopoutKind = 'agents'
-): BrowserWindow | null {
+function getDashboardPopoutWindow(kind: DashboardPopoutKind = 'agents'): BrowserWindow | null {
   return appWindowOfKind(KINDS[kind].windowKind)
 }
-
-/** Either board's pop-out, for what every board window needs (settings, clipboard text). */
-export { isDashboardPopoutSender as isAnyDashboardPopoutRenderer } from './app-window-registry'
 
 // In-process listeners (the dashboard relays clear their cached snapshot on close).
 const popoutOpenListeners = new Set<(kind: DashboardPopoutKind, open: boolean) => void>()
