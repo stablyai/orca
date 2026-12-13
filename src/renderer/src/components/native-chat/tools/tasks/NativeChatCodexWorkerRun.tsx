@@ -1,3 +1,4 @@
+import { NativeChatCodexWorkerIcon } from './NativeChatCodexWorkerIcon'
 import { useContext, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { NativeChatCodexWorkerScope } from './NativeChatCodexWorkerScope'
 import { NativeChatToolRunWindowContext } from '../runs/native-chat-tool-run-window-context'
@@ -200,6 +201,7 @@ export function NativeChatCodexWorkerRun({
           ))
         : null}
       <NativeChatSubagentRun
+        icon={<NativeChatCodexWorkerIcon />}
         disclosureId={groupId}
         block={{
           type: 'subagent-group',

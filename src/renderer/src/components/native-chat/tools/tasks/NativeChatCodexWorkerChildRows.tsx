@@ -1,3 +1,4 @@
+import { NativeChatCodexWorkerIcon } from './NativeChatCodexWorkerIcon'
 import type { ReactNode } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
@@ -50,6 +51,7 @@ export function NativeChatCodexWorkerChildRows({
             {renderActivity?.(row)}
             {groups.map((block) => (
               <NativeChatSubagentRun
+                icon={<NativeChatCodexWorkerIcon />}
                 key={block.groupId}
                 block={block}
                 disclosureId={id}
@@ -60,7 +62,13 @@ export function NativeChatCodexWorkerChildRows({
         )
       })}
       {heads.map(({ agentId, entry }) => (
-        <NativeChatSubagentHead key={agentId} agentId={agentId} entry={entry} onOpen={openChild} />
+        <NativeChatSubagentHead
+          key={agentId}
+          agentId={agentId}
+          icon={<NativeChatCodexWorkerIcon />}
+          entry={entry}
+          onOpen={openChild}
+        />
       ))}
     </>
   )

@@ -25,6 +25,8 @@ import {
 } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
 
+const DEFAULT_SUBAGENT_ICON = <Bot aria-hidden className="size-3.5" />
+
 /** Leaf so the shared 1s clock re-renders only the digits, never the roster. */
 export function SubagentElapsed({
   startedAt,
@@ -99,11 +101,13 @@ export function NativeChatSubagentDetails({
  *  when it failed, its name, then its open icon. Opens to what it is doing or its result. */
 function NativeChatSubagentRow({
   agent,
+  icon,
   disclosureKey,
   onOpen,
   renderDetails
 }: {
   agent: NativeChatSubagentEntry
+  icon: React.ReactNode
   disclosureKey?: string
   onOpen?: (agentId: string) => void
   renderDetails?: (agentId: string) => React.ReactNode
@@ -113,7 +117,7 @@ function NativeChatSubagentRow({
   const details = subagentDetails(agent, t)
   return (
     <NativeChatEventRow
-      icon={<Bot aria-hidden className="size-3.5" />}
+      icon={icon}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       staticWorkingBadge
       label={agent.label}
@@ -143,12 +147,14 @@ function NativeChatSubagentRow({
  *  settlement proves lost contact. */
 export function NativeChatSubagentRun({
   block,
+  icon = DEFAULT_SUBAGENT_ICON,
   disclosureId,
   onOpenSubagent,
   renderDetails,
   renderChildren
 }: {
   block: NativeChatSubagentGroupBlock
+  icon?: React.ReactNode
   /** Remembers the reader's open/closed choice past this row's lifetime. */
   disclosureId?: string
   onOpenSubagent?: (agentId: string) => void
@@ -166,6 +172,7 @@ export function NativeChatSubagentRun({
     return (
       <NativeChatSubagentRows
         block={block}
+        icon={icon}
         disclosureId={disclosureId}
         onOpen={onOpenSubagent}
         renderDetails={renderDetails}
@@ -184,7 +191,7 @@ export function NativeChatSubagentRun({
   return (
     // Closed until the reader opens it: a turn can start many subagents, and the reply matters more.
     <NativeChatEventRow
-      icon={<Bot aria-hidden className="size-3.5" />}
+      icon={icon}
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
@@ -198,6 +205,7 @@ export function NativeChatSubagentRun({
       details={
         <NativeChatSubagentRows
           block={block}
+          icon={icon}
           disclosureId={disclosureId}
           onOpen={onOpenSubagent}
           renderDetails={renderDetails}
@@ -228,12 +236,14 @@ export function NativeChatSubagentRun({
 
 function NativeChatSubagentRows({
   block,
+  icon,
   disclosureId,
   onOpen,
   renderDetails,
   renderChildren
 }: {
   block: NativeChatSubagentGroupBlock
+  icon: React.ReactNode
   disclosureId?: string
   onOpen?: (agentId: string) => void
   renderDetails?: (agentId: string) => React.ReactNode
@@ -245,6 +255,7 @@ function NativeChatSubagentRows({
         <Fragment key={agent.id}>
           <NativeChatSubagentRow
             agent={agent}
+            icon={icon}
             disclosureKey={
               disclosureId === undefined
                 ? undefined

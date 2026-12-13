@@ -4,13 +4,17 @@ import { normalizeSubagentState } from '../../../../../shared/native-chat/transc
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 
+const DEFAULT_SUBAGENT_ICON = <Bot aria-hidden className="size-3.5 shrink-0" />
+
 /** Head for a subagent no loaded roster row names; unnamed agents have no invented label or state. */
 export function NativeChatSubagentHead({
   agentId,
+  icon = DEFAULT_SUBAGENT_ICON,
   entry,
   onOpen
 }: {
   agentId: string
+  icon?: React.ReactNode
   entry: NativeChatSubagentEntry | undefined
   onOpen?: (agentId: string) => void
 }): React.JSX.Element {
@@ -18,7 +22,7 @@ export function NativeChatSubagentHead({
   const state = entry === undefined ? null : normalizeSubagentState(entry.state)
   const content = (
     <>
-      <Bot aria-hidden className="size-3.5 shrink-0" />
+      {icon}
       {state === null ? null : <NativeChatSubagentStatusIcon state={state} staticWorking />}
       <code className="min-w-0 truncate font-mono text-2xs text-chat-foreground">
         {entry?.label ?? t('components.native-chat.subagents.unnamed', 'Subagent')}

@@ -1,3 +1,4 @@
+import { NativeChatCodexWorkerIcon } from './NativeChatCodexWorkerIcon'
 import { useContext } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatCodexWorkerScope } from './NativeChatCodexWorkerScope'
@@ -43,6 +44,7 @@ export function NativeChatCodexDispatchChildRow({
         isVisible={isVisible}
       >
         <NativeChatSubagentRun
+          icon={<NativeChatCodexWorkerIcon />}
           disclosureId={rowId}
           block={{
             type: 'subagent-group',
