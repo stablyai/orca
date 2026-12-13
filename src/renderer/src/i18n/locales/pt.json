@@ -26619,7 +26619,14 @@
           "lag": "atraso",
           "underline": "sublinhado",
           "dim": "esmaecido",
-          "style": "estilo"
+          "style": "estilo",
+          "image": "imagem",
+          "images": "imagens",
+          "inline": "em linha",
+          "picture": "foto",
+          "drop": "soltar",
+          "accessibility": "acessibilidade",
+          "washedOut": "desbotado"
         },
         "claudeCodeThemeSync": {
           "description": "O Claude Code neste computador usa as cores do seu terminal e acompanha as mudanças de tema em tempo real, inclusive fora do Orca. Desativar isso restaura seu tema anterior do Claude Code. Escolher um tema no Claude Code interrompe a sincronização.",

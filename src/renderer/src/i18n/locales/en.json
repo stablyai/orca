@@ -25366,7 +25366,14 @@
           "lag": "lag",
           "underline": "underline",
           "dim": "dim",
-          "style": "style"
+          "style": "style",
+          "image": "image",
+          "images": "images",
+          "inline": "inline",
+          "picture": "picture",
+          "drop": "drop",
+          "accessibility": "accessibility",
+          "washedOut": "washed out"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.",

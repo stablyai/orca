@@ -24715,7 +24715,14 @@
           "lag": "retraso",
           "underline": "subrayado",
           "dim": "atenuado",
-          "style": "estilo"
+          "style": "estilo",
+          "image": "imagen",
+          "images": "imágenes",
+          "inline": "en línea",
+          "picture": "foto",
+          "drop": "soltar",
+          "accessibility": "accesibilidad",
+          "washedOut": "descolorido"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code en este equipo usa los colores de tu terminal y sigue los cambios de tema en directo, también fuera de Orca. Al desactivarlo se restaura tu tema anterior de Claude Code. Elegir un tema en Claude Code detiene la sincronización.",
