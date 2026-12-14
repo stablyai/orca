@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserTabContextMenu } from './BrowserTabContextMenu'
@@ -41,6 +42,7 @@ function renderOpenMenu(
     groupId: 'group-1',
     isPinned: false,
     tabCount: 3,
+    hasTabsToRight: true,
     showAudioControl: false,
     audioMuted: false,
     toggleAudioMutedLabel: 'Mute',
@@ -49,15 +51,18 @@ function renderOpenMenu(
     onTogglePin: vi.fn(),
     onClose: vi.fn(),
     onCloseOthers: vi.fn(),
+    onCloseToRight: vi.fn(),
     onOpenExternally: vi.fn(),
     ...overrides
   }
 
   return render(
-    <ContextMenu open>
-      <ContextMenuTrigger>Gmail</ContextMenuTrigger>
-      <BrowserTabContextMenu {...props} />
-    </ContextMenu>
+    <ConfirmationDialogProvider>
+      <ContextMenu open>
+        <ContextMenuTrigger>Gmail</ContextMenuTrigger>
+        <BrowserTabContextMenu {...props} />
+      </ContextMenu>
+    </ConfirmationDialogProvider>
   )
 }
 
@@ -92,7 +97,7 @@ afterEach(() => {
 })
 
 describe('BrowserTabContextMenu', () => {
-  it('renders the 6 minimal items in order with a single divider and no Copy Tab ID or Close split pane', () => {
+  it('groups close actions after the divider and omits Copy Tab ID and Close split pane', () => {
     renderOpenMenu()
     const entries = readMenuChildren()
 
@@ -103,7 +108,8 @@ describe('BrowserTabContextMenu', () => {
       { kind: 'item', label: 'Open in browser', disabled: false },
       { kind: 'separator' },
       { kind: 'item', label: 'Close', disabled: false },
-      { kind: 'item', label: 'Close others', disabled: false }
+      { kind: 'item', label: 'Close others', disabled: false },
+      { kind: 'item', label: 'More Close Actions', disabled: false }
     ])
   })
 
@@ -124,7 +130,8 @@ describe('BrowserTabContextMenu', () => {
       'Duplicate',
       'Open in browser',
       'Close',
-      'Close others'
+      'Close others',
+      'More Close Actions'
     ])
 
     cleanup()
@@ -145,7 +152,8 @@ describe('BrowserTabContextMenu', () => {
       'Duplicate',
       'Open in browser',
       'Close',
-      'Close others'
+      'Close others',
+      'More Close Actions'
     ])
   })
 
@@ -153,6 +161,7 @@ describe('BrowserTabContextMenu', () => {
     renderOpenMenu({
       tab: makeBrowserTab({ url: 'about:blank' }),
       isPinned: true,
+      hasTabsToRight: false,
       tabCount: 1
     })
     const items = readMenuChildren().filter((e) => e.kind === 'item')
@@ -160,6 +169,7 @@ describe('BrowserTabContextMenu', () => {
 
     expect(byLabel['Close']).toBe(true)
     expect(byLabel['Close others']).toBe(true)
+    expect(byLabel['More Close Actions']).toBe(true)
     expect(byLabel['Open in browser']).toBe(true)
     expect(byLabel['Unpin']).toBe(false)
     expect(byLabel['Duplicate']).toBe(false)
