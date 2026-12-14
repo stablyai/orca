@@ -32,6 +32,7 @@ export function resolveUsageLimitReadState(args: {
   const now = deps.now()
   if (
     !cut ||
+    deps.host.ephemeralSession?.(id) === true ||
     !holds.schedulable(id, cut, now) ||
     deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt)
   ) {

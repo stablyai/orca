@@ -40,12 +40,12 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 27
-export const MAX_PRE_WHEN_READY_CHUNKS = 26
+export const MAX_UNPACKED_MAIN_CHUNKS = 28
+export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
 // Allow one packed chunk per lazy domain alongside the fixed main chunks.
-export const MAX_TOTAL_MAIN_CHUNKS = 40 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
+export const MAX_TOTAL_MAIN_CHUNKS = 41 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -141,6 +141,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       )
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
+      // Budgeted CLI entry: its startup modules get their own chunk, not all of CLI startup.
+      const profileIndexIds = reachableFor(['orca-profiles/profile-index-store'])
       const unpackedWorkerIds = reachableFor(
         UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
       )
@@ -255,6 +257,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
                 : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
           )
+        } else if (cliIds.has(id) && isMainStatic && profileIndexIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`)
         } else if (cliIds.has(id)) {
           chunkNameByModuleId.set(
             id,

@@ -286,7 +286,7 @@ export class ExternalConversationSeam {
 
   /** Which side began the chat's latest turn, as its host admitted the message. */
   messageAdmitted(message: AdmittedMessage): void {
-    if (recordAdmittedTurn(this.deps, message)) {
+    if (recordAdmittedTurn(this.deps, message, this.abort.signal)) {
       this.deps.slackMirror?.()?.admitted(message)
     }
   }

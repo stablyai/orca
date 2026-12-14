@@ -1,3 +1,4 @@
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   branchHasNoUnmergedChangesWithLazyTargetRefresh,
@@ -46,8 +47,15 @@ export async function localBranchHasNoUnmergedChanges(args: {
     ) => {
       const env = refreshRemoteTargets ? quarantineEnv : offlineGitEnv(quarantineEnv)
       const execOptionsForCwd = gitExecOptions(cwd, options)
+      if (options.backgroundBranchProof && argv[0] === 'merge-tree') {
+        execOptionsForCwd.timeout = Math.min(
+          execOptionsForCwd.timeout ?? Infinity,
+          GIT_MERGE_PREVIEW_TIMEOUT_MS
+        )
+      }
       const callerObserver = execOptionsForCwd.observeChildTermination
-      return gitExecFileAsync(argv, {
+      // Why: a replacement ref could show the proof a history the branch's stored commits never had.
+      return gitExecFileAsync(['--no-replace-objects', ...argv], {
         ...execOptionsForCwd,
         ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
         ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {}),

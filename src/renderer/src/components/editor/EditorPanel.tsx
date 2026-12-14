@@ -14,6 +14,7 @@ import { EditorPanelShell } from './panel/EditorPanelShell'
 import { DiffNavigationProvider } from './diff/review/diff-navigation-context'
 import { EditorCommandOwnerContext } from './commands/editor-command-owner-context'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
+import { fileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
 import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
 import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest'
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
@@ -133,9 +134,13 @@ function EditorPanelInner({
   )
   const sideBySide = diffDefaultView === 'side-by-side'
 
+  const activeFileHasGitBaseline = useAppStore(
+    (s) => !activeFile || fileHasGitBaseline(s, activeFile)
+  )
   const requestedChangesMode =
     !!activeFile &&
     activeFile.mode === 'edit' &&
+    activeFileHasGitBaseline &&
     canUseChangesModeForFile(activeFile) &&
     editorViewMode[activeFile.id] === 'changes'
   const { fileContents, diffContents, reloadContent } = useEditorPanelContentState({
@@ -256,6 +261,7 @@ function EditorPanelInner({
     markdownDefaultViewMode,
     markdownRichModeSizeOverridden,
     isChangesMode,
+    hasGitBaseline: activeFileHasGitBaseline,
     canOpenWorkspaceFileBrowser,
     ...customEditors
   })

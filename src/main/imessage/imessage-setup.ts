@@ -3,7 +3,7 @@ import type { IMessageAction } from '../../shared/rpc-contract/bots-connector-se
 import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
 import type { messagesAccounts } from './imessage-permissions'
 import type { Claim, Evidence, Probe, Setup } from './imessage-transport'
-import { canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer, receivingAddresses } from '../../shared/imessage-address'
 
 type Deps = {
   probe: (command: Probe) => Promise<Evidence>
@@ -61,7 +61,7 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
       await open({ ...target, chatGuid: result.chatGuid })
       return { step: 'connected' }
     }
-    const { automation, accounts: available } = await accounts(action.action === 'allow')
+    const { automation, accounts: available, aliases } = await accounts(action.action === 'allow')
     const snapshot = await probe({ kind: 'probe' }).catch(() => null)
     const access = {
       automation,
@@ -80,7 +80,14 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
     if (!address || (action.owner !== undefined && available.some((a) => a.address === address))) {
       throw new Error('IMESSAGE_OWNER')
     }
-    const target = { address, accountId: account.id, botId, chatGuid: '' }
+    const destinations = receivingAddresses(account.address, aliases)
+    const target = {
+      ...(destinations.length ? { destinations } : {}),
+      address,
+      accountId: account.id,
+      botId,
+      chatGuid: ''
+    }
     if (action.owner !== undefined) {
       const code = randomBytes(5).toString('hex').toUpperCase()
       const token = randomUUID()

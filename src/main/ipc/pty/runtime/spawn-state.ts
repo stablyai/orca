@@ -37,6 +37,7 @@ import type {
 import { localProvider } from '../provider/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 export type RuntimePtySpawnState = {
@@ -134,6 +135,8 @@ export type RuntimePtySpawnArgs = {
   launchAgent?: TuiAgent
   trustWorktreeId?: string
   launchConfig?: SleepingAgentLaunchConfig
+  /** Options `command` applies, recorded for the process once it commits. */
+  appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchToken?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery

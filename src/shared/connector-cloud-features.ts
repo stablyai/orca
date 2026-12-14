@@ -118,3 +118,7 @@ export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'
+
+/** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
+ *  Kept unadvertised until activation. */
+export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'

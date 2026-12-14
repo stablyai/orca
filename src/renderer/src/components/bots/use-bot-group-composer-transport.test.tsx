@@ -27,6 +27,11 @@ vi.mock('./use-bot-host-label', () => ({
   useBotHostLabel: () => 'Remote Mac'
 }))
 
+const hostOutage = vi.hoisted((): { current: unknown } => ({ current: null }))
+vi.mock('../native-chat/host-access/use-native-chat-host-outage', () => ({
+  useNativeChatHostOutage: () => hostOutage.current
+}))
+
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 
 const remoteGroup: BotGroup = {
@@ -444,5 +449,35 @@ describe('useBotGroupComposerTransport quoted replies', () => {
     expect(addressReply?.('why?', 'bot-1')).toEqual({ text: '@Sage why?' })
     expect(addressReply?.('why?', 'bot-gone')).toEqual({ text: 'why?' })
     expect(addressReply?.('why?')).toEqual({ text: 'why?' })
+  })
+})
+
+describe('useBotGroupComposerTransport host outage', () => {
+  it('holds Send while the room host is reconnecting or offline, and releases it on reconnect', () => {
+    const outage = (kind: 'reconnecting' | 'offline') => ({
+      kind,
+      environmentId: 'ssh:remote-1',
+      hostLabel: 'Remote Mac',
+      canReconnect: kind === 'offline'
+    })
+    hostOutage.current = outage('reconnecting')
+    const { result, rerender } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        bots: [],
+        chosen: undefined,
+        onSent: vi.fn(),
+        onError: vi.fn()
+      })
+    )
+    expect(result.current.transport.sendBlockedReason).toBe('Remote Mac is reconnecting…')
+    hostOutage.current = outage('offline')
+    rerender()
+    expect(result.current.transport.sendBlockedReason).toBe('Remote Mac is offline')
+    hostOutage.current = null
+    rerender()
+    expect(result.current.transport.sendBlockedReason).toBeUndefined()
   })
 })
