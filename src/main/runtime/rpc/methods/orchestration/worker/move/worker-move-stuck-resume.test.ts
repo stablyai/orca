@@ -34,7 +34,8 @@ function server(environmentId: string) {
   }
 }
 
-it('rolls back a lost worker re-placement whose start never answered, so another host takes it', () => {
+/** A lost worker whose automatic resume to the replacement pod sent a start that never answered. */
+function stuckAutoReplacement() {
   const run = db.createRun({
     objective: 'o',
     coordinatorHandle: 'term_c',
@@ -92,6 +93,11 @@ it('rolls back a lost worker re-placement whose start never answered, so another
     retriesAttemptHere: true,
     creator: { kind: 'system' }
   })
+  return { runtime, source, monitor, auto }
+}
+
+it('rolls back a lost worker re-placement whose start never answered, so another host takes it', () => {
+  const { runtime, source, monitor, auto } = stuckAutoReplacement()
   failTaskMove(db, 'task-1', auto.generation, 'The server did not answer.', null)
   expect(() => takeMove(runtime, source, 'd-lost', 'resuming', 'env-vm-1')).toThrow(/may have run/)
 
@@ -103,6 +109,21 @@ it('rolls back a lost worker re-placement whose start never answered, so another
   expect(monitor.getDispatchLease('d-lost')).toMatchObject({ state: 'lost', resolution: null })
   const explicit = takeMove(runtime, source, 'd-lost', 'resuming', 'env-vm-1')
   expect(explicit).toMatchObject({
+    generation: 2,
+    state: 'moving',
+    phase: 'sealed',
+    target: 'env-vm-1'
+  })
+})
+
+it('rolls back a re-placement left resuming by a restarted process, so --lost can retarget it', () => {
+  const { runtime, source } = stuckAutoReplacement()
+
+  expect(rollBackStuckReplacement(runtime, 'd-lost', { inFlight: false, target: 'env-vm-1' })).toBe(
+    true
+  )
+
+  expect(takeMove(runtime, source, 'd-lost', 'resuming', 'env-vm-1')).toMatchObject({
     generation: 2,
     state: 'moving',
     phase: 'sealed',

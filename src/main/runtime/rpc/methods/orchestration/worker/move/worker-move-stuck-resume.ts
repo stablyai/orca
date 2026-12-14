@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
-import { MOVE_TO_HERE } from './worker-move-plan'
+import { isMoveInFlight, MOVE_TO_HERE } from './worker-move-plan'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { releaseRemotePlacement } from '../../../../../orchestration/db/remote-owned/remote-placements'
 import { getRemotePlacement } from '../../../../../orchestration/db/remote-owned/remote-placement-hold'
@@ -20,7 +20,9 @@ export const automaticReplacements = new Map<string, symbol>()
 /**
  * Rolls back a re-placement of lost `dispatchId` whose start never answered, so another target can
  * take it: the move goes back to sealed under a new generation (which the stuck one can no longer
- * finish), the reservation it sent is freed, and the lease is free for the next move's claim. `inFlight` also takes one still running here. A start that landed is left alone.
+ * finish), the reservation it sent is freed, and the lease is free for the next move's claim.
+ * `inFlight` also takes one still running here, as does one left running by a restarted process.
+ * A start that landed is left alone.
  * Rolls back nothing but the re-placement's own claims: a start the target finishes late is not
  * recorded once the next move reserved the Task elsewhere.
  */
@@ -38,7 +40,9 @@ export function rollBackStuckReplacement(
     return false
   }
   const running = move.state === 'moving' || move.state === 'resuming'
-  if (running ? !options.inFlight || move.phase === 'sealing' : move.state !== 'failed') {
+  // A running row no move here owns was left by a restarted process; nothing else will settle it.
+  const rollable = options.inFlight || !isMoveInFlight(taskId)
+  if (running ? !rollable || move.phase === 'sealing' : move.state !== 'failed') {
     return false
   }
   // A start sent again to its own target reconciles under its key; a sealed failed one may retarget.

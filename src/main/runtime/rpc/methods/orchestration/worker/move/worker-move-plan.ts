@@ -43,6 +43,10 @@ export function trackMoveInFlight(taskId: string): () => void {
   }
 }
 
+export function isMoveInFlight(taskId: string): boolean {
+  return movesInFlight.has(taskId)
+}
+
 /** Begins this move, or takes up the failed one of the same Dispatch where it stopped. */
 export function takeMove(
   runtime: OrcaRuntimeService,
