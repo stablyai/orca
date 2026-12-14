@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
-import { managedDataAccountStateSchema } from './managed-data-account-state'
+import {
+  assertManagedDataPathOwned,
+  managedDataAccountStateSchema,
+  readManagedDataState,
+  writeManagedDataState,
+  type ManagedDataImportHost
+} from './managed-data-account-state'
 import {
   captureManagedDataAccountOriginalEnvironment,
   restoreManagedDataAccountEnvironment
@@ -145,7 +150,7 @@ export class ManagedDataAccountService {
         provider,
         accountId,
         this.list(provider),
-        (next) => this.writeState(provider, next),
+        (next) => writeManagedDataState(this.root, provider, next),
         () => this.notifyChanged()
       )
     )
@@ -238,6 +243,15 @@ export class ManagedDataAccountService {
     return () => this.listeners.delete(listener)
   }
 
+  runRosterOp<T>(op: (host: ManagedDataImportHost) => Promise<T>): Promise<T> {
+    const host: ManagedDataImportHost = {
+      root: this.root,
+      assertOwned: (p) => this.assertOwned(p),
+      persist: (p, s) => this.persist(p, s)
+    }
+    return this.mutate(() => op(host))
+  }
+
   private requireAccount(
     provider: ManagedDataAccountProvider,
     id: string,
@@ -256,29 +270,13 @@ export class ManagedDataAccountService {
     provider: ManagedDataAccountProvider,
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
-    const checked = this.writeState(provider, state)
+    const checked = writeManagedDataState(this.root, provider, state)
     this.notifyChanged()
     return checked
   }
 
   private readState(path: string): ManagedDataAccountsState {
-    this.assertOwned(path)
-    return managedDataAccountStateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
-  }
-
-  private writeState(
-    provider: ManagedDataAccountProvider,
-    state: ManagedDataAccountsState
-  ): ManagedDataAccountsState {
-    const checked = managedDataAccountStateSchema.parse(state)
-    const path = join(this.root, provider, 'accounts.json')
-    if (existsSync(path)) {
-      this.assertOwned(path)
-    }
-    if (!writeSecureFile(path, JSON.stringify(checked), { durable: true })) {
-      throw new Error('Could not restrict account metadata permissions.')
-    }
-    return checked
+    return readManagedDataState(this.root, path)
   }
 
   private notifyChanged(): void {
@@ -292,13 +290,7 @@ export class ManagedDataAccountService {
   }
 
   private assertOwned(path: string): void {
-    if (
-      lstatSync(this.root).isSymbolicLink() ||
-      lstatSync(path).isSymbolicLink() ||
-      !realpathSync(path).startsWith(realpathSync(this.root) + sep)
-    ) {
-      throw new Error('Managed account path is outside Orca account storage.')
-    }
+    assertManagedDataPathOwned(this.root, path)
   }
 
   private mutate<T>(operation: () => Promise<T>): Promise<T> {

@@ -1,6 +1,6 @@
 import type { BigIntStats } from 'node:fs'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { lstat, readFile, rm, stat } from 'node:fs/promises'
 import {
   credentialFileExists,
   hardenCredentialFile,
@@ -20,6 +20,9 @@ type EncryptedApiKeyFileStore = {
   protection: () => Promise<SecretAtRestProtection | null>
   has: () => Promise<boolean>
   save: (key: string) => Promise<void>
+  saveIfAbsent: (
+    key: string
+  ) => Promise<{ status: 'added' | 'occupied'; protection: SecretAtRestProtection | null }>
   read: () => Promise<string | null>
   clear: () => Promise<void>
 }
@@ -260,9 +263,25 @@ export function createEncryptedApiKeyFileStore({
     await rm(getApiKeyPath(), { force: true })
   }
 
+  async function saveIfAbsent(
+    key: string
+  ): Promise<{ status: 'added' | 'occupied'; protection: SecretAtRestProtection | null }> {
+    try {
+      await lstat(getApiKeyPath())
+      return { status: 'occupied', protection: await protection() }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        return { status: 'occupied', protection: await protection() }
+      }
+    }
+    await save(key)
+    return { status: 'added', protection: await protection() }
+  }
+
   return {
     has: () => inCredentialFileOrder(getApiKeyPath(), has),
     save: (key) => inCredentialFileOrder(getApiKeyPath(), () => save(key)),
+    saveIfAbsent: (key) => inCredentialFileOrder(getApiKeyPath(), () => saveIfAbsent(key)),
     read: () => inCredentialFileOrder(getApiKeyPath(), read),
     clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
