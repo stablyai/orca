@@ -139,24 +139,11 @@ export default function DiffViewer({
   }, [scrollToDiffCommentId, diffComments, worktreeId])
 
   // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
-  const propsRef = useRef({
-    relativePath,
-    language,
-    onSave,
-    originalContent,
-    modifiedContent,
-    savedContent
-  })
+  const contents = { originalContent, modifiedContent, savedContent }
+  const propsRef = useRef({ relativePath, language, onSave, ...contents })
   useLayoutEffect(() => {
-    propsRef.current = {
-      relativePath,
-      language,
-      onSave,
-      originalContent,
-      modifiedContent,
-      savedContent
-    }
-  }, [relativePath, language, onSave, originalContent, modifiedContent, savedContent])
+    propsRef.current = { relativePath, language, onSave, ...contents }
+  })
   const handleCreateComment = useCallback(
     async ({
       lineNumber,
