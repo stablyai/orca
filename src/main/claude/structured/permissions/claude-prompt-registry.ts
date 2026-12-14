@@ -1,11 +1,34 @@
-import type { PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
+import type {
+  ElicitationResult,
+  PermissionResult,
+  PermissionUpdate
+} from '@anthropic-ai/claude-agent-sdk'
 import type {
   AgentJournalApprovalMatchedAskRule,
   AgentJournalApprovalSubject
 } from '../../../../shared/agent-session/journal/agent-session-journal-approval-subject'
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalQuestionItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 
-/** Settles the SDK's `canUseTool` promise; `null` writes no provider response. */
-export type ClaudePromptSettle = (response: PermissionResult | null) => void
+/** A tool permission or question answers `canUseTool`; an MCP server's form answers `onElicitation`. */
+export type ClaudePromptReply = PermissionResult | ElicitationResult
+
+export function isClaudeElicitationReply(reply: ClaudePromptReply): reply is ElicitationResult {
+  return 'action' in reply
+}
+
+/** Settles the SDK's `canUseTool` or `onElicitation` promise; `null` writes no provider response. */
+export type ClaudePromptSettle = (response: ClaudePromptReply | null) => void
+
+/** An MCP server's request for input: the card Orca draws, and how the person's answer reads back.
+ *  `reply(null)` is a dismissal. */
+export type ClaudeElicitationForm = {
+  body: AgentJournalApprovalItem | AgentJournalQuestionItem
+  reply: (response: AgentSessionPromptResponse | null) => ElicitationResult
+}
 
 export type ClaudePromptPresentation = {
   title?: string
@@ -30,6 +53,15 @@ export type ClaudePendingPrompt = ClaudePromptPresentation & {
   settle: ClaudePromptSettle
   /** The subagent the provider says asked; absent when the session's own agent did. */
   agentId?: string
+  /** Present when an MCP server asked, not a tool call. */
+  elicitation?: ClaudeElicitationForm
+}
+
+export type ClaudeElicitationRegistration = {
+  requestId: string
+  serverName: string
+  form: ClaudeElicitationForm
+  settle: ClaudePromptSettle
 }
 
 export type ClaudePromptRegistration = ClaudePromptPresentation & {
@@ -101,6 +133,24 @@ export class ClaudePromptRegistry {
       questionIds: questions.map(questionId),
       settle: registration.settle,
       ...(agentId ? { agentId } : {})
+    }
+    this.prompts.set(prompt.promptKey, prompt)
+    return prompt
+  }
+
+  /** An MCP form has no tool call; its request ID stands in for one, which no subagent owns. */
+  registerElicitation(registration: ClaudeElicitationRegistration): ClaudePendingPrompt {
+    const prompt: ClaudePendingPrompt = {
+      requestId: registration.requestId,
+      promptKey: registration.requestId,
+      toolUseId: `mcp-elicitation:${registration.requestId}`,
+      toolName: `mcp__${registration.serverName}`,
+      kind: registration.form.body.kind,
+      input: {},
+      suggestions: [],
+      questionIds: [],
+      settle: registration.settle,
+      elicitation: registration.form
     }
     this.prompts.set(prompt.promptKey, prompt)
     return prompt

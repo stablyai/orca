@@ -132,6 +132,25 @@ function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefi
   return property.type === 'array' ? property.items?.anyOf : property.oneOf
 }
 
+/** The card shows a few fields; accepting a form whose required field it cut off would send it incomplete. */
+export function acpFormShowsEveryRequiredField(
+  params: unknown,
+  presentation: AcpRequestPresentation
+): boolean {
+  const parsed = formSchema.safeParse(params)
+  if (!parsed.success) {
+    return false
+  }
+  const { properties, required = [] } = parsed.data.requestedSchema
+  const requiredCount = new Set(required.filter((key) => Object.hasOwn(properties, key))).size
+  // Each shown required field is one question that can't be skipped.
+  const shown =
+    presentation.body.kind === 'question'
+      ? (presentation.body.questions ?? []).filter((question) => !question.skippable).length
+      : 0
+  return shown === requiredCount
+}
+
 /** Keeps form field identity while presenting choices and text on the existing question card.
  *  With `writeIns`, a choice field without a text companion also takes typed text as its value
  *  (added to an array's). */

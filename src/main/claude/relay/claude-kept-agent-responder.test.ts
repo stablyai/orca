@@ -154,4 +154,61 @@ describe('ClaudeKeptAgentResponder', () => {
       true
     ])
   })
+
+  it('asks the chat about an MCP request for input, and declines one it cannot answer', async () => {
+    const lines: string[] = []
+    const asked: unknown[] = []
+    const elicitation = (id: string) => ({
+      type: 'control_request',
+      request_id: id,
+      request: {
+        subtype: 'elicitation',
+        mcp_server_name: 'deploy',
+        message: 'Confirm?',
+        mode: 'form',
+        requested_schema: { type: 'object', properties: {} },
+        display_name: 'Deploy'
+      }
+    })
+    const answering = new ClaudeKeptAgentResponder(
+      {
+        onElicitation: async (request) => {
+          asked.push(request)
+          return { action: 'accept', content: {} }
+        }
+      },
+      undefined,
+      (line) => lines.push(line)
+    )
+    answering.observe(elicitation('r1'))
+    new ClaudeKeptAgentResponder({}, undefined, (line) => lines.push(line)).observe(
+      elicitation('r2')
+    )
+    await settle()
+    expect(asked).toEqual([
+      {
+        serverName: 'deploy',
+        message: 'Confirm?',
+        mode: 'form',
+        requestedSchema: { type: 'object', properties: {} },
+        displayName: 'Deploy'
+      }
+    ])
+    // Each responder writes when its own answer settles, so the order is not fixed.
+    expect(lines.map((line) => JSON.parse(line).response)).toEqual(
+      expect.arrayContaining([
+        {
+          subtype: 'success',
+          request_id: 'r1',
+          response: { action: 'accept', content: {} }
+        },
+        {
+          subtype: 'success',
+          request_id: 'r2',
+          response: { action: 'decline' }
+        }
+      ])
+    )
+    expect(lines).toHaveLength(2)
+  })
 })
