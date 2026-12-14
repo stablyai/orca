@@ -222,7 +222,15 @@ export async function readWindowsCodexAppBinDirectoriesAsync(
   return useCache ? [...(await windowsDirCache.getOrLoad(key, load, options.signal))] : load()
 }
 
+export const peekWindowsCodexAppBinDirectoriesCached = (
+  homePath: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string[] | undefined => {
+  const cached = windowsDirCache.peekLastKnown(lookupContext(homePath, env).key)
+  return cached ? [...cached] : undefined
+}
+
 export const readWindowsCodexAppBinDirectoriesCached = (
   homePath: string = homedir(),
   env: NodeJS.ProcessEnv = process.env
-): string[] => [...(windowsDirCache.peekLastKnown(lookupContext(homePath, env).key) ?? [])]
+): string[] => peekWindowsCodexAppBinDirectoriesCached(homePath, env) ?? []
