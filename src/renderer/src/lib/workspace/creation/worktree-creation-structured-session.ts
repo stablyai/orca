@@ -5,29 +5,26 @@ import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktre
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import {
-  pendingCreationChatDraftScopeKey,
   withPendingChatInput,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
+import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
 import {
-  cleanupCrossWindowWorktreeChatHandoff,
-  handOffWorktreeCreationChatDraft,
-  seedCrossWindowWorktreeChatHandoff,
+  registerCrossWindowWorktreeChatHandoffSession,
+  resolveStructuredSessionHandoffSource,
   type WorktreeCreationCrossWindowHandoff
-} from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
-import { registerCrossWindowWorktreeChatHandoffSession } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
+} from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import {
   openBackgroundDeclinedTerminal,
   openLayoutRefusedWorktreeTerminalFallback
 } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import {
   captureNativeChatStagedInput,
-  hasNativeChatStagedFiles,
-  reconcileNativeChatStagedDraft
+  detachNativeChatStagedFiles,
+  hasNativeChatStagedFiles
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
 
@@ -86,25 +83,25 @@ export async function launchStructuredWorktreeSession(
           : {})
       })
   const promptSkills = handoff?.heldChatSkills ?? pending?.heldChatSkills
-  const sourceScope = pendingCreationChatDraftScopeKey(args.creationId)
-  const queuedSource = handoff
-    ? seedCrossWindowWorktreeChatHandoff(sourceScope, handoff, agent)
-    : pending
+  const { sourceScope, queuedSource } = resolveStructuredSessionHandoffSource(
+    args.creationId,
+    agent,
+    handoff,
+    pending
+  )
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
   const promptAttachments = queued.heldAttachments
   const prepareInput = captureNativeChatStagedInput(sourceScope, {
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
   })
-  if (handoff) {
-    reconcileNativeChatStagedDraft(sourceScope, readNativeChatComposerDraft(sourceScope))
-  }
   const needsChat = (): boolean =>
     Boolean(
+      handoff?.hasPendingChatInput ||
       promptAttachments?.length ||
       promptSkills?.length ||
       queued.count > 0 ||
-      nativeChatComposerHasUserContent(sourceScope) ||
+      (!handoff && nativeChatComposerHasUserContent(sourceScope)) ||
       hasNativeChatStagedFiles(sourceScope)
     )
   const retainInput = (): WorktreeCreationStructuredSessionResult => {
@@ -172,15 +169,17 @@ export async function launchStructuredWorktreeSession(
         }
       })
   const handOffDraft = (tabId: string | null): Promise<void> =>
-    handOffWorktreeCreationChatDraft({
-      creationId: args.creationId,
-      worktreeId: args.worktreeId,
-      sourceScope,
-      tabId,
-      shouldActivateOnCompletion: args.shouldActivateOnCompletion,
-      abandonedSignal: abandoned.signal,
-      revealAbandonedSignal: revealAbandoned.signal
-    })
+    handoff
+      ? Promise.resolve()
+      : handOffWorktreeCreationChatDraft({
+          creationId: args.creationId,
+          worktreeId: args.worktreeId,
+          sourceScope,
+          tabId,
+          shouldActivateOnCompletion: args.shouldActivateOnCompletion,
+          abandonedSignal: abandoned.signal,
+          revealAbandonedSignal: revealAbandoned.signal
+        })
   // The surfaces that took the input: a published chat, or (plain text only) a terminal.
   let chatOpened = false
   let reached = false
@@ -237,7 +236,7 @@ export async function launchStructuredWorktreeSession(
         primaryTabId,
         agent,
         handoff,
-        Boolean(plan.prompt?.trim() || promptAttachments?.length),
+        Boolean(plan.prompt?.trim() || promptAttachments?.length || promptSkills?.length),
         deliveryDone
       )
       reached =
@@ -297,7 +296,7 @@ export async function launchStructuredWorktreeSession(
     return { ...settled, activation, primaryTabId }
   } finally {
     if (handoff && !chatOpened) {
-      cleanupCrossWindowWorktreeChatHandoff(sourceScope)
+      detachNativeChatStagedFiles(sourceScope)
       prepareInput.release()
       queued.release()
     }

@@ -11,13 +11,29 @@ import {
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import {
+  pendingCreationChatDraftScopeKey,
+  type PendingWorktreeCreation
+} from '@/lib/workspace/creation/pending-worktree-creation'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
-import type { WorktreeCreationCrossWindowHandoff } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   OwnershipWorktreeCreationComposerDraft,
-  OwnershipWorktreeCreationInputSyncPayload
+  OwnershipWorktreeCreationInputSyncPayload,
+  OwnershipWorktreeCreationLaunchPayload
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
+
+export type WorktreeCreationCrossWindowHandoff = {
+  readonly hasPendingChatInput?: boolean
+  readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
+  readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
+  readonly stagedAttachmentPaths?: readonly string[]
+}
+
+/** Owner-private staging scope for the opening turn; never touches the creator's persisted pending draft scope. */
+export function crossWindowHandoffStagingScopeKey(creationId: string): string {
+  return `cross-window-handoff:${creationId}`
+}
 
 export function snapshotCrossWindowComposerDraft(
   sourceScope: string
@@ -43,53 +59,46 @@ export function snapshotCrossWindowComposerDraft(
   }
 }
 
-export function sameCrossWindowComposerDraft(
-  left: OwnershipWorktreeCreationComposerDraft | undefined,
-  right: OwnershipWorktreeCreationComposerDraft | undefined
-): boolean {
-  if (left === right) {
-    return true
-  }
-  if (!left || !right || left.text !== right.text) {
-    return false
-  }
-  const leftImages = left.images ?? []
-  const rightImages = right.images ?? []
-  if (
-    leftImages.length !== rightImages.length ||
-    leftImages.some(
-      (img, index) =>
-        img.id !== rightImages[index]?.id ||
-        img.path !== rightImages[index]?.path ||
-        img.connectionId !== rightImages[index]?.connectionId ||
-        img.unavailableName !== rightImages[index]?.unavailableName
-    )
-  ) {
-    return false
-  }
-  const leftPasted = left.pastedTextFiles ?? {}
-  const rightPasted = right.pastedTextFiles ?? {}
-  const leftKeys = Object.keys(leftPasted)
-  return (
-    leftKeys.length === Object.keys(rightPasted).length &&
-    leftKeys.every((key) => leftPasted[key] === rightPasted[key])
-  )
-}
-
 type CrossWindowHandoffSession = {
   readonly tabId: string
   readonly sessionId: string
   readonly owner?: NativeChatComposerDraftOwner
   readonly agent: TuiAgent
-  lastSyncedDraft: OwnershipWorktreeCreationComposerDraft | undefined
   readonly acceptedMessageIds: Set<string>
+  draftApplied: boolean
   deliveryChain: Promise<boolean>
 }
 
 const MAX_CROSS_WINDOW_HANDOFF_SESSIONS = 64
 const crossWindowHandoffSessions = new Map<string, CrossWindowHandoffSession>()
 
-/** Remember an opened cross-window chat so edits or queued follow-ups typed during handoff can sync once. */
+export function resolveStructuredSessionHandoffSource(
+  creationId: string,
+  agent: TuiAgent,
+  handoff: WorktreeCreationCrossWindowHandoff | undefined,
+  pending: PendingWorktreeCreation | undefined
+) {
+  if (!handoff) {
+    return { sourceScope: pendingCreationChatDraftScopeKey(creationId), queuedSource: pending }
+  }
+  const sourceScope = crossWindowHandoffStagingScopeKey(creationId)
+  for (const stagedPath of handoff.stagedAttachmentPaths ?? []) {
+    stageNativeChatDraftFile(sourceScope, stagedPath, false)
+  }
+  return {
+    sourceScope,
+    queuedSource: {
+      heldChatAttachments: handoff.heldChatAttachments?.map((attachment, index) => ({
+        id: attachment.id ?? `held-${index}`,
+        path: attachment.path,
+        ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
+      })),
+      request: { agent }
+    }
+  }
+}
+
+/** Remember an opened cross-window chat so the creator's single final draft/queue snapshot lands behind the opening turn. */
 export function registerCrossWindowWorktreeChatHandoffSession(
   creationId: string,
   tabId: string | null,
@@ -106,9 +115,7 @@ export function registerCrossWindowWorktreeChatHandoffSession(
     return
   }
   const executionHostId = tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
-  const acceptedMessageIds = new Set(
-    (handoff.queuedChatMessages ?? []).map((message) => message.id)
-  )
+  const acceptedMessageIds = new Set<string>()
   if (hasHeldPrompt) {
     acceptedMessageIds.add('held')
   }
@@ -118,8 +125,8 @@ export function registerCrossWindowWorktreeChatHandoffSession(
     sessionId: tab.entityId,
     ...(executionHostId ? { owner: { workspaceId: tab.worktreeId, executionHostId } } : {}),
     agent,
-    lastSyncedDraft: handoff.composerDraft,
     acceptedMessageIds,
+    draftApplied: false,
     deliveryChain
   })
   while (crossWindowHandoffSessions.size > MAX_CROSS_WINDOW_HANDOFF_SESSIONS) {
@@ -131,59 +138,15 @@ export function registerCrossWindowWorktreeChatHandoffSession(
   }
 }
 
-/** Apply late draft edits and newly queued follow-ups from the creator window without duplicating earlier sends. */
+/** Apply the creator's single authoritative draft and queue snapshot directly to the owner session. */
 export function applyCrossWindowWorktreeChatInputSync(
   payload: OwnershipWorktreeCreationInputSyncPayload
-): { readonly ok: boolean; readonly message?: string } {
+): { readonly ok: boolean } {
   const session = crossWindowHandoffSessions.get(payload.creationId)
   if (!session) {
     return { ok: false }
   }
   const destScope = structuredAgentSessionDraftScopeKey(session.sessionId)
-  if (payload.composerDraftChanged) {
-    const currentDest = snapshotCrossWindowComposerDraft(destScope)
-    const nextDraft = payload.composerDraft
-    if (sameCrossWindowComposerDraft(currentDest, session.lastSyncedDraft)) {
-      // Update or clear via updateNativeChatComposerDraft so active staged leases on destScope survive.
-      updateNativeChatComposerDraft(
-        destScope,
-        {
-          text: nextDraft?.text ?? '',
-          document: undefined,
-          images: nextDraft?.images ?? [],
-          pastedTextFiles: nextDraft?.pastedTextFiles ?? {},
-          ...(session.owner ? { owner: session.owner } : {})
-        },
-        'immediate'
-      )
-    } else if (nextDraft) {
-      const priorText = session.lastSyncedDraft?.text ?? ''
-      const addedText =
-        priorText && nextDraft.text.startsWith(priorText)
-          ? nextDraft.text.slice(priorText.length)
-          : nextDraft.text
-      const existingIds = new Set([
-        ...(session.lastSyncedDraft?.images ?? []).map((img) => img.id),
-        ...(currentDest?.images ?? []).map((img) => img.id)
-      ])
-      const addedImages = (nextDraft.images ?? []).filter((img) => !existingIds.has(img.id))
-      if (addedText !== '' || addedImages.length > 0) {
-        appendToNativeChatComposerDraft(
-          destScope,
-          {
-            text: addedText,
-            images: addedImages,
-            ...(nextDraft.pastedTextFiles ? { pastedTextFiles: nextDraft.pastedTextFiles } : {})
-          },
-          session.owner
-        )
-      }
-    }
-    session.lastSyncedDraft = nextDraft
-  }
-  for (const stagedPath of payload.stagedAttachmentPaths ?? []) {
-    stageNativeChatDraftFile(destScope, stagedPath)
-  }
   const unseenMessages = (payload.newMessages ?? []).filter((message) => {
     if (session.acceptedMessageIds.has(message.id)) {
       return false
@@ -191,19 +154,55 @@ export function applyCrossWindowWorktreeChatInputSync(
     session.acceptedMessageIds.add(message.id)
     return true
   })
-  if (unseenMessages.length > 0) {
-    const syncedQueued = capturePendingCreationQueuedChatMessages(destScope, {
-      queuedChatMessages: unseenMessages,
-      request: { agent: session.agent }
-    })
+  // Register transferred paths and acquire queued-message leases before any draft reconciliation.
+  for (const stagedPath of payload.stagedAttachmentPaths ?? []) {
+    stageNativeChatDraftFile(destScope, stagedPath)
+  }
+  const syncedQueued =
+    unseenMessages.length > 0
+      ? capturePendingCreationQueuedChatMessages(destScope, {
+          queuedChatMessages: unseenMessages,
+          request: { agent: session.agent }
+        })
+      : null
+  if (payload.composerDraft && !session.draftApplied) {
+    session.draftApplied = true
+    const existing = snapshotCrossWindowComposerDraft(destScope)
+    if (!existing) {
+      updateNativeChatComposerDraft(
+        destScope,
+        {
+          text: payload.composerDraft.text,
+          document: undefined,
+          images: payload.composerDraft.images ?? [],
+          pastedTextFiles: payload.composerDraft.pastedTextFiles ?? {},
+          ...(session.owner ? { owner: session.owner } : {})
+        },
+        'immediate'
+      )
+    } else {
+      appendToNativeChatComposerDraft(
+        destScope,
+        {
+          text: payload.composerDraft.text,
+          images: payload.composerDraft.images ?? [],
+          ...(payload.composerDraft.pastedTextFiles
+            ? { pastedTextFiles: payload.composerDraft.pastedTextFiles }
+            : {})
+        },
+        session.owner
+      )
+    }
+  }
+  if (payload.stagedAttachmentPaths?.length) {
     reconcileNativeChatStagedDraft(destScope, readNativeChatComposerDraft(destScope))
+  }
+  if (syncedQueued) {
     const priorChain = session.deliveryChain
     session.deliveryChain = syncedQueued.deliverToTab(
       session.tabId,
       priorChain.then((delivered) => ({ delivered }))
     )
-  } else if (payload.stagedAttachmentPaths?.length) {
-    reconcileNativeChatStagedDraft(destScope, readNativeChatComposerDraft(destScope))
   }
   return { ok: true }
 }

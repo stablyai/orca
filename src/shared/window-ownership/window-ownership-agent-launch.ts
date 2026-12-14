@@ -92,8 +92,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
     readonly connectionId?: string
   }[]
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
-  readonly queuedChatMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
-  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
+  readonly hasPendingChatInput?: boolean
   readonly stagedAttachmentPaths?: readonly string[]
   readonly ephemeralVmRecipe?: boolean
   readonly isPairedHost?: boolean
@@ -103,7 +102,6 @@ export type OwnershipWorktreeCreationInputSyncPayload = {
   readonly kind: 'worktree-creation-input-sync'
   readonly creationId: string
   readonly repoId: string
-  readonly composerDraftChanged: boolean
   readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
   readonly newMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
   readonly stagedAttachmentPaths?: readonly string[]

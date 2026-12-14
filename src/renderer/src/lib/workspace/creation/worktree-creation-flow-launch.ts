@@ -33,10 +33,9 @@ export async function launchCreatedWorktreeInWindow(args: {
   readonly creationHostId?: ExecutionHostId
   readonly shouldActivateOnCompletion: boolean
   readonly crossWindowHandoff?: {
+    readonly hasPendingChatInput?: boolean
     readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
     readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
-    readonly queuedChatMessages?: OwnershipWorktreeCreationLaunchPayload['queuedChatMessages']
-    readonly composerDraft?: OwnershipWorktreeCreationLaunchPayload['composerDraft']
     readonly stagedAttachmentPaths?: readonly string[]
   }
 }): Promise<CreatedWorktreeLaunchOutcome> {
@@ -253,10 +252,9 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     creationHostId: hostId,
     shouldActivateOnCompletion: false,
     crossWindowHandoff: {
+      hasPendingChatInput: payload.hasPendingChatInput,
       heldChatAttachments: payload.heldChatAttachments,
       heldChatSkills: payload.heldChatSkills,
-      queuedChatMessages: payload.queuedChatMessages,
-      composerDraft: payload.composerDraft,
       stagedAttachmentPaths: payload.stagedAttachmentPaths
     }
   })

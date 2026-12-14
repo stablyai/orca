@@ -7,67 +7,6 @@ import {
   waitForNativeChatComposerHandoff
 } from '@/components/native-chat/composer/focus/native-chat-composer-mount'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { updateNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import {
-  detachNativeChatStagedFiles,
-  stageNativeChatDraftFile
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type {
-  OwnershipWorktreeCreationComposerDraft,
-  OwnershipWorktreeCreationLaunchPayload,
-  OwnershipWorktreeCreationQueuedChatMessage
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-
-export type WorktreeCreationCrossWindowHandoff = {
-  readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
-  readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
-  readonly queuedChatMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
-  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
-  readonly stagedAttachmentPaths?: readonly string[]
-}
-
-/** Seed cross-window draft and staged files onto `sourceScope`, returning the queued-message source. */
-export function seedCrossWindowWorktreeChatHandoff(
-  sourceScope: string,
-  handoff: WorktreeCreationCrossWindowHandoff,
-  agent: TuiAgent
-) {
-  if (handoff.composerDraft) {
-    // Seed the exact composer draft on sourceScope so handOffDraft moves it once without submitting.
-    updateNativeChatComposerDraft(
-      sourceScope,
-      {
-        text: handoff.composerDraft.text,
-        document: undefined,
-        images: handoff.composerDraft.images ?? [],
-        pastedTextFiles: handoff.composerDraft.pastedTextFiles ?? {}
-      },
-      'immediate'
-    )
-  } else {
-    deleteNativeChatComposerDraft(sourceScope)
-  }
-  for (const stagedPath of handoff.stagedAttachmentPaths ?? []) {
-    stageNativeChatDraftFile(sourceScope, stagedPath)
-  }
-  return {
-    heldChatAttachments: handoff.heldChatAttachments?.map((attachment, index) => ({
-      id: attachment.id ?? `held-${index}`,
-      path: attachment.path,
-      ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
-    })),
-    queuedChatMessages: handoff.queuedChatMessages,
-    request: { agent }
-  }
-}
-
-/** Drop owner-side temporary draft and staging tracking without unlinking creator-owned files. */
-export function cleanupCrossWindowWorktreeChatHandoff(sourceScope: string): void {
-  detachNativeChatStagedFiles(sourceScope)
-  deleteNativeChatComposerDraft(sourceScope)
-}
 
 const HANDOFF_READY_TIMEOUT_MS = 5000
 
