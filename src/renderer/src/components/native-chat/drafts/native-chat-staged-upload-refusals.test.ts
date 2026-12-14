@@ -214,7 +214,7 @@ describe('staged upload refusals and retry guards', () => {
 
     // Stall & disconnect delivery copy.
     expect(nativeChatUploadDeliveryNoticeText('stalled')).toBe(
-      'Upload stalled. Check your connection.'
+      'Upload stalled — check your connection and retry'
     )
     expect(
       nativeChatUploadDeliveryNoticeText(

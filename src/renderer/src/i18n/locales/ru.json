@@ -3733,7 +3733,6 @@
       },
       "preloadApi": {
         "attachFileAgain": "Прикрепите файл заново.",
-        "attachmentOverLimit": "Файл «{{fileName}}» превышает лимит вложений чата ({{maxMb}} МБ)",
         "cliManagedOnServer": "Регистрация CLI управляется на сервере Orca, а не в веб-браузере."
       }
     },
@@ -24250,7 +24249,6 @@
         "codeLanguageNone": "Язык не найден",
         "codeLanguagePlain": "Обычный текст",
         "codeLanguagePick": "Язык блока кода",
-        "retryUpload": "Повторить загрузку",
         "uploadFailed": "Не удалось загрузить",
         "uploadingLabel": "Загрузка",
         "waitingForUpload": "Ожидание завершения загрузки…",

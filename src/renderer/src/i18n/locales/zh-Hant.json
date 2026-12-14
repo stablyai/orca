@@ -3547,7 +3547,6 @@
       },
       "preloadApi": {
         "attachFileAgain": "請重新附加檔案。",
-        "attachmentOverLimit": "「{{fileName}}」超過 {{maxMb}} MB 的聊天附件大小上限",
         "cliManagedOnServer": "CLI 註冊由 Orca 伺服器管理，而非在網頁瀏覽器中進行。"
       }
     },
@@ -23496,7 +23495,6 @@
         "codeLanguageNone": "找不到語言",
         "codeLanguagePlain": "純文字",
         "codeLanguagePick": "程式碼區塊語言",
-        "retryUpload": "重試上傳",
         "uploadFailed": "上傳失敗",
         "uploadingLabel": "上傳中",
         "waitingForUpload": "正在等待上傳完成…",

@@ -2512,7 +2512,6 @@
       },
       "preloadApi": {
         "attachFileAgain": "ファイルをもう一度添付してください。",
-        "attachmentOverLimit": "「{{fileName}}」はチャット添付の上限（{{maxMb}} MB）を超えています",
         "cliManagedOnServer": "CLI 登録は Web ブラウザーではなく Orca サーバー上で管理されます。"
       }
     },
@@ -22360,7 +22359,6 @@
         "codeLanguageNone": "言語が見つかりません",
         "codeLanguagePlain": "プレーンテキスト",
         "codeLanguagePick": "コードブロックの言語",
-        "retryUpload": "アップロードを再試行",
         "uploadFailed": "アップロードに失敗",
         "uploadingLabel": "アップロード中",
         "waitingForUpload": "アップロードの完了を待機中…",

@@ -2512,7 +2512,6 @@
       },
       "preloadApi": {
         "attachFileAgain": "파일을 다시 첨부하세요.",
-        "attachmentOverLimit": "'{{fileName}}' 파일이 채팅 첨부 용량 한도인 {{maxMb}} MB를 초과합니다",
         "cliManagedOnServer": "CLI 등록은 웹 브라우저가 아니라 Orca 서버에서 관리됩니다."
       }
     },
@@ -22360,7 +22359,6 @@
         "codeLanguageNone": "언어를 찾을 수 없음",
         "codeLanguagePlain": "일반 텍스트",
         "codeLanguagePick": "코드 블록 언어",
-        "retryUpload": "업로드 다시 시도",
         "uploadFailed": "업로드 실패",
         "uploadingLabel": "업로드 중",
         "waitingForUpload": "업로드 완료 대기 중…",

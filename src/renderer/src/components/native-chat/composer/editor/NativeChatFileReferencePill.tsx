@@ -85,7 +85,9 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               : getFileTypeIcon(path)
       }
       avatar={
-        !unsaved && !uploadFailed && uploadProgress !== undefined ? (
+        uploadFailed ? (
+          <AlertCircle className="size-3 text-destructive" aria-hidden />
+        ) : !unsaved && uploadProgress !== undefined ? (
           <NativeChatUploadProgressRing state={uploadState} size="sm" label={label} />
         ) : undefined
       }
@@ -101,7 +103,6 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
             : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
       }
       selected={selected}
-      className={uploadFailed ? 'border-destructive/70 [&>svg]:text-destructive' : undefined}
       title={
         unsaved
           ? nativeChatPasteNotSavedNotice(t)
@@ -111,6 +112,11 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
       }
       data-native-chat-file-reference={path}
     />
+  )
+  const content = uploadFailed ? (
+    <span className="inline [&>[data-slot=badge]]:border-destructive/70">{pill}</span>
+  ) : (
+    pill
   )
   return (
     <NodeViewWrapper as="span" className="inline" contentEditable={false}>
@@ -134,10 +140,10 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
             }
           }}
         >
-          {pill}
+          {content}
         </button>
       ) : (
-        pill
+        content
       )}
     </NodeViewWrapper>
   )

@@ -5,10 +5,7 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import {
-  describeDropSkipReason,
-  describeSharedDropFailureReason
-} from '@/lib/files/drop/drop-skip-reason-copy'
+import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type * as HostWait from './native-chat-staged-upload-host-wait'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
@@ -128,10 +125,8 @@ export function findPermanentBlocker(
   return undefined
 }
 
-const safeMsg = (raw?: string) =>
-  (raw && describeSharedDropFailureReason([{ status: 'failed', reason: raw }])) || 'Upload failed.'
 export const sanitizeUploadIpcError = (err: unknown) =>
-  new Error(safeMsg(extractIpcErrorMessage(err, '')))
+  new Error(extractIpcErrorMessage(err, 'Upload failed.'))
 
 export function uploadResultFailureError(
   res: AgentSessionAttachmentPathUploadResult,
@@ -154,7 +149,7 @@ export function uploadResultFailureError(
         sourcePath: source,
         environmentId
       })
-    : new Error(safeMsg(f?.reason))
+    : new Error(f?.reason ? extractIpcErrorMessage(f.reason, 'Upload failed.') : 'Upload failed.')
 }
 
 export const oldHostUploadError = (notice: string, owner: Owner, paths: readonly string[]) =>
