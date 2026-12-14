@@ -50,6 +50,14 @@ describe('withReaskedHostMove', () => {
     const restart = vi.mocked(announceHostMove).mock.calls.at(-1)?.[3]
     void restart?.()
     expect(withReaskedHostMove('local', undefined, { accountId: 'b' })).toBeUndefined()
+    // Nor can the switch's own reply offer the answered Ask again.
+    expect(
+      withReaskedHostMove(
+        'local',
+        { restarting: 0, notMoved: 1, canRestart: 1, askId: '1' },
+        { accountId: 'b' }
+      )
+    ).toEqual({ restarting: 0, notMoved: 0 })
     reask('b', '1', 2)
     // A new switch forgets the last one's re-ask.
     nextHostAskGeneration('local')

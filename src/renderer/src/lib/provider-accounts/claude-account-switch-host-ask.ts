@@ -8,6 +8,8 @@ import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-session
 const hostAskGenerationByOwner = new Map<string, number>()
 /** The host's latest re-ask per owner, which a slower switch reply must not shrink. */
 const reaskedHostMoveByOwner = new Map<string, ClaudeHostAskNotice>()
+/** The Ask a re-ask's Restart answered, which a slower switch reply must not offer again. */
+const answeredAskIdByOwner = new Map<string, string>()
 
 export function hostOwnerKey(owner: RuntimeClientTarget): string {
   return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
@@ -21,6 +23,7 @@ export function nextHostAskGeneration(ownerKey: string): number {
   const next = (hostAskGenerationByOwner.get(ownerKey) ?? 0) + 1
   hostAskGenerationByOwner.set(ownerKey, next)
   reaskedHostMoveByOwner.delete(ownerKey)
+  answeredAskIdByOwner.delete(ownerKey)
   dismissHostAskToast(hostAskToastId(ownerKey))
   return next
 }
@@ -40,6 +43,9 @@ export function reaskUnheldClaudeSessions(notice: ClaudeHostAskNotice): void {
     if (reaskedHostMoveByOwner.get(ownerKey) === notice) {
       reaskedHostMoveByOwner.delete(ownerKey)
     }
+    if (move.askId) {
+      answeredAskIdByOwner.set(ownerKey, move.askId)
+    }
     return isCurrentHostAsk(ownerKey, generation)
       ? moveUnheldClaudeSessions({
           ...change,
@@ -58,6 +64,10 @@ export function withReaskedHostMove(
   move: ClaudeHostRunningSessionsMove | undefined,
   after: { accountId: string | null }
 ): ClaudeHostRunningSessionsMove | undefined {
+  if (move?.askId !== undefined && answeredAskIdByOwner.get(ownerKey) === move.askId) {
+    const { canRestart = 0, askId: _answered, ...rest } = move
+    return { ...rest, notMoved: rest.notMoved - canRestart }
+  }
   const notice = reaskedHostMoveByOwner.get(ownerKey)
   const reasked = notice?.move
   const planned = move?.canRestart ?? 0

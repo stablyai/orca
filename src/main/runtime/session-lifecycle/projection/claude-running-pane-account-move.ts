@@ -286,7 +286,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         if (
           whileIdle &&
           result.reason !== 'create_failed' &&
-          (await this.claudePaneStillMoves(restarting, session, true))
+          (await this.claudePaneStillMoves(restarting, session, false))
         ) {
           this.reaskClaudePane(restarting, whileIdle)
         }
