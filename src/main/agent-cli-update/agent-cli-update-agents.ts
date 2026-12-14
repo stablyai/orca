@@ -55,6 +55,14 @@ function homebrewUpgradeCommand(keg: string, realPath: string): string | null {
   return owner?.keg === keg ? `brew upgrade ${owner.cask ? '--cask ' : ''}${keg}` : null
 }
 
+// A Homebrew Core formula install compares with the version Homebrew serves, not npm.
+function homebrewFormulaSource(keg: string, realPath: string): AgentCliReleaseSource | null {
+  const owner = homebrewOwner(realPath)
+  return owner && !owner.cask && owner.keg === keg
+    ? { kind: 'homebrew-formula', formula: keg }
+    : null
+}
+
 // `claude-code` follows Claude's stable channel and `claude-code@latest` its latest one.
 const CLAUDE_CASKS = new Set(['claude-code', 'claude-code@latest'])
 
@@ -148,7 +156,8 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: selfUpdate('update')
   },
   kimi: {
-    latest: () => npm('@moonshot-ai/kimi-code'),
+    latest: (_installed, realPath) =>
+      homebrewFormulaSource('kimi-code', realPath) ?? npm('@moonshot-ai/kimi-code'),
     plan: (installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('kimi-code', realPath)) ??
       (compareAppVersions(installed, KIMI_CODE_SINCE) >= 0
@@ -202,7 +211,8 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // `mimo upgrade` doesn't recognize a Homebrew install and waits on an "Install anyways?" prompt
   // without a terminal.
   'mimo-code': {
-    latest: () => npm('@mimo-ai/cli'),
+    latest: (_installed, realPath) =>
+      homebrewFormulaSource('mimo-code', realPath) ?? npm('@mimo-ai/cli'),
     plan: (_installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('mimo-code', realPath)) ?? {
         runnable: true,
@@ -213,7 +223,8 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // The standalone launcher runs the newest copy in its own folder.
   'qwen-code': {
     updatesOutsideLauncher: true,
-    latest: () => npm('@qwen-code/qwen-code'),
+    latest: (_installed, realPath) =>
+      homebrewFormulaSource('qwen-code', realPath) ?? npm('@qwen-code/qwen-code'),
     plan: (installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('qwen-code', realPath)) ??
       (compareAppVersions(installed, QWEN_UPDATE_COMMAND_SINCE) >= 0

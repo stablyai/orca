@@ -196,6 +196,56 @@ describe('cursor and grok unified CLI release sources', () => {
   })
 })
 
+describe('Homebrew Core formula release sources', () => {
+  it.each([
+    [
+      'qwen-code',
+      '0.29.10',
+      '/opt/homebrew/Cellar/qwen-code/0.29.10/libexec/lib/node_modules/@qwen-code/qwen-code/cli-entry.js',
+      { kind: 'homebrew-formula', formula: 'qwen-code' }
+    ],
+    [
+      'qwen-code',
+      '0.29.10',
+      '/usr/local/Cellar/qwen-code/0.29.10/bin/qwen',
+      { kind: 'homebrew-formula', formula: 'qwen-code' }
+    ],
+    [
+      'mimo-code',
+      '0.1.18',
+      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
+      { kind: 'homebrew-formula', formula: 'mimo-code' }
+    ],
+    [
+      'kimi',
+      '2.6.2',
+      '/home/linuxbrew/.linuxbrew/Cellar/kimi-code/2.6.2/bin/kimi',
+      { kind: 'homebrew-formula', formula: 'kimi-code' }
+    ],
+    // Non-Homebrew installs and shims from another keg still follow npm.
+    [
+      'qwen-code',
+      '0.29.10',
+      '/usr/local/lib/node_modules/@qwen-code/qwen-code/cli-entry.js',
+      { kind: 'npm', package: '@qwen-code/qwen-code' }
+    ],
+    [
+      'mimo-code',
+      '0.1.18',
+      '/opt/homebrew/Cellar/mise/2026.11.0/bin/mise',
+      { kind: 'npm', package: '@mimo-ai/cli' }
+    ],
+    [
+      'kimi',
+      '2.6.2',
+      '/opt/homebrew/Caskroom/kimi-code/2.6.2/kimi',
+      { kind: 'npm', package: '@moonshot-ai/kimi-code' }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
+    expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toEqual(expected)
+  })
+})
+
 describe('updater limits', () => {
   it.each([
     ['codex', '/Users/a/.local/bin/codex'],

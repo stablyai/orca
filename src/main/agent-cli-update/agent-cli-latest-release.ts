@@ -32,6 +32,7 @@ export type AgentCliReleaseSource =
   | { kind: 'claude-npm' }
   | { kind: 'npm'; package: string }
   | { kind: 'homebrew-cask'; cask: string }
+  | { kind: 'homebrew-formula'; formula: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
@@ -52,6 +53,9 @@ export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const homebrewFormulaSchema = lazyZodSchema(() =>
+  z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
+)
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
@@ -106,6 +110,12 @@ async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
 async function homebrewCaskVersion(cask: string): Promise<string> {
   const url = `https://formulae.brew.sh/api/cask/${encodeURIComponent(cask)}.json`
   return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+// The version `brew upgrade` installs, which can trail npm releases for the same CLI.
+async function homebrewFormulaVersion(formula: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/formula/${encodeURIComponent(formula)}.json`
+  return homebrewFormulaSchema.parse(await fetchJson(url)).versions.stable
 }
 
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
@@ -201,6 +211,10 @@ export async function latestAgentCliReleaseWithFreshness(
       return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
     case 'homebrew-cask':
       return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
+    case 'homebrew-formula':
+      return lookUpVersion(`Homebrew formula ${source.formula}`, () =>
+        homebrewFormulaVersion(source.formula)
+      )
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)

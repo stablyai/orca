@@ -270,3 +270,32 @@ describe('release lookup failure backoff', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('Homebrew Core formula release lookup', () => {
+  it('reads versions.stable from formulae.brew.sh and ignores npm lag', async () => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url === 'https://formulae.brew.sh/api/formula/qwen-code.json') {
+        return new Response(JSON.stringify({ versions: { stable: '0.29.10' } }))
+      }
+      if (url === 'https://registry.npmjs.org/@qwen-code%2fqwen-code/latest') {
+        return new Response(JSON.stringify({ version: '0.30.0' }))
+      }
+      return new Response('not found', { status: 404 })
+    })
+
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+    const { agentCliUpdateDefinition } = await import('./agent-cli-update-agents')
+
+    const brewSource = agentCliUpdateDefinition('qwen-code').latest(
+      '0.29.10',
+      '/opt/homebrew/Cellar/qwen-code/0.29.10/libexec/lib/node_modules/@qwen-code/qwen-code/cli-entry.js'
+    )
+    expect(await latestAgentCliRelease(brewSource)).toBe('0.29.10')
+
+    const npmSource = agentCliUpdateDefinition('qwen-code').latest(
+      '0.29.10',
+      '/usr/local/lib/node_modules/@qwen-code/qwen-code/cli-entry.js'
+    )
+    expect(await latestAgentCliRelease(npmSource)).toBe('0.30.0')
+  })
+})
