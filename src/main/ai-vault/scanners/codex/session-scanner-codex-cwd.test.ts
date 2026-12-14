@@ -88,7 +88,12 @@ it.each([
     )
     const metadata = await stat(file)
     const direct = await parseCodexSessionFile(
-      { path: file, mtimeMs: metadata.mtimeMs, sizeBytes: metadata.size },
+      {
+        path: file,
+        mtimeMs: metadata.mtimeMs,
+        modifiedAt: metadata.mtime.toISOString(),
+        sizeBytes: metadata.size
+      },
       platform
     )
     expect(direct?.cwd).toBe(after)
@@ -233,6 +238,7 @@ it('keeps resumed display cwd separate from the last-turn deletion guard', async
   const parsed = await parseCodexSessionFile({
     path: file,
     mtimeMs: metadata.mtimeMs,
+    modifiedAt: metadata.mtime.toISOString(),
     sizeBytes: metadata.size
   })
   expect(parsed?.cwd).toBe(gone)
@@ -241,7 +247,7 @@ it('keeps resumed display cwd separate from the last-turn deletion guard', async
   const key = goneFolderKey(folder!)
   const archive = `${file}.zst`
   const old = new Date('2026-01-01T00:00:00Z')
-  const now = Date.now()
+  const now = Date.parse('2026-06-01T00:00:00.000Z')
   for (const lastTurnInGoneFolder of [false, true]) {
     if (lastTurnInGoneFolder) {
       await appendFile(
