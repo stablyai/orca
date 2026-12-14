@@ -58,7 +58,6 @@
 1 src/renderer/src/lib/agent-status/ownership/agent-status-pane-ownership.ts
 2 src/renderer/src/lib/browser/palette/browser-palette-page-entries.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-tab-activation.ts
-1 src/renderer/src/lib/provider-accounts/antigravity-account-switch-sessions.ts
 3 src/renderer/src/lib/workspace/activation/worktree-agent-live-surface-adoption.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-browser-tabs.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-sanitized-tabs.ts
