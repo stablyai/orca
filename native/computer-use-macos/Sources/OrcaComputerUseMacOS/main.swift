@@ -478,6 +478,7 @@ final class Provider {
         var unreadable = Set<CGWindowID>()
         let stageManager = StageManagerWindows.isEnabled
         var status = AXError.success
+        var stalled = false
         func mayBeOffStage(_ candidate: WindowCandidate) -> Bool {
             stageManager && candidate.layer == 0 && StageManagerWindows.mayBeThumbnail(candidate.bounds)
         }
@@ -485,7 +486,14 @@ final class Provider {
             var listed: CFTypeRef?
             status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &listed)
             for window in (listed as? [AXUIElement]) ?? [] {
-                if let id = windowNumber(window) { elements[id] = window }
+                let readStart = CFAbsoluteTimeGetCurrent()
+                if let id = windowNumber(window) {
+                    elements[id] = window
+                } else if CFAbsoluteTimeGetCurrent() - readStart >= Double(AccessibilityMessaging.timeoutSeconds) * 0.9 {
+                    // Why: an app that stalls after listing its windows costs each read the messaging timeout while the request lock is held.
+                    stalled = true
+                    break
+                }
             }
         }
         if !offScreen.isEmpty {
@@ -493,7 +501,7 @@ final class Provider {
             // Why: closed windows the app keeps belong to no Space; without SkyLight, try them all.
             let inSpaces = WindowSpaces.windowsInAnySpace(unlisted) ?? Set(unlisted)
             // Why: kAXWindowsAttribute leaves out windows on other Spaces; skip the lookup when the app stopped answering.
-            if status != .cannotComplete {
+            if status != .cannotComplete, !stalled {
                 // Why: the app still returns its main and focused window from another Space, which the remote-token
                 // scan misses until something has read that window once.
                 for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] where !inSpaces.isSubset(of: elements.keys) {
