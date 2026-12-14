@@ -30,8 +30,8 @@ import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
 import {
   assertCodexAutomaticResumeOwnerEligible,
-  isCodexHostAccountBlocked,
-  resolveCodexHostHomeOwner,
+  assertCrossHomeSharingAllowed,
+  isCodexHostHomeBlocked,
   resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
@@ -130,23 +130,19 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       resolveOrcaManagedCodexHomePath()
     )
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
-    const isBlocked = (accountId: string | null | undefined, settings: GlobalSettings) =>
-      isCodexHostAccountBlocked({
-        accountId,
-        settings,
-        observations: observations(),
-        now: (deps.now ?? Date.now)()
-      })
-    const isHomeBlocked = (home: string | null, settings: GlobalSettings | undefined): boolean =>
-      !settings || isBlocked(resolveCodexHostHomeOwner(home, systemHomePath, settings), settings)
+    const now = () => (deps.now ?? Date.now)()
+    const isHomeBlocked = (homePath: string | null): boolean =>
+      isCodexHostHomeBlocked(homePath, systemHomePath, deps.getSettings(), observations(), now())
     let keptOldAccount = false
     let expectedSelectedAccountId: string | null | undefined
     let requireEligibleAutomaticAccount = false
+    let requireCrossHomeSharing = false
     const assertAutomaticOwnerEligible = (launchCodexHomePath: string | null): void =>
       assertCodexAutomaticResumeOwnerEligible({
         launchCodexHomePath,
         systemCodexHomePath: systemHomePath,
         expectedSelectedAccountId,
+        requireSharing: requireCrossHomeSharing,
         settings: deps.getSettings(),
         observations: observations(),
         now: (deps.now ?? Date.now)()
@@ -160,7 +156,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
         if (args.accountRestart) {
-          if (automaticSwitching && isHomeBlocked(targetHome, deps.getSettings())) {
+          if (automaticSwitching && isHomeBlocked(targetHome)) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
           const { ptyId, homeRoute, stop } = args.accountRestart
@@ -204,7 +200,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             (await probeWindowsCodexThreadWriter(writerDirs, threadIds, 'wait')) !== 'idle'
           ) {
             if (automaticSwitching) {
-              if (isHomeBlocked(oldHome, deps.getSettings())) {
+              if (isHomeBlocked(oldHome)) {
                 throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
               }
               requireEligibleAutomaticAccount = true
@@ -219,7 +215,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           const resolved = await resolveEligibleSelectedCodexTarget({
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,
-            initialTargetHome: targetHome,
             systemHomePath,
             canAdvance: !args.accountRestart,
             getSettings: deps.getSettings,
@@ -227,10 +222,9 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
               runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
             observations,
             advanceBlockedSelection: deps.advanceBlockedSelection,
-            now: () => (deps.now ?? Date.now)()
+            now
           })
-          selectedAccountCodexHome = resolved.selectedAccountCodexHome
-          targetHome = resolved.targetHome
+          ;({ selectedAccountCodexHome, targetHome } = resolved)
           expectedSelectedAccountId = resolved.owner
           requireEligibleAutomaticAccount = true
         }
@@ -261,6 +255,13 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             error
           )
         }
+        if (effectiveUseSelectedAccount) {
+          requireCrossHomeSharing = assertCrossHomeSharingAllowed(
+            sessionSource.homePath,
+            targetHome,
+            deps.getSettings()
+          )
+        }
         const resumeHome = effectiveUseSelectedAccount
           ? await prepareCodexAccountRestartResume({
               sourceHome: sessionSource.homePath,
@@ -272,7 +273,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             ? systemHomePath
             : sessionSource.homePath
         if (!effectiveUseSelectedAccount && automaticSwitching) {
-          if (isHomeBlocked(resumeHome, deps.getSettings())) {
+          if (isHomeBlocked(resumeHome)) {
             throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
           }
           requireEligibleAutomaticAccount = true

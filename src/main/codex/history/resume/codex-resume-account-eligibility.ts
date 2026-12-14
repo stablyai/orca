@@ -92,10 +92,26 @@ export function resolveCodexHostHomeOwner(
   })?.accountId
 }
 
+export const isCodexHostHomeBlocked = (
+  homePath: string | null,
+  systemCodexHomePath: string,
+  settings: GlobalSettings | undefined,
+  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
+  now: number
+): boolean =>
+  !settings ||
+  isCodexHostAccountBlocked({
+    accountId: resolveCodexHostHomeOwner(homePath, systemCodexHomePath, settings),
+    settings,
+    observations,
+    now
+  })
+
 export function assertCodexAutomaticResumeOwnerEligible(args: {
   launchCodexHomePath: string | null
   systemCodexHomePath: string
   expectedSelectedAccountId: string | null | undefined
+  requireSharing?: boolean
   settings: GlobalSettings | undefined
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
@@ -104,29 +120,38 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
   if (!settings || settings.automaticAccountSwitching !== true) {
     return
   }
-  const owner = resolveCodexHostHomeOwner(
-    args.launchCodexHomePath,
-    args.systemCodexHomePath,
-    settings
-  )
   if (
+    (args.requireSharing && !isCodexHistorySharedAcrossAccounts(settings)) ||
     (expectedSelectedAccountId !== undefined &&
       hostSelectionId('codex', settings) !== expectedSelectedAccountId) ||
-    isCodexHostAccountBlocked({
-      accountId: owner,
+    isCodexHostHomeBlocked(
+      args.launchCodexHomePath,
+      args.systemCodexHomePath,
       settings,
-      observations: args.observations,
-      now: args.now
-    })
+      args.observations,
+      args.now
+    )
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }
 }
 
+export function assertCrossHomeSharingAllowed(
+  sourceHome: string,
+  targetHome: string,
+  settings: GlobalSettings | undefined
+): boolean {
+  const crosses =
+    normalizeRuntimePathForComparison(sourceHome) !== normalizeRuntimePathForComparison(targetHome)
+  if (crosses && (!settings || !isCodexHistorySharedAcrossAccounts(settings))) {
+    throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+  }
+  return crosses
+}
+
 export async function resolveEligibleSelectedCodexTarget(args: {
   sourceHome: string
   transcriptPath: string
-  initialTargetHome: string
   systemHomePath: string
   canAdvance: boolean
   getSettings: () => GlobalSettings | undefined
@@ -135,9 +160,8 @@ export async function resolveEligibleSelectedCodexTarget(args: {
   advanceBlockedSelection?: (input: CodexResumeBlockedSelectionInput) => Promise<boolean>
   now: () => number
 }): Promise<{ selectedAccountCodexHome: string | null; targetHome: string; owner: string | null }> {
-  let targetHome = args.initialTargetHome
-  let selectedAccountCodexHome: string | null =
-    targetHome === args.systemHomePath ? null : targetHome
+  let selectedAccountCodexHome = args.resolveSelectedHome()
+  let targetHome = selectedAccountCodexHome ?? args.systemHomePath
   let current = args.getSettings()
   let owner = current
     ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
