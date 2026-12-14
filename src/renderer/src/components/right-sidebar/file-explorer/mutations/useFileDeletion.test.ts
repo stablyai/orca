@@ -369,7 +369,14 @@ describe('Reopen Closed Tab after an explorer delete', () => {
         tabs.length > 0 ? [id] : []
       )
     expect(shownIn()).toEqual([worktreeId, 'folder:f1'])
+    const closeUnifiedTab = vi.fn(useAppStore.getState().closeUnifiedTab)
+    useAppStore.setState({ closeUnifiedTab })
     await deleteFromExplorer('a.md', false)
+    // Main keeps its own reopen records unless the close is a cleanup.
+    expect(closeUnifiedTab).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ recordClose: 'cleanup' })
+    )
 
     expect(shownIn()).toEqual(['folder:f1'])
     expect(await reopenedPaths()).toEqual([])
