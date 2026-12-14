@@ -50,7 +50,7 @@ export type ConversationBots = {
  * and a direct message goes to the bot's current Chat, which answers whoever wrote to it last.
  */
 export async function botChatFor(
-  store: ExternalConversationLinkStore,
+  deps: { store: ExternalConversationLinkStore; onLinked?: () => void },
   bots: ConversationBots | undefined,
   key: ConversationKey,
   bot: ExternalConversationBot,
@@ -66,7 +66,7 @@ export async function botChatFor(
     return refused(refusal)
   }
   // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const linked = findLink(store, key)
+  const linked = findLink(deps.store, key)
   if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')
@@ -95,9 +95,10 @@ export async function botChatFor(
             botSwitch: {
               resolve: (record) => {
                 const target = readTarget(bot.botId)
-                const linkAgent = findLink(store, key)?.link.agent
+                const switchFence = findLink(deps.store, key)?.link.agentSwitchFence
                 const handSwitched =
-                  record.providerSwitchedAtFence !== undefined && record.provider !== linkAgent
+                  record.providerSwitchedAtFence !== undefined &&
+                  record.providerSwitchedAtFence !== switchFence
                 return target &&
                   record.provider !== target.agent &&
                   !handSwitched &&
@@ -105,9 +106,12 @@ export async function botChatFor(
                   ? target
                   : null
               },
-              mark: (agent) => {
-                if (isNativeChatAgent(agent)) {
-                  writeLinkFact(store, key, { agent }, linked.workspace)
+              mark: (agent, agentSwitchFence) => {
+                if (
+                  isNativeChatAgent(agent) &&
+                  writeLinkFact(deps.store, key, { agent, agentSwitchFence }, linked.workspace)
+                ) {
+                  deps.onLinked?.()
                 }
               }
             }

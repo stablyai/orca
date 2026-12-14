@@ -3,6 +3,7 @@ import type {
   ConnectorAsker,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
+import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -12,6 +13,7 @@ import type {
 import {
   chatPaneKey,
   watchChatNews,
+  type ConversationChat,
   type ConversationChatHost,
   type ConversationSwitchRecord
 } from './external-conversation-chat'
@@ -21,7 +23,14 @@ import type { ConnectorMessage, ConversationKey, Delivery } from './external-con
 
 export type BotThreadSwitch = {
   resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
-  mark: (agent: string) => void
+  mark: (agent: string, fence: number) => void
+}
+
+type PendingBotSwitch = {
+  chat: ConversationChat
+  mark: BotThreadSwitch['mark']
+  baseFence: number | undefined
+  agents: Set<string>
 }
 
 /** A native chat a conversation links to; chats run only on this host. */
@@ -60,6 +69,7 @@ export class ChatDeliveries {
   private readonly unstarted = new Map<string, { deliveryId: string; sentAt: number }[]>()
   // Each chat's told turn starts (by their start) that no turn end has followed yet, oldest first.
   private readonly openTurns = new Map<string, number[]>()
+  private readonly pendingSwitches = new Map<string, PendingBotSwitch>()
   private releaseUnwatched: (() => void) | null = null
 
   constructor(
@@ -187,6 +197,54 @@ export class ChatDeliveries {
     }
   }
 
+  /** Marks a bot-driven switch on its link only once handover admits the message after commit. */
+  messageAdmitted(message: AdmittedMessage): void {
+    const pending = this.pendingSwitches.get(message.sessionId)
+    const record = pending?.chat.deps.store.getRecord?.(message.sessionId)
+    if (!pending || !record) {
+      this.pendingSwitches.delete(message.sessionId)
+      return
+    }
+    const fence = record.providerSwitchedAtFence
+    if (fence === undefined || fence === pending.baseFence) {
+      return
+    }
+    const connector = message.body.origin === 'connector'
+    if (!connector || pending.agents.has(record.provider)) {
+      pending.agents.delete(record.provider)
+      if (!connector || pending.agents.size === 0) {
+        this.pendingSwitches.delete(message.sessionId)
+      }
+      if (connector) {
+        pending.mark(record.provider, fence)
+      }
+    }
+  }
+
+  private trackBotSwitch(
+    sessionId: string,
+    chat: ConversationChat,
+    mark: BotThreadSwitch['mark'],
+    agent: string | undefined,
+    baseFence: number | undefined
+  ): void {
+    const existing = this.pendingSwitches.get(sessionId)
+    if (!agent) {
+      if (existing && existing.baseFence !== baseFence) {
+        this.pendingSwitches.delete(sessionId)
+      }
+      return
+    }
+    const bucket =
+      existing && existing.baseFence === baseFence
+        ? existing
+        : { chat, mark, baseFence, agents: new Set<string>() }
+    bucket.chat = chat
+    bucket.mark = mark
+    bucket.agents.add(agent)
+    this.pendingSwitches.set(sessionId, bucket)
+  }
+
   /** Linked once the chat takes the message, so a refused one never takes a shared chat's replies. */
   async deliver(
     chats: ConversationChatHost | undefined,
@@ -220,9 +278,24 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
+    const resolved = (await chats?.ensure()) ?? null
+    const resolveSwitch =
+      chat.botSwitch && resolved
+        ? (record: ConversationSwitchRecord) => {
+            const target = chat.botSwitch!.resolve(record)
+            this.trackBotSwitch(
+              chat.sessionId,
+              resolved,
+              chat.botSwitch!.mark,
+              target?.agent,
+              record.providerSwitchedAtFence
+            )
+            return target
+          }
+        : undefined
+    const outcome = await deliverToChat(resolved, chatLink(key, chat), {
       ...delivery,
-      ...(chat.botSwitch ? { botSwitch: chat.botSwitch } : {}),
+      ...(resolveSwitch ? { resolveSwitch } : {}),
       admitted
     }).finally(() => {
       sending.delete(attempt)

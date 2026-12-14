@@ -21,7 +21,7 @@ export function writeLinkFact(
   store: ExternalConversationLinkStore,
   key: ConversationKey,
   fact:
-    | Pick<ExternalConversationLink, 'agent'>
+    | Pick<ExternalConversationLink, 'agent' | 'agentSwitchFence'>
     | Pick<ExternalConversationLink, 'place'>
     | Pick<ExternalConversationLink, 'lastTurn'>
     | Pick<ExternalConversationLink, 'adoptedTurn'>
@@ -35,6 +35,7 @@ export function writeLinkFact(
   if (
     !next ||
     (next.agent === linked.link.agent &&
+      next.agentSwitchFence === linked.link.agentSwitchFence &&
       next.place === linked.link.place &&
       next.lastTurn === linked.link.lastTurn &&
       next.adoptedTurn === linked.link.adoptedTurn &&
@@ -42,6 +43,9 @@ export function writeLinkFact(
       next.leaveLine === linked.link.leaveLine)
   ) {
     return false
+  }
+  if (next.agentSwitchFence === undefined) {
+    delete next.agentSwitchFence
   }
   if (next.adoptedTurn === undefined) {
     delete next.adoptedTurn

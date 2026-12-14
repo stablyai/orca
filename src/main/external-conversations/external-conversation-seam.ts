@@ -206,7 +206,7 @@ export class ExternalConversationSeam {
             return refused('unsupported_agent')
           }
           const delivered = { ...message, text: prompt, deliveryId }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
+          const chat = await botChatFor(this.deps, host.bots, key, target, delivered, signal)
           return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
         })
     )
@@ -286,6 +286,7 @@ export class ExternalConversationSeam {
 
   /** Which side began the chat's latest turn, as its host admitted the message. */
   messageAdmitted(message: AdmittedMessage): void {
+    this.chatDeliveries.messageAdmitted(message)
     if (recordAdmittedTurn(this.deps, message)) {
       this.deps.slackMirror?.()?.admitted(message)
     }
@@ -334,7 +335,7 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
+      ? await botChatFor(this.deps, host.bots, key, link.bot, message, signal)
       : linkedChat(workspace.worktreeId, link)
     return 'outcome' in chat
       ? chat

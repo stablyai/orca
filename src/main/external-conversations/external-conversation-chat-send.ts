@@ -35,7 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
-    botSwitch?: BotThreadSwitch
+    resolveSwitch?: BotThreadSwitch['resolve']
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -66,13 +66,7 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
-      const { outcome, switchedAgent } = await sendConnectorTurn(
-        chat,
-        link,
-        delivery,
-        carried,
-        admit
-      )
+      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
       if (
         outcome.kind === 'refused' &&
         carried.cards.length > 0 &&
@@ -99,9 +93,6 @@ export async function deliverToChat(
           link,
           outcome.kind === 'sent' ? outcome.submission : null
         )
-      }
-      if (dispatched !== 'unknown' && switchedAgent) {
-        delivery.botSwitch?.mark(switchedAgent)
       }
       return dispatched === 'unknown'
         ? { outcome: 'unknown', reason: 'writer_failed' }
@@ -137,9 +128,9 @@ async function sendConnectorTurn(
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
-  const record = delivery.botSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
-  const targetSelection = record ? (delivery.botSwitch?.resolve(record) ?? undefined) : undefined
-  const outcome = await sendAgentTurn({
+  const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
+  const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
+  return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
     sessionId: link.sessionId,
@@ -200,5 +191,4 @@ async function sendConnectorTurn(
       }
     }
   })
-  return { outcome, switchedAgent: targetSelection?.agent }
 }
