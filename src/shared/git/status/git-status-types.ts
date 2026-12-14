@@ -140,7 +140,10 @@ export type GitUpstreamStatus = {
   hasConfiguredPushTarget?: boolean
   // Rebases can leave older patch-equivalent upstream commits; pulling restores stale history, requiring lease-protected force push instead.
   behindCommitsArePatchEquivalent?: boolean
-  // Upstream tip, read only for diverged branches by the same probe as patch equivalence.
+  // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
+  hasPatchIdCollision?: boolean
+  // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
+  headOid?: string
   upstreamOid?: string
 }
 

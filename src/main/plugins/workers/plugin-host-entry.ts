@@ -1,5 +1,9 @@
 // ELECTRON_RUN_AS_NODE entry: imports must stay transitively Electron-free.
 import { createPluginWorkerRuntime } from './child-runtime/plugin-host-runtime'
+import {
+  PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
+  startWindowsPluginWorkerParentWatchdog
+} from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
 import { pluginWorkerFatal } from '../../../shared/plugins/workers/plugin-host-protocol'
 import { pluginError, type PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
@@ -20,10 +24,6 @@ function sendToParent(message: PluginEnvelope): void {
 const runtime = createPluginWorkerRuntime({
   send: sendToParent,
   prepareModuleLoading: registerPluginWorkerSourceHooks
-})
-
-process.on('message', (raw: unknown) => {
-  void runtime.handleMessage(raw)
 })
 
 // Escaped third-party errors must terminate the worker so supervision can restart it.
@@ -48,9 +48,30 @@ function ignoreParentGoneError(): void {}
 process.stdout.on('error', ignoreParentGoneError)
 process.stderr.on('error', ignoreParentGoneError)
 
+let parentWatchdogReady: Promise<void> | undefined
+let markParentWatchdogShutdown: (() => void) | undefined
+
 // Parent death closes IPC: fail calls it will never answer, let deactivate release plugin
 // resources within the shutdown grace, then exit rather than linger as an orphan.
 process.on('disconnect', () => {
+  markParentWatchdogShutdown?.()
   runtime.failPendingHostCalls(PARENT_GONE_ERROR)
   void runtime.shutdown()
+})
+
+if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV] === '1') {
+  delete process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+  const watchdog = startWindowsPluginWorkerParentWatchdog(dieFatally)
+  markParentWatchdogShutdown = watchdog.markShutdownStarted
+  parentWatchdogReady = watchdog.ready.then(() => {
+    parentWatchdogReady = undefined
+  })
+}
+
+process.on('message', (raw: unknown) => {
+  if (parentWatchdogReady) {
+    void parentWatchdogReady.then(() => runtime.handleMessage(raw))
+  } else {
+    void runtime.handleMessage(raw)
+  }
 })

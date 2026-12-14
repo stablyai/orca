@@ -40,6 +40,7 @@ import {
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
 import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
+import { createPairingStageDeadline } from './pairing-stage-deadline'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -101,27 +102,24 @@ export function startPreProfilePairing(args: {
   const clients = new Set<PairingCandidateClient>()
   let disposed = false
   let timedOut = false
-  let timer: ReturnType<typeof setTimeout> | null = null
+  const deadline = createPairingStageDeadline(args.timeoutMs, () => {
+    timedOut = true
+    dispose()
+  })
 
   const dispose = (): void => {
     if (disposed) {
       return
     }
     disposed = true
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
+    deadline.stop()
     for (const client of clients) {
       client.close()
     }
     clients.clear()
   }
 
-  timer = setTimeout(() => {
-    timedOut = true
-    dispose()
-  }, args.timeoutMs)
+  deadline.arm()
 
   let savedJournalId: string | null = null
   const result = runPairing(
@@ -130,6 +128,7 @@ export function startPreProfilePairing(args: {
     dependencies,
     clients,
     () => disposed,
+    deadline.arm,
     (journalId) => {
       savedJournalId = journalId
     }
@@ -144,10 +143,7 @@ export function startPreProfilePairing(args: {
       if (savedJournalId) {
         dependencies.releaseJournal(savedJournalId)
       }
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      deadline.stop()
       for (const client of clients) {
         client.close()
       }
@@ -169,6 +165,7 @@ async function runPairing(
   dependencies: Dependencies,
   clients: Set<PairingCandidateClient>,
   isDisposed: () => boolean,
+  onProgress: () => void,
   onJournalSaved: (journalId: string) => void
 ): Promise<{ hostId: string }> {
   assertMobilePairingOffer(offer)
@@ -242,6 +239,7 @@ async function runPairing(
   }
   const winner = await racePairingWithLastResort(candidates, direct.lastResort, isDisposed)
   log('success', 'Pairing path selected', `winner: ${winner.path}`)
+  onProgress()
   assertPairingActive(isDisposed)
 
   if (!journal) {
@@ -271,6 +269,7 @@ async function runPairing(
     reqId: journal.metadata.installReqId,
     newResumeTokenHash: journal.metadata.pendingResumeTokenHash
   })
+  onProgress()
   if (isPairingRelayRpcUnavailable(provision)) {
     if (winner.path !== 'direct') {
       throw new Error('relay pairing RPC unavailable after relay path authentication')
@@ -294,6 +293,7 @@ async function runPairing(
   const endpointsReply = await relayPairingEndpointsRead.request(winner.client, {
     installReqId: journal.metadata.installReqId
   })
+  onProgress()
   const endpoints = relayPairingEndpointsRead.interpret(endpointsReply)
   assertCommittedInstall(endpoints.installStatus, installed)
   if (!endpoints.relay) {

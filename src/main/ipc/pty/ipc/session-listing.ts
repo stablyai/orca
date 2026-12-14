@@ -1,6 +1,7 @@
 import type { ResourceViewAdmission } from '../../../../shared/diagnostics/resource-view-admission'
 import { assertResourceViewVisible } from '../../../window/visibility/resource-view-admission'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyHostBindings, getPtyIpc } from '../pty-host-bindings'
+import { resolvePtyHolderWindow } from '../delivery/pty-window-holder-bridge'
 import {
   PtyProcessListAdmission,
   visitPtyProcessListingsInBatches
@@ -61,6 +62,10 @@ export function installPtySessionListingIpcHandler(deps: {
       const deduped = new Map<string, PtyListedSession>()
       const admission = new PtyProcessListAdmission()
       const diagnostic = scope?.includeUnrouted === true
+      // Only a full window can hold PTYs, so only it learns which ones another window holds.
+      const fullWindowSender = Boolean(
+        getPtyHostBindings().resolveFullTrustWindowOfSender?.(event.sender)
+      )
       const completeness: Pick<PtySessionListing, 'rexInventoryUnavailable'> = {}
       await visitPtyProcessListingsInBatches<RegisteredPtyProvider>(
         scope === undefined || scope.connectionId === null
@@ -112,6 +117,8 @@ export function installPtySessionListingIpcHandler(deps: {
               provider.supportsFencedTermination?.(session.id) === true
             // Rebuild routing for reconnect-discovered sessions; later kill requests carry only the PTY ID.
             ptyOwnership.set(session.id, hostId)
+            // The holder used by pty:kill is the live holder, or live main by default.
+            const holder = fullWindowSender ? resolvePtyHolderWindow(session.id) : null
             deduped.set(diagnostic ? ptySessionIdentity(session) : session.id, {
               id: session.id,
               ...(session.inventorySourceId !== undefined
@@ -136,6 +143,9 @@ export function installPtySessionListingIpcHandler(deps: {
               ...(session.worktreeId !== undefined ? { worktreeId: session.worktreeId } : {}),
               ...(session.paneKey !== undefined ? { paneKey: session.paneKey } : {}),
               ...(session.exiting === true ? { exiting: true as const } : {}),
+              ...(holder && holder.webContents !== event.sender
+                ? { heldByOtherWindow: true as const }
+                : {}),
               // During restore, claims provide liveness evidence; only listing-capable providers can prove ownership absent (#8459).
               agentOwnership:
                 (session.agentSessionOwners?.length ?? 0) > 0

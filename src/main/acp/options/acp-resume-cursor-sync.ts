@@ -10,10 +10,7 @@ import {
   type AcpStructuredSessionAdapterDeps
 } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
-import {
-  acpIsBackendReplacementReason,
-  type acpReopenTakeover
-} from '../session/start/acp-session-reopen-failure'
+import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
@@ -37,7 +34,7 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number }
+    acquire: { fence: number; options?: Readonly<Record<string, string>> }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
@@ -63,9 +60,8 @@ export async function completeAcpHandshakeLink(
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
   const restoredModel = !kept
     ? started.kind === 'new'
-      ? backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)
-        ? await restoreReplacementModel(input, backend, write)
-        : await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)
+      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+        (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
   if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {

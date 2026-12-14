@@ -6,7 +6,7 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
-import { SettingsSection } from '../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations'
 import {
@@ -24,6 +24,7 @@ export function MobileMcpWorkspacesPage(props: {
   server: PhoneMcpServer
   workspaces: readonly McpWorkspace[]
   workspacesLoaded: boolean
+  showBotsHint?: boolean
   online: boolean
   banner?: ReactNode
   onBack: () => void
@@ -100,7 +101,27 @@ export function MobileMcpWorkspacesPage(props: {
           })}
         </SettingsSection>
       ) : null}
-      <SettingsSection footer={t('mcpServers.appliesToNewNote', 'Changes apply to new sessions.')}>
+      <SettingsSection
+        footer={
+          props.showBotsHint ? (
+            <>
+              <SettingsNote>
+                {t('mcpServers.appliesToNewNote', 'Changes apply to new sessions.')}
+              </SettingsNote>
+              {/* Why: a bot takes these servers only once its own switch is on, even when enabled here. */}
+              <SettingsNote>
+                {t(
+                  'mcpServers.workspacesBotsHint',
+                  'Bots also need “{{setting}}” on in each bot’s Tools settings.',
+                  { setting: t('bots.tools.hostMcpServers', 'Your MCP servers') }
+                )}
+              </SettingsNote>
+            </>
+          ) : (
+            t('mcpServers.appliesToNewNote', 'Changes apply to new sessions.')
+          )
+        }
+      >
         <ListRow
           title={laterLabel}
           accessory={

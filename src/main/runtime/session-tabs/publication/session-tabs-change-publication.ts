@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { listEngineBrowserTabs } from '../../session-lifecycle/projection/headless-browser-tab-persisted-props'
 import { readCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
 import type { AgentSenderRevision } from '../../../../shared/orchestration/mailbox/agent-sender-associations'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -301,6 +302,11 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     const liveTabs = this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []
     const byPageId = new Map(liveTabs.map((tab) => [tab.browserPageId, tab]))
     let index = windowOwns(list) ? liveTabs.length : 0
+    for (const tab of windowOwns(list) ? listEngineBrowserTabs(worktreeId) : []) {
+      if (!byPageId.has(tab.browserPageId)) {
+        byPageId.set(tab.browserPageId, { ...tab, index: index++ })
+      }
+    }
     for (const page of getRuntimeBrowserPageRegistry(this).everyPage(list)) {
       byPageId.set(page.browserPageId, {
         browserPageId: page.browserPageId,

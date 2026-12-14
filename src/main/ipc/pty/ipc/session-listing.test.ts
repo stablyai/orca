@@ -1,42 +1,71 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
+import { afterEach, expect, it } from 'vitest'
+import { setPtyHostBindings } from '../pty-host-bindings'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
+import { setActivePtyWindowHolderBridges } from '../delivery/pty-window-holder-bridge'
+import { FakeIpcSurface, FakeWindow } from '../delivery/pty-window-holder-test-harness'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { noopPtyIpcSurface, setPtyHostBindings, type PtyIpcSurface } from '../pty-host-bindings'
-import { getLocalPtyProvider, setLocalPtyProvider, setRexPtyProvider } from '../provider/registry'
+import type { PtySessionListing } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { installPtySessionListingIpcHandler } from './session-listing'
 
-const incumbent = getLocalPtyProvider()
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: there is no resource-view admission in this test.
-const event = {} as IpcMainInvokeEvent
-
+const priorProvider = getLocalPtyProvider()
 afterEach(() => {
+  setLocalPtyProvider(priorProvider)
   setPtyHostBindings({})
-  setLocalPtyProvider(incumbent)
-  setRexPtyProvider(undefined)
+  setActivePtyWindowHolderBridges(null)
 })
 
-it('returns standard sessions and marks missing Rex evidence when Rex rejects', async () => {
-  const handlers = new Map<string, Parameters<PtyIpcSurface['handle']>[1]>()
+function setup() {
+  const main = new FakeWindow()
+  const secondary = new FakeWindow()
+  const closed = new FakeWindow()
+  const companion = new FakeWindow()
+  const fullTrust = new Set([main, secondary, closed])
+  const ipc = new FakeIpcSurface()
   setPtyHostBindings({
-    ipc: { ...noopPtyIpcSurface, handle: (channel, fn) => handlers.set(channel, fn) }
+    ipc,
+    resolveFullTrustWindowOfSender: (sender) =>
+      [...fullTrust].find((win) => win.webContents.id === sender.id)?.asDelivery() ?? null
   })
-  const standard = { id: 'fixture@@standard', cwd: '/test', title: 'Standard' }
-  const rex = { id: 'fixture@@rex-live', cwd: '/test', title: 'Rex' }
-  const listRex = vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue([rex])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler and registry setup read only listProcesses and optional hooks.
-  setLocalPtyProvider({ listProcesses: async () => [standard] } as unknown as IPtyProvider)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above; Rex's health is the independent input.
-  setRexPtyProvider({ listProcesses: listRex } as unknown as IPtyProvider)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listing reads only listProcesses.
+  setLocalPtyProvider({
+    listProcesses: async () =>
+      ['unheld', 'on-secondary', 'on-closed'].map((id) => ({ id, cwd: '/', title: '' }))
+  } as unknown as IPtyProvider)
+  const holders = new PtyWindowHolderRegistry(main.asDelivery())
+  holders.movePty('on-secondary', secondary.asDelivery(), () => {})
+  holders.movePty('on-closed', closed.asDelivery(), () => {})
+  closed.destroy()
+  setActivePtyWindowHolderBridges({
+    resolveHolderWindow: (ptyId) => holders.resolveLiveWindow(ptyId),
+    movePtyToWindow: () => false,
+    clearHolder: () => {},
+    setDefaultWindow: () => {},
+    dispose: () => {}
+  })
   installPtySessionListingIpcHandler({ getLocalPtyProviderStartupPromise: () => undefined })
-  const handler = handlers.get('pty:listSessions')
-  if (!handler) {
-    throw new Error('Session listing handler not installed')
+  const tagged = async (win: FakeWindow) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler returns PtySessionListing.
+    const { sessions } = (await ipc.invokeFrom(
+      win.webContents,
+      'pty:listSessions'
+    )) as PtySessionListing
+    return sessions.filter((session) => session.heldByOtherWindow).map((session) => session.id)
   }
-  await expect(handler(event, { connectionId: null })).resolves.toEqual({
-    rexInventoryUnavailable: true,
-    sessions: [expect.objectContaining(standard)]
-  })
-  await expect(handler(event, { connectionId: null })).resolves.toEqual({
-    sessions: [expect.objectContaining(standard), expect.objectContaining(rex)]
-  })
+  return { main, secondary, companion, tagged }
+}
+
+it('tags only sessions another live window holds, as the kill gate would refuse them', async () => {
+  const { main, secondary, companion, tagged } = setup()
+
+  // Own and dead holders stay untagged; another window's explicit hold is tagged.
+  expect(await tagged(main)).toEqual(['on-secondary'])
+  // Unheld PTYs fall back to main, so a secondary window cannot end them.
+  expect(await tagged(secondary)).toEqual(['unheld'])
+  // A non-full sender holds nothing, so its listing is unchanged.
+  expect(await tagged(companion)).toEqual([])
+
+  main.destroy()
+  // With no live default, an unheld PTY has no other holder.
+  expect(await tagged(secondary)).toEqual([])
 })

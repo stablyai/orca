@@ -18,6 +18,7 @@ import {
   ALL_CHANGES_SCOPE,
   changeScopeKey,
   commitScopeFromPage,
+  filterHistoryCommits,
   shortCommitId,
   type SourceControlChangeScope
 } from './change-scope'
@@ -116,19 +117,8 @@ export function SourceControlChangeScopeMenuContent({
   const filterRef = useRef<HTMLInputElement>(null)
   const result = historyState.result
   const commits = useMemo(() => result?.items ?? [], [result])
-  const normalizedQuery = query.trim().toLowerCase()
-  const visibleCommits = useMemo(
-    () =>
-      normalizedQuery
-        ? commits.filter(
-            (item) =>
-              item.subject.toLowerCase().includes(normalizedQuery) ||
-              item.id.startsWith(normalizedQuery) ||
-              (item.author ?? '').toLowerCase().includes(normalizedQuery)
-          )
-        : commits,
-    [commits, normalizedQuery]
-  )
+  const hasQuery = query.trim() !== ''
+  const visibleCommits = useMemo(() => filterHistoryCommits(commits, query), [commits, query])
   const commitsById = useMemo(() => new Map(commits.map((item) => [item.id, item])), [commits])
   // Plain HEAD pages (no base, older host, branch is its own base) read as Recent commits.
   const commitsLabel = result?.branch
@@ -259,7 +249,7 @@ export function SourceControlChangeScopeMenuContent({
                 'auto.components.right.sidebar.SourceControl.scopeLoadingCommits',
                 'Loading commits…'
               )
-            : normalizedQuery
+            : hasQuery
               ? t(
                   'auto.components.right.sidebar.SourceControl.scopeNoMatchingCommits',
                   'No matching commits'
