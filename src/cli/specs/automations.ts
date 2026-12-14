@@ -5,6 +5,9 @@ import { TRIGGER_REPEATS_NOTE } from './automation-trigger-hints'
 const THREAD_RESULTS_NOTE =
   '--results-to thread requires --runs-in new. Only Slack, GitHub or Linear events can start these automations. They cannot have a schedule.'
 
+const SURFACE_NOTE =
+  "Use --surface chat|terminal (project automations only) to open each run in Chat or in a terminal, as `orca agent launch --surface` does. Omitted on create, runs open in a terminal; omitted on edit, the saved choice stays. A bot's runs are always chats, so --bot refuses it."
+
 const AUTOMATION_TARGET_FLAGS = [
   'repo',
   'workspace',
@@ -41,13 +44,14 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['automations', 'create'],
     summary: 'Create a scheduled Orca automation',
     usage:
-      'orca automations create --name <name> (--trigger <preset|cron|rrule> | --on "<source>.<event> ..."... | --once --by <time> with --bot) --prompt <text> (--provider <agent> [--setup run|skip] [--repo <selector>|--workspace <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] | --bot <name> [--agent <agent> [--model <id>] [--effort <level>]] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|none|channel:<channel>] [--once [--by <time>]] [--item <n>]) [--precheck <command>] [--json]',
+      'orca automations create --name <name> (--trigger <preset|cron|rrule> | --on "<source>.<event> ..."... | --once --by <time> with --bot) --prompt <text> (--provider <agent> [--surface chat|terminal] [--setup run|skip] [--repo <selector>|--workspace <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] | --bot <name> [--agent <agent> [--model <id>] [--effort <level>]] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|none|channel:<channel>] [--once [--by <time>]] [--item <n>]) [--precheck <command>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'item',
       'name',
       'prompt',
       'provider',
+      'surface',
       'extra-agent-args',
       'bot',
       'agent',
@@ -83,12 +87,14 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       "Use --agent <agent> [--model <id>] [--effort <level>] (bots only, with --runs-in new) to run a bot's automation on another agent or model than the bot's own; it keeps the bot's folder, memory, connectors and results. Use it instead of a project automation when a bot's job needs another model. Without --agent, --model and --effort apply to the bot's current agent.",
       'Use --item <n> (bots only) to link the automation to your item n, so the item shows what will wake you for it.',
       "Use --once (bots only) for a wait: it runs a single time, on the first matching --on event, and is then deleted. Add --by <ISO time> to also run it at that time if no event came first; the run's prompt then says the deadline came. Without --by it wakes on the event, or once after 7 days if nothing came. With --runs-in chat or no run target, a wait runs in the chat that made it (or the bot's Chat if made elsewhere, or if that chat is closed when it fires) and reports there; one made while replying in a thread answers in that thread, so leave out --runs-in and --results-to for it (and --agent, --model and --effort: it runs on that chat's agent): with --runs-in new or chat:<id> it won't answer in that thread. --results-to channel:<channel> or linear:<issue> adds a copy of the result there (in a channel, a new top-level post); none adds none and doesn't stop that thread answer; thread (with --runs-in new) answers in the event's thread, running in the chat that owns it when one is open. With --by and no --on it is a one-time reminder.",
-      'Use --extra-agent-args="--model opus --effort high" to add arguments after the host\'s default agent Arguments on each fresh run. Only model, effort, and a few safe options are accepted (Antigravity, Claude, Codex, CodeBuddy, Copilot, Cursor, Grok, OMP, Pi); extras cannot be combined with --reuse-session. On edit, --extra-agent-args= clears them.'
+      'Use --extra-agent-args="--model opus --effort high" to add arguments after the host\'s default agent Arguments on each fresh run. Only model, effort, and a few safe options are accepted (Antigravity, Claude, Codex, CodeBuddy, Copilot, Cursor, Grok, OMP, Pi); extras cannot be combined with --reuse-session. On edit, --extra-agent-args= clears them.',
+      SURFACE_NOTE
     ],
     examples: [
       'orca automations create --name "Daily review" --trigger daily --prompt "Review open changes" --provider codex',
       'orca automations create --name "Weekday triage" --trigger "0 9 * * 1-5" --prompt "Triage issues" --provider claude --repo my-repo',
       'orca automations create --name "PR review" --trigger hourly --precheck "gh pr list --json number -q .[0].number" --prompt "Review requested PRs" --provider codex',
+      'orca automations create --name "Weekly report" --trigger weekly --prompt "Summarize merged PRs" --provider claude --surface chat',
       'orca automations create --name "Docs pass" --trigger daily --prompt "Tidy the docs" --provider claude --extra-agent-args="--model opus --effort high --add-dir docs"',
       'orca automations create --name "Nora\'s reply in #orca" --bot ranger --once --by <deadline, as YYYY-MM-DDTHH:MM:SS±HH:MM> --prompt "Tell me what Nora said; if the deadline came first, remind me he hasn\'t replied" --on "slack.message subject=<thread link> from=@nora"',
       'orca automations create --name "Stretch break" --bot ranger --once --by <now plus 10 minutes, as YYYY-MM-DDTHH:MM:SS±HH:MM> --prompt "Remind me to stretch"',
@@ -132,13 +138,14 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['automations', 'edit'],
     summary: 'Edit an Orca automation',
     usage:
-      'orca automations edit <id> [--name <name>] [--trigger <preset|cron|rrule|none>] [--on "<source>.<event> ..."|none]... [--setup run|skip] [--agent <agent>|bot] [--model <id>] [--effort <level>] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|none|channel:<channel>|linear:<issue>] [--once [--by <time>]] [--json]',
+      'orca automations edit <id> [--name <name>] [--trigger <preset|cron|rrule|none>] [--on "<source>.<event> ..."|none]... [--setup run|skip] [--surface chat|terminal] [--agent <agent>|bot] [--model <id>] [--effort <level>] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|none|channel:<channel>|linear:<issue>] [--once [--by <time>]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'id',
       'name',
       'prompt',
       'provider',
+      'surface',
       'extra-agent-args',
       'on',
       'agent',
@@ -162,6 +169,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       THREAD_RESULTS_NOTE,
       'To run a thread-reply automation in an existing chat, also change --results-to in the same edit.',
       "--agent, --model and --effort change a bot automation's own agent: --model or --effort alone keeps its agent and other choices; another --agent starts that agent on its defaults; --agent bot goes back to the bot's agent.",
+      SURFACE_NOTE,
       'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
       'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
       'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base (--base-branch= is safer on Windows PowerShell 5.1).'
@@ -170,6 +178,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'orca automations edit 2f9e... --disabled',
       'orca automations edit --id 2f9e... --trigger "30 * * * *" --json',
       'orca automations edit 2f9e... --extra-agent-args=',
+      'orca automations edit 2f9e... --surface terminal',
       'orca automations edit 2f9e... --on "slack.mentioned in=C0123ABCD" --on "slack.reaction in=C0123ABCD contains=:rocket:"',
       'orca automations edit 2f9e... --runs-in chat --results-to channel:C0123ABCD',
       'orca automations edit 2f9e... --runs-in chat:9b12... --results-to chat',

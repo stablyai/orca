@@ -107,6 +107,17 @@ orca automations create \
 
 Use `orca automations edit <automationId> --fresh-session --json` to switch the automation back to a fresh terminal per run.
 
+## Chat or terminal
+
+Use `--surface chat` or `--surface terminal` on `create` or `edit` to choose where each run opens, the same as **Open in** in the desktop automation editor:
+
+```bash
+orca automations create --name "Weekly report" --trigger weekly --prompt "Summarize merged PRs" --provider claude --surface chat --disabled
+orca automations edit <automationId> --surface terminal
+```
+
+Without `--surface`, a new automation runs in a terminal, and an edit keeps the saved choice. The host must run an Orca version that supports automations in Chat. A bot's runs are always chats, so `--bot` automations refuse `--surface`.
+
 ## Extra agent arguments
 
 Add arguments to the agent command for one automation, for example a different model:

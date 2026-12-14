@@ -181,6 +181,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `name: ${automation.name}`,
     `provider: ${automation.agentId}`,
     ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
+    ...(automation.surface && !automation.bot ? [`surface: ${automation.surface}`] : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
     ...(automation.bot

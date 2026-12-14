@@ -48,7 +48,7 @@ import {
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
-import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
+import { getAutomationLaunchSetupFlags, refuseBotSurface } from './automation-launch-setup-flags'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
@@ -111,8 +111,7 @@ async function resolveAutomationMutationState(
   client: Parameters<CommandHandler>[0]['client'],
   id: string
 ): Promise<AutomationShowPayload> {
-  const result = await client.call<AutomationShowPayload>('automation.show', { id })
-  return result.result
+  return (await client.call<AutomationShowPayload>('automation.show', { id })).result
 }
 
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
@@ -153,7 +152,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
-      extraAgentArgs: getExtraAgentArgsFlag(flags),
+      ...getAutomationLaunchSetupFlags(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
       ...(target.runContext ? { runContext: target.runContext } : {}),
       ...(sourceContext !== undefined ? { sourceContext } : {}),
@@ -206,7 +205,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       name: getOptionalStringFlag(flags, 'name'),
       prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
-      extraAgentArgs: getExtraAgentArgsFlag(flags),
+      ...getAutomationLaunchSetupFlags(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
       ...(target.runContext ? { runContext: target.runContext } : {}),
       ...(sourceContext !== undefined ? { sourceContext } : {}),
@@ -227,6 +226,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       client,
       id
     )
+    refuseBotSurface(current, updates)
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,

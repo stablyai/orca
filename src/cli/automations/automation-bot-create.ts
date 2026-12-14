@@ -50,7 +50,10 @@ const NOT_WITH_BOT_FLAGS = [
   'fresh-session'
 ]
 
+export const BOT_SURFACE_REFUSAL = "A bot's runs are always chats; drop --surface."
+
 const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
+  surface: BOT_SURFACE_REFUSAL,
   provider:
     '--provider cannot be used with --bot; use --agent <agent> (with --model/--effort) to run this automation on another agent.',
   'extra-agent-args':
