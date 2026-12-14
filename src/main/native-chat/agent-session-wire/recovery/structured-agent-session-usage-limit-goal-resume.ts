@@ -29,13 +29,17 @@ export function usageLimitContinueHostCalls(
 ): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'confirmContinuation'> {
   return {
     send: (params) => host.send(CALLER, params),
-    confirmContinuation: async (id, continueId) => {
-      try {
-        const { reads } = (await host.conversation(id)).journal
-        return await continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS, false)
-      } catch {
-        return false
+    confirmContinuation: (id, continueId) => {
+      const provider = host.deps.store.getRecord(id)?.provider
+      if (provider !== 'opencode' && provider !== 'opencode2') {
+        return undefined
       }
+      return host
+        .conversation(id)
+        .then(({ journal: { reads } }) =>
+          continueTurnRuns(host, id, continueId, reads, CONTINUE_CONFIRM_WAIT_MS, false)
+        )
+        .catch(() => false)
     },
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
