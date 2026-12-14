@@ -932,7 +932,8 @@
       "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google 계정 인증",
-      "googleVerificationHelp": "Google 인증 도움말"
+      "googleVerificationHelp": "Google 인증 도움말",
+      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1105,7 +1106,9 @@
       "permissionsLabel": "권한, {{value}}",
       "settingsLocked": "이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
       "workingAnnouncement": "에이전트가 작업 중입니다. 이번 턴이 끝나면 모델 설정을 변경할 수 있습니다.",
-      "title": "채팅 옵션"
+      "title": "채팅 옵션",
+      "agent": "에이전트",
+      "agentLabel": "에이전트, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "기본값",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "명령을 실행할까요?",
       "approveActionTitle": "이 작업을 승인할까요?",
       "allowToolCallTitle": "이 도구 호출을 허용할까요?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
+      "currentAgent": "현재",
+      "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",
+      "hostOutdated": "전환하려면 {{host}}에 더 최신 버전이 필요합니다",
+      "hostUnsupported": "{{host}}에서는 아직 에이전트를 전환할 수 없음",
+      "serverUnsupported": "이 서버에서는 아직 에이전트를 전환할 수 없음",
+      "hostUnreachable": "{{host}}에 연결할 수 없습니다",
+      "loadFailed": "에이전트를 불러올 수 없습니다"
     }
   },
   "common": {

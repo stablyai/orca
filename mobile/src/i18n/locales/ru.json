@@ -604,7 +604,8 @@
       "permissionOwnNextMessage": "Настройки агента {{agent}} вступят в силу со следующего сообщения. Чтобы применить их сейчас, остановите текущий ответ.",
       "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Подтвердить учётную запись Google",
-      "googleVerificationHelp": "Справка по подтверждению Google"
+      "googleVerificationHelp": "Справка по подтверждению Google",
+      "harnessSwitched": "Сменился агент: {{from}} → {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -764,7 +765,9 @@
       "onAttach": "Применится при подключении к чату",
       "heldPickRefused": "{{picked}} недоступно в этом чате. Оставлено: {{kept}}.",
       "searchModels": "Поиск моделей",
-      "noModelsMatch": "Нет моделей по запросу «{{query}}»"
+      "noModelsMatch": "Нет моделей по запросу «{{query}}»",
+      "agent": "Агент",
+      "agentLabel": "Агент, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "По умолчанию",
@@ -1675,6 +1678,17 @@
       "runCommandTitle": "Выполнить команду?",
       "approveActionTitle": "Одобрить это действие?",
       "allowToolCallTitle": "Разрешить этот вызов инструмента?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
+      "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
+      "currentAgent": "Текущий",
+      "pillLabelWithModel": "Переключится на {{agent}} в следующем сообщении, {{model}}",
+      "hostOutdated": "Для смены агента нужна более новая версия на сервере {{host}}",
+      "hostUnsupported": "Смена агента пока недоступна (сервер: {{host}})",
+      "serverUnsupported": "Этот сервер пока не поддерживает смену агента",
+      "hostUnreachable": "Не удаётся связаться с {{host}}",
+      "loadFailed": "Не удалось загрузить агентов"
     }
   },
   "common": {

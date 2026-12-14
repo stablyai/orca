@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "验证 Google 账户",
-      "googleVerificationHelp": "Google 验证帮助"
+      "googleVerificationHelp": "Google 验证帮助",
+      "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -761,7 +762,9 @@
       "permissionsLabel": "权限，{{value}}",
       "settingsLocked": "本轮结束后将解锁模型设置",
       "workingAnnouncement": "智能体正在工作。本轮结束后将解锁模型设置",
-      "title": "聊天选项"
+      "title": "聊天选项",
+      "agent": "代理",
+      "agentLabel": "代理，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "默认",
@@ -1579,6 +1582,17 @@
       "runCommandTitle": "运行命令？",
       "approveActionTitle": "批准此操作？",
       "allowToolCallTitle": "允许此工具调用？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+      "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
+      "currentAgent": "当前",
+      "pillLabelWithModel": "下一条消息将切换至 {{agent}}，{{model}}",
+      "hostOutdated": "切换智能体需要 {{host}} 更新到更高版本",
+      "hostUnsupported": "{{host}} 暂不支持切换智能体",
+      "serverUnsupported": "此服务器暂不支持切换智能体",
+      "hostUnreachable": "无法连接到 {{host}}",
+      "loadFailed": "无法加载代理"
     }
   },
   "common": {

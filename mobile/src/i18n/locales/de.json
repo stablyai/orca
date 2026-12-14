@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
       "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google-Konto bestätigen",
-      "googleVerificationHelp": "Hilfe zur Google-Bestätigung"
+      "googleVerificationHelp": "Hilfe zur Google-Bestätigung",
+      "harnessSwitched": "Von {{from}} zu {{to}} gewechselt"
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -761,7 +762,9 @@
       "permissionsLabel": "Berechtigungen, {{value}}",
       "settingsLocked": "Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
       "workingAnnouncement": "Der Agent arbeitet. Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "title": "Chat-Optionen"
+      "title": "Chat-Optionen",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Standard",
@@ -1583,6 +1586,17 @@
       "runCommandTitle": "Befehl ausführen?",
       "approveActionTitle": "Diese Aktion genehmigen?",
       "allowToolCallTitle": "Diesen Tool-Aufruf zulassen?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
+      "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
+      "currentAgent": "Aktuell",
+      "pillLabelWithModel": "Wechselt bei der nächsten Nachricht zu {{agent}}, {{model}}",
+      "hostOutdated": "Zum Wechseln ist eine neuere Version auf {{host}} erforderlich",
+      "hostUnsupported": "Auf {{host}} kann der Agent noch nicht gewechselt werden",
+      "serverUnsupported": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
+      "hostUnreachable": "{{host}} nicht erreichbar",
+      "loadFailed": "Agenten konnten nicht geladen werden"
     }
   },
   "common": {
