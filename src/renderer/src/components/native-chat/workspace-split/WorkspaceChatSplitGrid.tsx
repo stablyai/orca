@@ -66,22 +66,34 @@ export function WorkspaceChatSplitGrid({
       const max = edges[index + 1]! - floor
       const clamp = (value: number) => Math.max(min, Math.min(max, value))
       const active = drag?.axis === axis && drag.index === index
+      const equal = index / total
       const commit = (value: number) => {
-        const clamped = clamp(value)
-        if (clamped === (split.dividers?.[axis]?.[index] ?? index / total)) {
+        const clamped = clamp(Math.abs(value - equal) < 1e-10 ? equal : value)
+        if (clamped === (split.dividers?.[axis]?.[index] ?? equal)) {
           return
         }
         const next = edges.slice()
         next[index] = clamped
+        const sizes = { ...split.dividers }
+        if (next.every((edge, n) => edge === n / total)) {
+          delete sizes[axis]
+        } else {
+          sizes[axis] = next
+        }
         useWorkspaceChatSplitStore.setState({
-          split: { ...split, dividers: { ...split.dividers, [axis]: next } }
+          split: { ...split, dividers: sizes.columns || sizes.rows ? sizes : undefined }
         })
       }
       const pointerPosition = (event: PointerEvent<HTMLDivElement>, offset: number) => {
         const rect = event.currentTarget.parentElement!.getBoundingClientRect()
         const available = (column ? rect.width : rect.height) - (total - 1)
         const pixel = column ? event.clientX - rect.left : event.clientY - rect.top
-        return available > 0 ? clamp((pixel - i - offset) / available) : position
+        if (available <= 0) {
+          return position
+        }
+        // Equal tracks can fall between pixels. Let the nearest pointer pixel restore them.
+        const edge = pixel - i - offset
+        return clamp(Math.abs(edge - equal * available) <= 0.5 ? equal : edge / available)
       }
       const percent = Math.round(position * 100)
       return (
