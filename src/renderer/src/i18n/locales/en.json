@@ -27020,7 +27020,7 @@
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
       "memberInputAria": "Base branch for {{name}}",
-      "choose": "Repositories & bases",
+      "choose": "Repos",
       "include": "Include {{name}}",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
