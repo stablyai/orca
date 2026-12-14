@@ -166,8 +166,8 @@ export function useMobileWebShellSession(args: {
       if (next.kind === 'fetching') {
         downloadProgress.publish(downloadFraction(next.receivedBytes, next.totalBytes))
       }
-      setState(next)
-      projectFacts(stepped.session)
+      // oxfmt-ignore
+      void (setState(next), projectFacts(stepped.session))
       setPageFrame(shellPageFrame(stepped.session))
       setBackClaimed(shellPageBackClaimed(stepped.session))
       updateCheck.follow(stepped.session.updateNotice, previous.updateNotice)
