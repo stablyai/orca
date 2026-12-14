@@ -59,6 +59,7 @@ describe('claudeElicitationForm', () => {
       { mode: 'url' as const, url: 'file:///etc/passwd', elicitationId: 'e1' },
       { requestedSchema: { type: 'string' } },
       { requestedSchema: { type: 'object', properties: {}, required: ['token'] } },
+      { requestedSchema: { type: 'object', properties: { name: s }, required: ['token'] } },
       { requestedSchema: { type: 'object', properties: { pick: { ...s, enum: enum65 } } } },
       { requestedSchema: { type: 'object', properties: five, required: ['f0', 'f1', 'f2', 'f3'] } }
     ]) {

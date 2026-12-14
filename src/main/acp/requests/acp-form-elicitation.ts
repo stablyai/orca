@@ -128,11 +128,8 @@ function defaultText(property: Property): { multiline?: true; initialValue?: str
     : {}
 }
 
-function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefined {
-  if (property.type === 'boolean') {
-    return undefined
-  }
-  return property.type === 'array' ? property.items?.anyOf : property.oneOf
+function choiceList(p: Property): z.infer<typeof choiceSchema>[] | undefined {
+  return p.type === 'boolean' ? undefined : p.type === 'array' ? p.items?.anyOf : p.oneOf
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -147,6 +144,9 @@ export function acpFormShowsEveryField(
     return false
   }
   const { properties, required } = parsed.data.requestedSchema
+  if (required?.some((key) => !Object.hasOwn(properties, key))) {
+    return false
+  }
   const questions = presentation.body.questions ?? []
   const fits = questions.every((q) => q.options.length <= MAX_JOURNAL_PROMPT_OPTIONS)
   return fits && questions.length === pairFormFields(properties, new Set(required)).keys.length
