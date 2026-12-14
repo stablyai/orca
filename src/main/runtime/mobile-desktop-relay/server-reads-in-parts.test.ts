@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   assertJsonTextStructureWithinLimits,
-  JsonTextStructureValidator
+  JsonTextStructureCapacityError
 } from '../../../shared/json-stream/json-text-structure-limit'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../shared/remote-runtime/remote-runtime-memory-limits'
-import { REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -100,8 +100,13 @@ const WORKTREES = Array.from({ length: 1_500 }, (_, index) => workspaceRow(index
 const REPLY_TEXT = JSON.stringify(successResponse('r', META, { worktrees: WORKTREES }))
 const PARTS = Math.ceil(REPLY_TEXT.length / RUNTIME_RPC_STAGED_REPLY_PART_CHARS)
 
-/** A server answering worktree.ps through its real reply limit and staging, seen through main's 256K-token frame wall. */
-function stagingServer(staged: RuntimeRpcStagedReplies, deviceId = 'desktop-1') {
+/** A server answering worktree.ps through its real reply limit and staging, seen through the 512K-token reply wall. */
+function stagingServer(
+  staged: RuntimeRpcStagedReplies,
+  deviceId = 'desktop-1',
+  runtimeId = 'rt-1'
+) {
+  const meta = { runtimeId }
   const methods: string[] = []
   const call = vi.fn<ServerCall>(async (method, params) => {
     methods.push(method)
@@ -115,12 +120,12 @@ function stagingServer(staged: RuntimeRpcStagedReplies, deviceId = 'desktop-1') 
       limitRuntimeRpcReplySize(
         admitted.request.id,
         reply,
-        (id, code, message) => errorResponse(id, META, code, message),
+        (id, code, message) => errorResponse(id, meta, code, message),
         admitted.stager(undefined, false, undefined, { readyState: 1 })
-      )(JSON.stringify(successResponse(admitted.request.id, META, { worktrees: WORKTREES })))
+      )(JSON.stringify(successResponse(admitted.request.id, meta, { worktrees: WORKTREES })))
     }
-    // A frame past this closes the desktop's shared control socket on main.
-    assertJsonTextStructureWithinLimits(text, REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS)
+    // Each staged reply frame stays under the 512K-token reply frame wall.
+    assertJsonTextStructureWithinLimits(text, REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS)
     return JSON.parse(text)
   })
   return { call, methods }
@@ -147,13 +152,8 @@ afterEach(() => {
 })
 
 describe('ServerReadsInParts', () => {
-  it('reads 1,500 real-shaped rows that a plain read loses at both walls', async () => {
-    const tokens = new JsonTextStructureValidator({ structuralTokens: 1e9, nestingDepth: 64 })
-    tokens.consume(REPLY_TEXT)
+  it('reads 1,500 real-shaped rows that exceed the 4 MiB reply wall', async () => {
     expect(Buffer.byteLength(REPLY_TEXT)).toBeGreaterThan(REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES)
-    expect(tokens.usage().structuralTokens).toBeGreaterThan(
-      REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS.structuralTokens
-    )
     const server = stagingServer(new RuntimeRpcStagedReplies(() => 'rt-1'))
     const plain = Object.assign(
       (method: 'worktree.ps', params: unknown) => server.call(method, params),
@@ -311,15 +311,13 @@ describe('ServerReadsInParts', () => {
     expect(partTimeouts).toEqual([120_000])
   })
 
-  it('spaces a retry after a failure before the handle by one part, or by the parts of the last read', async () => {
+  it('spaces a retry after a failure before the handle only when the last read came in parts', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999)
     const reads = new ServerReadsInParts()
     const failing = vi.fn<ServerCall>(async () => {
       throw new Error('timed out')
     })
     await expect(reads.forServer('env-1', failing)('worktree.ps', {})).rejects.toThrow()
-    expect(reads.deferred('env-1')).toBe(true)
-    await vi.advanceTimersByTimeAsync(2_400)
     expect(reads.deferred('env-1')).toBe(false)
 
     const server = stagingServer(new RuntimeRpcStagedReplies(() => 'rt-1'))
@@ -328,6 +326,183 @@ describe('ServerReadsInParts', () => {
     await expect(reads.forServer('env-2', failing)('worktree.ps', {})).rejects.toThrow()
     await vi.advanceTimersByTimeAsync(2_400 * (PARTS - 1))
     expect(reads.deferred('env-2')).toBe(true)
+  })
+
+  it('classifies over-budget joined replies as reply_too_large while keeping malformed JSON invalid', async () => {
+    const overTokenReply = `{"id":"r1","ok":true,"result":{"worktrees":[${'[],'.repeat(1_400_000)}[]]}}`
+    const staged = new RuntimeRpcStagedReplies(() => 'rt-1')
+    const handle = staged.stage('desktop-1', overTokenReply, Buffer.byteLength(overTokenReply))!
+    const call = vi.fn<ServerCall>(async (method, params) => {
+      if (method === 'rpc.callInParts') {
+        return {
+          id: 'r1',
+          ok: false,
+          error: { code: 'reply_in_parts', message: '', data: handle },
+          _meta: META
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rpc.readStagedReply passes { replyId, offset }.
+      const { replyId, offset } = params as { replyId: string; offset: number }
+      return {
+        id: 'p',
+        ok: true,
+        result: { text: staged.read('desktop-1', replyId, offset)! },
+        _meta: META
+      }
+    })
+    const reads = new ServerReadsInParts()
+    const first = await reads.forServer('env-1', call)('worktree.ps', {})
+    expect(first).toMatchObject({ ok: false, error: { code: 'reply_too_large' }, _meta: META })
+    const callsAfterFirst = call.mock.calls.length
+    expect(await reads.forServer('env-1', call)('worktree.ps', {})).toEqual(first)
+    expect(call).toHaveBeenCalledTimes(callsAfterFirst)
+
+    const badStaged: RuntimeRpcResponse<unknown> = {
+      id: 'r2',
+      ok: false,
+      error: { code: 'reply_staged', message: '', data: { replyId: 'x', length: 5 } },
+      _meta: META
+    }
+    await expect(
+      readRuntimeRpcStagedReply(
+        badStaged,
+        async () => ({ id: 'p', ok: true, result: { text: '{"id"' }, _meta: META }),
+        {
+          parse: () => {
+            throw new JsonTextStructureCapacityError('structuralTokens', 1)
+          }
+        }
+      )
+    ).resolves.toMatchObject({ ok: false, error: { code: 'reply_too_large' }, _meta: META })
+    await expect(
+      readRuntimeRpcStagedReply(badStaged, async () => ({
+        id: 'p',
+        ok: true,
+        result: { text: '{"id"' },
+        _meta: META
+      }))
+    ).rejects.toMatchObject({ code: 'invalid_runtime_response' })
+  })
+
+  it('probes rpc.callInParts immediately on plain reply_too_large after a server restart', async () => {
+    let runtimeId = 'rt-1'
+    let supportsWrapper = false
+    const wrapped = stagingServer(new RuntimeRpcStagedReplies(() => runtimeId))
+    const methods: string[] = []
+    const call = vi.fn<ServerCall>(async (method, params, options) => {
+      methods.push(method)
+      if (method === 'rpc.callInParts' && !supportsWrapper) {
+        return {
+          id: 'r',
+          ok: false,
+          error: { code: 'method_not_found', message: 'Unknown method: rpc.callInParts' },
+          _meta: { runtimeId }
+        }
+      }
+      if (method === 'worktree.ps') {
+        return {
+          id: 'r',
+          ok: false,
+          error: { code: 'reply_too_large', message: 'too large' },
+          _meta: { runtimeId }
+        }
+      }
+      return wrapped.call(method, params, options)
+    })
+    const reads = new ServerReadsInParts(0)
+    const reader = reads.forServer('env-1', call, 5_000)
+    expect(await reader('worktree.ps', {})).toMatchObject({
+      ok: false,
+      error: { code: 'reply_too_large' }
+    })
+
+    // Restart into another old server: probe once, reuse plain refusal without a second plain read.
+    runtimeId = 'rt-2'
+    methods.length = 0
+    expect(await reader('worktree.ps', {})).toMatchObject({
+      ok: false,
+      error: { code: 'reply_too_large' }
+    })
+    expect(methods).toEqual(['worktree.ps', 'rpc.callInParts'])
+
+    // Restart into an upgraded server: probes rpc.callInParts and succeeds on the very first read.
+    runtimeId = 'rt-3'
+    supportsWrapper = true
+    methods.length = 0
+    expect((await reader('worktree.ps', {})).ok).toBe(true)
+    expect(methods.slice(0, 2)).toEqual(['worktree.ps', 'rpc.callInParts'])
+  })
+
+  it('preserves the multipart floor after a server restart while clearing parts on a single-frame reply', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const reads = new ServerReadsInParts()
+    // Read 1 on runtime rt-1 sets server.runtimeId = 'rt-1'.
+    expect((await reads.forServer('env-1', async () => OK)('worktree.ps', {})).ok).toBe(true)
+    expect(reads.deferred('env-1')).toBe(false)
+
+    // Restart to rt-2 returning a multipart reply: must keep rt-2's parts and schedule its full floor.
+    const restarted = stagingServer(new RuntimeRpcStagedReplies(() => 'rt-2'), 'desktop-1', 'rt-2')
+    const fetched = await fetchServerWorktreeRows('env-1', reads.forServer('env-1', restarted.call))
+    expect(fetched?.rows).toHaveLength(1_500)
+    const floorMs = 2_000 * PARTS * 0.8
+    expect(reads.deferred('env-1')).toBe(true)
+    await vi.advanceTimersByTimeAsync(floorMs - 10)
+    expect(reads.deferred('env-1')).toBe(true)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(reads.deferred('env-1')).toBe(false)
+
+    // Restart to rt-3 returning a single-frame reply: clears parts so a later throw sets no floor.
+    const single = await reads.forServer('env-1', async () => ({
+      ...OK,
+      _meta: { runtimeId: 'rt-3' }
+    }))('worktree.ps', {})
+    expect(single.ok).toBe(true)
+    await expect(
+      reads.forServer('env-1', async () => {
+        throw new Error('transient')
+      })('worktree.ps', {})
+    ).rejects.toThrow()
+    expect(reads.deferred('env-1')).toBe(false)
+  })
+
+  it('stops part reads at the 120 s deadline and on retirement without dispatching extra parts', async () => {
+    const server = stagingServer(new RuntimeRpcStagedReplies(() => 'rt-1'))
+    let partCalls = 0
+    const slowParts: ServerCall = async (method, params, options) => {
+      if (method === 'rpc.readStagedReply') {
+        partCalls += 1
+        // Each part stays under the server's 60 s idle expiry, while cumulative time crosses 120 s after part 3.
+        const delayMs = partCalls <= 2 ? 55_000 : partCalls === 3 ? 15_000 : 0
+        if (delayMs > 0) {
+          // ast-grep-ignore: test-no-real-time-wait -- fake timers drive past the 120 s deadline
+          await new Promise((resolve) => setTimeout(resolve, delayMs))
+        }
+      }
+      return server.call(method, params, options)
+    }
+    const reads = new ServerReadsInParts()
+    const reading = reads.forServer('env-1', slowParts)('worktree.ps', {})
+    await vi.advanceTimersByTimeAsync(125_000)
+    expect(await reading).toMatchObject({
+      ok: false,
+      error: { code: 'reply_too_large' },
+      _meta: META
+    })
+    expect(partCalls).toBe(3)
+
+    const reads2 = new ServerReadsInParts()
+    let partCalls2 = 0
+    const retireAfterFirst: ServerCall = async (method, params, options) => {
+      if (method === 'rpc.readStagedReply') {
+        partCalls2 += 1
+        if (partCalls2 === 1) {
+          reads2.forget('env-2')
+        }
+      }
+      return server.call(method, params, options)
+    }
+    await expect(reads2.forServer('env-2', retireAfterFirst)('worktree.ps', {})).rejects.toThrow()
+    expect(partCalls2).toBe(1)
   })
 
   it('ends a floor wait when the server is forgotten, and sends it nothing more', async () => {
@@ -410,7 +585,7 @@ describe('phone reads during a floor', () => {
     } as unknown as ServerWorktreeRows
     const refreshed = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refresh reads only this.
-    const announcer = { refreshed } as unknown as RelayHostRowsAnnouncer
+    const announcer = { refreshed, announceAfterRead: vi.fn() } as unknown as RelayHostRowsAnnouncer
 
     await expect(
       refreshRelayedRows({ serverRows }, announcer, host, 'exact')
@@ -422,42 +597,6 @@ describe('phone reads during a floor', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     await bounded
     expect(refreshed).toHaveBeenCalledTimes(2)
-  })
-
-  it('sends a held notice once one read lands, though the refresh loop behind it keeps going', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0)
-    const server = stagingServer(new RuntimeRpcStagedReplies(() => 'rt-1'))
-    const reads = new ServerReadsInParts()
-    const reader = reads.forServer('env-1', server.call)
-    await reader('worktree.ps', {})
-    // As a producer's refresh while changes keep coming: a fetch, then the next fetch's floor.
-    const refresh = async () => {
-      await reader.floor()
-      await reader('worktree.ps', {})
-      await reader.floor()
-      await new Promise(() => {})
-    }
-    let rowsChanged: () => void = () => {}
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the announcer reads only these.
-    const hosts = {
-      watchChanges: (_host: unknown, _expected: unknown, callbacks: WatchCallbacks) => {
-        rowsChanged = () => callbacks.onRowsChanged?.()
-        return { close: () => {}, current: () => true }
-      },
-      onStatusChanged: () => () => {},
-      onEnvironmentRetired: () => () => {}
-    } as unknown as MobileDesktopRelayHosts
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the announcer reads only these.
-    const serverRows = { reads, refresh } as unknown as ServerWorktreeRows
-    const changed = vi.fn()
-    const { announcer } = announceRowChanges({ hosts, serverRows }, changed)
-    announcer.hold(host, { connectionId: 'phone-1', onClose: () => {} })
-
-    rowsChanged()
-    await vi.advanceTimersByTimeAsync(2_000 * PARTS * 0.8 - 1_000)
-    expect(changed).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('sends a held notice when the refresh it joined ends without another read', async () => {
