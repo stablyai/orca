@@ -18,6 +18,7 @@ import { IntegrationCardPresentationProvider } from '../../integrations/presenta
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
@@ -98,9 +99,11 @@ export function IntegrationsPane({
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
             <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
-          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.shortcut}>
-            <ShortcutIntegrationCard />
-          </ProviderRow>
+          {isWebClientLocation() ? null : (
+            <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.shortcut}>
+              <ShortcutIntegrationCard />
+            </ProviderRow>
+          )}
         </SettingsGroup>
       </div>
     </IntegrationCardPresentationProvider>

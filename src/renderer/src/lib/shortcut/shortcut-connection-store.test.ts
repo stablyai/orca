@@ -73,4 +73,14 @@ describe('shortcut connection store token-change notifications', () => {
     await settled()
     expect(store.isShortcutConnectionReadFailed()).toBe(false)
   })
+
+  it('reads a status answer with no body as a failed read, not a thrown error', async () => {
+    vi.stubGlobal('window', { api: { shortcut: { status: async () => undefined } } })
+    const store = await loadStore()
+
+    store.refreshShortcutConnection()
+    await settled()
+
+    expect(store.isShortcutConnectionReadFailed()).toBe(true)
+  })
 })

@@ -45,10 +45,10 @@ export function refreshShortcutConnection(): void {
   requested = true
   readFailed = false
   emit()
-  window.api.shortcut.status().then(
-    (status) => settle(status.connected, false),
-    () => settle(null, false)
-  )
+  window.api.shortcut
+    .status()
+    .then((status) => settle(status.connected, false))
+    .catch(() => settle(null, false))
 }
 
 /** The user saved or removed a token here, so anything cached under the old one is stale. */

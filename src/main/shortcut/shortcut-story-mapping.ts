@@ -59,7 +59,10 @@ function storyType(value: string | undefined): ShortcutStoryPreview['storyType']
 }
 
 function stateCategory(type: string | undefined): ShortcutStoryPreview['stateCategory'] {
-  return type === 'done' || type === 'unstarted' ? type : 'started'
+  if (type === 'done' || type === 'unstarted') {
+    return type
+  }
+  return type === 'backlog' ? 'unstarted' : 'started'
 }
 
 function lastComment(story: RawStory, memberNames: ReadonlyMap<string, string>) {

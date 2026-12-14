@@ -17,7 +17,7 @@ vi.mock('./shortcut-api-token-store', () => ({
 }))
 
 import { ShortcutApiError } from './shortcut-api-request'
-import { getShortcutStoryPreview } from './shortcut-story-preview'
+import { disconnectShortcut, getShortcutStoryPreview } from './shortcut-story-preview'
 
 const story = {
   id: 123,
@@ -116,6 +116,20 @@ describe('getShortcutStoryPreview', () => {
     get.mockRejectedValueOnce(new ShortcutApiError(401))
     expect(await getShortcutStoryPreview({ storyId: 1, workspaceSlug: 'acme' })).toEqual({
       kind: 'auth-failed'
+    })
+  })
+
+  it('shows a backlog state as not started', async () => {
+    await disconnectShortcut()
+    get.mockImplementation(async (_token: string, path: string) =>
+      path === '/api/v3/workflows'
+        ? [{ states: [{ id: 5, name: 'Triage', type: 'backlog' }] }]
+        : respond(path)
+    )
+    const result = await getShortcutStoryPreview({ storyId: 123, workspaceSlug: 'acme' })
+    expect(result).toMatchObject({
+      kind: 'story',
+      story: { stateName: 'Triage', stateCategory: 'unstarted' }
     })
   })
 })

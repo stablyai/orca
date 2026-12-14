@@ -68,6 +68,7 @@ export function ShortcutIntegrationCard(): React.JSX.Element {
 
   const disconnect = async (): Promise<void> => {
     setBusy(true)
+    setError(null)
     const removed = await removeShortcutToken()
     setBusy(false)
     if (removed) {

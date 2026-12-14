@@ -5,7 +5,7 @@ export type ShortcutStoryPreview = {
   workspaceSlug: string
   storyType: 'feature' | 'bug' | 'chore'
   stateName: string | null
-  /** Shortcut's three canonical state categories; drives the status color. */
+  /** Shortcut's state types, with backlog folded into unstarted; drives the status color. */
   stateCategory: 'unstarted' | 'started' | 'done'
   archived: boolean
   blocked: boolean

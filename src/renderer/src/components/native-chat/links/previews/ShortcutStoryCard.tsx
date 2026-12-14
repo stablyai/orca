@@ -48,7 +48,7 @@ export function ShortcutStoryCard({ story }: { story: ShortcutStoryPreview }): R
     merged: t('components.native-chat.shortcutPeek.prMerged', 'merged'),
     closed: t('components.native-chat.shortcutPeek.prClosed', 'closed')
   }
-  const { comment } = { comment: story.lastComment }
+  const comment = story.lastComment
   return (
     <div className="flex flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">

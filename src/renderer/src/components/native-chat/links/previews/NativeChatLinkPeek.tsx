@@ -8,6 +8,7 @@ import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { previewableWebUrl } from './native-chat-web-link-preview'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { parseShortcutStoryUrl } from '../../../../../../shared/shortcut/shortcut-story-reference'
 
 /** Hover or focus a link to preview it: PRs and issues on its repo's GitHub host, or what a web page says about itself. */
@@ -37,8 +38,8 @@ export function NativeChatLinkPeek({
 }): ReactNode {
   const peek = useContext(NativeChatLinkPeekContext)
   const body = useMemo(() => {
-    // A story link is previewed with the Shortcut token, never fetched as a web page.
-    const shortcut = parseShortcutStoryUrl(href)
+    // A story link is previewed with the Shortcut token, never fetched as a web page; the web client has no Shortcut bridge.
+    const shortcut = isWebClientLocation() ? null : parseShortcutStoryUrl(href)
     if (shortcut) {
       return <NativeChatShortcutPeekBody key={`shortcut:${href}`} reference={shortcut} />
     }
