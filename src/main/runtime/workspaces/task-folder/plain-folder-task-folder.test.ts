@@ -248,4 +248,104 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     }).trim()
     expect(remainingHead).toBe(expectedHead)
   })
+
+  describe('with a checked-out submodule in a companion', () => {
+    const git = (cwd: string, ...args: string[]): string =>
+      execFileSync('git', ['-c', 'protocol.file.allow=always', ...args], {
+        cwd,
+        stdio: 'pipe',
+        encoding: 'utf8'
+      })
+
+    async function createWorkspaceWithSubmodule() {
+      const parentRoot = await createTempDir('orca-plain-submodule-')
+      const taskRoot = path.join(await createTempDir('orca-plain-task-submodule-'), 'feat')
+      const member = async (name: string) => {
+        const sourcePath = path.join(parentRoot, name)
+        await fs.mkdir(sourcePath)
+        initGitRepo(sourcePath)
+        return {
+          memberId: `member-${name}`,
+          displayName: name,
+          kind: 'git' as const,
+          sourcePath,
+          segment: name
+        }
+      }
+      const lib = await member('lib')
+      const api = await member('api')
+      git(api.sourcePath, 'submodule', 'add', '-q', lib.sourcePath, 'lib')
+      git(api.sourcePath, 'commit', '-qm', 'add lib')
+      const { members } = await materializePlainFolderTaskFolder({
+        plan: {
+          projectId: 'proj-acme',
+          anchor: {
+            memberId: 'member-anchor',
+            displayName: 'acme-platform',
+            kind: 'folder',
+            sourcePath: parentRoot,
+            segment: 'acme-platform'
+          },
+          companions: [api]
+        },
+        taskRootPath: taskRoot,
+        branchName: 'feat/submodule'
+      })
+      const apiCheckout = path.join(taskRoot, 'api')
+      git(apiCheckout, 'submodule', 'update', '-q', '--init')
+      const submodule = path.join(apiCheckout, 'lib')
+      git(submodule, 'config', 'user.email', 'test@orca.local')
+      git(submodule, 'config', 'user.name', 'Orca Test')
+      return { taskRoot, members, apiCheckout, submodule }
+    }
+
+    it('removes it when the submodule has nothing to lose', async () => {
+      const { taskRoot, members } = await createWorkspaceWithSubmodule()
+      await assertCompanionMembersCleanForRemoval({ members, anchorCheckoutPath: '' })
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: taskRoot,
+        members,
+        anchorCheckoutPath: ''
+      })
+      await expect(fs.lstat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' })
+    })
+
+    it.each([
+      {
+        name: 'an edit its own config hides',
+        refusal: /uncommitted changes: api\./,
+        arrange: async ({ apiCheckout, submodule }: { apiCheckout: string; submodule: string }) => {
+          git(apiCheckout, 'config', 'submodule.lib.ignore', 'all')
+          await fs.writeFile(path.join(submodule, 'work.txt'), 'draft')
+        }
+      },
+      {
+        name: 'an unpushed commit',
+        refusal: /only copy of commits[^:]*: api\./,
+        arrange: async ({ apiCheckout, submodule }: { apiCheckout: string; submodule: string }) => {
+          await fs.writeFile(path.join(submodule, 'work.txt'), 'draft')
+          git(submodule, 'add', 'work.txt')
+          git(submodule, 'commit', '-qm', 'local only')
+          git(apiCheckout, 'commit', '-qam', 'bump lib')
+        }
+      }
+    ])('keeps a submodule holding $name', async ({ arrange, refusal }) => {
+      const workspace = await createWorkspaceWithSubmodule()
+      const { taskRoot, members, submodule } = workspace
+      await arrange(workspace)
+      await expect(
+        assertCompanionMembersCleanForRemoval({ members, anchorCheckoutPath: '' })
+      ).rejects.toThrow(refusal)
+
+      // The work can also appear after that check, so the removal itself must keep it.
+      await expect(
+        cleanupCompanionMembersForWorktree({
+          taskFolderRoot: taskRoot,
+          members,
+          anchorCheckoutPath: ''
+        })
+      ).rejects.toThrow('Failed to remove companion checkouts: api.')
+      expect(await fs.readFile(path.join(submodule, 'work.txt'), 'utf8')).toBe('draft')
+    })
+  })
 })
