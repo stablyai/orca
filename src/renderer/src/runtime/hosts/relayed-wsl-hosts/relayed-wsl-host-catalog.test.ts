@@ -202,8 +202,10 @@ it.each<{ answer: string; machines: RelayedWslHostMachine[] }>([
     const sentBeforeRemoval = catalog.refresh('win')
 
     catalog.forget('win')
-    // Paired again: an all-host load lists it.
-    expect((await catalog.refresh()).map((host) => host.distro)).toEqual(['Ubuntu'])
+    // Paired again: its own refresh sends a new read rather than joining the old one.
+    const afterRepair = catalog.refresh('win')
+    expect(list).toHaveBeenCalledTimes(2)
+    expect((await afterRepair).map((host) => host.distro)).toEqual(['Ubuntu'])
 
     beforeRemoval.resolve(machines)
     expect((await sentBeforeRemoval).map((host) => host.distro)).toEqual(['Ubuntu'])
