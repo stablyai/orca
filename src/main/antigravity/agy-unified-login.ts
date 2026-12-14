@@ -181,8 +181,11 @@ export async function syncAgyUnifiedLogin(
     const sources = google
       ? await readAgyUnifiedLoginSources(sourceDir, marker)
       : AGY_UNIFIED_LOGIN_FILES.map(() => null)
+    // An empty token is agy mid-rewrite, or a login agy can't use: no reason to fail the launch
+    // (a naming home with a good legacy login would refuse to start), and no reason to replace a
+    // good copy. A fresh folder ends up holding no unified login, as if agy had none.
     if (sources === 'rewriting') {
-      return false
+      return true
     }
     // Removed marker first, written token first: never a marker without its token.
     for (let i = AGY_UNIFIED_LOGIN_FILES.length - 1; i >= 0; i -= 1) {

@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as AppEnvironment from '../../shared/app-lifecycle/app-environment'
+import type * as NativeFileCredentials from './native-file-credentials'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { agyDiscoveryHomeArgs } from './agy-discovery-home'
@@ -31,6 +32,16 @@ vi.mock('../../shared/app-lifecycle/app-environment', async (original) => {
   return {
     ...actual,
     getAppEnvironment: () => ({ getPath: () => host.home })
+  }
+})
+// Unset: agy's store choice as on this machine; set: a host that does (or doesn't) use files.
+const store = vi.hoisted((): { files: boolean | null } => ({ files: null }))
+vi.mock('./native-file-credentials', async (original) => {
+  const actual = await original<typeof NativeFileCredentials>()
+  return {
+    ...actual,
+    antigravityUsesFileStoreAsync: async (env: NodeJS.ProcessEnv) =>
+      store.files ?? actual.antigravityUsesFileStoreAsync(env)
   }
 })
 vi.mock('./native-windows-credentials', async (original) => ({
@@ -53,6 +64,7 @@ const roots: string[] = []
 
 afterEach(() => {
   vi.restoreAllMocks()
+  store.files = null
   hostSelection('', null)
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -205,13 +217,19 @@ describe("agy's unified login in isolated homes", () => {
     expect(existsSync(join(slot, MARKER))).toBe(false)
   })
 
-  it('keeps a good unified copy while agy is mid-rewrite', async () => {
-    const { userHome, agyDir } = userHomeWith({ unified: true, marker: true })
+  it('keeps a good unified copy while agy is mid-rewrite, without failing the launch', async () => {
+    const { userHome, agyDir } = userHomeWith({ legacy: true, unified: true, marker: true })
     const slot = tempDir()
     expect(await copyAgyLoginIntoAppDataDir(slot, userHome, true, FILE_STORE)).toBe(true)
     writeFileSync(join(agyDir, UNIFIED), '')
-    expect(await copyAgyLoginIntoAppDataDir(slot, userHome, true, FILE_STORE)).toBe(false)
+    expect(await copyAgyLoginIntoAppDataDir(slot, userHome, true, FILE_STORE)).toBe(true)
     expect(readFileSync(join(slot, UNIFIED), 'utf8')).toBe('unified-login')
+
+    // A fresh naming home with a good legacy login still starts, holding no unified login.
+    const naming = tempDir()
+    expect(await copyAgyLoginIntoAppDataDir(naming, userHome, true, FILE_STORE)).toBe(true)
+    expect(readFileSync(join(naming, LEGACY), 'utf8')).toBe('{"token":"legacy"}')
+    expect(existsSync(join(naming, UNIFIED))).toBe(false)
   })
 
   it('gives discovery homes the unified token and marker', async () => {
@@ -289,6 +307,28 @@ describe("agy's unified login in isolated homes", () => {
     }
   )
 
+  it.each(['linux', 'win32'] as const)(
+    'leaves the flag alone and copies no unified token on a %s keyring host',
+    async (platform) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+      store.files = false
+      // A stale unified token and flag in agy's home: its unified login is in the OS store.
+      const stale = userHomeWith({ legacy: true, unified: true, marker: true })
+      const slot = tempDir()
+      expect(await copyAgyLoginIntoAppDataDir(slot, stale.userHome, true, {})).toBe(true)
+      expect(existsSync(join(slot, LEGACY))).toBe(true)
+      expect(existsSync(join(slot, UNIFIED))).toBe(false)
+      expect(existsSync(join(slot, MARKER))).toBe(false)
+
+      // A flag already in a slot isn't Orca's to remove there, even with no unified file at home.
+      const plain = userHomeWith({ legacy: true })
+      const flagged = tempDir()
+      writeFileSync(join(flagged, MARKER), '')
+      expect(await copyAgyLoginIntoAppDataDir(flagged, plain.userHome, true, {})).toBe(true)
+      expect(existsSync(join(flagged, MARKER))).toBe(true)
+    }
+  )
+
   it('never counts a unified token without its session flag as a file login', async () => {
     const { userHome } = userHomeWith({ unified: true })
     expect(await agyCredentialPresence(userHome, { env: FILE_STORE })).toBe('absent')
@@ -299,13 +339,24 @@ describe("agy's unified login in isolated homes", () => {
     expect(await agyCredentialPresence(userHome, { env: FILE_STORE })).toBe('present')
   })
 
+  it.each([UNIFIED, `${UNIFIED}.1-abc.tmp`])(
+    'strips a session slot holding only %s, without its flag',
+    async (name) => {
+      const slot = join(tempDir(), 'slot')
+      mkdirSync(slot)
+      writeFileSync(join(slot, name), 'unified-login')
+      expect(await stripAntigravitySessionSlotDir(slot, tempDir())).toBe(true)
+      expect(existsSync(join(slot, name))).toBe(false)
+    }
+  )
+
   it('strips unified copies from session slots', async () => {
     const slot = join(tempDir(), 'slot')
     mkdirSync(slot)
     writeFileSync(join(slot, UNIFIED), 'unified-login')
     writeFileSync(join(slot, MARKER), '')
     writeFileSync(join(slot, `${UNIFIED}.1-abc.tmp`), 'unified-login')
-    expect(await stripAntigravitySessionSlotDir(slot)).toBe(true)
+    expect(await stripAntigravitySessionSlotDir(slot, tempDir())).toBe(true)
     expect(existsSync(join(slot, UNIFIED))).toBe(false)
     expect(existsSync(join(slot, MARKER))).toBe(false)
     expect(existsSync(join(slot, `${UNIFIED}.1-abc.tmp`))).toBe(false)
