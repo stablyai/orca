@@ -17,7 +17,7 @@ import {
   dispatchPageKeyEvents,
   routePageTextInsertion
 } from '../../cdp/input/guest-direct-key-input'
-import { settle, type GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-sessions'
+import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-sessions'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
@@ -124,7 +124,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
       await this.waitForPagePaint(wc, target.webContentsId)
       // Keys travel apart from frame IPC, so a cold first key waits for the focused frame's bridge.
       if (armed) {
-        await settle(armed)
+        await armed
       }
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
