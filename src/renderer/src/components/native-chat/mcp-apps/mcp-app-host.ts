@@ -76,7 +76,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let disposed = false
   let toolCall: { input: unknown; result: McpAppToolResult | null } | null = null
   let toolCallSent = false
-  let pending = 0
+  const pending = new Set<{ id: JsonRpcId; cancelled: boolean }>()
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
@@ -107,19 +107,24 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const answer = (id: JsonRpcId, run: () => Promise<unknown>): void => {
-    if (pending >= MAX_PENDING_REQUESTS) {
+    if (pending.size >= MAX_PENDING_REQUESTS) {
       fail(id, -32000, 'Too many requests in flight.')
       return
     }
-    pending += 1
+    const request = { id, cancelled: false }
+    pending.add(request)
     void run().then(
       (result) => {
-        pending -= 1
-        respond(id, result)
+        pending.delete(request)
+        if (!request.cancelled) {
+          respond(id, result)
+        }
       },
       (error: unknown) => {
-        pending -= 1
-        fail(id, -32000, errorMessage(error))
+        pending.delete(request)
+        if (!request.cancelled) {
+          fail(id, -32000, errorMessage(error))
+        }
       }
     )
   }
@@ -196,7 +201,14 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const handleNotification = (method: string, params: Params): void => {
-    if (method === 'ui/notifications/initialized' && !initialized) {
+    if (method === 'notifications/cancelled' && isId(params.requestId)) {
+      // The app has dropped its response handler. Keep counting work until it actually settles.
+      for (const request of pending) {
+        if (request.id === params.requestId) {
+          request.cancelled = true
+        }
+      }
+    } else if (method === 'ui/notifications/initialized' && !initialized) {
       initialized = true
       sendToolCall()
       host.updateHostContext()
