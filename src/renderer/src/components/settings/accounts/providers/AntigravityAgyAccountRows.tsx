@@ -103,10 +103,12 @@ export function AntigravityAgyAccountRows({
           'The native account changed. Select a saved account again before launching agy.'
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
-  // An expired login already offers Sign in again on its row.
+  // An expired login already offers Sign in again on its row; with no saved accounts the
+  // provider's empty-state Add account row is the add control.
   const addsAccount =
     !adc &&
     Boolean(state?.currentAccount) &&
+    Boolean(state?.accounts.length) &&
     !signingIn &&
     (currentExpiredAt === undefined || !signIn)
   // An error about the current login shows on its card when there is one, else above the cards.
