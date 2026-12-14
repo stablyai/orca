@@ -63,6 +63,19 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
       return 'method'
     }
   }
+  if (parentType === 'type_spec') {
+    let typeChild = declNode.childForFieldName('type')
+    while (typeChild?.type === 'parenthesized_type') {
+      typeChild = typeChild.namedChildren.find((child) => child?.type !== 'comment') ?? null
+    }
+    const specType = typeChild?.type
+    if (specType === 'struct_type') {
+      return 'struct'
+    }
+    if (specType === 'interface_type') {
+      return 'interface'
+    }
+  }
   if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
