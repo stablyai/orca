@@ -25,6 +25,10 @@ export function assertAutomationWorkerPlacement(
   }
 }
 
+function runIdOf(receipt: object): string | undefined {
+  return 'runId' in receipt && typeof receipt.runId === 'string' ? receipt.runId : undefined
+}
+
 /** Orca cannot wake a headless coordinator, so a start receipt says how to wait instead.
  * Local, legacy-remote and remote-owned receipts all lead with AWAIT_WAKE; any warning after it is kept. */
 export function withAutomationWait(
@@ -45,7 +49,10 @@ export function withAutomationWait(
   if (typeof next !== 'string' || !next.startsWith(AWAIT_WAKE)) {
     return receipt
   }
-  return { ...receipt, next: automationAwaitReports(params.from) + next.slice(AWAIT_WAKE.length) }
+  return {
+    ...receipt,
+    next: automationAwaitReports(params.from, runIdOf(receipt)) + next.slice(AWAIT_WAKE.length)
+  }
 }
 
 /** The local start's receipt, with the automation wait instruction when the caller is headless. */
