@@ -8,6 +8,7 @@ export type PreloadWindowKind =
   | 'tab'
   | 'dashboard'
   | 'space'
+  | 'board'
 
 const WINDOW_KEY_PREFIX = '--orca-window-key='
 const WINDOW_KIND_PREFIX = '--orca-window-kind='
@@ -19,7 +20,8 @@ const VALID_WINDOW_KINDS: ReadonlySet<string> = new Set<PreloadWindowKind>([
   'workspace',
   'tab',
   'dashboard',
-  'space'
+  'space',
+  'board'
 ])
 
 export function formatWindowKeyArgument(windowKey: string): string {

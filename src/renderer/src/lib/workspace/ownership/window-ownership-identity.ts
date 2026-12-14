@@ -15,7 +15,8 @@ export function currentWindowKind(): PreloadWindowKind {
     raw === 'bot' ||
     raw === 'tab' ||
     raw === 'dashboard' ||
-    raw === 'space'
+    raw === 'space' ||
+    raw === 'board'
     ? raw
     : 'main'
 }
@@ -46,16 +47,26 @@ export function isTabWindow(): boolean {
   return currentWindowKind() === 'tab'
 }
 
+export function isBoardWindow(): boolean {
+  return currentWindowKind() === 'board'
+}
+
 /** Workspace and tab windows scope their sidebar to one workspace (plus its child lineage) and omit the status bar. */
 export function isSingleWorkspaceWindow(): boolean {
   const kind = currentWindowKind()
   return kind === 'workspace' || kind === 'tab'
 }
 
-/** True for any popped-out full window (project, bot, workspace, or tab). */
+/** True for any popped-out full window (project, bot, workspace, tab, or board). */
 export function isSecondaryAppWindow(): boolean {
   const kind = currentWindowKind()
-  return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
+  return (
+    kind === 'project' ||
+    kind === 'bot' ||
+    kind === 'workspace' ||
+    kind === 'tab' ||
+    kind === 'board'
+  )
 }
 
 /** Whether "Hide popped-out" applies for the effective view: main desktop window, never scoped or paired web. */

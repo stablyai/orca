@@ -260,6 +260,13 @@ export const uiClipboardAndWindowControlsApi = {
   openSettings: (): void => {
     ipcRenderer.send('ui:open-settings')
   },
+  openWorkspaceBoardPopout: (): Promise<void> => ipcRenderer.invoke('ui:openWorkspaceBoardPopout'),
+  dockWorkspaceBoardToMain: (): Promise<void> => ipcRenderer.invoke('ui:dockWorkspaceBoardToMain'),
+  onOpenWorkspaceBoard: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('ui:openWorkspaceBoard', listener)
+    return () => ipcRenderer.removeListener('ui:openWorkspaceBoard', listener)
+  },
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

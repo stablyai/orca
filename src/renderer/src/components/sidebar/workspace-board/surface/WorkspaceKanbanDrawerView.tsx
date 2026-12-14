@@ -22,25 +22,16 @@ type WorkspaceKanbanDrawerViewProps = {
   preserveOpenForMenu: boolean
   sidebarOpen: boolean
   sidebarWidth: number
+  standalone?: boolean
   statusBarVisible: boolean
 }
 
 export default function WorkspaceKanbanDrawerView(
   props: WorkspaceKanbanDrawerViewProps
 ): React.JSX.Element {
-  return (
-    <WorkspaceKanbanSheet
-      boardRef={props.boardRef}
-      dragPreview={props.dragPreview}
-      leftSidebarStyle={props.leftSidebarStyle}
-      onOpenChange={props.onOpenChange}
-      open={props.open}
-      preserveOpenForMenu={props.preserveOpenForMenu}
-      sidebarOpen={props.sidebarOpen}
-      sidebarWidth={props.sidebarWidth}
-      statusBarVisible={props.statusBarVisible}
-    >
-      <WorkspaceKanbanDrawerHeader {...props.headerProps} />
+  const body = (
+    <>
+      <WorkspaceKanbanDrawerHeader {...props.headerProps} standalone={props.standalone} />
       <div
         ref={props.boardRef}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3"
@@ -65,6 +56,33 @@ export default function WorkspaceKanbanDrawerView(
           <WorkspaceKanbanLaneGrid {...props.laneGridProps} />
         </div>
       </div>
+    </>
+  )
+
+  if (props.standalone) {
+    return (
+      <div
+        className="relative flex h-full min-h-0 w-full flex-1 flex-col bg-worktree-sidebar"
+        data-workspace-board-surface="popout"
+      >
+        {body}
+      </div>
+    )
+  }
+
+  return (
+    <WorkspaceKanbanSheet
+      boardRef={props.boardRef}
+      dragPreview={props.dragPreview}
+      leftSidebarStyle={props.leftSidebarStyle}
+      onOpenChange={props.onOpenChange}
+      open={props.open}
+      preserveOpenForMenu={props.preserveOpenForMenu}
+      sidebarOpen={props.sidebarOpen}
+      sidebarWidth={props.sidebarWidth}
+      statusBarVisible={props.statusBarVisible}
+    >
+      {body}
     </WorkspaceKanbanSheet>
   )
 }

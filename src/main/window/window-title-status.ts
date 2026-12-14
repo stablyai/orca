@@ -77,7 +77,10 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
 
   const coordinator = new WindowTitleStatusCoordinator({
     ownerOf: (ws, paneKey) => ownerOfTab(ws, paneKey ? parsePaneKey(paneKey)?.tabId : undefined),
-    listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
+    listFullWindowKeys: () =>
+      fullAppWindows()
+        .filter((entry) => entry.kind !== 'board')
+        .map((entry) => entry.windowKey),
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, runtime.windowOwnership.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {

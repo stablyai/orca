@@ -94,6 +94,9 @@ export type UiWindowApi = {
   requestClose: () => void
   popupMenu: () => void
   openSettings: () => void
+  openWorkspaceBoardPopout?: () => Promise<void>
+  dockWorkspaceBoardToMain?: () => Promise<void>
+  onOpenWorkspaceBoard?: (callback: () => void) => () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */

@@ -39,9 +39,11 @@ export {
   empty as useBotForWorkspace,
   empty as useBotNeedsYouCount,
   empty as useBotNow,
+  empty as isBoardWindow,
   passthrough as ConfirmationDialogProvider,
   passthrough as LinkRoutingPreferenceDialogProvider
 }
+export const lazyWithRetry = () => empty
 export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
 export const useFloatingWorkspacePanel = () => ({})
