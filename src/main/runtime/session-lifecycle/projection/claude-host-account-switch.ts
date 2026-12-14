@@ -2,6 +2,7 @@ import { normalizeCodexAccountSelectionTarget } from '../../../../shared/agent-a
 import {
   claudeLaunchAccountId,
   claudeTranscriptConfigDir,
+  isClaudePaneOnAccount,
   resolveClaudePaneFolder,
   type ClaudeHostFolders,
   type ClaudeHostSelectionChange,
@@ -14,7 +15,6 @@ import type {
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
