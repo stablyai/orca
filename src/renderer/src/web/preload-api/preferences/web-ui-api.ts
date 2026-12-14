@@ -3,6 +3,10 @@ import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
+import {
+  createWebUiGlobalShortcuts,
+  type CreateWebUiGlobalShortcutsOptions
+} from './web-ui-global-shortcuts'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
@@ -45,8 +49,9 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 }
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
-export function createWebUiApi(): WebUiApi {
+export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
+  const globalShortcuts = createWebUiGlobalShortcuts(options)
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
@@ -202,7 +207,7 @@ export function createWebUiApi(): WebUiApi {
       zoomLevel = level
     },
     isMaximized: () => Promise.resolve(false),
-    onOpenSettings: () => noopUnsubscribe,
+    onOpenSettings: globalShortcuts.listeners.onOpenSettings,
     onOpenMobilePairing: () => noopUnsubscribe,
     consumePendingOpenMobilePairing: () => Promise.resolve(null),
     // Why: the web client has no native tray/menu bar, so it never queues an open-settings or quit request.
@@ -218,20 +223,20 @@ export function createWebUiApi(): WebUiApi {
     onOpenCrashReport: () => noopUnsubscribe,
     // No desktop main process to push state changes; the web client re-reads via ui.get on interaction.
     onStateChanged: () => noopUnsubscribe,
-    onToggleLeftSidebar: () => noopUnsubscribe,
-    onToggleRightSidebar: () => noopUnsubscribe,
-    onToggleWorktreePalette: () => noopUnsubscribe,
-    onToggleFloatingTerminal: () => noopUnsubscribe,
-    onTerminalShortcutCaptured: () => noopUnsubscribe,
-    onToggleQuickOpen: () => noopUnsubscribe,
-    onToggleQuickCommandsMenu: () => noopUnsubscribe,
-    onOpenTasks: () => noopUnsubscribe,
-    onOpenNewWorkspace: () => noopUnsubscribe,
-    onOpenWorkspaceBoard: () => noopUnsubscribe,
-    onToggleAgentDashboard: () => noopUnsubscribe,
-    onJumpToWorktreeIndex: () => noopUnsubscribe,
-    onJumpToTabIndex: () => noopUnsubscribe,
-    onWorktreeHistoryNavigate: () => noopUnsubscribe,
+    onToggleLeftSidebar: globalShortcuts.listeners.onToggleLeftSidebar,
+    onToggleRightSidebar: globalShortcuts.listeners.onToggleRightSidebar,
+    onToggleWorktreePalette: globalShortcuts.listeners.onToggleWorktreePalette,
+    onToggleFloatingTerminal: globalShortcuts.listeners.onToggleFloatingTerminal,
+    onTerminalShortcutCaptured: globalShortcuts.listeners.onTerminalShortcutCaptured,
+    onToggleQuickOpen: globalShortcuts.listeners.onToggleQuickOpen,
+    onToggleQuickCommandsMenu: globalShortcuts.listeners.onToggleQuickCommandsMenu,
+    onOpenTasks: globalShortcuts.listeners.onOpenTasks,
+    onOpenNewWorkspace: globalShortcuts.listeners.onOpenNewWorkspace,
+    onOpenWorkspaceBoard: globalShortcuts.listeners.onOpenWorkspaceBoard,
+    onToggleAgentDashboard: globalShortcuts.listeners.onToggleAgentDashboard,
+    onJumpToWorktreeIndex: globalShortcuts.listeners.onJumpToWorktreeIndex,
+    onJumpToTabIndex: globalShortcuts.listeners.onJumpToTabIndex,
+    onWorktreeHistoryNavigate: globalShortcuts.listeners.onWorktreeHistoryNavigate,
     onHistorySwipe: () => noopUnsubscribe,
     setHistorySwipeAvailability: () => {},
     onRequestTabCreate: () => noopUnsubscribe,
@@ -255,12 +260,12 @@ export function createWebUiApi(): WebUiApi {
     onHardReloadBrowserPage: () => noopUnsubscribe,
     onCloseActiveTab: () => noopUnsubscribe,
     onSelectFloatingIndex: () => noopUnsubscribe,
-    onSwitchRecentTab: () => noopUnsubscribe,
+    onSwitchRecentTab: globalShortcuts.listeners.onSwitchRecentTab,
     onCtrlTabKeyDown: () => noopUnsubscribe,
     onCtrlTabKeyUp: () => noopUnsubscribe,
     onToggleStatusBar: () => noopUnsubscribe,
     onMoveActiveTabToNewWindow: () => noopUnsubscribe,
-    onDictationKeyDown: () => noopUnsubscribe,
+    onDictationKeyDown: globalShortcuts.listeners.onDictationKeyDown,
     onActivateWorktree: () => noopUnsubscribe,
     onCreateTerminal: () => noopUnsubscribe,
     onRequestTerminalCreate: () => noopUnsubscribe,
@@ -298,6 +303,6 @@ export function createWebUiApi(): WebUiApi {
     notifySleepingMailAvailability: () => {},
     requestSleepingMailSnapshot: () => {},
     onTerminalZoom: () => noopUnsubscribe,
-    ...createWebUiNativeWindowApi()
+    ...createWebUiNativeWindowApi(globalShortcuts.focusControls)
   }
 }

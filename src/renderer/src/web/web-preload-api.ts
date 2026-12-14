@@ -76,6 +76,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
   plugins: Partial<PreloadApi['plugins']>
   speech: Partial<PreloadApi['speech']>
 } {
+  const keybindings = createWebKeybindingsApi()
   return {
     ...createWebAppApi(),
     ...createWebStarNagApi(),
@@ -85,8 +86,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebOrcaProfilesApi(),
     ...createWebE2EApi(),
     ...createWebSettingsApi(),
-    keybindings: createWebKeybindingsApi(),
-    ui: createWebUiApi(),
+    keybindings,
+    ui: createWebUiApi({ keybindings }),
     // Desktop-only: a web client runs in a single browser tab and owns every workspace it opens.
     ownership: {
       windowKey: MAIN_WINDOW_KEY,

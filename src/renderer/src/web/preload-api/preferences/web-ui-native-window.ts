@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { noopUnsubscribe } from '../web-storage'
+import type { WebUiFocusMirrorControls } from './web-ui-global-shortcuts'
 
 // A browser tab has no OS window to ask, so its page's own focus and visibility stand in.
 function isWebWindowActive(): boolean {
@@ -18,17 +19,17 @@ function onWebWindowActiveChanged(callback: (active: boolean) => void): () => vo
   }
 }
 
-export function createWebUiNativeWindowApi() {
+export function createWebUiNativeWindowApi(focusControls?: WebUiFocusMirrorControls) {
   return {
     // Why: a paired web client has no OS sleep signal; occlusion-driven visibilitychange already covers wake recovery.
     onSystemResumed: () => noopUnsubscribe,
     syncWindowChrome: () => {},
-    setMarkdownEditorFocused: () => {},
+    setMarkdownEditorFocused: focusControls?.setMarkdownEditorFocused ?? (() => {}),
     setRichMarkdownContextMenuTarget: () => {},
     markPlainTextContextMenuTarget: () => {},
-    setTerminalInputFocused: () => {},
-    setFloatingFocus: () => {},
-    setShortcutRecorderFocused: () => {},
+    setTerminalInputFocused: focusControls?.setTerminalInputFocused ?? (() => {}),
+    setFloatingFocus: focusControls?.setFloatingFocus ?? (() => {}),
+    setShortcutRecorderFocused: focusControls?.setShortcutRecorderFocused ?? (() => {}),
     setSandboxedFrameFocused: () => {},
     onRichMarkdownContextCommand: () => noopUnsubscribe,
     onFullscreenChanged: () => noopUnsubscribe,
