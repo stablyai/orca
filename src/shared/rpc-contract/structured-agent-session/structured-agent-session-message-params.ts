@@ -52,13 +52,16 @@ export const SendSkillRef = lazyZodSchema(() =>
     .strict()
 )
 
+export const MAX_ATTACHED_FILES = 32
+
 export const SendBodyStructure = lazyZodSchema(() =>
   z
     .object({
       kind: z.literal('message'),
       role: z.literal('user'),
       blocks: z.array(SendBlock).min(1).max(MAX_BLOCKS),
-      skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional()
+      skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional(),
+      files: z.array(z.string().min(1).max(4096)).min(1).max(MAX_ATTACHED_FILES).optional()
     })
     .strict()
 )

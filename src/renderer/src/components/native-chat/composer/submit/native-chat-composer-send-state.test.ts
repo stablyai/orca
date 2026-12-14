@@ -118,7 +118,20 @@ describe('dispatchNativeChatStructuredComposerText', () => {
       startingTransport,
       'hello',
       [],
-      [{ name: 'review', path: '/skills/review/SKILL.md' }]
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'nativeChatSkill',
+                attrs: { token: '$review', path: '/skills/review/SKILL.md' }
+              }
+            ]
+          }
+        ]
+      }
     )
     expect(withStartingNotice).toEqual({
       accepted: false,
@@ -195,7 +208,18 @@ describe('dispatchNativeChatStructuredComposerText', () => {
         tooManySkillsTransport,
         skills.map((skill) => `$${skill.name}`).join(' '),
         [],
-        skills,
+        {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: skills.map((skill) => ({
+                type: 'nativeChatSkill',
+                attrs: { token: `$${skill.name}`, path: skill.path }
+              }))
+            }
+          ]
+        },
         { interactionModeCommand: '/plan' }
       )
     ).rejects.toThrow(SkillRefLimitError)
