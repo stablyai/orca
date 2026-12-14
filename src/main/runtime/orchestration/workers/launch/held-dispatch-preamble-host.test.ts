@@ -18,7 +18,10 @@ import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/id
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { sendStructuredWorkerPreamble } from '../../../rpc/methods/orchestration/structured-workers/orchestration-structured-worker-session'
-import { chatTaskOperationId } from '../../../rpc/methods/orchestration/chat-task-delivery'
+import {
+  chatTaskOperationId,
+  sendChatTask
+} from '../../../rpc/methods/orchestration/chat-task-delivery'
 import { deliverWorkerDispatchPreamble } from '../../../rpc/methods/orchestration/worker/start/readiness/deliver-worker-dispatch-preamble'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { chooseSessionDispatchPreamble } from './held-dispatch-preamble'
@@ -316,4 +319,57 @@ it('chooses the form inside the chat task send that follow-ups take (#45461)', a
   const third = follow('third task')
   expect(await deliver(third)).toMatchObject({ verdict: 'unobserved', queued: true })
   expect(firstLine(third)).toBe(FULL)
+})
+
+it('refuses to deliver a chat follow-up abandoned while choosing its preamble', async () => {
+  const SESSION_ID = testOrcaSessionId('7a2b3c4d-5e6f-4789-8abc-def012345678')
+  const chat = await createQueuedMessageTestRig({ sessionId: SESSION_ID })
+  rig = chat
+  setStructuredAgentSessionHost(chat.host)
+  await chat.store.setSessionTabVisibility(SESSION_ID, true)
+  const orchestration = new OrchestrationDb(':memory:')
+  db = orchestration
+  const run = orchestration.createRun({
+    objective: 'abandon during preamble read',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const assignee = formatOrcaSessionAddress(SESSION_ID)
+  const task = orchestration.createTask({ runId: run.id, spec: 'abandoned follow-up' })
+  const dispatch = orchestration.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: assignee,
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+
+  await expect(
+    sendChatTask({
+      db: orchestration,
+      dispatch,
+      from: { kind: 'agent', senders: [], orchestration: null },
+      preamble: async (sessionId, operationId, fence) => {
+        const text = await chooseSessionDispatchPreamble({
+          db: orchestration,
+          host: chat.host,
+          dispatchId: dispatch.id,
+          sessionId,
+          operationId,
+          fence,
+          params: {
+            taskId: task.id,
+            dispatchId: dispatch.id,
+            taskSpec: 'abandoned follow-up',
+            coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+            workerHandle: assignee
+          }
+        })
+        // Abandon commits while sendChatTask is awaiting the preamble chooser.
+        orchestration.abandonWorkerDispatch(dispatch.id, 'epoch-1', 'term_coordinator')
+        return text
+      }
+    })
+  ).rejects.toMatchObject({ code: 'dispatch_preamble_undelivered' })
+
+  expect(await chat.submission(chatTaskOperationId(dispatch))).toBeUndefined()
 })

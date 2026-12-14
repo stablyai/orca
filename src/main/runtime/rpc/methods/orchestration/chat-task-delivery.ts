@@ -12,6 +12,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { sendAgentTurn } from '../../../orchestration/turn-delivery/send-agent-turn'
 import { structuredPointerCallerKey } from '../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import type { DispatchContextRow } from '../../../orchestration/db/orchestration-records'
+import { WORKER_SETTLED_STATES } from '../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { preambleDispatchState } from './structured-workers/orchestration-structured-worker-session'
 
 /** Handed over in every case: started, still starting its agent, or held as a card. */
@@ -74,7 +75,22 @@ export async function sendChatTask(args: {
       // As a person's message is: a busy chat queues it as a card, sent when the queue reaches it.
       delivery: 'queue',
       operationId,
-      expectedRuntimeFence: observed.session.currentFence
+      expectedRuntimeFence: observed.session.currentFence,
+      // Re-check inside the admission write so an abandon during `await args.preamble(...)` refuses the send.
+      admitting: () => {
+        const current = args.db.getDispatchContextById(args.dispatch.id)
+        const worker = args.db.getWorkerDispatch(args.dispatch.id)
+        if (
+          !current ||
+          !['pending', 'dispatched'].includes(current.status) ||
+          (worker && WORKER_SETTLED_STATES.includes(worker.state))
+        ) {
+          throw new OrchestrationError(
+            'dispatch_preamble_undelivered',
+            `The task was not delivered: Dispatch ${args.dispatch.id} is no longer open.`
+          )
+        }
+      }
     }
   })
   switch (outcome.kind) {

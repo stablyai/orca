@@ -22,7 +22,7 @@ import {
 const AGENTS_WITH_RECORDED_COMPACTION: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 export type HeldPreambleHost = {
-  journalReads: (sessionId: string) => Promise<Pick<JournalSqlReads, 'operationWindow'>>
+  journalReads: (sessionId: string) => Promise<Pick<JournalSqlReads, 'operationWindow' | 'cursor'>>
   currentWorkAtRest: (
     sessionId: string
   ) => Promise<Pick<
@@ -133,9 +133,8 @@ async function heldDispatchPreamble(args: {
   if (!held || held.rules !== args.rules || !sameRuntime(host, sessionId, fence, held)) {
     return null
   }
-  const { snapshot } = await (
-    await host.journalReads(sessionId)
-  ).operationWindow({
+  const reads = await host.journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({
     operationIds: [held.operationId],
     turnShape: true,
     withoutToolOutput: true
@@ -168,9 +167,14 @@ async function heldDispatchPreamble(args: {
   if (!work || work.working() || work.hasActionablePrompt()) {
     return null
   }
-  // Both reads must see the journal at one position: a compaction that ended between them would be
-  // in neither the window nor the busy state.
-  if (!sameJournalCursor(work.cursor, snapshot.cursor)) {
+  // Both reads must see the journal at one committed position: work.cursor is the acknowledged
+  // cursor, so also check the committed head in case a compaction committed after the window read
+  // before the acknowledgement updated work.cursor.
+  const head = await reads.cursor()
+  if (
+    !sameJournalCursor(work.cursor, snapshot.cursor) ||
+    !sameJournalCursor(head, snapshot.cursor)
+  ) {
     return null
   }
   // Checked again after the reads, with no I/O between here and the send: a restart, stop, rewind

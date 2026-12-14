@@ -59,6 +59,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
     const items: AgentJournalRenderItem[] = []
     const submissions: AgentJournalSubmission[] = []
     let sequence = 0
+    let committedSequence: number | null = null
     let journalFails = false
     let recordFails = false
     let busy = { working: false, prompt: false }
@@ -105,7 +106,8 @@ describe('follow-up dispatch preamble (#45461)', () => {
             }
             duringJournalRead?.()
             return { snapshot, complete: true }
-          }
+          },
+          cursor: async () => ({ epoch: 'e1', sequence: committedSequence ?? sequence })
         }
       }
     }
@@ -194,6 +196,10 @@ describe('follow-up dispatch preamble (#45461)', () => {
       },
       duringWorkRead: (change: (() => void) | null) => {
         duringWorkRead = change
+      },
+      sequence: () => sequence,
+      setCommittedSequence: (next: number | null) => {
+        committedSequence = next
       },
       failRecord: (fails: boolean) => {
         recordFails = fails
@@ -517,5 +523,15 @@ describe('follow-up dispatch preamble (#45461)', () => {
     // Orca could not tell what that send left in the chat, so the next one is full too.
     expect((await chat.dispatch('third task')).form).toBe('full')
     expect((await chat.dispatch('fourth task')).form).toBe('short')
+  })
+
+  it('sends the full preamble when a write commits before the acknowledged work cursor catches up', async () => {
+    const chat = setup()
+    await chat.dispatch('first task')
+    // A compaction commits after operationWindow while the acknowledged work.cursor still reports N.
+    chat.duringJournalRead(() => {
+      chat.setCommittedSequence(chat.sequence() + 1)
+    })
+    expect((await chat.dispatch('second task')).form).toBe('full')
   })
 })
