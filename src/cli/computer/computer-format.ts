@@ -1,4 +1,7 @@
-import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
+import {
+  removeExpiredCliScreenshots,
+  writeCliScreenshotTempFile
+} from '../screenshots/cli-screenshot-temp-file'
 import { formatBase64PayloadByteCount } from '../screenshots/base64-payload-byte-count'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type {
@@ -64,6 +67,7 @@ export function saveComputerCliScreenshot<TResult>(
   }
   const screenshot = record.result?.screenshot
   if (!screenshot || typeof screenshot.data !== 'string' || screenshot.data.length === 0) {
+    removeExpiredCliScreenshots(COMPUTER_SCREENSHOT_TEMP_DIR)
     return response
   }
   try {

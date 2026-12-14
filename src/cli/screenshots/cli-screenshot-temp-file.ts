@@ -36,6 +36,20 @@ export function writeCliScreenshotTempFile(
   }
 }
 
+/** Removes expired screenshots when a command saves none, so the last capture is not kept until the next one. */
+export function removeExpiredCliScreenshots(dir: CliScreenshotTempDir): void {
+  const outputDir = process.env[dir.envVar] || join(tmpdir(), dir.dirName)
+  try {
+    const stat = lstatSync(outputDir)
+    const owned = typeof process.getuid !== 'function' || stat.uid === process.getuid()
+    if (stat.isDirectory() && !stat.isSymbolicLink() && owned) {
+      cleanupExpiredScreenshots(outputDir)
+    }
+  } catch {
+    // No screenshot directory yet, or it cannot be read: nothing to remove.
+  }
+}
+
 function screenshotTempDir(dir: CliScreenshotTempDir): string {
   const outputDir = process.env[dir.envVar] || join(tmpdir(), dir.dirName)
   mkdirSync(outputDir, { recursive: true, mode: 0o700 })
