@@ -97,8 +97,11 @@ export function VirtualizedList<TRow>({
   const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualize = rows.length >= minimumRows
-  const activeIndex =
-    activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey)
+  const activeIndex = useMemo(
+    () =>
+      activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey),
+    [activeRowKey, getRowKey, rows]
+  )
   const stickyIndexes = useMemo(() => {
     if (!stickyRowKeys || stickyRowKeys.size === 0) {
       return []
@@ -158,23 +161,29 @@ export function VirtualizedList<TRow>({
     return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
   }, [scrollElement, virtualize])
 
+  // TanStack rebuilds measurements when getItemKey changes, so tie it to the rows and height estimate.
+  const measurementOptions = useMemo(
+    () => ({
+      estimateSize: () => estimateRowHeightPx,
+      getItemKey: (index: number) => {
+        const row = rows[index]
+        return row === undefined ? index : getRowKey(row)
+      }
+    }),
+    [estimateRowHeightPx, getRowKey, rows]
+  )
   const virtualizer = useVirtualizer({
+    ...measurementOptions,
     count: rows.length,
     // Why the null half: disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
     enabled: virtualize && scrollElement !== null,
     getScrollElement: () => scrollElement,
-    estimateSize: () => estimateRowHeightPx,
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
     scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
     // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
-    initialOffset: () => scrollElement?.scrollTop ?? 0,
-    // Stable keys preserve item identity across status polls instead of remounting rows.
-    getItemKey: (index) => {
-      const row = rows[index]
-      return row === undefined ? index : getRowKey(row)
-    }
+    initialOffset: () => scrollElement?.scrollTop ?? 0
   })
 
   useLayoutEffect(() => {

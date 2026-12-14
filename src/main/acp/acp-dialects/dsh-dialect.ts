@@ -102,6 +102,7 @@ function dshErrorDetail(error: AcpAgentError): string {
 }
 
 export const DSH_ACP_DIALECT: AcpDialect = {
+  clientCapabilities: { elicitation: { form: {} } },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',
   wireEffortValue: {

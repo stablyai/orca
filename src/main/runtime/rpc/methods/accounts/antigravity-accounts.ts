@@ -19,7 +19,6 @@ import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
-import * as chatStop from '../../../agent-session/lifecycle/structured-agent-chat-stop'
 import * as chatAuth from '../../../../antigravity/antigravity-chat-auth-settings'
 import * as chatApiKey from '../../../../antigravity/antigravity-chat-api-key'
 import { detectAntigravityChatAuth } from '../../../../antigravity/antigravity-chat-auth-detect'
@@ -28,7 +27,9 @@ import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
+import { assertHostCredentialAuthority } from '../../../../antigravity/agy-launch-credential-authority'
 
+type SignInHost = chatSignIn.AntigravityChatSignInHost
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
 const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
@@ -40,40 +41,42 @@ const apiKeyStatus = (runtime: OrcaRuntimeService) =>
   chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
 
 function detectChatAuth(runtime: OrcaRuntimeService) {
-  // One environment read serves the key check and the ADC lookup. It serves the shell capture
-  // chats launch from, refreshed in the background at most every 10s; it waits only for the
-  // first capture after a start, so a GEMINI_API_KEY exported by the profile is seen.
+  // One environment read serves the key check and the ADC lookup.
   const env = chatLaunchEnv(runtime)()
   const launchEnv = () => env
   return detectAntigravityChatAuth({
     config: () => chatAuth.readAntigravityChatAuthConfig(runtime.requireStore()),
     launchEnv,
     apiKeyStatus: () => chatApiKey.readAntigravityChatApiKeyStatus(launchEnv),
-    liveChats: () => chatStop.countStructuredAgentChats('antigravity'),
     agyVersion: readyAntigravityHostAcpVersion,
     agySignedOut: chatRoute.lastAntigravityAgySignedOut
   })
 }
 
 /** Signs agy in where chats on agy's own home run it, with their environment. */
-const agySignInHost = (runtime: OrcaRuntimeService): chatSignIn.AntigravityChatSignInHost => ({
+const agySignInHost = (runtime: OrcaRuntimeService, intent?: string): SignInHost => ({
   agy: async () => {
     // A launch restore that began before this sign-in finishes writing before agy's login can.
     await (await getAntigravityAccountService({ runtime: 'host' })).settled()
     const settings = runtime.requireStore().getSettings()
-    const shellEnv = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
+    const shell = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
     const input = await acpHostBackendInput(
       ANTIGRAVITY_LAUNCH_SPEC,
-      shellEnv,
+      shell,
       getProfileUserDataPath(),
       settings
     )
     if (!input || !isAbsolute(input.command)) {
       throw new Error('agy is not installed on this host. Install it, then sign in again.')
     }
+    const env = agyGoogleSignInEnv(input.env, input.envToDelete)
+    // A login agy keeps elsewhere (another home, store or slot) would be saved as the host's own.
+    if (intent === 'changeAccount') {
+      await assertHostCredentialAuthority(env, { envToDelete: input.envToDelete })
+    }
     // agy's sign-in rewrites the keychain item in place (keeping `cdat`), so unname the old login first.
     await loginChange.forgetAgyLoginRead(true)
-    return { command: input.command, env: agyGoogleSignInEnv(input.env, input.envToDelete) }
+    return { command: input.command, env }
   },
   beforeSignedIn: () => {
     loginChange.forgetAgyLogin(runtime, { signedIn: true })
@@ -211,36 +214,28 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const owner = signInOwner(ctx)
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
-      if (intent === 'changeAccount') {
-        const accounts = await getAntigravityAccountService({ runtime: 'host' })
-        let held = await accounts.listAccounts()
-        const current = held.currentAccount
-        // One Google won't name that expired with nothing to renew it can't sign in again: kept, it
-        // would only be a row that never works. Already saved, it is still the one replaced.
-        const dead =
-          current &&
-          !current.identityKnown &&
-          current.cannotRefresh &&
-          current.expiredAt !== undefined
-        if (current && !dead) {
-          held = await accounts.addCurrentAccount({ keepUnidentified: true })
-        }
-        const replacing =
-          current && held.activeAccountId && held.activeAccountId === held.selectedAccountId
-            ? held.activeAccountId
-            : null
-        const started = chatSignIn.startAntigravityChatSignIn(
-          agySignInHost(ctx.runtime),
-          owner,
-          intent
-        )
-        // A refused request throws above, and one that rejoins the running flow keeps its record.
-        if (selectionSignedInOver?.flowId !== started.flowId) {
-          selectionSignedInOver = { flowId: started.flowId, replacing }
-        }
-        return started
+      const host = agySignInHost(ctx.runtime, intent)
+      if (intent !== 'changeAccount') {
+        return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
       }
-      return chatSignIn.startAntigravityChatSignIn(agySignInHost(ctx.runtime), owner, intent)
+      const accounts = await getAntigravityAccountService({ runtime: 'host' })
+      let held = await accounts.listAccounts()
+      const cur = held.currentAccount
+      // One Google won't name that expired with nothing to renew it can't sign in again.
+      const dead = cur && !cur.identityKnown && cur.cannotRefresh && cur.expiredAt !== undefined
+      if (cur && !dead) {
+        held = await accounts.addCurrentAccount({ keepUnidentified: true })
+      }
+      const replacing =
+        cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
+          ? held.activeAccountId
+          : null
+      const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
+      // A refused request throws above, and one that rejoins the running flow keeps its record.
+      if (selectionSignedInOver?.flowId !== started.flowId) {
+        selectionSignedInOver = { flowId: started.flowId, replacing }
+      }
+      return started
     }
   }),
   defineStreamingMethod({
@@ -289,12 +284,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityChatAuthApply',
     ...notShared('accounts-admin'),
     params: AntigravityChatAuthConfigSchema,
-    handler: (config, ctx) =>
-      chatAuth.applyAntigravityChatAuthConfig(
-        ctx.runtime.requireStore(),
-        config,
-        releaseIdleAuthChats
-      )
+    handler: (cfg, ctx) =>
+      chatAuth.applyAntigravityChatAuthConfig(ctx.runtime.requireStore(), cfg, releaseIdleAuthChats)
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyStatus',

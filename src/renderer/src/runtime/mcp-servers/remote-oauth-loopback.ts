@@ -143,9 +143,10 @@ function createManagedLoopback(
   }
 }
 
-/** Opens an ephemeral 127.0.0.1 listener for `mcpServers.signIn.start` / `bots.tools.signIn.start`. */
+/** Opens an ephemeral 127.0.0.1 listener for `mcpServers.signIn.start` / `bots.tools.signIn.start` / `google.signIn.start`. */
 export async function openOwnedRemoteLoopback(
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  path = DEFAULT_CALLBACK_PATH
 ): Promise<OwnedRemoteLoopbackHandle | null> {
   const api = window.api?.oauthLoopback
   if (!api) {
@@ -155,7 +156,7 @@ export async function openOwnedRemoteLoopback(
     .open({
       host: '127.0.0.1',
       port: 0,
-      path: DEFAULT_CALLBACK_PATH,
+      path,
       requireState: true,
       timeoutMs
     })
@@ -188,9 +189,7 @@ export async function openOwnedRemoteLoopback(
       return false
     }
     const sameListener =
-      endpoint.host === '127.0.0.1' &&
-      endpoint.port === opened.port &&
-      endpoint.path === DEFAULT_CALLBACK_PATH
+      endpoint.host === '127.0.0.1' && endpoint.port === opened.port && endpoint.path === path
     let listenerId = currentId
     if (sameListener) {
       const armed = await api
@@ -225,10 +224,11 @@ export async function openOwnedRemoteLoopback(
 
 export type KeyedOwnedLoopbacks = {
   open: (key: string, timeoutMs?: number) => Promise<OwnedRemoteLoopbackHandle | null>
-  set: (key: string, handle: OwnedRemoteLoopbackHandle) => void
+  has: (key: string) => boolean
+  set: (key: string, handle: AgentMcpRemoteLoopbackHandle) => void
   cancel: (key: string) => void
   /** Cancels `handle` and removes the keyed entry only if it is still `handle`. */
-  cancelHandle: (key: string, handle: OwnedRemoteLoopbackHandle | null) => void
+  cancelHandle: (key: string, handle: AgentMcpRemoteLoopbackHandle | null) => void
   clear: () => void
 }
 
@@ -252,7 +252,7 @@ export async function settleRemoteOwnedLoopback<T extends { state: string }>(
 
 /** Tracks one local loopback catcher per key, cancelling any replaced or settled entry. */
 export function createKeyedOwnedLoopbacks(): KeyedOwnedLoopbacks {
-  const active = new Map<string, OwnedRemoteLoopbackHandle>()
+  const active = new Map<string, AgentMcpRemoteLoopbackHandle>()
   const cancel = (key: string): void => {
     active.get(key)?.cancel()
     active.delete(key)
@@ -262,6 +262,7 @@ export function createKeyedOwnedLoopbacks(): KeyedOwnedLoopbacks {
       cancel(key)
       return openOwnedRemoteLoopback(timeoutMs)
     },
+    has: (key) => active.has(key),
     set: (key, handle) => {
       cancel(key)
       active.set(key, handle)

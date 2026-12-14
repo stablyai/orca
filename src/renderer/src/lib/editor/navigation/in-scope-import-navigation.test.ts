@@ -5,7 +5,9 @@ import {
   type DefinitionSearchHost,
   type ResolveDefinitionRequest
 } from './symbol-definition-resolver'
+import { listDirOf } from './navigation-host.test-fixture'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 const FILES: Record<string, string> = {
   '/repo/src/old.ts': 'export function pay() {}\n',
@@ -27,7 +29,22 @@ const FILES: Record<string, string> = {
   '/repo/app/star/impl.py': '\n\ndef gadget():\n    return 1\n',
   '/repo/app/star/gadget.py': 'VALUE = 1\n',
   '/repo/app/lazy/__init__.py': 'from . import worker\n',
-  '/repo/app/lazy/worker.py': 'def run():\n    return 1\n'
+  '/repo/app/lazy/worker.py': 'def run():\n    return 1\n',
+  '/repo/app/__init__.py': 'def load():\n    from .impl import settings\n',
+  '/repo/app/impl.py': 'settings = {}\n',
+  '/repo/app/settings.py': '# Settings submodule\n\nsettings = {}\nDEBUG = False\n',
+  '/repo/widget.py': 'VALUE = 1\n',
+  '/repo/widget/__init__.py': 'VALUE = 2\n',
+  '/repo/other/__init__.py': 'from .impl import config\n',
+  '/repo/other/impl.py': '# Package export\n\ndef config():\n    return True\n',
+  '/repo/other/config.py': 'ALTERNATIVE = True\n',
+  '/repo/scoped/__init__.py': 'VALUE = 1\n',
+  '/repo/src/scoped/nested.py': 'VALUE = 2\n',
+  '/repo/starpkg/__init__.py': 'from .impl import *\n',
+  '/repo/starpkg/impl.py': 'def other():\n    return 1\n',
+  '/repo/starpkg/sub.py': 'VALUE = 1\n',
+  '/repo/selfpkg/__init__.py': 'from selfpkg import name\n',
+  '/repo/selfpkg/name.py': 'VALUE = 1\n'
 }
 
 const host: DefinitionSearchHost = {
@@ -47,7 +64,8 @@ const host: DefinitionSearchHost = {
     return { files, totalMatches: files.length, truncated: false }
   },
   pathsExist: async (paths) => paths.map((p) => p in FILES),
-  readFile: async (p) => (p in FILES ? { content: FILES[p] } : null)
+  readFile: async (p) => (p in FILES ? { content: FILES[p] } : null),
+  listDir: listDirOf(FILES)
 }
 
 /** Builds a request for the last `symbol` of 1-based `line`, with fresh resolver caches. */
@@ -209,6 +227,74 @@ describe('Python import bindings come from the syntax tree', () => {
     const lines = ['from app import utils', 'utils.run()']
     expect(await resolveAt('app/main.py', lines, 2, 'utils')).toEqual(['app/utils.py:1'])
     expect(await hoverAt('app/main.py', lines, 2, 'utils')).toBeNull()
+  })
+
+  it.each([
+    ['from app import settings as cfg', 'cfg.DEBUG', 'cfg', 'app/settings.py:1'],
+    ['import widget', 'widget.VALUE', 'widget', 'widget/__init__.py:1'],
+    ['from other import config as cfg', 'cfg()', 'cfg', 'other/impl.py:3'],
+    ['from starpkg import sub', 'sub.VALUE', 'sub', 'starpkg/sub.py:1'],
+    ['from selfpkg import name', 'name.VALUE', 'name', 'selfpkg/name.py:1']
+  ])('resolves Python absolute import binding: %s', async (statement, usage, name, target) => {
+    expect(await resolveAt('main.py', [statement, usage], 2, name)).toEqual([target])
+  })
+
+  it('keeps a package declaration available for hover when a submodule shares its name', async () => {
+    const lines = ['from app.pkg import helper', 'helper()']
+    expect((await hoverAt('main.py', lines, 2, 'helper'))?.locationLabel).toBe(
+      'app/pkg/__init__.py:1'
+    )
+  })
+
+  it('does not take a case-insensitive alias of a Python submodule for the submodule', async () => {
+    const files: Record<string, string> = {
+      '/repo/casepkg/__init__.py': '',
+      '/repo/casepkg/Sub.py': 'VALUE = 1\n',
+      '/repo/casepkg/Inner/__init__.py': 'VALUE = 2\n'
+    }
+    const onDisk = (p: string): string | undefined =>
+      Object.keys(files).find((filePath) => filePath.toLowerCase() === p.toLowerCase())
+    const caseInsensitiveHost: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map((p) => onDisk(p) !== undefined),
+      readFile: async (p) => {
+        const filePath = onDisk(p)
+        return filePath ? { content: files[filePath] } : null
+      },
+      listDir: listDirOf(files)
+    }
+    const resolveOnCaseInsensitiveHost = async (statement: string, name: string) => {
+      const request = requestAt('main.py', [statement, `${name}.VALUE`], 2, name)
+      const results = await resolveSymbolDefinitions(request, caseInsensitiveHost)
+      return results.map((r) => `${r.relativePath}:${r.line}`)
+    }
+    expect(await resolveOnCaseInsensitiveHost('from casepkg import sub', 'sub')).toEqual([])
+    expect(await resolveOnCaseInsensitiveHost('from casepkg import inner', 'inner')).toEqual([])
+    expect(await resolveOnCaseInsensitiveHost('from casepkg import Sub', 'Sub')).toEqual([
+      'casepkg/Sub.py:1'
+    ])
+  })
+
+  it('selects a Python submodule when the package __init__.py is too large to parse', async () => {
+    const files: Record<string, string> = {
+      '/repo/bigpkg/__init__.py': `VALUE = 1\n${'# padding\n'.repeat(MAX_PARSE_BYTES / 10)}`,
+      '/repo/bigpkg/sub.py': 'VALUE = 2\n'
+    }
+    const largeInitHost: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      readFile: async (p) => (p in files ? { content: files[p] } : null),
+      listDir: listDirOf(files)
+    }
+    const request = requestAt('main.py', ['from bigpkg import sub', 'sub.VALUE'], 2, 'sub')
+    const results = await resolveSymbolDefinitions(request, largeInitHost)
+    expect(results.map((r) => `${r.relativePath}:${r.line}`)).toEqual(['bigpkg/sub.py:1'])
+  })
+
+  it('does not resolve a child module outside the imported package base', async () => {
+    expect(
+      await resolveAt('main.py', ['from scoped import nested', 'nested.VALUE'], 2, 'nested')
+    ).toEqual([])
   })
 
   it('resolves relative submodule imports (`from . import`, `from .. import`)', async () => {
