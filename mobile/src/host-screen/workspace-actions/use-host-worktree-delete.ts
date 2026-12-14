@@ -1,9 +1,22 @@
 import { useCallback, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import { translate } from '../../i18n/mobile-i18n'
+
+export function removeHostErrorMessage(unavailable: boolean): string {
+  return unavailable
+    ? translate(
+        'host.removalRefusal.useAppHostList',
+        'Remove this host from the host list in the Orca app.'
+      )
+    : translate(
+        'hostScreen.worktreeActions.removeHostFailed',
+        'Could not remove host. Please try again.'
+      )
+}
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { persistOrcaHookTrustApproval } from '../../new-workspace/creation/setup-hook-trust'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { requestWorktreeRemove } from './worktree-remove-request'
 import { removeWorktreeRow } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -85,7 +98,6 @@ export function useHostWorktreeDelete(args: {
       try {
         const result = await requestWorktreeRemove(clients.rowClient, item, hooks)
         if (result.accepted) {
-          triggerSuccess()
           return
         }
         triggerError()
@@ -178,6 +190,8 @@ export function useHostWorktreeDelete(args: {
     async (item: Worktree) => {
       const rowClient = clientForRow(item)
       if (client && rowClient) {
+        // The confirm press; the row hides at once, so a later success would buzz on nothing.
+        triggerMediumImpact()
         await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
       }
     },
@@ -209,7 +223,14 @@ export function useHostWorktreeDelete(args: {
         })
       } catch (error) {
         restoreRow(request.item)
-        setActionError(error instanceof Error ? error.message : 'Failed to trust archive script.')
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : translate(
+                'hostScreen.worktreeDelete.trustArchiveScriptFailed',
+                'Failed to trust archive script.'
+              )
+        )
         return
       }
       await removeWorktree(

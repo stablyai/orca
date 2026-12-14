@@ -138,25 +138,35 @@ export function applyWebSessionTabsSnapshotOperations(
   operations: readonly DecidedWebSessionTabsSnapshotOperation[],
   changedAgentPaneKeys?: Set<string>
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  let nextState = state
+  const nextState = { ...state }
+  const batchContext: WebSessionTabsBatchContext = {
+    changedAgentPaneKeys,
+    changedRecords: new Set(),
+    openFilesIndex: null
+  }
   let mergedPatch: Partial<WebSessionTabsSyncState> = {}
   for (const { environmentId, snapshot, decision } of operations) {
     if (!decision.apply) {
       continue
     }
-    const patch = applyWebSessionTabsSnapshot(
+    const patch = applyWebSessionTabsSnapshotWithContext(
       nextState,
       snapshot,
       environmentId,
       undefined,
-      undefined,
-      changedAgentPaneKeys
+      batchContext
     )
     if (patch === nextState) {
       continue
     }
     mergedPatch = { ...mergedPatch, ...patch }
-    nextState = { ...nextState, ...patch }
+    Object.assign(nextState, patch)
   }
+  const mutableMergedPatch = mergedPatch as Record<string, unknown>
+  const mutableNextState = nextState as unknown as Record<string, unknown>
+  for (const recordKey of batchContext.changedRecords) {
+    mutableMergedPatch[recordKey] = mutableNextState[recordKey]
+  }
+  publishPresentationRecords(batchContext, mergedPatch)
   return Object.keys(mergedPatch).length === 0 ? state : mergedPatch
 }

@@ -1,0 +1,38 @@
+---
+title: Managed Configuration (MDM)
+description: Configure Orca Desktop, orcad, and the Orca CLI via OS-level managed policies on macOS, Windows, and Linux.
+---
+
+By default, Orca is local-first and sign-in is optional. Administrators can optionally deploy a read-only OS-level managed configuration via MDM (Jamf Pro, Kandji, Microsoft Intune, Fleet, Group Policy, or Linux `/etc`) to disable telemetry or require signing in with an approved organization.
+
+Unmanaged machines are unaffected and keep Orca's default local-first behavior.
+
+## Policy locations
+
+| Platform    | Location                                                                                       |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| **macOS**   | `/Library/Managed Preferences/com.stablyai.orca.plist` (preference domain `com.stablyai.orca`) |
+| **Windows** | `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\StablyAI\Orca`                                           |
+| **Linux**   | `/etc/orca/managed-policy.json` (owned by `root:root`, mode `0644`, no symlinks)               |
+
+## Configuration keys
+
+| Key                 | Type                                 | Default                            | Behavior                                                                                                  |
+| ------------------- | ------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `requireSignIn`     | Boolean (or DWORD `1`)               | `true` when `allowedOrgIds` is set | Requires signing in with an approved organization before using Orca Desktop, `orcad`, or `orca` CLI.      |
+| `allowedOrgIds`     | `string[]` or comma-separated string | _Optional_                         | Restricts sign-in and organization switching to specific organization IDs (`org_...`).                    |
+| `ssoDomainHint`     | Hostname string                      | _Optional_                         | Passed as `domain_hint` during sign-in to route directly to your identity provider.                       |
+| `offlineGraceHours` | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline before requiring an online refresh.                 |
+| `disableTelemetry`  | Boolean (or DWORD `1`)               | `false`                            | Forces desktop telemetry off regardless of local settings. Works standalone or alongside `requireSignIn`. |
+
+Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` are both accepted).
+
+## Security model
+
+- **Fail-closed:** If an OS managed policy exists but is malformed, symlinked, or unreadable, Orca locks with a policy error rather than falling back to unmanaged mode.
+- **Endpoint pinning:** On packaged builds with an active managed policy, `ORCA_CLOUD_*` environment overrides are ignored.
+- **Full-surface gating:** While non-compliant, Orca blocks the workspace shell, direct PTY IPC, and non-auth `orcad` / CLI RPCs.
+
+## Deploying with Orca Cloud
+
+Teams using Orca Cloud can download pre-filled macOS `.mobileconfig` profiles, Windows `Orca.admx` / `Orca.adml` templates, `.reg` files, and Linux `managed-policy.json` configs—along with step-by-step Jamf, Kandji, Intune, Group Policy, and verification instructions—from **Orca Cloud Console → Settings → Enterprise → Device management (MDM)**.

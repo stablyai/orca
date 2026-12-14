@@ -49,14 +49,18 @@ function isMissingPathError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+export type RebindingFileChangeType = 'create' | 'update' | 'delete'
+
 export function watchFileAcrossReplacement(
   path: string,
-  onChange: () => void,
-  onError: (error: Error) => void
+  onChange: (type: RebindingFileChangeType) => void,
+  onError: (error: Error) => void,
+  options?: { deferInitialBind?: boolean }
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
   let boundIdentity: string | null = null
   let lastSeen: FileSnapshot | null = null
+  let seeded = !options?.deferInitialBind
   let closed = false
   let refreshing: Promise<void> | null = null
   let refreshAgain = false
@@ -115,11 +119,11 @@ export function watchFileAcrossReplacement(
     }
   }
 
-  const readSnapshot = async (): Promise<FileSnapshot | null> => {
+  const readSnapshot = async (): Promise<FileSnapshot | null | 'unreadable'> => {
     try {
       return fileSnapshot(await stat(path, { bigint: true }))
-    } catch {
-      return null
+    } catch (error) {
+      return isMissingPathError(error) ? null : 'unreadable'
     }
   }
 
@@ -128,7 +132,21 @@ export function watchFileAcrossReplacement(
     if (closed) {
       return
     }
-    const changed = current?.identity !== lastSeen?.identity || current?.stamp !== lastSeen?.stamp
+    if (!seeded) {
+      seeded = true
+      if (current !== 'unreadable') {
+        lastSeen = current
+        if (current) {
+          bind(current.identity)
+        }
+      }
+      return
+    }
+    if (current === 'unreadable') {
+      return
+    }
+    const previous = lastSeen
+    const changed = current?.identity !== previous?.identity || current?.stamp !== previous?.stamp
     lastSeen = current
     if (current?.identity !== boundIdentity) {
       unbind()
@@ -139,7 +157,9 @@ export function watchFileAcrossReplacement(
     }
     if (changed) {
       coalesceMs = EVENT_COALESCE_MS
-      onChange()
+      const changeType: RebindingFileChangeType =
+        previous === null ? 'create' : current === null ? 'delete' : 'update'
+      onChange(changeType)
     }
   }
 
@@ -159,10 +179,14 @@ export function watchFileAcrossReplacement(
     return refreshing
   }
 
-  try {
-    lastSeen = fileSnapshot(statSync(path, { bigint: true }))
-    bind(lastSeen.identity)
-  } catch {}
+  if (options?.deferInitialBind) {
+    void refresh()
+  } else {
+    try {
+      lastSeen = fileSnapshot(statSync(path, { bigint: true }))
+      bind(lastSeen.identity)
+    } catch {}
+  }
 
   return {
     refresh,

@@ -4,7 +4,13 @@ import { botLinearWorkspaces, botSlackApps, type Bot } from '../bot-types'
 import { CONNECTOR_OFFER_NAMES, type ConnectorOfferSource } from './bot-connector-offer'
 import type { GoogleAccountView, GoogleServiceReadiness } from '../google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../google/google-scopes'
-import { googleBotConnectState, type GoogleHostConnect } from '../google/google-bot-connect-state'
+import { botGoogleConnectState, type GoogleHostConnect } from '../google/google-bot-connect-state'
+import {
+  botGoogleAccess,
+  botGoogleDefault,
+  googleEmailKey,
+  type GoogleDefaultRead
+} from '../google/google-bot-accounts'
 
 export type BotConnectorService = {
   source: ConnectorOfferSource
@@ -12,6 +18,7 @@ export type BotConnectorService = {
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
   signedIn: boolean
+  connectionUnknown?: true
   /** The one line to tell the owner when it isn't signed in. */
   gap?: string
   /** Connected to Orca Cloud, which wakes the bot there. */
@@ -33,21 +40,32 @@ export type BotConnectorsView = {
   workspacesNote?: string
 }
 
-export const GH_SIGNED_OUT = 'Run `gh auth login` on this computer.'
+/** The GitHub line while gh is signed out: on a headless Orca server, by its name (orcaSignInServer). */
+export function ghSignedOutGap(server: string | null): string {
+  return server
+    ? `gh is signed out on ${server}. Ask your owner to run \`gh auth login\` on ${server}.`
+    : 'gh is signed out on this computer. Ask your owner to run `gh auth login` here.'
+}
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
+export const GH_UNREAD =
+  "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
 export const LINEAR_NO_KEY =
   'Connect Linear to your bot, or add a Linear API key in Settings › Integrations.'
 
 // linear: a Linear API key or a Connect Linear login on this computer.
 // google: the Google accounts connected on this computer; absent from hosts that report none.
 // googleApp: whether this computer has a Google app (client) to sign in with.
-// googleDefault: the account a call without --account uses.
+// googleDefault: this computer's default as the host reads it: an account, none, or unreadable.
+// gh: absent when gh's sign-in couldn't be read (a timeout, a locked keyring), so it isn't called signed out.
+// server: this host's name when it is a headless Orca server; null on a computer with Orca's window.
 export type LocalSignIns = {
-  gh: 'signed-in' | 'signed-out' | 'missing'
+  gh?: 'signed-in' | 'signed-out' | 'missing'
+  server?: string | null
+  cloudFailure?: string
   linear: boolean
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
-  googleDefault?: string | null
+  googleDefault?: GoogleDefaultRead
 }
 
 const OFFER_GOOGLE = '`orca bot connectors --offer google`'
@@ -67,25 +85,32 @@ const GOOGLE_STATES: Record<GoogleServiceReadiness['state'], string> = {
 
 /** Google's row: the owner's accounts on this computer, if the owner turned Google on for this bot. */
 function googleService(
-  bot: Pick<Bot, 'google'>,
-  accounts: readonly GoogleAccountView[],
+  bot: Pick<Bot, 'google' | 'googleAccounts'>,
+  hostAccounts: readonly GoogleAccountView[],
   app: boolean,
-  defaultAccount: string | null
+  computerDefault: GoogleDefaultRead
 ): BotConnectorService {
-  const connected = accounts.filter((account) => account.status === 'connected')
-  const { allowed, host } = googleBotConnectState({
-    allowed: bot.google === true,
+  // Only the accounts the bot may use, and the default its calls without --account go to: the
+  // host's rule, so an unreadable default marks none.
+  const { allowed, host, accounts } = botGoogleConnectState(bot, {
     client: app,
-    accounts
+    accounts: hostAccounts
   })
+  const read = botGoogleDefault(botGoogleAccess(bot), computerDefault)
+  const defaultAccount = 'email' in read ? read.email : null
+  const isDefault = (account: GoogleAccountView): boolean =>
+    defaultAccount !== null && googleEmailKey(account.email) === defaultAccount
+  const connected = accounts.filter((account) => account.status === 'connected')
   const gap = !allowed
     ? `Run ${OFFER_GOOGLE} to ask your owner.`
     : host === 'connected'
       ? undefined
-      : GOOGLE_HOST_GAPS[host]
+      : accounts.length === 0 && hostAccounts.length > 0
+        ? `None of the Google accounts on this computer is chosen for you; ${OFFER_GOOGLE} asks your owner.`
+        : GOOGLE_HOST_GAPS[host]
   // A signed-out default stays listed: calls without --account still go to it, and fail.
   const signedOutDefault = accounts.find(
-    (account) => account.email === defaultAccount && account.status !== 'connected'
+    (account) => isDefault(account) && account.status !== 'connected'
   )
   const detail = [
     ...(signedOutDefault
@@ -93,7 +118,7 @@ function googleService(
       : []),
     ...connected.map(
       (account) =>
-        `${account.email}${account.email === defaultAccount ? ' (default)' : ''}: ${account.services
+        `${account.email}${isDefault(account) ? ' (default)' : ''}: ${account.services
           .map(
             (service) =>
               `${GOOGLE_SERVICE_INFO[service.service].label} ${GOOGLE_STATES[service.state]}`
@@ -121,17 +146,21 @@ export type CloudSource = { source: string; approveUrl?: string }
 
 /**
  * Each service's row, from the bot's links and what this computer is signed in to. `cloud`: Orca
- * Cloud's sources, when it answered; without them, the Slack app this computer set up stands.
+ * Cloud's sources, when it answered; a local app record alone does not confirm an install.
  */
 export function botConnectorServices(
-  bot: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'google'>,
+  bot: Pick<
+    Bot,
+    'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'google' | 'googleAccounts'
+  >,
   local: LocalSignIns,
   cloud?: readonly CloudSource[]
 ): BotConnectorService[] {
   const hasApp = botSlackApps(bot).length > 0
   const cloudSlack = cloud?.find((entry) => entry.source === 'slack')
   // A created app whose install Slack refused or nobody finished is not connected.
-  const slack = cloud ? cloudSlack !== undefined : hasApp
+  const slack = cloudSlack !== undefined
+  const slackUnknown = hasApp && cloud === undefined
   return [
     {
       source: 'github',
@@ -140,7 +169,14 @@ export function botConnectorServices(
       signedIn: local.gh === 'signed-in',
       ...(local.gh === 'signed-in'
         ? {}
-        : { gap: local.gh === 'missing' ? GH_MISSING : GH_SIGNED_OUT }),
+        : {
+            gap:
+              local.gh === 'missing'
+                ? GH_MISSING
+                : local.gh === 'signed-out'
+                  ? ghSignedOutGap(local.server ?? null)
+                  : GH_UNREAD
+          }),
       wakes: bot.github !== null
     },
     {
@@ -156,12 +192,28 @@ export function botConnectorServices(
       tool: 'orca slack',
       actsAs: 'bot',
       signedIn: slack,
-      ...(slack ? {} : { gap: hasApp ? SLACK_NOT_INSTALLED : SLACK_NO_APP }),
+      ...(slackUnknown ? { connectionUnknown: true as const } : {}),
+      ...(slack
+        ? {}
+        : {
+            gap: slackUnknown
+              ? (local.cloudFailure ?? 'Try again.')
+              : hasApp
+                ? SLACK_NOT_INSTALLED
+                : SLACK_NO_APP
+          }),
       wakes: slack,
       ...(cloudSlack?.approveUrl ? { approveUrl: cloudSlack.approveUrl } : {})
     },
     ...(local.google
-      ? [googleService(bot, local.google, local.googleApp === true, local.googleDefault ?? null)]
+      ? [
+          googleService(
+            bot,
+            local.google,
+            local.googleApp === true,
+            local.googleDefault ?? { email: null }
+          )
+        ]
       : [])
   ]
 }
@@ -169,11 +221,16 @@ export function botConnectorServices(
 function serviceLines(service: BotConnectorService, botName: string): string[] {
   const name = CONNECTOR_OFFER_NAMES[service.source]
   const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
-  const state = service.signedIn
-    ? service.actsAs === 'bot'
-      ? 'Connected.'
-      : 'Signed in.'
-    : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
+  const state = service.connectionUnknown
+    ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
+    : service.signedIn
+      ? service.actsAs === 'bot'
+        ? 'Connected.'
+        : 'Signed in.'
+      : // GitHub's signed-out line says so itself.
+        service.source === 'github' && service.gap !== GH_MISSING
+        ? (service.gap ?? '')
+        : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
   const wakes =
     service.source === 'slack' || service.source === 'google'
       ? null

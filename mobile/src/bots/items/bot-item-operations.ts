@@ -14,6 +14,7 @@ import type {
   BotItemCommentSkill,
   BotItemStatus
 } from '../../../../src/shared/bots/bot-items'
+import { botItemStatusFields } from '../../../../src/shared/bots/bot-item-status-fields'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
@@ -100,11 +101,21 @@ export type BotItemRead<T> =
 export async function readBotItems(
   client: RpcClient,
   botId: string,
-  { chatIds, ...page }: { chatIds?: readonly string[] | null; closedCursor?: string } = {}
+  {
+    chatIds,
+    ...page
+  }: { chatIds?: readonly string[] | null; closedCursor?: string; closedOnly?: boolean } = {}
 ): Promise<BotItemRead<BotItemsListRead>> {
   try {
     const answer = readHostMethodReply(
-      await itemsList.request(client, { botId, ...page, ...botItemsChatScope(chatIds ?? null) }),
+      await itemsList.request(client, {
+        botId,
+        // Rows need no description, done means or close note: the item page reads its own. A host
+        // before it ignores this and answers whole.
+        summary: true,
+        ...page,
+        ...botItemsChatScope(chatIds ?? null)
+      }),
       itemsList.interpret
     )
     return answer.kind === 'answered'
@@ -139,9 +150,21 @@ export async function readBotItem(
   }
 }
 
-/** Moves the bot's one seen mark, so the desktop and the phone agree on what is new. */
-export function markBotItemsOpened(client: RpcClient, botId: string): void {
-  void itemsOpened.request(client, { botId }).catch(() => {})
+const ItemsOpenedReply = z.object({ seenEventId: z.string().optional() })
+
+/** Moves the bot's one seen mark, so the desktop and the phone agree on what is new; the mark it moved
+ *  to, or null when the host doesn't say (an older one) or the call failed. */
+export async function markBotItemsOpened(client: RpcClient, botId: string): Promise<string | null> {
+  try {
+    const answer = readHostMethodReply(
+      await itemsOpened.request(client, { botId }),
+      itemsOpened.interpret
+    )
+    const reply = answer.kind === 'answered' ? ItemsOpenedReply.safeParse(answer.value) : null
+    return reply?.success ? (reply.data.seenEventId ?? null) : null
+  } catch {
+    return null
+  }
 }
 
 /** How an owner write went: `unknown` when the connection dropped after sending, so it may have landed. */
@@ -180,6 +203,8 @@ export function commentOnBotItem(
     /** The ask the comment answers; `plain`: it answers none. */
     questionId?: string
     plain?: boolean
+    /** The ask's lines this answer skips. */
+    skipped?: readonly number[]
   } = {}
 ): Promise<BotItemWriteOutcome> {
   return write(async () => {
@@ -192,7 +217,8 @@ export function commentOnBotItem(
         ...(extra.requestId ? { requestId: extra.requestId } : {}),
         ...(extra.skills?.length ? { skills: [...extra.skills] } : {}),
         ...(extra.questionId ? { questionId: extra.questionId } : {}),
-        ...(extra.plain ? { plain: true } : {})
+        ...(extra.plain ? { plain: true } : {}),
+        ...(extra.skipped?.length ? { skipped: [...extra.skipped] } : {})
       },
       { failWhenDisconnected: true }
     )
@@ -210,16 +236,14 @@ export function setBotItemsStatus(
   client: RpcClient,
   uids: readonly string[],
   status: BotItemStatus,
-  note?: string
+  note: string | undefined,
+  /** The host advertises BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY. */
+  cancelTakesNoReason: boolean
 ): Promise<BotItemWriteOutcome> {
   return write(async () => {
     const reply = await itemsStatus.request(
       client,
-      {
-        items: [...uids],
-        status,
-        ...(note ? (status === 'waiting' ? { note } : { reason: note }) : {})
-      },
+      { items: [...uids], ...botItemStatusFields(status, note, cancelTakesNoReason) },
       { failWhenDisconnected: true }
     )
     try {

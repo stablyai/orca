@@ -1,7 +1,7 @@
+import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
-import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import {
   claudeAccountBindingUnavailable,
   claudeProfileSetupFailed
@@ -11,6 +11,22 @@ import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/cla
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { installedClaudeAccountBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
+import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+
+/** A WSL host has no local router; its desktop sends the profile pointer for every account choice. */
+export async function followsDesktopClaudeSelection(
+  overlay: Record<string, string> | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  return (
+    Boolean(overlay?.[CLAUDE_PROFILE_POINTER_ENV]) &&
+    env[ORCAD_WSL_HOST_ENV] === '1' &&
+    (await isWslGuestProcessAsync(env, platform))
+  )
+}
 
 /** The account a launch runs under is its project's bound account, else the current selection;
  *  the receipt records what it used. */
@@ -18,6 +34,7 @@ export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
+  followDesktopSelection = false,
   workspaceId?: string
 ): Promise<ClaudeAccountRecipe> {
   const binding = installedClaudeAccountBinding(workspaceId)
@@ -25,7 +42,8 @@ export async function prepareClaudeLaunchAccount(
     if (binding) {
       throw claudeAccountBindingUnavailable()
     }
-    return { route: 'system', home: recordHome, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
+    return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
   if (binding) {
     return prepareBoundClaudeLaunch(router, binding, env)
@@ -51,6 +69,7 @@ export async function withClaudeLaunchAccountPin(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
+  followDesktopSelection = false,
   workspaceId?: string
 ): Promise<Record<string, string>> {
   const home = router
@@ -61,7 +80,9 @@ export async function withClaudeLaunchAccountPin(
         purpose: 'identity',
         getClaudeConfigDirectory: () => router.systemDefaultHome()
       })
-    : recordHome
+    : followDesktopSelection
+      ? defaultClaudeConfigDir(env)
+      : recordHome
   return { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
 }
 

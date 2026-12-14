@@ -4,16 +4,22 @@ import { nativeChatDockedTaskList } from '../../../../../../shared/native-chat/i
 import { NativeChatTaskList } from './NativeChatTaskList'
 
 export function NativeChatDockedTaskList({
-  messages
+  messages,
+  turnKeys
 }: {
+  /** Rows as of their last change other than a streaming reply's text, so the list holds while
+   *  a reply streams. */
   messages: readonly NativeChatMessage[]
+  /** Each row's turn, by index into `messages`. */
+  turnKeys: readonly (string | undefined)[]
 }): React.JSX.Element | null {
-  const list = useMemo(() => nativeChatDockedTaskList(messages), [messages])
+  const list = useMemo(() => nativeChatDockedTaskList(messages, turnKeys), [messages, turnKeys])
   if (!list) {
     return null
   }
   return (
-    <div className="shrink-0 px-3 pb-2 sm:px-4">
+    // Under the worker chip, which sits on the transcript's end, the list keeps the dock's 8px gap.
+    <div className="shrink-0 px-3 pb-2 sm:px-4 [:is([data-native-chat-worker-dock],[data-native-chat-worker-chip-slot]):has([data-native-chat-background-tasks])+&]:pt-2">
       <div className="mx-auto w-full max-w-(--chat-content-max-width)">
         <NativeChatTaskList list={list} presentation="composer" />
       </div>

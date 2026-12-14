@@ -1,6 +1,7 @@
 import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 import { activeDispatchOwnsAddressSql } from '../runs/run-coordinator-mail-routing'
 
 export function hasUndeliveredDirectMessageForRun(
@@ -89,6 +90,11 @@ export function routeDirectMessagePage(
         .run(...page.map((row) => row.id))
     }
     this.db.exec('COMMIT')
+    noteRoutedMessagesToRunMailbox(
+      this,
+      mailboxHandle,
+      page.map((row) => row.id)
+    )
     return {
       routedCount: Number(result.changes),
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
@@ -165,6 +171,11 @@ export function routeUnreadDispatchMailboxToRunMailbox(
       )
       .run(`run:${runId}`, runId, dispatchMailbox, ...page.map((row) => row.id))
     this.db.exec('COMMIT')
+    noteRoutedMessagesToRunMailbox(
+      this,
+      `run:${runId}`,
+      page.map((row) => row.id)
+    )
     return {
       routedCount: Number(result.changes),
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,

@@ -1,20 +1,23 @@
+import { useId } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
+import { useProfileCookieClear } from './use-profile-cookie-clear'
+import type { BrowserSessionHostOption } from './browser-session-host-selection'
+import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { Plus } from 'lucide-react'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { Switch } from '../../../ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
-
-type BrowserSessionHostOption = {
-  id: ExecutionHostId
-  label: string
-  detail: string
-}
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
+import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 
 type BrowserSessionCookiesSectionProps = {
   defaultProfile: BrowserSessionProfile | undefined
@@ -28,6 +31,8 @@ type BrowserSessionCookiesSectionProps = {
   onSelectHost: (hostId: ExecutionHostId) => void
   onSelectDefaultProfile: () => void
   onSelectProfile: (profileId: string) => void
+  suggestSignInImport: boolean
+  onToggleSuggestSignInImport: () => void
 }
 
 export function BrowserSessionCookiesSection({
@@ -41,9 +46,12 @@ export function BrowserSessionCookiesSection({
   onAddProfile,
   onSelectHost,
   onSelectDefaultProfile,
-  onSelectProfile
+  onSelectProfile,
+  suggestSignInImport,
+  onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const hostId = useId()
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
   )
@@ -53,6 +61,38 @@ export function BrowserSessionCookiesSection({
     activeProfile?.label
   )
   const selectedHost = hostOptions.find((host) => host.id === selectedHostId) ?? hostOptions[0]
+  const parsedSelectedHost = parseExecutionHostId(selectedHost?.id)
+  const sshRoute =
+    parsedSelectedHost?.kind === 'ssh' && selectedHost
+      ? { sshTargetId: parsedSelectedHost.targetId, hostLabel: selectedHost.label }
+      : null
+  const importDestinationRoute =
+    parsedSelectedHost?.kind === 'ssh' && selectedHost
+      ? ({
+          kind: 'ssh',
+          sshTargetId: parsedSelectedHost.targetId,
+          hostLabel: selectedHost.label
+        } as const)
+      : parsedSelectedHost?.kind === 'runtime' && selectedHost
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel: selectedHost.label,
+            environmentId: parsedSelectedHost.environmentId
+          } as const)
+        : ({ kind: 'local' } as const)
+  const profileCookieClear = useProfileCookieClear(
+    selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },
+    activeProfileId,
+    translateBrowserSessionProfileLabel(
+      activeProfile?.label || (activeProfileId === 'default' ? 'Default' : 'Browser profile'),
+      activeProfileId,
+      t
+    )
+  )
+  const activeProfileRefreshing = useIsCookieRefreshActive({
+    profileId: activeProfileId,
+    destinationRoute: importDestinationRoute
+  })
   return (
     <SearchableSetting
       id="browser-session-cookies"
@@ -61,33 +101,11 @@ export function BrowserSessionCookiesSection({
         'auto.components.settings.BrowserPane.aa1074bfe9',
         'Manage browser profiles and import cookies from Chrome, Edge, Comet, or other browsers.'
       )}
-      keywords={[
-        ...translateSearchKeyword(
-          'auto.components.settings.browser.search.8a489aab8d',
-          'google',
-          undefined,
-          t
-        ),
-        ...translateSearchKeyword(
-          'browser.googleCookieClear.signInKeyword',
-          'sign-in',
-          undefined,
-          t
-        ),
-        'cookies',
-        'session',
-        'import',
-        'auth',
-        'login',
-        'chrome',
-        'edge',
-        'arc',
-        'profile'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('sessionCookies')}
       className="space-y-3 py-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{t('auto.components.settings.BrowserPane.ddd634b250', 'Session & cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -107,13 +125,13 @@ export function BrowserSessionCookiesSection({
       {hostOptions.length > 1 ? (
         <div
           data-settings-row=""
-          className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border/70 px-3 py-2"
         >
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-xs">
+          <div className="min-w-0 grow basis-32 space-y-0.5">
+            <Label htmlFor={hostId}>
               {t('auto.components.settings.BrowserPane.5e19a692f7', 'Host')}
             </Label>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="wrap-anywhere text-2xs text-muted-foreground">
               {selectedHost?.detail ??
                 t(
                   'auto.components.settings.BrowserPane.6480776a03',
@@ -125,13 +143,17 @@ export function BrowserSessionCookiesSection({
             value={selectedHostId}
             onValueChange={(value) => onSelectHost(value as ExecutionHostId)}
           >
-            <SelectTrigger size="sm" className="max-w-48">
+            <SelectTrigger id={hostId} size="sm" className="max-w-[min(100%,12rem)]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
               {hostOptions.map((host) => (
                 <SelectItem key={host.id} value={host.id}>
-                  {host.label}
+                  {host.kind === 'ssh'
+                    ? t('browser.profileCookieClear.sshHostOption', '{{host}} (SSH)', {
+                        host: host.label
+                      })
+                    : host.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -154,7 +176,9 @@ export function BrowserSessionCookiesSection({
           importState={importState}
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
-          isDefault
+          sshRoute={sshRoute}
+          destinationRoute={importDestinationRoute}
+          clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
         />
         {nonDefaultProfiles.map((profile) => (
           <BrowserProfileRow
@@ -164,16 +188,62 @@ export function BrowserSessionCookiesSection({
             importState={importState}
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
+            sshRoute={sshRoute}
+            destinationRoute={importDestinationRoute}
+            clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
           />
         ))}
       </div>
       <div className="flex items-center justify-between gap-3 pt-3">
         <div className="min-w-0 space-y-0.5">
+          <Label htmlFor="browser-suggest-sign-in-import">
+            {t('browser.signInImport.settingLabel', 'Suggest importing logins on sign-in pages')}
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'browser.signInImport.settingDescription',
+              'When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site.'
+            )}
+          </p>
+        </div>
+        <Switch
+          id="browser-suggest-sign-in-import"
+          checked={suggestSignInImport}
+          onCheckedChange={onToggleSuggestSignInImport}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
+          <Label>{t('browser.profileCookieClear.label', 'Cookies')}</Label>
+          <p className="text-xs text-muted-foreground">{profileCookieClear.rowText}</p>
+          {profileCookieClear.available ? null : (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'browser.profileCookieClear.unavailable',
+                'Unavailable for this profile on the selected host.'
+              )}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="destructive"
+          size="xs"
+          className="shrink-0"
+          disabled={
+            !profileCookieClear.available || profileCookieClear.busy || activeProfileRefreshing
+          }
+          onClick={() => void profileCookieClear.onClick()}
+        >
+          {t('browser.profileCookieClear.action', 'Clear cookies…')}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
           <Label>{t('browser.googleCookieClear.fe3f6e1721', 'Google cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
-              'browser.googleCookieClear.explanation',
-              "Google ties its sign-ins to the browser they were made in, so Orca doesn't import Google cookies from other browsers. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in to Google again in Orca. Other sites stay signed in."
+              'browser.googleCookieClear.explanationUpdated',
+              'Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in.'
             )}
           </p>
           {googleCookieClear.available === false ? (

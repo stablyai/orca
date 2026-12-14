@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PRCheckDetail } from '../checks/check-types'
 import type { GitHubIssueTimelineItem, PRComment } from '../comments/comment-types'
 import type {
+  CheckStatus,
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRMergeMethodSettings,
@@ -25,6 +26,8 @@ export type GitHubWorkItem = {
   url: string
   labels: string[]
   updatedAt: string
+  /** Cross-repo lists merge on it; older hosts omit it. */
+  createdAt?: string
   author: string | null
   // Use API avatars for GHE logins absent on github.com (#8784). gh-pr-view omits them; UI falls back through login URL to initials.
   authorAvatarUrl?: string
@@ -33,6 +36,8 @@ export type GitHubWorkItem = {
   // Head SHA enables cached check-run requests instead of per-row gh pr checks.
   headSha?: string
   prRepo?: GitHubRepositoryIdentity
+  /** GHES API host that read this issue when its web URL may name another host. */
+  apiHost?: string
   additions?: number
   deletions?: number
   changedFiles?: number
@@ -42,11 +47,14 @@ export type GitHubWorkItem = {
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
+  checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
   mergeable?: PRMergeableState
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   maintainerCanModify?: boolean

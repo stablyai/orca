@@ -104,6 +104,12 @@ export type ComputerScreenshotStatus =
       metadata?: ComputerScreenshotMetadata
     }
 
+export type ComputerScrollPosition = {
+  axis: 'vertical' | 'horizontal'
+  before: number
+  after: number
+}
+
 export type ComputerActionMetadata = {
   path: 'accessibility' | 'synthetic' | 'clipboard'
   actionName?: string | null
@@ -112,13 +118,15 @@ export type ComputerActionMetadata = {
   targetWindowIndex?: number | null
   // Absent from providers that predate background input (Linux, older Windows and macOS helpers).
   delivery?: 'background' | 'foreground'
+  // Present when scroll observed a scroll bar before and after the action.
+  scrollPosition?: ComputerScrollPosition
   verification?: ComputerActionVerification
 }
 
 export type ComputerActionVerification =
   | {
       state: 'verified'
-      property: 'focusedText' | 'elementText' | 'selection' | 'value'
+      property: 'focusedText' | 'elementText' | 'selection' | 'value' | 'scrollPosition'
     }
   | {
       state: 'unverified'
@@ -134,6 +142,8 @@ export type ComputerActionVerification =
         | 'suspected_noop'
         // Typed or pasted text was read back and the focused field does not hold what inserting it should produce.
         | 'text_mismatch'
+        // Scroll moved the scroll bar opposite the requested direction.
+        | 'scroll_direction_mismatch'
       // Only on value_mismatch from a non-secure field; results never repeat the requested value.
       actualPreview?: string | null
     }

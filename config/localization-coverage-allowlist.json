@@ -140,6 +140,27 @@
     "count": 1
   },
   {
+    "filePath": "src/renderer/src/component-fixtures/fixture-bot-picture.tsx",
+    "kind": "object-property:error",
+    "text": "unavailable",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/component-fixtures/fixture-bot-picture.tsx",
+    "kind": "object-property:error",
+    "text": "usage-limit",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/component-fixtures/fixture-bot-picture.tsx",
+    "kind": "object-property:error",
+    "text": "timed-out",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "src/renderer/src/components/settings/appearance/chat/ChatFontFamilySetting.tsx",
     "kind": "jsx-text",
     "text": "fontFamily",
@@ -252,7 +273,7 @@
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/sidebar/workspace-card/template/card-identity-parts.tsx",
+    "filePath": "src/renderer/src/components/sidebar/workspace-card/identity/worktree-card-header-items.tsx",
     "kind": "jsx-attribute:label",
     "text": "sidebar",
     "dynamic": false,
@@ -351,6 +372,13 @@
   },
   {
     "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "kind": "object-property:label",
+    "text": "Intercom region",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-mcp-apps.ts",
     "kind": "object-property:placeholder",
     "text": "gitlab.example.com",
     "dynamic": false,
@@ -424,5 +452,21 @@
   {
     "filePath": "src/shared/bots/bot-item-ask-advice.ts",
     "reason": "Agent mail for item asks."
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
+    "kind": "jsx-text",
+    "text": "@BotFather",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Telegram account handle; the link must read exactly as it does in Telegram."
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "123456789:ABC…",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Shape of a Telegram bot token, not prose."
   }
 ]

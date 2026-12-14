@@ -57,7 +57,8 @@ export async function legacyCompanionsPresent(filename: string): Promise<boolean
  */
 export async function removeLeftoverLegacyCompanions(
   filename: string,
-  absorbedWal?: { size: string; ino?: string; mtimeNs?: string }
+  absorbedWal?: { size: string; ino?: string; mtimeNs?: string },
+  canDelete: () => boolean = () => true
 ): Promise<void> {
   if ((await legacyFilePresent(filename)) || (await legacyFilePresent(`${filename}-journal`))) {
     return
@@ -78,6 +79,9 @@ export async function removeLeftoverLegacyCompanions(
       )
     ) {
       continue
+    }
+    if (!canDelete()) {
+      return
     }
     try {
       await unlink(filename + suffix)

@@ -30,6 +30,7 @@ import {
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export type ClaudeSessionMoveCandidate = {
   ptyId: string
@@ -109,7 +110,7 @@ export function* localClaudePanes(
     getFolderWorkspace: (id) => selectFolderWorkspaces(state).find((folder) => folder.id === id),
     getProjectGroups: () => state.projectGroups
   }
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     // A bound project keeps its host terminals on its account; WSL ones follow the selection.
     const bound = claudeAccountBindingForWorkspace(worktreeId, bindings) !== null
     for (const tab of tabs) {

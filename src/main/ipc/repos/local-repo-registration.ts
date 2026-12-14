@@ -14,12 +14,14 @@ import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autode
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
+import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
 
 export async function addLocalRepoFromPath(
   store: Store,
   path: string,
   kind: 'git' | 'folder' = 'git',
-  displayName?: string
+  displayName?: string,
+  options?: { preserveExistingKind?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
@@ -29,6 +31,7 @@ export async function addLocalRepoFromPath(
   if (gitInfo && !gitInfo.isRepo) {
     return {
       error:
+        gitInfo.ownershipError ??
         (await describeWslUncAccessDenied(path, store.getSettings())) ??
         `Not a valid git repository: ${path}`
     }
@@ -36,11 +39,20 @@ export async function addLocalRepoFromPath(
 
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
+  const reopen = repoKind === 'folder' && !options?.preserveExistingKind
+  const isLocalCandidate = (repo: Repo): boolean =>
+    reopen ? getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID : !repo.connectionId
+  const reuse = async (repo: Repo) => ({
+    repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
+    alreadyExisted: true
+  })
   const existing = store
     .getRepos()
-    .find((repo) => !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === pathKey)
+    .find(
+      (repo) => isLocalCandidate(repo) && normalizeRuntimePathForComparison(repo.path) === pathKey
+    )
   if (existing) {
-    return { repo: existing, alreadyExisted: true }
+    return reuse(existing)
   }
 
   const resolvedPathKey = normalizeRuntimePathForComparison(resolvedPath)
@@ -60,7 +72,7 @@ export async function addLocalRepoFromPath(
     resolvedPath
   )
   if (existingAtRealPath) {
-    return { repo: existingAtRealPath, alreadyExisted: true }
+    return reuse(existingAtRealPath)
   }
 
   const isMainCheckout = matchLinkedWorktreeMainCheckout(gitInfo)
@@ -78,14 +90,14 @@ export async function addLocalRepoFromPath(
   })
   // Another registration can finish while icon discovery is pending.
   const raceWinner = store.getRepos().find((repo) => {
-    if (repo.connectionId) {
+    if (!isLocalCandidate(repo)) {
       return false
     }
     const repoPathKey = normalizeRuntimePathForComparison(repo.path)
     return repoPathKey === pathKey || repoPathKey === resolvedPathKey || isMainCheckout(repo)
   })
   if (raceWinner) {
-    return { repo: raceWinner, alreadyExisted: true }
+    return reuse(raceWinner)
   }
   const repo = createLocalProjectRecord({
     path: resolvedPath,

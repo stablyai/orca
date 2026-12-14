@@ -80,7 +80,8 @@ export function useIpynbCellExecution({
       for (const key of uncommittedRunKeys) {
         const run = getCellRun(filePath, key)
         const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
-        if (run && index !== -1) {
+        // Why: a cell converted to markdown/raw mid-run keeps its id but must not take code-only fields.
+        if (run && cells[index]?.kind === 'code') {
           updates.push({
             index,
             outputs: toStoredOutputs(run.outputs),

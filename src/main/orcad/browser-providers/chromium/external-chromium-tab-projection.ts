@@ -28,12 +28,14 @@ export function externalChromiumSnapshotResult(
   data: {
     refs?: Record<string, { name?: string; role?: string }>
     snapshot?: string | Record<string, unknown>
+    domFallback?: string
   },
   tab: Record<string, unknown>
 ): Record<string, unknown> {
   return {
     browserPageId: page.publicPageId,
     snapshot: data.snapshot ?? '',
+    ...(data.domFallback ? { domFallback: data.domFallback } : {}),
     refs: Object.entries(data.refs ?? {}).map(([ref, value]) => ({
       ref,
       role: value.role ?? '',

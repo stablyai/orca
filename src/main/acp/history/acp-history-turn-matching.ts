@@ -15,6 +15,8 @@ export type AcpHistoryCandidate = { source: AcpIdentifiedHistoryTurn; items: Acp
 export type AcpHistoryReadJournal = {
   /** Chat-sent turns in sequence order. */
   natives: readonly AcpNativeTurn[]
+  selfOpenedTurns: ReadonlySet<string>
+  latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
   adoptedAny: boolean
   /** Adopted rows a candidate names: record ID to sequence. */
@@ -22,7 +24,7 @@ export type AcpHistoryReadJournal = {
   /** Saved candidate turn rows and their openers. */
   item: (key: string) => AgentJournalRenderItem | null
   /** The turn a saved candidate row is placed in. */
-  placement: (key: string) => { turnItemId: string | null } | null
+  placement: (key: string) => { turnItemId: string | null; sequence: number } | null
 }
 
 /** The adopted record IDs that can stand for a replayed turn's messages. */
@@ -59,6 +61,7 @@ export function matchAcpHistoryTurns(
       continue
     }
     const owners = new Set<number>()
+    let selfOpened = Infinity
     let heldTurn: AgentJournalRenderItem | undefined
     for (const candidate of items) {
       check()
@@ -71,9 +74,12 @@ export function matchAcpHistoryTurns(
           owners.add(native)
         }
       } else if (acpHistoryHasOutput(candidate.body)) {
-        const native = nativeIndex.get(journal.placement(ownKey)?.turnItemId ?? '')
+        const placement = journal.placement(ownKey)
+        const native = nativeIndex.get(placement?.turnItemId ?? '')
         if (native !== undefined) {
           owners.add(native)
+        } else if (placement?.turnItemId && journal.selfOpenedTurns.has(placement.turnItemId)) {
+          selfOpened = Math.min(selfOpened, placement.sequence)
         }
       }
     }
@@ -88,6 +94,12 @@ export function matchAcpHistoryTurns(
       if (native !== undefined) {
         matched.set(source.turn, native)
       }
+    } else if (selfOpened < Infinity) {
+      kind.set(source.turn, 'native')
+      boundaries.set(
+        source.turn,
+        historical ? Math.min(selfOpened, historical.sequence) : selfOpened
+      )
     } else if (historical) {
       kind.set(source.turn, 'imported')
       boundaries.set(source.turn, historical.sequence)

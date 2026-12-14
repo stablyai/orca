@@ -60,7 +60,7 @@ export function codexTurnPermission(
     return {}
   }
   const state = session.permissions
-  const { approvalPolicy, approvalsReviewer, sandbox } = codexStructuredPermissionPolicy(mode)
+  const { sandbox, ...approval } = codexStructuredPermissionPolicy(mode)
   const sandboxPolicy: CodexSandboxPolicy | undefined =
     sandbox === 'read-only'
       ? { type: 'readOnly' }
@@ -73,7 +73,7 @@ export function codexTurnPermission(
   if (state && sandboxPolicy && mode !== state.acquiredMode) {
     state.launchSandboxIntact = false
   }
-  return { approvalPolicy, approvalsReviewer, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
+  return { ...approval, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
 }
 
 /** Preparation is frame-local; only the final host callback decides and synchronously writes. */

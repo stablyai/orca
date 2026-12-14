@@ -8,8 +8,11 @@ import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selecti
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home/runtime-home-service-types'
+import { claudeConfigFolderKey } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 
-export type InactiveCodexHome = { kind: 'ready'; managedHomePath: string } | { kind: 'skip' }
+export type InactiveCodexHome =
+  | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
+  | { kind: 'skip' }
 
 export type InactiveCodexAccountInfo = {
   id: string
@@ -64,11 +67,29 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
-export type GeminiCliOAuthEnabledResolver = () => boolean
+export type DeepSeekRateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
 
-export type AntigravityUsageEnabledResolver = () => boolean
+export type DeepSeekResolvedConfig = {
+  config: DeepSeekRateLimitConfig
+  error: string | null
+}
+
+export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
+export type GatedUsageProvider = ProviderRateLimits['provider']
+export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
+export type ProviderUsagePolicyContext = {
+  hasPairedViewer: boolean
+  nativeChatPreview?: boolean
+}
+export type ProviderUsagePolicyResolver = (
+  provider: GatedUsageProvider,
+  context: ProviderUsagePolicyContext
+) => ProviderUsagePolicy
 export type ActiveRateLimitProvider = ProviderRateLimits['provider']
 export type ActiveProviderState = {
   provider: ActiveRateLimitProvider
@@ -92,7 +113,9 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
-  'grok'
+  'kimi',
+  'grok',
+  'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
 // 429 Retry-After and an idle Claude login's lapsed token outlast generic expiry; keep informational quota visible.
@@ -111,12 +134,14 @@ export type InternalRateLimitState = {
   gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
-  antigravity: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {
@@ -142,7 +167,9 @@ export function toErrorMessage(error: unknown): string {
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
-  const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-  return trimmed || null
+  const trimmed = dir?.trim()
+  if (!trimmed) {
+    return null
+  }
+  return claudeConfigFolderKey(trimmed) || null
 }

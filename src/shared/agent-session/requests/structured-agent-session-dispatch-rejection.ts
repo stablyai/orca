@@ -3,6 +3,7 @@ import {
   readAgentSessionFailureFact,
   type SubmissionRejectionKind
 } from '../failures/agent-session-failure'
+import type { AgentSessionWireRefusalCode } from '../failures/agent-session-wire-refusals'
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 // Rejected proves non-delivery. The host writes printable legacy reason plus typed rejection via agentSessionFailureWords;
 // classifyDispatchRejection owns interpretation. Rejected is terminal: Retry rotates message ID because the old ID never redelivers.
@@ -69,6 +70,7 @@ const KIND_CATEGORY = {
   hostStopped: 'undelivered',
   providerStartFailed: 'startFailed',
   savedConversationMissing: 'startFailed',
+  claudeBackgroundSessionOwned: 'startFailed',
   startFailed: 'startFailed',
   notSignedIn: 'startFailed',
   cliMissing: 'startFailed',
@@ -81,8 +83,10 @@ const KIND_CATEGORY = {
   claudeAccountFolderMissing: 'startFailed',
   claudeAccountSetupFailed: 'startFailed',
   claudeAccountBindingUnavailable: 'startFailed',
+  codexSystemHomeMissing: 'startFailed',
   agentCommandNotRunnable: 'startFailed',
   runtimeNotInstalled: 'startFailed',
+  autoPermissionUnavailable: 'startFailed',
   fullAccessAsRoot: 'startFailed',
   botToolsNeedStatusHooks: 'startFailed',
   botToolsGatewayOutdated: 'startFailed',
@@ -90,8 +94,10 @@ const KIND_CATEGORY = {
   conversationOpenInTerminal: 'startFailed',
   conversationOpenElsewhere: 'startFailed',
   restartFailed: 'startFailed',
+  agentSwitchFailed: 'startFailed',
   providerRejected: 'content',
-  modelUnavailable: 'content',
+  contextFull: 'content',
+  modelUnavailable: 'startFailed',
   modelNotSelected: 'content',
   claudeEffortInvalid: 'content',
   attachmentInvalid: 'content',
@@ -115,6 +121,7 @@ const KIND_VERDICT = {
   pluginInputRequired: 'failure',
   providerStartFailed: 'failure',
   savedConversationMissing: 'failure',
+  claudeBackgroundSessionOwned: 'failure',
   startFailed: 'failure',
   notSignedIn: 'failure',
   cliMissing: 'failure',
@@ -127,8 +134,10 @@ const KIND_VERDICT = {
   claudeAccountFolderMissing: 'failure',
   claudeAccountSetupFailed: 'failure',
   claudeAccountBindingUnavailable: 'failure',
+  codexSystemHomeMissing: 'failure',
   agentCommandNotRunnable: 'failure',
   runtimeNotInstalled: 'failure',
+  autoPermissionUnavailable: 'failure',
   fullAccessAsRoot: 'failure',
   botToolsNeedStatusHooks: 'failure',
   botToolsGatewayOutdated: 'failure',
@@ -136,7 +145,9 @@ const KIND_VERDICT = {
   conversationOpenInTerminal: 'failure',
   conversationOpenElsewhere: 'failure',
   restartFailed: 'failure',
+  agentSwitchFailed: 'failure',
   providerRejected: 'failure',
+  contextFull: 'failure',
   modelUnavailable: 'failure',
   modelNotSelected: 'failure',
   claudeEffortInvalid: 'failure',
@@ -194,6 +205,60 @@ export function dispatchWasWithdrawn(
     submission?.dispatchState === 'rejected' &&
     classifyDispatchRejection(submission).category === 'withdrawn'
   )
+}
+
+const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'hostRestarted',
+  'notDelivered',
+  'providerExited',
+  'hostStopped',
+  'providerStartFailed',
+  'startFailed',
+  'accountSwitchInProgress',
+  'launchPreparationFailed',
+  'conversationOpenElsewhere',
+  'restartFailed',
+  'agentSwitchFailed',
+  'queueFull',
+  'writeFailed',
+  'hostFault'
+])
+
+const RETRYABLE_WIRE_REFUSAL_CODES: ReadonlySet<AgentSessionWireRefusalCode> = new Set([
+  'agent_session_ownership_unknown',
+  'agent_session_checkpoint_stale',
+  'execution_owner_reconciling',
+  'agent_session_owner_restart_failed',
+  'agent_session_operation_capacity'
+])
+
+/** Whether a structured-session wire refusal represents a transient start/ownership failure. */
+export function wireRefusalIsTransientStartFailure(refusal: {
+  code: AgentSessionWireRefusalCode
+}): boolean {
+  return RETRYABLE_WIRE_REFUSAL_CODES.has(refusal.code)
+}
+
+/** Whether a typed refusal fact represents a transient start/transport failure (not withdrawn, content, or permanent config). */
+export function refusalIsTransientStartFailure(rejection: unknown): boolean {
+  const kind = readAgentSessionFailureFact(rejection)?.kind
+  return isSubmissionRejectionKind(kind) && RETRYABLE_START_REJECTION_KINDS.has(kind)
+}
+
+/** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
+export function dispatchRejectedByTransientStartFailure(
+  submission:
+    | Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection' | 'handedOverAt'>
+    | undefined
+): boolean {
+  if (submission?.dispatchState !== 'rejected') {
+    return false
+  }
+  const { kind } = classifyDispatchRejection(submission)
+  if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
+    return false
+  }
+  return kind !== 'conversationOpenElsewhere' || submission.handedOverAt === undefined
 }
 
 /** Read write failure even on legacy journals that kept this marker under dispatchState unknown. */

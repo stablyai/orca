@@ -14,11 +14,13 @@ import {
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { cacheRelayLegacyAgentStatus } from '../../../shared/agent-status/transport/agent-status-legacy-relay-cache'
+import { AntigravityHookTranscriptPrefetcher } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-hook-transcript-prefetch'
 import { MAX_CACHED_PANES } from './agent-hook-cached-pane-status'
 
 /** Forward every provider; only the client knows about desktop-only owner completion. */
 export class RelayProviderHookNormalization {
   private readonly states = new Map<AgentHookSource, HookListenerState>()
+  readonly antigravityTranscriptPrefetcher = new AntigravityHookTranscriptPrefetcher()
 
   normalize(
     canonical: HookListenerState,
@@ -47,9 +49,12 @@ export class RelayProviderHookNormalization {
       ...options,
       bindingStatusByPaneKey: canonical.lastStatusByPaneKey
     })
+    if (normalized?.restatesClientRow) {
+      return normalized
+    }
     const previous = normalized ? state.lastStatusByPaneKey.get(normalized.paneKey) : undefined
     const event =
-      normalized && source === 'codex'
+      normalized && (source === 'codex' || source === 'antigravity')
         ? retainHookRootContext(
             normalized,
             previous && sameAgentStatusTerminalOwner(previous, normalized) ? previous : undefined,

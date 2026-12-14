@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -6,8 +5,17 @@ import {
   type StructuredAgentTranscriptImport
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { agentSessionRefusalError } from '../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionAccountHomePath } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomePath,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
+import {
+  antigravitySessionSlotDir,
+  resolveAntigravitySessionSlot
+} from './antigravity-session-store'
 
 /** agy keeps terminal conversations here; the host's `agy acp` reads and writes the same store. */
 const AGY_CONVERSATION_FOLDER = 'antigravity-cli'
@@ -15,21 +23,6 @@ const AGY_CONVERSATION_FOLDER = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
 const COMPACT_TRANSCRIPT = 'transcript.jsonl'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
-
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile()
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-    ) {
-      return false
-    }
-    throw error
-  }
-}
 
 function isAgyHome(path: string): boolean {
   return isAntigravityHostAccountHome({ variable: 'GEMINI_HOME', path })
@@ -54,7 +47,7 @@ const directories = directoryTranscriptImport({
     }
     const logs = join(store, 'brain', providerSessionId, '.system_generated', 'logs')
     for (const name of [FULL_TRANSCRIPT, COMPACT_TRANSCRIPT]) {
-      if (await isFile(join(logs, name))) {
+      if (await isTranscriptFile(join(logs, name))) {
         return join(logs, name)
       }
     }
@@ -90,9 +83,46 @@ export const ANTIGRAVITY_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
     }
     const full = join(dirname(admitted), FULL_TRANSCRIPT)
     // An unreadable full transcript leaves the admitted compact one.
-    return (await isFile(full).catch(() => false))
+    return (await isTranscriptFile(full).catch(() => false))
       ? ((await directories.admitTranscriptPath({ store: input.store, transcriptPath: full })) ??
           admitted)
       : admitted
   }
+}
+
+/** Looks up an Antigravity chat's transcript in its per-session slot first, falling back to canonical store. */
+export async function findAntigravitySessionTranscript(input: {
+  sessionId: string
+  providerSessionId: string
+  accountHome: AgentSessionAccountHome
+  launchEnv: NodeJS.ProcessEnv
+  dataDirectory?: string
+}): Promise<string | null> {
+  const canonicalStore = ANTIGRAVITY_TRANSCRIPT_IMPORT.conversationStore({
+    accountHome: input.accountHome,
+    launchEnv: input.launchEnv
+  })
+  const dataDir = input.dataDirectory ?? getProfileUserDataPath()
+  const geminiDir = agentSessionAccountHomePath(input.accountHome)
+  const stores = [
+    ...new Set([
+      antigravitySessionSlotDir(dataDir, input.sessionId),
+      ...(geminiDir
+        ? [resolveAntigravitySessionSlot(dataDir, input.sessionId, geminiDir).slotDir]
+        : []),
+      ...(canonicalStore ? [canonicalStore] : [])
+    ])
+  ]
+  for (const store of stores) {
+    const found = await ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript({
+      providerSessionId: input.providerSessionId,
+      store,
+      launchEnv: input.launchEnv,
+      workspaceCwd: ''
+    })
+    if (found) {
+      return found
+    }
+  }
+  return null
 }

@@ -12,7 +12,11 @@ import {
   getLinearAgentSkillNavInstallStatus
 } from '@/components/settings/navigation/agent-skill-nav-install-status'
 import { getProjectHostSetupProjectionFromState } from '../../../store/projects/project-host-setup-selector'
-import { getSettingsSectionSearchEntries, rankSettingsSearchItems } from '../search/settings-search'
+import {
+  getSettingsSectionSearchEntries,
+  rankSettingsSearchItems,
+  type SettingsSearchEntry
+} from '../search/settings-search'
 import { deriveNeededSectionIds } from '../page/settings-load-performance'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS as SCROLLBACK_PRESETS_ROWS } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { SettingsStoreModel } from '../page/use-settings-store-model'
@@ -24,6 +28,11 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
+import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
+import { useSettingsProjectTree } from './use-settings-project-tree'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+
+const EMPTY_SECTION_SEARCH_ENTRIES: SettingsSearchEntry[] = []
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
@@ -51,7 +60,11 @@ export function useSettingsNavigationModel(
   )
 
   const displayedGitUsername = model.repos[0]?.gitUsername ?? ''
-  const baseNavSections = useSettingsNavigationMetadata()
+  const baseNavSections = useSettingsNavigationMetadata(
+    model.settingsHostScope.target,
+    true,
+    model.optInOnlyExperimentRows
+  )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill
   const {
@@ -149,16 +162,25 @@ export function useSettingsNavigationModel(
       section.id === 'general' ? generalAnchorByTitle.get(entry.title) : undefined
     )
   }, [navSections])
-  const getSectionSearchEntries = (sectionId: string) => {
-    const section = navSectionById.get(sectionId)
-    return section ? getSettingsSectionSearchEntries(section) : []
-  }
+  const sectionSearchEntriesById = useMemo(
+    () =>
+      new Map(
+        navSections.map(
+          (section) => [section.id, getSettingsSectionSearchEntries(section)] as const
+        )
+      ),
+    [navSections]
+  )
+  const getSectionSearchEntries = useCallback(
+    (sectionId: string) => sectionSearchEntriesById.get(sectionId) ?? EMPTY_SECTION_SEARCH_ENTRIES,
+    [sectionSearchEntriesById]
+  )
 
   const visibleNavSections = useMemo(() => {
     const rankedSections = rankSettingsSearchItems(
       model.settingsSearchQuery,
       navSections,
-      getSettingsSectionSearchEntries
+      (section) => sectionSearchEntriesById.get(section.id) ?? EMPTY_SECTION_SEARCH_ENTRIES
     ).map(({ item }) => item)
     const visible = [...rankedSections]
     for (const [id, dirty] of [
@@ -177,6 +199,7 @@ export function useSettingsNavigationModel(
     model.hasUnsavedChatPromptChanges,
     navSectionById,
     navSections,
+    sectionSearchEntriesById,
     model.settingsSearchQuery
   ])
   const visibleSectionIds = useMemo(
@@ -219,10 +242,43 @@ export function useSettingsNavigationModel(
     ]
   )
 
+  const projectNavSections = useMemo<SettingsProjectNavSection[]>(() => {
+    const projectBySection = new Map(
+      model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
+    )
+    const getHeaderRepo = createSettingsProjectHeaderRepoLookup(model.repos)
+    return navSections.flatMap((section) => {
+      if (section.group !== 'repositories') {
+        return []
+      }
+      const project = projectBySection.get(section.id)
+      if (!project) {
+        return []
+      }
+      const repo = getHeaderRepo(project)
+      return [
+        {
+          ...section,
+          badgeColor: repo?.badgeColor,
+          repoIcon: repo?.repoIcon,
+          upstream: repo?.upstream,
+          project
+        }
+      ]
+    })
+  }, [model.repos, model.settingsProjectList, navSections])
+  const projectTree = useSettingsProjectTree({
+    repoSections: projectNavSections,
+    repos: model.repos,
+    hookSettingsGroups: model.hookSettingsGroups
+  })
+
   return {
     applyTheme,
     displayedGitUsername,
     navSections,
+    projectNavSections,
+    projectTree,
     getSectionSearchEntries,
     searchCandidates,
     visibleNavSections,

@@ -1,12 +1,13 @@
 // Daemon session folders record no owner in meta.json; their name is the session id, which embeds the worktree id.
 
 import { lstat, stat } from 'node:fs/promises'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { dirname, resolve } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import { isTerminalHistorySessionDirRecoveryProtected } from '../../daemon/history/storage/terminal-history-recovery-quarantine'
+import { isTerminalHistorySessionDirRecoveryProtectedAsync } from '../../daemon/history/storage/terminal-history-recovery-quarantine'
 
 export type SessionFolderGcOwners = {
   /** Repos only this machine hosts; only their worktrees can be proven gone by a local stat. */
@@ -52,7 +53,7 @@ export async function isSessionFolderOfGoneWorktree(
   if (
     scan.liveWorktreeIds.has(owner.worktreeId) ||
     scan.liveSessionIds.has(owner.sessionId) ||
-    isTerminalHistorySessionDirRecoveryProtected(entryPath)
+    (await isTerminalHistorySessionDirRecoveryProtectedAsync(entryPath))
   ) {
     return false
   }
@@ -81,6 +82,7 @@ async function isLocalWorktreeGone(
   if (
     !parsed ||
     !repoPath ||
+    isWslBackedPath(repoPath) ||
     !isProbeableLocalPath(parsed.worktreePath) ||
     worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
   ) {
@@ -105,7 +107,10 @@ async function isLocalWorktreeGone(
 
 /** Drive paths on Windows, absolute paths elsewhere; WSL and network shares can report ENOENT for live folders. */
 function isProbeableLocalPath(path: string): boolean {
-  return process.platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(path) : path.startsWith('/')
+  // A drive mapped into WSL is a WSL share: a probe boots its stopped distro.
+  return process.platform === 'win32'
+    ? /^[A-Za-z]:[\\/]/.test(path) && !isWslBackedPath(path)
+    : path.startsWith('/')
 }
 
 async function cachedKnownSiblingPresent(

@@ -1,5 +1,6 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
+import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
   dirtyScopes,
   isNativeChatSetupDraft,
@@ -41,6 +42,8 @@ export type AppendBeforeLoad = {
 
 export type LoadBookkeeping = {
   hydrated: boolean
+  /** Every load attempt failed, so memory may lack saved drafts a whole-record write would erase. */
+  gaveUp: boolean
   /** Sequence of the last append made before the load landed. */
   appendSequence: number
   readonly editedBeforeLoad: Set<string>
@@ -114,6 +117,7 @@ function applyLoaded(
       continue
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
+    noteRestoredNativeChatDraft(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
       scopeKey,
@@ -141,6 +145,7 @@ function retryLater(error: unknown): void {
   if (delay === undefined) {
     // Given up: what was changed meanwhile is all there is, so nothing waits on a load any more.
     load.hydrated = true
+    load.gaveUp = true
     load.editedBeforeLoad.clear()
     load.appendsBeforeLoad.clear()
     load.deletionsBeforeLoad.length = 0

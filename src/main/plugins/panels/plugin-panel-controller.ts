@@ -174,6 +174,7 @@ export class PluginPanelController {
       binding.surface,
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
+        ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
         panel: panelCaller(binding)
       }
     )

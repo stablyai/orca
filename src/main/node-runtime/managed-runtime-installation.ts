@@ -11,12 +11,12 @@ import type {
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
-  reclaimRuntimeReleases,
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
 import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
@@ -25,6 +25,8 @@ export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
   program: ManagedRuntimeProgram
   findExternal: () => Promise<boolean>
+  /** Whether this host has a build to download, known without asking the release server. */
+  hostHasBuild?: () => boolean
   /** Told the release launches resolve to each time this reads the disk; null when none is whole. */
   onRelease?: (folder: string | null) => void
   /** False while Orca shouldn't keep this copy current; absent means it should. */
@@ -42,12 +44,11 @@ type Run = { id: string; controller: AbortController; committed: boolean } & Aut
 
 let releasesRevision = 0
 /** Rises whenever an install or removal settles, so answers that read Orca's copies retire. */
-export function managedRuntimeReleasesRevision(): number {
-  return releasesRevision
-}
+export const managedRuntimeReleasesRevision = (): number => releasesRevision
 
-const releaseChangeListeners = new Set<() => void>()
-export function onManagedRuntimeReleasesChanged(listener: () => void): () => void {
+type ReleaseChangeListener = (agent: string, releaseChanged: boolean) => void
+const releaseChangeListeners = new Set<ReleaseChangeListener>()
+export function onManagedRuntimeReleasesChanged(listener: ReleaseChangeListener): () => void {
   releaseChangeListeners.add(listener)
   return () => releaseChangeListeners.delete(listener)
 }
@@ -93,7 +94,9 @@ export class ManagedRuntimeInstallation {
     const { value: operation, revision } = this.state.get()
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
-    if (fresh && this.runtime.refreshPin) {
+    // Why: a status read must not contact the release server for an agent nobody installed;
+    // Install looks the release up itself.
+    if (fresh && this.runtime.refreshPin && (await runtimeReleaseMayBePublished(this.root))) {
       await this.runtime.refreshPin().catch((error: unknown) => {
         console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
       })
@@ -102,9 +105,7 @@ export class ManagedRuntimeInstallation {
       const read = this.readInstalledFacts()
       facts = { phase, read }
       this.facts = facts
-      read.catch(() => {
-        this.facts = this.facts?.read === read ? null : this.facts
-      })
+      read.catch(() => (this.facts = this.facts?.read === read ? null : this.facts))
     }
     return {
       agent: this.agent,
@@ -137,7 +138,10 @@ export class ManagedRuntimeInstallation {
     // A pinned update this process will still run needs no Update; otherwise it does.
     const pinPending = await this.autoUpdater.pending({ source, ...installed })
     return {
-      available: pin !== null,
+      // A runtime that follows its latest release has no pin until something installed asks.
+      available:
+        pin !== null ||
+        (this.runtime.refreshPin !== undefined && this.deps.hostHasBuild?.() !== false),
       version: pin?.version ?? null,
       ...(pin && { downloadBytes: pin.archiveBytes }),
       ...installed,
@@ -246,7 +250,8 @@ export class ManagedRuntimeInstallation {
         // Reread the disk now so onRelease learns the outcome even when no client is watching.
         void this.status(false).catch(() => {})
         releasesRevision += 1
-        releaseChangeListeners.forEach((listener) => listener())
+        const releaseChanged = patch.phase === 'succeeded' || operation.kind === 'remove'
+        releaseChangeListeners.forEach((listener) => listener(this.agent, releaseChanged))
       }
     }
   }

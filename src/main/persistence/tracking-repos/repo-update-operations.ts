@@ -18,10 +18,11 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
 export type RepoUpdateMutationOperations = {
-  state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'>
+  state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
+    Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
-  scheduleSave: () => void
+  scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
   hydrateRepo: (repo: Repo) => Repo
 }
 
@@ -80,8 +81,8 @@ export class RepoUpdatePersistenceOperations {
     this.operations.syncProjectHostSetupCompatibilityState()
   }
 
-  private scheduleSave(): void {
-    this.operations.scheduleSave()
+  private scheduleSave(options?: { preservesRoutingCatalog?: boolean }): void {
+    this.operations.scheduleSave(options)
   }
 
   private hydrateRepo(repo: Repo): Repo {
@@ -141,7 +142,12 @@ export class RepoUpdatePersistenceOperations {
       return null
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
+    if (updates.kind === 'folder' && !isFolderRepo(repo)) {
+      repo.hadGitWorktreeCatalog = true
+    }
     const previousGhAccount = repo.ghAccount
+    const previousExecutionHostId = getRepoExecutionHostId(repo)
+    const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
     if (
       'executionHostId' in updates &&
@@ -280,7 +286,9 @@ export class RepoUpdatePersistenceOperations {
       delete sanitizedUpdates.workspaceCleanupPolicy
     } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
       const workspaceCleanupPolicy = normalizeRepoWorkspaceCleanupPolicy(
-        sanitizedUpdates.workspaceCleanupPolicy
+        sanitizedUpdates.workspaceCleanupPolicy,
+        repo.workspaceCleanupPolicy,
+        this.operations.state.settings?.workspaceCleanupPolicy
       )
       if (workspaceCleanupPolicy === undefined) {
         delete sanitizedUpdates.workspaceCleanupPolicy
@@ -296,9 +304,11 @@ export class RepoUpdatePersistenceOperations {
       }
     }
     Object.assign(repo, sanitizedUpdates)
+    const preservesRoutingCatalog =
+      getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
     this.bumpLocalWorktreeScanGeneration(repo.id)
     this.syncProjectHostSetupCompatibilityState()
-    this.scheduleSave()
+    this.scheduleSave(preservesRoutingCatalog ? { preservesRoutingCatalog: true } : undefined)
     return this.hydrateRepo(repo)
   }
 }
