@@ -135,9 +135,8 @@ export function markdownToDocText(markdown: string): MarkdownText {
     }
   }
   for (const line of lines) {
-    const fence = /^( *)\s*```/.exec(line)
-    if (fence) {
-      codeIndent = codeIndent ? null : new RegExp(`^ {0,${fence[1]?.length ?? 0}}`)
+    if (/^\s*```/.test(line)) {
+      codeIndent = codeIndent ? null : new RegExp(`^ {0,${line.search(/[^ ]/)}}`)
       open = false
       continue
     }
