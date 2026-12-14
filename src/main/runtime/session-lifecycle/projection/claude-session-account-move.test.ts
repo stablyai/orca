@@ -21,12 +21,11 @@ import {
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
+import {
+  committingSpawn,
+  registerBoundPty
+} from '../../terminal/layout/bind-first-pane.test-fixture'
 import * as installedRouter from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-
-// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
 
 vi.mock('../../../plugins/installation/plugin-atomic-file-write', () => ({
   writePluginFileAtomically: async () => {}
@@ -144,7 +143,7 @@ function setupRuntime(args: {
     sortOrder: 0,
     createdAt: 1
   }
-  const session: WorkspaceSessionState = {
+  let session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [WORKSPACE]: [tab] },
     terminalLayoutsByTabId: {
@@ -162,6 +161,9 @@ function setupRuntime(args: {
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
+      setWorkspaceSession: (next: WorkspaceSessionState) => {
+        session = next
+      },
       getSettings: () => ({
         claudeManagedAccounts: args.accounts,
         activeClaudeManagedAccountId: args.accounts[0]?.id ?? null
@@ -192,13 +194,13 @@ function setupRuntime(args: {
       stopped.push(ptyId)
       return true
     },
-    spawn: async ({ command, env }) => {
+    spawn: committingSpawn(runtime, async ({ command, env }) => {
       spawned.push({ command, env })
       return { id: `pty-new-${spawned.length}` }
-    },
+    }),
     getForegroundProcess: async () => 'claude'
   })
-  runtime.registerPty('pty-1', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
+  registerBoundPty(runtime, 'pty-1', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
   if (args.wsl) {
     runtime.markWsl('pty-1')
   } else {
