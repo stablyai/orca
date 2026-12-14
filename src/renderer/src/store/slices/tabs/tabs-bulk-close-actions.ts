@@ -13,7 +13,7 @@ export function createTabsBulkCloseActions(
   get: TabsSliceGet
 ): Pick<TabsSlice, 'closeUnifiedTabs' | 'closeOtherTabs' | 'closeTabsToRight' | 'closeTabsToLeft'> {
   return {
-    closeUnifiedTabs: (tabIds) => {
+    closeUnifiedTabs: (tabIds, opts) => {
       const before = get()
       const selected = new Set(tabIds)
       const workspaceIds = new Set(
@@ -27,7 +27,7 @@ export function createTabsBulkCloseActions(
           (tab) => selected.has(tab.id) && !isTabClosePending(tab.id)
         )
       )
-      const retire = editorTabsRetirement(set, get, before, tabs)
+      const retire = editorTabsRetirement(set, get, before, tabs, opts)
       for (const tab of tabs) {
         get().closeUnifiedTab(tab.id, { editorRetirementHandled: true })
       }

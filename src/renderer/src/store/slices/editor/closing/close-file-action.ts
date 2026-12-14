@@ -52,7 +52,7 @@ export function createCloseFileAction(
         const tabIds = (placementId ? (state.unifiedTabsByWorktree[placementId] ?? []) : [])
           .filter((tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType))
           .map((tab) => tab.id)
-        state.closeUnifiedTabs(tabIds)
+        state.closeUnifiedTabs(tabIds, { captureRecentlyClosed: opts?.captureRecentlyClosed })
         return
       }
       if (!owners?.size && editorContentIsReferenced(state, fileId)) {
