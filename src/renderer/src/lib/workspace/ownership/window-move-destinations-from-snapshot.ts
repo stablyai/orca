@@ -13,7 +13,7 @@ import type {
   WindowMoveDestinationsResult
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { formatWindowLabel } from './window-label'
+import { formatWindowLabelFromSnapshot } from './window-label-format'
 
 export type ResolveWindowMoveDestinationsOptions = {
   readonly hasDesktopWindowRpc: boolean
@@ -58,7 +58,7 @@ function resolveReleaseDestination(
       const described = options.describeWindow?.(parentEntry)?.trim()
       const label = described
         ? formatPeerClaimsTitle(described, parentEntry.claims)
-        : formatWindowLabel(parentKey, snapshot)
+        : formatWindowLabelFromSnapshot(parentKey, snapshot)
       return {
         kind: targetPrimary.kind,
         windowKey: parentKey,
