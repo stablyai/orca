@@ -9,10 +9,7 @@ import { refreshBotLark } from '@/lib/bot-lark-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
-import type {
-  ConnectorLarkAppStatus,
-  LarkRegion
-} from '../../../../../shared/connector-bot-lark-contract'
+import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { ConnectorSetupHeader, SignedInAs, connectorSetupFor } from '../connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
@@ -54,36 +51,42 @@ async function withBusy<T>(setBusy: (busy: boolean) => void, fn: () => Promise<T
   }
 }
 
+type PendingApprovalStep = Extract<LarkSetupStep, { kind: 'pending-admin' | 'pending-enable' }>
+
 async function probeApproval(
   hostId: Bot['hostId'],
-  target: ConnectorLarkAppStatus,
+  step: PendingApprovalStep,
   dispatch: React.Dispatch<Parameters<typeof reduceLarkSetupStep>[1]>,
   showError: boolean,
-  seqRef: React.RefObject<number>
+  stateRef: React.RefObject<{ seq: number; inFlight: boolean }>
 ): Promise<void> {
-  const seq = ++seqRef.current
-  const res = await botLarkCalls(hostId).checkApproval({ appId: target.appId })
-  if (seqRef.current !== seq) {
+  if (!showError && stateRef.current.inFlight) {
     return
   }
-  if (!res.ok) {
-    if (showError) {
-      dispatch({ type: 'error', error: res.error })
+  const seq = ++stateRef.current.seq
+  stateRef.current.inFlight = true
+  try {
+    const res = await botLarkCalls(hostId).checkApproval({ appId: step.app.appId })
+    if (stateRef.current.seq !== seq) {
+      return
     }
-    return
-  }
-  const { status, groupMsgStatus, appEnabled } = res.value
-  const current =
-    target.appEnabled === false ||
-    (target.groupMsgStatus === 'pending_admin' && target.appEnabled !== true)
-      ? 'pending_enable'
-      : target.groupMsgStatus
-  if (status !== 'auth_error' && (status === 'connected' || status !== current)) {
-    void refreshBotLark(hostId)
-    dispatch({
-      type: status,
-      app: { ...target, groupMsgStatus, ...(appEnabled !== undefined ? { appEnabled } : {}) }
-    })
+    if (!res.ok) {
+      if (showError) {
+        dispatch({ type: 'error', error: res.error })
+      }
+      return
+    }
+    const { status, groupMsgStatus, appEnabled } = res.value
+    const shown = step.kind === 'pending-enable' ? 'pending_enable' : 'pending_admin'
+    if (status !== 'auth_error' && status !== shown) {
+      void refreshBotLark(hostId)
+      const app = { ...step.app, groupMsgStatus, ...(appEnabled !== undefined && { appEnabled }) }
+      dispatch({ type: status, app })
+    }
+  } finally {
+    if (stateRef.current.seq === seq) {
+      stateRef.current.inFlight = false
+    }
   }
 }
 
@@ -111,19 +114,17 @@ export function BotLarkSetupDialog(p: {
   const [step, dispatch] = useReducer(reduceLarkSetupStep, startStep)
   const [busy, setBusy] = useState(false)
   const initExp = startStep.kind === 'qr' ? startStep.session.expiresAt : 0
-  const [remainingMs, setRemainingMs] = useState(() =>
-    initExp ? Math.max(0, initExp - Date.now()) : 0
-  )
+  const [remainingMs, setRemainingMs] = useState(() => Math.max(0, initExp - Date.now()))
   const [poll, setPoll] = useState({ seq: 0, delayMs: 5_000, failures: 0 })
   const sessionIdRef = useRef<string | null>(null)
   const attemptRef = useRef(0)
-  const approvalSeqRef = useRef(0)
+  const approvalRef = useRef({ seq: 0, inFlight: false })
   const expiresAtRef = useRef(initExp)
   const [replaceAppId, setReplaceAppId] = useState(replaceApp?.appId)
   const calls = botLarkCalls(bot.hostId)
   const cancelActiveQr = useCallback(() => {
     attemptRef.current += 1
-    approvalSeqRef.current += 1
+    approvalRef.current = { seq: approvalRef.current.seq + 1, inFlight: false }
     const id = sessionIdRef.current
     sessionIdRef.current = null
     if (id) {
@@ -185,7 +186,7 @@ export function BotLarkSetupDialog(p: {
             dispatch({ type: 'qr_expired' })
           }
         } else if (watch?.kind === 'pending-admin' || watch?.kind === 'pending-enable') {
-          await probeApproval(bot.hostId, watch.app, guarded, false, approvalSeqRef)
+          await probeApproval(bot.hostId, watch, guarded, false, approvalRef)
         } else if (watch) {
           await pollManualFinish(bot.hostId, watch, guarded)
         }
@@ -287,7 +288,7 @@ export function BotLarkSetupDialog(p: {
       return
     }
     attemptRef.current += 1
-    approvalSeqRef.current += 1
+    approvalRef.current = { seq: approvalRef.current.seq + 1, inFlight: false }
     const res = await withBusy(setBusy, () =>
       calls.disconnect({ botId: bot.id, appId: signedApp.appId })
     )
@@ -324,8 +325,8 @@ export function BotLarkSetupDialog(p: {
     }
     dispatch(manualConnectedEvent(v))
   }
-  const checkAgain = (app: ConnectorLarkAppStatus) =>
-    void withBusy(setBusy, () => probeApproval(bot.hostId, app, dispatch, true, approvalSeqRef))
+  const checkAgain = (s: PendingApprovalStep) =>
+    void withBusy(setBusy, () => probeApproval(bot.hostId, s, dispatch, true, approvalRef))
   const common = { botName: bot.name, hostLabel: computerLabel, service, busy, onClose: close }
   const pickRegion = (region: LarkRegion) => dispatch({ type: 'pick_region', region })
   return (
@@ -352,13 +353,9 @@ export function BotLarkSetupDialog(p: {
         connector={LARK}
         title={title}
         intro={
-          who ||
-          isCompactStep ||
-          step.kind === 'connected' ||
-          step.kind === 'manual' ||
-          step.kind === 'manual-finish'
-            ? ''
-            : connectorSetupFor(bot, hostName)
+          !who && (step.kind === 'pending-admin' || step.kind === 'pending-enable')
+            ? connectorSetupFor(bot, hostName)
+            : ''
         }
         done={step.kind === 'connected' || step.kind === 'pending-admin'}
         line={
@@ -390,9 +387,9 @@ export function BotLarkSetupDialog(p: {
           isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}
         />
       ) : step.kind === 'pending-admin' ? (
-        <LarkPendingAdminStep {...common} step={step} onCheckAgain={() => checkAgain(step.app)} />
+        <LarkPendingAdminStep {...common} step={step} onCheckAgain={() => checkAgain(step)} />
       ) : step.kind === 'pending-enable' ? (
-        <LarkPendingEnableStep {...common} step={step} onCheckAgain={() => checkAgain(step.app)} />
+        <LarkPendingEnableStep {...common} step={step} onCheckAgain={() => checkAgain(step)} />
       ) : step.kind === 'manual' ? (
         <LarkManualStep
           {...common}

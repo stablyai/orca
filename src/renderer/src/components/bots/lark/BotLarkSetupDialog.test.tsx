@@ -477,4 +477,86 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     expect(screen.getByText('Try it in Feishu')).toBeTruthy()
     expect(screen.queryByText(/work now/i)).toBeNull()
   })
+
+  it('keeps the 10 s cadence when pending_admin repeats without appEnabled', async () => {
+    checkApprovalMock.mockResolvedValue({
+      ok: true,
+      value: { status: 'pending_admin', groupMsgStatus: 'pending_admin' }
+    })
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'pending-admin',
+              region: 'feishu',
+              app: { ...APP, region: 'feishu', groupMsgStatus: 'pending_admin' },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(checkApprovalMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_500)
+    })
+    expect(checkApprovalMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips interval ticks while a slow approval check is in flight so its reply still lands', async () => {
+    let resolveSlow!: (v: unknown) => void
+    checkApprovalMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSlow = resolve
+        })
+    )
+
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotLarkSetupDialog
+            bot={BOT}
+            open
+            onOpenChange={vi.fn()}
+            initialStep={{
+              kind: 'pending-enable',
+              region: 'feishu',
+              app: {
+                ...APP,
+                region: 'feishu',
+                groupMsgStatus: 'pending_admin',
+                appEnabled: false
+              },
+              error: null
+            }}
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000)
+    })
+    expect(checkApprovalMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveSlow({
+        ok: true,
+        value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+      })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(screen.getByText('Try it in Feishu')).toBeTruthy())
+  })
 })
