@@ -2076,7 +2076,6 @@
     "bots.lark.postOwner",
     "bots.lark.pollQr",
     "bots.lark.startQr",
-    "bots.lark.postOwner",
     "bots.lark.state",
     "bots.linear.setDefaultBot",
     "bots.linear.unlink",

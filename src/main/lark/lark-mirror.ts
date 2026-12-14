@@ -239,7 +239,9 @@ export async function deliverLarkMirrorTurn(
   // second delivery, whatever app this DM belongs to.
   if (event.mirror === 'run-posts-feishu') {
     if (parsed) {
-      console.warn('[lark-bridge] mirrored turn skipped: the run posts its Feishu result itself', {
+      // The expected outcome for an explicit Feishu result, not a fault: hourly automations would
+      // otherwise warn on every run.
+      console.debug('[lark-bridge] mirrored turn skipped: the run posts its Feishu result itself', {
         appId: parsed.appId,
         externalId
       })
