@@ -5,6 +5,7 @@ import { defaultAgentChatLabel } from '../conversation-naming/agent-session-chat
 import { conversationNameSeed } from '../../source-control/ai/generation/conversation-name-generation'
 import type { LaunchSource } from '../../telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import { BOT_HOME_NAME } from '../../bots/bot-home-of'
 
 export type AgentSessionContinuationContextMode = 'focused' | 'full'
 
@@ -135,6 +136,9 @@ export function buildAgentSessionContinuationPrompt(
   ].join('\n')
 }
 
+/** The name a hand-off from a bot Home gets: Home is the bot's pointer label, never copied to another chat. */
+export const BOT_CONTINUED_CHAT_NAME = 'Continued chat'
+
 /** The source title recorded in a buildAgentSessionContinuationPrompt prompt; null otherwise. */
 export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
   const lines = prompt.split(/\r?\n/, 5)
@@ -150,6 +154,9 @@ export function readAgentSessionContinuationSourceTitle(prompt: string): string 
   const title = line?.startsWith(TITLE_LABEL)
     ? normalizeAgentSessionConversationName(line.slice(TITLE_LABEL.length))
     : null
+  if (title === BOT_HOME_NAME) {
+    return BOT_CONTINUED_CHAT_NAME
+  }
   // A source chat handed off before it was named carries the opening line's seed as its title; that
   // is no name, so a later hand-off must seed from its own prompt rather than repeat the boilerplate.
   return title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED
