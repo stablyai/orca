@@ -31835,6 +31835,11 @@
         "title": "Turn on Google for {{name}}?",
         "confirm": "Turn on"
       },
+      "addAccount": {
+        "title": "Let {{name}} use another account?",
+        "confirm": "Allow"
+      },
+      "turningOn": "Turning on…",
       "connect": "Connect Google",
       "bot": {
         "uses": "What it can use",

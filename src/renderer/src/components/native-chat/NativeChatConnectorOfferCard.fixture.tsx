@@ -144,7 +144,7 @@ function stubGoogle(bot: Bot, google: Record<string, unknown> = signedIn): void 
   const runtime: unknown = window.api.runtime
   Reflect.set(window.api, 'runtime', {
     ...(typeof runtime === 'object' ? runtime : {}),
-    call: async ({ method }: { method: string }) => {
+    call: async ({ method, params }: { method: string; params?: { accounts?: string[] } }) => {
       if (method === 'bots.list') {
         return { ok: true, result: { bots: [current] } }
       }
@@ -167,9 +167,13 @@ function stubGoogle(bot: Bot, google: Record<string, unknown> = signedIn): void 
       }
       if (method === 'google.bot.set') {
         // The owner's Turn on: the card reads the bot's new state.
-        current = { ...current, google: true }
+        current = { ...current, google: true, googleAccounts: params?.accounts }
         publishBots([current])
         return { ok: true, result: { bot: { id: current.id, name: current.name, google: true } } }
+      }
+      if (method === 'google.bot.connected') {
+        // The hidden answer that tells the bot which account it can now use.
+        return { ok: true, result: {} }
       }
       return { ok: false, error: { code: 'runtime_error', message: 'not in this fixture' } }
     }
@@ -210,7 +214,7 @@ export const googleOff = defineFixture({
   render: () => <GoogleOffer bot={inbox} />
 })
 
-// One click on Use: the Who-can-ask confirm, since Nora can ask too.
+// One click on Use: no accounts dialog, only the Who-can-ask confirm, since Nora can ask too.
 export const googleConnectConfirm = defineFixture({
   width: 640,
   setup: () => stubGoogle(inbox),
@@ -218,7 +222,7 @@ export const googleConnectConfirm = defineFixture({
   interact: () => clickWhenShown('Use owner@example.com')
 })
 
-// Turn on in that confirm: the card reads Connected, with no other step.
+// Turn on in that confirm: the card reads Connected and tells the bot, with no other step.
 export const googleTurnedOn = defineFixture({
   width: 640,
   setup: () => stubGoogle(inbox),
@@ -226,6 +230,33 @@ export const googleTurnedOn = defineFixture({
   interact: async () => {
     await clickWhenShown('Use owner@example.com')
     await clickWhenShown('Turn on')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+
+// The same Connected card on a narrow pane: long addresses wrap, nothing overflows.
+export const googleTurnedOnNarrow = defineFixture({
+  width: 320,
+  setup: () => stubGoogle(inbox),
+  render: () => <GoogleOffer bot={inbox} />,
+  interact: async () => {
+    await clickWhenShown('Use owner@example.com')
+    await clickWhenShown('Turn on')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+
+// Many accounts signed in here: Use another account lists each, and the menu scrolls within the pane.
+const manyAccounts = Array.from({ length: 25 }, (_, index) => ({
+  ...ownerAccount,
+  email: index === 0 ? ownerAccount.email : `teammate-${index}@example.com`
+}))
+export const googleManyAccounts = defineFixture({
+  width: 320,
+  setup: () => stubGoogle(inbox, { ...signedIn, accounts: manyAccounts }),
+  render: () => <GoogleOffer bot={inbox} />,
+  interact: async () => {
+    await clickWhenShown('Use another account')
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
 })

@@ -6,26 +6,30 @@ import {
   botGoogleAccess,
   botMayUseGoogleAccount
 } from '../../../../../shared/google/google-bot-accounts'
-import { botErrorMessage, botFailureOf } from '../bot-presentation'
+import { botErrorMessage } from '../bot-presentation'
 import { withGoogleAccount } from './google-account-choice'
-import { googleBotRead, setBotGoogle, type GoogleBotRead } from './set-bot-google'
+import { googleBotRead } from './set-bot-google'
+import type { TurnOnBotGoogle } from './use-turn-on-bot-google'
 
 /**
- * An account signed in for the bot becomes the bot's too: Google turns on with it (through
- * `turnOn`, which confirms first), or it joins the bot's list. The grant is decided on the bot as
+ * An account signed in or picked for the bot becomes the bot's too: Google turns on with it, or it
+ * joins the bot's list, through `turnOn`, which confirms first. The grant is decided on the bot as
  * `readFresh` confirms it from its host now (a sign-in can take minutes); without that read nothing
- * is granted, since a list from before could undo changes made meanwhile. False when not granted.
+ * is granted, since a list from before could undo changes made meanwhile. `widened` when the bot
+ * can now use an account it couldn't, `had` when it already could, false when not granted.
  */
 export async function giveBotGoogleAccount<
-  T extends BotRef & Pick<Bot, 'google' | 'googleAccounts'>
+  T extends Parameters<TurnOnBotGoogle>[0] & Pick<Bot, 'googleAccounts'>
 >(
   stale: T,
   email: string,
-  turnOn: (bot: T, accounts: readonly string[], basedOn: GoogleBotRead) => Promise<boolean>,
+  turnOn: TurnOnBotGoogle,
   readFresh: (bot: T) => Promise<T>,
-  /** A change landed between the read and the save: read again once and add to what it has now. */
+  /** The host accounts the owner saw. */
+  shown: readonly string[],
+  /** A change landed between the read and the save: read again once and confirm on what it has now. */
   retried = false
-): Promise<boolean> {
+): Promise<'widened' | 'had' | false> {
   const bot = await readFresh(stale).catch((error: unknown) => {
     toast.error(botErrorMessage(error))
     return null
@@ -34,20 +38,15 @@ export async function giveBotGoogleAccount<
     return false
   }
   const access = botGoogleAccess(bot)
-  if (access.kind === 'off') {
-    return turnOn(bot, [email], googleBotRead(bot))
+  if (botMayUseGoogleAccount(access, email)) {
+    return 'had'
   }
-  if (access.kind === 'all' || botMayUseGoogleAccount(access, email)) {
-    return true
-  }
-  return setBotGoogle(bot, true, {
-    accounts: withGoogleAccount(access.accounts, email),
-    basedOn: googleBotRead(bot)
-  }).then(
-    () => true,
+  const accounts = access.kind === 'some' ? withGoogleAccount(access.accounts, email) : [email]
+  return turnOn(bot, accounts, googleBotRead(bot), [...shown, email]).then(
+    (saved) => (saved ? 'widened' : false),
     (error: unknown) => {
-      if (!retried && botFailureOf(error)?.code === 'googleAccountsChanged') {
-        return giveBotGoogleAccount(bot, email, turnOn, readFresh, true)
+      if (!retried) {
+        return giveBotGoogleAccount(bot, email, turnOn, readFresh, shown, true)
       }
       toast.error(botErrorMessage(error))
       return false
