@@ -85,6 +85,17 @@ function openItemChat(bot: Bot, session: string, rootId: string): ItemChatOpen {
       (tab) => tab.id === tabId && isItemChat(tab.entityId, session, rootId)
     )
   )
+  // Activation focuses A's split; focusing it here, as this open's own move, keeps the open from
+  // reading it as the user leaving, while any other split change still cancels it.
+  const state = useAppStore.getState()
+  const tab = selectWorkspaceShown(state, home)
+    ? state.unifiedTabsByWorktree[home]?.find(
+        (each) => each.contentType === 'agent-session' && each.entityId === session
+      )
+    : undefined
+  if (tab) {
+    ours.navigate(() => state.focusGroup(home, tab.groupId))
+  }
   const placed = openBotChatTab(bot, session, intent)
     .catch(() => false)
     .then((opened) => opened && showsItemChat(home, session, rootId))
@@ -157,9 +168,15 @@ export function openBotItemInItsChat(bot: Bot, shown: BotItem, trigger: Element 
   openBotFromSidebar(
     bot,
     () => openBotItem(bot, item.uid, item.owner.botId, trigger),
-    async (listed, current) =>
-      showsItemChat(home, session, item.chat.id) ||
-      ((await openItemChat(listed, session, item.chat.id).placed) && current())
+    async (listed, current) => {
+      if (!showsItemChat(home, session, item.chat.id)) {
+        return (await openItemChat(listed, session, item.chat.id).placed) && current()
+      }
+      // Already in front: an older open still landing would pull another chat over this item.
+      cancelPendingBotThreadOpen()
+      cancelPendingChatOpen()
+      return current()
+    }
   )
 }
 

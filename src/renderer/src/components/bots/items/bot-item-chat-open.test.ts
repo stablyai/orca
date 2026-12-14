@@ -296,6 +296,21 @@ describe('Activity → Open in bot', () => {
     expect(requestedTrigger()).toBe(row)
   })
 
+  it("a newer open of the shown chat's item stops an older chat still restoring", async () => {
+    seed(HOME)
+    const open = heldOpen()
+    openBotItemInItsChat(BOT, item(), null)
+    await settle()
+    openBotItemInItsChat(BOT, { ...item({ id: 'chat-b' }), uid: 'item-13' }, null)
+    await vi.waitFor(() => expect(requestedItem()).toBe('item-13'))
+    // A's activation lands only while its open is still wanted.
+    expect(open.intent().moved()).toBe(true)
+    open.resolve(false)
+    await settle()
+    expect(focusedChat()).toBe('chat-b')
+    expect(requestedItem()).toBe('item-13')
+  })
+
   it('keeps the single Home route when another window shows the chat', async () => {
     const tabs = seed(ELSEWHERE)
     const tabA = useAppStore
@@ -381,25 +396,38 @@ describe('panel Needs you row', () => {
     newer.stop()
   })
 
-  it('stays put when A shares a split with B: the split change is the open itself', async () => {
+  it('opens the item when A sits in another split: focusing that split is the open itself', async () => {
     const tabs = seed(HOME)
-    const open = heldOpen()
     const store = useAppStore.getState()
-    const group = store.groupsByWorktree[HOME]?.[0]
-    store.createEmptySplitGroup(HOME, group!.id, 'right')
-    store.moveUnifiedTabToGroup(tabs.a, useAppStore.getState().activeGroupIdByWorktree[HOME]!)
-    store.focusGroup(HOME, group!.id)
+    const left = store.groupsByWorktree[HOME]![0]!.id
+    const right = store.createEmptySplitGroup(HOME, left, 'right')!
+    store.moveUnifiedTabToGroup(tabs.a, right)
+    store.focusGroup(HOME, left)
     store.activateTab(tabs.b, { worktreeId: HOME })
+    expect(focusedChat()).toBe('chat-b')
+    const show = vi.fn()
+    createItemChatSwitch().open(BOT, item(), show)
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1))
+    expect(focusedChat()).toBe('chat-a')
+  })
+
+  it('still yields to a split the user focuses while the open is in flight', async () => {
+    const tabs = seed(HOME)
+    const store = useAppStore.getState()
+    const left = store.groupsByWorktree[HOME]![0]!.id
+    const right = store.createEmptySplitGroup(HOME, left, 'right')!
+    store.moveUnifiedTabToGroup(tabs.file, right)
+    store.focusGroup(HOME, left)
+    store.activateTab(tabs.b, { worktreeId: HOME })
+    const open = heldOpen()
     const show = vi.fn()
     createItemChatSwitch().open(BOT, item(), show)
     await settle()
-    const target = useAppStore.getState().unifiedTabsByWorktree[HOME]!.find((t) => t.id === tabs.a)!
-    useAppStore.getState().focusGroup(HOME, target.groupId)
-    open.place(tabs.a)
+    useAppStore.getState().focusGroup(HOME, right)
+    expect(open.intent().moved()).toBe(true)
     open.resolve(true)
     await settle()
-    expect(focusedChat()).toBe('chat-a')
-    expect(show).toHaveBeenCalledTimes(1)
+    expect(show).not.toHaveBeenCalled()
   })
 
   it("treats A's tab as in front whether it is keyed by the chat's root or its /clear successor", () => {
