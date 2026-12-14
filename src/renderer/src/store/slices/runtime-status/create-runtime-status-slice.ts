@@ -238,6 +238,10 @@ export const createRuntimeStatusSlice: (
         bumpProviderRuntimeSessionGeneration()
       }
       const nextEntry = { ...status, connectionGeneration, hostContactEpoch }
+      runtimeStatusConnectionGeneration.recordRuntimeEnvironmentRuntimeId(
+        environmentId,
+        status.status?.runtimeId
+      )
       const currentEntry = s.runtimeStatusByEnvironmentId.get(environmentId)
       // Preserve map identity for unchanged probes; real status/counter transitions still publish.
       const statusUnchanged = Boolean(

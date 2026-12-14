@@ -68,7 +68,8 @@ export const BotItemAskSchema = lazyZodSchema(() =>
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
 // Older builds pair answers by the head this writes, so it keeps the link pass, the `**`/`__` pass and
-// the single `*`/`_` pass from before #63060.
+// the single `*`/`_` pass from before #63060, and its single-backtick code-span pass (previews read
+// CommonMark spans).
 const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
 
 function headInline(line: string): string {
@@ -78,10 +79,14 @@ function headInline(line: string): string {
     .replace(HEAD_SINGLE_EMPHASIS, '$1$2')
 }
 
+function headCodeSpans(line: string, onCodeSpan: (code: string) => string): string {
+  return line.replace(/`([^`]*)`/g, (_, code: string) => onCodeSpan(code))
+}
+
 /** A question's first line with words, as plain words, for a one-line row and as the head of its
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text, { inline: headInline })
+  return firstMarkdownPlainLine(text, { inline: headInline, codeSpans: headCodeSpans })
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then

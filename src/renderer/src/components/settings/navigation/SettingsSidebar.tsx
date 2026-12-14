@@ -294,14 +294,14 @@ export function SettingsSidebar({
         <div
           ref={navScrollRef}
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-2 pb-4',
+            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3 pb-4',
             inSheet && 'scrollbar-sleek-persistent'
           )}
         >
           <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
             {generalGroups.map((group) => (
               <div key={group.id} className="space-y-1">
-                <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
+                <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
                   {group.title}
                 </p>
                 <div>
@@ -355,7 +355,7 @@ export function SettingsSidebar({
             ))}
 
             <div className="space-y-1">
-              <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
+              <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
                 {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
               </p>
 

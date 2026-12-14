@@ -1,42 +1,26 @@
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
+  classifyRowOwnerChange,
+  type RowEntry,
+  type RowIdentities,
+  type RowLedger,
+  type TabsByWorktree
+} from './orchestration-row-owner-match'
+import {
   getStructuredAgentSessionTabs,
   getStructuredAgentSessionTabsInWorkspace,
   structuredTabPaneKey,
   type StructuredTab
 } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
+  snapshotStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionOwnerInputs
 } from '../native-chat/session-ownership/structured-agent-session-owner'
 
-export type RowIdentities = {
-  aliases: Map<string, string>
-  canonical: Map<string, { key: string; host: string | null }>
-  worktrees: Map<string, string>
-}
-type RowEntry = {
-  tabId: string
-  sessionId: string
-  worktreeId: string
-  actual: string
-  key: string
-  host: string | null
-}
-/** Live chat rows by workspace, so a one-workspace tab write re-reads only that workspace. */
-type RowLedger = {
-  source: TabsByWorktree
-  structuredTabs: readonly StructuredTab[]
-  ownerInputs: unknown[]
-  byWorkspace: Map<string, RowEntry[]>
-  actualCounts: Map<string, number>
-  aliasCounts: Map<string, number>
-  rows: RowIdentities
-}
-type TabsByWorktree = Record<string, Tab[]>
+export type { RowIdentities } from './orchestration-row-owner-match'
 type RowState = WorktreeRuntimeOwnerState & { unifiedTabsByWorktree?: TabsByWorktree }
 const EMPTY: TabsByWorktree = {}
 let rowLedger: RowLedger | undefined
@@ -47,17 +31,29 @@ export function orchestrationRowWorkForTest(): { visits: number; paneKeyEncodes:
 }
 export const aliasKey = (host: string, key: string) => `${host}\0${key}`
 const reuseKey = (tabId: string, sessionId: string) => `${tabId}\0${sessionId}`
-const sameInputs = (a: unknown[], b: unknown[]) => a.every((value, index) => value === b[index])
 
 // Why: a live chat keeps its pane ids from the last build; only a new chat hashes its session id.
-function rowEntry(state: RowState, tab: StructuredTab, reuse: Map<string, RowEntry>): RowEntry {
-  visits++
+function rowEntry(
+  state: RowState,
+  tab: StructuredTab,
+  reuse: Map<string, RowEntry>,
+  countWork = true
+): RowEntry {
+  if (countWork) {
+    visits++
+  }
+  const unstamped = tab.executionHostId == null
   const host = structuredAgentSessionOwnerForTab(state, tab)
   const previous = reuse.get(reuseKey(tab.id, tab.entityId))
-  if (previous && previous.host === host && previous.worktreeId === tab.worktreeId) {
+  if (
+    previous &&
+    previous.host === host &&
+    previous.worktreeId === tab.worktreeId &&
+    previous.unstamped === unstamped
+  ) {
     return previous
   }
-  if (!previous) {
+  if (!previous && countWork) {
     paneKeyEncodes++
   }
   return {
@@ -66,7 +62,8 @@ function rowEntry(state: RowState, tab: StructuredTab, reuse: Map<string, RowEnt
     worktreeId: tab.worktreeId,
     actual: previous?.actual ?? structuredTabPaneKey(tab),
     key: previous?.key ?? chatPaneKey(tab.entityId),
-    host
+    host,
+    unstamped
   }
 }
 
@@ -75,7 +72,8 @@ function rebuildRows(
   source: TabsByWorktree,
   structuredTabs: readonly StructuredTab[],
   ownerInputs: unknown[],
-  previous: RowLedger | undefined
+  previous: RowLedger | undefined,
+  countWork = true
 ): RowLedger {
   const reuse = new Map<string, RowEntry>()
   for (const entries of previous?.byWorkspace.values() ?? []) {
@@ -87,6 +85,8 @@ function rebuildRows(
     source,
     structuredTabs,
     ownerInputs,
+    ownerState: snapshotStructuredAgentSessionOwnerInputs(state),
+    unstampedWorktrees: new Set(),
     byWorkspace: new Map(),
     actualCounts: new Map(),
     aliasCounts: new Map(),
@@ -95,10 +95,15 @@ function rebuildRows(
   const { aliases, canonical, worktrees } = ledger.rows
   for (const tab of structuredTabs) {
     if (!tab.entityId) {
-      visits++
+      if (countWork) {
+        visits++
+      }
       continue
     }
-    const entry = rowEntry(state, tab, reuse)
+    const entry = rowEntry(state, tab, reuse, countWork)
+    if (entry.unstamped) {
+      ledger.unstampedWorktrees.add(tab.worktreeId)
+    }
     const bucket = ledger.byWorkspace.get(tab.worktreeId)
     if (bucket) {
       bucket.push(entry)
@@ -198,8 +203,14 @@ function applyRowChanges(
   for (const [worktreeId, entries] of next) {
     if (entries.length) {
       ledger.byWorkspace.set(worktreeId, entries)
+      if (entries.some((entry) => entry.unstamped)) {
+        ledger.unstampedWorktrees.add(worktreeId)
+      } else {
+        ledger.unstampedWorktrees.delete(worktreeId)
+      }
     } else {
       ledger.byWorkspace.delete(worktreeId)
+      ledger.unstampedWorktrees.delete(worktreeId)
     }
   }
   if (!removed.length && !added.length) {
@@ -230,25 +241,54 @@ function applyRowChanges(
   return true
 }
 
+function advanceLedger(
+  ledger: RowLedger,
+  source: TabsByWorktree,
+  structuredTabs: readonly StructuredTab[],
+  ownerInputs: unknown[],
+  state: RowState
+): RowIdentities {
+  ledger.source = source
+  ledger.structuredTabs = structuredTabs
+  ledger.ownerInputs = ownerInputs
+  ledger.ownerState = snapshotStructuredAgentSessionOwnerInputs(state)
+  return ledger.rows
+}
+
 export function rowIdentities(state: RowState): RowIdentities {
   const source = state.unifiedTabsByWorktree ?? EMPTY
   // The chat list keeps its identity across terminal-only writes, so a title leaves rows cached.
   const structuredTabs = getStructuredAgentSessionTabs(source)
   const ownerInputs = structuredAgentSessionOwnerInputs(state)
-  const owned = rowLedger !== undefined && sameInputs(ownerInputs, rowLedger.ownerInputs)
-  if (rowLedger && owned && rowLedger.structuredTabs === structuredTabs) {
-    rowLedger.source = source
-    return rowLedger.rows
+  const ownerChange = rowLedger
+    ? classifyRowOwnerChange(
+        rowLedger.ownerInputs,
+        rowLedger.ownerState,
+        ownerInputs,
+        state,
+        rowLedger.unstampedWorktrees
+      )
+    : ({ kind: 'changed' } as const)
+  const sameTabs = rowLedger?.structuredTabs === structuredTabs
+  if (rowLedger && ownerChange.kind === 'same' && sameTabs) {
+    return advanceLedger(rowLedger, source, structuredTabs, ownerInputs, state)
   }
-  const changes = rowLedger && owned ? readTabMapChanges(source, rowLedger.source) : null
-  if (
-    rowLedger &&
-    changes?.kind === 'addressed' &&
-    applyRowChanges(rowLedger, state, source, changes.workspaceIds)
-  ) {
-    rowLedger.source = source
-    rowLedger.structuredTabs = structuredTabs
-    return rowLedger.rows
+  if (rowLedger && ownerChange.kind !== 'changed') {
+    const changes = sameTabs ? null : readRecordChanges(source, rowLedger.source)
+    const dirty =
+      ownerChange.kind === 'active-only'
+        ? sameTabs || changes?.kind === 'addressed'
+          ? new Set([
+              ...(changes?.kind === 'addressed' ? changes.keys : []),
+              ...ownerChange.worktreeIds
+            ])
+          : null
+        : changes?.kind === 'addressed'
+          ? changes.keys
+          : null
+    if (dirty && applyRowChanges(rowLedger, state, source, dirty)) {
+      return advanceLedger(rowLedger, source, structuredTabs, ownerInputs, state)
+    }
   }
   rowLedger = rebuildRows(state, source, structuredTabs, ownerInputs, rowLedger)
   return rowLedger.rows

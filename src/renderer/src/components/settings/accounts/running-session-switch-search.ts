@@ -12,10 +12,7 @@ export const getRunningSessionSwitchSearchEntries = createLocalizedCatalog(() =>
   ]
   return {
     claude: {
-      title: translate(
-        'accounts.claude.switchSessions.settingTitle',
-        'When you switch accounts while Claude is running in terminals'
-      ),
+      title: translate('accounts.claude.switchSessions.settingTitle', 'Running Claude terminals'),
       description: translate(
         'accounts.claude.switchSessions.settingDescription',
         'Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.'
@@ -28,7 +25,7 @@ export const getRunningSessionSwitchSearchEntries = createLocalizedCatalog(() =>
     antigravity: {
       title: translate(
         'accounts.antigravity.switchSessions.settingTitle',
-        'When you switch accounts while agy is running in terminals'
+        'Running Antigravity terminals'
       ),
       description: translate(
         'accounts.antigravity.switchSessions.settingDescription',

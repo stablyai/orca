@@ -5,6 +5,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
+import { parseAzureDevOpsRepoRef } from '../../../azure-devops/repository-ref'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -110,7 +111,11 @@ function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
   } else if (host.includes('bitbucket')) {
     candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
   } else {
-    candidate = `${protocol}//${host}/${repoPath}/compare/${encodedBranch}?expand=1`
+    // Why: Azure has no /compare/ page and ssh.dev.azure.com serves no web pages; it follows GitLab and Bitbucket because `_git` can appear in their paths.
+    const azureWebBaseUrl = parseAzureDevOpsRepoRef(trimmed)?.webBaseUrl
+    candidate = azureWebBaseUrl
+      ? `${azureWebBaseUrl}/pullrequestcreate?sourceRef=${encodedBranch}`
+      : `${protocol}//${host}/${repoPath}/compare/${encodedBranch}?expand=1`
   }
   try {
     const validated = new URL(candidate)

@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
@@ -64,6 +65,7 @@ import {
   TERMINAL_SPAWN_DEFERRED_CODE
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
+import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -187,7 +189,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
 ])
 
 export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = withReleasedPaneOwnerCode(error instanceof Error ? error.message : String(error))
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }
@@ -215,7 +217,8 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof WslHostWindowsDriveRefusalError ||
     error instanceof StructuredSessionTeardownRefusedError ||
     error instanceof BotSessionRefusedError ||
-    error instanceof BotFailureError
+    error instanceof BotFailureError ||
+    error instanceof HostCopyError
   ) {
     // Keep the existing RPC code while preserving structured details.
     return errorResponse(id, meta, 'runtime_error', message, error.data)
@@ -235,21 +238,8 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof Error &&
     'code' in error &&
     typeof (error as { code: unknown }).code === 'string' &&
-    (error as { code: string }).code.startsWith('LINEAGE_')
-  ) {
-    return errorResponse(
-      id,
-      meta,
-      (error as { code: string }).code,
-      message,
-      (error as { data?: unknown }).data
-    )
-  }
-  if (
-    error instanceof Error &&
-    'code' in error &&
-    typeof (error as { code: unknown }).code === 'string' &&
-    (LINEAR_PASSTHROUGH_CODES.has((error as { code: string }).code) ||
+    ((error as { code: string }).code.startsWith('LINEAGE_') ||
+      LINEAR_PASSTHROUGH_CODES.has((error as { code: string }).code) ||
       STRUCTURED_RUNTIME_PASSTHROUGH_CODES.has((error as { code: string }).code))
   ) {
     return errorResponse(

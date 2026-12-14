@@ -27,6 +27,7 @@ import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-sub
 import {
   agentCliUpdateHostKey,
   agentCliCheckScopeKey,
+  agentCliCheckScopeAskedWithin,
   applyAgentCliCheckAnswer,
   applyAgentCliRunAnswer,
   FULL_CHECK_SCOPE,
@@ -83,7 +84,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   get,
   store
 ) => {
-  const disabled = () => selectAgentCliMode(get()) === 'off'
+  const disabled = (key: string) => !key && selectAgentCliMode(get()) === 'off'
   const writeHost = (
     key: string,
     write: (host: AgentCliUpdateHost) => AgentCliUpdateHost,
@@ -93,7 +94,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       // A run result from a removed host must not list it again.
       if (
         state.removedRuntimeEnvironmentIds.has(key) ||
-        (disabled() && !(settling && state.agentCliUpdates.get(key)?.runs[settling]))
+        (disabled(key) && !(settling && state.agentCliUpdates.get(key)?.runs[settling]))
       ) {
         return state
       }
@@ -178,10 +179,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     options?: CheckAgentCliUpdatesOnOpenOptions,
     onFresh?: () => void
   ): Promise<void> => {
-    if (disabled()) {
+    const key = agentCliUpdateHostKey(target)
+    if (disabled(key)) {
       return Promise.resolve()
     }
-    const key = agentCliUpdateHostKey(target)
     const scopedAgents = options?.agents?.length ? [...new Set(options.agents)] : undefined
     const refreshModelList = options?.refreshModelList === true
     const scope = agentCliCheckScopeKey(scopedAgents, refreshModelList)
@@ -191,9 +192,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     if (target.kind === 'local') {
       followLocal()
     }
-    const last = checkedAt.get(key)?.get(scope)
-    if (last !== undefined && Date.now() - last < interval) {
-      return checks.get(key)?.get(scope) ?? Promise.resolve()
+    const answeredBy = agentCliCheckScopeAskedWithin(checkedAt.get(key), scope, interval)
+    if (answeredBy !== null) {
+      return checks.get(key)?.get(answeredBy) ?? Promise.resolve()
     }
     let check = checks.get(key)?.get(scope)
     if (!check) {
@@ -266,6 +267,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         checkedAt.delete(id)
         checks.delete(id)
         appliedSeq.delete(id)
+        rechecking.delete(id)
       })
       set((state) => {
         const next = new Map(state.agentCliUpdates)
@@ -274,13 +276,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       })
     },
 
-    clearAgentCliUpdates: () => {
-      checkedAt.clear()
-      checks.clear()
-      appliedSeq.clear()
-      rechecking.clear()
-      set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
-    },
+    clearAgentCliUpdates: () => get().forgetAgentCliUpdateHosts(['']),
 
     recheckAgentCliUpdates: (target) => {
       const key = agentCliUpdateHostKey(target)
@@ -315,7 +311,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           target,
           'agentCliUpdate.run',
           { agent },
-          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+          { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
         )
       ).finally(release)
       const settled = settleRun(key, agent, result)

@@ -255,6 +255,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       <CommandInput
         ref={inputRef}
         placeholder={t('quickOpen.goToFileOrSymbolPlaceholder', 'Go to file (or #symbol)...')}
+        aria-label={t('auto.components.QuickOpen.ec31e058f7', 'Go to file')}
         value={query}
         onValueChange={(value) => {
           invalidate()

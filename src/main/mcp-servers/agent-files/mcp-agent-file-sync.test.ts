@@ -26,6 +26,14 @@ const afterRead = vi.hoisted(() => {
   const state: { hook: ((path: string) => void) | null } = { hook: null }
   return state
 })
+const diskFull = vi.hoisted(() => ({ on: false }))
+/** A drive with no hard links (FAT/exFAT, SMB, \\wsl$). */
+const noHardLinks = vi.hoisted(() => ({ on: false }))
+/** The agent creates the file just as Orca's exclusive create fails with a non-EEXIST error. */
+const createFailsAfterPeer = vi.hoisted(() => {
+  const state: { path: string | null } = { path: null }
+  return state
+})
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof FsPromises>()
   return {
@@ -34,6 +42,29 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const result = await fs.readFile(...args)
       afterRead.hook?.(String(args[0]))
       return result
+    },
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
+      const [file, data, options] = args
+      // A full disk lets part of the bytes land, then fails the write.
+      if (diskFull.on && typeof data === 'string' && data.includes('"mcpServers"')) {
+        await fs.writeFile(file, data.slice(0, 10), options)
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      }
+      return fs.writeFile(...args)
+    },
+    open: async (...args: Parameters<typeof fs.open>) => {
+      if (createFailsAfterPeer.path !== null && String(args[0]) === createFailsAfterPeer.path) {
+        await fs.writeFile(createFailsAfterPeer.path, '{"agent": true}')
+        throw Object.assign(new Error('too many open files'), { code: 'EMFILE' })
+      }
+      return fs.open(...args)
+    },
+    link: async (...args: Parameters<typeof fs.link>) => {
+      if (noHardLinks.on) {
+        const code = process.platform === 'win32' ? 'EISDIR' : 'EPERM'
+        throw Object.assign(new Error('operation not permitted'), { code })
+      }
+      return fs.link(...args)
     }
   }
 })
@@ -56,6 +87,9 @@ const CURSOR_BEFORE = `{
 const GROK_BEFORE = 'model = "grok-4"\r\n\r\n[mcp_servers.github]\r\ncommand = "gh-mcp"'
 
 afterEach(() => {
+  diskFull.on = false
+  noHardLinks.on = false
+  createFailsAfterPeer.path = null
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -152,6 +186,40 @@ describe("Orca's servers in agents' own MCP files", () => {
     expect(read(paths.cursor)).toBe(
       CURSOR_BEFORE.replace('"theme": "dark"', '"theme": "light",\n  "editor": "vim"')
     )
+  })
+
+  it('leaves no partial agent config when creating one fails partway', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    await setMcpAgentFileAllowed('droid', true, folder)
+    diskFull.on = true
+
+    await syncMcpAgentFiles(instance(folder, homeDir, join(homeDir, 'orca')))
+
+    expect(existsSync(paths.droid)).toBe(false)
+    expect(readdirSync(dirname(paths.droid))).toEqual([])
+  })
+
+  it('creates a missing agent config on a drive without hard links', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    await setMcpAgentFileAllowed('droid', true, folder)
+    noHardLinks.on = true
+
+    await syncMcpAgentFiles(instance(folder, homeDir, join(homeDir, 'orca')))
+
+    const droid = JSON.parse(read(paths.droid))
+    expect(serverKeys(droid, 'postgres')).toHaveLength(1)
+    expect(readdirSync(dirname(paths.droid))).toEqual(['mcp.json'])
+  })
+
+  it('keeps a config the agent created when the exclusive create fails without a link', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    await setMcpAgentFileAllowed('droid', true, folder)
+    noHardLinks.on = true
+    createFailsAfterPeer.path = paths.droid
+
+    await syncMcpAgentFiles(instance(folder, homeDir, join(homeDir, 'orca')))
+
+    expect(read(paths.droid)).toBe('{"agent": true}')
   })
 
   // agy leaves an empty file behind, which must read as no servers rather than as unparseable.
