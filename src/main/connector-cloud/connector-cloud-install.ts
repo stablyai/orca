@@ -56,8 +56,9 @@ export type ConnectorCloudHost = {
   gitHubInstallations: ConnectorGitHubInstallations
   webhooks: Pick<
     WebhookHostService,
-    'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
-  >
+    'receiveFromCloud' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
+  > &
+    Partial<Pick<WebhookHostService, 'local'>>
   google: ConnectorBotGoogle
   /** Called right after a PUT /hello succeeds on the cloud. */
   onHelloAnswered?: () => void
@@ -171,13 +172,17 @@ export function createConnectorCloud({
         ])
       },
       triggers: () =>
-        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
+        connectorTriggers(
+          store.listAutomations(),
+          (hookId) => webhooks.pausing(hookId),
+          !webhooks.local?.()
+        ),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {
             automations: store.listAutomations(),
             bots: store.getBots?.() ?? [],
-            webhook: (call, event) => webhooks.receive(call, event),
+            webhook: (call, event) => webhooks.receiveFromCloud(call, event),
             run: (id, event) => runtime.runAutomationForEvent(id, event)
           },
           delivery
@@ -238,7 +243,11 @@ export function createConnectorCloud({
       wantsConnection: () =>
         hostNeedsConnector(
           store.getBots?.() ?? [],
-          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
+          connectorTriggers(
+            store.listAutomations(),
+            (hookId) => webhooks.pausing(hookId),
+            !webhooks.local?.()
+          )
         ),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.

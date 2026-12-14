@@ -11,6 +11,7 @@ const state = vi.hoisted(
     store: boolean
     cloud: string
     github: { installationId: string } | null
+    localWebhooks: boolean
   } => ({
     links: [],
     appended: 0,
@@ -19,7 +20,8 @@ const state = vi.hoisted(
     seam: true,
     store: true,
     cloud: 'ok',
-    github: null
+    github: null,
+    localWebhooks: false
   })
 )
 const BOT = {
@@ -66,6 +68,7 @@ const context = {
     bots: { assertEnabled: () => {} },
     lookAround: { botOfLook: () => null },
     getConnectorCloud: () => ({ status: () => state.cloud }),
+    getWebhooks: () => ({ local: () => state.localWebhooks }),
     getExternalConversationSeam: () =>
       state.seam ? { conversationTurn: () => state.conversationTurn } : null,
     ensureStructuredAgentSessionHost: async () => {},
@@ -104,6 +107,7 @@ describe('bots.connector.offer', () => {
     state.store = true
     state.cloud = 'ok'
     state.github = null
+    state.localWebhooks = false
   })
 
   it('tells a bot answering a Slack thread that the card is only in Orca, and what to write there', async () => {
@@ -128,6 +132,18 @@ describe('bots.connector.offer', () => {
     expect(result.offered).toBe(true)
     expect(result.message).toContain('"Open Orca to sign in to Orca Cloud."')
     expect(result.message).not.toContain("Don't tell them where to click")
+  })
+
+  it('shows no Sign in for webhooks while local webhooks are on', async () => {
+    state.cloud = 'signed-out'
+    state.localWebhooks = true
+    const result = await offer('webhook')
+    expect(result).toEqual({
+      offered: false,
+      message:
+        'This computer takes webhooks itself, so they need no Orca Cloud sign-in and no card; no card was shown. Set up the webhook again.'
+    })
+    expect(state.appended).toBe(0)
   })
 
   it('asks for another Google account when Google is already on', async () => {

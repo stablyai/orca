@@ -22,16 +22,20 @@ export class AutomationWebhookSaves {
     this.webhooks = webhooks
   }
 
-  /** The bot, with whether its host's Orca Cloud takes webhooks and whether the host is signed out
-   *  of it, for the event rule check. */
-  hearing(
-    bot: Bot
-  ): Bot & { webhooks: boolean; cloudSignedOut: boolean; signInServer?: string | null } {
+  /** The bot, with whether its host's Orca Cloud takes webhooks, whether the host takes them itself,
+   *  and whether it is signed out of Orca Cloud, for the event rule check. */
+  hearing(bot: Bot): Bot & {
+    webhooks: boolean
+    webhooksLocal: boolean
+    cloudSignedOut: boolean
+    signInServer?: string | null
+  } {
     const signedOut = this.webhooks?.signedOut() ?? false
     const server = signedOut ? this.signInServer() : undefined
     return {
       ...bot,
       webhooks: this.webhooks?.advertised() ?? false,
+      webhooksLocal: this.webhooks?.local() ?? false,
       cloudSignedOut: signedOut,
       ...(server !== undefined ? { signInServer: server } : {})
     }

@@ -141,7 +141,8 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       bot,
       source,
       runtime.getConnectorCloud()?.status(),
-      orcaSignInServer(runtime)
+      orcaSignInServer(runtime),
+      runtime.getWebhooks()?.local() ?? false
     )
     if (signIn) {
       if (signIn.offered) {
