@@ -23,6 +23,7 @@ import { AcpLiveChildWork } from '../journal/acp-live-child-work'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { acpRelayOpenWork, acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
+import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 
 const SESSION = 'oc-session-1'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode2')!.dialect
@@ -187,6 +188,20 @@ describe('OpenCode background shell tasks', () => {
         )
       )
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
+  })
+
+  it('settles a pinned shell when its idle hold elapses without a wake', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 100)
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+    const hold = 101 + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+    expect(h.translator.backgroundTasks.expireWakePinned(hold - 1, SESSION)).toEqual([])
+    const expired = h.translator.backgroundTasks.expireWakePinned(hold, SESSION)
+    expect(h.blocks(expired)).toMatchObject([
+      { taskId: 'sh_1', state: 'unverifiable', settledAt: hold }
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
   })
 
   it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
