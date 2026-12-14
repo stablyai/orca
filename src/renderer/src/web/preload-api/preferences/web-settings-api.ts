@@ -33,9 +33,21 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   settings: Partial<WebSettingsApi>
 } {
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
+  const notifySettingsListeners = (updates: Partial<GlobalSettings>): void => {
+    for (const listener of settingsListeners) {
+      listener(updates)
+    }
+  }
   return {
     settings: {
-      get: async () => getRuntimeBackedStoredSettings(),
+      get: async () => {
+        const next = await getRuntimeBackedStoredSettings()
+        notifySettingsListeners({
+          terminalShortcutPolicy: next.terminalShortcutPolicy,
+          voice: next.voice
+        })
+        return next
+      },
       // Why: localStorage-backed settings are synchronous, so the pre-hydration kill-switch read works the same as desktop.
       getSync: () => settingsForActiveVisibilityOwner(getStoredSettings()),
       setPerfNoticeOff: async ({ id, off }) => {
@@ -43,9 +55,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         if (isPerfNoticeOff(stored, id) !== off) {
           const updates = { perfNoticesOff: withPerfNoticeOff(stored, id, off) }
           writeJson(SETTINGS_STORAGE_KEY, { ...stored, ...updates })
-          for (const listener of settingsListeners) {
-            listener(updates)
-          }
+          notifySettingsListeners(updates)
         }
       },
       set: async (updates) => {
@@ -118,7 +128,23 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
         })
         writeStoredSettings(next)
-        return settingsForActiveVisibilityOwner(await syncRuntimeBackedSettings(sanitizedUpdates))
+        const localShortcutUpdates: Partial<GlobalSettings> = {}
+        if ('terminalShortcutPolicy' in localUpdates) {
+          localShortcutUpdates.terminalShortcutPolicy = next.terminalShortcutPolicy
+        }
+        if ('voice' in localUpdates) {
+          localShortcutUpdates.voice = next.voice
+        }
+        if (Object.keys(localShortcutUpdates).length > 0) {
+          notifySettingsListeners(localShortcutUpdates)
+        }
+        const synced = settingsForActiveVisibilityOwner(
+          await syncRuntimeBackedSettings(sanitizedUpdates)
+        )
+        if (synced.terminalShortcutPolicy !== next.terminalShortcutPolicy) {
+          notifySettingsListeners({ terminalShortcutPolicy: synced.terminalShortcutPolicy })
+        }
+        return synced
       },
       setActiveRuntimeEnvironmentPreference: async ({ environmentId }) => {
         const requestedEnvironmentId = environmentId?.trim() || null

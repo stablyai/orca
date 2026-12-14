@@ -1,5 +1,4 @@
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { normalizeTerminalShortcutPolicy } from '../../../../../shared/keybindings/effective'
 import {
   toModifierDoubleTapEvent,
   type ModifierDoubleTapEvent
@@ -11,16 +10,16 @@ import {
 } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 import type {
   KeybindingMatchOptions,
-  KeybindingOverrides
+  KeybindingOverrides,
+  TerminalShortcutPolicy
 } from '../../../../../shared/keybindings/types'
 import {
-  getWindowShortcutActionId,
-  windowShortcutActionCapturesTerminal,
-  type WindowShortcutAction
-} from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { dictationShortcutMode } from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
+  decideResolvedWindowShortcutDispatch,
+  type WindowShortcutVoiceSettings
+} from '../../../../../shared/keybindings/window-shortcut-dispatch'
+import type { WindowShortcutAction } from '../../../../../shared/keybindings/window-shortcut-policy'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { SETTINGS_STORAGE_KEY } from '../web-storage'
 import type { WebUiShortcutEmitter } from './web-ui-shortcut-emitter'
 
 export type WebUiFocusMirrorState = {
@@ -29,6 +28,11 @@ export type WebUiFocusMirrorState = {
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
   shortcutRecorderFocused: boolean
+}
+
+export type WebShortcutSettingsSnapshot = {
+  terminalShortcutPolicy: TerminalShortcutPolicy
+  voice: WindowShortcutVoiceSettings | undefined
 }
 
 export function elementMatchesClosest(target: unknown, selector: string): boolean {
@@ -72,20 +76,54 @@ export function toWebDoubleTapEvent(
   })
 }
 
-// TipTap owns bare Cmd/Ctrl+B and Cmd/Ctrl+K; preserve modifier variants.
-export function isMarkdownEditorReservedChord(
-  event: KeyboardEvent,
-  platform: NodeJS.Platform
-): boolean {
-  const primaryModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
-  const secondaryModifier = platform === 'darwin' ? event.ctrlKey : event.metaKey
-  return (
-    primaryModifier &&
-    !secondaryModifier &&
-    !event.altKey &&
-    !event.shiftKey &&
-    (event.code === 'KeyB' || keyTokenFromInput(event, platform) === 'K')
-  )
+export function effectiveWebVoiceSettings(
+  voice: WindowShortcutVoiceSettings | undefined
+): WindowShortcutVoiceSettings | undefined {
+  if (!voice) {
+    return undefined
+  }
+  // Browsers expose no microphone on plain-http pages, so effective dictation stays disabled there.
+  const canCapture = Boolean(globalThis.navigator?.mediaDevices?.getUserMedia)
+  return voice.enabled && !canCapture ? { ...voice, enabled: false } : voice
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Pure read-only settings snapshot for shortcuts; never triggers load-time migration writes. */
+export function readStoredWebShortcutSettings(
+  rawOverride?: string | null
+): WebShortcutSettingsSnapshot {
+  const raw =
+    rawOverride !== undefined ? rawOverride : window.localStorage.getItem(SETTINGS_STORAGE_KEY)
+  if (!raw) {
+    return { terminalShortcutPolicy: 'orca-first', voice: undefined }
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) {
+      return { terminalShortcutPolicy: 'orca-first', voice: undefined }
+    }
+    const rawPolicy = parsed.terminalShortcutPolicy
+    const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
+      rawPolicy === 'terminal-first' || rawPolicy === 'orca-first' ? rawPolicy : undefined
+    )
+    const rawVoice = isRecord(parsed.voice) ? parsed.voice : null
+    const voice =
+      rawVoice && typeof rawVoice.enabled === 'boolean'
+        ? effectiveWebVoiceSettings({
+            enabled: rawVoice.enabled,
+            dictationMode: rawVoice.dictationMode === 'hold' ? 'hold' : 'toggle',
+            ...(typeof rawVoice.dictationHoldToRecord === 'boolean'
+              ? { dictationHoldToRecord: rawVoice.dictationHoldToRecord }
+              : {})
+          })
+        : undefined
+    return { terminalShortcutPolicy, voice }
+  } catch {
+    return { terminalShortcutPolicy: 'orca-first', voice: undefined }
+  }
 }
 
 function consumeEvent(event: KeyboardEvent): void {
@@ -98,7 +136,7 @@ export function dispatchResolvedWebShortcutAction(args: {
   action: WindowShortcutAction
   emitter: WebUiShortcutEmitter
   focus: WebUiFocusMirrorState
-  voiceSettings: GlobalSettings['voice'] | undefined
+  voiceSettings: WindowShortcutVoiceSettings | undefined
   isAutoRepeat: boolean
   focusedShortcutContext: KeybindingMatchOptions
   input: TextShortcutInput
@@ -121,70 +159,29 @@ export function dispatchResolvedWebShortcutAction(args: {
   if (!emitter.hasHandler(action)) {
     return false
   }
-  if (
-    focus.floatingTerminalInputFocused &&
-    (action.type === 'toggleLeftSidebar' || action.type === 'toggleRightSidebar')
-  ) {
+
+  const decision = decideResolvedWindowShortcutDispatch({
+    action,
+    focus,
+    voiceSettings,
+    isAutoRepeat,
+    focusedShortcutContext,
+    input,
+    platform,
+    keybindings
+  })
+  if (decision.kind === 'pass') {
     return false
-  }
-
-  const isIndexJump = action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex'
-  if (focus.floatingPanelFocused && isIndexJump) {
-    return false
-  }
-  if (isIndexJump && isAutoRepeat) {
-    consumeEvent(event)
-    return true
-  }
-
-  const capturedTerminalActionId =
-    focusedShortcutContext.context === 'terminal' &&
-    focusedShortcutContext.terminalShortcutPolicy === 'orca-first' &&
-    windowShortcutActionCapturesTerminal(action)
-      ? getWindowShortcutActionId(action)
-      : null
-
-  // Hold and Auto need renderer keyup; consume only single-keydown toggles here.
-  if (action.type === 'dictationKeyDown') {
-    if (!voiceSettings?.enabled || textInputOwnsComposition(input)) {
-      return false
-    }
-    const dictationMode = dictationShortcutMode(voiceSettings)
-    const toggles =
-      dictationMode === 'toggle' ||
-      (dictationMode === 'auto' && input.doubleTapModifier !== undefined)
-    if (!toggles) {
-      return false
-    }
-    if (isAutoRepeat) {
-      consumeEvent(event)
-      return true
-    }
-    consumeEvent(event)
-    if (capturedTerminalActionId) {
-      emitter.emitTerminalShortcutCaptured(capturedTerminalActionId)
-    }
-    emitter.emitAction(action, { preferBrowserAddressBar: false })
-    return true
-  }
-
-  if (
-    (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
-    isAutoRepeat
-  ) {
-    consumeEvent(event)
-    return true
   }
 
   consumeEvent(event)
-  if (capturedTerminalActionId) {
-    emitter.emitTerminalShortcutCaptured(capturedTerminalActionId)
+  if (decision.kind === 'consume-only') {
+    return true
   }
 
-  const preferBrowserAddressBar =
-    action.type === 'toggleRightSidebar' &&
-    focusedShortcutContext.context !== 'terminal' &&
-    keybindingMatchesAction('browser.focusAddressBar', input, platform, keybindings)
-  emitter.emitAction(action, { preferBrowserAddressBar })
+  if (decision.capturedTerminalActionId) {
+    emitter.emitTerminalShortcutCaptured(decision.capturedTerminalActionId)
+  }
+  emitter.emitAction(decision.action, { preferBrowserAddressBar: decision.preferBrowserAddressBar })
   return true
 }

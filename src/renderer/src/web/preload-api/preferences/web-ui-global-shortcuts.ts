@@ -5,32 +5,30 @@ import type {
   KeybindingFileSnapshot,
   KeybindingMatchOptions
 } from '../../../../../shared/keybindings/types'
+import { isMarkdownEditorReservedChord } from '../../../../../shared/keybindings/window-shortcut-dispatch'
 import {
   matchesRecentTabSwitcherChord,
   resolveWindowShortcutAction
 } from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import {
   getWebKeybindingSnapshot,
   webKeybindingListeners,
   type WebKeybindingsApi
 } from '../keybindings/web-keybindings-api'
-import {
-  KEYBINDINGS_STORAGE_KEY,
-  SETTINGS_STORAGE_KEY,
-  subscribeWebStorageKey
-} from '../web-storage'
-import { getStoredSettings } from './web-preferences-store'
+import { KEYBINDINGS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../web-storage'
+import type { WebSettingsApi } from './web-preferences-store'
 import {
   dispatchResolvedWebShortcutAction,
+  effectiveWebVoiceSettings,
   elementMatchesClosest,
   hasDoubleTapOverride,
   isComposingShortcutEvent,
   isDoubleTapBlockedByComposition,
-  isMarkdownEditorReservedChord,
   isXtermHelperTextareaTarget,
+  readStoredWebShortcutSettings,
   toWebDoubleTapEvent,
+  type WebShortcutSettingsSnapshot,
   type WebUiFocusMirrorState
 } from './web-ui-shortcut-dispatch'
 import {
@@ -53,6 +51,7 @@ export type WebUiGlobalShortcuts = {
 
 export type CreateWebUiGlobalShortcutsOptions = {
   keybindings?: Pick<WebKeybindingsApi, 'onChanged'>
+  settings?: Pick<Partial<WebSettingsApi>, 'onChanged'>
 }
 
 /** Browser-side counterpart to Electron's main-window shortcut routing and focus mirror. */
@@ -71,7 +70,10 @@ export function createWebUiGlobalShortcuts(
   let detachRuntimeListeners: (() => void) | null = null
   let snapshot: KeybindingFileSnapshot | null = null
   let doubleTapEnabled = false
-  let cachedSettings: GlobalSettings | null = null
+  let cachedSettings: WebShortcutSettingsSnapshot = {
+    terminalShortcutPolicy: 'orca-first',
+    voice: undefined
+  }
 
   const applySnapshot = (next: KeybindingFileSnapshot): void => {
     snapshot = next
@@ -101,9 +103,7 @@ export function createWebUiGlobalShortcuts(
     const { platform, overrides: keybindings } = currentSnapshot
     const floatingWorkspaceShortcutsActive =
       currentSnapshot.floatingWorkspaceShortcutsActive === true
-    const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
-      cachedSettings?.terminalShortcutPolicy
-    )
+    const { terminalShortcutPolicy, voice: voiceSettings } = cachedSettings
     const terminalShortcutContext: KeybindingMatchOptions = {
       context:
         focus.terminalInputFocused ||
@@ -136,7 +136,7 @@ export function createWebUiGlobalShortcuts(
               action: doubleTapAction,
               emitter,
               focus,
-              voiceSettings: cachedSettings?.voice,
+              voiceSettings,
               isAutoRepeat: false,
               focusedShortcutContext: terminalShortcutContext,
               input: {
@@ -194,7 +194,7 @@ export function createWebUiGlobalShortcuts(
       action,
       emitter,
       focus,
-      voiceSettings: cachedSettings?.voice,
+      voiceSettings,
       isAutoRepeat: event.repeat,
       focusedShortcutContext: terminalShortcutContext,
       input: event,
@@ -223,7 +223,7 @@ export function createWebUiGlobalShortcuts(
       return
     }
     applySnapshot(getWebKeybindingSnapshot())
-    cachedSettings = getStoredSettings()
+    cachedSettings = readStoredWebShortcutSettings()
 
     const unsubscribeKeybindings = options.keybindings
       ? options.keybindings.onChanged(applySnapshot)
@@ -241,13 +241,23 @@ export function createWebUiGlobalShortcuts(
           }
         })()
 
-    const refreshSettings = (): void => {
-      cachedSettings = getStoredSettings()
-    }
-    const unsubscribeSettings = subscribeWebStorageKey(SETTINGS_STORAGE_KEY, refreshSettings)
+    const unsubscribeSettings = options.settings?.onChanged?.((updates) => {
+      if ('terminalShortcutPolicy' in updates) {
+        cachedSettings = {
+          ...cachedSettings,
+          terminalShortcutPolicy: normalizeTerminalShortcutPolicy(updates.terminalShortcutPolicy)
+        }
+      }
+      if ('voice' in updates) {
+        cachedSettings = {
+          ...cachedSettings,
+          voice: effectiveWebVoiceSettings(updates.voice)
+        }
+      }
+    })
     const onSettingsStorage = (event: StorageEvent): void => {
       if (event.key === SETTINGS_STORAGE_KEY) {
-        refreshSettings()
+        cachedSettings = readStoredWebShortcutSettings(event.newValue)
       }
     }
 
@@ -262,11 +272,11 @@ export function createWebUiGlobalShortcuts(
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('storage', onSettingsStorage)
       unsubscribeKeybindings()
-      unsubscribeSettings()
+      unsubscribeSettings?.()
       doubleTapDetector.reset()
       snapshot = null
       doubleTapEnabled = false
-      cachedSettings = null
+      cachedSettings = { terminalShortcutPolicy: 'orca-first', voice: undefined }
     }
   }
 

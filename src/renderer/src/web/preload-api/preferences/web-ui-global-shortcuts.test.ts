@@ -1,11 +1,25 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
+
+const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
+vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
+  ...(await importOriginal<typeof WebRuntimeCalls>()),
+  callRuntimeResult
+}))
+
+import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 import { createWebKeybindingsApi } from '../keybindings/web-keybindings-api'
+import { SEARCH_DEFAULTS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../web-storage'
 import { createWebSettingsApi } from './web-settings-api'
 import { createWebUiApi } from './web-ui-api'
 
 const originalUserAgentDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent')
+const originalMediaDevicesDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis.navigator,
+  'mediaDevices'
+)
 
 function setUserAgent(userAgent: string): void {
   Object.defineProperty(window.navigator, 'userAgent', {
@@ -35,15 +49,22 @@ function createHarness(userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)
   setUserAgent(userAgent)
   const { settings } = createWebSettingsApi()
   const keybindings = createWebKeybindingsApi()
-  const ui = createWebUiApi({ keybindings })
+  const ui = createWebUiApi({ keybindings, settings })
   return { keybindings, settings, ui }
 }
 
 afterEach(() => {
+  callRuntimeResult.mockReset()
+  webRuntimeState.activeEnvironment = null
   window.localStorage.clear()
   document.body.innerHTML = ''
   if (originalUserAgentDescriptor) {
     Object.defineProperty(window.navigator, 'userAgent', originalUserAgentDescriptor)
+  }
+  if (originalMediaDevicesDescriptor) {
+    Object.defineProperty(globalThis.navigator, 'mediaDevices', originalMediaDevicesDescriptor)
+  } else {
+    Reflect.deleteProperty(globalThis.navigator, 'mediaDevices')
   }
 })
 
@@ -152,14 +173,12 @@ describe('web global UI shortcuts', () => {
     ]
 
     try {
-      // Recorder focus flag suppresses interception.
       ui.setShortcutRecorderFocused(true)
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
       ).toBe(false)
       ui.setShortcutRecorderFocused(false)
 
-      // DOM recorder attribute suppresses interception even without the focus flag.
       const recorderButton = document.createElement('button')
       recorderButton.setAttribute('data-shortcut-recorder-active', '')
       document.body.appendChild(recorderButton)
@@ -169,7 +188,6 @@ describe('web global UI shortcuts', () => {
       ).toBe(false)
       recorderButton.remove()
 
-      // IME composition events pass through untouched.
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true, isComposing: true })
           .defaultPrevented
@@ -179,7 +197,6 @@ describe('web global UI shortcuts', () => {
           .defaultPrevented
       ).toBe(false)
 
-      // Markdown editor owns bare Cmd+B and Cmd+K.
       ui.setMarkdownEditorFocused(true)
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
@@ -192,7 +209,6 @@ describe('web global UI shortcuts', () => {
       expect(paletteCalls).not.toHaveBeenCalled()
       expect(leftSidebarCalls).not.toHaveBeenCalled()
 
-      // Once cleared, shortcuts work again.
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
       ).toBe(true)
@@ -204,39 +220,142 @@ describe('web global UI shortcuts', () => {
     }
   })
 
-  it('honors terminalShortcutPolicy and detaches listeners after the last unsubscribe', async () => {
+  it('honors terminalShortcutPolicy with bounded settings writes and detaches on last unsubscribe', async () => {
+    window.localStorage.setItem(SEARCH_DEFAULTS_STORAGE_KEY, 'done')
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ terminalShortcutPolicy: 'orca-first', terminalCustomThemes: [] })
+    )
     const { settings, ui } = createHarness()
     const paletteCalls = vi.fn()
     const capturedActions: string[] = []
+    const setItemSpy = vi.spyOn(window.localStorage, 'setItem')
+
     const unsubPalette = ui.onToggleWorktreePalette(paletteCalls)
     const unsubCaptured = ui.onTerminalShortcutCaptured(({ actionId }) =>
       capturedActions.push(actionId)
     )
 
     try {
-      ui.setTerminalInputFocused(true)
+      // Attaching shortcut listeners must not trigger migration writes.
+      expect(setItemSpy).not.toHaveBeenCalled()
 
-      // Default orca-first intercepts and emits terminalShortcutCaptured.
+      // Reading stored settings while subscribed must remain bounded (no recursive write loop).
+      settings.getSync?.()
+      const settingsWritesAfterRead = setItemSpy.mock.calls.filter(
+        ([key]) => key === SETTINGS_STORAGE_KEY
+      ).length
+      expect(settingsWritesAfterRead).toBeLessThanOrEqual(1)
+
+      ui.setTerminalInputFocused(true)
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
       ).toBe(true)
       expect(paletteCalls).toHaveBeenCalledTimes(1)
       expect(capturedActions).toEqual(['worktree.palette'])
 
-      // Switching to terminal-first lets non-allowInTerminal shortcuts pass to the terminal.
+      setItemSpy.mockClear()
       await settings.set?.({ terminalShortcutPolicy: 'terminal-first' })
+      const settingsWritesAfterSet = setItemSpy.mock.calls.filter(
+        ([key]) => key === SETTINGS_STORAGE_KEY
+      ).length
+      expect(settingsWritesAfterSet).toBeLessThanOrEqual(3)
+
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
       ).toBe(false)
       expect(paletteCalls).toHaveBeenCalledTimes(1)
+
+      // Cross-tab storage updates refresh cached policy without writing back to storage.
+      setItemSpy.mockClear()
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: SETTINGS_STORAGE_KEY,
+          newValue: JSON.stringify({ terminalShortcutPolicy: 'orca-first' })
+        })
+      )
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(
+        dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
+      ).toBe(true)
+      expect(paletteCalls).toHaveBeenCalledTimes(2)
     } finally {
+      setItemSpy.mockRestore()
       unsubPalette()
       unsubCaptured()
     }
 
-    // After all listeners unsubscribe, keydown is no longer intercepted.
     expect(dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented).toBe(
       false
     )
+  })
+
+  it('uses effective host-followed voice settings for dictation toggle shortcuts', async () => {
+    Object.defineProperty(globalThis.navigator, 'mediaDevices', {
+      value: { getUserMedia: vi.fn() },
+      configurable: true
+    })
+    window.localStorage.setItem(SEARCH_DEFAULTS_STORAGE_KEY, 'done')
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        voice: {
+          enabled: false,
+          dictationMode: 'toggle',
+          dictationHoldToRecord: false,
+          sttModel: ''
+        }
+      })
+    )
+    webRuntimeState.activeEnvironment = {
+      id: 'env-voice-test',
+      name: 'Voice Host',
+      createdAt: 0,
+      updatedAt: 0,
+      lastUsedAt: 0,
+      runtimeId: 'runtime-voice-test',
+      preferredEndpointId: 'ep-1',
+      endpoints: [
+        {
+          id: 'ep-1',
+          kind: 'websocket',
+          label: 'Local',
+          endpoint: 'wss://example.invalid',
+          deviceToken: 'token',
+          publicKeyB64: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+        }
+      ]
+    }
+    const { settings, ui } = createHarness()
+    const dictationCalls = vi.fn()
+    const unsub = ui.onDictationKeyDown(dictationCalls)
+
+    try {
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+
+      callRuntimeResult.mockResolvedValueOnce({
+        settings: { voice: { enabled: true, sttModel: 'whisper-large' } }
+      })
+      await settings.get?.()
+
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(true)
+      expect(dictationCalls).toHaveBeenCalledTimes(1)
+
+      callRuntimeResult.mockResolvedValueOnce({
+        settings: { voice: { enabled: false, sttModel: '' } }
+      })
+      await settings.get?.()
+
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+      expect(dictationCalls).toHaveBeenCalledTimes(1)
+    } finally {
+      unsub()
+    }
   })
 })

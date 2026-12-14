@@ -5,15 +5,15 @@ import {
   toModifierDoubleTapEvent
 } from '../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
-import { keyTokenFromInput } from '../../../shared/keybindings/input-key-identities'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
-  getWindowShortcutActionId,
+  decideResolvedWindowShortcutDispatch,
+  isMarkdownEditorReservedChord
+} from '../../../shared/keybindings/window-shortcut-dispatch'
+import {
   matchesRecentTabSwitcherChord,
   nativeZoomCommandMatchesKeybindings,
   resolveWindowShortcutAction,
-  windowShortcutActionCapturesTerminal,
   type WindowShortcutAction
 } from '../../../shared/keybindings/window-shortcut-policy'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
@@ -22,7 +22,6 @@ import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
 import { isMacAppPasteInput } from '../editing/mac-app-paste-input'
 import { sendAppMenuPasteRequest } from '../editing/app-menu-paste-request'
-import { dictationShortcutMode } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   textInputOwnsComposition,
   type TextShortcutInput
@@ -47,88 +46,33 @@ export function installMainWindowShortcutRouting(args: {
       keybindings?: KeybindingOverrides
     }
   ): boolean => {
-    const { focusedShortcutContext, isAutoRepeat } = options
-    if (
-      focus.isFloatingTerminalInputFocused() &&
-      (action.type === 'toggleLeftSidebar' || action.type === 'toggleRightSidebar')
-    ) {
+    const decision = decideResolvedWindowShortcutDispatch({
+      action,
+      focus: {
+        floatingTerminalInputFocused: focus.isFloatingTerminalInputFocused(),
+        floatingPanelFocused: focus.isFloatingPanelFocused()
+      },
+      voiceSettings: nativeSettings?.getSettings().voice,
+      isAutoRepeat: options.isAutoRepeat,
+      focusedShortcutContext: options.focusedShortcutContext,
+      input: options.input,
+      platform: process.platform,
+      keybindings: options.keybindings
+    })
+    if (decision.kind === 'pass') {
       return false
     }
-
-    const isIndexJump = action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex'
-    if (isIndexJump && isAutoRepeat) {
-      // Renderer index handlers skip repeats; contain them here or raw keys leak to xterm/DOM.
-      event.preventDefault()
-      return true
-    }
-
-    // Floating-panel ownership routes index jumps to its renderer tabs instead of the main workspace.
-    if (focus.isFloatingPanelFocused() && isIndexJump) {
-      return false
-    }
-
-    const capturedTerminalActionId =
-      focusedShortcutContext.context === 'terminal' &&
-      focusedShortcutContext.terminalShortcutPolicy === 'orca-first' &&
-      windowShortcutActionCapturesTerminal(action)
-        ? getWindowShortcutActionId(action)
-        : null
-
-    // Hold and Auto need renderer keyup; consume only single-keydown toggles in main.
-    if (action.type === 'dictationKeyDown') {
-      const voiceSettings = nativeSettings?.getSettings().voice
-      // No model still forwards: the renderer's startDictation shows the setup toast.
-      if (!voiceSettings?.enabled || textInputOwnsComposition(options.input)) {
-        return false
-      }
-      const dictationMode = dictationShortcutMode(voiceSettings)
-      // A double tap has no release to hold, so Auto toggles on it.
-      const toggles =
-        dictationMode === 'toggle' ||
-        (dictationMode === 'auto' && options.input.doubleTapModifier !== undefined)
-      if (!toggles) {
-        return false
-      }
-      if (isAutoRepeat) {
-        event.preventDefault()
-        return true
-      }
-      event.preventDefault()
-      if (capturedTerminalActionId) {
-        mainWindow.webContents.send('ui:terminalShortcutCaptured', {
-          actionId: capturedTerminalActionId
-        })
-      }
-      mainWindow.webContents.send('ui:dictationKeyDown')
-      return true
-    }
-
-    if (
-      (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
-      isAutoRepeat
-    ) {
-      event.preventDefault()
-      return true
-    }
-
     event.preventDefault()
-    if (capturedTerminalActionId) {
+    if (decision.kind === 'consume-only') {
+      return true
+    }
+    if (decision.capturedTerminalActionId) {
       mainWindow.webContents.send('ui:terminalShortcutCaptured', {
-        actionId: capturedTerminalActionId
+        actionId: decision.capturedTerminalActionId
       })
     }
-
-    const preferBrowserAddressBar =
-      action.type === 'toggleRightSidebar' &&
-      focusedShortcutContext.context !== 'terminal' &&
-      keybindingMatchesAction(
-        'browser.focusAddressBar',
-        options.input,
-        process.platform,
-        options.keybindings
-      )
-    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, {
-      preferBrowserAddressBar
+    sendResolvedWindowShortcutAction(mainWindow, decision.action, opts?.onBeforeReload, {
+      preferBrowserAddressBar: decision.preferBrowserAddressBar
     })
     return true
   }
@@ -222,16 +166,7 @@ export function installMainWindowShortcutRouting(args: {
       return
     }
 
-    // TipTap owns bare Cmd/Ctrl+B and Cmd/Ctrl+K; preserve modifier variants.
-    const modForMarkdown = process.platform === 'darwin' ? input.meta : input.control
-    if (
-      focus.isMarkdownEditorFocused() &&
-      modForMarkdown &&
-      !input.alt &&
-      !input.shift &&
-      (process.platform === 'darwin' ? !input.control : !input.meta) &&
-      (input.code === 'KeyB' || keyTokenFromInput(input, process.platform) === 'K')
-    ) {
+    if (focus.isMarkdownEditorFocused() && isMarkdownEditorReservedChord(input, process.platform)) {
       return
     }
 

@@ -36,28 +36,8 @@ export function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-const storageWriteListeners = new Map<string, Set<() => void>>()
-
-export function subscribeWebStorageKey(key: string, listener: () => void): () => void {
-  const listeners = storageWriteListeners.get(key) ?? new Set<() => void>()
-  listeners.add(listener)
-  storageWriteListeners.set(key, listeners)
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) {
-      storageWriteListeners.delete(key)
-    }
-  }
-}
-
 export function writeJson<T>(key: string, value: T): void {
   window.localStorage.setItem(key, JSON.stringify(value))
-  const listeners = storageWriteListeners.get(key)
-  if (listeners) {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
 }
 
 export function cloneJson<T>(value: T): T {
