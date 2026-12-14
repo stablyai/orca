@@ -35131,7 +35131,8 @@
       "computerNeedsUpdate": "Bu WSL ana makinesini buradan açabilmek için çalıştığı bilgisayarda Orca’nın güncellenmesi gerekiyor.",
       "computerNotConnected": "Bu WSL ana makinesinin çalıştığı bilgisayar bağlı değil. Yeniden bağlanıp tekrar deneyin.",
       "updateFromHostComputer": "Bu WSL ana makinesini, çalıştığı bilgisayardaki Orca üzerinden güncelleyin.",
-      "machineCantReach": "{{machine}} şu anda bu WSL ana makinesine ulaşamıyor. Durdurulduysa {{machine}} üzerindeki Orca’da başlatıp yeniden deneyin."
+      "machineCantReach": "{{machine}} şu anda bu WSL ana makinesine ulaşamıyor. Durdurulduysa {{machine}} üzerindeki Orca’da başlatıp yeniden deneyin.",
+      "stillStarting": "{{machine}} üzerindeki WSL ana makinesi hâlâ başlatılıyor. Birazdan yeniden deneyin."
     }
   },
   "installedBundleReplaced": {

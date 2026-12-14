@@ -35749,7 +35749,8 @@
       "computerNeedsUpdate": "L'ordinateur sur lequel cet hôte WSL s'exécute nécessite une mise à jour d'Orca pour l'ouvrir depuis ici.",
       "computerNotConnected": "L'ordinateur sur lequel cet hôte WSL s'exécute n'est pas connecté. Reconnectez-vous à lui, puis réessayez.",
       "updateFromHostComputer": "Mettez à jour cet hôte WSL depuis Orca sur l'ordinateur où il s'exécute.",
-      "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
+      "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez.",
+      "stillStarting": "L'hôte WSL sur {{machine}} est encore en cours de démarrage. Réessayez dans un instant."
     }
   },
   "installedBundleReplaced": {

@@ -139,7 +139,7 @@ export function useFileExplorerImport({
               },
               prepared.paths,
               destinationDir,
-              { assertCurrent: guard.assertCurrent }
+              { assertCurrent: guard.assertCurrent, wake: true }
             )
 
             const imported = results.filter((r) => r.status === 'imported')

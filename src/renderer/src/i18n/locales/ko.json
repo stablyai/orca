@@ -35165,7 +35165,8 @@
       "computerNeedsUpdate": "여기에서 열려면 이 WSL 호스트가 실행 중인 컴퓨터의 Orca를 업데이트해야 합니다.",
       "computerNotConnected": "이 WSL 호스트가 실행 중인 컴퓨터가 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.",
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
-      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
+      "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요.",
+      "stillStarting": "{{machine}}의 WSL 호스트가 아직 시작 중입니다. 잠시 후 다시 시도하세요."
     }
   },
   "sidebarPill": {

@@ -20,11 +20,13 @@ export type RuntimeFileImportSession = {
 
 async function getRuntimeFileMutationStatus(
   target: RuntimeFileMutationTarget,
-  expectedEnvironmentPairingRevision: number | undefined
+  expectedEnvironmentPairingRevision: number | undefined,
+  wake?: true
 ): Promise<RuntimeStatus> {
   const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, {
     timeoutMs: 15_000,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    ...(wake ? { wake } : {})
   })
   assertFileMutationOwnershipCapability(status)
   return status
@@ -32,9 +34,12 @@ async function getRuntimeFileMutationStatus(
 
 export async function assertRuntimeFileMutationCapability(
   target: RuntimeFileMutationTarget,
-  expectedEnvironmentPairingRevision: number | undefined
+  expectedEnvironmentPairingRevision: number | undefined,
+  /** A person's act on this host, as a drop: the probe may wake a host stopped idle. */
+  wake?: true
 ): Promise<string> {
-  return (await getRuntimeFileMutationStatus(target, expectedEnvironmentPairingRevision)).runtimeId
+  return (await getRuntimeFileMutationStatus(target, expectedEnvironmentPairingRevision, wake))
+    .runtimeId
 }
 
 /** Thrown before sending, so nothing reached either runtime and a re-probed retry is safe. */

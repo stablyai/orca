@@ -30374,7 +30374,8 @@
       "computerNeedsUpdate": "執行此 WSL 主機的電腦需要更新 Orca，才能從這裡開啟它。",
       "computerNotConnected": "執行此 WSL 主機的電腦尚未連線。請重新連線後再試一次。",
       "updateFromHostComputer": "請在執行此 WSL 主機的電腦上從 Orca 更新它。",
-      "machineCantReach": "{{machine}} 目前無法連線至此 WSL 主機。如果已停止，請在 {{machine}} 上的 Orca 啟動它，然後再試一次。"
+      "machineCantReach": "{{machine}} 目前無法連線至此 WSL 主機。如果已停止，請在 {{machine}} 上的 Orca 啟動它，然後再試一次。",
+      "stillStarting": "{{machine}} 上的 WSL 主機仍在啟動。請稍後再試一次。"
     }
   },
   "bots": {

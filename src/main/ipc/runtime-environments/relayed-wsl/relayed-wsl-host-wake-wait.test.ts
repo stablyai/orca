@@ -1,0 +1,119 @@
+// A person's call to a relayed WSL host its machine lists idle waits through the host's wake
+// (20-25 s), and outlasting even that is answered in words. Only a person's call waits longer (E9).
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+
+const { sent, timesOut } = vi.hoisted(() => ({
+  sent: new Array<{ method: string; timeoutMs: number; responseTimeoutMs?: number }>(),
+  timesOut: { value: false }
+}))
+
+vi.mock('../connections/runtime-environment-request-connections', () => ({
+  getRuntimeEnvironmentStatusSnapshot: () => ({
+    verification: 'verified',
+    status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
+  })
+}))
+vi.mock('../connections/runtime-environment-relay-link', () => ({ clearRelayDialHolds: () => {} }))
+vi.mock('../connectivity/runtime-environment-manual-disconnect', () => ({
+  isRuntimeEnvironmentManuallyDisconnected: () => false
+}))
+vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  resolveEnvironment: async (_path: string, id: string) => ({
+    id,
+    name: 'Windows',
+    pairingRevision: 3,
+    runtimeId: 'windows-runtime'
+  })
+}))
+vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+  ...(await actual<object>()),
+  getPreferredPairedRuntimeConnection: () => ({})
+}))
+vi.mock('./relayed-wsl-host-connection', () => ({
+  relayedWslHostConnection: () => ({
+    request: async (
+      method: string,
+      _params: unknown,
+      timeoutMs: number,
+      _envelope: unknown,
+      _signal: unknown,
+      options?: { responseTimeoutMs?: number }
+    ) => {
+      sent.push({ method, timeoutMs, responseTimeoutMs: options?.responseTimeoutMs })
+      if (timesOut.value) {
+        throw new RemoteRuntimeClientError(
+          'runtime_timeout',
+          'Timed out waiting for the remote Orca runtime to respond.'
+        )
+      }
+      return { id: 'r', ok: true, result: {}, _meta: { runtimeId: 'windows-runtime' } }
+    }
+  })
+}))
+
+const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
+const { noteRelayedWslHostsListed, clearRelayedWslHostIdleMarksForTests } =
+  await import('./relayed-wsl-host-idle-marks')
+
+const target = { pairedEnvironmentId: 'windows', hostEnvironmentId: 'wsl:Ubuntu' }
+const listIdle = (): void =>
+  noteRelayedWslHostsListed('windows', [
+    {
+      environmentId: toRelayedWslHostEnvironmentId(target),
+      pairedEnvironmentId: 'windows',
+      pairedName: 'Windows',
+      label: 'Ubuntu',
+      distro: 'Ubuntu',
+      relay: 'unavailable',
+      idle: true
+    }
+  ])
+const call = (extra: { wake?: boolean; background?: boolean; responseTimeoutMs?: number } = {}) =>
+  callRelayedWslHost('/tmp', target, { method: 'status.get', timeoutMs: 15_000, ...extra })
+
+beforeEach(() => {
+  clearRelayedWslHostIdleMarksForTests()
+  sent.length = 0
+  timesOut.value = false
+})
+
+describe('a call to a relayed WSL host its machine lists idle', () => {
+  it('waits through the wake for a person’s call, as an explorer drop', async () => {
+    listIdle()
+    await call({ wake: true, responseTimeoutMs: 15_000 })
+    expect(sent).toEqual([{ method: 'status.get', timeoutMs: 60_000, responseTimeoutMs: 60_000 }])
+  })
+
+  it('keeps its own budget for a call nobody asked for, or a poll', async () => {
+    listIdle()
+    await call()
+    await call({ wake: true, background: true })
+    expect(sent.map(({ timeoutMs }) => timeoutMs)).toEqual([15_000, 15_000])
+  })
+
+  it('keeps its own budget for a person’s call to a host not listed idle', async () => {
+    await call({ wake: true })
+    expect(sent.map(({ timeoutMs }) => timeoutMs)).toEqual([15_000])
+  })
+
+  it('answers a person’s call that outlasts the wake with “still starting”, not a bare timeout', async () => {
+    listIdle()
+    timesOut.value = true
+    await expect(call({ wake: true })).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'relayed_wsl_host_still_starting',
+        message: 'The WSL host on Windows is still starting. Try again in a moment.'
+      }
+    })
+  })
+
+  it('leaves a poll’s timeout as it was', async () => {
+    listIdle()
+    timesOut.value = true
+    await expect(call({ background: true })).rejects.toThrow('Timed out waiting')
+  })
+})

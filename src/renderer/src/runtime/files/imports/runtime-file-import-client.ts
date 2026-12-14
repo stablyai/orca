@@ -36,6 +36,9 @@ export async function importExternalPathsToRuntime(
     access?: LocalFileAccess
     /** Remote `.orca/drops` uploads: name an extensionless image by its bytes. */
     nameExtensionlessImages?: boolean
+    /** A person dropped these: the first call may wake a host stopped idle. A drop is no user
+     *  activation in Chromium, so the recent-gesture default would read it as automatic. */
+    wake?: true
   }
 ): Promise<{ results: ImportItemResult[] }> {
   const target = context.target
@@ -64,7 +67,8 @@ export async function importExternalPathsToRuntime(
   )
   const expectedEnvironmentRuntimeId = await assertRuntimeFileMutationCapability(
     target,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    options?.wake
   )
   const assertImportSessionCurrent = createRuntimeImportSessionGuard(
     target.environmentId,

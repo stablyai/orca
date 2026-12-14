@@ -35749,7 +35749,8 @@
       "computerNeedsUpdate": "El equipo en el que se ejecuta este host WSL necesita una actualización de Orca para abrirlo desde aquí.",
       "computerNotConnected": "El equipo en el que se ejecuta este host WSL no está conectado. Vuelve a conectarte a él e inténtalo de nuevo.",
       "updateFromHostComputer": "Actualiza este host WSL desde Orca en el equipo donde se ejecuta.",
-      "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo."
+      "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo.",
+      "stillStarting": "El host WSL en {{machine}} todavía se está iniciando. Inténtalo de nuevo en un momento."
     }
   },
   "installedBundleReplaced": {

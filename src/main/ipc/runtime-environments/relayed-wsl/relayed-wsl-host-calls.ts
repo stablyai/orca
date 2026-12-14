@@ -20,6 +20,10 @@ import {
   clearRelayedWslHostIdleMark,
   isRelayedWslHostListedIdle
 } from './relayed-wsl-host-idle-marks'
+import {
+  relayedWslHostCallBudgets,
+  relayedWslHostStillStarting
+} from './relayed-wsl-host-wake-wait'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -162,17 +166,33 @@ export async function callRelayedWslHost<TResult = unknown>(
   const idlePassive =
     call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
   const knownHostRuntimeId = relayedWslHostRuntimeId(target)
-  const response = await connection.request<TResult>(
-    method,
-    call.params,
-    call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    {
-      executionHost: relayedWslExecutionHost(target),
-      ...(orchestrationRequestId ? { orchestrationRequestId } : {})
-    },
-    call.signal,
-    { idlePassive, responseTimeoutMs: call.responseTimeoutMs, onDispatched: call.onDispatched }
-  )
+  // Read before the call: an answer clears the idle mark the budget was chosen by.
+  const budgets = relayedWslHostCallBudgets(target, {
+    ...call,
+    timeoutMs: call.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  })
+  let response: RuntimeRpcResponse<TResult>
+  try {
+    response = await connection.request<TResult>(
+      method,
+      call.params,
+      budgets.timeoutMs,
+      {
+        executionHost: relayedWslExecutionHost(target),
+        ...(orchestrationRequestId ? { orchestrationRequestId } : {})
+      },
+      call.signal,
+      { idlePassive, responseTimeoutMs: budgets.responseTimeoutMs, onDispatched: call.onDispatched }
+    )
+  } catch (error) {
+    const stillStarting = budgets.wakeWait
+      ? relayedWslHostStillStarting<TResult>(error, method, environment)
+      : null
+    if (stillStarting) {
+      return stillStarting
+    }
+    throw error
+  }
   // Conservative: only an ok answer from the host's own known runtime proves it runs; the
   // machine's own answer, or an unknown runtime, waits for the next list instead.
   const answeredBy = response._meta?.runtimeId

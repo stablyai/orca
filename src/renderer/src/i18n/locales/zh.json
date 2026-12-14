@@ -35131,7 +35131,8 @@
       "computerNeedsUpdate": "运行此 WSL 主机的电脑需要更新 Orca 才能从此处打开。",
       "computerNotConnected": "运行此 WSL 主机的电脑未连接。请重新连接后重试。",
       "updateFromHostComputer": "请在运行此 WSL 主机的电脑上通过 Orca 更新它。",
-      "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。"
+      "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。",
+      "stillStarting": "{{machine}} 上的 WSL 主机仍在启动。请稍后重试。"
     }
   },
   "installedBundleReplaced": {
