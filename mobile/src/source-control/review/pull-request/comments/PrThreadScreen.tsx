@@ -1,5 +1,5 @@
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
-import { Check, Undo2 } from 'lucide-react-native'
+import { CircleCheck } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
@@ -103,7 +103,8 @@ export function PrThreadScreen({
       trailing={
         canResolve ? (
           <NavBarButton
-            icon={resolveBusy ? ResolvingIcon : root.isResolved ? Undo2 : Check}
+            icon={resolveBusy ? ResolvingIcon : CircleCheck}
+            active={root.isResolved === true}
             accessibilityLabel={
               root.isResolved
                 ? t('pullRequest.commentCard.unresolve', 'Unresolve')
