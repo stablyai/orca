@@ -287,7 +287,6 @@ const SidebarFilter = React.memo(function SidebarFilter({
               <CommandInput
                 autoFocus
                 placeholder={searchProjectsLabel}
-                aria-label={searchProjectsLabel}
                 value={query}
                 onValueChange={(nextQuery) => {
                   // Reset keyboard selection when typing produces a new result list.
