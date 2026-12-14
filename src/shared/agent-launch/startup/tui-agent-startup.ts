@@ -1,4 +1,5 @@
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
+import { powerShellOmpMultilineCommand } from './omp-powershell-multiline'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import '../../agent-status/process/shell-process-detection'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
@@ -127,7 +128,14 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
       agent,
       launchCommand:
         agent === 'omp'
-          ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
+          ? withFreshOmpLaunch(
+              baseCommand.command,
+              shell,
+              `${promptSeparator} ${quotedPrompt}`,
+              platform === 'win32' && !args.isRemote && /[\r\n]/.test(trimmedPrompt)
+                ? powerShellOmpMultilineCommand
+                : undefined
+            )
           : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,

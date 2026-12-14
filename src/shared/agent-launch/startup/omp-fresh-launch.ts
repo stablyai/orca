@@ -27,7 +27,13 @@ const SWITCH_FLAGS = new Set(['--no-extensions', '--no-skills', '--no-prompt-tem
 const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
 
 /** Apply fresh intent to one launch command, never the saved resume configuration. */
-export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, suffix = ''): string {
+export function withFreshOmpLaunch(
+  command: string,
+  shell: AgentStartupShell,
+  suffix = '',
+  // Importing the PowerShell launcher here also bundles it into the profile index worker.
+  wrapPowerShellProgram?: (program: string) => string
+): string {
   const parsed = tokenizeStartupCommand(command, shell)
   const head = parsed.ok ? startupProgramTokenIndex(parsed.tokens, shell) : 0
   if (!parsed.ok || parsed.spans.slice(head).some((span) => span.divergesFromShell)) {
@@ -49,6 +55,14 @@ export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, su
     } else if (!SWITCH_FLAGS.has(token)) {
       return command + suffix
     }
+  }
+  if (
+    shell === 'powershell' &&
+    wrapPowerShellProgram &&
+    ['omp', 'omp.cmd', 'omp.bat'].includes(executable ?? '')
+  ) {
+    const { start, end } = parsed.spans[head]
+    command = wrapPowerShellProgram(command.slice(start, end)) + command.slice(end)
   }
   const path =
     shell === 'cmd'

@@ -1,6 +1,10 @@
-// A run's prompt the launch line cannot carry (MiniMax Code's multiline prompt in Windows cmd) is pasted
-// after start; the run must record that paste's real result, not claim the line carried it.
+import { copyFile, link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { describe, expect, it, vi } from 'vitest'
+import { npmProgNodeShim } from '../../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
+import { getPowerShellOmpShellWrapper } from '../../pty/shell-startup/omp-shell-wrapper'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentLaunchRuntime } from '../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -45,7 +49,14 @@ const deduplication = OrcaRuntimeWithTerminalCreateDeduplication.prototype as un
 
 type Mode = 'existing' | 'new_per_run'
 
-function harness(mode: Mode, delivered: boolean) {
+function harness(mode: Mode, delivered: boolean, agentId: 'minimax-code' | 'omp' = 'minimax-code') {
+  const launchRuntime: AgentLaunchRuntime =
+    agentId === 'omp'
+      ? {
+          platform: 'win32',
+          pty: { shellOverride: 'powershell.exe', terminalWindowsWslDistro: null }
+        }
+      : CMD
   const deliverStartupFollowup = vi.fn(async () => delivered)
   const launchCommands: (string | undefined)[] = []
   const settings = getDefaultSettings('/home/u')
@@ -75,11 +86,11 @@ function harness(mode: Mode, delivered: boolean) {
     launchAgentTerminal(...args: Parameters<OrcaRuntimeService['launchAgentTerminal']>) {
       return deduplication.launchAgentTerminal.apply(this, args)
     },
-    // The real host plan for a cmd terminal, then the host's own post-start delivery.
+    // The real host plan, then the host's own post-start delivery.
     async createTerminal(_selector: string, opts: TerminalCreateOptions) {
       const launch = await resolveAgentTerminalCreateOptions(
         { id: 'r1::wt1', path: repo.path, connectionId: null, repo, folderWorkspace: null },
-        { ...opts, launchRuntime: CMD },
+        { ...opts, launchRuntime },
         { store, hostIdentity: 'local', toSessionOptions: () => undefined }
       )
       launchCommands.push(launch.command)
@@ -94,7 +105,11 @@ function harness(mode: Mode, delivered: boolean) {
           ...(prompt !== undefined ? { prompt } : {}),
           ...inputs,
           settings,
-          getLaunchRuntime: () => ({ platform: 'win32', shell: 'cmd', launchRuntime: CMD }),
+          getLaunchRuntime: () => ({
+            platform: 'win32',
+            shell: agentId === 'omp' ? 'powershell' : 'cmd',
+            launchRuntime
+          }),
           toSessionOptions: () => undefined
         })
       )
@@ -113,7 +128,7 @@ function harness(mode: Mode, delivered: boolean) {
       automation: {
         id: 'auto-1',
         name: 'Nightly',
-        agentId: 'minimax-code',
+        agentId,
         prompt,
         workspaceMode: mode,
         workspaceId: mode === 'existing' ? 'r1::wt1' : null,
@@ -126,6 +141,63 @@ function harness(mode: Mode, delivered: boolean) {
     })
   return { launch, deliverStartupFollowup, launchCommands }
 }
+
+// Only the receiving process can tell whether cmd.exe cut the prompt at the first newline.
+it.skipIf(process.platform !== 'win32').each<Mode>(['existing', 'new_per_run'])(
+  'delivers one intact prompt to npm OMP in a %s workspace',
+  async (mode) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca omp '))
+    try {
+      const cli = 'node_modules\\@oh-my-pi\\pi-coding-agent\\dist\\cli.js'
+      const bun = join(root, 'bun.exe')
+      const config = join(root, 'fresh.yml')
+      const extension = join(root, 'status.ts')
+      await link(process.execPath, bun).catch(() => copyFile(process.execPath, bun))
+      await mkdir(dirname(join(root, cli)), { recursive: true })
+      await writeFile(
+        join(root, 'omp.cmd'),
+        npmProgNodeShim(cli).replaceAll('node.exe', 'bun.exe').replace('_prog=node"', '_prog=bun"')
+      )
+      await writeFile(
+        join(root, cli),
+        "require('fs').writeFileSync('argv.json', JSON.stringify(process.argv.slice(2)))"
+      )
+      await writeFile(config, 'autoResume: false\n')
+      await writeFile(extension, '')
+      const prompt = 'First "paragraph" & $HOME\r\n\r\nSecond paragraph %PATH% \\'
+      const { launch, launchCommands, deliverStartupFollowup } = harness(mode, false, 'omp')
+      await expect((await launch(prompt)).delivery).resolves.toEqual({ error: null })
+      expect(deliverStartupFollowup).not.toHaveBeenCalled()
+      const result = await runProcess({
+        program: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          [
+            '$env:PATH = "$PWD;$env:PATH"',
+            getPowerShellOmpShellWrapper(),
+            launchCommands[0],
+            'exit $LASTEXITCODE'
+          ].join('\n')
+        ],
+        cwd: root,
+        env: { ...process.env, ORCA_OMP_FRESH_CONFIG: config, ORCA_OMP_STATUS_EXTENSION: extension }
+      })
+      expect(result.code, result.stderr).toBe(0)
+      expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([
+        '--extension',
+        extension,
+        '--config',
+        config,
+        '--',
+        prompt
+      ])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
 
 describe.each<Mode>(['existing', 'new_per_run'])(
   'MiniMax Code automation in Windows cmd (%s workspace)',
