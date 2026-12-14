@@ -45,6 +45,8 @@ export type PiRpcSubagentProgressDeps = {
 export class PiRpcSubagentProgress {
   private readonly runs = new Map<string, TrackedRun>()
   private readonly settled = new Set<string>()
+  /** Runs drawn as "Ended" because they left the roster before saying how; the roster's late report refines them. */
+  private readonly unclear = new Map<string, TrackedRun>()
 
   constructor(private readonly deps: PiRpcSubagentProgressDeps) {}
 
@@ -84,10 +86,19 @@ export class PiRpcSubagentProgress {
       const run = this.runs.get(id)
       if (run) {
         this.finish(id, run, OUTCOME_WORDS[outcome], events)
-      } else {
-        // Ended before its first snapshot: a late one must not draw it as live.
-        this.markSettled(id)
+        if (outcome === 'unknown') {
+          this.rememberUnclear(id, run)
+        }
+        continue
       }
+      const unclear = this.unclear.get(id)
+      if (unclear && outcome !== 'unknown') {
+        // Settled rows take updates, not a second close.
+        this.unclear.delete(id)
+        this.endRows(id, unclear, OUTCOME_WORDS[outcome], 'item.update', events)
+      }
+      // Ended before its first snapshot: a late one must not draw it as live.
+      this.markSettled(id)
     }
     this.flush(events, [])
   }
@@ -156,17 +167,35 @@ export class PiRpcSubagentProgress {
     ending: string | null,
     events: ProviderTimelineEvent[]
   ): void {
-    for (const [key, { lane, prefix }] of run.lanes) {
-      const text = TERMINAL_SNAPSHOT_STATES.has(lane.state)
-        ? laneText(lane, prefix)
-        : laneText(lane, prefix, ending ?? OUTCOME_WORDS.unknown)
-      events.push({
-        ...this.row(id, key, text, lane.state === 'failed' ? 'error' : undefined),
-        type: 'item.close'
-      })
-    }
+    this.endRows(id, run, ending ?? OUTCOME_WORDS.unknown, 'item.close', events)
     this.runs.delete(id)
     this.markSettled(id)
+  }
+
+  private endRows(
+    id: string,
+    run: TrackedRun,
+    ending: string,
+    type: 'item.update' | 'item.close',
+    events: ProviderTimelineEvent[]
+  ): void {
+    for (const [key, { lane, prefix }] of run.lanes) {
+      const terminal = TERMINAL_SNAPSHOT_STATES.has(lane.state)
+      // A lane that reported its own ending keeps it; refining only rewrites the ones we guessed.
+      if (terminal && type === 'item.update') {
+        continue
+      }
+      const text = terminal ? laneText(lane, prefix) : laneText(lane, prefix, ending)
+      const failed = lane.state === 'failed' || (!terminal && ending === OUTCOME_WORDS.failed)
+      events.push({ ...this.row(id, key, text, failed ? 'error' : undefined), type })
+    }
+  }
+
+  private rememberUnclear(id: string, run: TrackedRun): void {
+    this.unclear.set(id, run)
+    if (this.unclear.size > MAX_SETTLED_RUNS) {
+      this.unclear.delete(this.unclear.keys().next().value!)
+    }
   }
 
   private markSettled(id: string): void {

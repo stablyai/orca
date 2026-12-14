@@ -156,6 +156,32 @@ describe('Pi background subagent progress', () => {
     expect(h.rows()).toEqual([])
   })
 
+  it('refines a run that left the roster unexplained once its real ending arrives', async () => {
+    const h = await harness()
+    h.extension.emitPiEvent('subagent:async-started', { id: RUN, agent: 'delegate' })
+    await Promise.resolve()
+    h.dialogs.receive(widget('running', { currentTool: 'bash', turnCount: 5, toolCount: 5 }))
+
+    // The runner's exit prunes the child before pi-subagents says how it went.
+    h.extension.emitPiEvent('subagent:process-terminal', { runId: RUN })
+    await Promise.resolve()
+    expect(JSON.stringify(h.rows().at(-1))).toContain('"text":"Ended · 5 turns · 5 tool calls"')
+
+    h.extension.emitPiEvent('subagent:async-complete', {
+      id: RUN,
+      success: true,
+      state: 'complete'
+    })
+    await Promise.resolve()
+    const refined = h.rows().at(-1)
+    expect(JSON.stringify(refined)).toContain('"text":"Completed · 5 turns · 5 tool calls"')
+
+    // Refined once; a lingering snapshot still cannot relight it.
+    const before = h.rows().length
+    h.dialogs.receive(widget('running', { currentTool: 'read', turnCount: 6, toolCount: 6 }))
+    expect(h.rows()).toHaveLength(before)
+  })
+
   it('consumes malformed and oversized widgets without drawing or answering them', async () => {
     const h = await harness()
     h.extension.emitPiEvent('subagent:async-started', { id: RUN, agent: 'delegate' })
