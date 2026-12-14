@@ -1,10 +1,13 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   formatBotAccessRequestDeepLink,
   formatBotDeepLink
 } from '../../../src/shared/bot-deep-link'
 import { redirectSystemPath } from '../../app/+native-intent'
 import { parseBotLinkTarget, withLinkedItem } from './bot-link-target'
+
+// The link filter reads paired hosts only for fingerprint links, which this file does not send.
+vi.mock('../host-catalog/host-store', () => ({ loadHostCatalog: async () => [] }))
 
 const ITEM_LINK = 'orca://bot/pilot?conversation=slack%3AT1%3AC1%3A1.0&botItem=737'
 
