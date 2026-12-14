@@ -30,6 +30,8 @@ function row(params: {
   deliveryId: string
   externalId: string
   outcome?: 'answered' | 'quiet'
+  /** The earliest delivery of the same turn: two messages answered together share it. */
+  answerDeliveryId?: string
 }): JournalConnectorReplyRow {
   return {
     account: weComReplyAccount(BOT_ID),
@@ -41,7 +43,7 @@ function row(params: {
     queued: false,
     fill: {
       outcome: params.outcome ?? 'answered',
-      answerDeliveryId: params.deliveryId,
+      answerDeliveryId: params.answerDeliveryId ?? params.deliveryId,
       ...(params.outcome === 'quiet' ? {} : { prose: 'All green.' }),
       filledAt: 1
     }
@@ -213,6 +215,29 @@ describe('WeCom placeholder receipts', () => {
     await bridge.drainReplies(BOT_ID)
 
     expect(sent).toEqual(['msg-7'])
+    expect(bridge.pendingReceiptCount()).toBe(1)
+  })
+
+  it('releases every receipt of a group folded into one answer, and only that group', async () => {
+    const { bridge, sent, setOwed, admit } = harness()
+    await admit('msg-1')
+    await admit('msg-2')
+    // Another conversation still owes an answer: its receipt is its own.
+    await admit('msg-3', OTHER)
+    expect(bridge.pendingReceiptCount()).toBe(3)
+
+    // One turn answered the first two: the journal groups them under the earliest delivery.
+    setOwed([
+      row({ deliveryId: 'msg-1', externalId: `${BOT_ID}:single:${OWNER}` }),
+      row({
+        deliveryId: 'msg-2',
+        externalId: `${BOT_ID}:single:${OWNER}`,
+        answerDeliveryId: 'msg-1'
+      })
+    ])
+    await bridge.drainReplies(BOT_ID)
+
+    expect(sent.sort()).toEqual(['msg-1', 'msg-2'])
     expect(bridge.pendingReceiptCount()).toBe(1)
   })
 

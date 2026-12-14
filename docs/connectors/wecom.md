@@ -15,13 +15,14 @@ The Secret is sealed into `~/.orca/wecom/bots.enc` through the OS secret store w
 
 - Sending the code is the only way to become the owner, and it is the first message the bot can act on: the first message a stranger happens to send can never make them the owner.
 - Pairing happens only in a direct chat. A group message never pairs, even with the right code.
-- The code lasts one hour, allows five wrong guesses per sender and ten per code, and Orca mints at most three an hour per bot. Reading the card again shows the same live code rather than a new one, and once an owner is confirmed the code is gone for good — including after a restart.
-- Afterwards the owner, and only the owner, can ask. Everyone else gets one notice an hour telling them to ask the owner, and the agent never wakes for them.
-- Members are matched by WeCom user id, so renaming someone in the directory changes nothing. This version does not include a people directory or an invitation flow yet: the owner is the whole of Who can ask.
+- The code lasts one hour, allows five wrong guesses per sender and ten per code, and Orca mints at most three an hour per bot. Reading the card again shows the same live code rather than a new one. The code itself is not saved: a restart before anyone pairs mints a new one (with its per-hour allowance), while a confirmed owner is saved and stays paired across restarts, so the code is gone for good once an owner exists.
+- Afterwards the paired owner can ask, and so can anyone the bot already lists for this BotID (its Who can ask members). Members are matched by WeCom user id, so renaming someone in the directory changes nothing.
+- Everyone else gets one notice an hour telling them to ask the owner, and the agent never wakes for them.
+- This version has no invitation or removal UI and no directory integration: the paired owner and members already on the bot's record are the whole of Who can ask, so in practice a bot with no recorded members answers only its owner.
 
 ## Using the Bot in WeCom
 
-- **Direct messages**: the owner, and anyone the bot lists for this BotID, can message it directly.
+- **Direct messages**: the paired owner, and any member the bot already lists for this BotID, can message it directly.
 - **Group chats**: WeCom's own rule is that a group message reaches an AI bot only when it @mentions the bot, so a normal group message never arrives here. Orca relies on that delivery rule and does not decide a mention from the text: an `@` typed inside a message grants nothing, and every group message that does arrive is still checked against Who can ask.
 - Each conversation is keyed by the bot, the chat type and WeCom's own chat id, so a group and a direct chat that share an id — or two bots — can never answer into each other.
 
