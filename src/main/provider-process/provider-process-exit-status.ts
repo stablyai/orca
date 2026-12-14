@@ -34,8 +34,8 @@ export function providerExitStatusText(
   if (!exit.ownerLost) {
     return ''
   }
-  // systemd-oomd SIGKILLs every process in the agent's scope; the kernel's oom_kill count stays 0.
+  // The owner can't say why it ended; a whole-scope SIGKILL (systemd-oomd) is the usual cause.
   const linux =
     platform === 'linux' ? '; on Linux, systemd-oomd does this under memory pressure' : ''
-  return `(no exit status: killed from outside Orca along with the Orca process that reports its exit${linux})`
+  return `(no exit status: the Orca process that reports it ended without doing so, as when both are killed from outside Orca${linux})`
 }
