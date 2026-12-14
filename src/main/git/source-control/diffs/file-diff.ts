@@ -178,11 +178,11 @@ async function loadDiff(
   // Gitlinks are not blobs: route root paths to pointer diffs and inner paths to submodule reads.
   const submodulePaths = await listSubmodulePaths(worktreePath, options)
   if (submodulePaths.length > 0) {
-    const matchedSubmodule = findContainingSubmodule(submodulePaths, filePath)
+    const normalizedFilePath = gitReportedPath(filePath, worktreePath, options).replace(/\/+$/, '')
+    const matchedSubmodule = findContainingSubmodule(submodulePaths, normalizedFilePath)
     if (matchedSubmodule) {
       // Validate .gitmodules paths so crafted entries cannot escape the worktree.
       const submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, matchedSubmodule)
-      const normalizedFilePath = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
       if (normalizedFilePath === matchedSubmodule) {
         return notReusable(
           await buildSubmodulePointerDiff(

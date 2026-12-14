@@ -1,6 +1,5 @@
 // Closing a chat tab, as its close button does: the agent stops, the tab goes, history stays.
 // The close RPC and automation run sessions take this same path.
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { runsForBot } from '../../../bots/bot-session-tabs'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -34,7 +33,7 @@ export async function closeChatTab(
   const keepRunning = runsForBot(runtime.bots, sessionId)
   const onlyIfClosed = options.onlyIfClosed === true
   // Record close before requiring host so even failed closes fence racing creates.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && !keepRunning && !onlyIfClosed) {
+  if (!keepRunning && !onlyIfClosed) {
     noteStructuredAgentSessionClose(
       sessionId,
       (getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId) ?? null) !== null

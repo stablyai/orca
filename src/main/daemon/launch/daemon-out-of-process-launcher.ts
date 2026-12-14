@@ -81,6 +81,11 @@ export function createOutOfProcessLauncher(
       adoptionClient?.disconnect()
       adoptionClient = null
     }
+    const takeAdoptionClient = (): DaemonClient | null => {
+      const taken = adoptionClient
+      adoptionClient = null
+      return taken
+    }
     const leaseHandle = (
       handle: DaemonProcessHandle,
       extra?: { connectedClient?: DaemonClient; expectedIdentity?: DaemonEndpointIdentity }
@@ -208,6 +213,7 @@ export function createOutOfProcessLauncher(
         recoveryDeadlineMs,
         attributedReason,
         releaseAdoptionClient,
+        takeAdoptionClient,
         preserveDaemon,
         tryLiveHandover,
         launchNonce

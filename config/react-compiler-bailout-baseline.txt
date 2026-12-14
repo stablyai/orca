@@ -517,7 +517,6 @@
 1 src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
 1 src/renderer/src/components/terminal-pane/layout/expand/use-terminal-pane-expand-event.ts
 1 src/renderer/src/components/terminal-pane/layout/isolation/use-terminal-pane-activity-isolation.ts
-1 src/renderer/src/components/terminal-pane/layout/ownership/use-layout-owner-pane-tree.ts
 1 src/renderer/src/components/terminal-pane/layout/reconciliation/use-host-terminal-layout-reconciliation.ts
 1 src/renderer/src/components/terminal-pane/links/use-terminal-link-routing-preference.ts
 1 src/renderer/src/components/terminal-pane/mobile-driver/TerminalPaneMobileDriverPortals.tsx
@@ -535,7 +534,6 @@
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-foundation.ts
 1 src/renderer/src/components/terminal/workspace-mounting/use-terminal-parking-pass.ts
 1 src/renderer/src/components/ui/virtualized-list.tsx
-1 src/renderer/src/components/workspace-cleanup/browse/use-workspace-cleanup-facet-rows.ts
 2 src/renderer/src/components/workspace-cleanup/candidate-evidence/use-workspace-cleanup-git-evidence.ts
 1 src/renderer/src/components/workspace-cleanup/candidate-list/workspace-cleanup-candidate-list.tsx
 2 src/renderer/src/components/workspace-emoji/useWorkspaceEmojiShortcodeInput.ts
