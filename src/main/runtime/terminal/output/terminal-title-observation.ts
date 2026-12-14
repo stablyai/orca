@@ -131,15 +131,15 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     if (pty) {
       const prevStatus = pty.lastAgentStatus
       const prevTitle = pty.lastOscTitle
+      const statusChanged = prevStatus !== agentStatus
       // Mail goes to a terminal taking input, at rest or mid-turn, so offer it when the terminal starts
       // taking input (first live status after seed/respawn included); idle titles re-offer upgrades (#12536).
       ptyInputEdge =
         agentStatusTakesTypedInput(agentStatus) &&
-        (prevStatus !== agentStatus ||
+        (statusChanged ||
           !pty.lastAgentStatusObservedLive ||
           (agentStatus === 'idle' && !statusOnly && prevTitle !== recordedTitle))
-      cameToRest =
-        agentStatus === 'idle' && (prevStatus !== agentStatus || !pty.lastAgentStatusObservedLive)
+      cameToRest = agentStatus === 'idle' && (statusChanged || !pty.lastAgentStatusObservedLive)
       const observedAt = this.nextTitleObservationSequence()
       const observedAtEpochMs = identityOnlyTitle ? null : Date.now()
       // A fresh title retires a stale-working display clear, so the row shows the agent again.
@@ -158,7 +158,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       }
       const titleBlocksHooks =
         identityOnlyTitle || terminalTitleBlocksExplicitAgentStatus(recordedTitle)
-      if (titleBlocksHooks || prevStatus !== agentStatus) {
+      if (titleBlocksHooks || statusChanged) {
         pty.permissionWaitHookedAfterEpochMs =
           !titleBlocksHooks && agentStatus === 'permission' && observedAtEpochMs !== null
             ? Math.max(
@@ -168,7 +168,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
               )
             : undefined
       }
-      if (prevStatus !== agentStatus) {
+      if (statusChanged) {
         pty.lastAgentStatusStartedAtEpochMs = observedAtEpochMs
         // Blocked or statusless titles mid-turn keep the turn; only an idle title means at rest.
         if (prevStatus === 'working' || prevStatus === 'idle') {
@@ -178,13 +178,10 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
           pty.lastAgentStatusWorkingStartedAtEpochMs = observedAtEpochMs
         }
       }
-      if (prevStatus !== agentStatus || retiresDisplayClear) {
+      if (statusChanged || retiresDisplayClear) {
         this.onTitleAgentStatusChanged()
       }
-      if (
-        titleBlocksHooks ||
-        (prevStatus !== null && agentStatus !== null && prevStatus !== agentStatus)
-      ) {
+      if (titleBlocksHooks || (prevStatus !== null && agentStatus !== null && statusChanged)) {
         pty.lastAgentStatusRichInvalidatedAtEpochMs = observedAtEpochMs ?? Date.now()
       }
       if (!statusOnly && identityOnlyTitle) {
@@ -193,7 +190,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       } else if (!statusOnly) {
         this.setPtyManagementTitleFromObservedTitle(pty, normalizedTitle, observedAt)
       }
-      ptyRecordChanged = prevTitle !== recordedTitle || prevStatus !== agentStatus
+      ptyRecordChanged = prevTitle !== recordedTitle || statusChanged
       // Re-offer idle-to-idle upgrades from name-only to explicit evidence; exclude permission-to-idle and unchanged repaints to avoid tail rescans.
       if (agentStatus === 'idle' && prevStatus !== 'permission' && ptyRecordChanged) {
         this.resolvePtyTuiIdleWaiters(pty, ptyId)
@@ -207,7 +204,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       // Why: gate on an actual status transition — braille spinner frames
       // mutate the title every tick, so probing per-title-change would stream
       // a foreground query per frame during active work.
-      if (prevStatus !== agentStatus) {
+      if (statusChanged) {
         foregroundRefresh = this.ptyForegroundAgent.refresh(ptyId, observedAt)
       } else if (shouldDelayMobileSnapshot) {
         // Why: same-status compatible title changes can arrive before the
