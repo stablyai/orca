@@ -4,10 +4,17 @@
 // Checks packaged app-update.yml dual publishers, app.asar package.json signing marker,
 // x64 PE architecture, exact builder-util-runtime DN CN matching, and R2 path isolation.
 
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 export const AZURE_EXPECTED_PUBLISHER_CN = 'Lovecast Inc. d/b/a Stably AI'
 export const EXPECTED_BRIDGE_PUBLISHERS = ['SignPath Foundation', AZURE_EXPECTED_PUBLISHER_CN]
@@ -257,7 +264,22 @@ export function main(argv = process.argv.slice(2)) {
   return 2
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isCliInvocation() {
+  if (!process.argv[1]) {
+    return false
+  }
+  try {
+    const selfPath = realpathSync(import.meta.filename)
+    const entryPath = realpathSync(resolve(process.argv[1]))
+    return process.platform === 'win32'
+      ? selfPath.toLowerCase() === entryPath.toLowerCase()
+      : selfPath === entryPath
+  } catch {
+    return false
+  }
+}
+
+if (isCliInvocation()) {
   try {
     process.exitCode = main()
   } catch (error) {
