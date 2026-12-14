@@ -3,6 +3,21 @@ import { parseTerminalOscColorQuery } from './terminal-osc-color-reply'
 
 export const HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS = 64
 
+const SIXEL_READ_QUERY_PATTERN = '\\u001b\\[\\?[12];1(?:;0){0,2}S'
+const SIXEL_READ_QUERY_RE = new RegExp(`^${SIXEL_READ_QUERY_PATTERN}$`)
+const SIXEL_READ_QUERIES_RE = new RegExp(SIXEL_READ_QUERY_PATTERN, 'g')
+
+export function extractSixelReadQueries(data: string, maxChars: number): string {
+  let queries = ''
+  for (const [query] of data.matchAll(SIXEL_READ_QUERIES_RE)) {
+    if (queries.length + query.length > maxChars) {
+      break
+    }
+    queries += query
+  }
+  return queries
+}
+
 export type ExtractedRendererQueryData = {
   statelessQueryData: string
   statefulQueryData: string
@@ -157,7 +172,10 @@ export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
     return true
   }
   return (
-    sequence === '\x1b[5n' || sequence === '\x1b[>q' || isTerminalPixelSizeQuerySequence(sequence)
+    sequence === '\x1b[5n' ||
+    sequence === '\x1b[>q' ||
+    isTerminalPixelSizeQuerySequence(sequence) ||
+    SIXEL_READ_QUERY_RE.test(sequence)
   )
 }
 
