@@ -79,9 +79,9 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-xs"
-                className="size-5 shrink-0 rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+                className="shrink-0"
                 data-repo-header-action=""
                 data-orphan-repo-header-action=""
                 aria-label={t(
