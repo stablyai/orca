@@ -24591,6 +24591,8 @@
         "openedPullRequestsCopy": "在回复下方显示每轮创建的拉取请求及其标题和行数",
         "openedPullRequestsSearchCard": "拉取请求卡片",
         "turnActivityTitle": "回合活动",
+        "artifactsTitle": "检测生成的文件",
+        "artifactsCopy": "在每轮更改中显示本轮期间发生变化的图片、文档和压缩包。使用 Git 状态和文件元数据，也可能包含其他应用所做的更改。",
         "turnDiffsTitle": "每轮更改",
         "turnDiffsCopy": "在回复下方显示每轮更改的文件及其行数",
         "turnDiffsSearchChangedFiles": "已更改文件",

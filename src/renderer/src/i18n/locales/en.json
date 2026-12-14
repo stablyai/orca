@@ -25712,7 +25712,9 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "artifactsTitle": "Detect generated files",
+        "artifactsCopy": "Include images, documents and archives changed during a live turn in Turn diffs. Uses Git status and file metadata, including changes made by other apps."
       },
       "voice": {
         "dictationLanguage": {

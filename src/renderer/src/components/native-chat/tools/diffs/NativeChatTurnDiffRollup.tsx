@@ -75,7 +75,9 @@ function TurnDiffFileRow({
           detail={shownPath.slice(0, -name.length)}
           meta={
             <span>
-              {nativeChatFileType(file.path)} &middot; {formatBytesOneDecimal(file.size)}
+              {nativeChatFileType(file.path)}
+              {' \u00b7 '}
+              {formatBytesOneDecimal(file.size)}
             </span>
           }
           action={openAction}
