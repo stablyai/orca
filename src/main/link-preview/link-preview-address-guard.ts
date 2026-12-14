@@ -11,7 +11,7 @@ export function isBlockedHost(hostname: string): boolean {
   const host = hostname
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
-    .replace(/\.$/, '')
+    .replace(/\.+$/, '')
   if (!host || host === 'localhost' || BLOCKED_NAME_SUFFIXES.some((s) => host.endsWith(s))) {
     return true
   }
