@@ -86,7 +86,7 @@ orca orchestration job-show --job <job-id> --wait-ms 30000 --lines 200
 orca orchestration job-list
 ```
 
-Jobs use the same selectors and room checks as workers, need no agent login, and `--wait` exits with the job's status. A `--wait` whose call ends before a slow start does (a pool making a pod, say) finds that start and waits for its real result instead of starting the job twice. Jobs need `sh`, so they do not run on Windows hosts yet.
+Jobs use the same selectors and room checks as workers, need no agent login, and `--wait` exits with the job's status. A `--wait` whose call ends before a slow start does (a pool making a pod, say) finds that start and waits for its real result instead of starting the job twice. A job on a pool pod that was just recreated keeps running: the coordinator asks the host itself before it settles a job lost because the pod's incarnation changed. Jobs need `sh`, so they do not run on Windows hosts yet.
 
 ## Agents next to a worker
 

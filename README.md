@@ -93,10 +93,12 @@ Pair a Remote Orca Server, work on any SSH host, or give a worktree its own clou
 
 On one machine every agent shares the same RAM, CPU and disk, so one heavy build can starve or kill the rest. The fleet spreads workers over your VMs and Kubernetes pods. Experimental.
 
-- Placement by free RAM, CPU and disk, with budgets and limits
-- Kubernetes pools from one Helm command, down to zero when idle
-- Lost hosts noticed and their work resumed elsewhere; move a worker at a turn's end
-- Logins lent through a credential gateway, not copied
+- Placement by free RAM, CPU and disk; worker limits only where you set them
+- CPU, memory, disk and worker bars with the last hour, per host, on desktop and phone
+- Kubernetes pools from one Helm command, down to zero when idle; pods reach the credential gateway
+- Lost hosts and recreated pods noticed, their workers resumed elsewhere with their conversation
+- Move a worker, a chat or a whole workspace, uncommitted work included, at a turn's end
+- Logins lent through a credential gateway, not copied; workers follow your account switch
 
 [Docs →](https://orca.dev/docs/fleet)
 
