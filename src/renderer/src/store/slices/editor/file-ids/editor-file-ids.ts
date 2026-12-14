@@ -4,6 +4,7 @@ import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
+import { normalizeRuntimePathSeparators } from '../../../../../../shared/file-access/cross-platform-path'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
@@ -43,6 +44,13 @@ export function mayShareEditorBackingFile(candidate: OpenFile, file: OpenFile): 
   return !candidateHost || !fileHost || candidateHost === fileHost
 }
 
+/** Slashes and drive letter only: a case-sensitive folder can hold `App.ts` and `app.ts`, and NTFS keeps NFC and NFD names apart. */
+function windowsSeparatorKey(path: string): string {
+  const key = normalizeRuntimePathSeparators(path)
+  return /^[A-Za-z]:\//.test(key) ? key[0].toLowerCase() + key.slice(1) : key
+}
+
+/** Windows spells one local file several ways: `C:\a` (folder pickers), `C:/a` (terminal links) and WSL UNC aliases. */
 export function canReuseLocalWslAlias(
   state: AppState,
   existing: OpenFile,
@@ -54,7 +62,8 @@ export function canReuseLocalWslAlias(
     runtimeOwnerKey(runtimeEnvironmentId) === null &&
     !existing.externalSshTargetId?.trim() &&
     !file.externalSshTargetId?.trim() &&
-    areLocalWindowsWslPathAliases(existing.filePath, file.filePath) &&
+    (areLocalWindowsWslPathAliases(existing.filePath, file.filePath) ||
+      windowsSeparatorKey(existing.filePath) === windowsSeparatorKey(file.filePath)) &&
     getConnectionIdForFileFromState(state, file.worktreeId, file.filePath) === null &&
     getConnectionIdForFileFromState(state, existing.worktreeId, existing.filePath) === null
   )
