@@ -174,20 +174,23 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
 }
 
 // Why: OpenSSH skips the whole block for an alias that matches any negated pattern, case-sensitively.
-function hostBlockMatcher(patterns: string[]): (alias: string) => boolean {
-  const positive = patterns.filter((pattern) => !pattern.startsWith('!')).map(sshHostGlobRegExp)
+function negatedPatternMatcher(patterns: string[]): (alias: string) => boolean {
   const negated = patterns
     .filter((pattern) => pattern.startsWith('!'))
     .map((pattern) => sshHostGlobRegExp(pattern.slice(1)))
-  return (alias) =>
-    positive.some((matcher) => matcher.test(alias)) &&
-    !negated.some((matcher) => matcher.test(alias))
+  return (alias) => negated.some((matcher) => matcher.test(alias))
+}
+
+function hostBlockMatcher(patterns: string[]): (alias: string) => boolean {
+  const positive = patterns.filter((pattern) => !pattern.startsWith('!')).map(sshHostGlobRegExp)
+  const isNegated = negatedPatternMatcher(patterns)
+  return (alias) => positive.some((matcher) => matcher.test(alias)) && !isNegated(alias)
 }
 
 function concreteHostAliases(patterns: string[]): string[] {
-  const matches = hostBlockMatcher(patterns)
+  const isNegated = negatedPatternMatcher(patterns)
   return patterns.filter(
-    (pattern) => !pattern.startsWith('!') && !/[*?]/.test(pattern) && matches(pattern)
+    (pattern) => !pattern.startsWith('!') && !/[*?]/.test(pattern) && !isNegated(pattern)
   )
 }
 
