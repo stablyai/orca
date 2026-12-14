@@ -32163,6 +32163,7 @@
       "importedBefore": "{{bot}} came from this bot",
       "update": "Update {{bot}}",
       "copyMessage": "Copy message",
+      "copyFailed": "Failed to copy message",
       "dropHint": "Drop it here, or",
       "chooseFolder": "choose a folder…",
       "replyPlaceholder": "Paste its reply, if it wrote one",
