@@ -163,6 +163,8 @@ export function findJavaLocalSymbolImport(
         addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
       } else {
         addClassPath(wildcardCandidates, wildcardSeen, `${pkgSlash}/${symbolName}`)
+        // `import q.Outer.*` is a type-import-on-demand: nested types live in `q/Outer.java`.
+        addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
       }
       continue
     }
