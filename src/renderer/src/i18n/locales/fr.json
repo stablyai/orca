@@ -2545,7 +2545,6 @@
         "failedCount": "{{value0}} en échec",
         "failed": "Échec",
         "retryAll": "Tout réessayer",
-        "manualHelp": "Mise à jour manuelle de {{name}}",
         "updateAllNarrow": "Tout",
         "retryAllNarrow": "Réessayer"
       },

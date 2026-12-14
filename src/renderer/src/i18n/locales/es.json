@@ -1922,7 +1922,6 @@
         "failedCount": "{{value0}} con error",
         "failed": "Error",
         "retryAll": "Reintentar todo",
-        "manualHelp": "Actualización manual de {{name}}",
         "updateAllNarrow": "Todo",
         "retryAllNarrow": "Reintentar"
       },

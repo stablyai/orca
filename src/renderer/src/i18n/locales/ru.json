@@ -3107,7 +3107,6 @@
         "failedCount": "Ошибок: {{value0}}",
         "failed": "Ошибка",
         "retryAll": "Повторить все",
-        "manualHelp": "Ручное обновление {{name}}",
         "updateAllNarrow": "Все",
         "retryAllNarrow": "Повторить"
       },

@@ -1,0 +1,134 @@
+import type React from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { CircleHelp } from 'lucide-react'
+import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  getRemoteServerManualUpdateHelp,
+  getRemoteServerUpdatePhaseLabel,
+  isOldOrcadManualUpdate
+} from './RemoteServerUpdateStatus'
+
+const MANUAL_UPDATE_STEPS_URL =
+  'https://orca.dev/docs/remote-servers#install-only-the-server-on-linux'
+// Lets the pointer cross the gap from the icon into the help without closing it.
+const HOVER_CLOSE_DELAY_MS = 150
+
+/** "Manual update" plus a (?) whose help opens on hover, focus or click. */
+export function RemoteServerManualUpdateLabel({
+  entry
+}: {
+  entry: RemoteServerUpdateEntry
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const closeTimer = useRef<number | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const stepsLinkRef = useRef<HTMLButtonElement | null>(null)
+
+  const cancelClose = (): void => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+  }
+  useEffect(() => cancelClose, [])
+  const show = (): void => {
+    cancelClose()
+    setOpen(true)
+  }
+  const hideSoon = (): void => {
+    cancelClose()
+    closeTimer.current = window.setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY_MS)
+  }
+  const hideUnlessFocusStays = (event: React.FocusEvent): void => {
+    const next = event.relatedTarget
+    if (
+      next instanceof Node &&
+      (contentRef.current?.contains(next) || triggerRef.current?.contains(next))
+    ) {
+      return
+    }
+    hideSoon()
+  }
+
+  const help = getRemoteServerManualUpdateHelp(entry, t)
+  // The other manual cases' help already is the steps.
+  const linkSteps = isOldOrcadManualUpdate(entry) && !entry.managedOverSsh
+
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+      {getRemoteServerUpdatePhaseLabel('manual', t)}
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          cancelClose()
+          setOpen(next)
+        }}
+      >
+        <PopoverTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-label={t('settings.about.servers.manualHelpIcon', 'About manual update')}
+            className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            onPointerEnter={(event) => {
+              if (event.pointerType !== 'touch') {
+                show()
+              }
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType !== 'touch') {
+                hideSoon()
+              }
+            }}
+            onFocus={show}
+            onBlur={hideUnlessFocusStays}
+            onClick={(event) => {
+              // Opening on hover already happened; Radix's toggle would close it again.
+              event.preventDefault()
+              event.stopPropagation()
+              show()
+              // Keyboard activation moves focus to the link, which the portaled help keeps out of tab order.
+              if (event.detail === 0 && linkSteps) {
+                requestAnimationFrame(() => stepsLinkRef.current?.focus())
+              }
+            }}
+          >
+            <CircleHelp className="size-3.5" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          ref={contentRef}
+          side="top"
+          align="end"
+          sideOffset={4}
+          className="max-w-[260px] px-3 py-2 text-xs leading-5 whitespace-normal text-pretty"
+          onPointerEnter={show}
+          onPointerLeave={hideSoon}
+          onBlur={hideUnlessFocusStays}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
+          <p>{help}</p>
+          {linkSteps ? (
+            <p>
+              <Button
+                ref={stepsLinkRef}
+                type="button"
+                variant="link"
+                size="inlineInherit"
+                onClick={() => void window.api.shell.openUrl(MANUAL_UPDATE_STEPS_URL)}
+              >
+                {t('settings.about.servers.howToUpdate', 'How to update')}
+              </Button>
+            </p>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+    </span>
+  )
+}

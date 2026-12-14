@@ -1874,7 +1874,6 @@
         "failedCount": "{{value0}} 件失敗",
         "failed": "失敗",
         "retryAll": "すべて再試行",
-        "manualHelp": "{{name}} の手動更新",
         "updateAllNarrow": "すべて更新",
         "retryAllNarrow": "すべて再試行"
       },
