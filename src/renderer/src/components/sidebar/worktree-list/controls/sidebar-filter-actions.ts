@@ -14,6 +14,7 @@ import type {
 export type SidebarFilterState = {
   showSleepingWorkspaces: boolean
   filterRepoIds: readonly string[]
+  filterProjectGroupIds?: readonly string[]
   hideDefaultBranchWorkspace: boolean
   hideAutomationGeneratedWorkspaces: boolean
   hideCliCreatedWorkspaces: boolean
@@ -39,6 +40,7 @@ export function sidebarWorkspaceRowFilters(
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices,
     filterRepoIds: state.filterRepoIds,
+    filterProjectGroupIds: state.filterProjectGroupIds ?? [],
     visibleHostIds: resolveVisibleWorkspaceHostIds(
       state.visibleWorkspaceHostIds,
       state.workspaceHostScope
@@ -57,6 +59,7 @@ export function selectSidebarFilterState(
     cachedSidebarFilterState &&
     cachedSidebarFilterState.showSleepingWorkspaces === state.showSleepingWorkspaces &&
     cachedSidebarFilterState.filterRepoIds === state.filterRepoIds &&
+    cachedSidebarFilterState.filterProjectGroupIds === state.filterProjectGroupIds &&
     cachedSidebarFilterState.hideDefaultBranchWorkspace === state.hideDefaultBranchWorkspace &&
     cachedSidebarFilterState.hideAutomationGeneratedWorkspaces ===
       state.hideAutomationGeneratedWorkspaces &&
@@ -75,6 +78,7 @@ export function selectSidebarFilterState(
   cachedSidebarFilterState = {
     showSleepingWorkspaces: state.showSleepingWorkspaces,
     filterRepoIds: state.filterRepoIds,
+    filterProjectGroupIds: state.filterProjectGroupIds,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
@@ -108,6 +112,7 @@ export type SidebarFilterSetters = Pick<
   | 'setHideDetachedHeadWorkspaces'
   | 'setHideWorkspacesFromOtherDevices'
   | 'setFilterRepoIds'
+  | 'setFilterProjectGroupIds'
   | 'setVisibleWorkspaceHostIds'
 > &
   Partial<Pick<AppState, 'setHidePoppedOutWorkspaces'>>
@@ -138,6 +143,8 @@ const RESET_SIDEBAR_FILTER: Record<
       NO_WORKSPACE_ROW_FILTERS.hideWorkspacesFromOtherDevices
     ),
   filterRepoIds: (store) => store.setFilterRepoIds([...NO_WORKSPACE_ROW_FILTERS.filterRepoIds]),
+  filterProjectGroupIds: (store) =>
+    store.setFilterProjectGroupIds([...NO_WORKSPACE_ROW_FILTERS.filterProjectGroupIds]),
   visibleHostIds: (store) => store.setVisibleWorkspaceHostIds(null)
 }
 
