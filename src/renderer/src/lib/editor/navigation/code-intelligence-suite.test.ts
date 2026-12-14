@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { buildRipgrepExcludePattern } from './definition-candidate-ranking'
+import {
+  areSameFilePaths,
+  buildRipgrepExcludePattern,
+  selectRankedCrossFileCandidates
+} from './definition-candidate-ranking'
 import { buildRelativeImportCandidates, normalizePosixUnderRoot } from './import-candidate-paths'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
@@ -92,6 +96,59 @@ describe('tsconfig-paths-resolver & path security', () => {
       })
     ).config
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
+  })
+
+  it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
+    const parsed = parseTsconfigPathsJson(`{
+      "compilerOptions": {
+        "baseUrl": "\${configDir}/app",
+        "paths": {
+          "@/*": ["\${configDir}/src/*"],
+          "@escape/*": ["\${configDir}/../../../etc/*"],
+          "@bare/*": ["\${configDir}lib/*"]
+        }
+      }
+    }`)
+    expect(buildTsconfigAliasCandidates('@/utils/id', parsed.config)[0]).toBe('src/utils/id.ts')
+    expect(buildTsconfigAliasCandidates('features/home', parsed.config)[0]).toBe(
+      'app/features/home.ts'
+    )
+    expect(buildTsconfigAliasCandidates('@escape/passwd', parsed.config)).toEqual([])
+    expect(buildTsconfigAliasCandidates('@bare/x', parsed.config)[0]).toBe('lib/x.ts')
+    const catchAll = parseTsconfigPathsJson(
+      `{ "compilerOptions": { "paths": { "*": ["*"] } } }`,
+      'a/b'
+    )
+    expect(buildTsconfigAliasCandidates('${configDir}/../../etc', catchAll.config)[0]).toBe(
+      'a/etc.ts'
+    )
+
+    clearTsconfigPathsCache()
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{
+        "extends": "./config/tsconfig.base.json",
+        "references": [{ "path": "./packages/web" }]
+      }`,
+      '/repo/config/tsconfig.base.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@shared/*": ["\${configDir}/src/shared/*"]
+          }
+        }
+      }`,
+      '/repo/packages/web/tsconfig.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@web/*": ["\${configDir}/src/*"]
+          }
+        }
+      }`
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (filePath) =>
+      files[filePath] ? { content: files[filePath] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@shared/env', config)[0]).toBe('src/shared/env.ts')
+    expect(buildTsconfigAliasCandidates('@web/app', config)[0]).toBe('packages/web/src/app.ts')
   })
 
   it('resolves tsconfig aliased imports and direct alias clicks without workspace search', async () => {
@@ -288,8 +345,53 @@ describe('Find References AST filtering (comments, strings, and keywords exclude
       expect.objectContaining({ relativePath: 'src/consumer.ts', line: 3 })
     ])
     // Root-level files are anchored with leading `/` so `src/index.ts` is NOT excluded.
-    expect(buildRipgrepExcludePattern('index.ts')).toBe('/index.ts')
-    expect(buildRipgrepExcludePattern('src/routes/[id]/job.ts')).toBeUndefined()
+    expect(buildRipgrepExcludePattern('index.ts', '/repo')).toBe('/index.ts')
+    expect(buildRipgrepExcludePattern('src/routes/[id]/job.ts', '/repo')).toBeUndefined()
+  })
+})
+
+describe('POSIX literal backslash in navigation paths', () => {
+  it('folds separators only for a Windows worktree root', () => {
+    expect(buildRipgrepExcludePattern('docs\\guide.ts', '/repo')).toBeUndefined()
+    expect(buildRipgrepExcludePattern('docs\\guide.ts', 'C:\\repo')).toBe('/docs/guide.ts')
+
+    expect(areSameFilePaths('/repo/docs\\guide.ts', '/repo/docs/guide.ts', '/repo')).toBe(false)
+    expect(areSameFilePaths('/repo/docs\\guide.ts', '/repo/docs/guide.ts')).toBe(false)
+    expect(areSameFilePaths('/repo/x.ts', 'repo/x.ts')).toBe(false)
+    expect(areSameFilePaths('docs\\guide.ts', 'docs/guide.ts')).toBe(true)
+    expect(
+      areSameFilePaths('C:\\repo\\docs\\guide.ts', 'C:\\repo\\docs/guide.ts', 'C:\\repo')
+    ).toBe(true)
+  })
+
+  it('keeps a literal backslash in a POSIX cross-file candidate path', () => {
+    const candidate = (filePath: string, relativePath: string) => ({
+      filePath,
+      relativePath,
+      matches: []
+    })
+
+    const posix = selectRankedCrossFileCandidates(
+      [candidate('/repo/docs\\guide.ts', 'docs\\guide.ts')],
+      '/repo/main.ts',
+      'main.ts',
+      '/repo',
+      'ecmascript',
+      'formatGuide',
+      5
+    )
+    expect(posix.map((entry) => entry.relativePath)).toEqual(['docs\\guide.ts'])
+
+    const windows = selectRankedCrossFileCandidates(
+      [candidate('C:\\repo\\docs\\guide.ts', 'docs\\guide.ts')],
+      'C:\\repo\\main.ts',
+      'main.ts',
+      'C:\\repo',
+      'ecmascript',
+      'formatGuide',
+      5
+    )
+    expect(windows.map((entry) => entry.relativePath)).toEqual(['docs/guide.ts'])
   })
 })
 
@@ -312,12 +414,12 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Worker', 'run', 'helper']
     },
     go: {
-      code: `package p\ntype Server struct{}\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
-      expectedNames: ['Server', 'Start', 'New']
+      code: `package p\ntype Server struct{}\ntype Handler interface{}\ntype List[T any] struct{ items []T }\ntype ID int64\ntype Wrapped (struct{})\ntype Noted (/* doc */ struct{})\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
+      expectedNames: ['Server', 'Handler', 'List', 'ID', 'Wrapped', 'Noted', 'Start', 'New']
     },
     rust: {
-      code: `pub struct Engine {}\npub trait Runner {}\npub fn init() {}\n`,
-      expectedNames: ['Engine', 'Runner', 'init']
+      code: `pub struct Engine {}\nimpl Engine { pub fn start(&self) {} }\npub trait Runner { fn run(&self) {} }\npub fn init() {}\n`,
+      expectedNames: ['Engine', 'start', 'Runner', 'run', 'init']
     },
     java: {
       code: `public class App { public void main() {} }\n`,
@@ -332,12 +434,12 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Service', 'Run']
     },
     ruby: {
-      code: `class Client\n  def fetch\n  end\nend\n`,
+      code: `class Client\n  DEFAULT_TIMEOUT = 30\n  def fetch\n  end\nend\n`,
       expectedNames: ['Client', 'fetch']
     },
     php: {
-      code: `<?php\nclass Repo { public function find() {} }\n`,
-      expectedNames: ['Repo', 'find']
+      code: `<?php\nnamespace App\\Sub;\nclass Repo { public string $name; public const LIMIT = 1; public function find() {} }\n`,
+      expectedNames: ['App\\Sub', 'Repo', '$name', 'LIMIT', 'find']
     },
     bash: {
       code: `deploy() {\n  echo ok\n}\n`,
@@ -366,6 +468,28 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+
+    const goKinds = new Map(
+      (await findAllDefinitionsInText('go', SAMPLES.go.code)).map((s) => [s.name, s.kind])
+    )
+    expect(goKinds.get('Server')).toBe('struct')
+    expect(goKinds.get('Handler')).toBe('interface')
+    expect(goKinds.get('List')).toBe('struct')
+    expect(goKinds.get('ID')).toBe('type')
+    expect(goKinds.get('Wrapped')).toBe('struct')
+    expect(goKinds.get('Noted')).toBe('struct')
+
+    const rustSymbols = await findAllDefinitionsInText('rust', SAMPLES.rust.code)
+    expect(rustSymbols.find((s) => s.name === 'start')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'init')?.kind).toBe('function')
+
+    const phpSymbols = await findAllDefinitionsInText('php', SAMPLES.php.code)
+    expect(phpSymbols.find((s) => s.name === 'App\\Sub')?.kind).toBe('module')
+    expect(phpSymbols.find((s) => s.name === '$name')?.kind).toBe('property')
+
+    const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
+    expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
 
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`

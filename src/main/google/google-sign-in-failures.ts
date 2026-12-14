@@ -1,22 +1,22 @@
 // Why a Google sign-in failed after Google returned, in the words the CLI, the card and the tab show.
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
+import type { HostCopyCode } from '../../shared/host-copy/host-copy'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import { startSpan } from '../observability/tracer'
 import { GoogleTokenError } from './google-token-endpoint'
 
+// The English lives in HOST_COPY, so a client can show each failure in its own language.
 const GOOGLE_SIGN_IN_FAILURES = {
-  network:
-    'Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.',
-  invalid_client:
-    'Google rejected this app’s client secret. Download the client file again and import it in Orca.',
-  invalid_grant: 'Google says this sign-in was already used or has expired. Start again in Orca.',
-  refused: 'Google didn’t finish the sign-in. Start again in Orca.',
-  no_account: 'Google didn’t say which account signed in. Try again.',
-  no_refresh_token: 'Google didn’t return a lasting sign-in. Try again.',
-  save_failed: 'Orca couldn’t save the Google account on this computer. Try again.',
-  owner_silent: HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.ownerSilent
-} as const
+  network: 'googleSignInNetwork',
+  invalid_client: 'googleSignInInvalidClient',
+  invalid_grant: 'googleSignInInvalidGrant',
+  refused: 'googleSignInRefused',
+  no_account: 'googleSignInNoAccount',
+  no_refresh_token: 'googleSignInNoRefreshToken',
+  save_failed: 'googleSignInSaveFailed'
+} as const satisfies Record<string, HostCopyCode>
 
-type GoogleSignInFailureCategory = keyof typeof GOOGLE_SIGN_IN_FAILURES
+type GoogleSignInFailureCategory = keyof typeof GOOGLE_SIGN_IN_FAILURES | 'owner_silent'
 
 /**
  * Logs the step and category only (never a code, token, account or address), to the console and to
@@ -28,7 +28,10 @@ export function signInFailure(
 ): Error {
   startSpan('google.sign-in', { attributes: { step, category } }).fail(category)
   console.warn(`[google] sign-in failed at ${step}: ${category}`)
-  return new Error(GOOGLE_SIGN_IN_FAILURES[category])
+  // The flow codes a silent owner itself (ownerSilent).
+  return category === 'owner_silent'
+    ? new Error(HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.ownerSilent)
+    : new HostCopyError(GOOGLE_SIGN_IN_FAILURES[category])
 }
 
 export function exchangeFailureCategory(error: unknown): GoogleSignInFailureCategory {

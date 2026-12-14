@@ -92,6 +92,12 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(await profile.select()).toEqual({ kind: 'base', reason: 'newer-base' })
     const equal = await createProfile({ baseAppVersion: '1.4.300' })
     expect(await equal.select()).toMatchObject({ kind: 'active' })
+    const logs: string[] = []
+    const older = await createProfile({ baseAppVersion: '1.4.290' })
+    expect(await older.select(older.conn, (line) => void logs.push(line))).toMatchObject({
+      kind: 'active'
+    })
+    expect(logs).toContainEqual(expect.stringContaining('outranks older base tarball 1.4.290'))
   })
 
   it('rolls back to the exact previous slot when the pinned Node is gone and state is unchanged', async () => {
