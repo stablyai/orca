@@ -12,7 +12,10 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { useAppStore } from '@/store'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
-import type { SettingsProjectHostSelection } from './settings-project-list'
+import {
+  getSettingsSetupCheckoutKey,
+  type SettingsProjectHostSelection
+} from './settings-project-list'
 import { selectSettingsCheckoutHostLabel } from './use-settings-checkout-labels'
 import { SettingsProjectNavRow, type SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
@@ -27,12 +30,15 @@ import {
 export function useSettingsProjectGroupCollapse(
   projectTree: readonly SettingsProjectTreeNode[],
   activeSectionId: string,
-  revealRequestTick = 0
+  revealRequestTick: number,
+  activeCheckout?: ProjectHostSetup
 ) {
+  const checkoutKey = activeCheckout && getSettingsSetupCheckoutKey(activeCheckout)
   const [collapsedGroupIds, setCollapsedGroupIds] = useState<ReadonlySet<string>>(() => new Set())
   const [revealedTarget, setRevealedTarget] = useState({
     sectionId: activeSectionId,
-    tick: revealRequestTick
+    tick: revealRequestTick,
+    checkoutKey
   })
   const ancestorsBySectionId = useMemo(
     () => buildSettingsProjectGroupAncestors(projectTree),
@@ -53,8 +59,12 @@ export function useSettingsProjectGroupCollapse(
     })
   }
 
-  if (activeSectionId !== revealedTarget.sectionId || revealRequestTick !== revealedTarget.tick) {
-    setRevealedTarget({ sectionId: activeSectionId, tick: revealRequestTick })
+  if (
+    activeSectionId !== revealedTarget.sectionId ||
+    revealRequestTick !== revealedTarget.tick ||
+    checkoutKey !== revealedTarget.checkoutKey
+  ) {
+    setRevealedTarget({ sectionId: activeSectionId, tick: revealRequestTick, checkoutKey })
     revealSection(activeSectionId)
   }
 

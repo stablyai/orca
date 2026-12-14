@@ -129,10 +129,13 @@ export function SettingsSidebar({
     () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
     [generalGroups]
   )
+  const resolvedActiveCheckout =
+    activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   const { collapsedGroupIds, toggleGroup, revealSection } = useSettingsProjectGroupCollapse(
     projectTree,
     activeSectionId,
-    revealRequestTick
+    revealRequestTick,
+    resolvedActiveCheckout
   )
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
@@ -182,8 +185,6 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuide =
     setupGuideProgress?.ready && setupGuideProgress.doneCount < setupGuideProgress.total
-  const resolvedActiveCheckout =
-    activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout
   useEffect(() => {
     if (isSearching) {
       return

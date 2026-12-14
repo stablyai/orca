@@ -49,11 +49,34 @@ export function useSettingsCheckoutLabels(setups: readonly ProjectHostSetup[] = 
     const suffixes = getSettingsProjectNameSuffixes(
       entries.filter(({ title }) => (counts.get(title) ?? 0) > 1)
     )
+    // A generated label can itself be another checkout's literal name.
+    const reserved = new Set<string>()
+    const repeated = new Set<string>()
+    const labels = entries.map(({ id, title, setup, host }) => {
+      const suffix = suffixes.get(id)
+      const label = suffix ? `${title} · ${suffix}` : title
+      if (reserved.has(label)) {
+        repeated.add(label)
+      }
+      reserved.add(label)
+      return { setup, title, host, suffix, label }
+    })
+    const nextNumber = new Map<string, number>()
     return new Map(
-      entries.map(({ id, title, setup, host }) => {
-        const suffix = suffixes.get(id)
-        const label = suffix ? `${title} · ${suffix}` : title
-        return [setup, { label, host, includesHost: suffix === host }]
+      labels.map(({ setup, title, host, suffix, label }) => {
+        const location = `${host} · ${setup.path}`
+        if (suffix === undefined || !repeated.has(label)) {
+          return [setup, { label, host, includesHost: suffix === host || suffix === location }]
+        }
+        const base = `${title} · ${location}`
+        let unique = base
+        let number = nextNumber.get(base) ?? 1
+        while (reserved.has(unique)) {
+          unique = `${base} (${number++})`
+        }
+        nextNumber.set(base, number)
+        reserved.add(unique)
+        return [setup, { label: unique, host, includesHost: true }]
       })
     )
   }, [setups, hosts])
