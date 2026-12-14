@@ -15,8 +15,8 @@ function slotKey(holder: string, subject: string): string {
 
 const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
 
-/** Long enough for a host's 2 s send retry; a mirroring host waits a little longer for the answer. */
-export const PUSH_COVERAGE_ANSWER_BUDGET_MS = 3_500
+/** Room for a host's 2 s send retry after a fast failure; the asker adds network headroom on top. */
+export const PUSH_COVERAGE_ANSWER_BUDGET_MS = 3_000
 
 /** A phone's re-paired rows share its token digest, so they share one slot; a legacy row holds its own. */
 export function pushBurstHolder(deviceId: string, tokenDigest: string | undefined): string {

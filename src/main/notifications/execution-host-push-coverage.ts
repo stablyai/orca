@@ -9,7 +9,7 @@ import {
 import { listCapableSharedControlSockets } from './desktop-presence-reporter'
 
 // The alert waits on this answer; a slow host costs a duplicate, never the alert.
-const PUSH_COVERAGE_TIMEOUT_MS = PUSH_COVERAGE_ANSWER_BUDGET_MS + 500
+const PUSH_COVERAGE_TIMEOUT_MS = PUSH_COVERAGE_ANSWER_BUDGET_MS + 1_500
 
 const PushCoverageResponseSchema = lazyZodSchema(() =>
   z.object({
