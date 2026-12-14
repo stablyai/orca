@@ -78,6 +78,18 @@ describe('the bridge offline rollout in code', () => {
     }
   })
 
+  it('keeps an install online that the bridge percent reaches but Stage 2 doesn’t', () => {
+    // Impossible while the bridge's percent nests inside Stage 2's; guarded anyway.
+    noteWslMoveAutoMoveAtLaunch(5, true)
+    for (let index = 0; index < 300; index++) {
+      const id = `install-${index}`
+      const bucket = wslMoveAutoMoveBucket(id)!
+      noteWslBridgeOfflineAtLaunch({ percent: 30 })
+      resolveWslBridgeOfflineForInstall(id)
+      expect(wslBridgeOffline(), id).toBe(bucket < 5)
+    }
+  })
+
   it('never reaches an unpackaged run or a 0.0.0 build', async () => {
     for (const [version, packaging] of [
       [STABLE, { isPackaged: false }],

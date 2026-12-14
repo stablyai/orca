@@ -10,7 +10,14 @@ import {
   WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT,
   WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT
 } from '../../../shared/wsl-move/wsl-move-rollout-stage'
-import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
+import {
+  assertWslBridgePathOnline,
+  resetWslBridgeOfflineForTests,
+  setWslBridgeOfflineProjectRoots,
+  wslBridgeOffline,
+  wslBridgeOfflineDistroOfPath,
+  wslBridgeOfflineProjectRoots
+} from './wsl-bridge-offline'
 import {
   resetWslBridgeOfflineRolloutForTests,
   resolveWslBridgeOfflineForInstall,
@@ -120,6 +127,35 @@ describe('the bridge offline gate at launch', () => {
     vi.stubEnv('ORCA_QA_WSL_BRIDGE_OFFLINE', 'off')
     await launch(IN_STAGE2, PRERELEASE)
     expect(wslBridgeOffline()).toBe(false)
+  })
+
+  it('never takes the QA override on a packaged stable build', async () => {
+    vi.stubEnv('ORCA_QA_WSL_BRIDGE_OFFLINE', 'on')
+    await launch(IN_STAGE2, STABLE)
+    expect(wslBridgeOffline()).toBe(false)
+    expect(wslBridgeOfflineState()).toBe('off')
+  })
+
+  it('leaves a project Stage 2 already moved alone, and covers the one it hasn’t', async () => {
+    cache({ bridgeOffline: true })
+    await launch(IN_STAGE2)
+    const unmoved = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\left'
+    // After the move the row runs on the distro's host; seen from Windows its files are still
+    // under the distro, but nothing reaches them through the bridge.
+    const moved = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\moved'
+    setWslBridgeOfflineProjectRoots(() =>
+      wslBridgeOfflineProjectRoots({
+        getRepos: () => [
+          { id: 'left', path: unmoved, executionHostId: 'local' },
+          { id: 'moved', path: moved, executionHostId: 'runtime:wsl-ubuntu' }
+        ],
+        getFolderWorkspaces: () => [],
+        getAllWorktreeMeta: () => ({})
+      })
+    )
+    expect(wslBridgeOfflineDistroOfPath(unmoved)).toBe('Ubuntu')
+    expect(wslBridgeOfflineDistroOfPath(moved)).toBeNull()
+    expect(() => assertWslBridgePathOnline(`${moved}\\src`)).not.toThrow()
   })
 
   it("hands main's answer to a backend core", async () => {
