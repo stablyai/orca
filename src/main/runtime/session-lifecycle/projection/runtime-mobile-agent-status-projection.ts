@@ -11,12 +11,18 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import {
+  classifyAgentTitle,
+  terminalTitleBlocksExplicitAgentStatus
+} from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import {
   toHookLiveAgentRow,
   type HookLiveAgentRow
 } from '../../workspaces/process-listing/hook-live-agent-row'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type {
+  RuntimeLeafRecord,
+  RuntimePtyWorktreeRecord
+} from '../../terminal/records/runtime-terminal-state-records'
 import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
 
 export function renewRuntimeMobileAgentStatusFromPtyTitle(
@@ -252,6 +258,21 @@ export function resolveRuntimeHookLiveAgentRow(
     }) >= (pty?.lastOscTitleEpochMs ?? 0)
     ? live
     : null
+}
+
+export function resolveMainLayoutStatusPty(
+  leaf: RuntimeLeafRecord | null,
+  liveLeafPty: RuntimePtyWorktreeRecord | null,
+  mobileStatusPty: RuntimePtyWorktreeRecord | null
+): RuntimePtyWorktreeRecord | null {
+  const latestOscTitleAt = Math.max(leaf?.lastOscTitleAt ?? -1, liveLeafPty?.lastOscTitleAt ?? -1)
+  const leafClearedOscTitle =
+    leaf?.paneTitleAuthoritativeRevision !== undefined &&
+    Boolean(leaf.paneTitle?.trim()) &&
+    leaf.paneTitleUpdatedAt !== null &&
+    leaf.paneTitleUpdatedAt >= latestOscTitleAt &&
+    classifyAgentTitle(leaf.paneTitle ?? null) !== 'agent'
+  return leafClearedOscTitle ? mobileStatusPty : (liveLeafPty ?? mobileStatusPty)
 }
 
 export {

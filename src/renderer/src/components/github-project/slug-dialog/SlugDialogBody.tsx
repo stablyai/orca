@@ -184,6 +184,7 @@ export function SlugDialogBody({
               <Input
                 autoFocus
                 data-project-item-title-editor
+                aria-label={t('auto.components.TaskPage.16cba35bee', 'Title')}
                 readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
@@ -299,7 +300,7 @@ export function SlugDialogBody({
             {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>
@@ -307,6 +308,7 @@ export function SlugDialogBody({
                 <div className="flex flex-col gap-2">
                   <textarea
                     autoFocus
+                    aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
                     disabled={bodySaving}
                     value={bodyDraft}
                     onChange={(e) => setBodyDraft(e.target.value)}

@@ -218,6 +218,16 @@ describe('empty selector flags', () => {
         ['body', 'x']
       ]
     ],
+    [
+      'jira create',
+      'fields-json',
+      ['jira', 'create'],
+      [
+        ['project', 'PROJ'],
+        ['type', '10001'],
+        ['title', 'T']
+      ]
+    ],
     ['reference add', 'url', ['reference', 'add'], [['worktree', 'name:api']]],
     // A blank entry among --url/--key values used to attach or detach fewer links than named.
     [
@@ -377,6 +387,15 @@ describe('empty selector flags', () => {
         ['text', 'Report is attached']
       ],
       MIXED_FILES
+    ],
+    [
+      'orchestration send',
+      'payload',
+      ['orchestration', 'send'],
+      [
+        ['to', 'term_1'],
+        ['subject', 'Report']
+      ]
     ],
     [
       'orchestration send (blank among files)',

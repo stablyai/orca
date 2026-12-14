@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import {
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
@@ -12,7 +12,8 @@ import {
   BunAotRuntimeManager,
   initializeInstalledBunAotRuntime
 } from '../runtime/bun-aot-runtime-manager'
-import { isTrustedUIRenderer } from './ui'
+import { isFullTrustUIRenderer } from './ui'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 
 export function registerBunAotRuntimeHandlers(store: Store): void {
   const userDataPath = app.getPath('userData')
@@ -42,36 +43,32 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
     .catch(() => {})
 
   manager.subscribe((status: BunAotRuntimeStatus) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.webContents.send(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
-      }
-    }
+    sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
   })
 
   ipcMain.handle('app:bunAotRuntime:getStatus', (event) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       throw new Error('Unauthorized renderer')
     }
     return manager.getStatus()
   })
 
   ipcMain.handle('app:bunAotRuntime:install', (event) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       throw new Error('Unauthorized renderer')
     }
     return manager.install()
   })
 
   ipcMain.handle('app:bunAotRuntime:cancel', (event) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       throw new Error('Unauthorized renderer')
     }
     return manager.cancel()
   })
 
   ipcMain.handle('app:bunAotRuntime:remove', (event) => {
-    if (!isTrustedUIRenderer(event.sender)) {
+    if (!isFullTrustUIRenderer(event.sender)) {
       throw new Error('Unauthorized renderer')
     }
     return manager.remove()

@@ -1,3 +1,19 @@
+import { useConsentFleet } from './agent-cli-consent-fleet'
+import { BulkCliConsent } from './BulkCliConsent'
+import { Lock } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { appStoreActions } from '@/store/actions'
+import {
+  getOrcaCloudTeamCapabilities,
+  managesUpdates
+} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  effectiveAgentCliUpdateMode,
+  agentCliPolicy,
+  type AgentCliUpdateMode
+} from '../../../../../shared/updater/agent-cli-update-mode'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import {
   getClaudeSubagentNavigationTitle,
@@ -21,9 +37,14 @@ import {
 } from './behavior/agent-status-hooks-copy'
 import {
   getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckSearchKeywords,
   getAgentCliUpdateCheckTitle
 } from './behavior/agent-cli-update-check-copy'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
 import {
@@ -63,13 +84,27 @@ export function AgentsPane({
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <AgentLaunchSettingsSection
         settings={settings}
         updateSettings={updateSettings}
         hostScope={hostScope}
         renderPermissions={renderAgentPermissions}
       />
+      <SettingsGroup>
+        <SearchableSetting
+          className="@container"
+          title={getAgentCliUpdateCheckTitle(t)}
+          description={getAgentCliUpdateCheckDescription(t)}
+          keywords={getAgentCliUpdateCheckSearchKeywords()}
+        >
+          {isPairedWebClientWindow() ? (
+            <AgentCliUpdateCheckSetting settings={settings} />
+          ) : (
+            <MachineUpdates settings={settings} hostScope={hostScope} />
+          )}
+        </SearchableSetting>
+      </SettingsGroup>
       <SettingsGroup>
         <CodexHistorySharingSetting
           settings={settings}
@@ -95,7 +130,6 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <AgentCliUpdateCheckSetting settings={settings} updateSettings={updateSettings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -144,23 +178,116 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
   )
 }
 
-function AgentCliUpdateCheckSetting({ settings, updateSettings }: AgentSettingProps) {
+export function MachineUpdates({
+  settings,
+  hostScope
+}: Pick<AgentsPaneProps, 'settings' | 'hostScope'>) {
+  const fleet = useConsentFleet(hostScope)
+  return <AgentCliUpdateCheckSetting settings={settings} fleet={fleet} />
+}
+
+export function AgentCliUpdateCheckSetting({
+  settings,
+  fleet
+}: Pick<AgentSettingProps, 'settings'> & { fleet?: ReturnType<typeof useConsentFleet> }) {
   const t = useTranslate()
-  const enabled = settings.checkAgentCliUpdates !== false
+  const [saving, setSaving] = useState(false)
+  const paired = !fleet
+  const host = fleet?.current
+  const consent = host?.skip ? undefined : host?.consent
+  const webPolicy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const webVeto = useAppStore((s) =>
+    managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
+  )
+  const policy = fleet ? (consent?.policy ?? 'member') : webPolicy
+  const veto = fleet ? consent?.canAuto === false : webVeto
+  const locked = policy !== 'member'
+  const title = getAgentCliUpdateCheckTitle(t)
+  const mode = fleet
+    ? (consent?.effective ?? 'remind')
+    : effectiveAgentCliUpdateMode(settings, policy)
+  const unavailable =
+    fleet && !consent
+      ? !host || host.skip === 'offline'
+        ? t('agentCliUpdate.offline', 'Offline')
+        : host.skip === 'older'
+          ? t('agentCliUpdate.older', 'Update server to change')
+          : consent === null
+            ? fleet.multiple && t('agentCliUpdate.unconfirmed', 'Unconfirmed')
+            : t('agentCliUpdate.loading', 'Loading…')
+      : null
+  const description = locked ? (
+    <span className="inline-flex items-center gap-1">
+      <Lock aria-hidden className="size-3" />
+      {policy === 'pending'
+        ? t('agentCliUpdate.waiting', 'Waiting for team policy')
+        : t('agentCliUpdate.managed', 'Managed by your team')}
+    </span>
+  ) : veto ? (
+    host ? (
+      t('agentCliUpdate.veto', 'Auto-update unavailable on {{host}}', { host: host.name })
+    ) : (
+      t('agentCliUpdate.policy', 'Your team manages updates')
+    )
+  ) : mode === 'off' ? (
+    t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+  ) : mode === 'auto' && !paired ? (
+    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
+  ) : (
+    t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+  )
+  const labels = {
+    off: t('settings.automaticUpdates.modeOff', 'Off'),
+    remind: t('agentCliUpdate.remind', 'Update reminder'),
+    auto: t('agentCliUpdate.auto', 'Auto-update')
+  }
+  const modes: AgentCliUpdateMode[] =
+    paired && !locked ? ['off', 'remind'] : ['off', 'remind', 'auto']
+  const select = async (next: AgentCliUpdateMode) => {
+    if (fleet) {
+      if (host && consent) {
+        fleet.save(next, [host])
+      }
+      return
+    }
+    if (locked || agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
+      return
+    }
+    setSaving(true)
+    try {
+      await appStoreActions.updateSettingsOrThrow({ checkAgentCliUpdates: next !== 'off' })
+    } catch {
+      toast.error(t('settings.automaticUpdates.saveFailed', 'Could not save automatic updates.'))
+    }
+    setSaving(false)
+  }
   return (
-    <SettingsSwitchRow
-      label={getAgentCliUpdateCheckTitle(t)}
-      description={getAgentCliUpdateCheckDescription(t)}
-      checked={enabled}
-      onChange={() => {
-        const next = !enabled
-        if (!next) {
-          useAppStore.getState().clearAgentCliUpdates()
+    <>
+      <SettingsRow
+        className="@max-sm:[&>div:last-child]:w-full @max-sm:[&_[role=radiogroup]]:w-full @max-sm:[&_[role=radio]]:w-full"
+        label={title}
+        description={unavailable ?? description}
+        control={
+          <SettingsSegmentedControl<AgentCliUpdateMode>
+            size="sm"
+            wrap
+            ariaLabel={title}
+            value={paired && !locked && mode === 'auto' ? 'remind' : mode}
+            onChange={select}
+            options={modes.map((value) => ({
+              value,
+              label: labels[value],
+              disabled:
+                locked ||
+                saving ||
+                (!!fleet && (!consent || fleet.saving)) ||
+                (value === 'auto' && veto)
+            }))}
+          />
         }
-        void updateSettings({ checkAgentCliUpdates: next })
-      }}
-      ariaLabel={getAgentCliUpdateCheckTitle(t)}
-    />
+      />
+      {fleet && <BulkCliConsent fleet={fleet} labels={labels} />}
+    </>
   )
 }
 
