@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -13,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
+import { plainNativeChatAgentMentions } from '../../markdown/native-chat-agent-mentions'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
@@ -37,6 +38,7 @@ import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-tex
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { splitAgentReferenceNotes } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
@@ -127,13 +129,20 @@ export function NativeChatUserMessageRow({
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
+  // The bubble shows what the user typed; the agent also got the routing notes.
+  const layout = message.sentAs === 'goal' ? 'goal' : 'message'
+  const sent = useMemo(
+    () => (from ? null : splitAgentReferenceNotes(markdown, layout)),
+    [from, layout, markdown]
+  )
+  const typed = sent ? plainNativeChatAgentMentions(sent.body, sent.mentions) : markdown
   if (folded && !unfoldedForFind) {
     return <div ref={rowRef} hidden />
   }
   // The quote a reply carries is for the agent; the user sees it as one compact line. Orca never
   // writes one into a connector asker's words, so text shaped like it there shows as typed.
-  const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(markdown)
-  const shownMarkdown = replyQuote?.rest ?? markdown
+  const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(typed)
+  const shownMarkdown = replyQuote?.rest ?? typed
   return (
     <div
       ref={rowRef}
@@ -194,6 +203,7 @@ export function NativeChatUserMessageRow({
                 messageId={message.id}
                 markdown={shownMarkdown}
                 drawnMarkdown={drawn}
+                agentMentions={sent?.mentions}
                 structuredAttachments={structuredAttachments}
                 runtimeContext={runtimeContext}
                 onRefolded={onRefolded}
