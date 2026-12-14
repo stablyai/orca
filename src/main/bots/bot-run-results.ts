@@ -56,7 +56,13 @@ export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion'
 
 export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
   resultNote.BotRunNoteDependencies & {
-    sendToChat(bot: Bot, home: BotHomeOf, text: string, from: AgentMessageSource): Promise<unknown>
+    sendToChat(
+      bot: Bot,
+      home: BotHomeOf,
+      text: string,
+      from: AgentMessageSource,
+      messageId: string
+    ): Promise<unknown>
     /** Null when Orca Cloud is not connected. */
     postAsBot(
       bot: Bot,
@@ -226,7 +232,8 @@ export async function deliverBotRunResult(
         bot,
         deps.homeOf(bot, automation.bot),
         COPY.chatResult(automation.name, message),
-        resultNote.runSender(result.sessionId, automation.name)
+        resultNote.runSender(result.sessionId, automation.name),
+        `run-result:${result.run.id}`
       )
       return completed
     } catch (error) {
@@ -288,8 +295,8 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
     deliver: (result) =>
       deliverBotRunResult(
         {
-          sendToChat: async (bot, home, text, from) =>
-            chatThatTookIt(await chats.sendToChat(bot.id, home, text, from)),
+          sendToChat: async (bot, home, text, from, messageId) =>
+            chatThatTookIt(await chats.sendToChat(bot.id, home, text, from, { messageId })),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,

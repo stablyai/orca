@@ -371,4 +371,22 @@ describe('deliverBotRunResult status table', () => {
     expect(completion?.status).toBe('dispatch_failed')
     expect(released).toEqual([{ succeeded: false }])
   })
+
+  it('sends Chat results with a run-derived idempotency key', async () => {
+    const messageIds: string[] = []
+    const h = harness({
+      sendToChat: async (_bot, _home, _text, _from, messageId) => {
+        messageIds.push(messageId)
+      }
+    })
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        run: { id: 'run-chat-42' },
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true }
+      })
+    )
+    expect(completion.status).toBe('completed')
+    expect(messageIds).toEqual(['run-result:run-chat-42'])
+  })
 })
