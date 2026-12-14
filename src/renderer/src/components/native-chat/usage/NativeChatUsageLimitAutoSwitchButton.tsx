@@ -37,7 +37,7 @@ export function UsageLimitAutoSwitchButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="ghost-muted"
+          variant="outline-strong"
           size="xs"
           className="max-w-full"
           aria-pressed={on}
