@@ -21,8 +21,37 @@ export type EnableNodeSystemCaOptions = {
 }
 
 function isCaCliFlag(token: string): boolean {
-  // Node accepts `_` interchangeably with `-` in CLI flags and strips outer double quotes in NODE_OPTIONS.
-  return CA_CLI_FLAGS.has(token.replaceAll('_', '-'))
+  // Node accepts `_` interchangeably with `-` and an `=value` suffix on these flags.
+  return CA_CLI_FLAGS.has(token.split('=', 1)[0].replaceAll('_', '-'))
+}
+
+function tokenizeNodeOptions(nodeOptions: string): string[] {
+  const tokens: string[] = []
+  let current = ''
+  let inQuotes = false
+  let hasToken = false
+
+  for (const ch of nodeOptions) {
+    if (ch === '"') {
+      inQuotes = !inQuotes
+      hasToken = true
+      continue
+    }
+    if (!inQuotes && /\s/.test(ch)) {
+      if (hasToken) {
+        tokens.push(current)
+        current = ''
+        hasToken = false
+      }
+      continue
+    }
+    current += ch
+    hasToken = true
+  }
+  if (hasToken) {
+    tokens.push(current)
+  }
+  return tokens
 }
 
 function hasExplicitCaFlag(execArgv: readonly string[], nodeOptions: string | undefined): boolean {
@@ -32,10 +61,7 @@ function hasExplicitCaFlag(execArgv: readonly string[], nodeOptions: string | un
   if (!nodeOptions) {
     return false
   }
-  return nodeOptions
-    .trim()
-    .split(/\s+/)
-    .some((token) => isCaCliFlag(token.replace(/^"(.*)"$/, '$1')))
+  return tokenizeNodeOptions(nodeOptions).some(isCaCliFlag)
 }
 
 /** Merge OS trust-store CAs into Node's default CA list unless opted out or already configured. */

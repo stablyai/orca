@@ -52,12 +52,14 @@ describe('enableNodeSystemCaCertificates', () => {
       { env: {}, execArgv: ['--no-use-system-ca'] },
       { env: {}, execArgv: ['--use-openssl-ca'] },
       { env: {}, execArgv: ['--use-bundled-ca'] },
+      { env: {}, execArgv: ['--use-bundled-ca=true'] },
       { env: {}, execArgv: ['--use_openssl_ca'] },
       { env: { NODE_OPTIONS: '--max-old-space-size=4096 --use-system-ca' }, execArgv: [] },
       { env: { NODE_OPTIONS: '  --use-openssl-ca\t--trace-warnings ' }, execArgv: [] },
       { env: { NODE_OPTIONS: '--no-use-system-ca' }, execArgv: [] },
-      { env: { NODE_OPTIONS: '--use-bundled-ca' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '--use-bundled-ca=true' }, execArgv: [] },
       { env: { NODE_OPTIONS: '"--use-openssl-ca"' }, execArgv: [] },
+      { env: { NODE_OPTIONS: '--use-"bundled"-ca' }, execArgv: [] },
       { env: { NODE_OPTIONS: '--use_system_ca' }, execArgv: [] }
     ]
 
@@ -72,6 +74,24 @@ describe('enableNodeSystemCaCertificates', () => {
 
     expect(getCACertificates).not.toHaveBeenCalled()
     expect(setDefaultCACertificates).not.toHaveBeenCalled()
+  })
+
+  it('does not treat a CA flag name inside a quoted NODE_OPTIONS value as an explicit CA flag', () => {
+    const installed: string[][] = []
+    expect(
+      enableNodeSystemCaCertificates({
+        env: { NODE_OPTIONS: '--title="x --use-bundled-ca y"' },
+        execArgv: [],
+        tlsApi: {
+          getCACertificates: (type) => (type === 'default' ? ['CERT-A'] : ['CERT-OS']),
+          setDefaultCACertificates: (certs) => {
+            installed.push([...certs])
+          }
+        }
+      })
+    ).toBe(true)
+
+    expect(installed).toEqual([['CERT-A', 'CERT-OS']])
   })
 
   it('does nothing when runtime lacks Node 24 tls CA functions', () => {
