@@ -2,9 +2,10 @@
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -20,6 +21,29 @@ export type ActiveLarkTurnUi = LarkDeliveryTarget & {
   statusMessageId?: string
   lastPatchedAt: number
   startedAt: number
+}
+
+export function resolveLarkDeliveryTarget(
+  stateStore: LarkStateStore,
+  getBotNameForApp: (appId: string) => string,
+  appId: string,
+  externalId: string
+): LarkDeliveryTarget | null {
+  const parsed = parseLarkConversationExternalId(externalId)
+  if (!parsed || parsed.appId !== appId) {
+    return null
+  }
+  const botName = getBotNameForApp(appId)
+  const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
+  return thread
+    ? {
+        appId,
+        botName,
+        chatId: thread.chatId,
+        replyToMessageId: thread.rootMessageId,
+        isGroup: true
+      }
+    : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
 
 export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
