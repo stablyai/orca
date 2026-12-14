@@ -126,7 +126,9 @@ export const WorktreeRemove = lazyZodSchema(() =>
     // Absent: today's removal, which leaves that environment running. Older hosts strip it.
     destroyHost: z.literal(true).optional(),
     // Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. Older hosts strip it.
-    requireMissingCheckout: OptionalBoolean
+    requireMissingCheckout: OptionalBoolean,
+    // The caller runs inside the target: reply once every refusal passed, then stop it and delete.
+    replyBeforeCallerStop: OptionalBoolean
   })
 )
 

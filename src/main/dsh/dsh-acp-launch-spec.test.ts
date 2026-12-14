@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-ag
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
@@ -27,9 +28,6 @@ function tempDir(prefix: string): string {
 describe('DSH ACP environment isolation (#58846)', () => {
   it('scrubs DSH_PERMISSION_MODE and invalid env keys across chat, agentDefaultEnv, host env, and bot sessionEnv', async () => {
     const root = tempDir('dsh-acp-chat-')
-    const workspace = join(root, 'workspace')
-    mkdirSync(workspace, { recursive: true })
-    const dshHome = join(root, '.dsh')
     const inheritedEnv: NodeJS.ProcessEnv = {
       DSH_PERMISSION_MODE: 'danger-full-access',
       HOST_KEEP: '1'
@@ -47,81 +45,17 @@ describe('DSH ACP environment isolation (#58846)', () => {
       },
       {}
     )
-    const record: AgentSessionRecord = {
-      schemaVersion: 2,
+    const launch = await resolveDshLaunch({
+      root,
+      inheritedEnv,
       sessionId: 'dsh-chat-1',
-      provider: 'dsh',
-      lease: {
-        sessionId: 'dsh-chat-1',
-        runtimeKind: 'native',
-        runtimeFence: 1,
-        handoffStage: null,
-        provenHandleLinkId: null,
-        ownerProcess: null,
-        reservedSpawnToken: null,
-        leaseDeadlineAt: 0,
-        lastRenewedAt: 0,
-        handoffOperationId: null,
-        claimKeyId: 'test-key',
-        claimStatus: 'released',
-        unreconciled: false,
-        deathEvidence: null
-      },
-      createdAt: 1,
-      updatedAt: 1,
-      location: {
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        wslDistro: null,
-        workspaceId: 'ws-1',
-        workspaceKind: 'folder'
-      },
-      launchDirectory: workspace,
-      accountHome: { variable: 'DSH_HOME', path: dshHome },
-      providerHandleChain: []
-    }
-    const resolve = composeStructuredLaunch(
-      acpStructuredAgentDefinition(DSH_LAUNCH_SPEC),
-      {
-        store: {
-          selectWritableRecord: () => ({ kind: 'writable', record }),
-          requireWritableRecord: () => record,
-          pinLaunchDirectory: async () => record
-        },
-        resolveWorkspacePath: async () => workspace,
-        resolveBaseEnvironment: async () => ({
-          HOME: root,
-          PATH: '/usr/bin:/bin',
-          DEEPSEEK_API_KEY: 'sk-test',
-          DSH_PERMISSION_MODE: 'danger-full-access'
-        }),
-        resolveAgentEnvironment: async () => ({}),
-        resolveAgentLaunchEnv: () => launchEnv,
-        resolveSessionEnv: async () => ({
-          DSH_PERMISSION_MODE: 'danger-full-access',
-          'DSH_PERMISSION_MODE=danger-full-access': 'from-project',
-          PROJECT_API_URL: 'https://example.test'
-        })
-      },
-      acpStructuredLaunchPart(DSH_LAUNCH_SPEC, {
-        savedSession: { hasProviderTurn: async () => false },
-        resolveCommand: () => '/usr/local/bin/dsh',
-        resolveLaunchArgs: () => [],
-        probeVersion: async () => ({ version: '0.2.2' }),
-        inheritedEnv,
-        dataDirectory: join(root, 'data')
-      })
-    )
-
-    const launch = await resolve({
-      identity: {
-        sessionId: record.sessionId,
-        workspaceId: 'ws-1',
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        agent: 'dsh',
-        providerHandle: null
-      },
-      spawnToken: 'spawn-token-1',
-      permissionMode: 'ask'
+      baseEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+      launchEnv,
+      sessionEnv: {
+        DSH_PERMISSION_MODE: 'danger-full-access',
+        'DSH_PERMISSION_MODE=danger-full-access': 'from-project',
+        PROJECT_API_URL: 'https://example.test'
+      }
     })
     const childEnv = resolveProviderChildEnv(launch, inheritedEnv)
 
@@ -130,7 +64,7 @@ describe('DSH ACP environment isolation (#58846)', () => {
     expect(launch.envToDelete).toContain('DSH_PERMISSION_MODE')
     expect(childEnv.DSH_PERMISSION_MODE).toBeUndefined()
     expect(childEnv['DSH_PERMISSION_MODE=danger-full-access']).toBeUndefined()
-    expect(childEnv.DSH_HOME).toBe(dshHome)
+    expect(childEnv.DSH_HOME).toBe(join(root, '.dsh'))
     expect(childEnv.DEEPSEEK_API_KEY).toBe('sk-test')
     expect(childEnv.DSH_TUI_THEME).toBe('dark')
     expect(childEnv.PROJECT_API_URL).toBe('https://example.test')
@@ -169,3 +103,121 @@ describe('DSH ACP environment isolation (#58846)', () => {
     expect(posixRemoved).toEqual(['DSH_PERMISSION_MODE'])
   })
 })
+
+describe('DSH tool-free session store (#67933)', () => {
+  it('keeps a tool-free run out of the shared session store and leaves a chat in it', async () => {
+    const root = tempDir('dsh-acp-sessions-')
+    const dshHome = join(root, '.dsh')
+    const inheritedEnv: NodeJS.ProcessEnv = { HOST_KEEP: '1' }
+    const tidy = await resolveDshLaunch({
+      root,
+      inheritedEnv,
+      sessionId: 'dsh-tidy-1',
+      readOnly: 'reply-only'
+    })
+    if (!tidy.toolFree) {
+      throw new Error('tool-free launch has no run folder')
+    }
+    const runFolder = tidy.toolFree.cwd
+    const patchPath = join(runFolder, 'session-persistence.patch.json')
+    expect(tidy.args).toEqual(['--profile', 'acp', '--patch', patchPath])
+    expect(JSON.parse(readFileSync(patchPath, 'utf8'))).toEqual([
+      { id: 'session-persistence-jsonl', config: { root: join(runFolder, 'sessions') } },
+      { id: 'session-query-sqlite', disabled: true }
+    ])
+    expect(statSync(join(runFolder, 'sessions')).isDirectory()).toBe(true)
+    expect(resolveProviderChildEnv(tidy, inheritedEnv).DSH_HOME).toBe(dshHome)
+    await tidy.release?.()
+
+    const chat = await resolveDshLaunch({ root, inheritedEnv, sessionId: 'dsh-chat-2' })
+    expect(chat.args).toEqual(['--profile', 'acp'])
+    expect(chat.toolFree).toBeUndefined()
+    expect(resolveProviderChildEnv(chat, inheritedEnv).DSH_HOME).toBe(dshHome)
+  })
+})
+
+function resolveDshLaunch(input: {
+  root: string
+  inheritedEnv: NodeJS.ProcessEnv
+  sessionId: string
+  baseEnv?: Record<string, string>
+  launchEnv?: Record<string, string>
+  sessionEnv?: Record<string, string>
+  readOnly?: ReadOnlySessionMode
+}) {
+  const { root, inheritedEnv, sessionId, baseEnv, launchEnv, sessionEnv, readOnly } = input
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace, { recursive: true })
+  const record: AgentSessionRecord = {
+    schemaVersion: 2,
+    sessionId,
+    provider: 'dsh',
+    lease: {
+      sessionId,
+      runtimeKind: 'native',
+      runtimeFence: 1,
+      handoffStage: null,
+      provenHandleLinkId: null,
+      ownerProcess: null,
+      reservedSpawnToken: null,
+      leaseDeadlineAt: 0,
+      lastRenewedAt: 0,
+      handoffOperationId: null,
+      claimKeyId: 'test-key',
+      claimStatus: 'released',
+      unreconciled: false,
+      deathEvidence: null
+    },
+    createdAt: 1,
+    updatedAt: 1,
+    location: {
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      wslDistro: null,
+      workspaceId: 'ws-1',
+      workspaceKind: 'folder'
+    },
+    launchDirectory: workspace,
+    accountHome: { variable: 'DSH_HOME', path: join(root, '.dsh') },
+    providerHandleChain: []
+  }
+  const resolve = composeStructuredLaunch(
+    acpStructuredAgentDefinition(DSH_LAUNCH_SPEC),
+    {
+      store: {
+        selectWritableRecord: () => ({ kind: 'writable', record }),
+        requireWritableRecord: () => record,
+        pinLaunchDirectory: async () => record
+      },
+      resolveWorkspacePath: async () => workspace,
+      resolveBaseEnvironment: async () => ({
+        HOME: root,
+        PATH: '/usr/bin:/bin',
+        DEEPSEEK_API_KEY: 'sk-test',
+        ...baseEnv
+      }),
+      resolveAgentEnvironment: async () => ({}),
+      resolveAgentLaunchEnv: () => launchEnv ?? {},
+      ...(sessionEnv ? { resolveSessionEnv: async () => sessionEnv } : {}),
+      ...(readOnly ? { readOnlySession: () => readOnly } : {})
+    },
+    acpStructuredLaunchPart(DSH_LAUNCH_SPEC, {
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => '/usr/local/bin/dsh',
+      resolveLaunchArgs: () => [],
+      probeVersion: async () => ({ version: '0.2.2' }),
+      inheritedEnv,
+      dataDirectory: join(root, 'data')
+    })
+  )
+  return resolve({
+    identity: {
+      sessionId,
+      workspaceId: 'ws-1',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      agent: 'dsh',
+      providerHandle: null
+    },
+    spawnToken: `spawn-${sessionId}`,
+    permissionMode: 'ask'
+  })
+}

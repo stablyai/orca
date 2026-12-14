@@ -1,5 +1,6 @@
 import type { GitStatusEntry } from './git-status-types'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { isAtOrInsideLink } from '../paths/git-shared-link-rows'
 
 /** Parse porcelain v2 incrementally so callers can stop Git at the entry limit instead of buffering output past V8’s string ceiling.
  * Carry partial newline-delimited records between chunks. Defer unmerged u rows to caller resolution (using mW presence), but count them toward the cap. */
@@ -17,6 +18,7 @@ export type StatusPorcelainRecord =
 export class StatusPorcelainParser {
   private carry = ''
   private count = 0
+  private skippedByteCount = 0
 
   readonly entries: GitStatusEntry[] = []
   readonly ignoredPaths: string[] = []
@@ -25,6 +27,14 @@ export class StatusPorcelainParser {
   /** Changed records in Git's output order, including deferred unmerged rows. */
   readonly statusRecords: StatusPorcelainRecord[] = []
   readonly branch: BranchMetadata = {}
+
+  /** Untracked rows at or inside these verified shared links are skipped before they count toward the cap. */
+  constructor(private readonly sharedLinks: readonly string[] = []) {}
+
+  /** UTF-8 bytes of skipped shared-link rows, line endings included; callers budget only the rows kept. */
+  get skippedBytes(): number {
+    return this.skippedByteCount
+  }
 
   /** Total changed-file entries observed (including any past the limit). */
   get statusLength(): number {
@@ -45,7 +55,7 @@ export class StatusPorcelainParser {
       if (end > start && text.charCodeAt(end - 1) === 13) {
         end -= 1
       }
-      this.parseLine(text.slice(start, end))
+      this.parseLine(text.slice(start, end), nl + 1 - end)
       start = nl + 1
       if (limit !== 0 && this.count > limit) {
         this.carry = ''
@@ -102,12 +112,12 @@ export class StatusPorcelainParser {
   /** Flush a final line with no trailing newline (e.g. when git exits). */
   finish(): void {
     if (this.carry.length > 0) {
-      this.parseLine(this.carry)
+      this.parseLine(this.carry, 0)
       this.carry = ''
     }
   }
 
-  private parseLine(line: string): void {
+  private parseLine(line: string, lineEndingBytes: number): void {
     if (!line) {
       return
     }
@@ -141,11 +151,12 @@ export class StatusPorcelainParser {
       return
     }
     if (line.startsWith('? ')) {
-      this.push({
-        path: decodeGitCQuotedPath(line.slice(2)),
-        status: 'untracked',
-        area: 'untracked'
-      })
+      const path = decodeGitCQuotedPath(line.slice(2))
+      if (isAtOrInsideLink(path, this.sharedLinks)) {
+        this.skippedByteCount += Buffer.byteLength(line) + lineEndingBytes
+        return
+      }
+      this.push({ path, status: 'untracked', area: 'untracked' })
       return
     }
     if (line.startsWith('! ')) {

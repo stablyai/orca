@@ -31,13 +31,13 @@ export type BotActorLookupDeps = {
 const BOT_CONTEXT = { source: 'orchestration-context', confidence: 'explicit' } as const
 
 /** A create from a bot's home (or a group home, redirected to its acting member) nests under that
- *  bot's home; worker top-level creates stay top-level (their ownership rides on `botOwner`). */
+ *  bot's home unless the caller explicitly asked for no parent; top-level creates carry ownership on `botOwner`. */
 export function botCreatedLineage(
   resolution: WorktreeLineageResolution,
   botCaller: BotCaller | null,
   input: WorktreeLineageInput
 ): WorktreeLineageResolution {
-  if (!botCaller?.home || resolution.kind === 'crossStore') {
+  if (!botCaller?.home || resolution.kind === 'crossStore' || input.noParent === true) {
     return resolution
   }
   const botHome = botCaller.home
@@ -98,7 +98,14 @@ export async function resolveBotOwnerForActorWorkspace(
   }
   const installationId = owner.installationId ?? ownInstallationId
   return installationId
-    ? { botOwner: { installationId, botId: owner.botId, how: 'created' } }
+    ? {
+        botOwner: {
+          installationId,
+          botId: owner.botId,
+          how: 'created',
+          ...(owner.placement === 'top-level' ? { placement: 'top-level' } : {})
+        }
+      }
     : null
 }
 

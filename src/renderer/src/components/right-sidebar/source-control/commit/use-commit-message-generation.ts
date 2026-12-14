@@ -35,6 +35,7 @@ import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { translate } from '@/i18n/i18n'
 
 /** Persist generation records so results completed after unmount hydrate the textarea once on return. */
 export function useSourceControlCommitMessageGeneration({
@@ -198,14 +199,15 @@ export function useSourceControlCommitMessageGeneration({
             operationStore.setState({ generateError: null })
           } catch (error) {
             const message =
-              error instanceof Error ? error.message : 'Failed to generate commit message'
+              error instanceof Error
+                ? error.message
+                : translate(
+                    'auto.components.right.sidebar.SourceControl.generateCommitFailed',
+                    'Failed to generate commit message'
+                  )
             operationStore.setState({ generateError: message })
             updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-              resolveCommitMessageGenerationFailure({
-                record,
-                requestId,
-                error: message
-              })
+              resolveCommitMessageGenerationFailure({ record, requestId, error: message })
             )
           }
         },

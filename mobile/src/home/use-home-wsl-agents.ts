@@ -3,6 +3,8 @@ import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { hostObserverOptions } from '../query/host-query'
+import { useDirectPairingInstallations } from '../host-descriptors/direct-pairing-installations'
+import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeWorktreeInfo, type HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import {
@@ -10,8 +12,7 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
-import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
+import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
 type HomeHost = { hostId: string; client: RpcClient | null }
@@ -20,7 +21,8 @@ type HomeHost = { hostId: string; client: RpcClient | null }
 export function useHomeWorktreeInfo(
   homeHosts: readonly HomeHost[],
   isLive: (hostId: string, readAt: number) => boolean,
-  subscribed: boolean
+  subscribed: boolean,
+  hostStates: Readonly<Record<string, ConnectionState>>
 ): Readonly<Record<string, HostWorktreeInfo>> {
   const countsQueries = useMemo(
     () =>
@@ -50,7 +52,7 @@ export function useHomeWorktreeInfo(
     [homeHosts, isLive]
   )
   const own = useQueries({ queries: countsQueries, combine: combineCounts, subscribed })
-  return useHomeWslAgents(homeHosts, isLive, subscribed, own)
+  return useHomeWslAgents(homeHosts, isLive, subscribed, own, hostStates)
 }
 
 /** Adds each desktop's WSL hosts' agents, read only while focused and after a row notice; no unwatch. */
@@ -58,7 +60,8 @@ export function useHomeWslAgents(
   homeHosts: readonly HomeHost[],
   isLive: (hostId: string, readAt: number) => boolean,
   subscribed: boolean,
-  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
+  hostStates: Readonly<Record<string, ConnectionState>>
 ): Readonly<Record<string, HostWorktreeInfo>> {
   const hostQueries = useMemo(
     () =>
@@ -108,7 +111,7 @@ export function useHomeWslAgents(
     )
   }, [homeHosts, picks])
   const combineRows = useCallback(
-    (results: QueryObserverResult<readonly Worktree[]>[]) =>
+    (results: QueryObserverResult<HomeWslHostRows>[]) =>
       picks.map((pick, at) => {
         const result = results[at]
         return result?.data && isLive(pick.desktopHostId, result.dataUpdatedAt)
@@ -118,5 +121,9 @@ export function useHomeWslAgents(
     [picks, isLive]
   )
   const rows = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
-  return useMemo(() => withWslHostAgents(worktreeInfo, picks, rows), [worktreeInfo, picks, rows])
+  const pairings = useDirectPairingInstallations()
+  return useMemo(
+    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
+    [worktreeInfo, picks, rows, pairings, hostStates]
+  )
 }

@@ -18,7 +18,7 @@ export function applyGitEnvRecipe(
   if (recipe.nonInteractive) {
     next = nonInteractiveGitEnv(baseEnv, platform)
   } else if (recipe.untranslatedOutput) {
-    next = untranslatedGitOutputEnv(baseEnv)
+    next = baseGitProcessEnv(baseEnv)
   } else {
     next = { ...baseEnv }
   }
@@ -53,16 +53,24 @@ export function offlineGitEnv(
   return next
 }
 
-/** Pin Git diagnostics to English so parsers work under any user locale. */
-export function untranslatedGitOutputEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV }
+/** An inherited pathspec mode would reinterpret every pathspec Orca writes; GIT_LITERAL_PATHSPECS=1 makes `:(literal)` match nothing. */
+export const PATHSPEC_MODE_RESET_GIT_ENV = {
+  GIT_LITERAL_PATHSPECS: '0',
+  GIT_GLOB_PATHSPECS: '0',
+  GIT_NOGLOB_PATHSPECS: '0',
+  GIT_ICASE_PATHSPECS: '0'
+} as const
+
+/** Base env for every local Git child: English diagnostics for parsers, default pathspec semantics. */
+export function baseGitProcessEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV, ...PATHSPEC_MODE_RESET_GIT_ENV }
 }
 
 export function promptGuardGitEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(untranslatedGitOutputEnv(env), platform)
+  return gitCredentialPromptGuardEnv(baseGitProcessEnv(env), platform)
 }
 
 /** Guard PTYs/hooks without locale pins, which would affect every shell child. */

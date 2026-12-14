@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
@@ -5,7 +6,6 @@ import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
   JournalDomainSubmissionFacts,
@@ -26,7 +26,7 @@ import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
 type JournalDomainQueueSelection = {
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
   /** Wall-clock milliseconds that decide which persisted edit holds are live. */
   now: number
   steer: boolean
@@ -67,6 +67,7 @@ export function nextJournalDomainQueueCard(
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
   let pastWaitingPick = false
+  let pastHeldCard = false
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
@@ -123,20 +124,25 @@ export function nextJournalDomainQueueCard(
       }
       const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
-      if (
-        card.state !== 'waiting' ||
-        card.holdReason !== null ||
-        queuePauseHoldingInContext(context, card)
-      ) {
+      if (card.state !== 'waiting' || card.holdReason !== null) {
+        continue
+      }
+      const picks = selection.picks
+      const pick =
+        picks && card.targetSelection && card.targetSelection.agent !== picks.owner
+          ? picks
+          : undefined
+      // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.
+      if (queuePauseHoldingInContext(context, card, pick !== undefined && !pastHeldCard)) {
+        pastHeldCard = true
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
-      const picks = selection.picks
-      if (picks && card.targetSelection && card.targetSelection.agent !== picks.owner) {
-        if (picks.owes === undefined) {
+      if (pick) {
+        if (pick.owes === undefined) {
           return { kind: 'needs-owed-work' }
         }
-        if (picks.owes) {
+        if (pick.owes) {
           pastWaitingPick = true
           continue
         }

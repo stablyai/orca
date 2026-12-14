@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PluginHostParams } from '../../../shared/plugins/workers/plugin-host-api'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
@@ -41,6 +42,10 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       terminalOptions.push(options)
       return { handle: terminalId }
     },
+    answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
+      ...(await run()),
+      frameSeq: 1
+    }),
     tabListHolderOf: async () => undefined,
     teammateChatList: () => undefined,
     bots: { list: () => [] },

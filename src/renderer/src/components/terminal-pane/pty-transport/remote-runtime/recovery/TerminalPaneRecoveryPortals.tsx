@@ -46,7 +46,10 @@ export function createPaneRecoveryReconnect(
 ): () => void {
   return () => {
     const retry = (): void => {
-      getTransport()?.retryRecovery?.()
+      const transport = getTransport()
+      // Why the wake first: Reconnect is the user's gesture, and only a wake fires a retry parked inside the automatic window.
+      transport?.wakeForUse?.()
+      transport?.retryRecovery?.()
     }
     // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
     if (connectFirstEnvironmentId) {

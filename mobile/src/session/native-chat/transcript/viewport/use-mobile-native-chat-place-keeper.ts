@@ -12,7 +12,13 @@ import {
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 
-export type MeasuredRowHeight = { height: number; item: unknown; state: number }
+export type MeasuredRowHeight = {
+  height: number
+  item: unknown
+  state: number
+  resolvedWithId?: number
+  resolvedIndex?: number
+}
 
 export type MobileNativeChatDrawn = {
   scope: string

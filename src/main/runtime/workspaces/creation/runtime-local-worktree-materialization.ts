@@ -35,7 +35,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   request: RuntimeManagedWorktreeCreateArgs
   repo: Repo
   store: RuntimeStore
-  settings: Parameters<typeof getWorktreeCreationLayout>[1]
+  settings: Parameters<typeof getWorktreeCreationLayout>[1] & {
+    refreshLocalBaseRefOnWorktreeCreate?: boolean
+  }
   created: GitWorktreeInfo
   remoteTrackingBase: RemoteTrackingBase | null
   sparseDirectories: string[]
@@ -53,7 +55,12 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   taskFolderRootPath?: string
   onMetadataPersisted: (worktree: Worktree) => T
   timing: WorktreeCreateTimingRecorder
-}): Promise<{ worktree: Worktree; metadataResult: T; includeCopyWarning?: string }> {
+}): Promise<{
+  worktree: Worktree
+  metadataResult: T
+  staleBaseWarning?: string
+  includeCopyWarning?: string
+}> {
   const {
     request,
     repo,
@@ -85,6 +92,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         taskRootPath: args.taskFolderRootPath,
         anchorCheckoutPath: created.path,
         branchName,
+        refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
         memberBaseBranches: request.memberBaseBranches
       })
     } catch (error) {
@@ -174,6 +182,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           : {}),
         automationProvenance: request.automationProvenance,
         cliProvenance: request.cliProvenance,
+        orchestrationProvenance: request.orchestrationProvenance,
         botOwner: request.botOwner,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
         ...(request.comment !== undefined ? { comment: request.comment } : {}),
@@ -212,7 +221,14 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     localWorktreeGitOptions,
     timing
   )
-  return { worktree, metadataResult, ...(includeCopyWarning ? { includeCopyWarning } : {}) }
+  return {
+    worktree,
+    metadataResult,
+    ...(materializedTaskFolder?.staleBaseWarning
+      ? { staleBaseWarning: materializedTaskFolder.staleBaseWarning }
+      : {}),
+    ...(includeCopyWarning ? { includeCopyWarning } : {})
+  }
 }
 
 /** Repo-configured files a fresh checkout lacks: symlinks, shared directories and .worktreeinclude copies. */

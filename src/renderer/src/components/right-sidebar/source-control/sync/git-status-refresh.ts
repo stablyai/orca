@@ -11,6 +11,7 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import type { GitRuntimeOperationOptions } from '@/store/slices/editor/types/git-runtime-operation'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
@@ -18,8 +19,9 @@ import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
   claimAutomaticUpstreamRefreshApply,
+  claimAutomaticUpstreamStatusApply,
   finishAutomaticUpstreamRefresh,
-  shouldApplyAutomaticUpstreamRefresh,
+  shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
 } from './git-status-refresh-ordering'
 
@@ -36,11 +38,7 @@ export type GitStatusRefreshDeps = {
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: {
-      runtimeTarget?: RuntimeClientTarget | null
-      applyUpstreamStatus?: boolean
-      background?: boolean
-    }
+    options?: GitRuntimeOperationOptions
   ) => Promise<GitUpstreamStatus | null>
 }
 
@@ -66,7 +64,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   shouldApply?: () => boolean
   background?: boolean
 }): Promise<GitUpstreamStatus | null> {
-  if (!shouldApplyAutomaticUpstreamRefresh(worktreeId, order, shouldApply)) {
+  if (!shouldApplyAutomaticUpstreamStatus(worktreeId, order, shouldApply)) {
     return null
   }
   const upstreamStatus = await deps.fetchUpstreamStatus(
@@ -74,7 +72,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     worktreePath,
     connectionId,
     pushTarget,
-    { runtimeTarget: target, applyUpstreamStatus: false, background }
+    { runtimeTarget: target, applyUpstreamStatus: false, background, divergedProbeMode: 'fast' }
   )
   if (!upstreamStatus) {
     if (pushTarget) {
@@ -89,7 +87,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     }
     return null
   }
-  if (!claimAutomaticUpstreamRefreshApply(worktreeId, order, shouldApply)) {
+  if (!claimAutomaticUpstreamStatusApply(worktreeId, order, shouldApply)) {
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
@@ -202,7 +200,7 @@ export async function refreshGitStatusForWorktree({
         status.upstreamStatus.behind > 0 &&
         status.upstreamStatus.behindCommitsArePatchEquivalent === undefined
       ) {
-        // Porcelain counts cannot identify stale post-rebase commits; compare first to avoid Sync/Force Push flicker.
+        // Porcelain counts omit tip OIDs and cached exact verdicts; run the fast tip/cache probe here.
         await fetchAndApplyAutomaticUpstreamStatus({
           target,
           worktreeId,
@@ -215,7 +213,7 @@ export async function refreshGitStatusForWorktree({
         })
         return
       }
-      if (claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, request?.shouldApply)) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
       }
       return

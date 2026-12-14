@@ -3,6 +3,7 @@ import {
   parseSetupScriptShebang,
   stripLeadingShebangLine
 } from '../../shared/workspace-setup/setup-script-shebang'
+import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
 
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
@@ -21,9 +22,10 @@ const UTF8_CODE_PAGE_ENTRY =
   'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
   'if defined orca_code_page chcp 65001 >nul\r\n'
 
-export function buildWindowsRunnerScript(script: string): string {
+// Hooks stop at the first failing line; a precheck runs every line and reports the last one's code, as sh does.
+export function buildWindowsRunnerScript(script: string, failFast = true): string {
   // Inherited delayed expansion would consume literal ! characters in user scripts.
-  const header = '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n'
+  const header = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n${WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE}`
   // cmd /c reports the last command's code, not ERRORLEVEL, when exit /b runs inside a ( ) block.
   // Running the script as a subroutine makes the top-level exit /b report what the script set.
   let runnerScript = NON_ASCII_PATTERN.test(script)
@@ -57,7 +59,8 @@ export function buildWindowsRunnerScript(script: string): string {
       emitted !== command && continuesOnNextLine(emitted, 0)
         ? emitted.slice(0, -1).trimEnd()
         : emitted,
-      state
+      state,
+      failFast
     )
     runnerScript += line.text
     state = line.state
@@ -65,7 +68,7 @@ export function buildWindowsRunnerScript(script: string): string {
 
   // A ^ on the last line continues into nothing, so cmd drops it.
   return continuedCommand
-    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1).trimEnd(), state).text}`
+    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1).trimEnd(), state, failFast).text}`
     : runnerScript
 }
 
@@ -76,14 +79,15 @@ const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlev
 
 function buildRunnerLine(
   command: string,
-  state: CmdParseState
+  state: CmdParseState,
+  failFast: boolean
 ): { text: string; state: CmdParseState } {
   if (!command) {
     return { text: '\r\n', state }
   }
   const line = callEachCommand(command, state)
   // exit /b keeps ERRORLEVEL. No check before a block's body, inside a for set, or after a comment.
-  const skipCheck = line.isComment || line.opensBlock || line.state.inForSet
+  const skipCheck = !failFast || line.isComment || line.opensBlock || line.state.inForSet
   return {
     text: `${line.text}\r\n${skipCheck ? '' : `${NONZERO_ERRORLEVEL_CHECK}\r\n`}`,
     state: line.state

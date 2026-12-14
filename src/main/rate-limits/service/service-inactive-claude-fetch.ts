@@ -28,6 +28,7 @@ export type InactiveClaudeFetchHost = {
     current: ProviderRateLimits | null,
     startedAt: number
   ) => ProviderRateLimits
+  recordReading: (limits: ProviderRateLimits, accountId: string) => void
   pushToRenderer: () => void
   getActivePass: () => {
     promise: Promise<void>
@@ -217,7 +218,9 @@ export async function runInactiveClaudeAccountsPass(
         }
         if (host.isCurrentAccount(account.id)) {
           const current = host.cache.get(account.id) ?? null
-          host.cache.set(account.id, host.mergeFetch(fresh, before, current, startedAt))
+          const applied = host.mergeFetch(fresh, before, current, startedAt)
+          host.cache.set(account.id, applied)
+          host.recordReading(applied, account.id)
         } else {
           host.cache.delete(account.id)
         }

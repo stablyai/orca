@@ -31,7 +31,7 @@ type RecordedCdpCommand = {
   sessionId: string | undefined
 }
 
-function createFakeScreencastGuest() {
+function createFakeScreencastGuest(onCommand?: (method: string) => void) {
   const commands: RecordedCdpCommand[] = []
   const emitter = new EventEmitter()
   let attached = false
@@ -51,6 +51,7 @@ function createFakeScreencastGuest() {
       sessionId?: string
     ): Promise<unknown> => {
       commands.push({ method, params, sessionId })
+      onCommand?.(method)
       if (method === 'Target.getTargetInfo') {
         return { targetInfo: { targetId: 'target-1' } }
       }
@@ -142,7 +143,8 @@ const DESKTOP_BUDGET: BrowserScreencastFrameBudget = {
 function startPageScreencast(
   webContents: WebContents,
   budget: BrowserScreencastFrameBudget,
-  viewport: BrowserScreencastViewport
+  viewport: BrowserScreencastViewport,
+  setHostViewport?: (size: { width: number; height: number } | null) => Promise<boolean | void>
 ) {
   const firstLaneViewers = new Set<string>()
   const subscribers = new Map<string, ActiveBrowserScreencastSubscriber>()
@@ -160,6 +162,7 @@ function startPageScreencast(
     ...budget,
     ...viewport,
     holdPaint: () => () => {},
+    ...(setHostViewport ? { setHostViewport } : {}),
     ...screencastLaneViewers(pendingPage, firstLaneViewers)
   })
   const firstLane = createScreencastLane(
@@ -275,6 +278,276 @@ describe('leaveScreencastPage viewport emulation release', () => {
     )
 
     leaveScreencastPage(page, 'phone-a', session)
+    await session.done
+  })
+
+  it('sizes the embedder webview box before applying metrics, updates on handoff, and clears on sizeless revert', async () => {
+    const hostEvents: ({ width: number; height: number } | null)[] = []
+    const order: string[] = []
+    const { webContents, commands } = createFakeScreencastGuest((method) => {
+      if (
+        method === 'Emulation.setDeviceMetricsOverride' ||
+        method === 'Emulation.clearDeviceMetricsOverride'
+      ) {
+        order.push(method)
+      }
+    })
+
+    const ipadViewport: BrowserScreencastViewport = {
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      deviceScaleFactor: 1,
+      mobile: false
+    }
+    const { page, firstLane, started } = startPageScreencast(
+      webContents,
+      DESKTOP_BUDGET,
+      ipadViewport,
+      async (size) => {
+        hostEvents.push(size)
+        order.push(size ? `host:${size.width}x${size.height}` : 'host:clear')
+      }
+    )
+    page.subscribers.set('ipad', makeSubscriber(ipadViewport, DESKTOP_BUDGET, firstLane, []))
+    firstLane.subscriptionIds.add('ipad')
+    page.viewportOwnerSubscriptionId = 'ipad'
+    const session = await started
+    page.session = session
+
+    expect(order.slice(0, 2)).toEqual(['host:1200x800', 'Emulation.setDeviceMetricsOverride'])
+    expect(
+      commands.findLast((c) => c.method === 'Emulation.setDeviceMetricsOverride')?.params
+    ).toMatchObject({
+      width: 1200,
+      height: 800,
+      mobile: false
+    })
+
+    page.subscribers.set('phone', makeSubscriber(MOBILE_VIEWPORT, PHONE_BUDGET, firstLane, []))
+    firstLane.subscriptionIds.add('phone')
+    page.subscribers.set(
+      'sizeless',
+      makeSubscriber(SIZELESS_VIEWPORT, DESKTOP_BUDGET, firstLane, [])
+    )
+    firstLane.subscriptionIds.add('sizeless')
+
+    leaveScreencastPage(page, 'ipad', session)
+    await vi.waitFor(() => expect(hostEvents).toContainEqual({ width: 390, height: 844 }))
+
+    leaveScreencastPage(page, 'phone', session)
+    await vi.waitFor(() => expect(hostEvents.at(-1)).toBeNull())
+    expect(order.lastIndexOf('Emulation.clearDeviceMetricsOverride')).toBeLessThan(
+      order.lastIndexOf('host:clear')
+    )
+
+    leaveScreencastPage(page, 'sizeless', session)
+    await session.done
+  })
+
+  it('clears the host box without applying metrics if the stream stops during an in-flight resize', async () => {
+    const hostEvents: ({ width: number; height: number } | null)[] = []
+    let releaseResize!: () => void
+    const pendingResize = new Promise<void>((resolve) => {
+      releaseResize = resolve
+    })
+    const { webContents, commands } = createFakeScreencastGuest()
+    const ipadViewport: BrowserScreencastViewport = {
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      deviceScaleFactor: 1,
+      mobile: false
+    }
+    const { page, firstLane, started } = startPageScreencast(
+      webContents,
+      DESKTOP_BUDGET,
+      ipadViewport,
+      async (size) => {
+        hostEvents.push(size)
+        if (size?.width === 1400) {
+          await pendingResize
+        }
+      }
+    )
+    page.subscribers.set('ipad', makeSubscriber(ipadViewport, DESKTOP_BUDGET, firstLane, []))
+    firstLane.subscriptionIds.add('ipad')
+    const session = await started
+    page.session = session
+
+    // Trigger an in-flight resize, then stop the session before the renderer ack arrives.
+    const pendingUpdate = session.updateViewport({
+      viewportWidth: 1400,
+      viewportHeight: 900,
+      mobile: false
+    })
+    await vi.waitFor(() => expect(hostEvents).toContainEqual({ width: 1400, height: 900 }))
+    const metricsBeforeStop = commands.filter(
+      (c) => c.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+
+    session.stop()
+    releaseResize()
+    await Promise.all([pendingUpdate, session.done])
+
+    expect(commands.filter((c) => c.method === 'Emulation.setDeviceMetricsOverride').length).toBe(
+      metricsBeforeStop
+    )
+    expect(hostEvents.at(-1)).toBeNull()
+  })
+
+  it('clamps cleanly without looping when setHostViewport cannot deliver a resize', async () => {
+    const hostAttempts: ({ width: number; height: number } | null)[] = []
+    const { webContents, commands } = createFakeScreencastGuest()
+    const ipadViewport: BrowserScreencastViewport = {
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      deviceScaleFactor: 1,
+      mobile: false
+    }
+    const { page, firstLane, started } = startPageScreencast(
+      webContents,
+      DESKTOP_BUDGET,
+      ipadViewport,
+      async (size) => {
+        hostAttempts.push(size)
+        return false
+      }
+    )
+    const frames: Uint8Array[] = []
+    page.subscribers.set('ipad', makeSubscriber(ipadViewport, DESKTOP_BUDGET, firstLane, frames))
+    firstLane.subscriptionIds.add('ipad')
+    const session = await started
+    page.session = session
+
+    // Simulate Chromium reporting a smaller embedder view (800x600) on the first screencast frame.
+    const laneSessionId = commands.find((c) => c.method === 'Page.startScreencast')?.sessionId
+    webContents.debugger.emit(
+      'message',
+      {},
+      'Page.screencastFrame',
+      {
+        data: TINY_JPEG_BASE64,
+        sessionId: 1,
+        metadata: {
+          offsetTop: 0,
+          pageScaleFactor: 1,
+          deviceWidth: 800,
+          deviceHeight: 600,
+          scrollOffsetX: 0,
+          scrollOffsetY: 0
+        }
+      },
+      laneSessionId
+    )
+
+    await vi.waitFor(() => {
+      const lastMetrics = commands.findLast(
+        (c) => c.method === 'Emulation.setDeviceMetricsOverride'
+      )
+      expect(lastMetrics?.params).toMatchObject({ width: 800, height: 600, mobile: false })
+    })
+    // Host resize was attempted only once for 1200x800 and NOT retried on clamp.
+    expect(hostAttempts.filter((entry) => entry !== null)).toEqual([{ width: 1200, height: 800 }])
+
+    session.stop()
+    await session.done
+  })
+
+  it('awaits a superseding host resize in order without letting stale frames clamp it', async () => {
+    const order: string[] = []
+    let resolveFirst!: () => void
+    let resolveSecond!: () => void
+    const firstGate = new Promise<void>((r) => {
+      resolveFirst = r
+    })
+    const secondGate = new Promise<void>((r) => {
+      resolveSecond = r
+    })
+    const { webContents, commands } = createFakeScreencastGuest((method) => {
+      if (method === 'Emulation.setDeviceMetricsOverride') {
+        const last = commands.at(-1)?.params
+        order.push(`cdp:${String(last?.width)}x${String(last?.height)}`)
+      }
+    })
+    const ipadViewport: BrowserScreencastViewport = {
+      viewportWidth: 1200,
+      viewportHeight: 800,
+      deviceScaleFactor: 1,
+      mobile: false
+    }
+    const { page, firstLane, started } = startPageScreencast(
+      webContents,
+      DESKTOP_BUDGET,
+      ipadViewport,
+      async (size) => {
+        if (!size) {
+          return true
+        }
+        order.push(`host-start:${size.width}x${size.height}`)
+        if (size.width === 1400) {
+          await firstGate
+        } else if (size.width === 1600) {
+          await secondGate
+        }
+        order.push(`host-done:${size.width}x${size.height}`)
+        return true
+      }
+    )
+    page.subscribers.set('ipad', makeSubscriber(ipadViewport, DESKTOP_BUDGET, firstLane, []))
+    firstLane.subscriptionIds.add('ipad')
+    const session = await started
+    page.session = session
+
+    const first = session.updateViewport({
+      viewportWidth: 1400,
+      viewportHeight: 900,
+      mobile: false
+    })
+    await vi.waitFor(() => expect(order).toContain('host-start:1400x900'))
+
+    const second = session.updateViewport({
+      viewportWidth: 1600,
+      viewportHeight: 1000,
+      mobile: false
+    })
+    resolveFirst()
+    await vi.waitFor(() => expect(order).toContain('host-start:1600x1000'))
+
+    // While 1600x1000 host resize is still awaiting, a stale 1400x900 frame must be dropped, not clamp to 1400.
+    const laneSessionId = commands.find((c) => c.method === 'Page.startScreencast')?.sessionId
+    webContents.debugger.emit(
+      'message',
+      {},
+      'Page.screencastFrame',
+      {
+        data: TINY_JPEG_BASE64,
+        sessionId: 2,
+        metadata: {
+          offsetTop: 0,
+          pageScaleFactor: 1,
+          deviceWidth: 1400,
+          deviceHeight: 900,
+          scrollOffsetX: 0,
+          scrollOffsetY: 0
+        }
+      },
+      laneSessionId
+    )
+
+    expect(order).not.toContain('cdp:1600x1000')
+    resolveSecond()
+    await Promise.all([first, second])
+
+    expect(order.indexOf('host-done:1600x1000')).toBeGreaterThan(-1)
+    expect(order.indexOf('host-done:1600x1000')).toBeLessThan(order.indexOf('cdp:1600x1000'))
+    expect(
+      commands.findLast((c) => c.method === 'Emulation.setDeviceMetricsOverride')?.params
+    ).toMatchObject({
+      width: 1600,
+      height: 1000,
+      mobile: false
+    })
+
+    session.stop()
     await session.done
   })
 })

@@ -19,13 +19,14 @@ import type {
   AgentJournalTurnLifecycleState
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentChildWorkView } from '../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
+import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const NOW = 1_750_000_000_000
-const EMPTY_BATCH = { items: [], submissions: [], removedItemIds: [] }
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
@@ -35,21 +36,32 @@ afterEach(() => {
   }
 })
 
-const liveChild = (id: string, kind: AgentChildWorkView['kind'] = 'agent'): AgentChildWorkView => ({
-  id,
-  providerId: id,
-  kind,
-  state: 'working',
-  membership: 'live',
-  firstObservedAt: NOW,
-  observedAt: NOW,
-  stoppable: true,
-  invocation: { invocationId: `toolu_${id}`, generation: 1 }
+const liveEdge = (
+  id: string,
+  kind: 'agent' | 'command' = 'agent',
+  observedAt = NOW
+): AgentChildWorkEvidence => ({
+  type: 'live',
+  observedAt,
+  child: {
+    handle: { idKind: 'task_id', id, runId: `toolu_${id}` },
+    kind,
+    residency: 'background',
+    state: 'working',
+    stoppable: true
+  }
+})
+
+const endedEdge = (id: string, observedAt = NOW + 10): AgentChildWorkEvidence => ({
+  type: 'ended',
+  observedAt,
+  handle: { idKind: 'task_id', id, runId: `toolu_${id}` },
+  outcome: 'succeeded'
 })
 
 function createWatchHarness(
-  agent: 'claude' | 'opencode2' | 'codex',
-  opts?: { onReadChildWork?: () => void }
+  provider: 'claude' | 'codex' | 'acp',
+  opts?: { onReadBackgroundWork?: () => void }
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-bot-bg-watch-'))
   const db = new Database(join(dir, 'journal.sqlite'))
@@ -59,10 +71,16 @@ function createWatchHarness(
   })
   migrateJournalDomainSchema(db)
   ensureAgentSessionAttachmentClaimTables(db)
-  const sessionId = `chat-${agent}-1`
+  const sessionId = `chat-${provider}-1`
   const epoch = 'e1'
   const target = { sessionId, epoch, ownerToken: 'owner-1' }
-  const turnIdentity = claudeTurnLifecycleIdentity(`provider-${agent}-1`, 'turn-1')
+  const turnIdentity = claudeTurnLifecycleIdentity(`provider-${provider}-1`, 'turn-1')
+  const location = {
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    wslDistro: null,
+    workspaceId: 'ws-example-1',
+    workspaceKind: 'git-worktree'
+  } as const
   db.prepare(
     `INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?,?,?,0,1)`
   ).run('ws-example-1', sessionId, epoch)
@@ -112,7 +130,7 @@ function createWatchHarness(
           sessionId,
           workspaceId: 'ws-example-1',
           hostId: LOCAL_EXECUTION_HOST_ID,
-          agent,
+          agent: provider,
           providerHandle: null
         }
       },
@@ -128,7 +146,11 @@ function createWatchHarness(
         input: {
           clientMessageId,
           state: 'accepted',
-          providerIdentity: { provider: 'claude', sessionId: `provider-${agent}-1`, uuid: 'u-1' },
+          providerIdentity: {
+            provider: 'claude',
+            sessionId: `provider-${provider}-1`,
+            uuid: 'u-1'
+          },
           fence: 1
         }
       },
@@ -144,7 +166,7 @@ function createWatchHarness(
           target,
           {
             kind: 'item',
-            identity: { provider: 'claude', sessionId: `provider-${agent}-1`, uuid: 'a-1' },
+            identity: { provider: 'claude', sessionId: `provider-${provider}-1`, uuid: 'a-1' },
             body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: reply }] },
             options: {
               turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turnIdentity) },
@@ -176,7 +198,43 @@ function createWatchHarness(
     )
   }
 
-  const liveChildren = new Map<string, AgentChildWorkView>()
+  const server = new AgentHookServer()
+  const sessions = new Map([
+    [
+      sessionId,
+      {
+        params: { provider, location },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: harness journal stub satisfies status-feed publish
+        journal: { reads } as never
+      }
+    ]
+  ])
+  const statusFeed = createStructuredAgentSessionHostStatusFeed({
+    sessions,
+    now: () => clock,
+    currentWork: async () => null,
+    deps: () => ({
+      store: {
+        getConversation: () => null,
+        replacedRuntime: () => undefined,
+        listConversations: () => [],
+        isSessionTabRetired: () => false
+      },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      statusSink: {
+        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
+        forget: (subject) => server.dropStructuredStatus(subject),
+        publishChildWork: (subject, evidence, p, authority) =>
+          server.ingestStructuredChildWork(subject, evidence, p, authority),
+        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
+        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
+        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+        readCommandDetail: (subject, childWorkId) =>
+          server.getStructuredCommandDetail(subject, childWorkId)
+      }
+    })
+  })
+
   let emitCompletion: (event: {
     type: string
     completion?: { sessionId: string }
@@ -193,129 +251,86 @@ function createWatchHarness(
       return () => {}
     },
     currentWork: async () => null,
-    sessionAgent: () => agent,
     reads: {
-      readChildWork: () => {
-        const snapshot = [...liveChildren.values()]
-        opts?.onReadChildWork?.()
-        return snapshot
-      }
+      readBackgroundWork: (id: string) => {
+        const summary = statusFeed.backgroundWork.read(id)
+        opts?.onReadBackgroundWork?.()
+        return summary
+      },
+      subscribeBackgroundWork: statusFeed.backgroundWork.subscribe
     },
     journalReads: async () => reads
   }
 
   return {
     host,
+    sessionId,
+    statusFeed,
     send: { sessionId, clientMessageId, fingerprint },
-    liveChildren,
+    publishChildWork: (evidence: AgentChildWorkEvidence[]) =>
+      statusFeed.publishChildWork(sessionId, evidence),
     writeTurn,
     emitSub: (event: Record<string, unknown>) => emitSub(event),
     notifyTurnEnd: () => emitCompletion({ type: 'completion', completion: { sessionId } })
   }
 }
 
-describe('background-work watch race guards and Claude-only gating', () => {
-  it('Race 1A: settles when lastBgBlocking is seeded false and a child clears without a prior start frame', async () => {
+describe('background-work watch race guards, stalled delivery lane, and Claude-only gating', () => {
+  it('Race 1A: settles when a short child clears right after readRunTurn samples with zero UI frames', async () => {
     vi.useFakeTimers()
-
-    // 1. Coalesced lane drop: child clears right after readRunTurn samples readChildWork, with 0 frames emitted.
-    let dropReads = 0
+    let readCalls = 0
     const dropped = createWatchHarness('claude', {
-      onReadChildWork: () => {
-        dropReads += 1
-        if (dropReads === 1) {
-          dropped.liveChildren.clear()
+      onReadBackgroundWork: () => {
+        readCalls += 1
+        if (readCalls === 1) {
+          dropped.publishChildWork([endedEdge('child-1a-drop')])
         }
       }
     })
     dropped.writeTurn('running')
     let dropSettled = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const dropPromise = watchBotTurnEnds(dropped.host as never, {
-      waitForBackgroundWork: true
-    })
+    const dropPromise = watchBotTurnEnds(dropped.host as never, { waitForBackgroundWork: true })
       .next(dropped.send)
       .finally(() => (dropSettled = true))
     await vi.advanceTimersByTimeAsync(0)
     dropped.emitSub({ type: 'snapshot', page: { backgroundTasks: null }, backgroundTasks: null })
     await vi.advanceTimersByTimeAsync(500)
 
-    dropped.liveChildren.set('child-1a-drop', liveChild('child-1a-drop'))
+    dropped.publishChildWork([liveEdge('child-1a-drop')])
     dropped.writeTurn('completed', 'Turn 1 finished before coalesced drop.')
     dropped.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(500)
+    await vi.advanceTimersByTimeAsync(0)
     expect(dropSettled).toBe(true)
     expect(await dropPromise).toEqual({
       outcome: 'success',
       message: 'Turn 1 finished before coalesced drop.'
     })
-
-    // 2. Stale lastBgBlocking=false: child stays live into wait, then emits backgroundTasks: null later.
-    const delayed = createWatchHarness('claude')
-    delayed.writeTurn('running')
-    let delayedSettled = false
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const delayedPromise = watchBotTurnEnds(delayed.host as never, {
-      waitForBackgroundWork: true
-    })
-      .next(delayed.send)
-      .finally(() => (delayedSettled = true))
-    await vi.advanceTimersByTimeAsync(0)
-    delayed.emitSub({ type: 'snapshot', page: { backgroundTasks: null }, backgroundTasks: null })
-    await vi.advanceTimersByTimeAsync(500)
-
-    delayed.liveChildren.set('child-1a-late', liveChild('child-1a-late'))
-    delayed.writeTurn('completed', 'Turn 1 finished before late clear.')
-    delayed.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(delayedSettled).toBe(false)
-
-    delayed.liveChildren.clear()
-    delayed.emitSub({ type: 'batch', batch: EMPTY_BATCH, backgroundTasks: null })
-    await vi.advanceTimersByTimeAsync(500)
-    expect(delayedSettled).toBe(true)
-    expect(await delayedPromise).toEqual({
-      outcome: 'success',
-      message: 'Turn 1 finished before late clear.'
-    })
   })
 
-  it('Race 1B: settles when backgroundTasks null arrives in the microtask gap before entering wait', async () => {
+  it('Race 1B: settles when child work clears in the microtask gap before entering wait', async () => {
     vi.useFakeTimers()
     let readCalls = 0
     const h = createWatchHarness('claude', {
-      onReadChildWork: () => {
+      onReadBackgroundWork: () => {
         readCalls += 1
         if (readCalls === 1) {
-          queueMicrotask(() => {
-            h.liveChildren.clear()
-            h.emitSub({ type: 'batch', batch: EMPTY_BATCH, backgroundTasks: null })
-          })
+          queueMicrotask(() => h.publishChildWork([endedEdge('child-1b')]))
         }
       }
     })
     h.writeTurn('running')
     let settled = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-    const endedPromise = watchBotTurnEnds(h.host as never, {
-      waitForBackgroundWork: true
-    })
+    const endedPromise = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
       .next(h.send)
       .finally(() => (settled = true))
     await vi.advanceTimersByTimeAsync(0)
 
-    const child = liveChild('child-1b')
-    h.liveChildren.set(child.id, child)
-    h.emitSub({
-      type: 'batch',
-      batch: EMPTY_BATCH,
-      backgroundTasks: { state: 'monitoring', children: [child] }
-    })
-    await vi.advanceTimersByTimeAsync(500)
-
+    h.publishChildWork([liveEdge('child-1b')])
     h.writeTurn('completed', 'Turn 1 finished before microtask clear.')
     h.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(500)
+    await vi.advanceTimersByTimeAsync(0)
     expect(settled).toBe(true)
     expect(await endedPromise).toEqual({
       outcome: 'success',
@@ -323,24 +338,75 @@ describe('background-work watch race guards and Claude-only gating', () => {
     })
   })
 
+  it('stalled delivery lane: settles immediately when a live child clears later with zero backgroundTasks frames and no wake turn', async () => {
+    vi.useFakeTimers()
+    const h = createWatchHarness('claude')
+    h.writeTurn('running')
+    let settled = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const endedPromise = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+      .next(h.send)
+      .finally(() => (settled = true))
+    await vi.advanceTimersByTimeAsync(0)
+
+    // Child is live when wait begins and remains live past any initial re-check; subscriber lane emits 0 frames.
+    h.publishChildWork([liveEdge('child-stalled-lane')])
+    h.writeTurn('completed', 'Turn 1 finished while lane is stalled.')
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(settled).toBe(false)
+
+    // Child later ends (or host forgets the subject) with zero backgroundTasks frames and no wake turn.
+    h.publishChildWork([endedEdge('child-stalled-lane')])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(true)
+    expect(await endedPromise).toEqual({
+      outcome: 'success',
+      message: 'Turn 1 finished while lane is stalled.'
+    })
+
+    // Also verify forget() clears and settles immediately with zero UI frames.
+    const forgotten = createWatchHarness('claude')
+    forgotten.writeTurn('running')
+    let forgetSettled = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const forgetPromise = watchBotTurnEnds(forgotten.host as never, {
+      waitForBackgroundWork: true
+    })
+      .next(forgotten.send)
+      .finally(() => (forgetSettled = true))
+    await vi.advanceTimersByTimeAsync(0)
+    forgotten.publishChildWork([liveEdge('child-forget')])
+    forgotten.writeTurn('completed', 'Turn 1 finished before host forget.')
+    forgotten.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(forgetSettled).toBe(false)
+
+    forgotten.statusFeed.forget(forgotten.sessionId)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(forgetSettled).toBe(true)
+    expect(await forgetPromise).toEqual({
+      outcome: 'success',
+      message: 'Turn 1 finished before host forget.'
+    })
+  })
+
   it('does not hold non-Claude automation runs when background shells stay live', async () => {
     vi.useFakeTimers()
-    for (const agent of ['opencode2', 'codex'] as const) {
-      const h = createWatchHarness(agent)
-      h.liveChildren.set(`shell-${agent}`, liveChild(`shell-${agent}`, 'command'))
-      h.writeTurn('completed', `Finished ${agent} turn with background shell.`)
+    for (const provider of ['acp', 'codex'] as const) {
+      const h = createWatchHarness(provider)
+      h.publishChildWork([liveEdge(`shell-${provider}`, 'command')])
+      h.writeTurn('completed', `Finished ${provider} turn with background shell.`)
       let settled = false
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
-      const ended = watchBotTurnEnds(h.host as never, {
-        waitForBackgroundWork: true
-      })
+      const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
         .next(h.send)
         .finally(() => (settled = true))
       await vi.advanceTimersByTimeAsync(0)
       expect(settled).toBe(true)
       expect(await ended).toEqual({
         outcome: 'success',
-        message: `Finished ${agent} turn with background shell.`
+        message: `Finished ${provider} turn with background shell.`
       })
     }
   })
