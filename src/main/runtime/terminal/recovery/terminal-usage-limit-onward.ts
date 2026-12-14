@@ -181,27 +181,6 @@ export function resolveTerminalOnwardAccount(
   return adapter.onwardAccount?.(onward.cutId, undefined, onward.accountId)
 }
 
-export function settleTerminalOutcomeKey(
-  outcomeByPane: Map<
-    string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
-  >,
-  settledOutcomeKeys: Set<string>,
-  paneKey: string,
-  promise: Promise<TerminalLimitSwitchOutcome>
-): void {
-  if (outcomeByPane.get(paneKey)?.promise !== promise) {
-    return
-  }
-  settledOutcomeKeys.delete(paneKey)
-  settledOutcomeKeys.add(paneKey)
-  if (settledOutcomeKeys.size > 64) {
-    const oldest = settledOutcomeKeys.values().next().value!
-    settledOutcomeKeys.delete(oldest)
-    outcomeByPane.delete(oldest)
-  }
-}
-
 export async function moveTerminalPaneIfSpent(args: {
   paneKey: string
   adapter: AutomaticSwitchAdapter

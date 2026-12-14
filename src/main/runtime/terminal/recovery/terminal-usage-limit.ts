@@ -23,12 +23,12 @@ import {
   moveTerminalPaneIfSpent,
   resolveTerminalOnwardAccount,
   runTerminalSwitch,
-  settleTerminalOutcomeKey,
   takeTerminalOnward,
   terminalSwitchReasonOutcome,
   type ActiveTerminalOnward,
   type PendingTerminalOnward
 } from './terminal-usage-limit-onward'
+import { trackTerminalOutcome } from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
 
@@ -108,7 +108,14 @@ export class TerminalUsageLimit {
       ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter)
       : null
     if (onward && eligibleRow && adapter) {
-      void this.handle(change.paneKey, eligibleRow, adapter, {}, now, onward).catch(() => UNMOVED)
+      trackTerminalOutcome(
+        this.outcomeByPane,
+        this.settledOutcomeKeys,
+        change.paneKey,
+        eligibleRow,
+        this.handle(change.paneKey, eligibleRow, adapter, {}, now, onward),
+        true
+      )
       return
     }
     const limit =
@@ -134,32 +141,14 @@ export class TerminalUsageLimit {
     ) {
       return
     }
-    const promise = this.handle(change.paneKey, eligibleRow, adapter, limit, now)
-      .catch((error: unknown) => {
-        console.warn('[runtime] terminal usage-limit handling failed', {
-          paneKey: change.paneKey,
-          error
-        })
-        return UNMOVED
-      })
-      .finally(() => {
-        if (limit !== null) {
-          settleTerminalOutcomeKey(
-            this.outcomeByPane,
-            this.settledOutcomeKeys,
-            change.paneKey,
-            promise
-          )
-        }
-      })
-    if (limit !== null) {
-      this.settledOutcomeKeys.delete(change.paneKey)
-      this.outcomeByPane.set(change.paneKey, {
-        stateStartedAt: eligibleRow.stateStartedAt,
-        promise
-      })
-    }
-    void promise
+    trackTerminalOutcome(
+      this.outcomeByPane,
+      this.settledOutcomeKeys,
+      change.paneKey,
+      eligibleRow,
+      this.handle(change.paneKey, eligibleRow, adapter, limit, now),
+      limit !== null
+    )
   }
 
   awaitLimitSwitch(

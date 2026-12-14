@@ -410,7 +410,11 @@ describe('automatic-switch-onward invariants', () => {
     hookRow = { ...row, stateStartedAt: NOW + 1_500 }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
     tul.observe(doneChange as never)
-    await vi.waitFor(() => expect(switchFn).toHaveBeenCalledTimes(3))
+    // Worker turn-stop reports wait on this registered onward outcome.
+    const onwardOutcome = tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)
+    expect(onwardOutcome).not.toBeNull()
+    await onwardOutcome
+    expect(switchFn).toHaveBeenCalledTimes(3)
     expect(switchFn.mock.calls[2][0].cuts[0].onward).toEqual({
       accountId: 'b',
       signedOutAt: NOW + 500
