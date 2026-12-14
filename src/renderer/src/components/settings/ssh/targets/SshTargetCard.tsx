@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
+import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { sshIdentityFileName } from './ssh-target-list-model'
@@ -223,7 +224,12 @@ export function SshTargetCard({
 
       <div className="min-w-0 grow basis-52">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-sm font-medium wrap-anywhere">{target.label}</span>
+          <TruncatedSidebarLabel
+            text={target.label}
+            className="max-w-full text-sm font-medium"
+            tooltipSide="top"
+            tooltipSideOffset={4}
+          />
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
               {t('auto.components.settings.SshTargetCard.orcaServer', 'Orca server')}
