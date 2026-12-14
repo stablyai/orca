@@ -15,6 +15,8 @@
   },
   "settings": {
     "appearance": {
+      "itemsNeedsYouOnly": "Open Items with Needs you only",
+      "itemsNeedsYouOnlyDescription": "Applies to bots and groups on this phone. Clear the filter to see all items until you reopen the list.",
       "theme": {
         "system": "System",
         "light": "Light",

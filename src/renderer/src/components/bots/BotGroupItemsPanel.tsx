@@ -31,6 +31,7 @@ import { BotItemPane } from './items/BotItemPane'
 import { useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemsDefault } from './items/use-bot-items-default'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import type { BotNeedView } from './use-bot-now'
@@ -64,7 +65,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const members = useBotGroupMembers(group, heldKey)
   const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
-  const [needsYouOnly, setNeedsYouOnly] = useState(false)
+  const defaultNeedsYou = useBotItemsDefault(walkKey)
+  const [pickedNeedsYou, setNeedsYouOnly] = useState<boolean | null>(null)
+  const needsYouOnly = pickedNeedsYou ?? defaultNeedsYou
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')
   const groupChatIds = useMemo(

@@ -8,6 +8,7 @@ import {
   type RefObject
 } from 'react'
 import { AppState } from 'react-native'
+import { useBotItemsFilter } from './use-bot-items-default'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -176,12 +177,11 @@ export function useMobileBotGroupItems({
   const [scopeGroupId, setScopeGroupId] = useState(groupId)
   const [scope, setScope] = useState<BotGroupItemsScope>('group')
   const [pickedIds, setBotIds] = useState<readonly string[] | null>(null)
-  const [needsYouOnly, setNeedsYouOnly] = useState(false)
+  const [needsYouOnly, setNeedsYouOnly] = useBotItemsFilter(visible ? groupId : null)
   if (scopeGroupId !== groupId) {
     setScopeGroupId(groupId)
     setScope('group')
     setBotIds(null)
-    setNeedsYouOnly(false)
   }
   const members = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   useEffect(() => {

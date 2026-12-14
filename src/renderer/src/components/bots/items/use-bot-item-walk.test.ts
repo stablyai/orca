@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
-import { useBotItemWalk, type BotItemWalkList } from './use-bot-item-walk'
+import {
+  botItemWalkNeedsClosedPages,
+  useBotItemWalk,
+  type BotItemWalkList
+} from './use-bot-item-walk'
 import type { BotItemsClosedPage } from './use-bot-items-shown-list'
 
 const closed = (number: number): BotItem => makeTestBotItem(number, { status: 'done' })
@@ -45,6 +49,22 @@ function pagedList(): {
 
 let bots = 0
 afterEach(cleanup)
+
+it('keeps the Closed page loader when restoring a walk over the Needs you default', async () => {
+  const key = `bot-${bots++}`
+  const first = renderHook(() => useBotItemWalk(pagedList().list, key))
+  act(() => first.result.current.open('uid-2'))
+  first.unmount()
+
+  const { list, land } = pagedList()
+  expect(botItemWalkNeedsClosedPages(key)).toBe(true)
+  const { result } = renderHook(() => useBotItemWalk(list, key))
+  act(() => result.current.step(1))
+  await land({ items: [closed(3)], more: false })
+  expect(result.current.uid).toBe('uid-3')
+  act(() => result.current.close())
+  expect(botItemWalkNeedsClosedPages(key)).toBe(false)
+})
 
 describe('useBotItemWalk: a deletion racing a Closed page read', () => {
   it('drops the deleted item from the walk when the page lands with the next item', async () => {

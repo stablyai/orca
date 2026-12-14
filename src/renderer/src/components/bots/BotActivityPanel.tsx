@@ -57,6 +57,7 @@ import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
 import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemsDefault } from './items/use-bot-items-default'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
@@ -151,7 +152,12 @@ function BotActivityTab({
   const now = useBotNow(bot)
   const items = useBotItems(bot)
   const read = items.read
-  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
+  const defaultNeedsYou = useBotItemsDefault(botRefKey(bot))
+  const [pickedFilter, setFilterState] = useState<BotItemFilter | null>(null)
+  const filter = useMemo(
+    () => pickedFilter ?? { ...BOT_ITEM_NO_FILTER, needsYou: defaultNeedsYou },
+    [pickedFilter, defaultNeedsYou]
+  )
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {

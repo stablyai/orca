@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { useAppStore } from '@/store'
+import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import {
   ItemChip,
   NativeChatBotItemNoteRow
@@ -40,6 +41,7 @@ const second = { ...first, id: 'b', name: 'Docs bot' }
 let members = [first, second]
 let outside = 0
 let capturedMembers: readonly { id: string; hostId: string }[] = []
+let capturedNeedsYou = false
 let mockedGroups: BotGroup[] = []
 let mockedItems: (typeof planned)[] = [planned]
 let paneBot: { id: string } | null = null
@@ -83,11 +85,12 @@ vi.mock('./items/BotItemPane', () => ({
 vi.mock('./use-bot-group-items', () => ({
   useBotGroupItems: (
     shown: typeof capturedMembers,
-    _filter: BotItemFilter,
+    filter: BotItemFilter,
     _now: number,
     chatIdsOf?: (bot: { id: string; hostId: string }) => readonly string[] | null
   ) => {
     capturedMembers = shown
+    capturedNeedsYou = filter.needsYou
     const chats = chatIdsOf ? chatIdsOf(first) : null
     const visible =
       chats === null ? mockedItems : mockedItems.filter((item) => botItemInChats(item, chats))
@@ -128,10 +131,26 @@ vi.mock('./use-bot-group-items', () => ({
   }
 }))
 
+beforeEach(() => {
+  useAppStore.setState({ settings: createGlobalSettingsFixture({ botItemsNeedsYouOnly: false }) })
+})
+
 afterEach(() => {
   mockedGroups = []
   mockedItems = [planned]
   cleanup()
+})
+
+it('uses a default changed in another window only on the next visit', () => {
+  const panel = render(<BotGroupItemsPanel group={group} />, { wrapper: TooltipProvider })
+  expect(capturedNeedsYou).toBe(false)
+  act(() => {
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ botItemsNeedsYouOnly: true }) })
+  })
+  expect(capturedNeedsYou).toBe(false)
+  panel.unmount()
+  render(<BotGroupItemsPanel group={group} />, { wrapper: TooltipProvider })
+  expect(capturedNeedsYou).toBe(true)
 })
 
 it('shows the all-clear with group name when one member resumes in an otherwise idle group', () => {

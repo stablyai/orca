@@ -39,6 +39,7 @@ export function BotsSettingsPane({
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
   ])
+  const needsYouOnly = settings.botItemsNeedsYouOnly !== false
   const enableRow = (
     <SettingsSwitchRow
       label={t('settings.bots.enable', 'Enable bots')}
@@ -59,6 +60,17 @@ export function BotsSettingsPane({
     <div className="space-y-10">
       <div>
         {enableRow}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.itemsNeedsYouOnly', 'Open Items with Needs you only')}
+            description={t(
+              'settings.bots.itemsNeedsYouOnlyDescription',
+              'Applies to bots and groups. Clearing the filter shows all items until you reopen the list.'
+            )}
+            checked={needsYouOnly}
+            onChange={() => updateSettings({ botItemsNeedsYouOnly: !needsYouOnly })}
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

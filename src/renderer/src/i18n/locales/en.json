@@ -2377,6 +2377,8 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "askRemoveAccess": "Ask before removing access",
+      "itemsNeedsYouOnly": "Open Items with Needs you only",
+      "itemsNeedsYouOnlyDescription": "Applies to bots and groups. Clearing the filter shows all items until you reopen the list.",
       "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
       "discordStatus": {
         "checking": "Checking",

@@ -154,12 +154,12 @@ const remote = {
 }
 
 const localItem = makeTestBotItem(1, {
-  status: 'planned',
+  status: 'needs_you',
   owner: { botId: 'a', name: 'Release bot' },
   chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
 })
 const pairedItem = makeTestBotItem(2, {
-  status: 'planned',
+  status: 'needs_you',
   owner: { botId: 'p', name: 'Paired bot' },
   chat: { kind: 'chat', id: 'room-a', title: 'Release crew' }
 })

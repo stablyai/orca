@@ -26,6 +26,13 @@ type Open = {
 // unmounts the panel, and coming back reopens it.
 const openByBot = new Map<string, Open>()
 
+// A restored walk with unread Closed pages came from an unfiltered list. Keep its page
+// loader and Back target available for this visit, even if new lists start on Needs you.
+export function botItemWalkNeedsClosedPages(botKey: string): boolean {
+  const walk = openByBot.get(botKey)?.walk
+  return !!walk && walk.uids.length < walk.total
+}
+
 export type BotItemWalkState = {
   uid: string | null
   /** 1-based place and total, or null without a walk. */
