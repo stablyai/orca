@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { deleteIpynbCell, insertIpynbCell, updateIpynbCellKind } from './ipynb-cell-mutations'
+import {
+  deleteIpynbCell,
+  insertIpynbCell,
+  updateIpynbCellKind,
+  updateIpynbCellSource
+} from './ipynb-cell-mutations'
 import { parseIpynb } from './ipynb-parse'
+import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
 
 function notebook(minor: number): string {
   return JSON.stringify({
@@ -30,6 +36,16 @@ describe('new notebook cells', () => {
     expect(cellAt(insertIpynbCell(notebook(4), 1, 'code'), 1)).not.toHaveProperty('id')
     expect(cellAt(deleteIpynbCell(notebook(4), 0), 0)).not.toHaveProperty('id')
     expect(cellAt(insertIpynbCell(notebook(5), 1, 'code'), 1)).toHaveProperty('id')
+  })
+})
+
+describe('a notebook saved with a UTF-8 byte order mark', () => {
+  it('reads like the same notebook without it and keeps it when a cell is edited', () => {
+    const content = BYTE_ORDER_MARK + notebook(4)
+    expect(parseIpynb(content).cells.map((cell) => cell.source)).toEqual(['# Title'])
+    const next = updateIpynbCellSource(content, 0, '# Edited\nText')
+    expect(next.startsWith(BYTE_ORDER_MARK)).toBe(true)
+    expect(cellAt(next.slice(1), 0).source).toEqual(['# Edited\n', 'Text'])
   })
 })
 
