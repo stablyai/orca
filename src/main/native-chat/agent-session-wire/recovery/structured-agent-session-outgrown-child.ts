@@ -29,7 +29,7 @@ type OutgrownChildReading = Pick<
 }
 
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
-function owesWakeUp(
+export function structuredAgentSessionChildOwesWakeUp(
   ended: number | undefined,
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
@@ -154,7 +154,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     // Child work and held sends change without a journal row, so the stop asks again at the end.
     const owes = (answer: JournalWorkAnswer<'child-work'>) =>
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
-      owesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
+      structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
       return
     }
@@ -203,7 +203,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    (!spentAccount &&
+      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return
   }
@@ -238,6 +239,6 @@ export async function structuredAgentSessionChildOwesWork(
   const current = await work.currentWork()
   return (
     structuredAgentSessionChildHasOpenWork(work, current) ||
-    owesWakeUp(current?.newestTurnCompletedAt, work.childWork())
+    structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork())
   )
 }

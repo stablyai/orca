@@ -287,6 +287,7 @@
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
       "updateStepsServer": "Update Orca on the server, then restart it.",
+      "updateStepsServerOld": "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here.",
       "orcaVersion": "Orca version",
       "computerNotFound": "This computer isn’t on this phone.",
       "computerRemoved": "This computer was removed.",
@@ -3450,6 +3451,7 @@
       "usageLimitSendAfterReset": "Send a message once it resets to continue.",
       "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
       "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
+      "sessionReplacedForMcpServers": "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
       "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
       "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
       "agentSwitchUnavailable": "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
@@ -3611,6 +3613,8 @@
       "answerFirst": "Answer the question or approval first.",
       "backgroundTasksRunning": "Background tasks are still running.",
       "waitForBackgroundTasks": "Wait for the background tasks to finish.",
+      "workerTaskOpen": "This chat still has an open worker task.",
+      "waitForWorkerTask": "Try again after that task ends.",
       "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
       "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
       "agentStillWorking": "The agent is still working.",
@@ -9159,6 +9163,7 @@
       "copyRunId": "Copy run ID",
       "copyFailed": "Couldn’t copy",
       "searchRuns": "Search runs",
+      "searchAutomations": "Search automations",
       "filter": "Filter",
       "filterActive": "Filter, {{count}} active",
       "reset": "Reset",
@@ -9617,7 +9622,8 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear"
+      "clear": "Clear",
+      "results": "Results"
     },
     "swipe": {
       "read": "Read",

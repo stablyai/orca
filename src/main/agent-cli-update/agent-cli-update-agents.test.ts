@@ -83,6 +83,17 @@ describe('manual updates clients read from host plans', () => {
     expect(manual('dsh', '0.2.2-rc.1', realPath)).toEqual(expected)
   })
 
+  it.each([
+    '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
+    '/Users/a/Applications/Codex.app/Contents/Resources/codex',
+    'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1209.5187.0_x64__2p2nqsd0c76g0\\app\\resources\\codex.exe'
+  ])(
+    'bundled desktop-app codex at %s uses a manual download page, not codex update',
+    (realPath) => {
+      expect(manual('codex', '0.177.4', realPath)).toEqual({ url: 'https://chatgpt.com/codex' })
+    }
+  )
+
   it('Kimi Code names its page where no install line is known', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     expect(manual('kimi', '1.9.0', 'C:\\kimi\\kimi.exe')).toEqual({

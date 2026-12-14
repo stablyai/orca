@@ -61,8 +61,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         const clip = cdpButton === 'left' ? captureClipboard : undefined
         let succeeded = false
         try {
+          armViewerClipboardCapture(wc, clip)
           await this.waitForPagePaint(wc, target.webContentsId)
-          await armViewerClipboardCapture(wc, clip)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
           // Only a phone's tap (it sends a radius) can focus its target while hit testing.
           if (radius !== undefined) {

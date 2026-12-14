@@ -170,6 +170,17 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
     frames: () => frames,
     handleOf,
     ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
-    session: () => current
+    session: () => current,
+    /** Binds a pane in the layout as the real spawn does, before its terminal registers. */
+    bindPane: (tabId: string, leafId: string, ptyId: string) => {
+      const layout = current.terminalLayoutsByTabId[tabId]!
+      write({
+        ...current,
+        terminalLayoutsByTabId: {
+          ...current.terminalLayoutsByTabId,
+          [tabId]: { ...layout, ptyIdsByLeafId: { [leafId]: ptyId } }
+        }
+      })
+    }
   }
 }
