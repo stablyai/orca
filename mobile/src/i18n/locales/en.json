@@ -10375,16 +10375,6 @@
       "poolMissing": "Pool {{name}} (unavailable)",
       "missingHint": "{{name}} isn’t in the fleet now, so runs can’t start there. Pick another place."
     },
-    "removeHost": {
-      "menu": "Remove host…",
-      "title": "Remove {{name}}?",
-      "description": "Its history stays in Fleet history. It cannot come back unless you add it again.",
-      "confirm": "Remove host",
-      "forceShort": "Stop and remove",
-      "busy": "Workers still run there. Removing it stops them.",
-      "removing": "Removing…",
-      "offline": "Not connected to the coordinator."
-    },
     "resources": {
       "title": "Resources",
       "now": "Now",

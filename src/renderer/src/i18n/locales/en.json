@@ -36014,6 +36014,19 @@
       "pods": "Pods",
       "showMore": "Show more",
       "showWeek": "Show the last 7 days"
+    },
+    "resources": {
+      "metric": {
+        "cpu": "CPU",
+        "memory": "Memory",
+        "disk": "Disk",
+        "slots": "Worker slots"
+      },
+      "cores": "{{count}} cores",
+      "load": "load {{load}} · {{count}} cores",
+      "usedOf": "{{used}} of {{total}}",
+      "free": "{{free}} free",
+      "slotsUncapped": "{{used}} running · no cap"
     }
   },
   "hostRunLocation": {

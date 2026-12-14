@@ -18,10 +18,6 @@ import {
   fleetHostStateLabel,
   fleetTrustChoice
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import {
-  fleetResourceLine,
-  fleetWorkersText
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
 import type { FleetWorkerEntry } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
 import {
   fleetHistorySummary,
@@ -38,6 +34,7 @@ import { FleetHostAgentList, useHostAgentsLine } from './FleetHostAgents'
 import { FleetComputerUseBadge } from './FleetComputerUseBadge'
 import { FleetHostRoleMenuItems } from './FleetHostRoleMenuItems'
 import { FleetHostRemoveMenuItem } from './FleetHostRemoveDialog'
+import { FleetHostMetricBars } from './FleetHostMetricBars'
 
 export const FLEET_STATE_DOT: Record<string, string> = {
   live: 'bg-status-success',
@@ -74,7 +71,6 @@ export function FleetWorkerRow({
     toggled && toggled.seq === revealSeq
       ? toggled.open
       : revealSeq !== null && revealSeq !== dismissedRevealSeq
-  const resources = fleetResourceLine(t, host)
   const target = hostAgentsTarget(coordinator.ref.target, host.environmentId, pairedIds)
   // Read only while expanded; collapsed, the row keeps the snapshot's counts (and any last read).
   const agents = useHostAgents(target, coordinator.state.snapshot?.at ?? null, open)
@@ -135,12 +131,13 @@ export function FleetWorkerRow({
             <span className="block truncate text-muted-foreground">
               {[
                 host.leaseState !== null ? agentsLine : null,
-                fleetWorkersText(t, host),
                 done && done.length > 0 && history
                   ? fleetSummaryText(t, fleetHistorySummary(done, history.nowMs))
                   : null,
                 fleetTrustChoice(t, host.trust).label,
-                resources ?? t('fleet.tree.noResources', 'no resources reported yet'),
+                host.facts?.resources
+                  ? null
+                  : t('fleet.tree.noResources', 'no resources reported yet'),
                 joined && !joined.connected
                   ? t('fleet.join.workers.offline', 'not connected')
                   : null
@@ -158,6 +155,11 @@ export function FleetWorkerRow({
         ) : null}
         <FleetWorkerMenu entry={entry} coordinator={coordinator} />
       </div>
+      {coordinator.state.snapshot ? (
+        <div className="pl-7">
+          <FleetHostMetricBars host={host} at={coordinator.state.snapshot.at} />
+        </div>
+      ) : null}
       {open ? (
         <>
           <FleetHostAgentList

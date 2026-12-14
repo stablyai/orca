@@ -56,6 +56,7 @@ export const LOCALIZATION_SURFACES = {
       // Shared copy the desktop draws (the phone draws it too).
       path.join('src', 'shared', 'bots', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
+      path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-host-metrics.ts'),
       path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'workspace-disk-space', 'space-reclaim-labels.ts'),
@@ -130,6 +131,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-queued-move.ts'),
       path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-dashboard-text.ts'),
       path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-history-summary.ts'),
+      path.join('src', 'shared', 'orchestration', 'fleet-dashboard', 'fleet-host-metrics.ts'),
       path.join('src', 'shared', 'workspace-disk-space', 'space-reclaim-labels.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),

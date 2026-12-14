@@ -6,10 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
 import { fleetCoordinatorLabel } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { groupFleetWorkers } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
-import {
-  fleetResourceLine,
-  fleetWorkersText
-} from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
 import { FLEET_SNAPSHOT_UNREADABLE } from './use-fleet-dashboard'
 import type { FleetCoordinator } from './use-fleet-coordinator'
 import { usePairedEnvironmentIds, type FleetCoordinatorRef } from './fleet-coordinators'
@@ -18,6 +14,7 @@ import { FleetWorkerRow } from './FleetWorkerRow'
 import { FleetRemoteHostRow } from './FleetRemoteHostRow'
 import { FleetHistorySection } from './FleetHistorySection'
 import { FleetHostWorkers } from './FleetHostWorkers'
+import { FleetHostMetricBars } from './FleetHostMetricBars'
 import { FleetHostAgentList, useHostAgentsLine } from './FleetHostAgents'
 import { useHostAgents } from './use-host-agents'
 
@@ -59,8 +56,7 @@ export function FleetCoordinatorNode({
           version: self.facts?.appVersion ?? t('fleet.notAvailable', 'not available')
         }),
         agentsLine,
-        fleetResourceLine(t, self),
-        fleetWorkersText(t, self)
+        self.facts?.resources ? null : t('fleet.tree.noResources', 'no resources reported yet')
       ]
         .filter((part): part is string => part !== null)
         .join(' · ')
@@ -114,6 +110,11 @@ export function FleetCoordinatorNode({
           {t('fleet.tree.showPools', 'Pools and workers')}
         </Button>
       </header>
+      {self && snapshot ? (
+        <div className="pl-10">
+          <FleetHostMetricBars host={self} at={snapshot.at} />
+        </div>
+      ) : null}
       {open && tree ? (
         <div className="mt-3 space-y-3 border-t border-border pt-3">
           <FleetHostAgentList state={agents} nowMs={nowMs} expansionKey={`${ref.key}:local`} />
