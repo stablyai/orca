@@ -16,10 +16,13 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
   onClientDisconnected(clientId: string): void {
     this.revokeTerminalFileGrantsForClient(clientId)
 
+    // The fallback loop below restores these in place of their cancelled timers.
+    const cancelledRestorePtyIds = new Set<string>()
     for (const [ptyId, entry] of this.pendingRestoreTimers) {
       if (entry.clientId === clientId) {
         clearTimeout(entry.timer)
         this.pendingRestoreTimers.delete(ptyId)
+        cancelledRestorePtyIds.add(ptyId)
       }
     }
 
@@ -134,7 +137,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
 
     // Older resizeForClient callers have no subscriber record; their override names the owner and lastRendererSizes holds pre-fit dimensions.
     for (const [ptyId, override] of this.terminalFitOverrides) {
-      if (override.clientId !== clientId) {
+      if (override.clientId !== clientId && !cancelledRestorePtyIds.has(ptyId)) {
         continue
       }
       if (this.mobileSubscribers.has(ptyId)) {
