@@ -546,6 +546,16 @@ describe('commitExchangedCloudSession', () => {
       )?.cloud?.unexpectedSignoutEventId
     ).toBe(firstEventId)
 
+    // If session-file deletion failed and the same revoked token is rejected again after restart,
+    // keep the existing event id instead of minting a new one for the same sign-out.
+    signInCloudSession(profileId, userDataPath, expiredExchange)
+    expect(
+      signOutRevokedCloudSession(profileId, userDataPath, sessionFromExchange(expiredExchange))
+    ).toBe(true)
+    expect(getCurrentOrcaProfileAuthStatus(userDataPath).cloud?.unexpectedSignoutEventId).toBe(
+      firstEventId
+    )
+
     // Signing back in clears the marker; a later revocation mints a distinct event id.
     await expect(commit(exchangeFor('user-a', 'a-token-2'))).resolves.toMatchObject({
       status: 'committed'

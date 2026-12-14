@@ -139,13 +139,14 @@ export function linkOrcaProfileToCloud(
   }
   const withLock = withAgentCliLock(profileId, target, caps, existing)
   const recordUnexpectedSignout = !cloud && options?.recordUnexpectedSignout === true
+  const existingSignoutEventId = existing?.unexpectedSignoutEventId || undefined
   const linked = recordUnexpectedSignout
-    ? { ...withLock, unexpectedSignoutEventId: randomUUID() }
+    ? { ...withLock, unexpectedSignoutEventId: existingSignoutEventId ?? randomUUID() }
     : withLock
   const indexPath = getOrcaProfileIndexPath(userDataPath)
   if (
     !cloud &&
-    !recordUnexpectedSignout &&
+    (!recordUnexpectedSignout || existingSignoutEventId !== undefined) &&
     linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode &&
     !hasPendingAgentCliLock(indexPath, profileId)
   ) {
