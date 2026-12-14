@@ -8,6 +8,7 @@ import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkou
 import { prepareChatTemporaryFolder } from './native-chat-temporary-folder'
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
 
+// ast-grep-ignore: test-timeout-needs-reason -- Real Git packing and independent restores run on slow CI filesystems.
 it('reconstructs exact index trees and matching blobs privately, retaining mismatched bytes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-index-tree-recovery-'))
   try {
@@ -60,7 +61,9 @@ it('reconstructs exact index trees and matching blobs privately, retaining misma
     expect(retained.checkoutsRemoved).toBe(0)
     expect(retained.chats[0].heldCheckouts).toHaveLength(1)
     expect(retained.chats[0].heldCheckouts[0].reason).toContain(blob)
-    expect(await readFile(join(working, '.git', 'index'))).toEqual(originalIndex)
+    const retainedIndex = await readFile(join(working, '.git', 'index'))
+    expect(retainedIndex.length).toBe(originalIndex.length)
+    expect(retainedIndex.equals(originalIndex)).toBe(true)
     expect(await readFile(join(working, 'local.txt'), 'utf8')).toBe('unstaged private')
     expect(await readFile(join(working, 'nested', 'source.txt'), 'utf8')).toBe(
       'different uncommitted bytes'
@@ -79,7 +82,9 @@ it('reconstructs exact index trees and matching blobs privately, retaining misma
       false,
       0
     )
-    expect(await readFile(join(restored, '.git', 'index'))).toEqual(originalIndex)
+    const restoredIndex = await readFile(join(restored, '.git', 'index'))
+    expect(restoredIndex.length).toBe(originalIndex.length)
+    expect(restoredIndex.equals(originalIndex)).toBe(true)
     expect(await git(restored, ['show', 'HEAD:nested/source.txt'])).toBe('published')
     expect(await git(restored, ['show', ':local.txt'])).toBe('staged private')
     expect(await readFile(join(restored, 'local.txt'), 'utf8')).toBe('unstaged private')

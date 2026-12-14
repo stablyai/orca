@@ -14,11 +14,11 @@ import { nativeChatScratchFolderName } from './native-chat-scratch-folder'
 import { prepareChatTemporaryFolder } from './native-chat-temporary-storage'
 import { nativeChatTemporaryGitExpiry } from './native-chat-temporary-expiry'
 import {
-  sweepNativeChatTemporaryFolders,
-  type NativeChatVisualsSweepDeps
-} from './native-chat-visuals-sweep'
+  sweepChatTemporaryFolders,
+  type ChatTemporarySweepDeps
+} from './native-chat-temporary-sweep'
 
-function deps(stateDirectory: string, held: readonly string[] | null): NativeChatVisualsSweepDeps {
+function deps(stateDirectory: string, held: readonly string[] | null): ChatTemporarySweepDeps {
   return {
     stateDirectory,
     listHeldSessionIds: () => held,
@@ -42,7 +42,7 @@ it("removes an unreferenced chat's temporary data and keeps fresh retained data 
     )
     writeFileSync(join(gone, 'build.bin'), 'left behind')
 
-    expect(await sweepNativeChatTemporaryFolders(deps(state, ['chat-kept']))).toEqual({
+    expect(await sweepChatTemporaryFolders(deps(state, ['chat-kept']))).toEqual({
       removed: 1,
       failed: 0
     })
@@ -50,7 +50,7 @@ it("removes an unreferenced chat's temporary data and keeps fresh retained data 
     expect(existsSync(gone)).toBe(false)
 
     const unknown = await prepareChatTemporaryFolder(state, nativeChatScratchFolderName('chat-x'))
-    expect(await sweepNativeChatTemporaryFolders(deps(state, null))).toEqual({
+    expect(await sweepChatTemporaryFolders(deps(state, null))).toEqual({
       removed: 0,
       failed: 0
     })
@@ -78,9 +78,9 @@ it('never permanently expires unarchived source through the automatic aged sweep
       temporaryGitExpiry: () =>
         nativeChatTemporaryGitExpiry({ workspaceCleanupPolicy: { inactive } })
     }
-    expect(await sweepNativeChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
+    expect(await sweepChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
     inactive.discardLocalChanges = true
-    expect(await sweepNativeChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
+    expect(await sweepChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
     vi.setSystemTime(new Date('2100-01-10T00:00:00Z'))
     host.canRemoveSession = async (_key, currentPath) => {
       await Promise.resolve()
@@ -89,11 +89,11 @@ it('never permanently expires unarchived source through the automatic aged sweep
       }
       return true
     }
-    expect(await sweepNativeChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
+    expect(await sweepChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
     expect(readFileSync(join(folder, 'source.txt'), 'utf8')).toBe('uncommitted source')
     inactive.discardLocalChanges = true
     host.canRemoveSession = () => true
-    expect(await sweepNativeChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
+    expect(await sweepChatTemporaryFolders(host)).toEqual({ removed: 0, failed: 0 })
     expect(readFileSync(join(folder, 'source.txt'), 'utf8')).toBe('uncommitted source')
   } finally {
     rmSync(state, { recursive: true, force: true })

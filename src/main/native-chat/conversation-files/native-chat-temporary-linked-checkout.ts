@@ -30,24 +30,6 @@ export async function disposeArchivedTemporaryWorktree(
       throw new Error('Worktree administration changed after archival')
     }
   }
-  const assertPathMissing = async (): Promise<void> => {
-    const present = await lstat(path).then(
-      () => true,
-      (error: unknown) => {
-        if (
-          error instanceof Error &&
-          'code' in error &&
-          (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-        ) {
-          return false
-        }
-        throw error
-      }
-    )
-    if (present) {
-      throw new Error('Worktree path reappeared after archival')
-    }
-  }
   await stageAndDisposeLinkedWorktreeAdminDir({
     repoPath:
       basename(snapshot.commonDirectory) === '.git'
@@ -59,10 +41,24 @@ export async function disposeArchivedTemporaryWorktree(
     options: { signal },
     force: false,
     verifyBeforeStage: async () => {
-      await assertPathMissing()
+      const present = await lstat(path).then(
+        () => true,
+        (error: unknown) => {
+          if (
+            error instanceof Error &&
+            'code' in error &&
+            (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+          ) {
+            return false
+          }
+          throw error
+        }
+      )
+      if (present) {
+        throw new Error('Worktree path reappeared after archival')
+      }
       await unchanged(snapshot.gitDirectory)
     },
-    verifyAfterStage: assertPathMissing,
-    beforeDisposeStaged: unchanged
+    verifyAfterStage: (staged) => unchanged(staged)
   })
 }

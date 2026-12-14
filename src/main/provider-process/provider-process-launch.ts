@@ -1,3 +1,4 @@
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
 
 export type ProviderProcessLaunch = {
@@ -16,7 +17,10 @@ export function resolveProviderChildEnv(
   baseEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  const childEnv: NodeJS.ProcessEnv = { ...baseEnv, ...launch.env }
+  const childEnv: NodeJS.ProcessEnv = { ...baseEnv }
+  // Windows children keep only the first sorted alias, so an inherited `PATH` would shadow an overlaid `Path`.
+  deleteEnvKeys(childEnv, [...Object.keys(launch.env ?? {}), ...(launch.envToDelete ?? [])])
+  Object.assign(childEnv, launch.env)
   removeAppImageRuntimeEnv(childEnv)
   // Windows names are case-insensitive: a differently cased inherited key is the same variable.
   const named = (key: string): string => (platform === 'win32' ? key.toUpperCase() : key)

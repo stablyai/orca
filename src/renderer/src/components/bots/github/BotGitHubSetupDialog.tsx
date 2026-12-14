@@ -38,7 +38,7 @@ import {
 } from '../orca-cloud-sign-in'
 import { ConnectWaiting, ConnectorSetupHeader, connectorSetupFor } from '../connector-connect-parts'
 import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
-import { botGitHubErrorMessage, gitHubPushesAs } from './bot-github-copy'
+import { botGitHubErrorMessage, gitHubInstallMessage, gitHubPushesAs } from './bot-github-copy'
 import { GitHubTryItPreview } from './GitHubTryItPreview'
 import { GitHubLinkedPeople } from './GitHubLinkedPeople'
 import { GitHubSetupCorner, GitHubSignedInLine } from './github-setup-header'
@@ -286,17 +286,7 @@ function BotGitHubSetupFlow({
       case 'install':
         return (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {step.requested
-                ? t(
-                    'bots.github.connect.requested',
-                    'An owner of the organization has been asked to approve the Orca app.'
-                  )
-                : t(
-                    'bots.github.connect.notInstalled',
-                    'The Orca app is not on any of your repositories yet.'
-                  )}
-            </p>
+            <p className="text-sm text-muted-foreground">{gitHubInstallMessage(step)}</p>
             {trip.inSystemBrowser ? (
               <GitHubFinishInBrowser trip={trip} url={step.installUrl} />
             ) : awaiting ? (

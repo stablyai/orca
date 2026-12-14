@@ -28,6 +28,7 @@ import {
   type CachedVisibleProjectTable
 } from './project-visible-table-cache'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
+import { appStoreActions } from '@/store/actions'
 
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
@@ -35,7 +36,7 @@ export function useProjectViewTable(
 ) {
   const settings = useAppStore((state) => state.settings)
   const projectViewCache = useAppStore((state) => state.projectViewCache)
-  const fetchProjectViewTable = useAppStore((state) => state.fetchProjectViewTable)
+  const fetchProjectViewTable = appStoreActions.fetchProjectViewTable
   const activeProject = settings?.githubProjects?.activeProject ?? null
   const lastViewByProject = settings?.githubProjects?.lastViewByProject ?? {}
   const { lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()

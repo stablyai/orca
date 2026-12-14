@@ -9,11 +9,12 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
+import { AntigravityMailAnnouncementDismissals } from './antigravity-mail-announcement-dismiss'
 import {
   AntigravityDiscoveryRetries,
   hasQuietAntigravityComposer,
   isStatuslessPty,
-  prepareUnverifiedAntigravityMail
+  prepareAntigravityMailForDelivery
 } from './antigravity-mail-readiness'
 import {
   mergeDeferredReservedTypesByMailbox,
@@ -40,9 +41,11 @@ export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
   private readonly antigravityDiscoveryRetries = new AntigravityDiscoveryRetries()
+  private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
     this.clearDeliveryRecheck(ptyId)
+    this.antigravityMailDismissals.forget(ptyId)
     for (const waiter of this.terminalWaiters.forPty(ptyId)) {
       if (waiter.condition === 'exit') {
         this.terminalWaiters.resolve(waiter, buildPtyTerminalWaitResult(waiter.handle, 'exit', pty))
@@ -101,7 +104,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
           this.orchestrationMailboxOwner.resolve(terminal, handle, { routeDirectMail: false }) ??
           handle
         const reservedByMailbox = new Map([[mailboxHandle, reservedTypes]])
-        prepareUnverifiedAntigravityMail(terminal.ptyId, this.antigravityMailAdmissionDeps(), {
+        prepareAntigravityMailForDelivery(terminal.ptyId, this.antigravityMailAdmissionDeps(), {
           freshTrigger: true,
           reservedByMailbox,
           onIdentified: (merged) => this.deliverPendingMessagesForPty(terminal.ptyId, merged)
@@ -116,7 +119,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   protected deliverPendingMessagesForPty(ptyId: string, reservedByMailbox?: Reserved): void {
     // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
     const effectiveReserved = reservedByMailbox ?? this.deliveryRecheckReservedByPtyId.get(ptyId)
-    prepareUnverifiedAntigravityMail(ptyId, this.antigravityMailAdmissionDeps(), {
+    prepareAntigravityMailForDelivery(ptyId, this.antigravityMailAdmissionDeps(), {
       freshTrigger: false,
       reservedByMailbox: effectiveReserved,
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
@@ -151,11 +154,17 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   private antigravityMailAdmissionDeps() {
     return {
       getPty: (ptyId: string) => this.ptysById.get(ptyId),
+      getController: () => this.ptyController,
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
       readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
       hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
         this.hasDeliverableMailForPty(ptyId, reserved),
+      hasActiveFlight: (ptyId: string) => this.orchestrationMailboxPointerDelivery.hasFlight(ptyId),
+      isPtyStopRequested: (ptyId: string) => this.isPtyStopRequested(ptyId),
+      intentionalPtyStops: this.intentionalPtyStops,
+      ptyDeliveryHold: (ptyId: string) => this.ptyDeliveryHold(ptyId),
+      readLaunchedAgentForeground: this.readLaunchedAgentForeground.bind(this),
       refreshForegroundAgent: (ptyId: string) => this.ptyForegroundAgent.refresh(ptyId),
       isAgentSettledForDelivery: (ptyId: string) => this.isAgentSettledForDelivery(ptyId),
       markLiveIdleWithoutDelivering: (ptyId: string, title: string) =>
@@ -166,7 +175,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         }),
       armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
         this.armDeliveryRecheck(ptyId, reserved),
-      discoveryRetries: this.antigravityDiscoveryRetries
+      discoveryRetries: this.antigravityDiscoveryRetries,
+      dismissals: this.antigravityMailDismissals
     }
   }
 

@@ -59,7 +59,7 @@ export class StructuredAgentSessionHost {
   readonly reconcileRestartLeases = () => this.startup.reconcileRestartLeases()
   private readonly lifetime: HostTypes.StructuredAgentSessionConversationLifetime
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
-  private readonly eventRecovery: EventRecovery
+  readonly eventRecovery: EventRecovery
   private readonly background: Background
   private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
@@ -132,7 +132,7 @@ export class StructuredAgentSessionHost {
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
-    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.clientDelivery)
+    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
   }
@@ -196,7 +196,7 @@ export class StructuredAgentSessionHost {
   supportsCreate = this.reads.supportsCreate
   knownAgentIds = this.reads.knownAgentIds
 
-  private readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
     this.startup.recover(ids)
   )
   listSessionTabs = this.tabs.listSessionTabs

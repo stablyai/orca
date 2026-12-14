@@ -14,6 +14,7 @@ import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof
 import { maintainTemporaryRecoveryArchives } from './native-chat-temporary-archive-maintenance'
 
 // Packing, independent recovery and expiration exercise real Git and persistent files.
+// ast-grep-ignore: test-timeout-needs-reason -- Real Git packing and independent restores run on slow CI filesystems.
 it('keeps only unpublished work and private files, requires published prerequisites, and expires recovery without touching a restored copy', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-compact-recovery-'))
   try {
@@ -214,7 +215,7 @@ it('keeps only unpublished work and private files, requires published prerequisi
     const expired = await reclaimChatTemporaryBudget(directory, {
       ...options,
       archivesOnly: true,
-      archiveNow: Date.now() + 31 * 24 * 60 * 60_000
+      archiveNow: Date.UTC(2100, 0, 1)
     })
     expect(expired.archiveMaintenance.expired).toBe(1)
     await expect(readFile(newerRecord)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -224,6 +225,7 @@ it('keeps only unpublished work and private files, requires published prerequisi
   }
 }, 120_000)
 
+// ast-grep-ignore: test-timeout-needs-reason -- Real Git bundles and repeated archive migration use slow CI filesystems.
 it('finishes a verified archive migration after its selection budget ends', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-migration-yield-'))
   try {

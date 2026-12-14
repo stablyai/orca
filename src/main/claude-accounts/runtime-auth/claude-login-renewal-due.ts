@@ -1,5 +1,9 @@
 import { homedir } from 'node:os'
 import path from 'node:path'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 
 // Claude renews at 5 minutes left; the extra margin covers the helper run itself.
@@ -7,6 +11,26 @@ export const CLAUDE_HELPER_RENEWAL_MARGIN_MS = 10 * 60_000
 
 // With these Claude never renews the stored login, so nothing is at risk.
 const NON_RENEWING_PROVIDER_ENV = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']
+const UNKNOWN_LOGIN_TTL_MS = 60_000
+const MAX_LOGIN_TTL_MS = 5 * 60_000
+const RENEWAL_CACHE_LIMIT = 16
+const renewalChecks = new Map<string, { validUntil: number; due: Promise<boolean> }>()
+let loginRevision = 0
+
+export function invalidateClaudeLoginRenewalChecks(): void {
+  loginRevision++
+  renewalChecks.clear()
+}
+
+export function observeClaudeCredentialChange(
+  provider: string,
+  previous: string | undefined,
+  current: string
+): void {
+  if (provider === 'claude' && previous !== undefined && previous !== current) {
+    invalidateClaudeLoginRenewalChecks()
+  }
+}
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const key =
@@ -26,7 +50,8 @@ const enabled = (value: string | undefined): boolean =>
  *  rotated single-use refresh token. Only a user-started Claude run should renew it. */
 export async function claudeLoginRenewalDue(
   env: NodeJS.ProcessEnv,
-  now = Date.now()
+  now?: number,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (
     envValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
@@ -34,17 +59,56 @@ export async function claudeLoginRenewalDue(
   ) {
     return false
   }
+  throwIfSignalAborted(signal)
   const configDir = envValue(env, 'CLAUDE_CONFIG_DIR')
   // The child resolves ~ from its own environment, which a command override may change.
   const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
-  const login = await readClaudeOAuthCredentials({
+  const key = `${configDir ?? ''}\0${home}`
+  const cached = renewalChecks.get(key)
+  if (cached && (now ?? Date.now()) < cached.validUntil) {
+    return waitForPromiseWithSignal(cached.due, signal)
+  }
+
+  const revision = loginRevision
+  const due = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
-    keychainConfigDir: configDir
+    keychainConfigDir: configDir,
+    forRenewalCheck: true
   })
-  return (
-    login.hasRefreshableCredentials &&
-    login.accessTokenExpiresAt !== undefined &&
-    login.accessTokenExpiresAt <= now + CLAUDE_HELPER_RENEWAL_MARGIN_MS &&
-    (login.refreshTokenExpiresAt === undefined || login.refreshTokenExpiresAt > now)
-  )
+    .then(
+      ({ hasRefreshableCredentials, accessTokenExpiresAt, refreshTokenExpiresAt, unavailable }) => {
+        if (loginRevision !== revision) {
+          return true
+        }
+        const checkedAt = now ?? Date.now()
+        const renewalAt =
+          hasRefreshableCredentials && accessTokenExpiresAt !== undefined
+            ? accessTokenExpiresAt - CLAUDE_HELPER_RENEWAL_MARGIN_MS
+            : undefined
+        const refreshExpires = refreshTokenExpiresAt ?? Infinity
+        if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
+          return true
+        }
+        if (!unavailable) {
+          entry.validUntil =
+            renewalAt === undefined || refreshExpires <= checkedAt
+              ? checkedAt + UNKNOWN_LOGIN_TTL_MS
+              : Math.min(renewalAt, refreshExpires, checkedAt + MAX_LOGIN_TTL_MS)
+        }
+        return false
+      }
+    )
+    .finally(() => {
+      if (entry.validUntil === Infinity && renewalChecks.get(key) === entry) {
+        renewalChecks.delete(key)
+      }
+    })
+  const entry = { validUntil: Infinity, due }
+  renewalChecks.delete(key)
+  const oldest = renewalChecks.keys().next().value
+  if (renewalChecks.size >= RENEWAL_CACHE_LIMIT && oldest !== undefined) {
+    renewalChecks.delete(oldest)
+  }
+  renewalChecks.set(key, entry)
+  return waitForPromiseWithSignal(due, signal)
 }

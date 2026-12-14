@@ -178,7 +178,8 @@ function positionalAction(args: readonly string[], subcommandIndex: number): str
 export function classifyGitCommand(args: readonly string[]): GitCommandClass {
   const subcommandIndex = findGitSubcommandIndex(args)
   if (subcommandIndex === -1) {
-    return 'other'
+    // Options-only invocations (`git --version`, `git --exec-path`) cannot touch refs or the worktree.
+    return 'read'
   }
   const subcommand = args[subcommandIndex]
   if (NETWORK_SUBCOMMANDS.has(subcommand)) {

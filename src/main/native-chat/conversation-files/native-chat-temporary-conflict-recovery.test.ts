@@ -8,6 +8,7 @@ import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkou
 import { prepareChatTemporaryFolder } from './native-chat-temporary-folder'
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
 
+// ast-grep-ignore: test-timeout-needs-reason -- Real Git packing and independent restores run on slow CI filesystems.
 it('restores every unmerged index stage and working bytes independently, including file/directory conflicts', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-conflict-recovery-'))
   try {

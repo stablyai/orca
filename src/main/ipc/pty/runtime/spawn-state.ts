@@ -7,7 +7,11 @@ import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/run
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type {
+  IPtyProvider,
+  PtyHistorySeed,
+  PtySpawnOptions
+} from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -65,6 +69,8 @@ export type RuntimePtySpawnState = {
   resumeAdmission: ResumeSpawnAdmission | null
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
+  antigravityLaunchAccountId?: string
+  antigravityLaunchSelectionRevision?: number
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
@@ -153,8 +159,7 @@ export type RuntimePtySpawnArgs = {
   /** Planned command quoting determines the PTY runtime shell. */
   launchRuntime?: AgentLaunchRuntime
   isNewSession?: boolean
-  /** Seed a new terminal's scrollback from this stopped session's kept history, then discard it. */
-  historySeedFromSessionId?: string
+  historySeed?: PtyHistorySeed
   /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
   initiallyHidden?: boolean
   persistHostSessionBinding?: boolean

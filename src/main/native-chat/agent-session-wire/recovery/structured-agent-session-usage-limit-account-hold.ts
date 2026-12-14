@@ -178,7 +178,7 @@ export class UsageLimitAccountHolds {
         : null,
       () =>
         record && savedMove?.limitedUntil !== undefined
-          ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? '')
+          ? (auto?.accountLabel?.(record.provider, savedMove.account) ?? { label: '' })
           : undefined
     )
     this.relaunched.note(id, hit.cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
@@ -251,7 +251,7 @@ export class UsageLimitAccountHolds {
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     const outOfQuota =
       movedCut && moved.label !== undefined && moved.limitedUntil !== undefined
-        ? { limitedAccount: moved.label }
+        ? { limitedAccount: moved.label, limitedAccountMethod: moved.method }
         : {}
     if (!hold && !scope) {
       return {

@@ -14,6 +14,7 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
@@ -90,6 +91,40 @@ export async function configureWslHostsGate(facts: {
   noteWslHostsServeOnly(state === 'serve-only')
   // Children inherit ORCA_INTERNAL_WSL_HOSTS even when a block closed it; this tells them the truth.
   publishWslHostsGateState(process.env, state)
+}
+
+/** Main's resolved gate, handed to the backend core it spawns so both read it the same way. */
+export type WslHostsResolvedGate = {
+  state: WslHostsGateState
+  policy: WslHostsPolicyState | null
+  movedProjects: WslHostsMovedProjects
+  /** The bridge's end state for the run; absent from older mains, so off. */
+  bridgeOffline?: boolean
+}
+
+export function resolvedWslHostsGate(): WslHostsResolvedGate {
+  return {
+    state: wslHostsGateState(),
+    policy: policyState,
+    movedProjects,
+    bridgeOffline: wslBridgeOffline()
+  }
+}
+
+/**
+ * The backend core takes main's gate instead of reading the disk, so a backend restarted mid-run
+ * keeps main's launch answer rather than a newer cache or move journal.
+ */
+export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
+  notePolicy(gate.policy, () => gate.movedProjects)
+  noteWslBridgeOffline(gate.bridgeOffline === true)
+  // Serve-only is all that a promoted fact decides, so one stands for both.
+  promoted =
+    gate.state === 'open'
+      ? null
+      : { hasSavedWslHost: gate.state === 'serve-only', hasWslMoveCutover: false }
+  noteWslHostsServeOnly(gate.state === 'serve-only')
+  publishWslHostsGateState(process.env, gate.state)
 }
 
 export function wslHostsGateState(): WslHostsGateState {

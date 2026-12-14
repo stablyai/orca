@@ -8,6 +8,7 @@ import { reclaimChatTemporaryBudget } from './native-chat-temporary-budget'
 import { runTemporaryStorageGit } from './native-chat-temporary-git-output-proof'
 import { restoreTemporaryCheckoutArchive } from './native-chat-temporary-checkout-restore'
 
+// Real Git archive creation, rollback and restoration can exceed the default timeout.
 it('rechecks idle chat ownership before reclaiming below budget and preserves unpublished work', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-idle-archive-'))
   try {

@@ -52,11 +52,15 @@ export function openDirectorySync(path: string, options?: OpenDirectoryOptions):
 class ListedDirectory implements DirectoryHandle {
   private next = 0
 
-  constructor(
-    readonly path: string,
-    private entries: Dirent[],
-    private readonly batchSize: number
-  ) {}
+  readonly path: string
+  private entries: Dirent[]
+  private readonly batchSize: number
+
+  constructor(path: string, entries: Dirent[], batchSize: number) {
+    this.path = path
+    this.entries = entries
+    this.batchSize = batchSize
+  }
 
   readSync(): Dirent | null {
     return this.next < this.entries.length ? this.entries[this.next++] : null
