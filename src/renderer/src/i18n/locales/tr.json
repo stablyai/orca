@@ -2910,7 +2910,9 @@
         "failed": "Başarısız",
         "retryAll": "Tümünü yeniden dene",
         "updateAllNarrow": "Tümü",
-        "retryAllNarrow": "Yeniden dene"
+        "retryAllNarrow": "Yeniden dene",
+        "manualHelpIcon": "Elle güncelleme hakkında",
+        "howToUpdate": "Nasıl güncellenir"
       },
       "status": {
         "browserBlockGuidance": "Tarayıcı işlemini (PID {{pids}}) sonlandırıp yeniden deneyin. Sunucusu çalışmaya devam eder.",
@@ -4351,12 +4353,13 @@
         }
       },
       "claudeAgentRowView": {
-        "subagentNavigationSetup": "Ayarlar → Ajanlar bölümünde Claude alt ajanları arasında gezinmeyi etkinleştirin, ardından Orca'da Claude 2.1.300+ sürümünü başlatın. keybindings.json dosyasında Ctrl+Alt+G, H veya V tuşlarının hâlâ command:orca-agent-view komutuna atandığını kontrol edin.",
+        "subagentNavigationSetup": "Ayarlar → Ajanlar bölümünde Claude CLI alt ajanları arasında gezinmeyi etkinleştirin, ardından Orca'da Claude 2.1.300+ sürümünü başlatın. keybindings.json dosyasında Ctrl+Alt+G, H veya V tuşlarının hâlâ command:orca-agent-view komutuna atandığını kontrol edin.",
         "permissionPrompt": "Ajanlar arasında geçiş yapmadan önce Claude'un izin istemini yanıtlayın.",
         "openParentConversation": "Üst konuşmayı aç",
         "parentViewFailed": "Claude, üst konuşmayı açamadı. Claude bölmesinde yeniden deneyin.",
         "childViewFailed": "Claude bu ajanı açamadı. Claude bölmesinde yeniden deneyin.",
-        "parentNavigationSetup": "Claude, üst konuşmayı açamadı. Ayarlar → Ajanlar bölümünden alt ajanlar arasında gezinmeyi etkinleştirin, ardından bu bölmede Claude’u yeniden başlatın."
+        "parentNavigationSetup": "Claude, üst konuşmayı açamadı. Ayarlar → Ajanlar bölümünden alt ajanlar arasında gezinmeyi etkinleştirin, ardından bu bölmede Claude’u yeniden başlatın.",
+        "subagentNavigationPolicyBlocked": "Kuruluşunuzun Claude politikası eklentileri engellediği için Orca, alt ajanları kenar çubuğundan açamaz."
       },
       "wslHostWindowsDriveRefusal": {
         "addOnThisComputer": "Bu bilgisayarda ekle",
@@ -5873,7 +5876,9 @@
           "linearViewNotFound": "Kaydedilen Linear görünümü bulunamadı.",
           "linearViewRestoreFailed": "Kaydedilen Linear görünümü geri yüklenemedi."
         },
-        "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin."
+        "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
+        "gitlabSearchIssues": "GitLab sorunlarını veya #123 ara",
+        "gitlabSearchMrs": "GitLab birleştirme isteklerini ara"
       },
       "Terminal": {
         "73768427cf": "Kapat",
@@ -6886,7 +6891,9 @@
             "reattachingBody": "Orca bu terminalin {{server}} ile bağlantısını otomatik olarak yeniden kuruyor.",
             "serverReplacedTitle": "Bu ana makinede farklı bir Orca sunucusu çalışıyor",
             "serverReplacedBody": "Orca ana makineye farklı bir SSH kullanıcısı olarak bağlanıyor veya sunucu yeniden yüklendi; bu nedenle yeniden bağlanmak bu terminali geri yükleyemez. Ayarlar’dan bu sunucuyu unutun, ardından mevcut sunucuyla eşleştirmek için SSH ana makinesine bağlanın.",
-            "serverReplacedButton": "Sunucu ayarlarını aç"
+            "serverReplacedButton": "Sunucu ayarlarını aç",
+            "terminalNotFoundTitle": "{{server}} üzerinde terminal bulunamadı",
+            "terminalNotFoundBody": "Geri geldiğinde Orca yeniden bağlayacaktır. Şimdi denemek için yeniden bağlanın."
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "Ana bilgisayar kullanılamıyor",
@@ -14921,17 +14928,18 @@
           "restarting": "Yeniden başlatılıyor…",
           "updated": "Güncellendi",
           "failed": "Güncelleme başarısız oldu",
-          "nodeServerHelp": "Uzaktan güncellemeler kapalı: Bu sunucu Orca'yı, Orca'nın Node sunucusu (orcad) gibi yerleşik güncelleyicisi olmadan çalıştırıyor. Sunucuya yeni Orca sürümünü kurun, ardından orca serve komutunu yeniden başlatın.",
-          "updaterNotStartedHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca güncelleyicisini başlatmadı. Orca'yı orada yeniden başlatıp tekrar kontrol edin ya da sunucuda güncelleyin.",
-          "headlessServeHelp": "Uzaktan güncellemeler kapalı: Bu sunucu orca serve komutunu bir güncelleme denetleyicisi olmadan çalıştırıyor, bu yüzden kendini yeni bir sürümle yeniden başlatamıyor. Orca'yı sunucuda güncelleyin, ardından hizmetini yeniden başlatın.",
-          "systemPackageHelp": "Uzaktan güncellemeler kapalı: Bu sunucudaki Orca, onu güncellemesi gereken bir sistem paketi veya başka bir yükleyiciyle kuruldu. Kurulduğu şekilde güncelleyin, örneğin .deb veya .rpm için apt ya da dnf ile.",
-          "disabledByHostPolicyHelp": "Uzaktan güncellemeler kapalı. Bu sunucunun yöneticisi Orca güncellemelerini kapattı.",
-          "devBuildHelp": "Uzaktan güncellemeler kapalı: Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
-          "legacyHelp": "Bu sunucu uzaktan güncellenemiyor. Sunucunun ana makinesinde Orca'yı güncelleyin.",
+          "nodeServerHelp": "Sunucuya yeni Orca sürümünü kurun, ardından orca serve komutunu yeniden başlatın.",
+          "updaterNotStartedHelp": "Bu sunucudaki Orca güncelleyicisini başlatmadı. Orca'yı orada yeniden başlatıp tekrar kontrol edin ya da sunucuda güncelleyin.",
+          "headlessServeHelp": "Bu sunucu orca serve komutunu bir güncelleme denetleyicisi olmadan çalıştırıyor. Orca'yı sunucuda güncelleyin, ardından hizmetini yeniden başlatın.",
+          "systemPackageHelp": "Orca'yı sunucuda paket yöneticisiyle güncelleyin; örneğin .deb veya .rpm için apt ya da dnf ile.",
+          "disabledByHostPolicyHelp": "Bu sunucunun yöneticisi Orca güncellemelerini kapattı.",
+          "devBuildHelp": "Bu sunucu bir geliştirme derlemesi çalıştırıyor. Kaynak kodu kopyasından güncelleyin.",
+          "legacyHelp": "Sunucunun ana makinesinde Orca'yı güncelleyin.",
           "managedOverSshRowMenuHelp": "Bu masaüstü istemcisi sunucuyu SSH üzerinden günceller. “Uzak Orca Sunucuları” bölümünde sunucunun ⋯ menüsünden “Bu ana makinedeki Orca'yı güncelle” seçeneğini seçin.",
           "olderThanClient": "Bu uygulamadan daha eski",
-          "pinnedUpdateUnsupportedHelp": "Uzak güncellemeler kapalı: Bu sunucu ekibinizin güncelleme politikasını uygulayamayacak kadar eski. Otomatik güncellemeleri etkinleştirmek için Orca'yı sunucuda bir kez elle güncelleyin.",
-          "updatesDisabledByPolicyHelp": "Uzak güncellemeler kapalı: Ekibiniz Orca güncellemelerini devre dışı bıraktı."
+          "pinnedUpdateUnsupportedHelp": "Bu sunucu ekibinizin güncelleme politikasını uygulayamayacak kadar eski. Otomatik güncellemeleri etkinleştirmek için Orca'yı sunucuda bir kez güncelleyin.",
+          "updatesDisabledByPolicyHelp": "Ekibiniz Orca güncellemelerini devre dışı bıraktı.",
+          "oldOrcadUpdateHelp": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca'nın her yerindeki http(s) bağlantılarını yerleşik tarayıcıda açın. Oturum açma sayfaları ve {{shortcut}} her zaman sistem tarayıcınızı kullanır.",
@@ -16168,15 +16176,19 @@
           "manualDeleteWarning": "Bu işlemi yalnızca bu ana dizini paylaşan başka hiçbir makinede bu profil için Orca çalışmıyorsa yapın."
         },
         "claudeSubagentNavigation": {
-          "title": "Claude alt ajanları arasında gezinme",
-          "description": "Claude alt ajanlarını kenar çubuğundan açın. Claude'un keybindings.json dosyasına bir kısayol ekler ve yeni Orca bölmelerinde bir Orca modu yükler. Claude 2.1.300+ ve durum kancaları gerektirir. Kapatıldığında Orca'nın kısayolu kaldırılır; sildiğiniz kısayollar silinmiş olarak kalır.",
+          "title": "Claude CLI alt ajanları arasında gezinme",
+          "description": "Bir Claude CLI alt ajanını kendi terminalinde açmak için kenar çubuğundan tıklayın. Yalnızca Claude CLI terminallerinde küçük bir Orca eklentisi kullanır. Yüklemeyi durdurmak için kapatın.",
           "search": {
             "subagent": "alt ajan",
             "navigation": "gezinme",
             "plugin": "eklenti",
             "mod": "mod",
             "shortcut": "kısayol"
-          }
+          },
+          "helpLabel": "Claude eklentisi hakkında",
+          "helpTooltip": "Alt ajanları kenar çubuğundan açmak için Orca, yeni Claude CLI terminallerinde küçük bir yerel eklenti yükler ve Claude tuş atamalarına bir kısayol ekler. Claude 2.1.300+ ve Ajan durum kancaları gerekir; sildiğiniz kısayollar silinmiş olarak kalır.",
+          "policyTitle": "Otomatik olarak atlandı.",
+          "policyBody": "Kuruluşunuzun Claude politikası eklentileri engellediği için Claude CLI eklenti olmadan normal şekilde başlar."
         },
         "notification": {
           "settings": {
@@ -27034,7 +27046,30 @@
       "commitPlaceholder": "Commit mesajı",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{total}} repodan {{included}} tanesi dahil edildi",
-      "includeAll": "Tümünü dahil et"
+      "includeAll": "Tümünü dahil et",
+      "unavailable": "Kullanılamıyor",
+      "projectOverview": "Özgün checkout’lar",
+      "projectHint": "Salt okunur görünüm. Ayrı branch’lerde çalışmak için bir çalışma alanı oluşturun.",
+      "createWorkspace": "Çalışma alanı oluştur",
+      "missingMember": "{{name}} kullanılamıyor",
+      "loadingOverview": "Repository'ler kontrol ediliyor…",
+      "detachedHead": "Ayrılmış HEAD",
+      "includeFile": "{{path}} dosyasını commit’e dahil et",
+      "changedDraft": "Dosyalar veya branch’ler değişti. Commit etmeden önce seçimi gözden geçirin.",
+      "reviewed": "Seçimi onayla",
+      "selectedCount_one": "1 dosya seçildi",
+      "selectedCount_other": "{{count}} dosya seçildi",
+      "upgradeActions": "Güvenli şekilde commit ve push yapmak için ana makinedeki Orca’yı güncelleyin.",
+      "unavailableWarning": "Devam etmek için kullanılamayan repository'leri yenileyin veya hariç tutun.",
+      "detached": "Commit veya push yapmadan önce bir branch’e geçin.",
+      "hasConflicts": "Commit veya push yapmadan önce birleştirme çakışmalarını çözün.",
+      "mixedBranches": "Branch’ler farklı. Devam etmek için tek bir repository seçin veya branch’leri eşitleyin.",
+      "missingCheckout": "{{path}} konumundaki özgün checkout’u geri yükleyin ve yenileyin.",
+      "stagedCount": "Yalnızca stage edilmiş {{count}}",
+      "stagedCount_one": "Yalnızca stage edilmiş {{count}}",
+      "stagedCount_other": "Yalnızca stage edilmiş {{count}}",
+      "unavailableDiff": "Dosya veya checkout kullanılamıyor. Geri yükleyin ya da repository listesini yenileyin.",
+      "retryDiff": "Diff’i yeniden dene"
     },
     "sectionAgentStarted": "{{value0}} içinde başlatıldı",
     "actionSaveFailed": "Bu eylem kaydedilemedi. Ayarlar bölümünden yeniden kaydetmeyi deneyin.",
@@ -28298,7 +28333,11 @@
       },
       "notCheckedCount": "{{count}} kontrol edilmedi",
       "notDeletedChildrenChanged": "Çalışma alanı silinmedi: bu pencere açıkken alt çalışma alanları değişti. Yeniden deneyin.",
-      "notDeletedChildrenUpdateFailed": "Çalışma alanı silinmedi: alt çalışma alanları güncellenemedi. Yeniden deneyin."
+      "notDeletedChildrenUpdateFailed": "Çalışma alanı silinmedi: alt çalışma alanları güncellenemedi. Yeniden deneyin.",
+      "taskBatchDescription": "Bu çalışma alanlarını Orca’dan kaldırır ve yoksayılan dosyalar dâhil Git worktree’lerini siler. Özgün repository’ler ve bağlı klasörler korunur.",
+      "taskDescription": "Yoksayılan dosyalar dâhil bu çalışma alanındaki tüm worktree’leri diskten siler. Özgün repository’ler ve bağlı klasörler korunur.",
+      "taskChanges": "Silmeden önce her repository’deki değişiklikleri commit edin veya stash’leyin.",
+      "taskUnavailable": "Orca her repository’yi kontrol edemedi. Eksik checkout’ları özgün yollarına geri yükleyip tekrar deneyin."
     },
     "archiveTrust": {
       "deletedApproveTitle": "{{repo}} arşiv betiği onaylansın mı?",
@@ -34523,6 +34562,9 @@
       "featureOff": "Kapalı",
       "turnOn": "Kapalı. Yeniden açmak için görünür hâle getirin.",
       "moreOptions": "Diğer seçenekler"
+    },
+    "createEntry": {
+      "outsideGit": "Git dışında oluştur"
     }
   },
   "emulatorPane": {
@@ -35070,7 +35112,12 @@
       "title": "Üye temel branch'leri ({{count}})",
       "overrideCount": "{{count}} geçersiz kılındı",
       "usingDefaults": "Proje varsayılanları",
-      "memberInputAria": "{{name}} için temel branch"
+      "memberInputAria": "{{name}} için temel branch",
+      "choose": "Repo'lar",
+      "include": "{{name}} dahil et",
+      "selected": "{{count}} / {{total}}",
+      "selected_one": "{{count}} / {{total}}",
+      "selected_other": "{{count}} / {{total}}"
     }
   },
   "orchestration": {
@@ -35261,7 +35308,8 @@
     "moveBack": "Geri Taşı",
     "moveBackFailed": "Sekmeler geri taşınamadı.",
     "chip_one": "{{window}} içinde {{count}} sekme",
-    "chip_other": "{{window}} içinde {{count}} sekme"
+    "chip_other": "{{window}} içinde {{count}} sekme",
+    "hostOutdated": "Bu çalışma alanının sekmelerini pencereler arasında taşımak için sunucusundaki Orca’yı güncelleyin."
   },
   "agentOptions": {
     "modelDescription": {
