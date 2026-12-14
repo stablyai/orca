@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
+import { setOpenCodeSharedStoreRunnerForTests } from '../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import { runOpenCodeSharedStoreOp } from '../foreign-sqlite-readers/readers/opencode-shared-store-ops'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
@@ -25,10 +27,12 @@ const RESET = NOW + 3_600_000
 let root: string
 
 beforeEach(() => {
+  setOpenCodeSharedStoreRunnerForTests(runOpenCodeSharedStoreOp)
   root = mkdtempSync(join(tmpdir(), 'orca-oc-cont-'))
 })
 
 afterEach(() => {
+  setOpenCodeSharedStoreRunnerForTests(undefined)
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -195,6 +199,7 @@ describe('shared OpenCode continuation and handover invariants', () => {
 
     await sendUsageLimitContinue({
       ...baseArgs,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal deps fixture for sendUsageLimitContinue.
       deps: {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host fixture.
         host: {} as never,
@@ -224,6 +229,7 @@ describe('shared OpenCode continuation and handover invariants', () => {
     const onAcceptedOk = vi.fn()
     await sendUsageLimitContinue({
       ...baseArgs,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal deps fixture for sendUsageLimitContinue.
       deps: {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host fixture.
         host: {} as never,
