@@ -7,6 +7,7 @@ import type { ApprovedSetupHashes } from '../../../../shared/worktree/creation/a
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   isShebangLine,
+  parseSetupScriptShebang,
   scriptDeclaresPosixShell,
   stripLeadingShebangLine
 } from '../../../../shared/workspace-setup/setup-script-shebang'
@@ -191,6 +192,8 @@ function chainPosixSteps(
   }
   for (const step of companionSteps) {
     const checkoutPath = shellSingleQuote(toShellPath(step.checkoutPath))
+    // Inside the subshell the script's own shebang is only a comment, so its options need a set.
+    const options = parseSetupScriptShebang(step.script)?.shellOptions ?? []
     blocks.push(
       [
         `printf '\\n==> [%s] Running setup script\\n' ${shellSingleQuote(step.displayName)}`,
@@ -198,6 +201,7 @@ function chainPosixSteps(
         `  cd ${checkoutPath} || exit 1`,
         `  export ORCA_ROOT_PATH=${shellSingleQuote(toShellPath(step.sourcePath))}`,
         `  export ORCA_WORKTREE_PATH=${checkoutPath}`,
+        ...(options.length > 0 ? [`  set ${options.join(' ')}`] : []),
         step.script,
         ')'
       ].join('\n')

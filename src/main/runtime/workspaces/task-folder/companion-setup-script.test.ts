@@ -196,7 +196,7 @@ describe('companion-setup-script', () => {
     })
 
     it('runs each repo in its own Git Bash subshell when every script declares a shell', () => {
-      const chained = chain('#!/bin/bash -u\nexit 0', '#!/usr/bin/env bash\nexit 0', 'posix')
+      const chained = chain('#!/bin/bash -u\nexit 0', '#!/bin/bash -eo pipefail\nexit 0', 'posix')
       expect(chained?.split('\n')).toEqual([
         '#!/bin/bash -u',
         '',
@@ -210,7 +210,8 @@ describe('companion-setup-script', () => {
         `  cd '/c/task/api' || exit 1`,
         `  export ORCA_ROOT_PATH='/c/src/api'`,
         `  export ORCA_WORKTREE_PATH='/c/task/api'`,
-        '#!/usr/bin/env bash',
+        '  set -eo pipefail',
+        '#!/bin/bash -eo pipefail',
         'exit 0',
         ')'
       ])
