@@ -10,6 +10,8 @@ import { askerImageLimits, MAX_ASKER_IMAGES } from './connector-asker-images'
 
 export const MAX_INBOUND_ATTACHMENTS = MAX_ASKER_IMAGES
 export const MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
+export const UNSUPPORTED_ATTACHMENT_NOTICE =
+  'Skipped unsupported attachment (images, documents, audio, and video are supported).'
 const INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
 const downloadSlots = new PrioritySemaphore(4)
 
@@ -43,6 +45,9 @@ export type PlatformAttachmentAdapter<TMessage = unknown> = {
 
 type FailureReason = InboundAttachmentErrorKind | 'empty' | 'storage'
 
+const downloadFailedNotice = (name: string): string =>
+  `Could not download ${name}; please resend it or paste its text.`
+
 const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: string) => string }> = {
   too_large: {
     reason: 'over the 20 MB limit',
@@ -53,14 +58,8 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
     reason: 'missing file permissions',
     notice: () => 'Could not read an attachment — check bot file permissions and retry.'
   },
-  failed: {
-    reason: 'could not be downloaded',
-    notice: (name) => `Could not download ${name}; please resend it or paste its text.`
-  },
-  storage: {
-    reason: 'could not be saved',
-    notice: (name) => `Could not download ${name}; please resend it or paste its text.`
-  }
+  failed: { reason: 'could not be downloaded', notice: downloadFailedNotice },
+  storage: { reason: 'could not be saved', notice: downloadFailedNotice }
 }
 
 const formatAbout = (name: string, mime?: string, size?: number): string => {
@@ -87,7 +86,6 @@ async function resolveAttachmentStore(ensureChat?: () => Promise<unknown> | unde
 
 type StoreFile = (name: string, bytes: Buffer) => Promise<string>
 type ItemOutcome =
-  | { kind: 'unsupported' }
   | { kind: 'failed'; reason: FailureReason; size?: number }
   | { kind: 'saved'; fileName: string; path: string; size: number; sig: ImageFileSignature | null }
 
@@ -98,9 +96,6 @@ async function fetchAndStore<TMessage>(
   storeFile: StoreFile | null,
   signal: AbortSignal
 ): Promise<ItemOutcome> {
-  if (item.kind === 'unsupported') {
-    return { kind: 'unsupported' }
-  }
   if (!item.key) {
     return { kind: 'failed', reason: 'failed', size: item.sizeBytes }
   }
@@ -163,36 +158,32 @@ export async function resolveInboundAttachments<TMessage>(
     )
   }
 
-  const capped = allItems.slice(0, MAX_INBOUND_ATTACHMENTS).map((item) => ({
-    item,
-    name:
-      item.name.replace(/[\p{Cc}\u2028\u2029[\]]+/gu, ' ').trim() ||
-      (item.kind === 'image' ? 'image' : 'file')
-  }))
-  const needsStore = capped.some(
-    ({ item }) =>
-      item.kind !== 'unsupported' &&
-      Boolean(item.key) &&
-      (item.sizeBytes === undefined || item.sizeBytes <= MAX_INBOUND_FILE_BYTES)
-  )
-  const store = needsStore ? await resolveAttachmentStore(options.ensureChat) : null
+  const downloadable: { item: InboundAttachmentItem; name: string }[] = []
+  for (const item of allItems.slice(0, MAX_INBOUND_ATTACHMENTS)) {
+    if (item.kind === 'unsupported') {
+      notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
+    } else {
+      downloadable.push({
+        item,
+        name:
+          item.name.replace(/[\p{Cc}\u2028\u2029[\]]+/gu, ' ').trim() ||
+          (item.kind === 'image' ? 'image' : 'file')
+      })
+    }
+  }
+
+  const store = downloadable.length > 0 ? await resolveAttachmentStore(options.ensureChat) : null
   const storeFile: StoreFile | null = store ? (n, b) => store.storeFile(n, b) : null
   const bounded = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
   const outcomes = await Promise.all(
-    capped.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
+    downloadable.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
   )
 
   const promptLines: string[] = []
   const inlineImagePaths: string[] = []
-  for (let i = 0; i < capped.length; i += 1) {
-    const { item, name } = capped[i]!
+  for (let i = 0; i < downloadable.length; i += 1) {
+    const { item, name } = downloadable[i]!
     const out = outcomes[i]!
-    if (out.kind === 'unsupported') {
-      notices.add(
-        'Skipped unsupported attachment (images, documents, audio, and video are supported).'
-      )
-      continue
-    }
     if (out.kind === 'failed') {
       const copy = FAILURE_COPY[out.reason]
       notices.add(copy.notice(name))

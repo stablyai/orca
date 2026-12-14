@@ -4,7 +4,8 @@ import {
   localSenderRole
 } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
-import { hasLarkMessageAttachments } from './lark-attachments'
+import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
+import { listLarkMessageAttachments } from './lark-attachments'
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
@@ -172,7 +173,12 @@ export class LarkRouter {
       }
       return
     }
-    if (text === null && !hasLarkMessageAttachments(event.msgType, event.content)) {
+    const attachments = listLarkMessageAttachments(event.msgType, event.content)
+    const hasDownloadable = attachments.some((a) => a.kind !== 'unsupported')
+    if (text === null && !hasDownloadable) {
+      if (attachments.length > 0) {
+        await this.deps.sendNote?.(app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
+      }
       return
     }
     const teammateContext = this.teammateContext.get(ctxKey) ?? []
@@ -268,17 +274,24 @@ export class LarkRouter {
   ): Promise<void> {
     if (!role) {
       await this.maybeSendUnauthorizedNotice(app, bot, event)
-    } else if (text !== null || hasLarkMessageAttachments(event.msgType, event.content)) {
-      await this.deps.onAuthorizedMessage({
-        app,
-        bot,
-        event,
-        text: text ?? '',
-        role,
-        isGroup,
-        teammateContext: []
-      })
+      return
     }
+    const attachments = listLarkMessageAttachments(event.msgType, event.content)
+    if (text === null && !attachments.some((a) => a.kind !== 'unsupported')) {
+      if (attachments.length > 0) {
+        await this.deps.sendNote?.(app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
+      }
+      return
+    }
+    await this.deps.onAuthorizedMessage({
+      app,
+      bot,
+      event,
+      text: text ?? '',
+      role,
+      isGroup,
+      teammateContext: []
+    })
   }
 
   private async maybeSendUnauthorizedNotice(

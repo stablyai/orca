@@ -4,7 +4,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
-import { replyLarkText } from './lark-bridge-delivery'
+import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import { completeLarkOwnerPairing, resolveLarkActorName } from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
@@ -83,6 +83,8 @@ export class LarkHostService {
       },
       sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNote: (app, event, text) =>
+        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
