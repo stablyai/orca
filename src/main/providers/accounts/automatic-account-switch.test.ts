@@ -533,7 +533,7 @@ it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fail
   }
 })
 
-it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick wins', async () => {
+it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick & late rollback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-auto-switch-ban-safety-'))
   const shimBin = join(root, 'bin')
   const shimLog = join(root, 'cli-invocations.log')
@@ -552,48 +552,61 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   const addr = server.address()
   const baseUrl =
     addr && typeof addr === 'object' ? `http://127.0.0.1:${addr.port}` : 'http://127.0.0.1:0'
+  const rl = new RateLimitService()
   try {
     const fixture = makeCodexFixture(root, ['a', 'b', 'c'])
     const authBPath = join(fixture.accounts[1].managedHomePath, 'auth.json')
     const authBefore = readFileSync(authBPath, 'utf8')
-    const rl = new RateLimitService()
     rl.setProviderUsagePolicyResolver(() => 'enabled')
     const proto = Object.getPrototypeOf(rl)
     const codexFetch = vi.spyOn(proto, 'fetchCodexOnly').mockResolvedValue(undefined)
     const claudeFetch = vi.spyOn(proto, 'fetchClaudeOnly').mockResolvedValue(undefined)
     const agyFetch = vi.spyOn(proto, 'fetchAntigravityOnly').mockResolvedValue(undefined)
     let settings = fixture.settings
-    const cut = makeCut(fixture.accounts[0].managedHomePath, 'turn-ban', NOW)
-    const moved = await switchAccountAfterLimit(
-      { provider: 'codex', cuts: [cut], isCurrent: () => true, commitAtCut: (_t, run) => run() },
-      {
-        lane: MANAGED_ACCOUNT_LANES.codex,
-        settings: () => settings,
-        saveState: (patch) => {
-          settings = { ...settings, ...patch }
+    const runBanSwitch = (
+      turnId: string,
+      now: () => number,
+      over: Partial<Parameters<typeof switchAccountAfterLimit>[1]>
+    ) =>
+      switchAccountAfterLimit(
+        {
+          provider: 'codex',
+          cuts: [makeCut(fixture.accounts[0].managedHomePath, turnId, now())],
+          isCurrent: () => true,
+          commitAtCut: (_t, run) => run()
         },
-        rateLimits: rl,
-        launchEnv: () => ({
-          PATH: `${shimBin}:${process.env.PATH ?? ''}`,
-          OPENAI_BASE_URL: baseUrl,
-          ANTHROPIC_BASE_URL: baseUrl
-        }),
-        launchHome: async () => ({
-          variable: 'CODEX_HOME',
-          path: fixture.accounts[0].managedHomePath
-        }),
-        transcript: async () => fixture.transcriptPath,
-        canPrepare: () => true,
-        select: async (id, beforeCommit) => {
-          beforeCommit(() => true)
-          await rl.refreshForCodexAccountChange('a', undefined, { skipFetch: true })
-          await rl.refreshForClaudeAccountChange('a', undefined, { skipFetch: true })
-          await rl.refreshForAntigravityAccountChange(undefined, { skipFetch: true })
-          return { activeAccountId: id }
-        },
-        now: () => NOW
+        {
+          lane: MANAGED_ACCOUNT_LANES.codex,
+          settings: () => settings,
+          saveState: (patch) => {
+            settings = { ...settings, ...patch }
+          },
+          rateLimits: rl,
+          launchEnv: () => ({
+            PATH: `${shimBin}:${process.env.PATH ?? ''}`,
+            OPENAI_BASE_URL: baseUrl,
+            ANTHROPIC_BASE_URL: baseUrl
+          }),
+          launchHome: async () => ({
+            variable: 'CODEX_HOME',
+            path: fixture.accounts[0].managedHomePath
+          }),
+          transcript: async () => fixture.transcriptPath,
+          canPrepare: () => true,
+          select: vi.fn(),
+          now,
+          ...over
+        }
+      )
+    const moved = await runBanSwitch('turn-ban', () => NOW, {
+      select: async (id, beforeCommit) => {
+        beforeCommit(() => true)
+        await rl.refreshForCodexAccountChange('a', undefined, { skipFetch: true })
+        await rl.refreshForClaudeAccountChange('a', undefined, { skipFetch: true })
+        await rl.refreshForAntigravityAccountChange(undefined, { skipFetch: true })
+        return { activeAccountId: id }
       }
-    )
+    })
     expect(moved).toMatchObject({ movedTo: 'b@example.test' })
     expect(httpHits).toBe(0)
     expect(() => readFileSync(shimLog, 'utf8')).toThrow()
@@ -601,21 +614,9 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
     expect(codexFetch).not.toHaveBeenCalled()
     expect(claudeFetch).not.toHaveBeenCalled()
     expect(agyFetch).not.toHaveBeenCalled()
-    const supersededResult = await switchAccountAfterLimit(
-      {
-        provider: 'codex',
-        cuts: [makeCut(fixture.accounts[0].managedHomePath, 'turn-manual-race', NOW + 1_000)],
-        isCurrent: () => true,
-        commitAtCut: (_t, run) => run()
-      },
-      {
-        lane: MANAGED_ACCOUNT_LANES.codex,
-        settings: () => settings,
-        saveState: (patch) => {
-          settings = { ...settings, ...patch }
-        },
-        rateLimits: rl,
-        launchEnv: () => ({}),
+    // Manual pick during local resolution supersedes automatic switch.
+    expect(
+      await runBanSwitch('turn-manual-race', () => NOW + 1_000, {
         launchHome: async () => {
           settings = {
             ...settings,
@@ -623,16 +624,34 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
             activeCodexManagedAccountIdsByRuntime: { host: 'c', wsl: {} }
           }
           return { variable: 'CODEX_HOME', path: fixture.accounts[0].managedHomePath }
-        },
-        transcript: async () => fixture.transcriptPath,
-        canPrepare: () => true,
-        select: vi.fn(),
-        now: () => NOW + 1_000
-      }
-    )
-    expect(supersededResult).toBeUndefined()
+        }
+      })
+    ).toBeUndefined()
     expect(settings.activeCodexManagedAccountId).toBe('c')
+    // Non-awaitFetch Antigravity account change returns immediately even if fetch hangs.
+    agyFetch.mockImplementationOnce(() => new Promise(() => {}))
+    await rl.refreshForAntigravityAccountChange(undefined)
+    // Late rejection after select timeout rolls back persisted cooldowns.
+    let rejectLateSelect!: (err: Error) => void
+    let clockNow = NOW + 2_000
+    settings = makeCodexFixture(root, ['a', 'b', 'c']).settings
+    expect(
+      await runBanSwitch('turn-late-reject', () => clockNow, {
+        select: (_id, beforeCommit) => {
+          beforeCommit(() => true)
+          clockNow += 20_000
+          return new Promise((_res, rej) => {
+            rejectLateSelect = rej
+          })
+        }
+      })
+    ).toBeUndefined()
+    expect(settings.accountCooldowns?.codex?.a).toBeGreaterThan(NOW)
+    rejectLateSelect(new Error('late pre-publish failure'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settings.accountCooldowns?.codex?.a).toBeUndefined()
   } finally {
+    rl.stop()
     server.close()
     rmSync(root, { recursive: true, force: true })
   }

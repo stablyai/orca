@@ -246,7 +246,7 @@ export async function switchAccountAfterLimit(
     const sourceKey = onward ? undefined : hostCooldownAccountKey(provider, id, covered)
     const resetAt = onward ? 0 : Math.max(0, ...affected.map((e) => cutCooldownResetAt(e.cut, now)))
     return await commitAtCut(trigger, async () => {
-      if (!current()) {
+      if (!current() || deps.now() >= deadlineAt) {
         return
       }
       const rec = createManagedRollbackRecorder(
@@ -260,26 +260,26 @@ export async function switchAccountAfterLimit(
         superseded
       )
       let [moved, settled] = [false, false]
+      const sameHost = () => deps.lane.hostId(deps.settings()) === id
       let selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined
       try {
         selectP = deps.select(next.candidate.id, rec.beforeCommit)
-        const selected = selectP
-          ? await boundedSwitchAwait(selectP, deadlineAt, deps.now)
-          : undefined
+        const sel = selectP ? await boundedSwitchAwait(selectP, deadlineAt, deps.now) : undefined
         settled = true
-        moved = selected?.activeAccountId === next.candidate.id
-        return moved
-          ? {
-              ...trigger,
-              ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
-              movedTo: next.candidate.label,
-              ...(onwardHop !== undefined ? { hop: onwardHop } : {}),
-              handled: affected
-            }
-          : undefined
+        moved = sel?.activeAccountId === next.candidate.id
+        if (!moved) {
+          return undefined
+        }
+        return {
+          ...trigger,
+          ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
+          movedTo: next.candidate.label,
+          ...(onwardHop !== undefined ? { hop: onwardHop } : {}),
+          handled: affected
+        }
       } catch (error) {
         if (error === SWITCH_BOUNDED_TIMEOUT) {
-          void selectP?.catch(() => {})
+          rec.watchTimeout(selectP, next.candidate.id, sameHost)
           return undefined
         }
         settled = true
@@ -288,7 +288,7 @@ export async function switchAccountAfterLimit(
         }
         return undefined
       } finally {
-        if (settled && !moved && deps.lane.hostId(deps.settings()) === id) {
+        if (settled && !moved && sameHost()) {
           rec.rollback()
         }
       }

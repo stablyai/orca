@@ -22,7 +22,8 @@ import type {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
-  isOnwardSwitchCutEligible
+  isOnwardSwitchCutEligible,
+  onTimedOutSelect
 } from './automatic-switch-onward'
 
 export function buildOnwardSwitchCut(
@@ -245,7 +246,15 @@ export function createManagedRollbackRecorder(
   },
   current: () => boolean,
   superseded: Error
-): { beforeCommit: (stillIdle: () => boolean) => void; rollback: () => void } {
+): {
+  beforeCommit: (stillIdle: () => boolean) => void
+  rollback: () => void
+  watchTimeout: (
+    selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined,
+    expectedId: string,
+    sameHost: () => boolean
+  ) => void
+} {
   let undo: (() => void) | undefined
   return {
     beforeCommit: (stillIdle) => {
@@ -270,6 +279,12 @@ export function createManagedRollbackRecorder(
         }
       }
     },
-    rollback: () => undo?.()
+    rollback: () => undo?.(),
+    watchTimeout: (selectP, expectedId, sameHost) =>
+      onTimedOutSelect(selectP, expectedId, (ok) => {
+        if (!ok && sameHost()) {
+          undo?.()
+        }
+      })
   }
 }

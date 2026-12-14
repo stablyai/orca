@@ -33,6 +33,7 @@ export async function boundedSwitchAwait<T>(
 ): Promise<T> {
   const ms = deadlineAt - now()
   if (ms <= 0) {
+    void promise.catch(() => {})
     throw onTimeout
   }
   const r = await withTimeoutResult(
@@ -49,6 +50,19 @@ export async function boundedSwitchAwait<T>(
     throw r.value.e
   }
   return r.value.v
+}
+
+export function onTimedOutSelect<T extends { activeAccountId: string | null } | undefined>(
+  promise: Promise<T> | undefined,
+  expectedId: string,
+  onSettled: (committed: boolean, error?: unknown) => void | Promise<void>
+): void {
+  void promise
+    ?.then(
+      (v) => onSettled(v?.activeAccountId === expectedId),
+      (e: unknown) => onSettled(false, e)
+    )
+    .catch(() => {})
 }
 
 const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`

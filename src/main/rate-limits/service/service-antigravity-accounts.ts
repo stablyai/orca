@@ -140,18 +140,12 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
         : (previous?.usageMetadata?.account?.id ?? null)
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.antigravitySnapshotGeneration += 1
-    const generation = this.antigravityFetchGeneration
-    const snapshotGeneration = this.antigravitySnapshotGeneration
+    const generation = (this.antigravityFetchGeneration += 1)
+    const snapshotGeneration = (this.antigravitySnapshotGeneration += 1)
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const enabled = this.isProviderUsageEnabled('antigravity')
-    const nextAgy = options?.skipFetch
-      ? enabled
-        ? null
-        : providerDisabledUsageSnapshot('antigravity')
-      : this.pendingAntigravitySnapshot(enabled)
+    const nextAgy = enabled && options?.skipFetch ? null : this.pendingAntigravitySnapshot(enabled)
     this.updateState({ ...this.state, antigravity: nextAgy })
     const stillOwnsTarget = (): boolean =>
       generation === this.antigravityFetchGeneration &&
@@ -172,7 +166,11 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       this.updateState({ ...this.state, antigravity: providerDisabledUsageSnapshot('antigravity') })
     } else if (!options?.skipFetch) {
       const p = this.fetchAntigravityOnly({ force: true })
-      await (options?.awaitFetch ? p : p.catch(() => {}))
+      if (options?.awaitFetch) {
+        await p
+      } else {
+        void p.catch(() => {})
+      }
     }
     return this.getState()
   }

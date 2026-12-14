@@ -32,6 +32,8 @@ import {
 } from './automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
@@ -252,5 +254,58 @@ export async function restoreAgySwitchOnFailure(
   if (patch) {
     deps.saveState(patch)
     await deps.flushState()
+  }
+}
+
+export function settleAgyTimedOutSelect(
+  selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined,
+  accountId: string,
+  getState: () => {
+    beforeState: AccountSwitchSettings | undefined
+    recorded: AccountSwitchStatePatch | undefined
+    releaseWrite: (() => void) | undefined
+  },
+  isPrePublish: (error: unknown) => boolean,
+  deps: Parameters<typeof restoreAgySwitchOnFailure>[0]
+): void {
+  void selectP
+    ?.then(
+      (s): { ok: boolean; err: unknown } => ({
+        ok: s?.activeAccountId === accountId,
+        err: undefined
+      }),
+      (err: unknown): { ok: boolean; err: unknown } => ({ ok: false, err })
+    )
+    .then(async ({ ok, err }) => {
+      const { beforeState, recorded, releaseWrite } = getState()
+      releaseWrite?.()
+      await restoreAgySwitchOnFailure(
+        deps,
+        beforeState,
+        recorded,
+        !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
+      )
+    })
+    .catch(() => {})
+}
+
+export function buildAgySwitchOutcome(
+  trigger: AutomaticAccountSwitchCut,
+  movedTo: string,
+  handledIds: readonly string[],
+  reasons: readonly AutomaticAccountSwitchSkip[],
+  eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[],
+  onwardMeta: { label?: string; hop?: number } | undefined
+): AutomaticAccountSwitchResult {
+  const handledSet = new Set(handledIds)
+  const skippedReasons = reasons.filter((e) => !handledSet.has(agyCutId(e.cut)))
+  return {
+    ...trigger,
+    ...(onwardMeta ? { movedFrom: onwardMeta.label, hop: onwardMeta.hop } : {}),
+    movedTo,
+    handled: onwardMeta
+      ? [trigger]
+      : eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    ...(skippedReasons.length ? { skippedReasons } : {})
   }
 }
