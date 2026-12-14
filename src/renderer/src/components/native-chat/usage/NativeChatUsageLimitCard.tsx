@@ -61,7 +61,7 @@ function UsageLimitFocusSlot({
       ref={ref}
       className={
         labeled
-          ? 'flex min-w-0 @max-[360px]:order-last @max-[360px]:basis-full @max-[360px]:pl-[22px]'
+          ? 'flex min-w-0 @max-[360px]:order-last @max-[360px]:basis-full @max-[360px]:pl-4'
           : 'flex shrink-0 items-center gap-0.5'
       }
       onFocus={() => {
@@ -311,7 +311,7 @@ export function NativeChatUsageLimitCard({
     <NativeChatDockJoinedCardFrame data-native-chat-usage-card="">
       <div
         data-labeled={labeled}
-        className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5 @max-[360px]:data-[labeled=true]:flex-wrap"
+        className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5 @max-[360px]:data-[labeled=true]:flex-wrap @max-[360px]:data-[labeled=true]:gap-y-0.5"
       >
         {phase === 'ready' ? (
           <Check aria-hidden="true" className="size-3.5 shrink-0 text-status-success" />
