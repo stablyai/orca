@@ -110,7 +110,8 @@ async function observeChatProgram(
       if (
         await isActiveVersionManagerShimCandidate(command, {
           env,
-          cwd: cwd ?? env.HOME ?? env.USERPROFILE ?? homedir()
+          cwd: cwd ?? env.HOME ?? env.USERPROFILE ?? homedir(),
+          useCachedOnly: cachedOnly
         })
       ) {
         return 'available'
