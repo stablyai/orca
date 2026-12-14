@@ -9,8 +9,8 @@ import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
-// Why: patch-id reads only plain patches, and a user's diff.external or color.ui=always replaces them.
-const PATCH_TEXT_ARGS = ['--no-ext-diff', '--no-color']
+// Why: patch-id reads only plain patches, and a user's diff.external, textconv or color.ui=always replaces them.
+const PATCH_TEXT_ARGS = ['--no-ext-diff', '--no-textconv', '--no-color']
 
 /** Null when Git could not count them. */
 async function countBranchOnlyMergeCommits(
