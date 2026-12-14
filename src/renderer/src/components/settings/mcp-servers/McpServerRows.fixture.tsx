@@ -1,3 +1,4 @@
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { McpDiscoveredRow, McpKeyMissingRow, McpServerListRow } from './McpServerRows'
 
@@ -71,6 +72,36 @@ export const lostCredentials = defineFixture({
         />
       </div>
       <McpKeyMissingRow onEnterKey={() => {}} />
+    </div>
+  )
+})
+
+export const duplicateCommands = defineFixture({
+  interact: async () => {
+    await setRendererUiLanguage('en')
+  },
+  width: 720,
+  render: () => (
+    <div className="settings-view-shell bg-background p-6">
+      <div className="divide-y divide-border rounded-xl border border-border bg-card/50 px-4">
+        <McpServerListRow
+          name="docs-search"
+          matchingProcesses={4}
+          detail="node /tools/docs-search.js"
+          line="node /tools/docs-search.js"
+          status={null}
+          summary="All agents · All workspaces"
+          onOpen={() => {}}
+        />
+        <McpServerListRow
+          name="linear"
+          detail="https://mcp.linear.app/mcp"
+          line="mcp.linear.app"
+          status={null}
+          summary="All agents · All workspaces"
+          onOpen={() => {}}
+        />
+      </div>
     </div>
   )
 })

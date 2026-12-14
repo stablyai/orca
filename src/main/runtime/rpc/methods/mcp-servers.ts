@@ -1,5 +1,7 @@
 // mcpServers.*: the host's own MCP server list, for any of the user's clients. Every change tells
 // the other clients to re-read.
+import { readMcpListWithCounts } from '../../../mcp-servers/mcp-process-counts'
+import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import { join } from 'node:path'
 import type { McpServer } from '../../../../shared/mcp-servers/mcp-servers'
 import {
@@ -95,9 +97,12 @@ export const MCP_SERVER_METHODS = [
     name: 'mcpServers.list',
     ...notShared('workspace'),
     params: McpServersList,
-    handler: (_params, context) =>
+    handler: (params, context) =>
       onHost(context, async () => {
-        const list = withMcpAgentProblems(await readMcpHostList())
+        const withCounts = params.includeProcessCounts && isPersonRpcCaller(context)
+        const list = withMcpAgentProblems(
+          await (withCounts ? readMcpListWithCounts() : readMcpHostList())
+        )
         const projectBoundBotHomeKeys = listProjectBoundBotHomeKeys(context.runtime)
         return projectBoundBotHomeKeys.length > 0 ? { ...list, projectBoundBotHomeKeys } : list
       })

@@ -78,8 +78,11 @@ async function change<T>(
 
 const served = (server: { server: McpServerView }): McpServerView => server.server
 
-export function readMcpServerList(target: RuntimeClientTarget): Promise<McpServerList> {
-  return call(target, 'list')
+export function readMcpServerList(
+  target: RuntimeClientTarget,
+  includeProcessCounts = false
+): Promise<McpServerList> {
+  return call(target, 'list', includeProcessCounts ? { includeProcessCounts: true } : {})
 }
 
 /** Servers set up in the host's agents; none from a host that can't look yet. */

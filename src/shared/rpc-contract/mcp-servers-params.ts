@@ -17,7 +17,9 @@ const ServerName = lazyZodSchema(() =>
   z.string().regex(BOT_TOOL_NAME_PATTERN, 'A server name is letters, digits, - and _')
 )
 
-export const McpServersList = lazyZodSchema(() => z.object({}))
+export const McpServersList = lazyZodSchema(() =>
+  z.object({ includeProcessCounts: z.boolean().optional() })
+)
 
 // A server's URL or start command, an mcpServers block, or `claude/codex mcp add` lines.
 const PasteSource = lazyZodSchema(() =>

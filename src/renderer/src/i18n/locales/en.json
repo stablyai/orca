@@ -2788,7 +2788,8 @@
       },
       "shared": {
         "title": "Share one process across agents",
-        "line": "Uses less memory. The server runs outside the workspace folder."
+        "line": "Uses less memory. The server runs outside the workspace folder.",
+        "matchingProcesses": "{{total}} matching processes. Open to review sharing across agents."
       },
       "status": {
         "needsSignIn": "Needs sign-in",

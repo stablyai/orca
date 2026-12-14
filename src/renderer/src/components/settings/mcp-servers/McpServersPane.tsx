@@ -119,6 +119,11 @@ export function McpServersPane({
         detail={server.detail}
         line={line}
         status={mcpServerStatus(server, problems[server.id], hostName, t)}
+        matchingProcesses={
+          server.plugin || server.sharedProcess || server.transport !== 'command'
+            ? undefined
+            : server.matchingProcesses
+        }
         summary={summary(server)}
         onOpen={() => onOpenServer(server.id, title)}
         onSignIn={

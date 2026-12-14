@@ -128,6 +128,8 @@ export type McpServer = {
   workspaces: McpServerWorkspaces
   /** A command server Orca runs once for every agent instead of once per session. */
   sharedProcess: boolean
+  /** A point-in-time hint from hosts that can attribute multiple direct child processes. */
+  matchingProcesses?: number
   /** Present on a server a plugin adds: its settings are the plugin's, and it goes with the plugin. */
   plugin?: { key: string; name: string }
 }
