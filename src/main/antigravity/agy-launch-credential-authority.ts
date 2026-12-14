@@ -1,6 +1,7 @@
 // Saved Antigravity accounts swap the host's own agy login: the one in the host's home, in the
 // host's credential store. A launch whose environment points agy elsewhere (another home, the file
-// store instead of the keyring, another Secret Service) reads a login no saved account names.
+// store instead of the keyring, another Secret Service, unified sign-in turned on or off) reads a
+// login no saved account names.
 // Only a provable difference counts: a launch wrongly called foreign stops following switches.
 
 import { realpath as realpathAsync } from 'node:fs/promises'
@@ -11,6 +12,7 @@ import {
   forcesAntigravityFileStore
 } from './native-file-credentials'
 import { envValue } from './antigravity-chat-credential'
+import { antigravityUnifiedLoginEnabled } from './native-credential-slot'
 
 /** A launch reads agy's login from another home or credential store than the host's own. */
 export class AgyForeignCredentialAuthority extends Error {
@@ -131,7 +133,11 @@ export async function agyLaunchIsForeign(
     return true
   }
   const [fileStore, hostFileStore] = await Promise.all([usesFileStore(env), usesFileStore(hostEnv)])
-  if (fileStore !== hostFileStore) {
+  if (
+    fileStore !== hostFileStore ||
+    antigravityUnifiedLoginEnabled(env, platform) !==
+      antigravityUnifiedLoginEnabled(hostEnv, platform)
+  ) {
     return true
   }
   // Both on the keyring: another session bus is another Secret Service, holding another login.

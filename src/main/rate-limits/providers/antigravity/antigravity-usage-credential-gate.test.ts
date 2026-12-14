@@ -1,14 +1,18 @@
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeLinuxCredentials from '../../../antigravity/native-linux-credentials'
+import { antigravityUsesFileStoreAsync } from '../../../antigravity/native-file-credentials'
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
 import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
+import type { WslResult } from '../../../wsl/execution/wsl-runner'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
+import { checkWslAntigravityUsageCredentials } from './antigravity-usage-credential-gate'
 
 vi.mock('../../../antigravity/native-file-credentials', () => ({
   antigravityUsesFileStoreAsync: vi.fn(async () => false)
@@ -74,8 +78,83 @@ it('skips spawning agy on Linux with missing secret-tool guidance (not locked-ke
   }
 })
 
+describe.skipIf(process.platform === 'win32')('which login slot agy reads', () => {
+  let home: string
+  const root = () => path.join(home, '.gemini', 'antigravity-cli')
+  const write = (name: string) => writeFile(path.join(root(), name), '{}', { mode: 0o600 })
+  beforeEach(async () => {
+    home = await mkdtemp(path.join(tmpdir(), 'agy-slot-gate-'))
+    await mkdir(root(), { recursive: true })
+  })
+  afterEach(async () => {
+    vi.mocked(antigravityUsesFileStoreAsync).mockResolvedValue(false)
+    await rm(home, { recursive: true, force: true })
+  })
+
+  it('follows the unified session flag on a file-store host and never an orphaned unified login', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    vi.mocked(antigravityUsesFileStoreAsync).mockResolvedValue(true)
+    const presence = () =>
+      agyCredentialPresence(home, {
+        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+        trustKeyringFallbackMarker: false,
+        requireConfirmedCredentials: true
+      })
+
+    await write('antigravity-oauth-token-unified')
+    expect(await presence()).toBe('absent')
+
+    await write('antigravity-oauth-token-unified-session')
+    expect(await presence()).toBe('present')
+    expect(
+      await agyCredentialPresence(home, {
+        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', AGY_UNIFIED_LOGIN: '0' },
+        requireConfirmedCredentials: true
+      })
+    ).toBe('absent')
+  })
+
+  it('reports a flag it cannot read as locked even while a keyring fallback marker is trusted', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    await mkdir(path.join(root(), 'cache'))
+    await writeFile(path.join(root(), 'cache', 'antigravity-keyring-unavailable'), '')
+    const flag = path.join(home, '.gemini', 'antigravity-unified-session')
+    await symlink(flag, flag)
+
+    expect(await agyCredentialPresence(home, { env: {} })).toBe('locked')
+  })
+
+  it('checks the login file the WSL guest flag selects', async () => {
+    const check = (env: Record<string, string> = {}) =>
+      checkWslAntigravityUsageCredentials({
+        distro: 'Ubuntu',
+        wslLabel: 'WSL (Ubuntu)',
+        now: () => 0,
+        runWsl: async (spec): Promise<WslResult> => ({
+          code: spawnSync('sh', ['-c', spec.script ?? ''], { env: { HOME: home, ...env } }).status,
+          stdout: '',
+          stderr: '',
+          timedOut: false,
+          environmentResolved: true
+        })
+      })
+
+    await write('antigravity-oauth-token-unified')
+    expect((await check())?.usageMetadata?.failureKind).toBe('missing-credentials')
+
+    await write('antigravity-oauth-token-unified-session')
+    expect(await check()).toBeNull()
+
+    // With AGY_UNIFIED_LOGIN=0 reaching WSL, agy uses legacy even while the flag file exists.
+    await rm(path.join(root(), 'antigravity-oauth-token-unified'))
+    await write('antigravity-oauth-token')
+    expect((await check())?.usageMetadata?.failureKind).toBe('missing-credentials')
+    expect(await check({ AGY_UNIFIED_LOGIN: '0' })).toBeNull()
+  })
+})
+
 it.skipIf(process.platform === 'win32')(
-  'terminates a real slow host credential subprocess immediately when the fetch AbortSignal fires',
+  'cancels the refresh while a real host credential subprocess is still running',
   async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     const root = await mkdtemp(path.join(tmpdir(), 'agy-host-abort-'))
@@ -109,9 +188,13 @@ it.skipIf(process.platform === 'win32')(
         }
       })
 
-      await vi.waitFor(async () => {
-        await expect(stat(markerFile)).resolves.toBeDefined()
-      })
+      // Bounds only how long the fake gdbus may take to start on a loaded machine.
+      await vi.waitFor(
+        async () => {
+          await expect(stat(markerFile)).resolves.toBeDefined()
+        },
+        { timeout: 5_000 }
+      )
       controller.abort()
 
       const limits = await pending

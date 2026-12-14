@@ -9,6 +9,7 @@ import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-mode
 import { agentModelCatalogStore as store } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { parseAgyModelListing } from '../../../../antigravity/antigravity-model-listing'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import {
   antigravityAgySignIn,
   lastAntigravityAgySignedOut,
@@ -79,6 +80,25 @@ vi.mock('../../../../antigravity/antigravity-chat-api-key', () => ({
 vi.mock('../../../../antigravity/native-account-host', async (original) => ({
   ...(await original<object>()),
   getAntigravityAccountService: async (target: { runtime: string }) => agy.get(target.runtime)
+}))
+const signInLaunch = vi.hoisted(() => {
+  const env: Record<string, string> = {}
+  const spawn = vi.fn(() => {
+    throw new Error('agy must not start')
+  })
+  return { env, spawn }
+})
+vi.mock('../../../../acp/launch/acp-launch-command', async (original) => ({
+  ...(await original<object>()),
+  acpHostBackendInput: async () => ({
+    command: '/usr/local/bin/agy',
+    env: signInLaunch.env,
+    envToDelete: []
+  })
+}))
+vi.mock('@orca/process-host', async (original) => ({
+  ...(await original<object>()),
+  spawnProcess: signInLaunch.spawn
 }))
 const { ANTIGRAVITY_ACCOUNT_METHODS } = await import('./antigravity-accounts')
 
@@ -638,5 +658,50 @@ it('list after an outside login change marks the new account active with one for
     expect(fetchMock).toHaveBeenCalledTimes(1)
   } finally {
     rateLimits.stop()
+  }
+})
+
+it('refuses to add an account whose agy login would land in another slot than the host reads', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const start = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityChatSignInStart'
+  )!
+  if ('stream' in start) {
+    throw new Error('sign-in start streams')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sign-in host reads only settings from the runtime store before agy would start.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => ({}) })
+  } as unknown as RpcContext['runtime']
+  vi.stubEnv('AGY_UNIFIED_LOGIN', '')
+  const changeAccount = async (env: Record<string, string>) => {
+    await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+    signInLaunch.env = env
+    await start.handler({ intent: 'changeAccount' }, { ...context, runtime })
+    await vi.waitFor(() =>
+      expect(antigravityChatSignIn.get().value.flow).toMatchObject({ phase: 'failed' })
+    )
+    return antigravityChatSignIn.get().value.flow?.error
+  }
+  // The host's own store and bus; no home, so only the unified switch can tell them apart.
+  const hostEnv = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined && !['HOME', 'USERPROFILE'].includes(entry[0].toUpperCase())
+    )
+  )
+  try {
+    expect(await changeAccount({ ...hostEnv, AGY_UNIFIED_LOGIN: '0' })).toContain(
+      'different credential authority'
+    )
+    expect(signInLaunch.spawn).not.toHaveBeenCalled()
+
+    // The same launch with unified sign-in as the host has it gets as far as starting agy.
+    expect(await changeAccount(hostEnv)).toBe('agy must not start')
+    expect(signInLaunch.spawn).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllEnvs()
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   }
 })

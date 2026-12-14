@@ -1,6 +1,8 @@
-import { chmod, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { EventEmitter } from 'node:events'
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as AppEnvironment from '../../shared/app-lifecycle/app-environment'
 import type { AntigravityKeychainRevision } from './native-macos-credentials'
@@ -15,6 +17,10 @@ import {
   type AgySharedServerRetireScope
 } from './agy-direct-login-revision'
 import { antigravityChatSignIn } from './antigravity-chat-account'
+import {
+  antigravitySignInHoldsNativeLogin,
+  startAntigravityChatSignIn
+} from './antigravity-chat-sign-in'
 import { antigravityHostCatalogFingerprints } from './antigravity-host-acp'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
@@ -25,13 +31,51 @@ const state = vi.hoisted(
   (): {
     home: string
     forceFileStore: boolean
+    keyringBypassed: boolean
     keychainRevision: AntigravityKeychainRevision | null | undefined | 'throw'
+    keyring: Partial<Record<'legacy' | 'unified', string>> | 'locked'
+    signInHoldReads: number
+    agy: unknown
+    spawns: number
   } => ({
     home: '',
     forceFileStore: true,
-    keychainRevision: undefined
+    keyringBypassed: true,
+    keychainRevision: undefined,
+    keyring: {},
+    signInHoldReads: 0,
+    agy: undefined,
+    spawns: 0
   })
 )
+
+const readKeyring = async (slot: 'legacy' | 'unified') => {
+  if (state.keyring === 'locked') {
+    throw new Error('The Antigravity Linux keyring could not be accessed.')
+  }
+  const { parseAntigravityNativeCredential } = await import('./native-credential-codec')
+  const raw = state.keyring[slot]
+  return raw ? parseAntigravityNativeCredential(raw) : null
+}
+
+vi.mock('@orca/process-host', () => ({
+  spawnProcess: () => {
+    state.spawns += 1
+    return state.agy
+  }
+}))
+
+// Counts the watch asking whether a sign-in holds agy's login, which it does only for a moved flag.
+vi.mock('./antigravity-chat-sign-in', async (original) => {
+  const actual = await original<{ antigravitySignInReleased: () => Promise<void> | null }>()
+  return {
+    ...actual,
+    antigravitySignInReleased: () => {
+      state.signInHoldReads += 1
+      return actual.antigravitySignInReleased()
+    }
+  }
+})
 
 vi.mock('../../shared/app-lifecycle/app-environment', async (original) => {
   const actual = await original<typeof AppEnvironment>()
@@ -48,12 +92,29 @@ vi.mock('../../shared/app-lifecycle/app-environment', async (original) => {
 
 vi.mock('./native-windows-credentials', async (original) => ({
   ...(await original<object>()),
-  getAntigravityWindowsHome: () => state.home
+  getAntigravityWindowsHome: () => state.home,
+  readAntigravityWindowsCredential: (target: string) =>
+    readKeyring(target === 'gemini:antigravity-unified' ? 'unified' : 'legacy')
 }))
 
-vi.mock('./native-file-credentials', async (original) => ({
+vi.mock('./native-file-credentials', async (original) => {
+  const actual = await original<{ readAntigravityCredentialFile: (path: string) => unknown }>()
+  return {
+    ...actual,
+    forcesAntigravityFileStore: () => state.forceFileStore,
+    antigravityUsesFileStoreAsync: async () => state.keyringBypassed,
+    // The Windows private-file read checks owner ACLs this host can't have.
+    readAntigravityCredentialFile: (path: string) =>
+      process.platform === 'win32'
+        ? readFile(path, 'utf8')
+        : actual.readAntigravityCredentialFile(path)
+  }
+})
+
+vi.mock('./native-linux-credentials', async (original) => ({
   ...(await original<object>()),
-  forcesAntigravityFileStore: () => state.forceFileStore
+  readAntigravityLinuxCredential: (options?: { slot?: 'legacy' | 'unified' }) =>
+    readKeyring(options?.slot ?? 'legacy')
 }))
 
 vi.mock('./native-macos-credentials', async (original) => ({
@@ -115,7 +176,10 @@ beforeEach(async () => {
   tempHome = await mkdtemp(join(tmpdir(), 'agy-login-watch-'))
   state.home = tempHome
   state.forceFileStore = true
+  state.keyringBypassed = true
   state.keychainRevision = null
+  state.keyring = {}
+  state.signInHoldReads = 0
   await mkdir(join(tempHome, '.gemini', 'antigravity-cli'), { recursive: true })
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   resetAgyDirectLoginRevisionForTesting()
@@ -229,7 +293,7 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   const stores = agyLoginStores(tempHome)
   const fileStore = stores.find((s) => !s.keychain)!
   const keychainStore = stores.find((s) => s.keychain)!
-  const tokenPath = join(fileStore.dir, fileStore.file)
+  const tokenPath = join(fileStore.dir, 'antigravity-oauth-token')
 
   const readBoth = async () => {
     const snapshots = new Map([
@@ -401,7 +465,7 @@ it('forces one bump on in-app macOS keychain sign-in even when cdat is unchanged
     await follow.ready
     expect(agyDirectLoginRevision()).toBe(0)
 
-    // In-app `agy acp --login` uses `add-generic-password -U`, updating mdat while keeping cdat.
+    // In-app `agy login` uses `add-generic-password -U`, updating mdat while keeping cdat.
     state.keychainRevision = {
       fingerprint: 'fp-b1',
       createdAt: '20261202100000Z',
@@ -553,3 +617,279 @@ it('does not bump directLoginRevision for external writes while an Orca saved ac
     follow.release()
   }
 })
+
+it('follows the login slot the unified session flag selects in the file store, not an orphan unified token', async () => {
+  const dir = join(tempHome, '.gemini', 'antigravity-cli')
+  await writePrivateToken(
+    join(dir, 'antigravity-oauth-token'),
+    tokenPayload({ accessToken: 'tok-a', refreshToken: 'ref-a', subject: 'acct-a' })
+  )
+  // Orphaned until the flag selects it: the baseline stays agy's legacy login.
+  await writePrivateToken(
+    join(dir, 'antigravity-oauth-token-unified'),
+    tokenPayload({ accessToken: 'tok-b', refreshToken: 'ref-b', subject: 'acct-b' })
+  )
+  const follow = followAgyLoginChanges(() => {})
+  try {
+    await follow.ready
+    expect(agyDirectLoginRevision()).toBe(0)
+
+    await writeFile(join(dir, 'antigravity-oauth-token-unified-session'), '')
+    await vi.waitFor(() => expect(agyDirectLoginRevision()).toBe(1), { timeout: 3_000 })
+    const [fileStore] = agyLoginStores(tempHome)
+    const snapshot = await readAgyLoginStoreSnapshot(fileStore!)
+    expect(snapshot.contents.startsWith('unified:')).toBe(true)
+    expect(snapshot.grantId?.startsWith('file:unified:')).toBe(true)
+
+    await rm(join(dir, 'antigravity-oauth-token-unified'))
+    expect(await readAgyLoginStoreSnapshot(fileStore!)).toEqual({
+      contents: 'none',
+      grantId: null,
+      readable: true,
+      uncertain: false
+    })
+  } finally {
+    follow.release()
+  }
+})
+
+const desktopFlag = () => join(tempHome, '.gemini', 'antigravity-unified-session')
+const loginA = () =>
+  tokenPayload({ accessToken: 'tok-a', refreshToken: 'ref-a', subject: 'acct-a' })
+const loginB = () =>
+  tokenPayload({ accessToken: 'tok-b', refreshToken: 'ref-b', subject: 'acct-b' })
+
+/** A Linux or Windows desktop whose logins live only in the keyring, which no watched store shows. */
+function onDesktopKeyring(platform: NodeJS.Platform): () => number[] {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+  state.forceFileStore = false
+  state.keyringBypassed = false
+  let notified = 0
+  const follow = followAgyLoginChanges(() => {
+    notified += 1
+  })
+  watches.push(follow)
+  return () => [agyDirectLoginRevision(), agyDirectSharedServerRevision(), notified]
+}
+const watches: ReturnType<typeof followAgyLoginChanges>[] = []
+afterEach(async () => {
+  watches.splice(0).forEach((follow) => follow.release())
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+})
+
+it.each(['linux', 'win32'] as const)(
+  'on a %s desktop keyring, a moved flag counts a login only when the keyring item it selects holds one',
+  async (platform) => {
+    state.keyring = { unified: loginB() }
+    antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+    const retireScopes: AgySharedServerRetireScope[] = []
+    const stopRetire = onAgySharedServersRetire((scope) => retireScopes.push(scope))
+    const revisions = onDesktopKeyring(platform)
+    try {
+      await watches[0]!.ready
+      const [fingerprint] = antigravityHostCatalogFingerprints(tempHome)
+      agentModelCatalogStore.probeFailed(
+        fingerprint!,
+        'antigravity',
+        new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+      )
+      expect(revisions()).toEqual([0, 1, 0])
+
+      // Into the signed-in unified item: one login, and the stale sign-out and catalog failure clear.
+      await writeFile(desktopFlag(), '')
+      await vi.waitFor(() => expect(revisions()[2]).toBe(1), { timeout: 3_000 })
+      expect(revisions()).toEqual([1, 2, 1])
+      expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
+      expect(agentModelCatalogStore.failure(fingerprint!)).toBeNull()
+      expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+      const second = followAgyLoginChanges(() => {})
+      await second.ready
+      second.release()
+      expect(revisions()).toEqual([1, 2, 1])
+
+      // Into the empty legacy item is a sign-out: servers retire, no login counts, holds stay.
+      antigravityChatSignIn.set({ auth: 'signedIn', flow: null })
+      await rm(desktopFlag())
+      await vi.waitFor(() => expect(revisions()[2]).toBe(2), { timeout: 3_000 })
+      expect(revisions()).toEqual([1, 3, 2])
+      expect(retireScopes).toEqual(['direct', 'direct', 'direct'])
+      expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
+      expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+      expect(revisions()).toEqual([1, 3, 2])
+
+      // A locked keyring proves nothing: no login counts and the sign-out stays.
+      state.keyring = 'locked'
+      antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+      await writeFile(desktopFlag(), '')
+      await vi.waitFor(() => expect(revisions()[2]).toBe(3), { timeout: 3_000 })
+      expect(revisions()).toEqual([1, 3, 3])
+      expect(retireScopes).toHaveLength(3)
+      expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
+    } finally {
+      stopRetire()
+    }
+  }
+)
+
+/** Signs in through a fake `agy login` that moves the desktop flag before it exits, holding its
+ *  exit until the watch has read the move while the sign-in still holds agy's login. */
+async function signInMovingFlag(exitCode: number, revisions: () => number[]): Promise<void> {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    stdin: new PassThrough(),
+    kill: vi.fn()
+  })
+  state.agy = child
+  state.spawns = 0
+  startAntigravityChatSignIn(
+    {
+      agy: async () => ({ command: 'agy', env: {} }),
+      signedIn: async () => {
+        await reconcileAgyLoginWatchAfterInAppSignIn()
+      }
+    },
+    'client'
+  )
+  await vi.waitFor(() => expect(state.spawns).toBe(1))
+  await writeFile(desktopFlag(), '')
+  await vi.waitFor(() => expect(state.signInHoldReads).toBe(1), { timeout: 3_000 })
+  expect(antigravitySignInHoldsNativeLogin()).toBe(true)
+  expect(revisions()).toEqual([0, 1, 0])
+  child.emit('close', exitCode, null)
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+}
+
+it.each(['linux', 'win32'] as const)(
+  'on a %s desktop keyring, counts an in-app sign-in once when the watch sees its flag first, then the next switch',
+  async (platform) => {
+    state.keyring = { unified: loginB() }
+    const revisions = onDesktopKeyring(platform)
+    await watches[0]!.ready
+    await signInMovingFlag(0, revisions)
+    expect(agyDirectLoginRevision()).toBe(1)
+
+    // The sign-out to the empty legacy item is read only after the re-read the sign-in left.
+    const invalidation = antigravityChatSignIn.get().value.invalidation ?? 0
+    await rm(desktopFlag())
+    await vi.waitFor(
+      () => expect(antigravityChatSignIn.get().value.invalidation).toBe(invalidation + 1),
+      { timeout: 3_000 }
+    )
+    expect(revisions()).toEqual([1, 3, 1])
+
+    state.keyring = { legacy: loginA(), unified: loginB() }
+    await writeFile(desktopFlag(), '')
+    await vi.waitFor(() => expect(revisions()).toEqual([2, 4, 2]), { timeout: 3_000 })
+  }
+)
+
+it.each(['linux', 'win32'] as const)(
+  'on a %s desktop keyring, reports a flag a failed in-app sign-in moved once it lets go',
+  async (platform) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    state.keyring = { unified: loginB() }
+    const revisions = onDesktopKeyring(platform)
+    await watches[0]!.ready
+    await signInMovingFlag(1, revisions)
+    await vi.waitFor(() => expect(revisions()).toEqual([1, 2, 1]), { timeout: 3_000 })
+  }
+)
+
+const unifiedFile = () =>
+  join(tempHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified')
+const loginC = () =>
+  tokenPayload({ accessToken: 'tok-c', refreshToken: 'ref-c', subject: 'acct-c' })
+
+it.each(['linux', 'win32'] as const)(
+  'on a %s desktop keyring, a fallback file behind a locked keyring item counts as no login until the item reads empty',
+  async (platform) => {
+    await writePrivateToken(unifiedFile(), loginC())
+    state.keyring = 'locked'
+    antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+    const revisions = onDesktopKeyring(platform)
+    await watches[0]!.ready
+    const [fingerprint] = antigravityHostCatalogFingerprints(tempHome)
+    agentModelCatalogStore.probeFailed(
+      fingerprint!,
+      'antigravity',
+      new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+    )
+    await writeFile(desktopFlag(), '')
+    await vi.waitFor(() => expect(revisions()[2]).toBe(1), { timeout: 3_000 })
+    expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+    const second = followAgyLoginChanges(() => {})
+    await second.ready
+    second.release()
+    expect(revisions()).toEqual([0, 1, 1])
+    expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
+    expect(agentModelCatalogStore.failure(fingerprint!)).not.toBeNull()
+
+    // Once the item reads empty, agy falls back to the file, which then counts.
+    state.keyring = {}
+    await rm(desktopFlag())
+    await vi.waitFor(() => expect(revisions()[2]).toBe(2), { timeout: 3_000 })
+    await writeFile(desktopFlag(), '')
+    await vi.waitFor(() => expect(revisions()).toEqual([1, 3, 3]), { timeout: 3_000 })
+    expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
+
+    // Behind a locked item again, the file going is no sign-out from the login it counted.
+    const notified = async (count: number) =>
+      vi.waitFor(() => expect(revisions()[2]).toBe(count), { timeout: 3_000 })
+    state.keyring = 'locked'
+    await rm(desktopFlag())
+    await notified(4)
+    await writeFile(desktopFlag(), '')
+    await notified(5)
+    await rm(unifiedFile())
+    await notified(6)
+    expect(revisions()).toEqual([1, 3, 6])
+    expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+
+    // Behind an empty item, a file mid-write when the flag moves counts once agy finishes it.
+    state.keyring = {}
+    await rm(desktopFlag())
+    await notified(7)
+    await writePrivateToken(unifiedFile(), '{truncated')
+    await writeFile(desktopFlag(), '')
+    await notified(8)
+    await writePrivateToken(unifiedFile(), loginA())
+    await notified(9)
+    expect(revisions()).toEqual([2, 5, 9])
+  }
+)
+
+it.each(['linux', 'win32'] as const)(
+  'on a %s desktop keyring, counts an in-app sign-in once when its flag selects a fallback file the watch reads first, and never that file behind a signed-in item',
+  async (platform) => {
+    await writePrivateToken(unifiedFile(), loginC())
+    state.keyring = { unified: loginB() }
+    const revisions = onDesktopKeyring(platform)
+    await watches[0]!.ready
+    await signInMovingFlag(0, revisions)
+
+    // Restoring keyring masking on in-app sync keeps deleting the stale fallback file from signing out.
+    await rm(unifiedFile())
+    expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+    expect(revisions().slice(0, 2)).toEqual([1, 2])
+    await writePrivateToken(unifiedFile(), loginC())
+
+    // The sign-out to the empty legacy item is read only after the re-read the sign-in left.
+    const invalidation = antigravityChatSignIn.get().value.invalidation ?? 0
+    await rm(desktopFlag())
+    await vi.waitFor(
+      () => expect(antigravityChatSignIn.get().value.invalidation).toBe(invalidation + 1),
+      { timeout: 3_000 }
+    )
+    expect(revisions()).toEqual([1, 3, 1])
+    await writeFile(desktopFlag(), '')
+    await vi.waitFor(() => expect(revisions()).toEqual([2, 4, 2]), { timeout: 3_000 })
+
+    // agy reads the keyring item, so its fallback file changing or going is no login change.
+    await writePrivateToken(unifiedFile(), loginA())
+    expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+    await rm(unifiedFile())
+    expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+    expect(revisions().slice(0, 2)).toEqual([2, 4])
+  }
+)
