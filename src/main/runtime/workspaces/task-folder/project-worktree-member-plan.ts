@@ -167,7 +167,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   return { projectId: project.id, anchor, companions }
 }
 
-export function taskFolderSkipsGitAnchor(
+export function shouldCreateFolderWorkspace(
   store: ProjectMemberStore,
   repo: Repo,
   request: Pick<
@@ -175,6 +175,9 @@ export function taskFolderSkipsGitAnchor(
     'memberModes' | 'branchIntent' | 'sparseCheckout' | 'pushTarget'
   >
 ): boolean {
+  if (isFolderRepo(repo)) {
+    return true
+  }
   if (!request.memberModes) {
     return false
   }

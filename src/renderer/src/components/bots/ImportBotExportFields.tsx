@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { BOT_IMPORT_EXPORT_PROMPT, BOT_IMPORT_REPLY_MAX } from '../../../../shared/bots/bot-import'
 
@@ -109,7 +110,7 @@ export function ImportBotExportFields({
         onChange({ ...value, folder })
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     }
   }
   const chosen = exportImportPaths(value) !== null

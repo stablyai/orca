@@ -11,6 +11,7 @@ import {
 import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
+import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
   type BotLaunchedRules,
@@ -45,7 +46,8 @@ export type BotTurnGiven = BotTurnSkills & {
   orcaRules: BotTurnRules
 }
 
-/** What a launch gave its agent: the files when `delivered`, and nothing yet of memory/ or turns. */
+/** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
+ *  it when `resumed` (so a topic edited while it was stopped is told), and nothing yet of turns. */
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
@@ -56,6 +58,9 @@ export function launchedBotTurnGiven(launch: {
   orcaRules: BotLaunchedRules
   /** What the session's launch before this one left. */
   prior: BotTurnGiven | undefined
+  /** It carries on the earlier conversation; a fresh one (/clear, a provider switch, a portable
+   *  rewind) has seen none of memory/. */
+  resumed: boolean
 }): BotTurnGiven {
   const { files, delivered, prior } = launch
   return {
@@ -68,7 +73,7 @@ export function launchedBotTurnGiven(launch: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? null
     },
-    topics: null,
+    topics: launch.resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: null,
     memoryRecord: launch.memoryRecord,
@@ -79,6 +84,25 @@ export function launchedBotTurnGiven(launch: {
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
+  }
+}
+
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. The
+ *  rewound context may predate SOUL.md and MEMORY.md as its cut turns carried them, so the agent's
+ *  copy turns unknown and the next turn sends both; the row still names only a file that changed
+ *  since the chat last had it. */
+export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
+  if (held !== null || entry.orcaRules.recorded === null) {
+    return {}
+  }
+  return {
+    soul: null,
+    memory: null,
+    memoryText: null,
+    lastHad: {
+      soul: entry.soul ?? entry.lastHad.soul,
+      memory: entry.memory ?? entry.lastHad.memory
+    }
   }
 }
 
@@ -117,5 +141,39 @@ export function botTurnHomeUpdate(
       memoryRecord,
       topics
     })
+  }
+}
+
+/** Waits briefly (default 2s) for an in-flight `turnEnded` before reading home files. */
+export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 2_000) {
+  const ending = new Map<string, Promise<unknown>>()
+  const drop = (sessionId: string, done: Promise<unknown>): void => {
+    if (ending.get(sessionId) === done) {
+      ending.delete(sessionId)
+    }
+  }
+  return {
+    track: (sessionId: string, done: Promise<unknown>): void => {
+      ending.set(sessionId, done)
+      void done.finally(() => drop(sessionId, done))
+    },
+    clear: (sessionId: string): boolean => ending.delete(sessionId),
+    stored: async (sessionId: string): Promise<T | undefined> => {
+      const pending = given.has(sessionId) ? ending.get(sessionId) : undefined
+      if (pending) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => {
+            drop(sessionId, pending)
+            resolve()
+          }, waitMs)
+          timer.unref?.()
+          void pending.finally(() => {
+            clearTimeout(timer)
+            resolve()
+          })
+        })
+      }
+      return given.get(sessionId)
+    }
   }
 }

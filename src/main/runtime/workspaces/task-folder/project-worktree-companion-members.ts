@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
@@ -18,6 +19,7 @@ import {
   taskFolderBranchExists,
   type TaskFolderRollbackItem
 } from './task-folder-git'
+import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
 import { materializeTaskFolderReference } from './task-folder-reference'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-member-plan'
 
@@ -25,10 +27,7 @@ export type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-member-plan'
-export {
-  resolveProjectPrimaryMembersForWorktree,
-  taskFolderSkipsGitAnchor
-} from './project-worktree-member-plan'
+export { resolveProjectPrimaryMembersForWorktree } from './project-worktree-member-plan'
 
 export async function materializeCompanionMembersForWorktree(args: {
   plan: ProjectMultiMemberWorktreePlan
@@ -118,19 +117,11 @@ export async function materializeCompanionMembersForWorktree(args: {
             memberDefaultBase: companion.defaultBaseBranch,
             memberDefaultRemote: companion.defaultRemote
           })
+      // Like the anchor, inherit no upstream except a same-name remote base (tracked below).
+      const newBranchArgs = ['--no-track', '-b', safeBranchName, '--end-of-options', checkoutPath]
       const addArgs = existingBranch
         ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
-        : resolvedBase
-          ? [
-              'worktree',
-              'add',
-              '-b',
-              safeBranchName,
-              '--end-of-options',
-              checkoutPath,
-              resolvedBase
-            ]
-          : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
+        : ['worktree', 'add', ...newBranchArgs, ...(resolvedBase ? [resolvedBase] : [])]
       await runTaskFolderGit(companion.sourcePath, addArgs)
       rollbacks.push({
         kind: 'git',
@@ -138,6 +129,16 @@ export async function materializeCompanionMembersForWorktree(args: {
         checkoutPath,
         ...(!existingBranch ? { createdBranch: branchName } : {})
       })
+      if (resolvedBase) {
+        const wslDistro = parseWslUncPath(checkoutPath)?.distro
+        await trackSameNameRemoteBase(
+          checkoutPath,
+          safeBranchName,
+          resolvedBase,
+          `refs/remotes/${resolvedBase}`,
+          wslDistro ? { wslDistro } : {}
+        )
+      }
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
 

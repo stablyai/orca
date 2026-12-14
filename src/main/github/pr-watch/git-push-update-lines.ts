@@ -1,5 +1,6 @@
 import {
   COMMAND_START,
+  gitPushIndex,
   shellCode,
   shellSegments,
   withoutShellRedirections
@@ -20,15 +21,16 @@ export type GitPushUpdate = {
   remoteUrl: string | null
 }
 
-const GIT_PUSH_RUN = new RegExp(`${COMMAND_START}git\\s+push(?=$|[\\s;&|)])`, 'u')
+const GIT_RUN = new RegExp(`${COMMAND_START}git(?=$|[\\s;&|)])`, 'u')
+const WHITESPACE = /\s+/u
 
 // git-push(1) OUTPUT: ` <flag> <summary> <from> -> <to> (<reason>)`, or with --porcelain
 // `<flag>\t<from>:<to>\t<summary> (<reason>)`. Flags: ` ` fast-forward, `+` forced, `*` new ref.
 // `-` deleted, `!` rejected and `=` up to date updated nothing, so they never match.
 const HUMAN_LINE =
-  /^ ([ +*]) (\[new [a-z]+\]|[0-9a-f]+\.\.\.?[0-9a-f]+) +(\S+) -> (\S+)(?: \(.*\))?$/u
+  /^ ([ +*]) (\[new branch\]|[0-9a-f]+\.\.\.?[0-9a-f]+) +(\S+) -> (\S+)(?: \(.*\))?$/u
 const PORCELAIN_LINE =
-  /^([ +*])\t[^\t:]*:(\S+)\t(\[new [a-z]+\]|[0-9a-f]+\.\.\.?[0-9a-f]+)(?: \(.*\))?$/u
+  /^([ +*])\t[^\t:]*:(\S+)\t(\[new branch\]|[0-9a-f]+\.\.\.?[0-9a-f]+)(?: \(.*\))?$/u
 const SUMMARY_NEW_SHA = /^[0-9a-f]+\.\.\.?([0-9a-f]+)$/u
 // `To git@github.com:owner/repo.git`, `To https://github.com/owner/repo`,
 // `To ssh://git@host:22/owner/repo.git`: scheme, user and port dropped, host kept.
@@ -39,17 +41,23 @@ const DRY_RUN_WORD = /^(?:--dry-run|-[a-mp-zA-Z]*n[a-zA-Z]*)$/u
 
 /** The push's own words, quoted or bundled, say it is a dry run, which prints real-looking updates. */
 function isDryRun(words: readonly string[]): boolean {
-  const push = words.findIndex(
-    (word, index) => word === 'push' && words.slice(0, index).includes('git')
-  )
-  return words.slice(push + 1).some((word) => word !== '--' && DRY_RUN_WORD.test(word))
+  return words
+    .slice(gitPushIndex(words) + 1)
+    .some((word) => word !== '--' && DRY_RUN_WORD.test(word))
+}
+
+/** Whether one command's shell code runs `git push`, as `git -C <dir> push` does. Quoted words
+ *  are already one `''` word there, so a quoted `-C` path with spaces still reads as one value. */
+function shellCodeRunsGitPush(code: string): boolean {
+  // The linear word scan goes first: GIT_RUN's COMMAND_START backtracks on long unbroken tokens.
+  return gitPushIndex(code.trim().split(WHITESPACE)) !== -1 && GIT_RUN.test(code)
 }
 
 /** A script that runs `git push` itself, not as text it carries, and not as a dry run. */
 export function runsGitPush(script: string): boolean {
   // Heredoc bodies go first, across the whole script: one body line alone can't show it is text.
   const pushes = shellSegments(withoutHeredocBodyLines(script)).filter((segment) =>
-    GIT_PUSH_RUN.test(shellCode(segment))
+    shellCodeRunsGitPush(shellCode(segment))
   )
   return (
     pushes.length > 0 &&

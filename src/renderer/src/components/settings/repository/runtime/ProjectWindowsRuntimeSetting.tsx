@@ -3,18 +3,26 @@ import type { Project, ProjectUpdateArgs } from '../../../../../../shared/projec
 
 import {
   type LocalWindowsRuntimePreference,
+  normalizeGlobalWindowsRuntimeDefault,
   normalizeProjectRuntimePreference
 } from '../../../../../../shared/execution-host/project-runtime-preference'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
 import { useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
-import { Button } from '../../../ui/button'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
 import { getRuntimeSessionWarning, hasActiveRuntimeSessions } from './runtime-session-warning'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectRuntimeRepairSentence } from '../../../../../../shared/execution-host/project-runtime-repair-message'
+import {
+  projectLeavesWslForGood,
+  projectRuntimeChoices,
+  wslRuntimeLeaveCopy,
+  wslRuntimeRetiredHint
+} from '../../general/project-runtime/wsl-runtime-retired-choices'
+import { useWslRuntimeRetired } from '../../general/project-runtime/use-wsl-runtime-retired'
+import { RuntimeChangeConfirm } from '../../general/project-runtime/RuntimeChangeConfirm'
 
 type ProjectRuntimeSegment = LocalWindowsRuntimePreference['kind']
 
@@ -46,6 +54,7 @@ export function ProjectWindowsRuntimeSetting({
   const [pendingPreference, setPendingPreference] = useState<LocalWindowsRuntimePreference | null>(
     null
   )
+  const retired = useWslRuntimeRetired()
 
   if (!project || !isLocalWindowsProject) {
     return null
@@ -66,8 +75,11 @@ export function ProjectWindowsRuntimeSetting({
   const distroOptions = getVisibleDistroOptions(selectedPreference, wslDistros)
   const runtimeSessionWarning = getRuntimeSessionWarning(runtimeSessionSummary, t)
   const hasRuntimeSessions = hasActiveRuntimeSessions(runtimeSessionSummary)
-  const hasPendingPreference = pendingPreference !== null
   const defaultRuntimeLabel = getDefaultRuntimeLabel(settings, t)
+  const globalDefault = normalizeGlobalWindowsRuntimeDefault(settings.localWindowsRuntimeDefault)
+  const choices = projectRuntimeChoices(preference, globalDefault, retired)
+  const leavesWsl = (next: LocalWindowsRuntimePreference): boolean =>
+    projectLeavesWslForGood(preference, next, globalDefault, retired)
   const commitRuntimePreference = (nextPreference: LocalWindowsRuntimePreference): void => {
     setPendingPreference(null)
     if (nextPreference.kind === 'inherit-global') {
@@ -87,7 +99,7 @@ export function ProjectWindowsRuntimeSetting({
       setPendingPreference(null)
       return
     }
-    if (hasRuntimeSessions) {
+    if (hasRuntimeSessions || leavesWsl(nextPreference)) {
       setPendingPreference(nextPreference)
       return
     }
@@ -135,22 +147,22 @@ export function ProjectWindowsRuntimeSetting({
               onChange={handleRuntimeChange}
               options={[
                 {
-                  value: 'inherit-global',
+                  value: 'inherit-global' as const,
                   label: <span className="whitespace-nowrap">{defaultRuntimeLabel}</span>
                 },
                 {
-                  value: 'windows-host',
+                  value: 'windows-host' as const,
                   label: t(
                     'auto.components.settings.ProjectWindowsRuntimeSetting.windows',
                     'Windows'
                   )
                 },
                 {
-                  value: 'wsl',
+                  value: 'wsl' as const,
                   label: t('auto.components.settings.ProjectWindowsRuntimeSetting.wsl', 'WSL'),
                   disabled: wslCapabilitiesLoading || !wslAvailable || !nextWslDistro
                 }
-              ]}
+              ].filter((option) => choices.has(option.value))}
             />
             {isWslSelected ? (
               <Select
@@ -178,6 +190,9 @@ export function ProjectWindowsRuntimeSetting({
           </div>
         }
       />
+      {choices.has('wsl') ? null : (
+        <p className="text-xs text-muted-foreground">{wslRuntimeRetiredHint(t)}</p>
+      )}
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.ProjectWindowsRuntimeSetting.runtimeChangeHelp',
@@ -187,38 +202,19 @@ export function ProjectWindowsRuntimeSetting({
       {runtimeSessionWarning ? (
         <p className="text-xs text-muted-foreground">{runtimeSessionWarning}</p>
       ) : null}
-      {hasPendingPreference ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <p className="mr-auto text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.ProjectWindowsRuntimeSetting.pendingRuntimeChange',
-              'Runtime change pending. New project work will use the selected runtime after you apply.'
-            )}
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setPendingPreference(null)}
-          >
-            {t('auto.components.settings.ProjectWindowsRuntimeSetting.cancel', 'Cancel')}
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={() => {
-              if (pendingPreference) {
-                commitRuntimePreference(pendingPreference)
-              }
-            }}
-          >
-            {t(
-              'auto.components.settings.ProjectWindowsRuntimeSetting.applyRuntimeChange',
-              'Apply runtime change'
-            )}
-          </Button>
-        </div>
+      {pendingPreference ? (
+        <RuntimeChangeConfirm
+          message={
+            leavesWsl(pendingPreference)
+              ? wslRuntimeLeaveCopy('project', t)
+              : t(
+                  'auto.components.settings.ProjectWindowsRuntimeSetting.pendingRuntimeChange',
+                  'Runtime change pending. New project work will use the selected runtime after you apply.'
+                )
+          }
+          onApply={() => commitRuntimePreference(pendingPreference)}
+          onCancel={() => setPendingPreference(null)}
+        />
       ) : null}
     </section>
   )

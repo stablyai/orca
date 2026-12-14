@@ -1,7 +1,8 @@
+import { SettingsBackButton } from '@/components/settings/navigation/SettingsBackButton'
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
 import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
-import { BadgeCheck, ChevronLeft } from 'lucide-react'
+import { BadgeCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
@@ -260,13 +261,17 @@ export function PluginDetailPage({
       aria-labelledby="plugin-detail-heading"
       className="@container/plugin-detail mx-auto w-full max-w-5xl"
     >
-      <Button variant="ghost" size="xs" className="-ml-2" onClick={onBack}>
-        <ChevronLeft />
-        {hasPreviousPage
-          ? t('auto.components.settings.PluginDetailPage.backToPlugin', 'Back')
-          : t('auto.components.settings.PluginDetailPage.back', 'Plugins')}
-      </Button>
-      <div className="mt-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <SettingsBackButton
+          onBack={onBack}
+          label={
+            hasPreviousPage
+              ? t('auto.components.settings.PluginDetailPage.backToPlugin', 'Back')
+              : t('settings.breadcrumb.back', 'Back to {{label}}', {
+                  label: t('auto.components.settings.PluginDetailPage.back', 'Plugins')
+                })
+          }
+        />
         <PluginPageIcon entry={entry} icon={model.images?.icon} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

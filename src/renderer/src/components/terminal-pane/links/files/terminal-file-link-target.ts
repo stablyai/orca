@@ -104,6 +104,20 @@ export function resolveFileLinkPath(
   return resolveTerminalFileLink({ ...parsed, pathText }, effectiveCwd, host.homePath)
 }
 
+/** Where repo-root paths (git diff headers) resolve: the workspace root, known only while the cwd is inside it. */
+export function repoRootFileLinkHost(host: FileLinkHost): FileLinkHost | null {
+  const cwd = host.cwd
+    ? mapTerminalFilePath(
+        host.cwd,
+        host.worktreePath,
+        terminalLinkWslDistro(host.wslDistro, host.runtimeEnvironmentId)
+      )
+    : null
+  return cwd && isPathInsideWorktree(cwd, host.worktreePath)
+    ? { ...host, cwd: host.worktreePath }
+    : null
+}
+
 /** Detected path text to the host path it names; null when it cannot be a link. */
 export function resolveFileLinkTarget(
   parsed: ParsedTerminalFileLink,
