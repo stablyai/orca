@@ -15,7 +15,8 @@ import { migrateWorktreeMetadataLocator } from '../loading-store/worktree-metada
 import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { ownsRawIdBucket } from '../loading-store/workspace-lineage/metadata-lineage-operations'
 import { rebaseIfInside, relocationSessionPaths } from './repo-relocation-session-paths'
-import { migrateWorktreeIdentity } from './worktree-identity-migration'
+import { getAutomationRunRepoId } from '../../../shared/automations/history/automation-run-identity'
+import { migrateWorktreeIdentity, migrateWorktreeSessions } from './worktree-identity-migration'
 
 export type RepoRelocationPersistenceOptions = {
   gitRemoteIdentity?: Repo['gitRemoteIdentity']
@@ -99,9 +100,12 @@ function ensurePriorWorktreeId(
 function rebaseWorktreeDiffComments(
   state: PersistedState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  hostId: ExecutionHostId
 ): void {
-  const meta = state.worktreeMeta[newWorktreeId]
+  const alias = composeWorktreeHostIdentity(hostId, newWorktreeId)
+  const key = state.worktreeIdentityAliases?.[alias]?.[0]
+  const meta = key ? state.worktreeMetaByIdentity?.[key] : undefined
   if (!meta?.diffComments?.some((comment) => comment.worktreeId === oldWorktreeId)) {
     return
   }
@@ -112,11 +116,11 @@ function rebaseWorktreeDiffComments(
       comment.worktreeId === oldWorktreeId ? { ...comment, worktreeId: newWorktreeId } : comment
     )
   }
-  state.worktreeMeta[newWorktreeId] = updated
-  for (const [key, entry] of Object.entries(state.worktreeMetaByIdentity ?? {})) {
-    if (entry === meta) {
-      state.worktreeMetaByIdentity![key] = updated
-    }
+  if (state.worktreeMeta[newWorktreeId] === meta) {
+    state.worktreeMeta[newWorktreeId] = updated
+  }
+  if (key && state.worktreeMetaByIdentity) {
+    state.worktreeMetaByIdentity[key] = updated
   }
 }
 
@@ -137,9 +141,12 @@ export function applyRepoRelocationToState(
     if (oldWorktreeId === newWorktreeId) {
       continue
     }
-    const legacyChanged =
-      ownsRawIdBucket(state, hostWorktreeTarget({ id: oldWorktreeId, hostId })) &&
-      migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+    const owns = (id: string) => ownsRawIdBucket(state, hostWorktreeTarget({ id, hostId }))
+    const migrate =
+      owns(oldWorktreeId) && owns(newWorktreeId) ? migrateWorktreeIdentity : migrateWorktreeSessions
+    const legacyChanged = migrate(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+    // Frontmatter keys span the whole partition, including nested worktrees.
+    paths.skipFrontmatter = true
     const canonicalChanged = migrateWorktreeMetadataLocator(
       state,
       oldWorktreeId,
@@ -150,18 +157,27 @@ export function applyRepoRelocationToState(
     if (legacyChanged || canonicalChanged || priorAdded) {
       identityMigrated = true
     }
-    rebaseWorktreeDiffComments(state, oldWorktreeId, newWorktreeId)
+    rebaseWorktreeDiffComments(state, oldWorktreeId, newWorktreeId, hostId)
   }
 
-  if (worktreeIds.size > 0) {
-    if (Array.isArray(state.automations)) {
-      state.automations = state.automations.map((automation) => {
-        const nextWorkspaceId = automation.workspaceId
-          ? worktreeIds.get(automation.workspaceId)
-          : undefined
-        return nextWorkspaceId ? { ...automation, workspaceId: nextWorkspaceId } : automation
-      })
-    }
+  if (Array.isArray(state.automations)) {
+    const unambiguous = state.repos.filter((row) => row.id === repo.id).length === 1
+    state.automations = state.automations.map((automation) => {
+      const context = automation.runContext
+      if (
+        automation.executionTargetType === 'ssh' ||
+        getAutomationRunRepoId(automation) !== repo.id ||
+        (context ? context.hostId !== hostId : !unambiguous)
+      ) {
+        return automation
+      }
+      const workspaceId = automation.workspaceId && worktreeIds.get(automation.workspaceId)
+      return {
+        ...automation,
+        ...(workspaceId ? { workspaceId } : {}),
+        ...(context ? { runContext: { ...context, path: newPath } } : {})
+      }
+    })
   }
 
   return identityMigrated

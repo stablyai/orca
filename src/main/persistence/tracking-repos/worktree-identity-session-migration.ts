@@ -17,6 +17,7 @@ import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repo
 
 export type WorktreeSessionPathRewriter = {
   path: (value: string) => string
+  skipFrontmatter?: boolean
   editorId: (id: string) => string
   ptyId: (id: string) => string
 }
@@ -157,7 +158,7 @@ export function migrateWorkspaceSessionWorktreeIdentity(
       )
     )
   )
-  if (paths && session.markdownFrontmatterVisible) {
+  if (paths && !paths.skipFrontmatter && session.markdownFrontmatterVisible) {
     const entries = Object.entries(session.markdownFrontmatterVisible)
     if (entries.some(([id]) => paths.editorId(id) !== id)) {
       setField(

@@ -36,7 +36,7 @@ export type RuntimeRepositoryRelocationDependencies = {
   rekeyMigratedWorkspaceSessions: StructuredSessionWorkspaceScope['rekeyMigratedWorkspaceSessions']
   getOrchestrationDbPath?: () => string
   forgetTerminalTopology: (repoId: string) => void
-  stopTerminalsForWorktree?: (
+  stopTerminalsForWorktree: (
     ...args: StopTerminalsForWorktreeArgs
   ) => StopTerminalsForWorktreeResult
   invalidateResolvedWorktrees: () => void
@@ -49,6 +49,20 @@ export type RuntimeRepositoryRelocationDependencies = {
   ) => void
 }
 
+const relocating = new WeakMap<RuntimeStore, Map<string, string>>()
+
+class IncompleteRepoRelocation extends Error {
+  readonly code = 'repo_relocation_incomplete'
+  readonly data: { repoId: string; path: string; pending: string[] }
+
+  constructor(repo: Repo, pending: string[]) {
+    super(
+      `Project path updated to ${repo.path}, but migration of ${pending.join(' and ')} is incomplete. Retry repo set --repo id:${repo.id} --path with the same destination.`
+    )
+    this.data = { repoId: repo.id, path: repo.path, pending }
+  }
+}
+
 export class RuntimeRepositoryRelocationController {
   constructor(private readonly deps: RuntimeRepositoryRelocationDependencies) {}
 
@@ -58,9 +72,6 @@ export class RuntimeRepositoryRelocationController {
     options?: { force?: boolean }
   ): Promise<Repo> {
     const store = this.requireStore()
-    if (!store.relocateRepoPath) {
-      throw new Error('runtime_unavailable')
-    }
     const repo = await this.deps.resolveRepo(repoSelector)
     if (isFolderRepo(repo)) {
       throw new Error('Only Git repositories can be relocated with repo.relocate.')
@@ -98,8 +109,55 @@ export class RuntimeRepositoryRelocationController {
     }
 
     const newPath = gitInfo.rootPath
+    const active = relocating.get(store) ?? new Map<string, string>()
+    if (
+      active.has(repo.id) ||
+      [...active.values()].some((destination) => runtimePathsEqual(destination, newPath))
+    ) {
+      throw new Error('Repository or destination already involved in a relocation.')
+    }
+    relocating.set(store, active)
+    active.set(repo.id, newPath)
+    try {
+      return await this.relocateValidated(
+        store,
+        repo,
+        newPath,
+        newPathInput,
+        options?.force === true
+      )
+    } finally {
+      active.delete(repo.id)
+    }
+  }
+
+  private async relocateValidated(
+    store: RuntimeStore,
+    repo: Repo,
+    newPath: string,
+    newPathInput: string,
+    force: boolean
+  ): Promise<Repo> {
+    if (
+      !store.relocateRepoPath ||
+      !store.getPendingRepoRelocation ||
+      !store.saveRepoRelocationProgress
+    ) {
+      throw new Error('runtime_unavailable')
+    }
+    const executionHostId = getRepoExecutionHostId(repo)
+    const pending = store.getPendingRepoRelocation(repo)
     if (runtimePathsEqual(repo.path, newPath)) {
+      if (pending) {
+        await this.finishRelocation(store, repo, true)
+      }
       return repo
+    }
+    if (pending) {
+      throw new IncompleteRepoRelocation(repo, [
+        ...(pending.chats ? ['chats'] : []),
+        ...(pending.histories ? ['histories'] : [])
+      ])
     }
 
     const sameHostRepos = store
@@ -120,58 +178,92 @@ export class RuntimeRepositoryRelocationController {
       )
     }
 
-    const persistOptions = await assertSameGitRepository(repo, newPath, options?.force === true)
+    const persistOptions = await assertSameGitRepository(repo, newPath, force)
 
     await this.deps.assertAgentSessionStoreWritable()
-    const initialOldPath = repo.path
-    const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, initialOldPath, newPath)
-    if (this.deps.stopTerminalsForWorktree) {
-      await stopProjectProcessesForRelocation(
-        { stopTerminalsForWorktree: this.deps.stopTerminalsForWorktree },
-        repo,
-        [...initialWorktreeIds.keys()]
-      )
-    }
+    const oldPath = repo.path
+    const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
+    await stopProjectProcessesForRelocation(this.deps, repo, [...initialWorktreeIds.keys()])
 
     assertWslMoveRepoWritable(store, repo)
     assertNoProjectWorktreeCreate(repo)
 
-    const oldPath = repo.path
     const worktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
-    const relocated = store.relocateRepoPath(repo, newPath, worktreeIds, persistOptions)
-    if (!relocated) {
-      throw new Error('repo_not_found')
-    }
-
-    try {
-      const { incomplete } = await this.deps.rekeyMigratedWorkspaceSessions([...worktreeIds])
-      if (incomplete) {
-        console.warn('[runtime] some chat sessions could not be relocated', repo.id)
+    for (const id of worktreeIds.keys()) {
+      if (!initialWorktreeIds.has(id)) {
+        throw new Error('Worktrees changed during relocation. Retry to stop the new worktrees.')
       }
-    } catch (error) {
-      console.warn('[runtime] failed to rekey chat journal during repo relocate', error)
     }
-
+    const validated = new Map(sameHostRepos.map((row) => [row.id, row.path]))
+    // A newly registered symlink would not have participated in the realpath check.
+    if (
+      store
+        .getRepos()
+        .some(
+          (candidate) =>
+            candidate.id !== repo.id &&
+            runtimeRepoIsRegistrationCandidate(candidate, executionHostId) &&
+            validated.get(candidate.id) !== candidate.path
+        )
+    ) {
+      throw new Error('Registered projects changed during relocation. Retry the command.')
+    }
+    const relocated = store.relocateRepoPath(repo, newPath, worktreeIds, persistOptions)
     try {
-      await relocateRepoHistories(worktreeIds, this.deps.getOrchestrationDbPath?.())
-    } catch (error) {
-      console.warn('[runtime] failed to move repository histories', error)
+      await this.finishRelocation(store, relocated.repo)
+    } finally {
+      await repairLinkedWorktrees(store, relocated.repo, oldPath, newPath)
+      this.refresh(repo.id, worktreeIds)
     }
+    return relocated.repo
+  }
 
-    await repairLinkedWorktrees(store, repo.id, oldPath, newPath)
+  private async finishRelocation(store: RuntimeStore, repo: Repo, retry = false): Promise<void> {
+    const pending = store.getPendingRepoRelocation?.(repo)
+    if (!pending || !store.saveRepoRelocationProgress) {
+      throw new Error('Missing repository relocation recovery record')
+    }
+    await store.flushPendingOrThrowAsync?.()
+    let { chats, histories } = pending
+    if (chats) {
+      try {
+        if (retry) {
+          await this.deps.assertAgentSessionStoreWritable()
+        }
+        chats = (await this.deps.rekeyMigratedWorkspaceSessions(pending.pairs)).incomplete
+      } catch (error) {
+        console.warn('[runtime] failed to rekey chat journal during repo relocate', error)
+      }
+    }
+    if (histories) {
+      try {
+        await relocateRepoHistories(new Map(pending.pairs), this.deps.getOrchestrationDbPath?.())
+        histories = false
+      } catch (error) {
+        console.warn('[runtime] failed to move repository histories', error)
+      }
+    }
+    store.saveRepoRelocationProgress(repo, { ...pending, chats, histories })
+    await store.flushPendingOrThrowAsync?.()
+    if (chats || histories) {
+      throw new IncompleteRepoRelocation(repo, [
+        ...(chats ? ['chats'] : []),
+        ...(histories ? ['histories'] : [])
+      ])
+    }
+  }
 
+  private refresh(repoId: string, worktreeIds: ReadonlyMap<string, string>): void {
     invalidateAuthorizedRootsCache()
-    this.deps.forgetTerminalTopology(repo.id)
+    this.deps.forgetTerminalTopology(repoId)
     this.deps.invalidateResolvedWorktrees()
-    this.deps.invalidateWorktreeScan(repo.id)
+    this.deps.invalidateWorktreeScan(repoId)
     this.deps.notifyReposChanged()
     for (const [oldWorktreeId, newWorktreeId] of worktreeIds) {
       if (oldWorktreeId !== newWorktreeId) {
-        this.deps.notifyWorktreeFolderRenamed(repo.id, oldWorktreeId, newWorktreeId)
+        this.deps.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
       }
     }
-
-    return relocated.repo
   }
 
   private requireStore(): RuntimeStore {

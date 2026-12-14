@@ -89,6 +89,7 @@ describe('orca repo set --path', () => {
   })
 
   it('chains repo.relocate then repo.update by id when combining --path with --external-worktree-visibility', async () => {
+    const destination = resolve(CWD, 'moved-repo')
     const client = new RuntimeClient('/mock/orca', undefined, null, null)
     const callSpy = vi
       .spyOn(client, 'call')
@@ -96,21 +97,21 @@ describe('orca repo set --path', () => {
         id: 'req-1',
         ok: true,
         _meta: { runtimeId: 'local' },
-        result: { repo: { id: 'repo-42', path: '/abs/moved-repo' } }
+        result: { repo: { id: 'repo-42', path: destination } }
       })
       .mockResolvedValueOnce({
         id: 'req-2',
         ok: true,
         _meta: { runtimeId: 'local' },
         result: {
-          repo: { id: 'repo-42', path: '/abs/moved-repo', externalWorktreeVisibility: 'show' }
+          repo: { id: 'repo-42', path: destination, externalWorktreeVisibility: 'show' }
         }
       })
 
     await REPO_HANDLERS['repo set']!({
       flags: new Map<string, string | boolean>([
         ['repo', 'old-name'],
-        ['path', '/abs/moved-repo'],
+        ['path', destination],
         ['external-worktree-visibility', 'show']
       ]),
       client,
@@ -119,7 +120,7 @@ describe('orca repo set --path', () => {
     })
 
     expect(callSpy.mock.calls.map(([method, params]) => [method, params])).toEqual([
-      ['repo.relocate', { repo: 'old-name', path: '/abs/moved-repo' }],
+      ['repo.relocate', { repo: 'old-name', path: destination }],
       ['repo.update', { repo: 'id:repo-42', updates: { externalWorktreeVisibility: 'show' } }]
     ])
   })

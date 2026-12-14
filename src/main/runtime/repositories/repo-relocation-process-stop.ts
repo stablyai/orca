@@ -50,7 +50,7 @@ export async function stopProjectProcessesForRelocation(
   const baseStopOptions: WorktreeTerminalStopOptions = {
     list: 'every',
     deadline,
-    requestStopsPastDeadline: true,
+    keepHistory: true,
     ...(parsedHost?.kind === 'runtime'
       ? { resolvedRuntimeEnvironmentId: parsedHost.environmentId }
       : { resolvedConnectionId: parsedHost?.kind === 'ssh' ? parsedHost.targetId : null })
@@ -58,23 +58,20 @@ export async function stopProjectProcessesForRelocation(
   const sessionHost = getStructuredAgentSessionHost()
 
   for (const worktreeId of uniqueWorktreeIds) {
-    try {
-      await deps.stopTerminalsForWorktree(worktreeId, {
+    const stopped = await raceDeadline(
+      deps.stopTerminalsForWorktree(worktreeId, {
         ...baseStopOptions,
         resolvedWorktreeId: worktreeId
-      })
-    } catch (error) {
-      console.warn('[repo.relocate] failed to stop worktree terminals before relocate:', error)
+      }),
+      deadline
+    )
+    if (!stopped) {
+      throw new Error('Timed out stopping terminals before repository relocation')
     }
-
     if (sessionHost) {
-      try {
-        await raceDeadline(Promise.resolve(sessionHost.sleepWorkspace(worktreeId, false)), deadline)
-      } catch (error) {
-        console.warn(
-          '[repo.relocate] failed to pause structured agent session before relocate:',
-          error
-        )
+      const paused = await raceDeadline(sessionHost.sleepWorkspace(worktreeId, false), deadline)
+      if (!paused || paused.failures?.length) {
+        throw new Error('Could not confirm agent pause before repository relocation')
       }
     }
   }

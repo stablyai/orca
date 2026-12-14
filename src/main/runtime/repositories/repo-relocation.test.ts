@@ -445,6 +445,87 @@ describe('repo.relocate', () => {
     )
   })
 
+  it('persists partial progress and resumes only unfinished steps at the same path', async () => {
+    const source = join(sandbox, 'source')
+    const destination = join(sandbox, 'destination')
+    await initGitRepo(source)
+    const { store, call, recordStore, dataFile } = await setupRuntime(sandbox)
+    await call('repo.add', { path: source, kind: 'git' })
+    const [repo] = store.getRepos()
+    await rename(source, destination)
+    const oldId = composeWorktreeId(repo.id, source)
+    const newId = composeWorktreeId(repo.id, destination)
+    const move = () => call('repo.relocate', { repo: `id:${repo.id}`, path: destination })
+    await mkdir(join(sandbox, 'user-data'), { recursive: true })
+    await writeFile(getHistoryRoot(), 'blocked')
+    const journal = vi
+      .spyOn(recordStore, 'rekeyWorkspaceLocations')
+      .mockRejectedValueOnce(new Error('journal locked'))
+    try {
+      expect(await move()).toMatchObject({
+        ok: false,
+        error: { code: 'repo_relocation_incomplete', data: { pending: ['chats', 'histories'] } }
+      })
+      expect(readPersistedState(dataFile).repos[0]).toMatchObject({
+        path: destination,
+        pendingRelocation: { pairs: [[oldId, newId]], chats: true, histories: true }
+      })
+      expect(await move()).toMatchObject({
+        ok: false,
+        error: { code: 'repo_relocation_incomplete', data: { pending: ['histories'] } }
+      })
+      expect(readPersistedState(dataFile).repos[0]).toMatchObject({
+        pendingRelocation: { chats: false, histories: true }
+      })
+      await rm(getHistoryRoot())
+      const oldDir = join(getHistoryRoot(), hashWorktreeId(oldId))
+      await mkdir(oldDir, { recursive: true })
+      await writeFile(join(oldDir, 'history'), 'echo first')
+      expect(await move()).toMatchObject({ ok: true })
+      expect(readFileSync(join(getHistoryRoot(), hashWorktreeId(newId), 'history'), 'utf8')).toBe(
+        'echo first'
+      )
+      expect(readPersistedState(dataFile).repos[0]).not.toHaveProperty('pendingRelocation')
+      expect(await move()).toMatchObject({ ok: true })
+    } finally {
+      journal.mockRestore()
+    }
+  })
+
+  it('allows only one project to claim a checkout during concurrent forced moves', async () => {
+    const first = join(sandbox, 'first')
+    const second = join(sandbox, 'second')
+    const destination = join(sandbox, 'target')
+    await Promise.all([first, second, destination].map((dir) => initGitRepo(dir)))
+    const { store, call } = await setupRuntime(sandbox)
+    await call('repo.add', { path: first, kind: 'git' })
+    await call('repo.add', { path: second, kind: 'git' })
+    const replies = await Promise.all(
+      store
+        .getRepos()
+        .map((repo) =>
+          call('repo.relocate', { repo: `id:${repo.id}`, path: destination, force: true })
+        )
+    )
+    expect(replies.map((reply) => reply.ok).sort()).toEqual([false, true])
+    expect(store.getRepos().filter((row) => row.path === destination)).toHaveLength(1)
+  })
+
+  it('accepts a shallow copy when its boundary differs from the original root', async () => {
+    const source = join(sandbox, 'full')
+    const target = join(sandbox, 'shallow')
+    await initGitRepo(source)
+    await gitExecFileAsync(['commit', '--allow-empty', '-m', 'second'], { cwd: source })
+    await gitExecFileAsync(['clone', '--no-local', '--depth=1', source, target], { cwd: sandbox })
+    const { store, call } = await setupRuntime(sandbox)
+    await call('repo.add', { path: source, kind: 'git' })
+    const [repo] = store.getRepos()
+    expect(await call('repo.relocate', { repo: `id:${repo.id}`, path: target })).toMatchObject({
+      ok: true,
+      result: { repo: { path: target } }
+    })
+  })
+
   it('records priorWorktreeIds without prior worktreeMeta and validates root symlinks', async () => {
     const oldPath = join(sandbox, 'sym-old')
     const newPath = join(sandbox, 'sym-new')

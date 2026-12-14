@@ -1,0 +1,104 @@
+import { expect, it } from 'vitest'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { composeWorktreeId } from '../../../shared/worktree/id'
+import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
+import { applyRepoRelocationToState } from './repo-relocation-persistence'
+import { rebaseIfInside } from './repo-relocation-session-paths'
+
+it('keeps paths outside the moved folder, including traversal on Windows', () => {
+  expect(rebaseIfInside('/old/app/../shared', '/old/app', '/new/app')).toBe('/old/app/../shared')
+  expect(rebaseIfInside('C:\\old\\app\\..\\shared', 'C:\\old\\app', 'D:\\new')).toBe(
+    'C:\\old\\app\\..\\shared'
+  )
+  expect(rebaseIfInside('/old/x/../app/lib', '/old/./app', '/new/./app')).toBe('/new/app/lib')
+})
+
+it('moves local sessions and automation targets once even when SSH owns the raw id', () => {
+  const state = getDefaultPersistedState('/home/sample')
+  const repo = { id: 'app', path: '/a', displayName: 'app', badgeColor: 'blue', addedAt: 1 }
+  state.repos = [repo, { ...repo, connectionId: 'remote' }]
+  const oldId = composeWorktreeId(repo.id, '/a')
+  const newId = composeWorktreeId(repo.id, '/a/new')
+  const remote = 'ssh:remote'
+  state.worktreeMeta[oldId] = mergeWorktreeMetaForWrite(
+    undefined,
+    { displayName: 'Remote' },
+    { instanceId: 'remote-instance', hostId: remote }
+  )
+  const original = {
+    ...state.workspaceSession,
+    activeWorktreeId: oldId,
+    markdownFrontmatterVisible: { '/a/README.md': true }
+  }
+  state.workspaceSession = original
+  state.workspaceSessionsByHostId = { local: original, [remote]: original }
+  const automation: Automation = {
+    id: 'local',
+    name: 'Check',
+    prompt: 'Check',
+    agentId: 'claude',
+    precheck: null,
+    projectId: repo.id,
+    executionTargetType: 'local',
+    executionTargetId: 'local',
+    schedulerOwner: 'local_host_service',
+    workspaceMode: 'existing',
+    workspaceId: oldId,
+    baseBranch: null,
+    reuseSession: false,
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: 1,
+    enabled: true,
+    nextRunAt: 1,
+    missedRunPolicy: 'run_once_within_grace',
+    missedRunGraceMinutes: 1,
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const context = {
+    kind: 'workspace-run' as const,
+    projectId: 'project',
+    repoId: repo.id,
+    projectHostSetupId: 'setup',
+    path: '/a'
+  }
+  state.automations = [
+    { ...automation, runContext: { ...context, hostId: 'local' } },
+    {
+      ...automation,
+      id: 'ssh',
+      runContext: { ...context, hostId: remote },
+      executionTargetType: 'ssh',
+      executionTargetId: 'remote'
+    },
+    {
+      ...automation,
+      id: 'new',
+      workspaceId: null,
+      workspaceMode: 'new_per_run',
+      runContext: { ...context, hostId: 'local' }
+    }
+  ]
+  applyRepoRelocationToState(
+    state,
+    repo,
+    '/a',
+    '/a/new',
+    new Map([
+      [oldId, newId],
+      [composeWorktreeId(repo.id, '/a/wt'), composeWorktreeId(repo.id, '/a/new/wt')]
+    ])
+  )
+  expect(state.worktreeMeta[oldId]?.displayName).toBe('Remote')
+  expect(state.workspaceSession.activeWorktreeId).toBe(newId)
+  expect(state.workspaceSession.markdownFrontmatterVisible).toEqual({ '/a/new/README.md': true })
+  expect(state.workspaceSessionsByHostId.local?.activeWorktreeId).toBe(newId)
+  expect(state.workspaceSessionsByHostId[remote]).toEqual(original)
+  expect(state.automations).toMatchObject([
+    { workspaceId: newId, runContext: { path: '/a/new' } },
+    { workspaceId: oldId, runContext: { path: '/a' } },
+    { workspaceId: null, runContext: { path: '/a/new' } }
+  ])
+})

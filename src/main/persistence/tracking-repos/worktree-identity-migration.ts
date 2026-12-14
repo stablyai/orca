@@ -211,6 +211,25 @@ export function migrateWorktreeIdentity(
     }
   }
 
+  changed =
+    migrateWorktreeSessions(state, oldWorktreeId, newWorktreeId, mergeDestination, hostId, paths) ||
+    changed
+  for (const record of worktreeKeyedRecords(state)) {
+    changed = moveKey(record) || changed
+  }
+
+  return changed
+}
+
+export function migrateWorktreeSessions(
+  state: WorktreeIdentityMigrationState,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  mergeDestination: boolean,
+  hostId?: ExecutionHostId,
+  paths?: WorktreeSessionPathRewriter
+): boolean {
+  let changed = false
   // Publish replacements: rollback of an in-flight session write keeps the previous objects.
   const migrateSession = (session: WorkspaceSessionState): WorkspaceSessionState | null => {
     const preserveFocus = Boolean(
@@ -251,9 +270,5 @@ export function migrateWorktreeIdentity(
     state.workspaceSessionsByHostId = partitions
     changed = true
   }
-  for (const record of worktreeKeyedRecords(state)) {
-    changed = moveKey(record) || changed
-  }
-
   return changed
 }

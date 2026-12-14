@@ -1,4 +1,8 @@
-import { rebasePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { posix, win32 } from 'node:path'
+import {
+  isWindowsAbsolutePathLike,
+  rebasePathInsideRoot
+} from '../../../shared/file-access/cross-platform-path'
 import {
   rewriteOrcadMigrationPathValue,
   type OrcadMigrationPathRewriter
@@ -6,7 +10,17 @@ import {
 import type { WorktreeSessionPathRewriter } from './worktree-identity-session-migration'
 
 export function rebaseIfInside(value: string, oldRoot: string, newRoot: string): string {
-  return rebasePathInsideRoot(value, oldRoot, newRoot) ?? value
+  const paths = isWindowsAbsolutePathLike(oldRoot) ? win32 : posix
+  if (!paths.isAbsolute(value)) {
+    return value
+  }
+  return (
+    rebasePathInsideRoot(
+      paths.normalize(value),
+      paths.normalize(oldRoot),
+      paths.normalize(newRoot)
+    ) ?? value
+  )
 }
 
 export function relocationSessionPaths(
