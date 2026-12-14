@@ -1,24 +1,37 @@
 import { toast } from 'sonner'
+import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotLinkResolution } from '../../../shared/bots/bot-link-resolution'
+import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import type { BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 
 export type BotDeepLinkOutcomeLog = 'opened' | 'missing' | 'cancelled' | 'failed'
 
+export function logBotDeepLinkReceived(detail: CrashReportBreadcrumbData): void {
+  recordRendererCrashBreadcrumb('bot_deep_link_received', detail)
+}
+
 export function logBotDeepLinkOutcome(
   kind: string,
   outcome: BotDeepLinkOutcomeLog | null,
-  detail?: Record<string, unknown>
+  detail?: CrashReportBreadcrumbData,
+  error?: unknown
 ): void {
   if (!outcome) {
     return
   }
-  const log = outcome === 'failed' ? console.warn : console.info
-  log('[bot-deep-link] outcome', { kind, outcome, ...detail })
+  recordRendererCrashBreadcrumb('bot_deep_link_outcome', {
+    kind,
+    outcome,
+    ...detail,
+    ...(error !== undefined
+      ? { error: error instanceof Error ? error.message : String(error) }
+      : {})
+  })
 }
 
 export function sayThreadMissing(): void {

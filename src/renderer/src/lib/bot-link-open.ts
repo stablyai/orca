@@ -62,7 +62,7 @@ import {
   type BotDeepLinkOutcomeLog
 } from './bot-link-open-feedback'
 
-export { logBotDeepLinkOutcome, sayBotItemNotOpened, type BotDeepLinkOutcomeLog }
+export { sayBotItemNotOpened }
 
 type LinkConversation = NonNullable<BotDeepLink['conversation']>
 
@@ -127,7 +127,7 @@ export function openBotLinkHome(
   const run = (link?: Parameters<typeof resolveBotLinkHome>[1]): Promise<void> =>
     resolveBotLinkHome(botId, link).then(
       (outcome) => logBotDeepLinkOutcome('home', outcome, { botId }),
-      (error: unknown) => logBotDeepLinkOutcome('home', 'failed', { botId, error })
+      (error: unknown) => logBotDeepLinkOutcome('home', 'failed', { botId }, error)
     )
   if (!conversation) {
     cancelPendingBotThreadOpen()
@@ -241,11 +241,7 @@ async function resolveBotLinkHome(
  *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
 export function openBotLinkItem(botId: string, number: number): Promise<void> {
   const log = (outcome: BotDeepLinkOutcomeLog, error?: unknown): void =>
-    logBotDeepLinkOutcome('bot-item', outcome, {
-      botId,
-      botItem: number,
-      ...(error ? { error } : {})
-    })
+    logBotDeepLinkOutcome('bot-item', outcome, { botId, botItem: number }, error)
   return runBotItemLinkOpen(
     [botId, 'item', number],
     async (signal, openPage) => {
@@ -295,17 +291,14 @@ export async function openAccessRequestLink(token: string): Promise<void> {
     }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
   )
   if (outcome.kind === 'redeemed') {
-    logBotDeepLinkOutcome('access-request', 'opened')
     return reviewAccessRequest({ ...outcome.request, hostId: outcome.hostId })
   }
   if (outcome.kind === 'not-here') {
     const notHere = resolveAccessRequestNotHere(botLinkHostAnswers())
     if (notHere.kind === 'unreachable') {
-      logBotDeepLinkOutcome('access-request', 'failed')
       return sayUnreachable(notHere.hostIds)
     }
   }
-  logBotDeepLinkOutcome('access-request', outcome.kind === 'not-here' ? 'missing' : 'failed')
   toast.error(
     outcome.kind === 'not-owner'
       ? translate('bots.accessRequest.notOwner', BOT_ACCESS_LINK_COPY.notOwner)

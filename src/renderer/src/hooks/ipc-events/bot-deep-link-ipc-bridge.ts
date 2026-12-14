@@ -8,12 +8,8 @@ import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
 import { watchAccessRequests } from '@/lib/bot-access-requests'
-import {
-  logBotDeepLinkOutcome,
-  openAccessRequestLink,
-  openBotLinkHome,
-  openBotLinkItem
-} from '@/lib/bot-link-open'
+import { openAccessRequestLink, openBotLinkHome, openBotLinkItem } from '@/lib/bot-link-open'
+import { logBotDeepLinkOutcome, logBotDeepLinkReceived } from '@/lib/bot-link-open-feedback'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import {
   CONNECTOR_SETTINGS_PANE,
@@ -27,11 +23,13 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function openBotLink(outcome: BotDeepLinkOutcome): void {
-  console.info('[bot-deep-link] received', {
-    kind: outcome.kind,
-    ...('botId' in outcome ? { botId: outcome.botId } : {}),
-    ...(outcome.kind === 'bot-item' ? { botItem: outcome.botItem } : {})
-  })
+  if (outcome.kind === 'chat' || outcome.kind === 'home' || outcome.kind === 'bot-item') {
+    logBotDeepLinkReceived({
+      kind: outcome.kind,
+      ...('botId' in outcome ? { botId: outcome.botId } : {}),
+      ...(outcome.kind === 'bot-item' ? { botItem: outcome.botItem } : {})
+    })
+  }
   if (outcome.kind === 'chat') {
     // The chat path every session list uses: it reveals a closed tab and explains its own failures.
     // Main found the link in this app's own store, so the chat is this app's, whatever is selected.
@@ -52,7 +50,7 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
       botHostTarget(LOCAL_EXECUTION_HOST_ID)
     ).then(
       (opened) => logBotDeepLinkOutcome('chat', opened ? 'opened' : 'failed', { sessionId }),
-      (error: unknown) => logBotDeepLinkOutcome('chat', 'failed', { sessionId, error })
+      (error: unknown) => logBotDeepLinkOutcome('chat', 'failed', { sessionId }, error)
     )
   } else if (outcome.kind === 'home') {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
@@ -60,22 +58,18 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     void openBotLinkItem(outcome.botId, outcome.botItem)
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
-    logBotDeepLinkOutcome('missing', 'missing')
   } else if (outcome.kind === 'bot-share') {
     // Straight to the review: no model turn, nothing created until the owner's Create.
     openBotShareLink(outcome.shareId)
-    logBotDeepLinkOutcome('bot-share', 'opened')
   } else if (outcome.kind === 'access-request') {
     void openAccessRequestLink(outcome.token)
   } else if (outcome.kind === 'connector-link') {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
     if (source === 'slack' && !readTeamSharingOffered()) {
-      logBotDeepLinkOutcome('connector-link', 'cancelled', { source })
       return
     }
     void redeemConnectorLink(source, token).then((result) => {
-      logBotDeepLinkOutcome('connector-link', result.ok ? 'opened' : 'failed', { source })
       if (isConnectorSetupOpen()) {
         return
       }
@@ -101,7 +95,7 @@ function pullBotLink(): void {
         pullBotLink()
       }
     })
-    .catch((error: unknown) => logBotDeepLinkOutcome('consume', 'failed', { error }))
+    .catch((error: unknown) => console.error('Failed to open the bot link:', error))
 }
 
 /** "Open in Orca" on a bot's thread: main holds the link until this window can show its tab. */
