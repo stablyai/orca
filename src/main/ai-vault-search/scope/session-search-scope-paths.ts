@@ -39,7 +39,7 @@ export class ScopePathSet {
   // Probe the path's own prefixes; comparing every pair of roots is quadratic in a large folder group.
   private hasListedAncestor(key: string): boolean {
     for (let slash = key.indexOf('/'); slash !== -1; slash = key.indexOf('/', slash + 1)) {
-      if (slash > 0 && this.entries.has(key.slice(0, slash))) {
+      if (this.entries.has(key.slice(0, slash))) {
         return true
       }
       // Filesystem and drive roots keep their slash.
