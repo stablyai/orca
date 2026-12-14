@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { TELEGRAM_MAX_CAPTION_CHARS } from './telegram-format'
-import {
-  prepareInboundTelegramText,
-  sendReplyDocument,
-  TELEGRAM_OVERSIZED_FILE_NOTICE
-} from './telegram-media'
+import { prepareInboundTelegramText, sendReplyDocument } from './telegram-media'
 
 function fakeClient() {
   const sendMessage = vi.fn(async () => ({ message_id: 1 }))
@@ -28,27 +24,26 @@ describe('telegram media', () => {
     const claimed = new Set<string>()
     const claimNotices = async () => !claimed.has('n') && Boolean(claimed.add('n'))
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const text = await prepareInboundTelegramText(
+      const { text } = await prepareInboundTelegramText(
         client,
         message,
         { chatId: 5001, kind: 'dm' },
         ['see attached'],
-        claimNotices,
-        async () => '/never/saved'
+        claimNotices
       )
       expect(text).toBe(
-        'see attached\n\n[file: file-10 (application/octet-stream, 26214400 bytes), not attached: Telegram lets bots download files up to 20 MB]'
+        'see attached\n\n[file: file-10 (application/octet-stream, 26214400 bytes), not attached: over the 20 MB limit]'
       )
     }
     expect(sendMessage).toHaveBeenCalledTimes(1)
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: TELEGRAM_OVERSIZED_FILE_NOTICE })
+      expect.objectContaining({ text: 'Skipped file-10 (over the 20 MB limit).' })
     )
   })
 
   it('skips a video over 20 MB with the oversized notice, without asking Telegram for it', async () => {
     const { client, sendMessage } = fakeClient()
-    const text = await prepareInboundTelegramText(
+    const { text } = await prepareInboundTelegramText(
       client,
       {
         message_id: 11,
@@ -58,15 +53,14 @@ describe('telegram media', () => {
       },
       { chatId: 5001, kind: 'dm' },
       [],
-      async () => true,
-      async () => '/never/saved'
+      async () => true
     )
     expect(text).toBe(
-      '[file: video-11.mp4 (video/mp4, 22020096 bytes), not attached: Telegram lets bots download files up to 20 MB]'
+      '[file: video-11.mp4 (video/mp4, 22020096 bytes), not attached: over the 20 MB limit]'
     )
     expect(sendMessage).toHaveBeenCalledTimes(1)
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: TELEGRAM_OVERSIZED_FILE_NOTICE })
+      expect.objectContaining({ text: 'Skipped video-11.mp4 (over the 20 MB limit).' })
     )
   })
 

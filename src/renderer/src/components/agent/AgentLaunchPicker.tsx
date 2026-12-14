@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/component
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { AgentMenuLoadingRows } from './launch-menu/AgentMenuItems'
 import { rowLabel } from './launch-menu/agent-menu-row-presentation'
 import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
 import { useAgentPickerDraftScope } from './AgentLaunchSetupButton'
@@ -385,6 +386,7 @@ export const AgentLaunchPicker = memo(
                 draftScope={draftScope ?? ownDraftScope}
                 model={model}
                 entries={pendingEntries ?? entries}
+                agent={agent}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 choices={choices}
@@ -399,6 +401,8 @@ export const AgentLaunchPicker = memo(
                 onSetDefault={getPendingEntries ? undefined : onSetDefault}
                 runLaunch={runLaunch}
               />
+            ) : model.state === 'loading' ? (
+              <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
             ) : (
               <DropdownMenuItem disabled>{selectLabel}</DropdownMenuItem>
             )}

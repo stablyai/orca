@@ -68,7 +68,9 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
   }
 }
 
-export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: boolean } = {}) {
+export async function setupMainOwnedWorkspace(
+  opts: { split?: boolean; pinned?: boolean; mobileAutoRestoreFitMs?: number } = {}
+) {
   let current = session(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
@@ -130,7 +132,7 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({}),
+      getSettings: () => ({ mobileAutoRestoreFitMs: opts.mobileAutoRestoreFitMs ?? null }),
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })

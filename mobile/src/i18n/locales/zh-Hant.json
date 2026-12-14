@@ -6990,7 +6990,17 @@
       "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
       "noComputerTitle": "沒有已連線的電腦",
       "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…"
+      "loading": "正在載入代理程式…",
+      "showMore": "再顯示 {{shown}} 筆",
+      "remaining": "剩餘 {{left}} 筆",
+      "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
+      "showMoreWorkspaces_other": "再顯示 {{count}} 個工作區",
+      "showMoreProjects_one": "再顯示 {{count}} 個專案",
+      "showMoreProjects_other": "再顯示 {{count}} 個專案",
+      "showMoreAgents_one": "再顯示 {{count}} 個代理程式",
+      "showMoreAgents_other": "再顯示 {{count}} 個代理程式",
+      "showMoreComputers_one": "再顯示 {{count}} 台電腦",
+      "showMoreComputers_other": "再顯示 {{count}} 台電腦"
     },
     "actions": {
       "offlineHint": "所在電腦已離線。",
@@ -7032,7 +7042,10 @@
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
       "clear": "清除",
-      "results": "結果"
+      "idle": "閒置",
+      "results": "結果",
+      "needYouCount_one": "{{count}} 個需要你",
+      "needYouCount_other": "{{count}} 個需要你"
     },
     "swipe": {
       "read": "已讀",

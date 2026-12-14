@@ -1694,6 +1694,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The release command prepares and verifies this host's Electron native modules first.
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          # Stamp build-time signing provider marker for first-launch telemetry (app_opened.signing_provider).
+          ORCA_WINDOWS_SIGNING_PROVIDER: signpath
           # Capture NSIS uninstaller in sign hook before builder embeds/deletes it, including it in inner-binary signing. Keep capture under runner.temp: all-negation files includes checkout leftovers, and retry would pack unsigned uninstaller into app.asar.
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
 

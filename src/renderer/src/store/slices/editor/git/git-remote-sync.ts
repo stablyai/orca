@@ -43,8 +43,10 @@ export function createGitRemoteSync(
           throw new SyncRequiresReviewError()
         }
         await pullRuntimeGit(context, pushTarget)
-        // Skip a no-op push after a pure fast-forward.
-        const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget)
+        // Skip a no-op push after a pure fast-forward; only ahead count is read here.
+        const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
+          divergedProbeMode: 'fast'
+        })
         if (upstreamStatus.ahead > 0) {
           inPushStage = true
           await pushRuntimeGit(context, { pushTarget })

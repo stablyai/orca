@@ -130,6 +130,8 @@ export type ConnectorMessage = {
   resume?: true
   /** A choice button pressed on a bot's Slack reply (its postId and 0-based choice index). */
   choice?: ConnectorChoiceRef
+  /** Inline images already saved in this host's attachment store for the turn to see. */
+  images?: readonly string[]
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
@@ -142,7 +144,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images'
 > & {
   agent: string
   target: ExternalConversationBot

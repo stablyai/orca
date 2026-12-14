@@ -11,7 +11,8 @@ import {
   claimsConversationReport,
   endedChatTurnOpener,
   endedChatTurnRow,
-  isConversationReport
+  isConversationReport,
+  openerAnswerDeliveryId
 } from './external-conversation-turn-opener'
 
 /** The chat's current non-home connector thread link, for continuing a cut report turn. */
@@ -69,5 +70,12 @@ export async function claimReportCut(
   ) {
     return undefined
   }
-  return { cutTurnId: cut.turnId, cutKind: cut.kind, origin: [], reportConversation: conversation }
+  const reportAnswerDeliveryId = openerAnswerDeliveryId(opener.body, conversation)
+  return {
+    cutTurnId: cut.turnId,
+    cutKind: cut.kind,
+    origin: [],
+    reportConversation: conversation,
+    ...(reportAnswerDeliveryId ? { reportAnswerDeliveryId } : {})
+  }
 }

@@ -4,10 +4,10 @@ import SyncDatabase from '../../sqlite/sync-database'
 import type { SiteCookieSource } from '../browser-site-cookie-source-result'
 import {
   CHROMIUM_BROWSERS,
-  detectFirefox,
   type DetectedBrowser
 } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import {
+  detectFirefox,
   detectInstalledBrowserByFamily,
   selectBrowserProfile
 } from '../../browser/cookies/sources/browser-cookie-detection'

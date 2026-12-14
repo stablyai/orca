@@ -18,6 +18,17 @@ export {
 } from './session-scanner-antigravity-summaries-lookup'
 
 const SUMMARY_IPC_CHUNK = 2_000
+// Worker caches at most 4 handles (GUEST_HANDLE_CACHE_LIMIT); cap close tracking so fleet scans send O(1) closes.
+const MAX_TRACKED_SUMMARY_DBS = 8
+
+function evictOverflow<K>(c: { size: number; keys(): IterableIterator<K>; delete(k: K): unknown }) {
+  if (c.size > MAX_TRACKED_SUMMARY_DBS) {
+    const oldest = c.keys().next().value
+    if (oldest !== undefined) {
+      c.delete(oldest)
+    }
+  }
+}
 
 function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
   throwIfAiVaultScanCancelled(signal)
@@ -129,12 +140,17 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
       getClient: async (requestSignal) => {
         if (wsl) {
           const client = await openCodeWslClient(wsl.distro, dbPath, requestSignal)
-          touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
+          const key = `${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`
+          touchedWslDbs.delete(key)
+          touchedWslDbs.set(key, wsl)
+          evictOverflow(touchedWslDbs)
           return client
         }
         const client = await getNativeOpenCodeSqliteClient()
         touchedNativeClient = client
+        touchedNativeDbs.delete(dbPath)
         touchedNativeDbs.add(dbPath)
+        evictOverflow(touchedNativeDbs)
         return client
       },
       read: (client, readerDbPath, ids, requestSignal) =>

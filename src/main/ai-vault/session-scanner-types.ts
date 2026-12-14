@@ -31,6 +31,8 @@ export type AiVaultScanOptions = {
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
+  /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
+  antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string

@@ -5,6 +5,7 @@ import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMULATOR_EXAMPLE_PROMPTS = [
   'Using Orca CLI, attach to the active iPhone simulator, sign in with the test account, complete onboarding, and tell me where the flow feels confusing.',
@@ -20,12 +21,11 @@ async function copyPrompt(prompt: string): Promise<void> {
     )
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.settings.MobileEmulatorExamples.1f608e7d60',
-            'Failed to copy prompt.'
-          )
+      readIpcErrorDetail(error) ??
+        translate(
+          'auto.components.settings.MobileEmulatorExamples.1f608e7d60',
+          'Failed to copy prompt.'
+        )
     )
   }
 }
