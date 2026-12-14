@@ -95,6 +95,8 @@ export type AntigravityNativeCredential = {
   refreshToken: string | null
   /** When the stored access token stops working (agy's `expiry`); null when agy saved none. */
   accessTokenExpiresAt: number | null
+  /** agy 1.5.30+ unified sign-in, kept apart from the legacy login in its own slot. */
+  unified: boolean
 }
 
 // agy writes Go's zero time ("0001-01-01T00:00:00Z") for a token with no expiry.
@@ -111,6 +113,7 @@ export function projectAntigravityNativeCredential(
     refreshToken: string | null
     idToken: unknown
     expiry?: unknown
+    unified?: boolean
   }
 ): AntigravityNativeCredential {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES || !token.accessToken.trim()) {
@@ -122,7 +125,8 @@ export function projectAntigravityNativeCredential(
     identity: readIdentity(token.idToken),
     accessToken: token.accessToken,
     refreshToken: token.refreshToken || null,
-    accessTokenExpiresAt: readExpiry(token.expiry)
+    accessTokenExpiresAt: readExpiry(token.expiry),
+    unified: token.unified === true
   }
 }
 
@@ -140,11 +144,16 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
     throw invalidCredential()
   }
   // agy's legacy OAuth grants retain an empty auth method when rewritten as StoredToken.
-  const legacy = !('token' in value) && !('auth_method' in value)
+  // A unified marker makes it a StoredToken even without its nested token, which then fails.
+  const legacy = !('token' in value) && !('auth_method' in value) && value.unified !== true
   const token = legacy ? value : value.token
   const authMethod = value.auth_method ?? ''
   if (
     typeof authMethod !== 'string' ||
+    (!legacy &&
+      value.unified !== undefined &&
+      value.unified !== null &&
+      typeof value.unified !== 'boolean') ||
     !isRecord(token) ||
     typeof token.access_token !== 'string' ||
     !token.access_token.trim()
@@ -157,7 +166,8 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
     accessToken: token.access_token,
     refreshToken:
       typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : null,
-    expiry: token.expiry
+    expiry: token.expiry,
+    unified: value.unified === true
   })
 }
 

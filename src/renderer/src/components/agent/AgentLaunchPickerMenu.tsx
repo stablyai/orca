@@ -185,6 +185,7 @@ export function AgentLaunchPickerMenu({
   const shownChoices = (choices ?? []).filter(
     (choice) => !query.trim() || choiceMatches(choice, query)
   )
+  const searchAgentsLabel = t('agentPicker.searchAgents', 'Search agents…')
   return (
     <div ref={root} data-agent-launch-picker="true">
       {!hideSearch ? (
@@ -207,9 +208,12 @@ export function AgentLaunchPickerMenu({
               event.currentTarget.setSelectionRange(end, end)
             }}
             placeholder={
+              setupDisabled ? searchAgentsLabel : t('agentPicker.search', 'Search, e.g. Opus 5.5…')
+            }
+            aria-label={
               setupDisabled
-                ? t('agentPicker.searchAgents', 'Search agents…')
-                : t('agentPicker.search', 'Search, e.g. Opus 5.5…')
+                ? searchAgentsLabel
+                : t('agentPicker.searchAllModelsAndAgents', 'Search all models and agents')
             }
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {

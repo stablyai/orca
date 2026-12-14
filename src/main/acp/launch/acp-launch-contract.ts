@@ -62,6 +62,7 @@ export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
 export type AcpSharedServerRetireScope =
   | 'direct'
   | 'all'
+  | 'auth'
   | { accountKey: string }
   | { exceptAccountKey: string }
 
@@ -71,6 +72,9 @@ export function matchesSharedServerRetireIdentity(
   hasLoginRevision: boolean,
   scope: AcpSharedServerRetireScope
 ): boolean {
+  if (scope === 'auth') {
+    return true
+  }
   if (scope === 'direct') {
     return hasLoginRevision
   }
@@ -289,7 +293,7 @@ export type AcpLaunchSpec = {
   conversationBackend?: AcpConversationBackend
   /** Extra ACP session metadata required by this provider's protocol implementation. */
   sessionMeta?: Readonly<Record<string, unknown>>
-  /** Conversation-only configuration, resolved again when a process reopens its session. */
+  /** Conversation-only configuration, resolved on open (`antigravity.systemPrompt` is sent on new only). */
   resolveSessionMeta?(input: {
     initialized: acpProtocol.InitializeResponse
     cwd: string

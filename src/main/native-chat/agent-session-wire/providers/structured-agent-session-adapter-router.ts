@@ -60,8 +60,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   ): boolean | undefined =>
     this.liveOwnerOrNull(sessionId)?.permissionModeRequiresAcquisition?.(sessionId, mode)
 
-  launchAccountKey = (sessionId: string): string | null =>
-    this.liveOwnerOrNull(sessionId)?.launchAccountKey?.(sessionId) ?? null
+  launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
+  launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
 
   applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
@@ -153,26 +153,19 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).stopBackgroundTasks?.(input) ??
     Promise.resolve({ cancelled: false })
 
-  backgroundTaskStops: NonNullable<Adapter['backgroundTaskStops']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.backgroundTaskStops?.(sessionId)
+  backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
-  holdsDispatch = (id: string) => this.liveOwnerOrNull(id)?.holdsDispatch?.(id) ?? false
-
-  confirmIdle = (id: string) => this.liveOwnerOrNull(id)?.confirmIdle?.(id)
-
-  relayOpenWork = (id: string, rootTurnRunning: boolean) =>
-    this.liveOwnerOrNull(id)?.relayOpenWork?.(id, rootTurnRunning) ?? null
-
-  liveTurnId = (id: string) => this.liveOwnerOrNull(id)?.liveTurnId?.(id)
-
-  promptCacheClock = (id: string) => this.liveOwnerOrNull(id)?.promptCacheClock?.(id) ?? null
-
-  keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
-    this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
-
-  steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
-
-  takesSendNow = (id: string) => !!this.liveOwnerOrNull(id)?.takesSendNow?.(id)
+  private live = (id: string) => this.liveOwnerOrNull(id)
+  holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
+  confirmIdle = (id: string) => this.live(id)?.confirmIdle?.(id)
+  reconcileStaleChildWork = (id: string) => !!this.live(id)?.reconcileStaleChildWork?.(id)
+  relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
+  liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)
+  promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
+  keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
+    this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
+  steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
+  takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
 
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
     input

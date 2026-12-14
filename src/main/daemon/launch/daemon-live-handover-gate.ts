@@ -1,6 +1,16 @@
-import { readFile } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { copyFile, readFile, rename, stat, unlink } from 'node:fs/promises'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import {
+  hasErrorCode,
+  inspectProcessLiveness
+} from '../endpoint/identity/daemon-process-inspection'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import { cgroupPathFromProc, scopeUnitFromCgroupPath } from '../process-scopes/daemon-cgroup-scope'
 import {
@@ -8,6 +18,12 @@ import {
   isTerminalHostScopeUnit,
   readProcessCgroup
 } from '../process-scopes/terminal-host-scope'
+import { getDaemonArtifactHoldClaimPath, type DaemonProcessHandle } from './daemon-spawner'
+
+export type LiveHandoverAttemptResult =
+  | { status: 'handed-over'; handle: DaemonProcessHandle }
+  | { status: 'incumbent-exited' }
+  | { status: 'declined' }
 
 async function readPidFromRecord(pidPath: string): Promise<number | null> {
   try {
@@ -147,6 +163,129 @@ export function classifyHandoverFailureDetail(
     return 'adopt_failed'
   }
   return 'other'
+}
+
+async function reclaimExitedDaemonPidFile(
+  pidPath: string,
+  expectedPid: number,
+  expectedLaunchNonce: string | null
+): Promise<boolean> {
+  const claimedPath = getDaemonArtifactHoldClaimPath(pidPath)
+  try {
+    await rename(pidPath, claimedPath)
+  } catch (error) {
+    return hasErrorCode(error, 'ENOENT')
+  }
+  try {
+    const parsed = parseDaemonPidFile(await readFile(claimedPath, 'utf8'))
+    const matchesOwner =
+      parsed !== null &&
+      parsed.pid === expectedPid &&
+      parsed.launchNonce === expectedLaunchNonce &&
+      inspectProcessLiveness(parsed.pid).status === 'exited'
+    if (matchesOwner) {
+      await unlink(claimedPath).catch(() => {})
+      return true
+    }
+  } catch {
+    // Preserve ownership evidence when validation fails.
+  }
+  try {
+    await copyFile(claimedPath, pidPath, fsConstants.COPYFILE_EXCL)
+    await unlink(claimedPath).catch(() => {})
+  } catch (error) {
+    if (hasErrorCode(error, 'EEXIST')) {
+      const canonicalExists = await stat(pidPath).then(
+        () => true,
+        () => false
+      )
+      if (canonicalExists) {
+        await unlink(claimedPath).catch(() => {})
+      }
+    }
+  }
+  return false
+}
+
+export async function isDaemonProcessConfirmedExited(
+  pidPath: string,
+  knownPid?: number,
+  options?: { acceptUnlinkedAfterRetire?: boolean }
+): Promise<boolean> {
+  if (
+    !options?.acceptUnlinkedAfterRetire &&
+    knownPid !== undefined &&
+    inspectProcessLiveness(knownPid).status !== 'exited'
+  ) {
+    return false
+  }
+  // Always inspect pidPath too so a concurrent fresh replacement daemon's live PID is never treated as exited,
+  // and fenced-unlink any leftover exited record so publishDaemonPidFile (flag: 'wx') cannot hit EEXIST.
+  try {
+    const parsed = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
+    if (!parsed) {
+      return false
+    }
+    if (inspectProcessLiveness(parsed.pid).status !== 'exited') {
+      return false
+    }
+    return await reclaimExitedDaemonPidFile(pidPath, parsed.pid, parsed.launchNonce)
+  } catch (error) {
+    // Orderly daemon retirement unlinks pidPath (ENOENT) on exit.
+    return hasErrorCode(error, 'ENOENT')
+  }
+}
+
+export async function waitForDaemonEndpointAndProcessDead(
+  socketPath: string,
+  pidPath: string,
+  knownPid: number | undefined,
+  timeoutMs: number,
+  options?: { acceptUnlinkedAfterRetire?: boolean }
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  let connectedChecks = 0
+  while (Date.now() < deadline) {
+    const outcome = await probeSocketConnect(socketPath)
+    if (endpointIsProvenDead(outcome)) {
+      connectedChecks = 0
+      if (await isDaemonProcessConfirmedExited(pidPath, knownPid, options)) {
+        return true
+      }
+    } else if (outcome === 'connected') {
+      connectedChecks += 1
+      if (connectedChecks >= 2) {
+        return false
+      }
+    } else {
+      connectedChecks = 0
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return (
+    endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
+    (await isDaemonProcessConfirmedExited(pidPath, knownPid, options))
+  )
+}
+
+export async function confirmHandoverIncumbentExited(params: {
+  socketPath: string
+  pidPath: string
+  incumbentPid?: number
+  timeoutMs: number
+  onExited?: () => void
+}): Promise<boolean> {
+  const exited = await waitForDaemonEndpointAndProcessDead(
+    params.socketPath,
+    params.pidPath,
+    params.incumbentPid,
+    params.timeoutMs
+  )
+  if (exited) {
+    params.onExited?.()
+    console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
+  }
+  return exited
 }
 
 export function logKeepingRunningDaemon(reason: string): void {
