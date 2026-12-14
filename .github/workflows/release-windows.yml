@@ -125,6 +125,9 @@ jobs:
           pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Build Bun AOT runtime asset (Windows)
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       - name: Check release artifacts
         shell: bash
         env:
@@ -156,6 +159,20 @@ jobs:
         run: |
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
             dist/topo-windows-setup.exe dist/topo-windows-setup.exe.blockmap dist/latest.yml
+
+      - name: Upload optional Bun AOT runtime asset
+        if: env.DRY_RUN != '1'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/topo-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          fi
 
       - name: Mirror to get.topolabs.app
         if: env.DRY_RUN != '1'
