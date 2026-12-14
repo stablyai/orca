@@ -81,9 +81,13 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       this.claudeHostSelections += answered ? 0 : 1
     }
     const hostSwitch = this.claudeHostSwitches
+    // Read now: the plan waits behind earlier ones, and its refusals re-ask only under this switch.
+    const selection = this.claudeHostSelections
     // The switch is already saved: a failed plan must not fail its reply.
     const planned = this.claudePanePlans
-      .then(() => this.planClaudePaneMove(move, hostSwitch, heldPtyIds, answered?.ptyIds))
+      .then(() =>
+        this.planClaudePaneMove(move, { hostSwitch, selection }, heldPtyIds, answered?.ptyIds)
+      )
       .catch((error: unknown) => {
         console.warn('[runtime] could not plan moving running Claude terminals', error)
         return undefined
@@ -104,7 +108,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
 
   private async planClaudePaneMove(
     change: ClaudeHostSelectionChange,
-    hostSwitch: number,
+    { hostSwitch, selection }: { hostSwitch: number; selection: number },
     heldPtyIds: ReadonlySet<string>,
     onlyPtyIds?: ReadonlySet<string>
   ): Promise<
@@ -181,7 +185,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         ...pane,
         session: pane.session,
         ...(whileIdle && {
-          whileIdle: { replacement: false, selection: this.claudeHostSelections, change }
+          whileIdle: { replacement: false, selection, change }
         })
       })
       this.restartingClaudePanes.add(pane.paneKey)
