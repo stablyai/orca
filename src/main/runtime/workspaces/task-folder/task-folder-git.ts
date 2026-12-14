@@ -5,6 +5,9 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
 import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
+import { runWorktreeAddWithMissingRegistrationRecovery } from '../../../git/worktrees/creation/worktree-add-missing-registration'
+import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
+import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
@@ -237,16 +240,34 @@ export async function addTaskFolderGitMember(
     )
   }
   const base = await resolveTaskFolderMemberBaseRef(args)
-  await runTaskFolderGit(args.repoPath, [
-    'worktree',
-    'add',
-    '--no-track',
-    '-b',
+  await refuseWslHostWindowsDrivePath(args.repoPath)
+  const repoDistro = parseWslUncPath(args.repoPath)?.distro
+  const repoOptions = repoDistro ? { wslDistro: repoDistro } : {}
+  const { statPath } = getLocalWorktreePathAccess(repoOptions, args.checkoutPath)
+  // Callers register their rollback only after this returns, so a failed add must undo itself.
+  await runWorktreeAddWithMissingRegistrationRecovery({
+    repoPath: args.repoPath,
+    worktreePath: args.checkoutPath,
     branch,
-    '--end-of-options',
-    args.checkoutPath,
-    ...(base ? [base] : [])
-  ])
+    ...(base ? { base: { startPoint: base } } : {}),
+    addArgs: [
+      'worktree',
+      'add',
+      '--no-track',
+      '-b',
+      branch,
+      '--end-of-options',
+      args.checkoutPath,
+      ...(base ? [base] : [])
+    ],
+    checkoutWorkersArgs: [],
+    noCheckout: false,
+    noTimeout: true,
+    options: {
+      ...repoOptions,
+      pathProvenAbsent: await isWorktreePathMissing(args.checkoutPath, statPath)
+    }
+  })
   if (base?.startsWith('refs/remotes/')) {
     const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
     const options = wslDistro ? { wslDistro } : {}
