@@ -6,7 +6,7 @@ import {
 } from '../../shared/app-lifecycle/computer-awake-mode'
 import { LinuxLidSleepAssertion } from './linux-lid-sleep-assertion'
 import { MacosSystemSleepAssertion } from './macos-system-sleep-assertion'
-import { WindowsPowerRequestAssertion } from './windows-power-request'
+import { WindowsPowerRequestAssertion, windowsFallbackBlockerType } from './windows-power-request'
 import { AgentAwakeStatusLease, type AgentAwakeStatus } from './agent-awake-status-lease'
 
 /** A pane working on a WSL host, stamped with this machine's receipt time, never the host's clock. */
@@ -270,8 +270,8 @@ export class AgentAwakeService {
       }
     }
     try {
-      // Fallback when no native hold took. Never prevent-app-suspension: on Windows Modern Standby it is no system request (#68750).
-      this.blockerId = this.blocker.start('prevent-display-sleep')
+      // Fallback when no native hold took; display sleep everywhere but a Windows S3 machine (#63214, #68750).
+      this.blockerId = this.blocker.start(windowsFallbackBlockerType())
       return this.reconcileBlocker('post-start')
     } catch (err) {
       this.logger.warn('[agent-awake] failed to start blocker', {

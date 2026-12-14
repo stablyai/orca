@@ -1,6 +1,7 @@
 import { powerMonitor } from 'electron'
 import { createRequire } from 'node:module'
 import type * as WindowsPower from '@orca/windows-power'
+import { onSystemResume } from './system-power-lifecycle'
 
 const requireFromMain = createRequire(__filename)
 
@@ -13,9 +14,7 @@ type WindowsAwakeHoldOptions = {
 }
 
 let addonUnavailable = false
-// A refused request is retried at most this often, not on every agent status change.
-const ACQUIRE_RETRY_MS = 30_000
-let acquireRetryAt = 0
+let traditionalSleep = false
 let lastAcquireFailure: string | null = null
 
 /**
@@ -26,7 +25,7 @@ export function holdWindowsAwake(
   reason: string,
   options: WindowsAwakeHoldOptions = {}
 ): (() => void) | null {
-  if (addonUnavailable || Date.now() < acquireRetryAt) {
+  if (addonUnavailable) {
     return null
   }
   const logger = options.logger ?? console
@@ -36,6 +35,7 @@ export function holdWindowsAwake(
     native = (options.loadAddon ?? loadWindowsPowerAddon)()
     // First native call: it loads the binary, so a throw here means the addon is missing.
     modernStandby = native.isModernStandbyCapable()
+    traditionalSleep = modernStandby === false
   } catch (error) {
     addonUnavailable = true
     logger.warn('[agent-awake] Windows power requests are unavailable', { error })
@@ -52,7 +52,6 @@ export function holdWindowsAwake(
     lastAcquireFailure = null
     return () => native.releasePowerRequest(request)
   } catch (error) {
-    acquireRetryAt = Date.now() + ACQUIRE_RETRY_MS
     const failure = String(error)
     if (failure !== lastAcquireFailure) {
       lastAcquireFailure = failure
@@ -66,6 +65,68 @@ function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@orca/windows-power')
 }
 
+/** Electron's blocker when no native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
+export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'prevent-display-sleep' {
+  return traditionalSleep ? 'prevent-app-suspension' : 'prevent-display-sleep'
+}
+
+/** holdWindowsAwake, taken again whenever Windows may have ended it: on sleep entry, and on battery after the sleep timeout. */
+export function holdWindowsAwakeRenewed(
+  reason: string,
+  options: { logger?: Logger; onLost?: () => void } = {}
+): (() => void) | null {
+  let release = holdWindowsAwake(reason, options)
+  if (!release) {
+    return null
+  }
+  let stopped = false
+  const stop = (): void => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    offResume()
+    offAcPower()
+    release?.()
+    release = null
+  }
+  const renew = (): void => {
+    // An earlier listener of the same event can stop this hold first.
+    if (stopped) {
+      return
+    }
+    release?.()
+    release = holdWindowsAwake(reason, options)
+    if (!release) {
+      stop()
+      options.onLost?.()
+    }
+  }
+  const offResume = onSystemResume(renew)
+  const offAcPower = onAcPower(renew)
+  return stop
+}
+
+const acPowerListeners = new Set<() => void>()
+const notifyAcPower = (): void => Array.from(acPowerListeners).forEach((listener) => listener())
+
+// One powerMonitor listener however many holds are live, so bot runs can't trip its listener limit.
+function onAcPower(listener: () => void): () => void {
+  if (acPowerListeners.size === 0) {
+    powerMonitor.on('on-ac', notifyAcPower)
+  }
+  acPowerListeners.add(listener)
+  return () => {
+    if (acPowerListeners.delete(listener) && acPowerListeners.size === 0) {
+      powerMonitor.off('on-ac', notifyAcPower)
+    }
+  }
+}
+
+const RETRY_MS = 30_000
+// Consecutive refusals double the retry delay up to this many base delays.
+const MAX_RETRY_BACKOFF_FACTOR = 16
+
 type WindowsPowerRequestAssertionOptions = {
   logger?: Logger
   onUnexpectedFailure?: (reason: string) => void
@@ -74,7 +135,8 @@ type WindowsPowerRequestAssertionOptions = {
 /** Keep computer awake's own request; start() reports whether Windows granted it. */
 export class WindowsPowerRequestAssertion {
   private release: (() => void) | null = null
-  private watching = false
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private refusals = 0
 
   constructor(private readonly options: WindowsPowerRequestAssertionOptions = {}) {}
 
@@ -82,21 +144,32 @@ export class WindowsPowerRequestAssertion {
     if (process.platform !== 'win32') {
       return false
     }
-    this.release ??= this.hold()
-    if (this.release && !this.watching) {
-      this.watching = true
-      powerMonitor.on('resume', this.renew)
-      powerMonitor.on('on-ac', this.renew)
+    // A pending retry means Windows just refused; agent status changes must not hammer it.
+    if (this.release || this.retryTimer) {
+      return this.release !== null
+    }
+    this.release = holdWindowsAwakeRenewed('Orca is keeping this computer awake', {
+      logger: this.options.logger,
+      onLost: () => {
+        this.release = null
+        this.scheduleRetry()
+        this.options.onUnexpectedFailure?.('windows-power-request-lost')
+      }
+    })
+    if (this.release) {
+      this.refusals = 0
+    } else {
+      this.scheduleRetry()
     }
     return this.release !== null
   }
 
   stop(_reason: string): void {
-    if (this.watching) {
-      this.watching = false
-      powerMonitor.off('resume', this.renew)
-      powerMonitor.off('on-ac', this.renew)
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
     }
+    this.refusals = 0
     const release = this.release
     this.release = null
     release?.()
@@ -106,17 +179,17 @@ export class WindowsPowerRequestAssertion {
     this.stop('dispose')
   }
 
-  private hold(): (() => void) | null {
-    return holdWindowsAwake('Orca is keeping this computer awake', { logger: this.options.logger })
-  }
-
-  // Windows terminates requests on sleep entry, and on battery after its sleep timeout; a new one is sure to be in force.
-  private readonly renew = (): void => {
-    this.release?.()
-    this.release = this.hold()
-    if (!this.release) {
-      this.stop('renewal-failed')
-      this.options.onUnexpectedFailure?.('windows-power-request-lost')
+  // Without this, On mode with no agent activity would stay on Electron's weaker blocker.
+  private scheduleRetry(): void {
+    if (addonUnavailable) {
+      return
     }
+    const delay = RETRY_MS * Math.min(2 ** this.refusals, MAX_RETRY_BACKOFF_FACTOR)
+    this.refusals += 1
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      this.options.onUnexpectedFailure?.('windows-power-request-retry')
+    }, delay)
+    this.retryTimer.unref?.()
   }
 }
