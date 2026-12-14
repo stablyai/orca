@@ -4,7 +4,13 @@ import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
-import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
+import {
+  activeSharedOpenCodeAccountId,
+  claimOpenCodeProfileProcess,
+  noteOpenCodeAuthObserved
+} from '../../managed-data-accounts/profile-sign-in-marks'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { isSharedOpenCodeAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -110,7 +116,26 @@ function openCodeLaunchSpec(
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
-    onAuthObserved: (signedIn, launch) => noteProfileSignIn(row.agent, launch.env, signedIn),
+    launchAccount: {
+      atLaunch: async () => {
+        const state = await getManagedDataAccountService().ensureSharedOpenCodeReady()
+        return activeSharedOpenCodeAccountId(state) ?? ''
+      },
+      current: () => activeSharedOpenCodeAccountId(getManagedDataAccountService().list('opencode')),
+      target: () => activeSharedOpenCodeAccountId(getManagedDataAccountService().list('opencode')),
+      usedBy: (launch) =>
+        'accountHome' in launch && isSharedOpenCodeAccountHome(launch.accountHome as never),
+      launchedId: (launch, key) =>
+        'accountHome' in launch && isSharedOpenCodeAccountHome(launch.accountHome as never) && key
+          ? key
+          : undefined,
+      spawned: (proc, chat) => {
+        if (chat.key) {
+          proc.onExit(claimOpenCodeProfileProcess(chat.key, 'shared'))
+        }
+      }
+    },
+    onAuthObserved: (signedIn, launch) => noteOpenCodeAuthObserved(row.agent, launch.env, signedIn),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
     modelConfigEfforts: readOpenCodeConfigModelEfforts,

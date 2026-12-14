@@ -22,6 +22,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import { withOpenCodeSavedAccounts } from '../../../managed-data-accounts/profile-sign-in-marks'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
@@ -172,7 +173,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
     }
   }
 }
-/** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
+/** agy and shared OpenCode 2 saved accounts share one home, so a hold reads which one starts now. */
 export function withSavedAccounts(
   sources: ReturnType<typeof usageLimitAccountSources>,
   readAntigravityChatAuth: () => unknown
@@ -180,11 +181,7 @@ export function withSavedAccounts(
   const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
     onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
   })
-  return {
-    ...sources,
-    ...accounts,
-    accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
-  }
+  return withOpenCodeSavedAccounts(sources, accounts, witness)
 }
 
 /** When automatic switching is on and every other switchable account for `provider` is cooling down,
