@@ -36,6 +36,22 @@ const oversizedPlaceholder = (id: string, offset: number): NativeChatMessage => 
   transcriptOffset: offset
 })
 
+const inPlaceOversized = (
+  id: string,
+  role: NativeChatMessage['role'],
+  offset: number
+): NativeChatMessage => {
+  const { text, presentation } = agentSessionHostStatusBody('history-item-too-large')
+  return {
+    id: boundJournalKeyComponent(id),
+    role,
+    blocks: [{ type: 'text', text, presentation }],
+    timestamp: offset,
+    source: 'transcript',
+    transcriptOffset: offset
+  }
+}
+
 function stubStream(): (frame: NativeChatSubscriptionFrame) => void {
   let publish: (frame: NativeChatSubscriptionFrame) => void = () => {}
   vi.stubGlobal('api', {
@@ -158,6 +174,110 @@ it('applies an in-place oversized update to a fitting OpenCode row with a long i
   const shrunk = { ...initial, blocks: [{ type: 'text' as const, text: 'fits again' }] }
   act(() => publish({ type: 'updated', messages: [shrunk] }))
   expect(result.current.messages).toEqual([shrunk])
+})
+
+it('replaces an oversized bounded placeholder when the long-id row fits again', () => {
+  const publish = stubStream()
+  const { result } = renderHook(() =>
+    useNativeChatLiveSession({ paneKey: 'tab:leaf', agent: 'opencode', sessionId: 'session' })
+  )
+  const longId = `opencode-${'m'.repeat(1_500)}`
+  const boundedId = boundJournalKeyComponent(longId)
+
+  act(() =>
+    publish({
+      type: 'snapshot',
+      messages: [oversizedPlaceholder(boundedId, 7)],
+      hasMore: false
+    })
+  )
+  expect(result.current.messages).toMatchObject([{ id: boundedId, role: 'system' }])
+
+  act(() => publish({ type: 'updated', messages: [inPlaceOversized(longId, 'assistant', 7)] }))
+  expect(result.current.messages).toMatchObject([
+    {
+      id: boundedId,
+      role: 'assistant',
+      blocks: [{ type: 'text', presentation: 'history-item-too-large' }]
+    }
+  ])
+
+  const restored = row(longId, 'restored reply', 7)
+  act(() => publish({ type: 'updated', messages: [restored] }))
+  expect(result.current.messages).toEqual([restored])
+})
+
+it('replaces a fitting long-id update when the row grows oversized again', () => {
+  const publish = stubStream()
+  const { result } = renderHook(() =>
+    useNativeChatLiveSession({ paneKey: 'tab:leaf', agent: 'opencode', sessionId: 'session' })
+  )
+  const longId = `opencode-${'m'.repeat(1_500)}`
+  const boundedId = boundJournalKeyComponent(longId)
+
+  act(() =>
+    publish({
+      type: 'snapshot',
+      messages: [oversizedPlaceholder(boundedId, 7)],
+      hasMore: false
+    })
+  )
+  const fitting = row(longId, 'stale fitting text', 7)
+  act(() => publish({ type: 'updated', messages: [fitting] }))
+  expect(result.current.messages).toEqual([fitting])
+
+  const oversized = inPlaceOversized(longId, 'assistant', 7)
+  act(() => publish({ type: 'updated', messages: [oversized] }))
+  expect(result.current.messages).toMatchObject([
+    {
+      id: boundedId,
+      role: 'assistant',
+      blocks: [{ type: 'text', presentation: 'history-item-too-large' }]
+    }
+  ])
+  expect(result.current.messages).toHaveLength(1)
+  expect(JSON.stringify(result.current.messages)).not.toContain('stale fitting')
+})
+
+it('keeps reasoning and assistant siblings separate while replacing a bounded alias', () => {
+  const publish = stubStream()
+  const { result } = renderHook(() =>
+    useNativeChatLiveSession({ paneKey: 'tab:leaf', agent: 'opencode', sessionId: 'session' })
+  )
+  const longId = `opencode-${'m'.repeat(1_500)}`
+  const boundedId = boundJournalKeyComponent(longId)
+  const reasoning: NativeChatMessage = {
+    id: `${longId}:reasoning`,
+    role: 'reasoning',
+    blocks: [{ type: 'text', text: 'thought' }],
+    timestamp: 7,
+    source: 'transcript',
+    transcriptOffset: 7
+  }
+
+  act(() =>
+    publish({
+      type: 'snapshot',
+      messages: [oversizedPlaceholder(boundedId, 7)],
+      hasMore: false
+    })
+  )
+  act(() => publish({ type: 'updated', messages: [reasoning, row(longId, 'answer', 7)] }))
+  expect(result.current.messages.map(({ id, role }) => ({ id, role }))).toEqual([
+    { id: `${longId}:reasoning`, role: 'reasoning' },
+    { id: longId, role: 'assistant' }
+  ])
+
+  act(() => publish({ type: 'updated', messages: [inPlaceOversized(longId, 'assistant', 7)] }))
+  expect(result.current.messages.map(({ id, role }) => ({ id, role }))).toEqual([
+    { id: `${longId}:reasoning`, role: 'reasoning' },
+    { id: boundedId, role: 'assistant' }
+  ])
+  expect(result.current.messages[0]?.blocks).toEqual([{ type: 'text', text: 'thought' }])
+  expect(result.current.messages[1]?.blocks).toMatchObject([
+    { type: 'text', presentation: 'history-item-too-large' }
+  ])
+  expect(JSON.stringify(result.current.messages)).not.toContain('answer')
 })
 
 it('expands a collapsed oversized placeholder when an updated split row fits again', () => {

@@ -92,9 +92,23 @@ export function mergeBoundedRowUpdates(
   }
   let changed = false
   const next = new Map<string, NativeChatMessage>()
+  const projectionIds = new Map<string, string>()
+  const put = (id: string, message: NativeChatMessage, incoming: boolean): void => {
+    const projection = `${message.role}\u0000${nativeChatBoundedMessageId(message)}`
+    const previousId = projectionIds.get(projection)
+    if (previousId !== undefined && previousId !== id) {
+      next.delete(previousId)
+      changed = true
+    }
+    next.set(id, message)
+    projectionIds.set(projection, id)
+    if (incoming) {
+      changed = true
+    }
+  }
   for (const [id, message] of current) {
     if (resolveHeld(message)) {
-      next.set(id, message)
+      put(id, message, false)
     } else {
       changed = true
     }
@@ -102,8 +116,7 @@ export function mergeBoundedRowUpdates(
   for (const message of incoming) {
     const resolved = resolveHeld(message)
     if (resolved) {
-      next.set(resolved.id, resolved.message)
-      changed = true
+      put(resolved.id, resolved.message, true)
     }
   }
   if (!changed) {
