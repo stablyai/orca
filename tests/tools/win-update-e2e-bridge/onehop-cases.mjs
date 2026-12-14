@@ -403,11 +403,18 @@ export async function runOneHopCases({
           state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
           `Expected loop-guard state after download timeout, got ${JSON.stringify(state)}`
         )
+        // Whole-case time includes two installs, so time the stall itself: stalled response to the bridge app's next request.
+        const reqs = proxy.getRequests()
+        const stallIndex = reqs.findIndex((r) => r.stalled)
+        const afterStall = stallIndex >= 0 ? reqs[stallIndex + 1] : null
+        const stallMs = afterStall
+          ? Date.parse(afterStall.ts) - Date.parse(reqs[stallIndex].ts)
+          : null
         assert(
-          elapsedMs >= 25_000 && elapsedMs < 110_000,
-          `Expected ~30s stall timeout (25s..110s), got ${elapsedMs}ms`
+          stallMs !== null && stallMs >= 25_000 && stallMs < 60_000,
+          `Expected fail-open ~30s after the stall (25s..60s), got ${stallMs}ms (case ${elapsedMs}ms)`
         )
-        return { elapsedMs, landedVersion: runtime.status.appVersion, oneHopState: state }
+        return { stallMs, elapsedMs, landedVersion: runtime.status.appVersion, oneHopState: state }
       }
     })
   )
