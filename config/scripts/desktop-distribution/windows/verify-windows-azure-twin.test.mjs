@@ -112,7 +112,7 @@ describe('verify-windows-azure-twin', () => {
     )
   })
 
-  it('round-trips build-time orcaSigningProvider metadata into Windows telemetry reader', () => {
+  it('round-trips build-time orcaSigningProvider metadata into Windows telemetry reader', async () => {
     const azureMeta = buildElectronBuilderExtraMetadata({
       packageVersion: '1.4.311',
       isWindowsBuild: true,
@@ -159,11 +159,11 @@ describe('verify-windows-azure-twin', () => {
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ orcaSigningProvider: 'azure' }))
 
-    expect(readWindowsSigningProvider({ platform: 'win32', appPath: dir })).toBe('azure')
-    expect(readWindowsSigningProvider({ platform: 'darwin', appPath: dir })).toBeUndefined()
-    expect(readWindowsSigningProvider({ platform: 'linux', appPath: dir })).toBeUndefined()
+    expect(await readWindowsSigningProvider({ platform: 'win32', appPath: dir })).toBe('azure')
+    expect(await readWindowsSigningProvider({ platform: 'darwin', appPath: dir })).toBeUndefined()
+    expect(await readWindowsSigningProvider({ platform: 'linux', appPath: dir })).toBeUndefined()
 
     writeFileSync(join(dir, 'package.json'), JSON.stringify({}))
-    expect(readWindowsSigningProvider({ platform: 'win32', appPath: dir })).toBe('unsigned')
+    expect(await readWindowsSigningProvider({ platform: 'win32', appPath: dir })).toBe('unsigned')
   })
 })

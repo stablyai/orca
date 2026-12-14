@@ -1,10 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
 export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
 
 let cachedProvider: WindowsSigningProvider | null = null
+let pendingRead: Promise<WindowsSigningProvider> | null = null
 
 export function parseWindowsSigningProvider(raw: unknown): WindowsSigningProvider {
   if (raw === 'signpath' || raw === 'azure' || raw === 'unsigned') {
@@ -13,12 +14,12 @@ export function parseWindowsSigningProvider(raw: unknown): WindowsSigningProvide
   return 'unsigned'
 }
 
-function readMarkerFromAppPath(appPath: string | null): WindowsSigningProvider {
+async function readMarkerFromAppPath(appPath: string | null): Promise<WindowsSigningProvider> {
   if (!appPath) {
     return 'unsigned'
   }
   try {
-    const raw = readFileSync(join(appPath, 'package.json'), 'utf8')
+    const raw = await readFile(join(appPath, 'package.json'), 'utf8')
     const parsed: unknown = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && 'orcaSigningProvider' in parsed) {
       return parseWindowsSigningProvider(parsed.orcaSigningProvider)
@@ -29,11 +30,11 @@ function readMarkerFromAppPath(appPath: string | null): WindowsSigningProvider {
   return 'unsigned'
 }
 
-/** Lazily reads the build-time Windows signing provider stamped in app.asar/package.json. */
-export function readWindowsSigningProvider(options?: {
+/** Asynchronously reads the build-time Windows signing provider stamped in app.asar/package.json. */
+export async function readWindowsSigningProvider(options?: {
   platform?: NodeJS.Platform
   appPath?: string | null
-}): WindowsSigningProvider | undefined {
+}): Promise<WindowsSigningProvider | undefined> {
   const platform = options?.platform ?? process.platform
   if (platform !== 'win32') {
     return undefined
@@ -44,12 +45,33 @@ export function readWindowsSigningProvider(options?: {
   if (cachedProvider !== null) {
     return cachedProvider
   }
-  const appEnv = hasAppEnvironment() ? getAppEnvironment() : null
-  const appPath = typeof appEnv?.getAppPath === 'function' ? appEnv.getAppPath() : null
-  cachedProvider = readMarkerFromAppPath(appPath)
-  return cachedProvider
+  if (!pendingRead) {
+    const appEnv = hasAppEnvironment() ? getAppEnvironment() : null
+    const appPath = typeof appEnv?.getAppPath === 'function' ? appEnv.getAppPath() : null
+    pendingRead = readMarkerFromAppPath(appPath).then((provider) => {
+      cachedProvider = provider
+      return provider
+    })
+  }
+  return pendingRead
+}
+
+export function warmWindowsSigningProvider(): void {
+  if (process.platform === 'win32' && cachedProvider === null && !pendingRead) {
+    void readWindowsSigningProvider()
+  }
+}
+
+export function getCachedWindowsSigningProvider(
+  platform: NodeJS.Platform = process.platform
+): WindowsSigningProvider | undefined {
+  if (platform !== 'win32') {
+    return undefined
+  }
+  return cachedProvider ?? undefined
 }
 
 export function _resetWindowsSigningProviderCacheForTests(): void {
   cachedProvider = null
+  pendingRead = null
 }
