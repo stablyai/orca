@@ -19,6 +19,15 @@ describe('deriveToolInputPreview', () => {
     ).toBe('/repo/analysis.ipynb')
   })
 
+  it('previews Gemini read_many_files by its paths list', () => {
+    expect(deriveToolInputPreview('read_many_files', { paths: ['/repo/a.ts', '/repo/b.ts'] })).toBe(
+      '/repo/a.ts, /repo/b.ts'
+    )
+    expect(deriveToolInputPreview('read_many_files', { paths: [], file_path: '/repo/a.ts' })).toBe(
+      '/repo/a.ts'
+    )
+  })
+
   it('previews AskUserQuestion by its questions[].question text', () => {
     expect(
       deriveToolInputPreview('AskUserQuestion', {

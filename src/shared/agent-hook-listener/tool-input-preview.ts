@@ -122,6 +122,17 @@ function readQuestionsPreview(value: unknown): string | undefined {
   return questions.length > 0 ? questions.join(', ') : undefined
 }
 
+/** Gemini read_many_files sends `paths: [string]`, not a string. */
+function readStringListPreview(value: unknown): string | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const items = value.filter(
+    (item): item is string => typeof item === 'string' && item.trim().length > 0
+  )
+  return items.length > 0 ? items.map((item) => item.trim()).join(', ') : undefined
+}
+
 export function deriveToolInputPreview(
   toolName: string | undefined,
   toolInput: unknown
@@ -148,6 +159,10 @@ export function deriveToolInputPreview(
     const questions = key === 'questions' ? readQuestionsPreview(value) : undefined
     if (questions !== undefined) {
       return questions
+    }
+    const list = key === 'paths' ? readStringListPreview(value) : undefined
+    if (list !== undefined) {
+      return list
     }
   }
   return undefined
