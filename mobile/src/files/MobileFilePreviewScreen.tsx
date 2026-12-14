@@ -9,6 +9,7 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
+import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
@@ -254,12 +255,8 @@ function MobileFilePreviewDocument({ route }: Props) {
     setSaveError
   ])
 
-  useEffect(() => {
-    void loadPreview()
-    return () => {
-      previewLoadRevisionRef.current += 1
-    }
-  }, [loadPreview])
+  const drafts = { draftContentRef, savedContentRef, saveError }
+  useMobileFilePreviewLoad(route, preview, loadPreview, previewLoadRevisionRef, drafts)
 
   const retry = useMobileFilePreviewRetry(previewParams?.hostId, preview, connState, loadPreview)
 
