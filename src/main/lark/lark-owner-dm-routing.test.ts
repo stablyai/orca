@@ -15,7 +15,10 @@ import { runtimeFeishuResult } from '../bots/bot-run-result-feishu'
 import type { BotRunDeliveryDependencies } from '../bots/bot-run-results'
 import { deliverBotRunResult } from '../bots/bot-run-results'
 import { chatPaneKey } from '../external-conversations/external-conversation-chat'
-import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
+import type {
+  ConversationEvent,
+  ConversationWatchListener
+} from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
@@ -36,24 +39,43 @@ const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
 function makeFakeSeam() {
   const links = new Map<string, ExternalConversationLink>()
+  const listeners = new Set<ConversationWatchListener>()
+  const starts: { externalId: string }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods the host reads.
   const seam = {
-    watch: (_host: unknown, _listener: ConversationWatchListener) => () => {},
+    watch: (_host: unknown, listener: ConversationWatchListener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     linkedChat: (key: { externalId: string }) => {
       const link = links.get(key.externalId)
       return link ? { worktreeId: 'folder:scout', sessionId: link.sessionId } : null
     },
     linkForSession: (sessionId: string) =>
       [...links.values()].find((link) => link.sessionId === sessionId),
-    start: async (_host: unknown, key: { externalId: string }) => ({
-      conversation: key,
-      initial: { outcome: 'accepted' as const }
-    }),
+    start: async (_host: unknown, key: { externalId: string }) => {
+      starts.push({ externalId: key.externalId })
+      links.set(
+        key.externalId,
+        dmLink(key.externalId, { role: 'owner', dm: true, openId: OWNER_OPEN_ID })
+      )
+      return { conversation: key, initial: { outcome: 'accepted' as const } }
+    },
     send: async () => ({ outcome: 'accepted' as const }),
     answer: async () => ({ outcome: 'accepted' as const }),
     cancel: async () => ({ outcome: 'accepted' as const })
   } as unknown as ExternalConversationSeam
-  return { seam, links }
+  return {
+    seam,
+    links,
+    starts,
+    /** Hand a turn end to whatever the bridge registered, as the seam does. */
+    emit: (event: ConversationEvent) => {
+      for (const listener of listeners) {
+        listener(event)
+      }
+    }
+  }
 }
 
 function dmLink(externalId: string, opener: ExternalConversationOpener): ExternalConversationLink {
@@ -402,6 +424,163 @@ describe('a run whose result is explicitly sent to Feishu', () => {
     expect(completion.error).toContain('more than one Feishu / Lark app')
     expect(notes.join('\n')).toContain('preferred')
     expect(sends(server)).toHaveLength(0)
+  })
+
+  it('leaves a pending reply in app A open, and puts nothing in A’s DM for the run', async () => {
+    // The F1 shape: a suppressed end event still carries the turn's text, while app A holds a turn
+    // slot from an inbound DM that has not been answered yet. It must not be delivered through A.
+    const { server, fake, deliverRun } = await createHarness({
+      preferred: APP_B,
+      ownerChatId: OWNER_DM
+    })
+    const dmExternalId = larkConversationExternalId(APP, OWNER_DM)
+    // An owner DM from Ada opens the bridge's turn slot for app A.
+    await server.pushEvent(APP, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: OWNER_OPEN_ID }, sender_type: 'user' },
+      message: {
+        message_id: 'om_pending_1',
+        chat_id: OWNER_DM,
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'check the deploy' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts.length).toBeGreaterThan(0))
+    const runText = 'Owner message: 12 checks passed.'
+    const runCards = () => sends(server).filter((op) => op.content?.includes(runText))
+
+    // The run's end, as `endMirroredTurn` releases it: carrying the answer, tagged not to be mirrored.
+    fake.emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId: dmExternalId },
+      worktreeId: 'folder:scout',
+      paneKey: chatPaneKey(`sess_${dmExternalId}`),
+      turnId: 1_700_000_020_000,
+      stopReason: 'success',
+      at: 1_700_000_021_000,
+      origin: 'local',
+      mirror: 'run-posts-feishu',
+      lastAssistantMessage: runText
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    // A's open slot does not turn the run's text into a reply there.
+    expect(runCards()).toHaveLength(0)
+
+    const { completion } = await deliverRun({
+      runId: 'run-7',
+      sessionId: `sess_${dmExternalId}`,
+      text: runText,
+      preferredResult: true
+    })
+    expect(completion.error).toBeUndefined()
+    // Exactly one card with the run's result: app B's DM. A's open slot got none of it.
+    const cards = runCards()
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.targetId).toBe(OWNER_DM_B)
+
+    // An ordinary A turn still answers in A: only the run's own end was kept out of the mirror.
+    fake.emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId: dmExternalId },
+      worktreeId: 'folder:scout',
+      paneKey: chatPaneKey(`sess_${dmExternalId}`),
+      turnId: 1_700_000_024_000,
+      stopReason: 'success',
+      at: 1_700_000_025_000,
+      origin: 'local',
+      lastAssistantMessage: 'Owner message: here is the status.'
+    })
+    await vi.waitFor(() =>
+      expect(
+        sends(server).filter(
+          (op) => op.targetId === OWNER_DM && op.content?.includes('here is the status')
+        )
+      ).toHaveLength(1)
+    )
+  })
+
+  it('sends nothing to either app when the run’s target is gone, even with A’s turn open', async () => {
+    const { server, fake, bots, deliverRun } = await createHarness({ preferred: APP_B })
+    bots[0]!.larkApps = [{ appId: APP, region: 'lark' }]
+    const dmExternalId = larkConversationExternalId(APP, OWNER_DM)
+    await server.pushEvent(APP, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: OWNER_OPEN_ID }, sender_type: 'user' },
+      message: {
+        message_id: 'om_pending_2',
+        chat_id: OWNER_DM,
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'check the deploy' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts.length).toBeGreaterThan(0))
+    const runText = 'Owner message: stale target.'
+    fake.emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId: dmExternalId },
+      worktreeId: 'folder:scout',
+      paneKey: chatPaneKey(`sess_${dmExternalId}`),
+      turnId: 1_700_000_022_000,
+      stopReason: 'success',
+      at: 1_700_000_023_000,
+      origin: 'local',
+      mirror: 'run-posts-feishu',
+      lastAssistantMessage: runText
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    const { completion } = await deliverRun({
+      runId: 'run-8',
+      sessionId: `sess_${dmExternalId}`,
+      text: runText,
+      preferredResult: true
+    })
+    expect(completion.error).toContain(`(${APP_B})`)
+    // Nothing anywhere carries the result: not the removed app's DM, not the other app's.
+    expect(sends(server).filter((op) => op.content?.includes(runText))).toHaveLength(0)
+  })
+
+  it('still puts nothing in A when its DM was rebound before the run end arrived', async () => {
+    const { server, fake, deliverRun } = await createHarness({ preferred: APP_B })
+    const dmExternalId = larkConversationExternalId(APP, OWNER_DM)
+    await server.pushEvent(APP, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: OWNER_OPEN_ID }, sender_type: 'user' },
+      message: {
+        message_id: 'om_pending_3',
+        chat_id: OWNER_DM,
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'check the deploy' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts.length).toBeGreaterThan(0))
+    // The DM is rebound to another chat while the run's end waits to be released.
+    fake.links.set(
+      dmExternalId,
+      dmLink(dmExternalId, { role: 'owner', dm: true, openId: OWNER_OPEN_ID })
+    )
+    const runText = 'Owner message: after the rebind.'
+    fake.emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId: dmExternalId },
+      worktreeId: 'folder:scout',
+      paneKey: chatPaneKey('sess_somewhere_else'),
+      turnId: 1_700_000_026_000,
+      stopReason: 'success',
+      at: 1_700_000_027_000,
+      origin: 'local',
+      mirror: 'run-posts-feishu',
+      lastAssistantMessage: runText
+    })
+    const { completion } = await deliverRun({
+      runId: 'run-9',
+      sessionId: 'sess_somewhere_else',
+      text: runText,
+      preferredResult: true
+    })
+    expect(completion.error).toBeUndefined()
+    const cards = sends(server).filter((op) => op.content?.includes(runText))
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.targetId).toBe(OWNER_DM_B)
   })
 
   it('still mirrors a turn whose run did not choose Feishu for its result', async () => {
