@@ -136,7 +136,6 @@ export async function attemptReply(
   if (!id || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 4096) {
     return 'not-ready'
   }
-  let syntheticAnchor: string | undefined
   const outcome = transaction(state, () => {
     const secret = connectionKey(state, connection, target)
     if (
@@ -149,23 +148,12 @@ export async function attemptReply(
     if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
       return 'already-attempted'
     }
-    let requestKey = request
-      ? state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
-      : state.prepare('SELECT key FROM request ORDER BY created DESC LIMIT 1').get()?.key
+    const requestKey =
+      request !== undefined
+        ? state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
+        : state.prepare('SELECT key FROM request ORDER BY created DESC LIMIT 1').get()?.key
     if (typeof requestKey !== 'string') {
-      if (request !== undefined) {
-        return 'unknown-request'
-      }
-      // Requests prune after 7 days; anchor a report to a non-message row so it still sends and cascades.
-      const key = `report:${id}`
-      const minId = state.prepare('SELECT min(source_id) AS id FROM observed').get()?.id
-      const sourceId = Math.min(typeof minId === 'number' ? minId : 0, -1_000_000_000) - 1
-      state
-        .prepare('INSERT OR IGNORE INTO observed VALUES (?,?,?,?)')
-        .run(key, connection.generation, sourceId, now)
-      state.prepare("INSERT OR IGNORE INTO request VALUES (?,'',-1,?,'report')").run(key, now)
-      requestKey = key
-      syntheticAnchor = key
+      return 'unknown-request'
     }
     const usage = state
       .prepare(
@@ -217,9 +205,6 @@ export async function attemptReply(
     if (refused) {
       transaction(state, () => {
         state.prepare('DELETE FROM attempt WHERE reply=?').run(id)
-        if (syntheticAnchor) {
-          state.prepare('DELETE FROM observed WHERE key=?').run(syntheticAnchor)
-        }
         state
           .prepare('UPDATE send_budget SET used=used-1 WHERE generation=?')
           .run(connection.generation)

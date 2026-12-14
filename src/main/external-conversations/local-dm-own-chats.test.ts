@@ -2,10 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  isOrcaSessionId,
-  type OrcaSessionId
-} from '../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -55,6 +52,7 @@ import '../runtime/orchestration/db/messages/mailbox-routing-page'
 import { structuredMailMessage } from '../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import Database from '../sqlite/sync-database'
 import { FakeTelegramServer } from '../telegram/__tests__/fake-telegram-server'
+import { TelegramBotApiClient } from '../telegram/telegram-bot-api'
 import { TelegramCredentialStore } from '../telegram/telegram-credential-store'
 import { TelegramHostService } from '../telegram/telegram-host-service'
 import { TelegramStateStore } from '../telegram/telegram-state-store'
@@ -80,6 +78,9 @@ const LARK_APP_ID = 'cli_a1b2c3d4e5f69901'
 const TG_BOT_ID = '810101'
 const TG_TOKEN = `${TG_BOT_ID}:TEST_ONLY_own_dm_chats_${'a'.repeat(16)}`
 
+const scoutBot = (members: Bot['members'] = []) =>
+  makeTestBot({ id: 'bot-scout', name: 'Scout', folderWorkspaceId: FOLDER_ID, members })
+
 type CompletionListener = Parameters<ConversationChat['subscribeTurnCompletions']>[0]
 
 function createRealSeamHarness(bot: Bot, onFilled: () => void) {
@@ -104,17 +105,16 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   }
   const sessions = new Map<string, SessionState>()
   const ensureSession = (sessionId: string): SessionState => {
-    const existing = sessions.get(sessionId)
-    if (existing) {
-      return existing
+    let state = sessions.get(sessionId)
+    if (!state) {
+      state = { items: [], submissions: [], seq: 1 }
+      sessions.set(sessionId, state)
+      journalDb
+        .prepare(
+          "INSERT OR IGNORE INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?, ?, 'e1', 1, 1)"
+        )
+        .run(WORKTREE_ID, sessionId)
     }
-    const state: SessionState = { items: [], submissions: [], seq: 1 }
-    sessions.set(sessionId, state)
-    journalDb
-      .prepare(
-        `INSERT OR IGNORE INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?, ?, 'e1', 1, 1)`
-      )
-      .run(WORKTREE_ID, sessionId)
     return state
   }
   ensureSession(HOME_CHAT_ID)
@@ -144,53 +144,49 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     enqueueFilled: async (row) => enqueueFilledJournalConnectorReply(journalDb, row),
     sent: async (keys) => sentJournalConnectorReplies(journalDb, keys, nowMs)
   }
-  const fill = conversationReplyFill(() => replyJournal, onFilled)
   const waitOwed = (account: string, prose: string) =>
-    vi.waitFor(async () => {
-      const owed = await replyJournal.readOwed(account, null, 20)
-      expect(owed.some((row) => row.fill?.prose === prose)).toBe(true)
-    })
+    vi.waitFor(async () =>
+      expect(
+        (await replyJournal.readOwed(account, null, 20)).some((r) => r.fill?.prose === prose)
+      ).toBe(true)
+    )
 
   const completionListeners = new Set<CompletionListener>()
   const admit = (sessionId: string, clientMessageId: string, body: AgentJournalMessageItem) => {
     const state = ensureSession(sessionId)
+    const epoch = { sessionId, epoch: 'e1' } as const
     journalDb.exec('BEGIN IMMEDIATE')
-    try {
-      applyJournalDomainSubmission(
-        journalDb,
-        dir,
-        { sessionId, epoch: 'e1' },
-        {
-          kind: 'submission',
-          input: {
-            clientMessageId,
-            body,
-            payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body),
-            fence: 1,
-            handoverRecorded: true,
-            origin: 'client',
-            source: { kind: 'user' }
-          }
-        },
-        {
-          identity: {
-            sessionId,
-            workspaceId: WORKTREE_ID,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            agent: bot.agent,
-            providerHandle: null
-          }
-        },
-        nowMs
-      )
-      journalDb.exec('COMMIT')
-    } catch (error) {
-      journalDb.exec('ROLLBACK')
-      throw error
-    }
+    applyJournalDomainSubmission(
+      journalDb,
+      dir,
+      epoch,
+      {
+        kind: 'submission',
+        input: {
+          clientMessageId,
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body),
+          fence: 1,
+          handoverRecorded: true,
+          origin: 'client',
+          source: { kind: 'user' }
+        }
+      },
+      {
+        identity: {
+          sessionId,
+          workspaceId: WORKTREE_ID,
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          agent: bot.agent,
+          providerHandle: null
+        }
+      },
+      nowMs
+    )
+    journalDb.exec('COMMIT')
     const item = readJournalDomainDispatchItem(
       journalDb,
-      { sessionId, epoch: 'e1' },
+      epoch,
       agentJournalSubmissionKey(clientMessageId)
     )!.item
     state.items.push(item)
@@ -213,21 +209,20 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-seam test chat host implementing methods exercised by deliverToChat & ChatTurns.
   const chat = {
     deps: {
-      store: {
-        getConversation: (sessionId: string) =>
-          sessions.has(sessionId) ? { currentFence: 1 } : null
-      }
+      store: { getConversation: (id: string) => (sessions.has(id) ? { currentFence: 1 } : null) }
     },
     send: async (
-      _caller: unknown,
-      request: {
+      _c: unknown,
+      req: {
         envelope: { sessionId: string; clientOperationId: string }
         body: AgentJournalMessageItem
       }
     ) => {
-      const { sessionId, clientOperationId } = request.envelope
-      const { submission } = admit(sessionId, clientOperationId, request.body)
-      return { ok: true as const, value: { sessionId, submission } }
+      const { sessionId, clientOperationId } = req.envelope
+      return {
+        ok: true as const,
+        value: { sessionId, submission: admit(sessionId, clientOperationId, req.body).submission }
+      }
     },
     subscribeTurnCompletions: (listener: CompletionListener) => {
       completionListeners.add(listener)
@@ -286,15 +281,9 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     onWorkspaceRemoved: () => () => {},
     readHookRow: () => null,
     onAgentPaneChange: () => () => {},
-    replyFill: () => fill
+    replyFill: () => conversationReplyFill(() => replyJournal, onFilled)
   })
 
-  const scope = {
-    executionHostId: LOCAL_EXECUTION_HOST_ID,
-    wslDistro: null,
-    workspaceId: WORKTREE_ID,
-    workspaceKind: 'folder'
-  } as const
   const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
     const state = ensureSession(sessionId)
     nowMs += 1_000
@@ -331,7 +320,12 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     const completion = {
       sessionId,
       turnId,
-      scope,
+      scope: {
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        wslDistro: null,
+        workspaceId: WORKTREE_ID,
+        workspaceKind: 'folder'
+      } as const,
       outcome: 'success' as const,
       completedAt: nowMs,
       journalCursor: { epoch: 'e1', sequence: state.seq }
@@ -339,30 +333,25 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     completionListeners.forEach((l) => l.emit({ type: 'completion', completion }))
   }
 
-  const finishLatestInboundTurn = (sessionId: string, assistantText: string) =>
-    completeTurn(
-      sessionId,
-      agentJournalSubmissionKey(ensureSession(sessionId).lastMessageId!),
-      assistantText
-    )
+  const finishLatestInboundTurn = (id: string, text: string) =>
+    completeTurn(id, agentJournalSubmissionKey(ensureSession(id).lastMessageId!), text)
 
   const runWorkerReportTurn = (sessionId: string, reportText: string) => {
     if (!isOrcaSessionId(sessionId)) {
       throw new Error(`Expected OrcaSessionId, got ${sessionId}`)
     }
-    const orcaSessionId: OrcaSessionId = sessionId
     const workerHandle = `worker_${String(nextTurnSeq).padStart(8, '0')}`
     const run = orchDb.createRun({
       objective: 'Background check',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: orcaSessionId
+      coordinatorOrcaSessionId: sessionId
     })
     const task = orchDb.createTask({ runId: run.id, spec: 'Check build' })
     const dispatch = orchDb.createDispatchContext({
       taskId: task.id,
       assigneeHandle: workerHandle,
-      creator: { kind: 'session', orcaSessionId, turnSource: 'connector' },
+      creator: { kind: 'session', orcaSessionId: sessionId, turnSource: 'connector' },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
     const msg = orchDb.insertMessage({
@@ -393,10 +382,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     )
   }
 
-  const runOrcaTypedTurn = (sessionId: string, text: string, reply: string) =>
+  const runOrcaTypedTurn = (id: string, text: string, reply: string) =>
     completeTurn(
-      sessionId,
-      admit(sessionId, `orca-typed-${nextTurnSeq}`, {
+      id,
+      admit(id, `orca-typed-${nextTurnSeq}`, {
         kind: 'message',
         role: 'user',
         blocks: [{ type: 'text', text }]
@@ -404,18 +393,20 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       reply
     )
   const seedLegacyBotChatLink = (source: 'lark' | 'telegram' | 'imessage', externalId: string) => {
-    const link: ExternalConversationLink = {
-      source,
-      externalId,
-      sessionId: HOME_CHAT_ID,
-      paneKey: chatPaneKey(HOME_CHAT_ID),
-      agent: bot.agent,
-      bot: { kind: 'bot-chat', botId: bot.id },
-      createdAt: BASE_NOW - 10_000
-    }
     folderRecord = {
       ...folderRecord,
-      externalConversations: [...(folderRecord.externalConversations ?? []), link]
+      externalConversations: [
+        ...(folderRecord.externalConversations ?? []),
+        {
+          source,
+          externalId,
+          sessionId: HOME_CHAT_ID,
+          paneKey: chatPaneKey(HOME_CHAT_ID),
+          agent: bot.agent,
+          bot: { kind: 'bot-chat', botId: bot.id },
+          createdAt: BASE_NOW - 10_000
+        }
+      ]
     }
   }
 
@@ -450,7 +441,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
 
   beforeEach(() => {
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
-    const unused = () => {
+    const unused = (): never => {
       throw new Error('unused')
     }
     setSecretStore({
@@ -473,26 +464,22 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     )
   })
 
+  const larkApp = {
+    appId: LARK_APP_ID,
+    appSecret: 'sec_dm_own_01',
+    botOpenId: 'ou_bot_scout',
+    botName: 'Scout'
+  }
   it('Lark: migrates bot-chat DM, isolates two DM people, delivers DM & group worker reports across restart, and never posts Orca-typed turns', async () => {
-    const bot = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      folderWorkspaceId: FOLDER_ID,
-      members: [
-        { id: 'ou_member_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: LARK_APP_ID }
-      ]
-    })
+    const bot = scoutBot([
+      { id: 'ou_member_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: LARK_APP_ID }
+    ])
     let activeService: LarkHostService | null = null
     const h = createRealSeamHarness(bot, () => activeService?.repliesFilled())
     cleanups.push(() => h.close())
 
     const server = new FakeLarkServer()
-    server.registerApp({
-      appId: LARK_APP_ID,
-      appSecret: 'sec_dm_own_01',
-      botOpenId: 'ou_bot_scout',
-      botName: 'Scout'
-    })
+    server.registerApp(larkApp)
     await server.start()
     cleanups.push(() => server.close())
 
@@ -501,17 +488,17 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.seedLegacyBotChatLink('lark', ownerExtId)
 
     const credStore = new LarkCredentialStore(join(h.dir, 'lark-apps.enc'))
-    const stateStore = new LarkStateStore(join(h.dir, 'lark-state.json'))
+    const statePath = join(h.dir, 'lark-state.json')
+    let stateStore = new LarkStateStore(statePath)
     await credStore.saveApp({
-      appId: LARK_APP_ID,
-      appSecret: 'sec_dm_own_01',
+      ...larkApp,
       region: 'lark',
       botId: bot.id,
-      ownerOpenId: 'ou_owner_maya',
-      botOpenId: 'ou_bot_scout',
-      botName: 'Scout'
+      ownerOpenId: 'ou_owner_maya'
     })
-    const startService = async () => {
+    cleanups.push(() => activeService?.stop())
+    const startService = async (store: LarkStateStore) => {
+      stateStore = store
       const svc = new LarkHostService({
         userDataPath: h.dir,
         getBots: () => [bot],
@@ -519,7 +506,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         host: () => h.host,
         replyJournal: () => h.replyJournal,
         credentialStore: credStore,
-        stateStore,
+        stateStore: store,
         isEnabled: () => true,
         domainOverride: server.baseUrl,
         now: () => h.getNow(),
@@ -530,8 +517,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await server.waitForClient(LARK_APP_ID)
       return svc
     }
-    const service = await startService()
-    cleanups.push(() => activeService?.stop())
+    const service = await startService(stateStore)
 
     const linkOf = (externalId: string) => findLink(h.store, { source: 'lark', externalId })?.link
     const pushDm = (openId: string, chatId: string, messageId: string, text: string) =>
@@ -548,7 +534,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     const targetOf = (op: (typeof server.ops)[number]) =>
       op.targetId ??
       server.ops.find(
-        (o) => (o.kind === 'send' || o.kind === 'reply') && o.messageId === op.messageId
+        (o) => o.kind !== 'patch' && o.kind !== 'delete' && o.messageId === op.messageId
       )?.targetId
     const countSent = (targetId: string, text: string) =>
       server.ops.filter((op) => targetOf(op) === targetId && op.content?.includes(text)).length
@@ -603,26 +589,30 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     await vi.waitFor(() => expect(countSent('om_grp_root', 'Group worker report done')).toBe(1))
     expect(server.ops.some((op) => op.content?.includes('Private Orca answer'))).toBe(false)
 
-    // 3) Restart between report turn end and delivery: send fails -> stop -> reopen journal -> delivers once.
+    // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
     const sendSpy = vi
       .spyOn(LarkRestClient.prototype, 'sendMessage')
       .mockRejectedValue(new Error('offline_before_restart'))
     h.runWorkerReportTurn(ownerSession, 'Report across Lark restart')
     await h.waitOwed(`lark:${LARK_APP_ID}`, 'Report across Lark restart')
+    await vi.waitFor(() =>
+      expect(
+        sendSpy.mock.calls.some((a) => JSON.stringify(a[0]).includes('Report across Lark restart'))
+      ).toBe(true)
+    )
+    expect(countSent('oc_dm_maya', 'Report across Lark restart')).toBe(0)
     service.stop()
+    await stateStore.flush()
     sendSpy.mockRestore()
     h.reopenJournal()
-    await startService()
+    await startService(new LarkStateStore(statePath))
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Report across Lark restart')).toBe(1))
   })
 
   it('Telegram: migrates bot-chat DM, isolates DM topic & teammate DM, delivers worker report across restart, and never posts Orca-typed turns', async () => {
-    const bot = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      folderWorkspaceId: FOLDER_ID,
-      members: [{ id: '6002', name: 'Daniel Cho', source: 'telegram', workspaceId: TG_BOT_ID }]
-    })
+    const bot = scoutBot([
+      { id: '6002', name: 'Daniel Cho', source: 'telegram', workspaceId: TG_BOT_ID }
+    ])
     let activeHost: TelegramHostService | null = null
     const h = createRealSeamHarness(bot, () => activeHost?.repliesFilled())
     cleanups.push(() => h.close())
@@ -676,25 +666,25 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       return tg
     }
     const tg = await startHost()
-    cleanups.push(async () => {
+    cleanups.push(() => {
       activeHost?.stop()
-      await activeHost?.poller.stopAll()
+      return activeHost?.poller.stopAll()
     })
 
     const nowSec = Math.floor(h.getNow() / 1000)
     const linkOf = (externalId: string) =>
       findLink(h.store, { source: 'telegram', externalId })?.link
     const pushDm = (
-      updateId: number,
+      id: number,
       userId: number,
       firstName: string,
       text: string,
       topicId?: number
     ) =>
       fake.pushUpdate(TG_TOKEN, {
-        update_id: updateId,
+        update_id: id,
         message: {
-          message_id: updateId + 9,
+          message_id: id + 9,
           date: nowSec,
           chat: { id: userId, type: 'private' },
           from: { id: userId, is_bot: false, first_name: firstName },
@@ -702,13 +692,19 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
           text
         }
       })
+    const delivered: { chatId: number; threadId: number | undefined; text: string }[] = []
+    const origTgSend = TelegramBotApiClient.prototype.sendMessage
+    vi.spyOn(TelegramBotApiClient.prototype, 'sendMessage').mockImplementation(async function (
+      this: TelegramBotApiClient,
+      p
+    ) {
+      const res = await origTgSend.call(this, p)
+      delivered.push({ chatId: Number(p.chatId), threadId: p.messageThreadId, text: p.text })
+      return res
+    })
     const countSent = (chatId: number, text: string, threadId?: number) =>
-      fake.recordedCalls.filter(
-        (c) =>
-          c.method === 'sendMessage' &&
-          Number(c.body.chat_id) === chatId &&
-          (threadId === undefined || Number(c.body.message_thread_id) === threadId) &&
-          String(c.body.text ?? '').includes(text)
+      delivered.filter(
+        (m) => m.chatId === chatId && m.threadId === threadId && m.text.includes(text)
       ).length
 
     // 1) Owner legacy bot-chat DM + owner DM topic + teammate DM.
@@ -741,31 +737,28 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.runOrcaTypedTurn(ownerSession, 'typed in Orca', 'TG private Orca note')
 
     // 3) Restart between report turn end and delivery: 500 -> stop -> reopen journal -> delivers once.
+    const restartMsg = 'Report across Telegram restart'
     fake.injectNextError(TG_TOKEN, 'sendMessage', {
       status: 500,
       errorCode: 500,
       description: 'Internal Server Error'
     })
-    h.runWorkerReportTurn(ownerSession, 'Report across Telegram restart')
-    await h.waitOwed(`telegram:${TG_BOT_ID}`, 'Report across Telegram restart')
+    h.runWorkerReportTurn(ownerSession, restartMsg)
+    await h.waitOwed(`telegram:${TG_BOT_ID}`, restartMsg)
     await tg.bridge.drainReplies(TG_BOT_ID)
+    expect(countSent(5001, restartMsg)).toBe(0)
     tg.stop()
     await tg.poller.stopAll()
     h.reopenJournal()
     const restartedTg = await startHost()
-    await vi.waitFor(() => expect(countSent(5001, 'Report across Telegram restart')).toBe(1))
+    await vi.waitFor(() => expect(countSent(5001, restartMsg)).toBe(1))
     await restartedTg.bridge.drainReplies(TG_BOT_ID)
-    expect(
-      fake.recordedCalls.some((c) => String(c.body.text ?? '').includes('TG private Orca note'))
-    ).toBe(false)
+    expect(countSent(5001, restartMsg)).toBe(1)
+    expect(delivered.some((m) => m.text.includes('TG private Orca note'))).toBe(false)
   })
 
   it('iMessage: migrates bot-chat DM without dropping old reply, delivers worker report across restart, and never posts Orca-typed turns', async () => {
-    const bot = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      folderWorkspaceId: FOLDER_ID
-    })
+    const bot = scoutBot()
     const h = createRealSeamHarness(bot, () => {})
     cleanups.push(() => h.close())
 
@@ -775,12 +768,14 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     let imNow = imessageStart
     const sentTexts: string[] = []
     let failSend = false
+    let refusedRestartReport = false
     const makeCommands = () =>
       workerCommands(
         im.reader.state,
         im.reader.path,
         async (_target, text) => {
           if (failSend) {
+            refusedRestartReport ||= text.includes('Report across iMessage restart')
             return 'not-ready'
           }
           sentTexts.push(text)
@@ -794,6 +789,14 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     const { binding } = await call({ kind: 'open', setup })
     const externalId = `imessage:${binding!.generation}`
     h.seedLegacyBotChatLink('imessage', externalId)
+    await h.replyJournal.enqueueFilled!({
+      account: externalId,
+      deliveryId: 'report:legacy-home',
+      conversation: { source: 'imessage', externalId },
+      sessionId: HOME_CHAT_ID,
+      prose: 'Pending Home Chat reply',
+      filledAt: imNow
+    })
     const makeBridge = () =>
       createIMessageBridge(binding!, {
         bot: () => bot,
@@ -805,31 +808,34 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       })
     let bridge = makeBridge()
     cleanups.push(() => bridge.stop())
-    // 1) Owner sends iMessage on legacy bot-chat link -> moves to own bot chat and replies once.
+    // 1) Owner sends iMessage on legacy bot-chat link -> moves to own bot chat and drains both Home Chat & new replies once.
     im.add('check tests', 1, imNow)
     im.add('check tests', 0, imNow + 50)
     await bridge.poll()
     const migrated = findLink(h.store, { source: 'imessage', externalId })!.link
     expect(migrated.bot?.kind).toBe('bot')
     expect(migrated.sessionId).not.toBe(HOME_CHAT_ID)
+    imNow += 3_000
     h.finishLatestInboundTurn(migrated.sessionId, 'Tests started')
+    const expected = ['[Scout] Pending Home Chat reply', '[Scout] Tests started']
     await vi.waitFor(async () => {
       await bridge.poll()
-      expect(sentTexts).toEqual(['[Scout] Tests started'])
+      expect(sentTexts).toEqual(expected)
     })
     // 2) Worker report after DM turn ended reaches iMessage once; Orca-typed turn does NOT post.
     imNow += 3_000
     h.runWorkerReportTurn(migrated.sessionId, 'Worker report green')
-    await vi.waitFor(() =>
-      expect(sentTexts).toEqual(['[Scout] Tests started', '[Scout] Worker report green'])
-    )
+    expected.push('[Scout] Worker report green')
+    await vi.waitFor(() => expect(sentTexts).toEqual(expected))
     imNow += 3_000
     h.runOrcaTypedTurn(migrated.sessionId, 'local Orca question', 'Private iMessage Orca note')
     // 3) Restart between turn end and delivery: send fails -> stop & reopen -> delivers once after restart.
     failSend = true
     imNow += 3_000
     h.runWorkerReportTurn(migrated.sessionId, 'Report across iMessage restart')
+    await vi.waitFor(() => expect(refusedRestartReport).toBe(true))
     await h.waitOwed(externalId, 'Report across iMessage restart')
+    expect(sentTexts).toEqual(expected)
     bridge.stop()
     h.reopenJournal()
     im.restart()
@@ -839,10 +845,6 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     bridge = makeBridge()
     imNow += 3_000
     await bridge.poll()
-    expect(sentTexts).toEqual([
-      '[Scout] Tests started',
-      '[Scout] Worker report green',
-      '[Scout] Report across iMessage restart'
-    ])
+    expect(sentTexts).toEqual([...expected, '[Scout] Report across iMessage restart'])
   })
 })

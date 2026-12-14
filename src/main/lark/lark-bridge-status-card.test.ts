@@ -200,6 +200,7 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     owed,
     sent,
     deleted,
+    journal,
     endTurn,
     emitActivity,
     advanceNow,
@@ -429,6 +430,29 @@ describe('LarkBridge status card recall', () => {
     expect(JSON.stringify(raw.sendMessage.mock.calls.at(-1))).toContain(
       'single-owner worker report'
     )
+    close()
+  })
+
+  it('falls back to direct delivery once when enqueueFilled rejects', async () => {
+    const { bridge, routed, journal, raw, endTurn, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    const sendsBefore = raw.sendMessage.mock.calls.length
+    vi.spyOn(journal, 'enqueueFilled').mockRejectedValueOnce(new Error('journal_write_failed'))
+
+    endTurn({
+      stateOnly: false,
+      origin: 'delivery',
+      paneKey: 'pane:1',
+      turnId: 8,
+      at: 1_700_000_006_000,
+      lastAssistantMessage: 'fallback-delivered report'
+    })
+
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify(raw.patchCardMessage.mock.calls[0])).toContain(
+      'fallback-delivered report'
+    )
+    expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore)
     close()
   })
 })

@@ -265,7 +265,7 @@ export class LarkReplyDrainer {
     const journal = this.deps.replyJournal?.()
     const markdown = localOwnedTurnReplyProse(event)
     const queued = markdown
-      ? await enqueueLocalTurnReply(journal, larkReplyAccount(appId), event)
+      ? await enqueueLocalTurnReply(journal, larkReplyAccount(appId), event).catch(() => false)
       : false
     if (client && ended) {
       await settleTurnEndStatusCard({

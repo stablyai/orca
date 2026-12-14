@@ -5,7 +5,10 @@ import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
+import type {
+  ConversationEvent,
+  ConversationWatchListener
+} from '../external-conversations/external-conversation-events'
 import {
   deliverLocalMessage,
   localSenderRole
@@ -14,6 +17,7 @@ import {
   drainLocalReplies,
   enqueueLocalTurnReply,
   LOCAL_REPORT_DELIVERY_PREFIX,
+  localOwnedTurnReplyProse,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -73,6 +77,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let after: string | null = null
   let active = true
   let pending: ReturnType<typeof choice> = null
+  const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
   const current = () => {
     const bot = deps.bot()
     if (!active || seam.signal.aborted || !bot || bot.id !== botId || bot.paused) {
@@ -95,10 +100,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
       pending = null
     }
-    if ('kind' in item && item.kind === 'turn-ended') {
-      void enqueueLocalTurnReply(deps.journal(), account, item)
-        .then((queued) => (queued ? drain() : undefined))
-        .catch(() => undefined)
+    if ('kind' in item && item.kind === 'turn-ended' && localOwnedTurnReplyProse(item)) {
+      pendingReports.push(item)
+      void drain().catch(() => undefined)
     }
     if (!('prompt' in item)) {
       return
@@ -207,6 +211,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   async function drainOnce() {
     const journal = deps.journal()
+    if (journal) {
+      while (pendingReports.length > 0) {
+        try {
+          await enqueueLocalTurnReply(journal, account, pendingReports[0]!)
+          pendingReports.shift()
+        } catch {
+          break
+        }
+      }
+    }
     const chat = seam.linkedChat(key, botId)
     if (!current() || !journal || !chat) {
       return
@@ -245,6 +259,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   function stop() {
     active = false
     pending = null
+    pendingReports.length = 0
     release()
   }
   return {
