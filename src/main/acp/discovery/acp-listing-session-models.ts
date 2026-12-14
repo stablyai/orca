@@ -4,10 +4,13 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { openCodeCatalogModels } from '../../opencode/model-launch/opencode-config-model-efforts'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   applyConfigModelEfforts,
+  readAcpModelConfigEfforts,
+  type AcpModelConfigInput,
   type AcpSessionModelDiscovery
 } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
@@ -75,6 +78,23 @@ export type AcpReadSessionModelsResult = {
   configured?: { model?: string; effort?: string }
 }
 
+/** OpenCode 2's private ACP session can open before configured providers arrive. */
+export async function prepareSessionModels(
+  spec: AcpLaunchSpec,
+  input: AcpModelConfigInput,
+  home: AgentSessionAccountHome,
+  list: (args: readonly string[]) => Promise<string>
+) {
+  let catalog: ReturnType<typeof openCodeCatalogModels> | undefined
+  if ('kind' in home && home.kind === 'opencode') {
+    const args = home.locator.kind === 'managed' ? ['models', '--standalone'] : ['models']
+    catalog = openCodeCatalogModels(await list(args).catch(() => ''), input)
+  }
+  const efforts = await readAcpModelConfigEfforts(spec.modelConfigEfforts, input)
+  return (rows: AgentSessionModelOption[]) =>
+    applyConfigModelEfforts(catalog?.(rows) ?? rows, efforts, 'unknown-only')
+}
+
 /** Lists models from a disposable session, learning menus for the models it starts on or switches to. */
 export async function readSessionModels(
   spec: AcpLaunchSpec,
@@ -98,7 +118,7 @@ export async function readSessionModels(
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
   },
-  configEfforts?: ReadonlyMap<string, readonly AgentSessionOptionChoice[]>
+  catalog = (rows: AgentSessionModelOption[]) => rows
 ): Promise<AcpReadSessionModelsResult> {
   const initialized = await connection.initialize()
   assertStructuredAgentResolutionCurrent(operation)
@@ -126,7 +146,7 @@ export async function readSessionModels(
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
     spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
-  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
+  let models = catalog(options.read().models)
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {

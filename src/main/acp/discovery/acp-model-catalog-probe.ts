@@ -38,6 +38,7 @@ import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
+  prepareSessionModels,
   readSessionModels,
   type AcpModelCatalogConnection,
   type AcpModelCatalogSessionConnection,
@@ -103,10 +104,11 @@ export function createAcpModelCatalogProbe(
       homePath: cwd,
       workspace
     })
+    const openCode = spec.agent === 'opencode' || spec.agent === 'opencode2'
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
-      inputStamp,
+      inputStamp: openCode ? `opencode-models:${inputStamp}` : inputStamp,
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -140,7 +142,7 @@ export function createAcpModelCatalogProbe(
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
             cwd: await acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
-            ...(spec.sharedToolProcess
+            ...(spec.sharedToolProcess || (openCode && listing.kind === 'session')
               ? sealSharedToolProcessChild(env, envToDelete)
               : { env, envToDelete })
           }
@@ -152,17 +154,13 @@ export function createAcpModelCatalogProbe(
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
               ? selectedModels?.[0]
               : undefined
-          if (listing.kind === 'command') {
-            const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
-              {
-                command,
-                args: [...prefixArgs, ...listing.args],
-                cwd: workspace || cwd,
-                env,
-                envToDelete
-              },
+          const list = (args: readonly string[]) =>
+            (deps.runListing ?? runAgentModelCatalogListing)(
+              { ...launch, args: [...prefixArgs, ...args], cwd: workspace || cwd },
               { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
             )
+          if (listing.kind === 'command') {
+            const stdout = await list(listing.args)
             current()
             models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
               listing.parse(withoutLeadingTerminalEscapes(stdout)),
@@ -170,10 +168,7 @@ export function createAcpModelCatalogProbe(
               configEffortsInput
             )
           } else if (listing.kind === 'session') {
-            const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
-              spec.modelConfigEfforts,
-              configEffortsInput
-            )
+            const catalog = await prepareSessionModels(spec, configEffortsInput, accountHome, list)
             current()
             // Remove disposable session storage after the process closes.
             const folderArgs = listing.argsInSessionFolder
@@ -226,7 +221,7 @@ export function createAcpModelCatalogProbe(
                       hooks.deferred,
                       gate.onSession(started),
                       auth,
-                      configEfforts
+                      catalog
                     )
                   },
                   run
@@ -250,7 +245,10 @@ export function createAcpModelCatalogProbe(
             }
             let result: Awaited<ReturnType<typeof listInSession>>
             try {
-              result = await listInSession(launchedModel)
+              const listed = selectedModels?.length ? undefined : catalog([])
+              result = listed?.length
+                ? { models: listed, attemptedModels: [] }
+                : await listInSession(launchedModel)
             } catch (error) {
               // OMP exits before ACP on a model it cannot start (a stale `:level` id); list without it.
               if (launchedModel === undefined || !(error instanceof AcpAgentExitedError)) {
