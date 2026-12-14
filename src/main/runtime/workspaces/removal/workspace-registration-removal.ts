@@ -149,6 +149,7 @@ export async function removeOrphanOrFolderWorktree({
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    store,
     repo,
     worktreeId: removalTarget.id,
     displayName: existingMeta?.displayName ?? repo.displayName,

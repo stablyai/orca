@@ -55,6 +55,7 @@ export async function removeFolderWorkspace(
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    store,
     repo,
     worktreeId: args.worktreeId,
     displayName: existingMeta?.displayName ?? repo.displayName,

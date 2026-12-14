@@ -11,7 +11,8 @@ import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
-import { linkLooseFile, removeSymlinkOrJunction } from './task-folder-symlink'
+import { linkLooseFiles } from './link-loose-files'
+import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -52,51 +53,6 @@ export function resolvePlainFolderMemberRelativePath(
 type MaterializedRollbackItem =
   | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
   | { kind: 'symlink'; targetPath: string }
-
-async function linkLooseFiles(
-  sourceRoot: string,
-  taskRoot: string,
-  memberPaths: Set<string>
-): Promise<string[]> {
-  // Implicit directory links can expose original checkouts, even through unselected ancestors.
-  const parents = new Set<string>()
-  for (const memberPath of memberPaths) {
-    let parent = path.posix.dirname(memberPath)
-    while (parent !== '.' && !parents.has(parent)) {
-      parents.add(parent)
-      parent = path.posix.dirname(parent)
-    }
-  }
-  const linked: string[] = []
-  async function visit(relativeDir: string): Promise<void> {
-    const sourceDir = path.join(sourceRoot, relativeDir)
-    const targetDir = path.join(taskRoot, relativeDir)
-    const entries = await fs.readdir(sourceDir, { withFileTypes: true }).catch(() => [])
-    if (entries.some((entry) => entry.name.toLowerCase() === '.git')) {
-      return
-    }
-    for (const entry of entries) {
-      const relativePath = path.posix.join(relativeDir, entry.name)
-      if (entry.isDirectory() && parents.has(relativePath)) {
-        const target = await fs.lstat(path.join(targetDir, entry.name)).catch(() => null)
-        if (target?.isDirectory()) {
-          await visit(relativePath)
-        }
-      }
-      if (!entry.isFile() || relativePath.toLowerCase() === '.orca-task-folder.json') {
-        continue
-      }
-      try {
-        await linkLooseFile(path.join(sourceDir, entry.name), path.join(targetDir, entry.name))
-        linked.push(relativePath)
-      } catch {
-        // Loose files are optional and must never replace a checkout.
-      }
-    }
-  }
-  await visit('')
-  return linked
-}
 
 async function rollbackMaterialized(
   items: readonly MaterializedRollbackItem[],

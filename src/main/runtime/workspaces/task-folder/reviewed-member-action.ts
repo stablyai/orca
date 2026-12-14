@@ -44,6 +44,11 @@ export async function reviewedStatus(
   member: TaskFolderMemberCheckout,
   expectedStatus: string | undefined
 ) {
+  if (!expectedStatus) {
+    throw new Error(
+      'Missing review status. Update your Orca client and review the repository again.'
+    )
+  }
   await assertMemberIdentity(member)
   const snapshot = await collectMultiRepoWorkspaceStatus({
     workspaceRoot: member.checkoutPath,
@@ -51,7 +56,7 @@ export async function reviewedStatus(
     discoverNested: false
   })
   const current = snapshot.repositories[0]
-  if (!expectedStatus || !current || current.statusToken !== expectedStatus) {
+  if (!current || current.statusToken !== expectedStatus) {
     throw new Error(
       'Repository changed or could not be verified. Refresh and review the changes before retrying.'
     )

@@ -52,6 +52,9 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     await fs.mkdir(webPath, { recursive: true })
     initGitRepo(apiPath)
     initGitRepo(webPath)
+    const docs = path.join(parentRoot, 'docs')
+    await fs.mkdir(docs)
+    await fs.writeFile(path.join(docs, 'schema.json'), 'schema')
     const configPath = path.join(parentRoot, 'services', 'config.json')
     await fs.writeFile(configPath, '{}')
     const composePath = path.join(parentRoot, 'docker-compose.yml')
@@ -91,6 +94,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(materialized.members).toHaveLength(2)
     expect(materialized.linkedRootEntries.sort()).toEqual([
       'docker-compose.yml',
+      'docs/schema.json',
       'services/config.json'
     ])
     await expect(fs.lstat(path.join(taskRoot, 'skip'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -99,6 +103,9 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     })
     expect(await fs.readFile(path.join(taskRoot, 'services', 'config.json'), 'utf8')).toBe('{}')
 
+    expect(await fs.readFile(path.join(taskRoot, 'docs', 'schema.json'), 'utf8')).toBe('schema')
+    await fs.unlink(path.join(taskRoot, 'docs', 'schema.json'))
+    expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
     const apiCheckout = path.join(taskRoot, 'services', 'api')
     const webCheckout = path.join(taskRoot, 'web')
     const apiBranch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
@@ -157,6 +164,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     })
 
     await expect(fs.lstat(taskRoot)).rejects.toThrow()
+    expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')

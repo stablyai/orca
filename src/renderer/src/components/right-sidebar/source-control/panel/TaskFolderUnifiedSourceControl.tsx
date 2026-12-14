@@ -77,7 +77,11 @@ export function TaskFolderUnifiedSourceControl({
   const message = draft?.message ?? ''
   const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)
   const commitDisabled = blocked || !!warning || needsReview || !message.trim() || !plan.length
-  const pushDisabled = blocked || !!warning || !targets.length
+  const pushTargets = targets.filter(
+    (repo) => !repo.error && repo.branch && !repo.changes.some((change) => change.unmerged)
+  )
+  const pushDisabled =
+    blocked || !!warning || !pushTargets.length || pushTargets.length !== targets.length
   const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
   const reviewedDraft = message ? draft.reviewed : fingerprint
   const updateMessage = (value: string, reviewed = reviewedDraft): void =>
@@ -112,7 +116,7 @@ export function TaskFolderUnifiedSourceControl({
     const committing = action === 'commit'
     const jobs = committing
       ? plan
-      : (single ? [single] : targets).map((repo) => ({ repo, paths: [] }))
+      : (single ? [single] : pushTargets).map((repo) => ({ repo, paths: [] }))
     session.setState({ running: action })
     const succeeded: string[] = []
     const errors: string[] = []
@@ -275,7 +279,7 @@ export function TaskFolderUnifiedSourceControl({
                 <span className="truncate">
                   {batch
                     ? t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
-                        count: targets.length
+                        count: pushTargets.length
                       })
                     : t('sourceControl.multiRepo.pushPr', 'Push & PR')}
                 </span>

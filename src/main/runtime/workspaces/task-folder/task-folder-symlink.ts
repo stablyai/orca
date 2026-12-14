@@ -251,6 +251,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   if (!identity || !(await verifyTaskFolderRootIdentity(identity))) {
     return
   }
+  const parents = new Set(memberCheckoutPaths.map((member) => path.dirname(path.resolve(member))))
   for (const entryName of linkedRootEntries) {
     const segments = entryName.split('/')
     if (
@@ -262,13 +263,13 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
     const candidate = path.join(taskFolderRoot, entryName)
     if (
       segments.length > 1 &&
-      (!memberCheckoutPaths.some((member) =>
-        isCanonicalPathContained(path.dirname(member), path.dirname(candidate))
-      ) ||
+      (segments.some((part) => part.toLowerCase() === '.git') ||
+        memberCheckoutPaths.some((member) => isCanonicalPathContained(candidate, member)) ||
         !(await assertPathContainedWithoutIntermediateSymlinks(identity, candidate)))
     ) {
       continue
     }
+    parents.add(path.dirname(candidate))
     const stat = await fs.lstat(candidate).catch(() => null)
     // On Windows only unlink regular files that are still hardlinked elsewhere (nlink > 1), never a sole copy or user replacement.
     if (
@@ -280,8 +281,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   }
 
   const normalizedRoot = identity.rootPath
-  for (const checkoutPath of memberCheckoutPaths) {
-    let dir = path.dirname(path.resolve(checkoutPath))
+  for (let dir of parents) {
     while (
       isCanonicalPathContained(dir, normalizedRoot) &&
       path.relative(normalizedRoot, dir) !== ''
