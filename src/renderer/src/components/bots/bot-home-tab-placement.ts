@@ -15,10 +15,25 @@ import {
   type HostlessChatsAreLocal
 } from '../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  isWorkspaceOwnedByThisWindow,
+  subscribeWindowOwnershipSnapshot,
+  workspaceIdentityForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import {
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot
+} from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
 
 type TabPlacementState = Pick<
   AppState,
@@ -29,20 +44,56 @@ export type BotHomeTabMove =
   | { kind: 'group'; tabId: string; groupId: string }
   | { kind: 'order'; groupId: string; tabOrder: string[] }
 
-/** What puts Home first in the top-left group holding tabs; null when it is there or not open. */
+/** Groups of `(hostId, worktreeId)` claimed by another window (tab windows); undefined when none. */
+export function claimedElsewhereGroupIds(
+  snapshot: WindowOwnershipSnapshot,
+  hostId: ExecutionHostId,
+  worktreeId: string,
+  thisWindowKey: string = currentWindowKey()
+): ReadonlySet<string> | undefined {
+  if (snapshot.claims.length === 0) {
+    return undefined
+  }
+  const targetIdentity = workspaceIdentityForRenderer(worktreeId, hostId)
+  let excluded: Set<string> | undefined
+  for (const entry of snapshot.claims) {
+    if (entry.windowKey === thisWindowKey) {
+      continue
+    }
+    for (const claim of entry.claims) {
+      if (
+        claim.kind === 'group' &&
+        workspaceIdentityOf(claim.hostId, claim.workspaceKey) === targetIdentity
+      ) {
+        excluded ??= new Set()
+        excluded.add(claim.groupId)
+      }
+    }
+  }
+  return excluded
+}
+
+/** What puts Home first in the top-left group holding tabs among groups this window shows; null when it is there or not open. */
 export function botHomeTabMove(
   state: TabPlacementState,
   worktreeId: string,
   bot: Pick<Bot, 'chatSessionId' | 'hostId' | 'folderWorkspaceId'>,
-  hostlessAreLocal?: HostlessChatsAreLocal
+  hostlessAreLocal?: HostlessChatsAreLocal,
+  excludedGroupIds?: ReadonlySet<string>
 ): BotHomeTabMove | null {
-  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const allTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const tabs = excludedGroupIds
+    ? allTabs.filter((tab) => !excludedGroupIds.has(tab.groupId))
+    : allTabs
   const home =
     bot.hostId === LOCAL_EXECUTION_HOST_ID
       ? selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)?.home
       : // Only a tab stamped with this bot's host is its Home: never one saved without a host or another host's.
         tabs.find((tab) => isHostedBotChatTab(tab, bot) && isBotHomeTab(tab, bot))
-  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const allGroups = state.groupsByWorktree[worktreeId] ?? []
+  const groups = excludedGroupIds
+    ? allGroups.filter((group) => !excludedGroupIds.has(group.id))
+    : allGroups
   if (!home) {
     return null
   }
@@ -67,12 +118,27 @@ export function botHomeTabMove(
       }
 }
 
-function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
+/** Which bot homes a pass revisits; null revisits every bot. */
+type PlacementScope = ((worktreeId: string) => boolean) | null
+
+function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope): void {
+  const ownershipSnapshot = getWindowOwnershipSnapshot()
+  const thisWindowKey = currentWindowKey()
   for (const bot of readBots()) {
     const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    if (!bot.chatSessionId) {
+    if (
+      !bot.chatSessionId ||
+      (scope && !scope(worktreeId)) ||
+      !isWorkspaceOwnedByThisWindow(worktreeId, bot.hostId, ownershipSnapshot)
+    ) {
       continue
     }
+    const excludedGroupIds = claimedElsewhereGroupIds(
+      ownershipSnapshot,
+      bot.hostId,
+      worktreeId,
+      thisWindowKey
+    )
     // Its host publishes Home's place and pin; moving it here too would fight that host's snapshots.
     if (
       bot.hostId !== LOCAL_EXECUTION_HOST_ID &&
@@ -89,7 +155,10 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
       if (!state.workspaceSessionReady) {
         continue
       }
-      const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+      const allTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+      const tabs = excludedGroupIds
+        ? allTabs.filter((tab) => !excludedGroupIds.has(tab.groupId))
+        : allTabs
       const selection = selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)
       if (!selection) {
         continue
@@ -119,7 +188,13 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
         store.getState().pinTab(home.id, { recordInteraction: false })
       }
     }
-    const move = botHomeTabMove(store.getState(), worktreeId, bot, hostlessAreLocal)
+    const move = botHomeTabMove(
+      store.getState(),
+      worktreeId,
+      bot,
+      hostlessAreLocal,
+      excludedGroupIds
+    )
     if (move?.kind === 'group') {
       store
         .getState()
@@ -133,44 +208,68 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
   }
 }
 
-function createBotHomeTabPlacer(store: StoreApi<AppState>): () => void {
+function createBotHomeTabPlacer(store: StoreApi<AppState>): (scope?: PlacementScope) => void {
   let running = false
-  return () => {
+  return (scope = null) => {
     if (running || !readBotsEnabled()) {
       return
     }
     running = true
     try {
-      placeBotHomeTabsOnce(store)
+      placeBotHomeTabsOnce(store, scope)
     } finally {
       running = false
     }
   }
 }
 
+function layoutChanged(state: AppState, previous: AppState, worktreeId: string): boolean {
+  return (
+    state.unifiedTabsByWorktree[worktreeId] !== previous.unifiedTabsByWorktree[worktreeId] ||
+    state.groupsByWorktree[worktreeId] !== previous.groupsByWorktree[worktreeId] ||
+    state.layoutByWorktree[worktreeId] !== previous.layoutByWorktree[worktreeId]
+  )
+}
+
+/** Inputs every bot's placement reads besides its own tabs: who owns a workspace, whether bots run,
+ *  and which hosts publish Home themselves. */
+function placementInputsChanged(state: AppState, previous: AppState): boolean {
+  return (
+    state.workspaceSessionReady !== previous.workspaceSessionReady ||
+    // Hostless chats are claimed from these records, which can arrive after the tabs.
+    selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
+    state.projectGroups !== previous.projectGroups ||
+    state.restoredRuntimeHostIdByWorkspaceSessionKey !==
+      previous.restoredRuntimeHostIdByWorkspaceSessionKey ||
+    state.repos !== previous.repos ||
+    state.runtimeEnvironments !== previous.runtimeEnvironments ||
+    selectBotsEnabled(state) !== selectBotsEnabled(previous) ||
+    state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId
+  )
+}
+
 /** Puts Home back after any change to tabs, groups or splits, whatever made it: drags, closes, restores, opens. */
 export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppStore): () => void {
   const place = createBotHomeTabPlacer(store)
   const stopStore = store.subscribe((state, previous) => {
-    if (
+    if (placementInputsChanged(state, previous)) {
+      place()
+    } else if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
       state.groupsByWorktree !== previous.groupsByWorktree ||
-      state.layoutByWorktree !== previous.layoutByWorktree ||
-      state.workspaceSessionReady !== previous.workspaceSessionReady ||
-      // Hostless chats are claimed from these records, which can arrive after the tabs.
-      selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
-      state.projectGroups !== previous.projectGroups ||
-      state.restoredRuntimeHostIdByWorkspaceSessionKey !==
-        previous.restoredRuntimeHostIdByWorkspaceSessionKey
+      state.layoutByWorktree !== previous.layoutByWorktree
     ) {
-      place()
+      // A tab edit or drag elsewhere leaves every bot's Home where it was; revisit only homes it touched.
+      place((worktreeId) => layoutChanged(state, previous, worktreeId))
     }
   })
-  const stopBots = subscribeToBotChanges(place)
+  const stopBots = subscribeToBotChanges(() => place())
+  const stopOwnership = subscribeWindowOwnershipSnapshot(() => place())
   place()
   return () => {
     stopStore()
     stopBots()
+    stopOwnership()
   }
 }
 

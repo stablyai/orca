@@ -3,14 +3,10 @@ import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runt
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
 import { FONT_FILE_MIME_TYPES } from '../../../shared/file-preview/font-file-extensions'
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
-import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
-import {
-  DOC_PREVIEW_FILE_CHANGED_MESSAGE,
-  type DocPreviewFileChunk
-} from '../../../shared/document-preview/doc-preview-file-access'
+import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { isDocPreviewHtmlPath } from '../../../shared/document-preview/doc-preview-file-access'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import {
-  getDocPreviewGrant,
   resolveDocPreviewAuthorityPaths,
   resolveDocPreviewCandidatePath,
   resolveDocPreviewTargetPath,
@@ -26,17 +22,19 @@ import {
 import {
   openGrantedDocPreviewMedia,
   openWorkspaceDocPreviewMedia,
-  readRuntimeDocPreviewChunk,
+  readGrantedDocPreviewFileInChunks,
+  readRuntimeDocPreviewFileInChunks,
   RUNTIME_TOO_LARGE_ERROR,
+  type DocPreviewHtmlSource,
   type DocPreviewMediaRequest,
-  type DocPreviewMediaSource
+  type DocPreviewMediaSource,
+  type PagedDocPreviewFile
 } from './doc-preview-ranged-read'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
+import { translateMain } from '../../i18n/main-i18n'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
-// Why: under files.readDocPreviewChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
-const DOC_PREVIEW_CHUNK_BYTES = 384 * 1024
 
 const UNSERVABLE_ASSET_PREVIEW_MESSAGE = 'This workspace cannot send this file type to a preview.'
 
@@ -52,6 +50,7 @@ function isTooLargeReadError(error: unknown): boolean {
 
 export type DocPreviewReadOutcome =
   | { ok: true; bytes: Buffer; contentType: string }
+  | { ok: true; html: DocPreviewHtmlSource; contentType: string }
   | { ok: true; media: DocPreviewMediaSource; contentType: string }
   | { ok: false; status: number; reason: DocPreviewFileFailureReason; message: string }
 
@@ -110,6 +109,21 @@ const UNSUPPORTED_ASSET_OUTCOME: DocPreviewReadOutcome = {
   message: UNSERVABLE_ASSET_PREVIEW_MESSAGE
 }
 
+function toPagedOutcome(file: PagedDocPreviewFile, contentType: string): DocPreviewReadOutcome {
+  if ('html' in file) {
+    // Reject a short probe before the browser can start interpreting the document.
+    if (file.html.first.length < BINARY_PROBE_BYTES) {
+      return notFoundOutcome()
+    }
+    return isBinaryBuffer(file.html.first)
+      ? UNSUPPORTED_ASSET_OUTCOME
+      : { ok: true, html: file.html, contentType }
+  }
+  return !file.mimeType && isBinaryBuffer(file.bytes)
+    ? UNSUPPORTED_ASSET_OUTCOME
+    : { ok: true, bytes: file.bytes, contentType }
+}
+
 function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewReadOutcome {
   if (source.truncated) {
     return TOO_LARGE_OUTCOME
@@ -155,44 +169,6 @@ async function readRuntimeDocPreviewFile(
     isBinary: preview.isBinary,
     ...(preview.mimeType ? { mimeType: preview.mimeType } : {})
   }
-}
-
-/** A file too large for one reply, read by range under the same grant checks as a whole read. */
-async function readRuntimeDocPreviewFileInChunks(
-  grant: DocPreviewGrant,
-  environmentId: string,
-  params: RuntimeDocPreviewReadParams
-): Promise<{ bytes: Buffer; mimeType?: string }> {
-  const chunks: Buffer[] = []
-  let first: DocPreviewFileChunk | null = null
-  let offset = 0
-  do {
-    // Why: a closed preview revokes its grant; stop paging a file nobody will see.
-    if (!getDocPreviewGrant(grant.id)) {
-      throw new Error('Not found')
-    }
-    const chunk = await readRuntimeDocPreviewChunk(
-      environmentId,
-      params,
-      offset,
-      DOC_PREVIEW_CHUNK_BYTES
-    )
-    first ??= chunk
-    const bytes = Buffer.from(chunk.contentBase64, 'base64')
-    // Why: every chunk reports the opened file's version, so a rewrite between chunks is never spliced.
-    if (
-      bytes.length === 0 ||
-      offset + bytes.length > first.size ||
-      chunk.size !== first.size ||
-      chunk.mtimeMs !== first.mtimeMs ||
-      chunk.ctimeMs !== first.ctimeMs
-    ) {
-      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
-    }
-    chunks.push(bytes)
-    offset += bytes.length
-  } while (offset < first.size)
-  return { bytes: Buffer.concat(chunks), mimeType: first.mimeType }
 }
 
 function notFoundOutcome(message = 'Not found'): DocPreviewReadOutcome {
@@ -243,11 +219,15 @@ export async function readDocPreviewFile(
       ok: false,
       status: 403,
       reason: 'authorization-required',
-      message: 'This file needs permission before the preview can read it.'
+      message: translateMain(
+        'browser.docPreview.permissionRequired',
+        'This file needs permission before the preview can read it.'
+      )
     }
   }
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
+  const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
   try {
     const runtimeOwner = grant.owner
     const terminalRead =
@@ -258,7 +238,20 @@ export async function readDocPreviewFile(
       const { grantedFile } = terminalRead
       // Classify the host's target, so a media-named link can't stream another file type.
       if (!media || !isDocPreviewMediaPath(grantedFile.absolutePath)) {
-        return toOutcome(await readDocPreviewGrantedFile(grantedFile), contentType)
+        try {
+          return toOutcome(await readDocPreviewGrantedFile(grantedFile), contentType)
+        } catch (error) {
+          if (!isTooLargeReadError(error)) {
+            throw error
+          }
+          const paged = await readGrantedDocPreviewFileInChunks(
+            grant,
+            grantedFile,
+            mediaRequest.signal,
+            streamHtml
+          )
+          return toPagedOutcome(paged, contentType)
+        }
       }
       const source = await openGrantedDocPreviewMedia(grant, grantedFile, mediaRequest).catch(
         (error: unknown) => {
@@ -303,12 +296,11 @@ export async function readDocPreviewFile(
       const paged = await readRuntimeDocPreviewFileInChunks(
         grant,
         runtimeOwner.environmentId,
-        params
+        params,
+        mediaRequest.signal,
+        streamHtml
       )
-      // The sniff the host applies to a whole text read.
-      return !paged.mimeType && isBinaryBuffer(paged.bytes)
-        ? UNSUPPORTED_ASSET_OUTCOME
-        : { ok: true, bytes: paged.bytes, contentType }
+      return toPagedOutcome(paged, contentType)
     }
   } catch (error) {
     return isTooLargeReadError(error)

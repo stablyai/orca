@@ -11,6 +11,7 @@ import {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
+import { wslBridgeOffline } from './wsl-bridge-offline'
 
 export const WSL_HOSTS_DISABLED_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.turnedOff
 export const WSL_HOST_SERVER_FILES_MISSING_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.serverFilesMissing
@@ -54,11 +55,24 @@ export function wslHostRemovalPendingMessage(distro: string): string {
 
 /**
  * Why a saved host can't run now. The WSL hosts setting governs new work only (Stage 1): with it
- * off, saved hosts keep serving their projects, as in serve-only.
+ * off, saved hosts keep serving their projects, as in serve-only. Once the bridge is offline,
+ * off means off (decisions 1 and 4): every connect is refused, the user's own Connect included.
  */
+/** With the bridge offline, the switch off refuses every connect and runtime call (decision 4). */
+export function wslHostSwitchedOffRefusal(gate: {
+  isEnabled: () => boolean
+}): WslHostAddRefusal | null {
+  return wslBridgeOffline() && !gate.isEnabled() ? wslHostAddRefusal('disabled', 'turnedOff') : null
+}
+
 export function wslHostRunRefusal(gate: {
   hasServerFiles: () => boolean
+  isEnabled: () => boolean
 }): WslHostAddRefusal | null {
+  const switchedOff = wslHostSwitchedOffRefusal(gate)
+  if (switchedOff) {
+    return switchedOff
+  }
   // Reject missing packaged templates before C4 deploy emits an opaque deep failure.
   return gate.hasServerFiles()
     ? null

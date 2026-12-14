@@ -368,6 +368,47 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
 })
 
 describe('AcpRelayTurns overlapping prompt steering', () => {
+  it('keeps every prompt-steered prompt on the wire, in order, each settling its own answer', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal child stub for kept-state parsing.
+    const child = {
+      relayId: 'r-3',
+      attachedFrom: 0,
+      exited: null,
+      initializeLine: null,
+      kept: { at: () => [], drop: () => {} },
+      releaseOutput: () => {},
+      replayAcked: () => false,
+      attachResult: {
+        maxClientRequestId: 7,
+        kept: [{ seq: 1, name: 'a:session/new:s1' }],
+        outstanding: [
+          { id: 4, method: 'session/prompt', sessionId: 's1', answered: true },
+          { id: 5, method: 'session/prompt', sessionId: 's1', answered: true, replayedWhole: true },
+          { id: 6, method: 'session/prompt', sessionId: 's1', replayedWhole: true }
+        ]
+      }
+    } as unknown as RelayedProviderChild
+    const calls = new AcpPendingCalls(() => undefined)
+    const session = new AcpKeptSession({ child, turns: new AcpRelayTurns() }, calls, () => {}, {
+      sessionId: 's1'
+    })
+    const prompts = session.earlierPrompts(3)
+    // Each prompt says whether the replay holds it whole: a cut inside the oldest leaves it partial.
+    expect(prompts.map((prompt) => prompt.whole)).toEqual([false, true, true])
+    const answers = prompts.map((prompt) => prompt.answered())
+    calls.pending.get(4)!.resolve({ stopReason: 'end_turn' })
+    calls.pending.get(5)!.resolve({ stopReason: 'cancelled' })
+    calls.pending.get(6)!.resolve({ stopReason: 'max_tokens' })
+    expect(await Promise.all(answers)).toEqual([
+      { stopReason: 'end_turn' },
+      { stopReason: 'cancelled' },
+      { stopReason: 'max_tokens' }
+    ])
+    // Fewer wanted: the newest, as a single message or a steer behind the active one binds.
+    expect(session.earlierPrompts(2)).toHaveLength(2)
+    expect(await session.earlierPrompts(1)[0]!.answered()).toEqual({ stopReason: 'max_tokens' })
+  })
+
   it('tracks all overlapping prompt ids even when the second settles before the first', async () => {
     const turns = new AcpRelayTurns()
     const floor = turns.ackFloor()

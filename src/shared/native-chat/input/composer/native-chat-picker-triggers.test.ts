@@ -22,6 +22,11 @@ describe('applyPickerSuggestion', () => {
     expect(pick('ask $ba|tch now', '$batch')).toMatchObject({ draft: 'ask $batch now', caret: 11 })
   })
 
+  it('replaces the whole name of a skill named decomposed (NFD) when typed composed', () => {
+    const token = `/${'café-review'.normalize('NFD')}`
+    expect(pick('/café|-review now', token)).toMatchObject({ draft: `${token} now` })
+  })
+
   it('replaces the whole word when the picked name or an alias contains it', () => {
     expect(pick('/orch|estrate the rest')).toMatchObject({
       draft: '/batch-orchestrate the rest'

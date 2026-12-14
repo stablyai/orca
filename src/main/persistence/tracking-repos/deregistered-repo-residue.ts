@@ -8,6 +8,7 @@ import { addWorkspaceSessionWorktreeOwners } from '../restoring-sessions/session
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from '../../orca-profiles/project-transfer/profile-project-session-field-disposition'
+import { addRecordedWslMovedRepoIds } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { ownerKeyWorktreeIds } from '../../orca-profiles/project-transfer/profile-project-worktree-identity'
 
 /** Paired-host catalogs live on the remote host. */
@@ -26,6 +27,8 @@ function ownerKeyRepoIds(ownerKey: string | null | undefined): string[] {
 /** Retain paired-host rows: their absent local catalog cannot prove deletion before pairing (#17776). */
 export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
   const liveRepoIds = new Set(state.repos.map((repo) => repo.id))
+  // A moved project's chats outlive its retained row; its record keeps them, failing closed.
+  addRecordedWslMovedRepoIds(liveRepoIds)
   const retainOwner = (ownerKey: string | null | undefined): void => {
     for (const repoId of ownerKeyRepoIds(ownerKey)) {
       liveRepoIds.add(repoId)

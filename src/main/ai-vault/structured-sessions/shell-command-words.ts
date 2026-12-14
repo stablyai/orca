@@ -107,22 +107,61 @@ const LAUNCHERS = new Set([
   'nohup',
   'time',
   'npx',
+  'pnpx',
+  'pnx',
   'bunx',
   'wsl',
   'wsl.exe'
 ])
+const WSL_VALUE_FLAGS = new Set([
+  '-d',
+  '--distribution',
+  '--distribution-id',
+  '-u',
+  '--user',
+  '--cd',
+  '--shell-type'
+])
+// Package runners launch the package named by their subcommand: `pnpm exec claude` runs claude.
+const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
+  ['npm', new Set(['exec', 'x'])],
+  ['pnpm', new Set(['dlx', 'exec'])],
+  ['pn', new Set(['dlx', 'exec'])],
+  ['yarn', new Set(['dlx', 'exec'])],
+  ['bun', new Set(['x'])]
+])
+// Package runners install the package named by `--package` before running the command after it;
+// npx, bunx and yarn dlx also take `-p`, which npm itself reads as `--parseable`.
+const LONG_PACKAGE_FLAGS = new Set(['--package'])
+const PACKAGE_FLAGS = new Set(['--package', '-p'])
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
-  ['sudo', new Set(['-u', '-g', '--user', '--group'])]
+  ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  ['wsl', WSL_VALUE_FLAGS],
+  ['wsl.exe', WSL_VALUE_FLAGS],
+  ['npm', LONG_PACKAGE_FLAGS],
+  ['pnpm', LONG_PACKAGE_FLAGS],
+  ['pn', LONG_PACKAGE_FLAGS],
+  ['pnpx', LONG_PACKAGE_FLAGS],
+  ['pnx', LONG_PACKAGE_FLAGS],
+  ['npx', PACKAGE_FLAGS],
+  ['bunx', PACKAGE_FLAGS],
+  ['bun', PACKAGE_FLAGS],
+  ['yarn', PACKAGE_FLAGS]
 ])
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
+  let launcherIndex = -1
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     if (ASSIGNMENT.test(word)) {
+      continue
+    }
+    // `wsl ~ ...` names the start directory, which wsl only accepts as its first argument.
+    if (word === '~' && index === launcherIndex + 1 && launcher.startsWith('wsl')) {
       continue
     }
     if (launcher && word.startsWith('-')) {
@@ -132,12 +171,13 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     const name = commandName(word)
-    if (name === 'pnpm' && words[index + 1] === 'dlx') {
+    if (LAUNCHER_SUBCOMMANDS.get(name)?.has(words[index + 1] ?? '')) {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index
     }
     launcher = name
+    launcherIndex = index
   }
   return -1
 }

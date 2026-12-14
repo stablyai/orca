@@ -64,22 +64,6 @@ export function hashZcodePlanConfig(result: ZcodePlanResolvedConfig): string {
     : (result.error ?? '')
 }
 
-/** Fill an undiagnosed empty OpenCode Go reading with its decryption error while keeping cookie errors. */
-export function applyOpenCodeGoApiKeyErrorFallback(
-  result: PromiseSettledResult<ProviderRateLimits>,
-  opencodeSkipped: boolean,
-  apiKeyError: string | null
-): void {
-  if (
-    !opencodeSkipped &&
-    apiKeyError &&
-    result.status === 'fulfilled' &&
-    result.value.status === 'unavailable'
-  ) {
-    result.value = { ...result.value, error: apiKeyError, status: 'error' }
-  }
-}
-
 function makeMiniMaxCredentialError(message: string): ProviderRateLimits {
   return {
     provider: 'minimax',
@@ -127,7 +111,8 @@ export type StartFullCycleProviderFetchesArgs = {
   openCodeGoCookie: string
   openCodeGoWorkspaceIdOverride: string
   onOpenCodeGoApiKeyResolved: (resolution: OpenCodeGoApiKeyResolution) => void
-  fetchKimi: () => Promise<ProviderRateLimits>
+  kimiDisabled: boolean
+  fetchKimi: (signal: AbortSignal) => Promise<ProviderRateLimits>
   miniMaxDisabled: boolean
   miniMaxConfigResult: MiniMaxResolvedConfig
   grokDisabled: boolean
@@ -171,6 +156,7 @@ export function startFullCycleProviderFetches(
   const geminiSignal = boundSignal('gemini')
   const codexSignal = boundSignal('codex')
   const opencodeSignal = boundSignal('opencode-go')
+  const kimiSignal = boundSignal('kimi')
   const miniMaxSignal = boundSignal('minimax')
 
   // Async Keychain/worker DB reads must not delay other providers.
@@ -181,17 +167,20 @@ export function startFullCycleProviderFetches(
           import('../providers/cursor/cursor-auth'),
           import('../providers/cursor/cursor-fetcher')
         ]).then(async ([{ readCursorAuthSession }, { fetchCursorRateLimits }]) => {
-          if (cursorSignal.aborted) {
-            return providerDisabledUsageSnapshot('cursor')
-          }
-          const authReadResult = await readCursorAuthSession({
-            retryLinuxKeyringError: args.force === true
-          })
-          if (cursorSignal.aborted) {
+          const retryLinuxKeyringError = args.force === true
+          const authReadResult = cursorSignal.aborted
+            ? null
+            : await readCursorAuthSession({ retryLinuxKeyringError })
+          if (!authReadResult || cursorSignal.aborted) {
             return providerDisabledUsageSnapshot('cursor')
           }
           args.onCursorAuthConfigured(authReadResult.status === 'ok')
-          return fetchCursorRateLimits({ signal: cursorSignal, authReadResult })
+          return fetchCursorRateLimits({
+            signal: cursorSignal,
+            authReadResult,
+            networkProxySettings: args.networkProxySettings,
+            retryLinuxKeyringError
+          })
         })
   )
 
@@ -287,7 +276,9 @@ export function startFullCycleProviderFetches(
                   signal: opencodeSignal
                 })
         ),
-    args.fetchKimi(),
+    args.kimiDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('kimi'))
+      : args.fetchKimi(kimiSignal),
     args.miniMaxDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('minimax'))
       : args.miniMaxConfigResult.error

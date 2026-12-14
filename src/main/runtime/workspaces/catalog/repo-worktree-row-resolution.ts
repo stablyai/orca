@@ -31,6 +31,7 @@ import {
   type WorktreeRemovalWitnessScan
 } from '../../../workspaces/removal/worktree-removal-listing'
 import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
+import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import type { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
 
 type RepoWorktreeRowStore = Pick<
@@ -123,6 +124,13 @@ export type RepoWorktreeRowsScan = {
   worktrees: GitWorktreeInfo[]
 } & WorktreeRemovalWitnessScan
 
+/** A failed scan's last-good, cached or stored rows hide a checkout still being created, as a good local listing does. */
+function withoutLocalInFlightCreates(repo: Repo, rows: GitWorktreeInfo[]): GitWorktreeInfo[] {
+  return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    ? withoutInFlightWorktreeCreates(repo.id, rows)
+    : rows
+}
+
 /** The scan half of `resolveRepoWorktreeRows`: slow, and the only part that awaits. */
 export async function scanRepoWorktreeRows(
   deps: Omit<RepoWorktreeRowDeps, 'listFolderWorkspaces'>,
@@ -149,9 +157,14 @@ export async function scanRepoWorktreeRows(
           ok: false,
           worktrees:
             deps.getCachedSuccessfulScan?.(repo)?.worktrees ??
-            listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount)
+            (rawScan?.storedRows
+              ? rawScan.worktrees
+              : listStoredWorktreeRowsForRepo(store, repo, repoOwnerCount))
         }
-  const gitWorktrees = await preserveFolderUpgradeWorktreePathAsync(repo, scan.worktrees)
+  const gitWorktrees = await preserveFolderUpgradeWorktreePathAsync(
+    repo,
+    scan.ok ? scan.worktrees : withoutLocalInFlightCreates(repo, scan.worktrees)
+  )
   // Cached reads must not re-prune against a generation captured after their rows were observed.
   const lineage =
     scan.ok && (deps.claimLineagePrune ? deps.claimLineagePrune(scan) : { scanGeneration })

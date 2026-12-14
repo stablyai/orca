@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import { getLinkBubblePosition } from './RichMarkdownLinkBubble'
+import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
 import type { LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
   createEditableMarkdownLinkBubble,
@@ -10,7 +11,7 @@ export function handleRichMarkdownLinkShortcut({
   editor,
   event,
   isEditing,
-  isMac,
+  platform,
   root,
   setEditing,
   setLinkBubble
@@ -18,13 +19,12 @@ export function handleRichMarkdownLinkShortcut({
   editor: Editor | null
   event: KeyboardEvent
   isEditing: boolean
-  isMac: boolean
+  platform: NodeJS.Platform
   root: HTMLElement | null
   setEditing: (editing: boolean) => void
   setLinkBubble: (bubble: LinkBubbleState | null) => void
 }): boolean {
-  const modifier = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-  if (!modifier || event.key.toLowerCase() !== 'k') {
+  if (!isLinkEditorShortcut(event, platform)) {
     return false
   }
   event.preventDefault()

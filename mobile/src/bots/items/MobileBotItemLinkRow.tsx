@@ -195,6 +195,7 @@ export function MobileBotItemLinkRow({
           bot={bot}
           worker={worker}
           nested={false}
+          compactText
           onOpen={worker.neverStarted ? undefined : () => onOpenWorker(worker)}
         />
       )
@@ -205,11 +206,17 @@ export function MobileBotItemLinkRow({
       const where = `${entry.showRepo ? entry.repo : ''}#${entry.number}`
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={title}
           leading={<GitHubIcon row={entry} />}
           accessory={
             <View style={styles.trail}>
-              {entry.title ? <Text style={styles.label}>{where}</Text> : null}
+              {entry.title ? (
+                <Text style={styles.label} numberOfLines={1}>
+                  {where}
+                </Text>
+              ) : null}
               <CiMark row={entry} />
             </View>
           }
@@ -222,6 +229,8 @@ export function MobileBotItemLinkRow({
     case 'server-pr':
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={serverPrTitle(t)}
           leading={<GitPullRequest size={ICON} color={colors.textMuted} />}
           disabled
@@ -230,6 +239,8 @@ export function MobileBotItemLinkRow({
     case 'web':
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={entry.title}
           leading={
             entry.brand ? (
@@ -253,6 +264,8 @@ export function MobileBotItemLinkRow({
     case 'file':
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={entry.name}
           leading={<FileText size={ICON} color={colors.textMuted} />}
           accessibilityLabel={`${entry.name}, ${entry.path}`}
@@ -267,6 +280,8 @@ export function MobileBotItemLinkRow({
       const line = automationStatusLine(t)
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={title}
           subtitle={line}
           leading={<Hourglass size={ICON} color={colors.textMuted} />}
@@ -277,6 +292,17 @@ export function MobileBotItemLinkRow({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  trail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  label: { ...type.meta, color: colors.textMuted }
+  trail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 1,
+    maxWidth: 140
+  },
+  label: {
+    ...type.chatRow,
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1
+  }
 }))

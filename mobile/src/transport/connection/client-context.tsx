@@ -22,6 +22,7 @@ import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
 import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
+import { mobileAgentSenderStore } from '../../session/native-chat/transcript/agent-messages/mobile-agent-sender-store'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -178,6 +179,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const forgetHostClient = useCallback(
     (hostId: string) => {
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
+      mobileAgentSenderStore.forgetHost(hostId)
     },
     [closeEntry]
   )

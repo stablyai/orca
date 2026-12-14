@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/index'
 import { requestPluginPreview } from '@/store/plugins/navigation/plugin-preview-request'
 import { pluginDisplayNameFromKey } from '../../plugins/list/plugin-display-name'
 import { Button } from '../../ui/button'
+import { appStoreActions } from '@/store/actions'
 
 // Why module scope: "Not now" lasts for the session, across tabs and remounts.
 const hiddenThisSession = new Set<string>()
@@ -24,7 +25,7 @@ export function PluginFileTypeSuggestion({
   const t = useTranslate()
   const fileType = fileTypeOfPath(filePath)
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [suggestion, setSuggestion] = useState<PluginFileTypeHostSuggestion | null>(null)
   const [hiddenFileType, setHiddenFileType] = useState<string | null>(null)
   const dismissed = settings?.pluginDismissedFileTypes ?? []

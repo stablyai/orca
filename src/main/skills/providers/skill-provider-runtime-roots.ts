@@ -65,12 +65,13 @@ export function resolveEnvironmentSkillProviderRoots(
   return roots
 }
 
-// HERMES_HOME relocates profile trees; honor it without adding Hermes to install-provider overrides.
-export function resolveEnvironmentHermesSkillsRoot(
+// HERMES_HOME and DSH_HOME relocate their agent homes; honor them without adding install-provider overrides.
+export function resolveEnvironmentHomeSkillsRoot(
+  variable: 'HERMES_HOME' | 'DSH_HOME',
   env: NodeJS.ProcessEnv = process.env
 ): string | null {
-  const hermesHome = normalizedRoot(env.HERMES_HOME)
-  return hermesHome ? join(hermesHome, 'skills') : null
+  const agentHome = normalizedRoot(env[variable])
+  return agentHome ? join(agentHome, 'skills') : null
 }
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
