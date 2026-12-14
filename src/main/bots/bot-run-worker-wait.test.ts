@@ -281,19 +281,24 @@ describe('STA-26075 PR 2b settle rule, attribution, alerts and restart continuat
       matchedMailMessageIds: new Set(['m-late']),
       hasUnreadMail: false
     }
-    await vi.advanceTimersByTimeAsync(CONVERSATION_WORKERS_POLL_MS + 100)
+    emitSub?.({ type: 'reset' })
+    await vi.advanceTimersByTimeAsync(2_100)
     expect(await endedPromise).toEqual({ outcome: 'success', message: 'Late answer.' })
 
     awake = 0
     wall = 10_000
     items.length = 2
     alerts.length = 0
-    const ended2 = runWatch(() => Promise.reject(new Error('down')))
-    await vi.advanceTimersByTimeAsync(0)
+    let failReads = 0
+    const ended2 = runWatch(() => ((failReads += 1), Promise.reject(new Error('down'))))
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(failReads).toBeLessThanOrEqual(8)
     awake = CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
     wall += CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
     await vi.advanceTimersByTimeAsync(35_000)
-    expect(alerts).toEqual(['turn-1'])
+    const readsAtAlert = failReads
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect([alerts, failReads]).toEqual([['turn-1'], readsAtAlert])
     closed = true
     emitSub?.({ type: 'end' })
     await vi.advanceTimersByTimeAsync(50)

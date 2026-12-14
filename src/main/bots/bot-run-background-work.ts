@@ -66,12 +66,15 @@ export function createBackgroundWait(
   }
   const alerted = new Set<string>()
   const clocks: Partial<Record<'w' | 'u' | 't', ArmedClock>> = {}
-  let pollTimer: ReturnType<typeof setInterval> | undefined
+  let pollTimer: ReturnType<typeof setTimeout> | undefined
+  let unverifiableStreak = 0
+  const stopPoll = () => (clearTimeout(pollTimer), (pollTimer = undefined))
   const off =
     opts.enabled && subscribe
       ? subscribe((_, { blocking }) => !blocking && opts.onClear(), sessionId)
       : () => {}
-  const alert = (id: string) => !alerted.has(id) && (alerted.add(id), opts.onStillWaiting?.(id))
+  const alert = (id: string) =>
+    !alerted.has(id) && (alerted.add(id), stopPoll(), opts.onStillWaiting?.(id))
   const setClock = (slot: 'w' | 'u' | 't', on: boolean, id: string, ms: number) => {
     const cur = clocks[slot]
     if (!on || cur?.key !== id) {
@@ -96,19 +99,17 @@ export function createBackgroundWait(
     for (const k of ['w', 'u', 't'] as const) {
       setClock(k, false, '', 0)
     }
-    clearInterval(pollTimer)
-    pollTimer = undefined
+    stopPoll()
+    unverifiableStreak = 0
   }
   return {
     sync: (w: RunBackgroundWaiting | null) => {
       if (!opts.enabled || !w) {
         return clearAll()
       }
-      const left = Math.max(
-        0,
-        maxRunning -
-          (w.lastTurnEndedAt !== undefined ? Math.max(0, power.wallNow() - w.lastTurnEndedAt) : 0)
-      )
+      const elapsed =
+        w.lastTurnEndedAt !== undefined ? Math.max(0, power.wallNow() - w.lastTurnEndedAt) : 0
+      const left = Math.max(0, maxRunning - elapsed)
       setClock('w', w.workers !== null, w.turnItemId, left)
       setClock(
         'u',
@@ -117,10 +118,17 @@ export function createBackgroundWait(
         CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
       )
       setClock('t', w.tasks, w.turnItemId, left)
-      pollTimer =
-        w.workers !== null
-          ? (pollTimer ?? setInterval(opts.onPoll, CONVERSATION_WORKERS_POLL_MS))
-          : (clearInterval(pollTimer), undefined)
+      unverifiableStreak = w.workers === 'working' ? 0 : unverifiableStreak
+      if (w.workers === null || alerted.has(w.turnItemId)) {
+        return stopPoll()
+      }
+      if (!pollTimer) {
+        const delay =
+          w.workers === 'unverifiable'
+            ? Math.min(CONVERSATION_WORKERS_POLL_MS * 2 ** unverifiableStreak++, 300_000)
+            : CONVERSATION_WORKERS_POLL_MS
+        pollTimer = setTimeout(() => ((pollTimer = undefined), opts.onPoll()), delay)
+      }
     },
     stop: () => (clearAll(), off())
   }

@@ -161,7 +161,7 @@ export type BotRunWorkerMailResult = {
   hasUnreadMail: boolean
 }
 
-const RUN_DISPATCHES_SQL = `SELECT id, run_id, assignee_handle, assignee_orca_session_id FROM dispatch_contexts WHERE creator_orca_session_id = ?1 AND created_at >= ?2 ORDER BY rowid DESC LIMIT ?3`
+const RUN_DISPATCHES_SQL = `SELECT id, run_id, assignee_handle, assignee_orca_session_id FROM (SELECT id, run_id, assignee_handle, assignee_orca_session_id, created_at FROM dispatch_contexts WHERE creator_orca_session_id = ?1 ORDER BY rowid DESC LIMIT ?3) WHERE created_at >= ?2`
 const MESSAGES_BY_ID_SQL = `SELECT id, from_handle, payload FROM messages WHERE id IN (SELECT value FROM json_each(?1))`
 const UNREAD_MAIL_SQL = `SELECT from_handle, payload FROM messages WHERE to_handle IN (SELECT value FROM json_each(?1)) AND read = 0`
 

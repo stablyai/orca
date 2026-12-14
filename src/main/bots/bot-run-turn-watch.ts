@@ -209,8 +209,6 @@ export function watchBotTurnEnds(
     power?: Pick<BackgroundRunPower, 'awakeNow'> & Partial<Pick<BackgroundRunPower, 'wallNow'>>
     readWorkers?: BotRunWorkersReader
     maxRunningMs?: number
-    maxUnverifiableMs?: number
-    pollMs?: number
   }
 ): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
