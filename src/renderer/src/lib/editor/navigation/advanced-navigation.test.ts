@@ -543,6 +543,40 @@ describe('Workspace symbol search (ripgrep + tree-sitter AST verification)', () 
       'formatBannerMock@src/banner.test.ts:1'
     ])
   })
+
+  it('keeps a backslash in a POSIX result path while still slashing a Windows one', async () => {
+    const hitFor = (worktreePath: string, filePath: string, relativePath: string) =>
+      searchWorkspaceSymbols(
+        { worktreePath, query: 'formatGuide' },
+        {
+          searchFiles: async () => ({
+            files: [
+              {
+                filePath,
+                relativePath,
+                matches: [
+                  {
+                    line: 1,
+                    column: 17,
+                    matchLength: 11,
+                    lineContent: 'export function formatGuide() {}'
+                  }
+                ]
+              }
+            ],
+            totalMatches: 1,
+            truncated: false
+          }),
+          readFile: async () => ({ content: 'export function formatGuide() {}\n' })
+        }
+      )
+
+    const posixHits = await hitFor('/repo', '/repo/docs\\guide.ts', 'docs\\guide.ts')
+    expect(posixHits.map((h) => h.relativePath)).toEqual(['docs\\guide.ts'])
+
+    const windowsHits = await hitFor('C:\\repo', 'C:\\repo\\src\\guide.ts', 'src\\guide.ts')
+    expect(windowsHits.map((h) => h.relativePath)).toEqual(['src/guide.ts'])
+  })
 })
 
 describe('Code-review edge-case invariants', () => {

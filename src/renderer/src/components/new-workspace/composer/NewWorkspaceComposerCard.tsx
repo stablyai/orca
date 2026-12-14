@@ -292,6 +292,7 @@ export default function NewWorkspaceComposerCard(
         <NewWorkspaceComposerProjectSection
           {...props}
           disabled={sparseHasUnsavedChanges}
+          projectLocked={props.projectLocked === true}
           projectOptions={projectOptions}
           projectHostSetupOptions={projectHostSetupOptions}
           ephemeralVmRecipes={ephemeralVmRecipes}
@@ -300,7 +301,7 @@ export default function NewWorkspaceComposerCard(
           onAddProjectEntryRequest={handleAddProjectEntryRequest}
           handleOpenRemoteHostDialog={handleRemoteHostModeChange}
           focusNameInput={focusNameInput}
-          shouldShowRunTargetPicker={shouldShowRunTargetPicker}
+          shouldShowRunTargetPicker={shouldShowRunTargetPicker && props.projectLocked !== true}
           handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
           handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
           handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
@@ -316,7 +317,13 @@ export default function NewWorkspaceComposerCard(
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
         <ComposerMemberBaseBranchesSection
-          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+          key={JSON.stringify([
+            selectedProjectId ?? selectedRepoProjectId,
+            repoId,
+            selectedRepoExecutionHostId,
+            props.selectedEphemeralVmRecipeId
+          ])}
+          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
           projectId={selectedProjectId ?? selectedRepoProjectId}
           repoId={repoId}
           executionHostId={selectedRepoExecutionHostId}

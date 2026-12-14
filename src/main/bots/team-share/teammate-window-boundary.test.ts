@@ -29,13 +29,74 @@ const terminalTab = (id: string, worktreeId: string, sortOrder: number) => ({
 async function besideOwnerWindow() {
   const r = await rig({ home: 'other' })
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
+  const LEAF_A = '0f8fad5b-d9cb-469f-a165-708677289501'
+  const LEAF_B = LEAF
   r.profile.setWorkspaceSession(
     {
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [K]: [terminalTab('tab-a', K, 0), terminalTab('tab-b', K, 1)] },
+      terminalLayoutsByTabId: {
+        'tab-a': {
+          root: { type: 'leaf', leafId: LEAF_A },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null
+        },
+        'tab-b': {
+          root: { type: 'leaf', leafId: LEAF_B },
+          activeLeafId: LEAF_B,
+          expandedLeafId: null
+        }
+      },
       openFilesByWorktree: {
         [K]: [{ filePath: FILE, relativePath: 'notes.md', worktreeId: K, language: 'markdown' }]
       },
+      unifiedTabs: {
+        [K]: [
+          {
+            id: 'tab-a',
+            entityId: 'tab-a',
+            groupId: 'g-1',
+            worktreeId: K,
+            contentType: 'terminal',
+            label: 'Terminal 1',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          },
+          {
+            id: 'tab-b',
+            entityId: 'tab-b',
+            groupId: 'g-1',
+            worktreeId: K,
+            contentType: 'terminal',
+            label: 'Terminal 2',
+            customLabel: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2
+          },
+          {
+            id: FILE,
+            entityId: FILE,
+            groupId: 'g-1',
+            worktreeId: K,
+            contentType: 'editor',
+            label: 'notes.md',
+            customLabel: null,
+            color: null,
+            sortOrder: 2,
+            createdAt: 3
+          }
+        ]
+      },
+      tabGroups: {
+        [K]: [
+          { id: 'g-1', worktreeId: K, activeTabId: 'tab-a', tabOrder: ['tab-a', 'tab-b', FILE] }
+        ]
+      },
+      tabGroupLayouts: { [K]: { type: 'leaf', groupId: 'g-1' } },
+      activeGroupIdByWorktree: { [K]: 'g-1' },
       activeTabIdByWorktree: { [K]: 'tab-a' }
     },
     TEAM

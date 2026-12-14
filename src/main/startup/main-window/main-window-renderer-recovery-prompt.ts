@@ -7,6 +7,7 @@ import {
   type RendererRecoveryPromptFailure
 } from '../../window/renderer-recovery/renderer-recovery-prompt'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { describeInstallDirAclPoison } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { quitFromUserCommand, showMessageBoxOnMainWindow } from './main-window-actions'
 
@@ -27,7 +28,8 @@ export async function showRendererRecoveryPrompt(
     showMessageBox: showMessageBoxOnMainWindow,
     copyToClipboard: (text) => clipboard.writeText(text),
     reload: () => {
-      if (!state.mainWindow || state.mainWindow.isDestroyed()) {
+      const window = mainWindow()
+      if (!window) {
         return
       }
       recordDurableCrashBreadcrumb('renderer_recovery_manual_retry')
@@ -36,7 +38,7 @@ export async function showRendererRecoveryPrompt(
         retry()
         return
       }
-      loadMainWindow(state.mainWindow)
+      loadMainWindow(window)
     },
     quit: quitFromUserCommand
   })

@@ -149,8 +149,8 @@ export function useSettingsStoreModel() {
   const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
   // Keep import state above sections so remounts cannot close the modal.
-  const terminalConfigImport = useTerminalConfigImport(updateSettings, settings)
-  const warpThemes = useWarpThemeImport(updateSettings, settings)
+  const terminalConfigImport = useTerminalConfigImport(settings)
+  const warpThemes = useWarpThemeImport(settings)
   const [installedFontSuggestions, setInstalledFontSuggestions] = useState<string[]>(
     mergeFontSuggestions([], getFallbackTerminalFonts())
   )

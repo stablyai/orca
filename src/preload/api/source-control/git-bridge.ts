@@ -1,4 +1,5 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitInspectionApi } from './git-inspection-api'
 import type {
@@ -156,7 +157,7 @@ export const gitApi = {
     worktreePath: string
     message: string
     connectionId?: string
-  }): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('git:commit', args),
+  }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:commit', args),
   createBranch: (args: {
     worktreePath: string
     name: string
@@ -188,8 +189,7 @@ export const gitApi = {
   completeMerge: (args: {
     worktreePath: string
     connectionId?: string
-  }): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('git:completeMerge', args),
+  }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:completeMerge', args),
   generateCommitMessage: (args: {
     worktreePath: string
     worktreeId?: string
