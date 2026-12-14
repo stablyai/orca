@@ -42,6 +42,13 @@ export function agentStatusEntryEqual(
   a: AgentStatusEntry | undefined,
   b: AgentStatusEntry
 ): boolean {
+  return a?.fallbackMessageAt === b.fallbackMessageAt && agentStatusEntryMatchesHostSnapshot(a, b)
+}
+
+export function agentStatusEntryMatchesHostSnapshot(
+  a: AgentStatusEntry | undefined,
+  b: AgentStatusEntry
+): boolean {
   if (!a) {
     return false
   }
@@ -50,7 +57,6 @@ export function agentStatusEntryEqual(
     a.workingMode === b.workingMode &&
     a.prompt === b.prompt &&
     a.latestMessageAt === b.latestMessageAt &&
-    a.fallbackMessageAt === b.fallbackMessageAt &&
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
     a.turnStartedAt === b.turnStartedAt &&
