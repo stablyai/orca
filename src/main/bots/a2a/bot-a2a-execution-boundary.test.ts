@@ -1,3 +1,4 @@
+import { externalClaudeEnvironment } from '../../claude/structured/launch/claude-external-launch-policy'
 import { requireExternalClaudePolicy } from '../../claude/structured/launch/claude-external-managed-policy'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -293,3 +294,26 @@ it('enforces the external boundary in final launch resolution without stripping 
 vi.mock('../../claude/structured/launch/claude-external-managed-policy', () => ({
   requireExternalClaudePolicy: vi.fn(async () => {})
 }))
+
+it('removes Windows case aliases before enforcing external launch restrictions', () => {
+  expect(
+    externalClaudeEnvironment(
+      {
+        claude_code_artifact: '1',
+        Claude_Code_Enable_Cfc: '1',
+        claude_code_plugin_dirs: '/private/plugins',
+        claude_code_disable_auto_memory: '0',
+        enable_claudeai_mcp_servers: 'true',
+        PATH: '/runtime'
+      },
+      'win32'
+    )
+  ).toEqual({
+    CLAUDE_CODE_ARTIFACT: '0',
+    CLAUDE_CODE_ENABLE_CFC: '0',
+    CLAUDE_CODE_PLUGIN_DIRS: '',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+    PATH: '/runtime'
+  })
+})

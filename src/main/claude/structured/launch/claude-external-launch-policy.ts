@@ -1,3 +1,4 @@
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import {
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
   type ClaudeCliFlagSupport,
@@ -25,13 +26,19 @@ export async function requireExternalClaudeLaunch(
   }
 }
 
-export function externalClaudeEnvironment(env: Record<string, string>): Record<string, string> {
-  return {
-    ...env,
-    CLAUDE_CODE_ARTIFACT: '0',
-    CLAUDE_CODE_ENABLE_CFC: '0',
-    CLAUDE_CODE_PLUGIN_DIRS: '',
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
-    ENABLE_CLAUDEAI_MCP_SERVERS: 'false'
-  }
+export function externalClaudeEnvironment(
+  env: Record<string, string>,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  return overlayEnvironmentVariables(
+    env,
+    {
+      CLAUDE_CODE_ARTIFACT: '0',
+      CLAUDE_CODE_ENABLE_CFC: '0',
+      CLAUDE_CODE_PLUGIN_DIRS: '',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      ENABLE_CLAUDEAI_MCP_SERVERS: 'false'
+    },
+    platform
+  )
 }
