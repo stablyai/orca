@@ -212,12 +212,9 @@ function AgentCliUpdateListRow({
                       aria-label={named(copied ? copiedLabel : copyLabel)}
                       title={manual.command}
                       data-attention-row-action=""
-                      className={cn(
-                        copied &&
-                          'border-status-success/40 text-status-success hover:text-status-success'
-                      )}
                       onClick={onCopy}
                     >
+                      {copied ? <Check className="size-3 text-status-success" /> : null}
                       {copied ? copiedLabel : copyLabel}
                     </Button>
                   )}
@@ -303,7 +300,10 @@ export function AgentCliUpdateList({
     rows.length === 0
       ? thisComputer
       : multiHost
-        ? t('agentCliUpdate.machinesCount', '{{count}} machines', { count: nonEmptyGroups.length })
+        ? t('agentCliUpdate.machinesCount', '{{count}} machines', {
+            count: nonEmptyGroups.length,
+            defaultValue_one: '{{count}} machine'
+          })
         : (nonEmptyGroups[0]?.label ?? thisComputer)
 
   const failed = rows.filter((row) => row.run?.phase === 'failed')
@@ -326,7 +326,7 @@ export function AgentCliUpdateList({
         {onDismiss ? (
           <button
             type="button"
-            aria-label={t('common.dismiss', 'Dismiss')}
+            aria-label={t('agentCliUpdate.dismiss', 'Dismiss')}
             title={t('agentCliUpdate.dismissShortcut', 'Dismiss (Esc)')}
             className={cn(ICON_BTN, 'size-6 rounded-md')}
             onClick={onDismiss}
@@ -380,7 +380,7 @@ export function AgentCliUpdateList({
             <div className="flex shrink-0 items-center justify-end gap-2 px-3 pt-1.5 pb-2.5">
               {onDismiss ? (
                 <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
-                  {t('common.dismiss', 'Dismiss')}
+                  {t('agentCliUpdate.dismiss', 'Dismiss')}
                 </Button>
               ) : null}
               {failed.length > 1 ? (
