@@ -46,7 +46,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       publishEndpointOwnership: (targetPidPath) =>
         publishDaemonPidFile(targetPidPath ?? pidPath, {
           pid: process.pid,
-          startedAtMs: Date.now(),
+          startedAtMs: 1_700_000_000_000,
           launchNonce: 'nonce-idle-1'
         }),
       protocolVersion: PROTOCOL_VERSION,
@@ -122,7 +122,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       // After orderly shutdownIfIdle, pidPath must be gone so a fresh replacement's publishDaemonPidFile (flag: 'wx') succeeds without EEXIST.
       publishDaemonPidFile(pidPath, {
         pid: process.pid,
-        startedAtMs: Date.now(),
+        startedAtMs: 1_700_000_000_000,
         launchNonce: 'nonce-replacement-1'
       })
 
@@ -180,7 +180,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
         ).toEqual({ cleaned: true, killedCount: 0 })
         publishDaemonPidFile(pidPath, {
           pid: exitedPid,
-          startedAtMs: Date.now(),
+          startedAtMs: 1_700_000_000_000,
           launchNonce: 'nonce-after-reclaim'
         })
 
