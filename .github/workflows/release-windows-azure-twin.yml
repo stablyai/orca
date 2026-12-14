@@ -1499,21 +1499,29 @@ jobs:
             local url="$1"
             local expected_size="${2:-}"
             local hdrs="${HANDOFF_DIR}/verify-headers.txt"
-            local code
-            code="$(retry 5 curl -fsS -I -D "$hdrs" -o /dev/null -w '%{http_code}' "$url")"
-            if [ "$code" != "200" ]; then
-              echo "::error::Public reachability check failed for ${url} (HTTP ${code})."
-              exit 1
-            fi
-            if [ -n "$expected_size" ]; then
-              local cl
-              cl="$(tr -d '\r' <"$hdrs" | awk 'tolower($1)=="content-length:" {print $2; exit}')"
-              if [ "$cl" != "$expected_size" ]; then
-                echo "::error::Content-Length mismatch for ${url} (expected ${expected_size}, got ${cl:-<missing>})."
+            local code=""
+            local cl=""
+            local n=1 delay=3
+            while true; do
+              rm -f "$hdrs"
+              code="$(curl -fsS -I -D "$hdrs" -o /dev/null -w '%{http_code}' "$url" || true)"
+              cl=""
+              if [ -f "$hdrs" ]; then
+                cl="$(awk '{sub(/\r$/, "")} tolower($1)=="content-length:" {print $2; exit}' "$hdrs")"
+              fi
+              if [ "$code" = "200" ] && { [ -z "$expected_size" ] || [ "$cl" = "$expected_size" ]; }; then
+                echo "Verified public download OK: ${url}${expected_size:+ (${expected_size} bytes)}"
+                return 0
+              fi
+              if (( n >= 5 )); then
+                echo "::error::Public reachability check failed for ${url} (HTTP ${code:-<none>}${expected_size:+, Content-Length ${cl:-<missing>} expected ${expected_size}})."
                 exit 1
               fi
-            fi
-            echo "Verified public download OK: ${url}${expected_size:+ (${expected_size} bytes)}"
+              echo "Attempt $n for ${url} got HTTP ${code:-<none>}${expected_size:+ (Content-Length ${cl:-<missing>}, expected ${expected_size})}, retrying in ${delay}s..." >&2
+              sleep "$delay"
+              n=$((n + 1))
+              delay=$(( delay < 60 ? delay * 2 : 60 ))
+            done
           }
 
           REC_FILE="${HANDOFF_DIR}/verified-installer.json"
