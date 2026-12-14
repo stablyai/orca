@@ -92,18 +92,19 @@ async function handleStaticRequest(
     return
   }
 
-  const extension = extname(absolutePath)
-  const useGzip =
-    STATIC_WEB_COMPRESSIBLE.has(extension) &&
-    fileStat.size >= STATIC_WEB_COMPRESS_MIN_BYTES &&
-    acceptsGzip(request)
+  const extension = extname(absolutePath).toLowerCase()
+  const isCompressible =
+    STATIC_WEB_COMPRESSIBLE.has(extension) && fileStat.size >= STATIC_WEB_COMPRESS_MIN_BYTES
+  const useGzip = isCompressible && acceptsGzip(request)
 
   response.statusCode = 200
   response.setHeader(
     'Content-Type',
     STATIC_WEB_CONTENT_TYPES.get(extension) ?? 'application/octet-stream'
   )
-  response.setHeader('Vary', 'Accept-Encoding')
+  if (isCompressible) {
+    response.setHeader('Vary', 'Accept-Encoding')
+  }
   if (useGzip) {
     response.setHeader('Content-Encoding', 'gzip')
   } else {
@@ -120,7 +121,16 @@ async function handleStaticRequest(
 
   const stream = createReadStream(absolutePath)
   const gzip = useGzip ? createGzip() : undefined
+  let stopped = false
   const stopReading = (): void => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    response.off('close', stopReading)
+    response.off('error', stopReading)
+    stream.unpipe()
+    gzip?.unpipe(response)
     stream.destroy()
     gzip?.destroy()
   }
@@ -131,12 +141,20 @@ async function handleStaticRequest(
     response.off('close', stopReading)
     response.off('error', stopReading)
   })
+  let failed = false
   const failResponse = (): void => {
-    if (response.destroyed) {
+    if (failed) {
+      return
+    }
+    failed = true
+    stopReading()
+    if (response.destroyed || response.writableEnded) {
       return
     }
     if (!response.headersSent) {
       response.removeHeader('Content-Encoding')
+      response.removeHeader('Content-Type')
+      response.removeHeader('Vary')
       response.setHeader('Content-Length', 0)
       response.setHeader('Cache-Control', 'no-store')
       writeHttpStatus(response, 500)
@@ -154,11 +172,37 @@ async function handleStaticRequest(
 
 // Browsers offer br only on HTTPS and localhost, so gzip is what reaches a phone or laptop over plain HTTP.
 function acceptsGzip(request: IncomingMessage): boolean {
-  const accepted = String(request.headers['accept-encoding'] ?? '').toLowerCase()
-  return accepted.split(',').some((item) => {
-    const [coding, quality] = item.split(';').map((part) => part.trim())
-    return coding === 'gzip' && !/^q=0(\.0*)?$/.test(quality ?? '')
-  })
+  const header = request.headers['accept-encoding']
+  if (!header) {
+    return false
+  }
+  const raw = Array.isArray(header) ? header.join(',') : header
+  let accepted = false
+  for (const item of raw.toLowerCase().split(',')) {
+    const [codingPart, ...params] = item.split(';')
+    const coding = codingPart?.trim()
+    if (coding !== 'gzip' && coding !== 'x-gzip') {
+      continue
+    }
+    let quality = 1
+    for (const param of params) {
+      const eqIndex = param.indexOf('=')
+      if (eqIndex === -1 || param.slice(0, eqIndex).trim() !== 'q') {
+        continue
+      }
+      const rawQ = param.slice(eqIndex + 1).trim()
+      if (!/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(rawQ)) {
+        quality = 0
+        break
+      }
+      quality = Number(rawQ)
+    }
+    if (quality === 0) {
+      return false
+    }
+    accepted = true
+  }
+  return accepted
 }
 
 function parseStaticPathname(rawUrl: string | undefined): string | null {
