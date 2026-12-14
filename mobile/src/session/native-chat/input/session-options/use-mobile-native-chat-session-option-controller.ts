@@ -142,15 +142,19 @@ export function useMobileNativeChatSessionOptionController(args: {
       structured.optionSurface
     ]
   )
-  const terminalController = useMemo<MobileNativeChatSessionOptionsController>(
+  const terminalOptionSurface = useMemo<SessionOptionsSurface | undefined>(
     () =>
       sessionOptions.optionSurface
-        ? {
-            ...sessionOptions,
-            optionSurface: { ...sessionOptions.optionSurface, demandModelCatalog }
-          }
+        ? { ...sessionOptions.optionSurface, demandModelCatalog }
+        : undefined,
+    [demandModelCatalog, sessionOptions.optionSurface]
+  )
+  const terminalController = useMemo<MobileNativeChatSessionOptionsController>(
+    () =>
+      terminalOptionSurface
+        ? { ...sessionOptions, optionSurface: terminalOptionSurface }
         : sessionOptions,
-    [demandModelCatalog, sessionOptions]
+    [sessionOptions, terminalOptionSurface]
   )
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>

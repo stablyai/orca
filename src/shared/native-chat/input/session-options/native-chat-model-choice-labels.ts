@@ -1,19 +1,16 @@
 import type { CatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 
-function normalizedLabelKey(label: string): string {
-  return label.trim().toLowerCase()
-}
+const labelKey = (label: string): string => label.trim().toLowerCase()
 
 function duplicatedLabelKeys(labels: readonly string[]): Set<string> {
-  const counts = new Map<string, number>()
-  for (const label of labels) {
-    const key = normalizedLabelKey(label)
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
+  const seen = new Set<string>()
   const duplicated = new Set<string>()
-  for (const [key, count] of counts) {
-    if (count > 1) {
+  for (const label of labels) {
+    const key = labelKey(label)
+    if (seen.has(key)) {
       duplicated.add(key)
+    } else {
+      seen.add(key)
     }
   }
   return duplicated
@@ -46,7 +43,7 @@ export function disambiguateModelChoiceLabels(
     return baseLabels
   }
   let result = models.map((model) => {
-    if (!duplicated.has(normalizedLabelKey(model.label))) {
+    if (!duplicated.has(labelKey(model.label))) {
       return model.label
     }
     const slash = model.id.indexOf('/')
@@ -56,7 +53,7 @@ export function disambiguateModelChoiceLabels(
     }
     return labelContainsToken(model.label, model.id) ? model.label : `${model.label} (${model.id})`
   })
-  for (;;) {
+  for (let pass = 0; pass <= models.length; pass += 1) {
     const remaining = duplicatedLabelKeys(result)
     if (remaining.size === 0) {
       break
@@ -64,16 +61,11 @@ export function disambiguateModelChoiceLabels(
     let changed = false
     result = result.map((label, index) => {
       const model = models[index]
-      if (
-        !model ||
-        !remaining.has(normalizedLabelKey(label)) ||
-        labelContainsToken(label, model.id)
-      ) {
+      if (!model || !remaining.has(labelKey(label)) || labelContainsToken(label, model.id)) {
         return label
       }
       changed = true
-      const base = label !== model.label ? model.label : label
-      return `${base} (${model.id})`
+      return `${model.label} (${model.id})`
     })
     if (!changed) {
       break

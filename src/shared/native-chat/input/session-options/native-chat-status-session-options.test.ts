@@ -103,25 +103,25 @@ it('keeps an effort the session reports while a chip model pick is still being s
 it('disambiguates duplicate provider routes, preserves selected routes safely, and applies deferred effort on discovery', async () => {
   const scopeKey = 'status-report-provider-routes'
   const arn = 'arn:aws:bedrock:us-east-1:123:inference-profile/us.anthropic.claude-sonnet'
-  const sonnetOpts = claude.models[2].options
+  const o = claude.models[2].options
   const models = [
     { id: 'opus', label: 'Opus', options: claude.models[1].options },
-    { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', options: sonnetOpts },
-    { id: 'claude-sonnet-5-5-20260601', label: 'Sonnet 5.5 (20260601)', options: sonnetOpts },
+    { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', options: o },
+    { id: 'claude-sonnet-5-5-20260601', label: 'Sonnet 5.5 (20260601)', options: o },
     {
       id: 'provider-a/claude-sonnet-5-5',
       label: 'Sonnet 5.5',
       resolvedModel: 'claude-sonnet-5-5-20260514',
-      options: sonnetOpts
+      options: o
     },
     {
       id: 'provider-b/claude-sonnet-5-5',
       label: 'Sonnet 5.5',
       resolvedModel: 'claude-sonnet-5-5',
-      options: sonnetOpts
+      options: o
     },
-    { id: 'bedrock/sonnet', label: 'Bedrock Sonnet', resolvedModel: arn, options: sonnetOpts },
-    { id: arn, label: 'Bedrock ARN', options: sonnetOpts }
+    { id: 'bedrock/sonnet', label: 'Bedrock Sonnet', resolvedModel: arn, options: o },
+    { id: arn, label: 'Bedrock ARN', options: o }
   ]
   const memory: NativeChatStatusReportMemory = new Map()
   const dispatched: string[] = []

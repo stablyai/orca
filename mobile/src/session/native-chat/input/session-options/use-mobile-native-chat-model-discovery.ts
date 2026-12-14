@@ -39,13 +39,17 @@ function storeForClient(client: DiscoveryClient): ClientDiscoveryStore {
   return store
 }
 
-function readCachedDiscovery(client: DiscoveryClient, scope: string): CachedDiscovery | null {
-  return storeByClient.get(client)?.cache.get(scope) ?? null
-}
+const readCachedDiscovery = (client: DiscoveryClient, scope: string): CachedDiscovery | null =>
+  storeByClient.get(client)?.cache.get(scope) ?? null
 
-function notifyScopeListeners(store: ClientDiscoveryStore, scope: string): void {
+const notifyScopeListeners = (store: ClientDiscoveryStore, scope: string): void => {
   store.listeners.get(scope)?.forEach((listener) => listener())
 }
+
+const discoveryFresh = (entry: CachedDiscovery | null, now: number): boolean =>
+  entry !== null &&
+  ((entry.failedAt !== undefined && now - entry.failedAt < DISCOVERY_FAILURE_COOLDOWN_MS) ||
+    (entry.models !== null && now - entry.fetchedAt < DISCOVERY_CACHE_TTL_MS))
 
 function subscribeCachedDiscovery(
   client: DiscoveryClient,
@@ -107,16 +111,6 @@ function recordDiscoveryFailure(client: DiscoveryClient, scope: string): void {
     fetchedAt: previous?.fetchedAt ?? 0,
     failedAt: Date.now()
   })
-}
-
-function discoveryFresh(entry: CachedDiscovery | null, now: number): boolean {
-  if (!entry) {
-    return false
-  }
-  return (
-    (entry.failedAt !== undefined && now - entry.failedAt < DISCOVERY_FAILURE_COOLDOWN_MS) ||
-    (entry.models !== null && now - entry.fetchedAt < DISCOVERY_CACHE_TTL_MS)
-  )
 }
 
 function runSharedDiscovery(

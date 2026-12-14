@@ -210,6 +210,13 @@ function matchesUndatedOrExact(candidateBase: string, reportedBase: string): boo
   )
 }
 
+function matchesResolvedOrUndated(candidateBase: string, reportedBase: string): boolean {
+  return (
+    matchesUndatedOrExact(candidateBase, reportedBase) ||
+    matchesUndatedOrExact(reportedBase, candidateBase)
+  )
+}
+
 /** True when a bare hook report (e.g. claude-sonnet-5-5) matches an already-selected provider route. */
 function selectedRouteMatchesBareReport(selected: CatalogModel, reported: string): boolean {
   if (!selected.id.includes('/') || isBedrockArn(selected.id) || isBedrockArn(reported)) {
@@ -220,17 +227,12 @@ function selectedRouteMatchesBareReport(selected: CatalogModel, reported: string
   if (selected.resolvedModel) {
     const resolvedLower = selected.resolvedModel.trim().toLowerCase()
     const resolvedBase = baseModelId(selected.resolvedModel)
-    if (resolvedLower === reportedLower || matchesUndatedOrExact(resolvedBase, reportedBase)) {
-      return true
-    }
-    if (
-      RELEASE_DATE_SUFFIX.test(resolvedBase) &&
-      RELEASE_DATE_SUFFIX.test(reportedBase) &&
-      resolvedBase.replace(RELEASE_DATE_SUFFIX, '') ===
-        reportedBase.replace(RELEASE_DATE_SUFFIX, '')
-    ) {
-      return false
-    }
+    return (
+      resolvedLower === reportedLower ||
+      matchesResolvedOrUndated(resolvedBase, reportedBase) ||
+      routeSuffixes(resolvedLower).includes(reportedLower) ||
+      routeSuffixes(resolvedBase).some((suffix) => matchesResolvedOrUndated(suffix, reportedBase))
+    )
   }
   const idLower = selected.id.toLowerCase()
   const idBase = baseModelId(selected.id)
