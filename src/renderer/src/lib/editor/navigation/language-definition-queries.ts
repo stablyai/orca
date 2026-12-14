@@ -90,6 +90,13 @@ export const CPP_DEFINITIONS = `
   (namespace_definition name: (namespace_identifier) @name)
   (preproc_def name: (identifier) @name)
   (preproc_function_def name: (identifier) @name)
+  (field_declaration declarator: (field_identifier) @outline_name)
+  (field_declaration declarator: (pointer_declarator declarator: (field_identifier) @outline_name))
+  (field_declaration declarator: (reference_declarator (field_identifier) @outline_name))
+  (field_declaration declarator: (array_declarator declarator: (field_identifier) @outline_name))
+  (field_declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (field_identifier) @outline_name)))
+  (field_declaration declarator: (pointer_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
+  (field_declaration declarator: (array_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
 `
 
 export const CSHARP_DEFINITIONS = `
