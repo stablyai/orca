@@ -203,8 +203,22 @@ export async function getMergeRequestForBranch(
         ) {
           throw new Error('GitLab merge request identity changed during lookup')
         }
+        // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
+        // runs before the stale check, which costs glab reads while holding an admission slot.
         if (
-          await isStaleCompletedImplicitMR({
+          await shouldHideNonOpenReviewOnDefaultBranch({
+            state: info.state,
+            reviewNumber: info.number,
+            branchName,
+            repoPath,
+            connectionId,
+            localGitOptions
+          })
+        ) {
+          return null
+        }
+        if (
+          !(await isStaleCompletedImplicitMR({
             repoPath,
             project: projectRef,
             info,
@@ -213,18 +227,6 @@ export async function getMergeRequestForBranch(
             connectionId,
             localGitOptions,
             userRefresh: options.userRefresh
-          })
-        ) {
-          return null
-        }
-        if (
-          !(await shouldHideNonOpenReviewOnDefaultBranch({
-            state: info.state,
-            reviewNumber: info.number,
-            branchName,
-            repoPath,
-            connectionId,
-            localGitOptions
           }))
         ) {
           return info

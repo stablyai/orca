@@ -18,6 +18,18 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
       ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
       ...translateSearchKeyword('auto.components.settings.terminal.search.6c4c85ba43', 'dimming')
     ]
+  },
+  {
+    title: translate('auto.components.settings.terminal.search.9ae234eae2', 'Divider thickness'),
+    description: translate(
+      'auto.components.settings.terminal.search.e58d4040d0',
+      'Thickness of the pane divider line.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f637a7dee9', 'thickness')
+    ]
   }
 ])
 
@@ -109,6 +121,46 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       'Ghostty',
       'ghostty',
       ...translateSearchKeyword('auto.components.settings.terminal.search.f036794286', 'active')
+    ]
+  },
+  {
+    title: translate(
+      'components.settings.TerminalPredictiveEcho.title',
+      'Remote predictive local echo'
+    ),
+    description: translate(
+      'components.settings.TerminalPredictiveEcho.searchDescription',
+      'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('components.settings.terminal.search.predictive', 'predictive'),
+      ...translateSearchKeyword('components.settings.terminal.search.localEcho', 'local echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.echo', 'echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
+      ...translateSearchKeyword('components.settings.terminal.search.ssh', 'ssh'),
+      ...translateSearchKeyword('components.settings.terminal.search.latency', 'latency'),
+      ...translateSearchKeyword('components.settings.terminal.search.lag', 'lag'),
+      ...translateSearchKeyword('components.settings.terminal.search.typing', 'typing'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
+    ]
+  },
+  {
+    title: translate(
+      'components.settings.TerminalPredictiveEcho.styleTitle',
+      'Predicted text style'
+    ),
+    description: translate(
+      'components.settings.TerminalPredictiveEcho.styleDescription',
+      'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('components.settings.terminal.search.predictive', 'predictive'),
+      ...translateSearchKeyword('components.settings.terminal.search.echo', 'echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.underline', 'underline'),
+      ...translateSearchKeyword('components.settings.terminal.search.dim', 'dim'),
+      ...translateSearchKeyword('components.settings.terminal.search.style', 'style'),
+      ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
     ]
   },
   ...getTerminalClipboardSearchEntries()

@@ -62,7 +62,12 @@ export const WslHostDeploymentRecordSchema = lazyZodSchema(() =>
     previousPairingPublicKeyB64: z.string().min(1).optional(),
     /** orcad's pinned Linux account (`wsl -u`); older records are pinned on their next verified connect. */
     linuxUser: WslLinuxUserNameSchema.optional(),
-    pendingStop: WslHostPendingStopSchema.optional()
+    pendingStop: WslHostPendingStopSchema.optional(),
+    /**
+     * #49559: false opts this host out of connecting at launch; absent means on, so only false is
+     * stored. Older builds strip the key (non-strict object) rather than reject the record.
+     */
+    connectOnLaunch: z.boolean().optional()
   })
 )
 
@@ -249,6 +254,7 @@ export function overlayWslHostDeployments(
         environmentId: _environmentId,
         createdAt: _createdAt,
         pendingStop: _pendingStop,
+        connectOnLaunch: _connectOnLaunch,
         pairingPublicKeyB64,
         previousPairingPublicKeyB64,
         ...link

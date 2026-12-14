@@ -10,7 +10,7 @@ import {
   splitWorktreeId
 } from '../../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
@@ -114,7 +114,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     isFolderRepo(repo) ||
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     (platform === 'win32' &&
-      (isWslUncPath(repo.path) || gitWorktrees.some(({ path }) => isWslUncPath(path))))
+      (isWslBackedPath(repo.path) || gitWorktrees.some(({ path }) => isWslBackedPath(path))))
   ) {
     return result([], generationCurrent())
   }
@@ -159,7 +159,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     if (
       parsed?.repoId !== repo.id ||
       !nativeAbsolute ||
-      isWslUncPath(parsed.worktreePath) ||
+      isWslBackedPath(parsed.worktreePath) ||
       worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) ||
       isLivePath(parsed.worktreePath)
     ) {

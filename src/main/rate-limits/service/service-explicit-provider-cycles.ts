@@ -2,7 +2,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
-import { applyOpenCodeGoApiKeyErrorFallback } from './service-full-cycle-fetchers'
+import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from './service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 
@@ -61,7 +61,9 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     this.cursorAuthConfigured = authReadResult.status === 'ok'
     const cursor = await fetchCursorRateLimits({
       signal: cursorSignal,
-      authReadResult
+      authReadResult,
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      retryLinuxKeyringError: options?.force === true
     }).catch((err): ProviderRateLimits => ({
       provider: 'cursor',
       session: null,
@@ -158,7 +160,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     ) {
       return
     }
-    applyOpenCodeGoApiKeyErrorFallback(settled, false, openCodeGoConfig.apiKeyError)
+    applyOpenCodeGoApiKeyErrorFallback(settled, false, openCodeGoConfig)
     const opencodeGo: ProviderRateLimits =
       settled.status === 'fulfilled'
         ? settled.value

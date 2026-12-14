@@ -192,11 +192,46 @@ describe('orchestration mutation recovery', () => {
         'request_slow'
       ],
       'win32',
-      { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }
+      { ComSpec: 'C:\\Windows\\System32\\cmd.exe', PROMPT: '$P$G' }
     )
 
     expect(rendered).toBe(
       'orca-dev orchestration send --on devB --subject "two words" "--note=100"^%" safe" --retry-request request_slow'
     )
+  })
+
+  it('renders for the active Windows shell instead of ComSpec, which every Windows shell inherits', () => {
+    const command = ['orca', 'send', "--note=it's 100%"]
+    const comSpec = { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }
+    const globalShell = { SHELL: 'C:\\msys64\\usr\\bin\\bash.exe' }
+    const powerShell = "orca send '--note=it''s 100%'"
+    const posix = `orca send '--note=it'"'"'s 100%'`
+
+    expect(renderCommand(command, 'win32', comSpec)).toBe(powerShell)
+    expect(renderCommand(command, 'win32', { ...comSpec, ...globalShell })).toBe(powerShell)
+    expect(renderCommand(command, 'win32', { ...comSpec, MSYSTEM: 'MINGW64' })).toBe(posix)
+    expect(renderCommand(command, 'win32', { ...comSpec, ORCA_CLI_WSL_DISTRO: 'Ubuntu' })).toBe(
+      posix
+    )
+    expect(renderCommand(command, 'win32', { ...comSpec, PROMPT: '$P$G' })).toBe(
+      'orca send "--note=it\'s 100"^%""'
+    )
+    // A cmd user with a global SHELL keeps the cmd hints they got before.
+    expect(renderCommand(command, 'win32', { ...comSpec, ...globalShell, PROMPT: '$P$G' })).toBe(
+      'orca send "--note=it\'s 100"^%""'
+    )
+  })
+
+  it('leaves PowerShell barewords unquoted unless PowerShell would reparse them', () => {
+    expect(
+      renderCommand(
+        ['orca', 'orchestration', 'worker-show', '--dispatch', 'd1', '--json'],
+        'win32',
+        {}
+      )
+    ).toBe('orca orchestration worker-show --dispatch d1 --json')
+    expect(
+      renderCommand(['C:\\Orca\\orca.cmd', '1e5', '-Dmaven.test=1', 'two words'], 'win32', {})
+    ).toBe("& 'C:\\Orca\\orca.cmd' '1e5' '-Dmaven.test=1' 'two words'")
   })
 })

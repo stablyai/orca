@@ -84,6 +84,8 @@ export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
+  deviceId?: string
 }
 
 export type TokenDeviceEntry = DeviceEntry & { token: string }

@@ -86,6 +86,7 @@ export async function prepareStructuredAgentSessionFork(
       agent: input.agent,
       providerHandle: sourceHead.handle
     },
+    targetSessionId: input.envelope.sessionId,
     providerSessionId,
     accountHome: record.accountHome
   }).catch((error: unknown) => {

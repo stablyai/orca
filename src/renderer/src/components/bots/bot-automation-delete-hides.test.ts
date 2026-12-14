@@ -99,4 +99,18 @@ describe('automation hides', () => {
     // Nothing hidden: the same object, so nothing downstream recomputes.
     expect(withoutHiddenAutomations(raw, hiddenAutomationIds([], at11))).toBe(raw)
   })
+
+  it('ranks the Memory upkeep row using its custom time of day and defaults legacy bots to 3:00 AM', () => {
+    const now = new Date(2026, 10, 20, 13, 0).getTime()
+    const custom = { ...bot, tidyUp: { on: true, every: 'night' as const, at: '14:30' } }
+    const customRow = botAutomationCardRows(custom, activity(), now).find(
+      (entry) => entry.kind === 'tidy-up'
+    )
+    expect(customRow?.nextAt).toBe(new Date(2026, 10, 20, 14, 30).getTime())
+
+    const legacyRow = botAutomationCardRows(bot, activity(), now).find(
+      (entry) => entry.kind === 'tidy-up'
+    )
+    expect(legacyRow?.nextAt).toBe(new Date(2026, 10, 21, 3, 0).getTime())
+  })
 })

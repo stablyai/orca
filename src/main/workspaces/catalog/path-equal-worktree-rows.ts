@@ -5,11 +5,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import {
-  dedupeWorktreesByPath,
-  looksLikePosixAbsolutePath
-} from '../../git/worktrees/catalog/worktree-path-comparison'
+  isPosixAbsolutePath,
+  isWindowsAbsolutePathLike
+} from '../../../shared/file-access/cross-platform-path'
+import { dedupeWorktreesByPath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 // Observed scans are never mutated, so one that had no path-equal rows is returned as is on later reads.
 const scansWithoutPathEqualRows = new WeakSet<readonly GitWorktreeInfo[]>()
@@ -47,8 +47,7 @@ export function collapsePathEqualWorktreeRows(
   // Relative paths resolve against the cwd, so only absolute scans are remembered.
   if (
     worktrees.every(
-      (worktree) =>
-        looksLikePosixAbsolutePath(worktree.path) || isWindowsAbsolutePathLike(worktree.path)
+      (worktree) => isPosixAbsolutePath(worktree.path) || isWindowsAbsolutePathLike(worktree.path)
     )
   ) {
     scansWithoutPathEqualRows.add(worktrees)

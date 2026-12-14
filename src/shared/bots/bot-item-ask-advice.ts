@@ -184,16 +184,13 @@ function prose(text: string): string {
   return withoutLinkTargets(withoutCode(text.slice(0, SCAN_LIMIT))).replace(/\S+/g, withoutUrl)
 }
 
+// Root, home, relative and drive paths with either separator, and UNC shares; not a lone `\`, which
+// escapes markdown.
+const PATH_START = /^(?:\/|\\\\|~[/\\]|\.{1,2}[/\\]|[A-Za-z]:[/\\])/
+
 /** A path, even wrapped in brackets or quotes: the bot pointed at it, so its ids are fine. */
 function isPath(token: string): boolean {
-  const bare = token.replace(/^[([{<"'\u201c\u2018`]+/, '')
-  return (
-    bare.startsWith('/') ||
-    bare.startsWith('~/') ||
-    bare.startsWith('./') ||
-    bare.startsWith('../') ||
-    /^[A-Za-z]:[\\/]/.test(bare)
-  )
+  return PATH_START.test(token.replace(/^[([{<"'\u201c\u2018`]+/, ''))
 }
 
 function hasHash(piece: string): boolean {

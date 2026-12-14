@@ -4,6 +4,8 @@ import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMen
 import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSkillUnavailableReason } from '../../../../../../src/shared/native-chat/input/composer/native-chat-reported-skill'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
 import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -123,6 +125,7 @@ function MenuRow({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const Icon =
     row.kind === 'skill'
       ? Package
@@ -133,19 +136,32 @@ function MenuRow({
           : isFolderPath(row.path)
             ? Folder
             : FileText
-  const description = row.kind === 'file' || row.kind === 'member' ? null : row.description
+  const unavailableReason =
+    row.kind === 'skill' && row.unavailableReason
+      ? localizeSkillUnavailableReason(row.unavailableReason, t)
+      : null
+  const description =
+    row.kind === 'file' || row.kind === 'member' ? null : (unavailableReason ?? row.description)
   const label = row.kind === 'file' ? row.path : row.kind === 'member' ? row.name : row.token
   const member = row.kind === 'member'
+  const unavailable = unavailableReason !== null
   return (
     <Pressable
+      disabled={unavailable}
       accessibilityRole="button"
+      accessibilityState={{ disabled: unavailable }}
       accessibilityLabel={
-        row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
+        unavailableReason
+          ? `${label}, ${unavailableReason}`
+          : row.kind === 'skill' && row.location
+            ? `${row.token}, ${row.location}`
+            : label
       }
       style={({ pressed }) => [
         styles.row,
         member && styles.memberRow,
-        pressed && styles.rowPressed
+        unavailable && styles.rowUnavailable,
+        pressed && !unavailable && styles.rowPressed
       ]}
       onPress={() => onPick(row)}
     >
@@ -214,6 +230,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   rowPressed: {
     backgroundColor: colors.translucentFill
+  },
+  rowUnavailable: {
+    opacity: 0.5
   },
   icon: {
     marginTop: 2

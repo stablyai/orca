@@ -9,6 +9,7 @@ import type { WslOrcadWatch } from './wsl-orcad-watch'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
 
 export type WslOrcadBridgeChannelEvents = {
+  proving(): boolean
   opened(): void
   /** `byGuest` when the guest side ended before the desktop closed or ended its side. */
   ended(byGuest: boolean): void
@@ -52,6 +53,7 @@ export class WslOrcadBridgeActivity {
   events(environmentId: string, onExit?: () => void): WslOrcadBridgeChannelEvents {
     const key = environmentId
     return {
+      proving: () => this.openSockets(key) > 0,
       opened: () => this.live.set(key, (this.live.get(key) ?? 0) + 1),
       ended: (byGuest) => {
         const live = Math.max(0, (this.live.get(key) ?? 0) - 1)

@@ -12,8 +12,25 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests } from '../../../shared/secure-storage/secret-store'
 import type { OrcadLegacyKeyringReader } from './orcad-legacy-keyring-key'
+import type * as SecretKeyRecord from './orcad-secret-key-record'
 import { orcadSecretStateFileName } from './orcad-secret-key-record'
 import { createOrcadSecretStore } from './orcad-secret-store'
+
+const race = vi.hoisted((): { beforePublish: ((path: string) => void) | null } => ({
+  beforePublish: null
+}))
+vi.mock('./orcad-secret-key-record', async (importOriginal) => {
+  const actual = await importOriginal<typeof SecretKeyRecord>()
+  return {
+    ...actual,
+    publishRecordExclusively: (...args: Parameters<typeof actual.publishRecordExclusively>) => {
+      const before = race.beforePublish
+      race.beforePublish = null
+      before?.(args[0])
+      return actual.publishRecordExclusively(...args)
+    }
+  }
+})
 
 const MACHINE_A = '0123456789abcdef0123456789abcdef'
 const MACHINE_B = 'fedcba9876543210fedcba9876543210'
@@ -27,6 +44,7 @@ describe('createOrcadSecretStore', () => {
   })
 
   afterEach(() => {
+    race.beforePublish = null
     _resetSecretStoreForTests()
     rmSync(keyDir, { recursive: true, force: true })
     vi.restoreAllMocks()
@@ -61,6 +79,38 @@ describe('createOrcadSecretStore', () => {
     expect(() => store.decryptString(sealed)).toThrow()
     expect(readFileSync(join(keyDir, STATE_A))).toEqual(stateBefore)
     expect((await prepare()).store.decryptString(sealed)).toBe('lin_api_secret')
+  })
+
+  it('keeps the key saved before this machine reported an ID, instead of minting one', async () => {
+    const sealed = (await prepare({ machine: null })).store.encryptString('lin_api_secret')
+    const unnamed = JSON.parse(readFileSync(join(keyDir, orcadSecretStateFileName(null)), 'utf8'))
+
+    const { store, ready } = await prepare()
+    expect(ready).toBe(true)
+    expect(store.decryptString(sealed)).toBe('lin_api_secret')
+    expect(JSON.parse(readFileSync(join(keyDir, STATE_A), 'utf8')).key).toBe(unnamed.key)
+  })
+
+  it('names the unreadable pre-ID record, not the missing one, when it cannot adopt it', async () => {
+    const unnamedPath = join(keyDir, orcadSecretStateFileName(null))
+    writeFileSync(unnamedPath, '{"version":1', 'utf8')
+    const { store, ready } = await prepare()
+    expect(ready).toBe(false)
+    expect(() => store.encryptString('x')).toThrow(`delete ${unnamedPath}.`)
+    expect(readdirSync(keyDir)).toEqual([orcadSecretStateFileName(null)])
+  })
+
+  it("uses another start's copy when it wins the race to adopt the pre-ID key", async () => {
+    const sealed = (await prepare({ machine: null })).store.encryptString('lin_api_secret')
+    const unnamed = readFileSync(join(keyDir, orcadSecretStateFileName(null)))
+    // The other start publishes its copy just before this one tries to.
+    race.beforePublish = (path) => writeFileSync(path, unnamed)
+    const log = vi.fn()
+    const { store, ready } = await prepare({ log })
+    expect(ready).toBe(true)
+    expect(store.decryptString(sealed)).toBe('lin_api_secret')
+    expect(readFileSync(join(keyDir, STATE_A))).toEqual(unnamed)
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('Kept the credential key'))
   })
 
   it('refuses to seal or unseal when its record was bound to a different machine ID', async () => {

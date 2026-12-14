@@ -148,10 +148,10 @@ index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..fcabb492ab1e21853f7c473f8c4d085e
    }
  
 diff --git a/src/ImageRenderer.ts b/src/ImageRenderer.ts
-index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b898ebb8713 100644
+index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dcf8c4a25f 100644
 --- a/src/ImageRenderer.ts
 +++ b/src/ImageRenderer.ts
-@@ -140,6 +140,10 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -140,13 +140,19 @@ export class ImageRenderer extends Disposable implements IDisposable {
      };
    }
  
@@ -162,7 +162,18 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
    /**
     * Clear a region of the image layer canvas.
     */
-@@ -186,16 +190,17 @@ export class ImageRenderer extends Disposable implements IDisposable {
+   public clearLines(start: number, end: number, layer?: ImageLayer): void {
+-    const y = start * (this.dimensions?.css.cell.height || 0);
++    const cellHeight = this.dimensions?.css.cell.height || 0;
++    // Clear the same whole-pixel rows drawCellImage fills, see the note there.
++    const y = Math.round(start * cellHeight);
+     const w = this.dimensions?.css.canvas.width || 0;
+-    const h = (end + 1 - start) * (this.dimensions?.css.cell.height || 0);
++    const h = Math.round((end + 1) * cellHeight) - y;
+     if (!layer || layer === 'top') {
+       this._layers.get('top')?.clearRect(0, y, w, h);
+     }
+@@ -186,16 +192,17 @@ export class ImageRenderer extends Disposable implements IDisposable {
  
      this._rescaleImage(imgSpec, width, height);
      const img = imgSpec.actual!;
@@ -185,7 +196,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
  
      // Floor all pixel offsets to get stable tile mapping without any overflows.
      // Note: For not pixel perfect aligned cells like in the DOM renderer
-@@ -204,10 +209,72 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -204,10 +211,75 @@ export class ImageRenderer extends Disposable implements IDisposable {
      ctx.drawImage(
        img,
        Math.floor(sx), Math.floor(sy), Math.ceil(finalWidth), Math.ceil(finalHeight),
@@ -219,15 +230,18 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
 +    const xOffset = fitWidth ? 0 : (boxWidth - img.width * scale) / 2;
 +    const yOffset = fitWidth ? (boxHeight - img.height * scale) / 2 : 0;
 +
-+    // Clip source and destination together so edge tiles are not stretched.
-+    let dx = col * width;
-+    let dy = row * height;
-+    let dw = count * width;
-+    let dh = height;
-+    let sx = (gridCol * width - xOffset) / scale;
-+    let sy = (gridRow * height - yOffset) / scale;
++    // Snap cell edges to whole canvas pixels so neighbouring rows share an edge. MSAA canvases
++    // (Chromium's default on most non-Intel GPUs) anti-alias fractional edges, which leaves a
++    // seam at every row when the CSS cell size is fractional (e.g. 125% display scaling).
++    let dx = Math.round(col * width);
++    let dy = Math.round(row * height);
++    let dw = Math.round((col + count) * width) - dx;
++    let dh = Math.round((row + 1) * height) - dy;
++    let sx = (dx - (col - gridCol) * width - xOffset) / scale;
++    let sy = (dy - (row - gridRow) * height - yOffset) / scale;
 +    let sw = dw / scale;
 +    let sh = dh / scale;
++    // Clip source and destination together so edge tiles are not stretched.
 +    if (sx < 0) {
 +      const clipped = -sx * scale;
 +      dx += clipped;
@@ -259,7 +273,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
    /**
     * Extract a single tile from an image.
     */
-@@ -219,19 +286,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -219,19 +291,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
      }
      this._rescaleImage(imgSpec, width, height);
      const img = imgSpec.actual!;
@@ -288,7 +302,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
        );
        return canvas;
      }
-@@ -299,11 +367,16 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -299,11 +372,16 @@ export class ImageRenderer extends Disposable implements IDisposable {
        spec.actualCellSize.height = originalHeight;
        return;
      }
@@ -310,7 +324,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
      const ctx = canvas.getContext('2d');
      if (ctx) {
        ctx.drawImage(spec.orig!, 0, 0, canvas.width, canvas.height);
-@@ -321,7 +394,7 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -321,7 +399,7 @@ export class ImageRenderer extends Disposable implements IDisposable {
      this._oldSetRenderer = this._renderService.setRenderer.bind(this._renderService);
      this._renderService.setRenderer = (renderer: any) => {
        for (const key of [...this._layers.keys()]) {
@@ -319,7 +333,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
        }
        this._oldSetRenderer?.call(this._renderService, renderer);
      };
-@@ -367,13 +440,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -367,13 +445,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
      }
      this._layers.set(layer, ctx);
      this.clearAll(layer);
@@ -341,7 +355,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..bccd7e44d2fdcce5ec5b72df44c17b89
      }
    }
  
-@@ -415,7 +495,11 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -415,7 +500,11 @@ export class ImageRenderer extends Disposable implements IDisposable {
      for (let i = 0; i < width; i += bWidth) {
        ctx2.drawImage(blueprint, i, 0);
      }

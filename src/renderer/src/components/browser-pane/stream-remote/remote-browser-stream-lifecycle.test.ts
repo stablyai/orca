@@ -49,6 +49,23 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.currentStatusKind).toBe('live')
   })
 
+  it('drops stale ensureRemotePageWithTab metadata when invalidated before the open tabShow resolves', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+    const tabShowGate = harness.holdNextTabShow()
+
+    harness.lifecycle.open()
+    await settle()
+
+    // Navigation invalidates older tab reads while open()'s browser.tabShow is still on the wire.
+    harness.lifecycle.session.invalidateTabInfoReads()
+    tabShowGate.release()
+    await settle()
+
+    expect(harness.appliedTitles).toEqual([])
+    expect(harness.streams).toHaveLength(1)
+  })
+
   it("asks once about the streamed page's dialog and answers it on the host", async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)

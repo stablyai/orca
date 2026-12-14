@@ -28,6 +28,7 @@ const fixtureTriageBot = {
 
 const baseView = {
   eventsRead: true,
+  refreshed: true,
   hasEarlier: false,
   failed: false,
   deleted: false,

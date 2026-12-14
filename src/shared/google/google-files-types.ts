@@ -25,6 +25,8 @@ export type DriveListView = {
 export type DriveReadView = {
   account: string
   file: DriveFileSummary
+  /** A link to read on with, when the file was named by a link carrying its resource key. */
+  ref?: string
   /** How the text was made, e.g. "Doc as Markdown" or "PDF text, 12 pages". */
   source: string
   text: string

@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { ArrowRightLeft } from 'lucide-react'
 import type { TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
 import { useTranslation } from 'react-i18next'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/components/bots/bot-workspace'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatDividerRow } from './NativeChatDividerRow'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
@@ -19,7 +19,7 @@ export function NativeChatBotCreatedRow({
 }): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
-  const bot = useBotForWorkspace(useNativeChatVisualOwner()?.worktreeId ?? null)
+  const bot = useBotForChat(useNativeChatVisualOwner())
   const firstKickoffId = useContext(NativeChatBotKickoffContext)?.firstKickoffId
   if (bot && (firstKickoffId ?? messageId) === messageId) {
     return <NativeChatMessageTimestamp timestamp={timestamp} className="mx-auto block w-fit pb-3" />
