@@ -38,6 +38,7 @@ const TYPED_START_REFUSALS = [
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
