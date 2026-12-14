@@ -132,7 +132,9 @@ export type UiCommandEventApi = {
   onToggleAgentDashboard: (callback: () => void) => () => void
   onJumpToWorktreeIndex: (callback: (index: number) => void) => () => void
   onJumpToTabIndex: (callback: (index: number) => void) => () => void
-  onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void) => () => void
+  onWorktreeHistoryNavigate: (
+    callback: (direction: 'back' | 'forward', source?: 'swipe') => void
+  ) => () => void
   onRequestTabCreate: (callback: (data: BrowserTabCreateRequest) => void) => () => void
   replyTabCreate: (reply: { requestId: string; browserPageId?: string; error?: string }) => void
   /** Tells main this window can take browser tab requests: listening, with its workspaces restored. */
