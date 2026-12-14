@@ -21,27 +21,23 @@ import {
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
-import {
-  sameAccountHome,
-  usageLimitCutLaunch
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,
   type AccountSwitchSettings,
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  agyCutAccount,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
+export { agyCutAccount }
 
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
   automaticSwitchCutIdentity(id, cut)
-
-export const agyCutAccount = ({ record, cut, launchedAccountId }: AutomaticAccountSwitchCut) =>
-  record ? usageLimitCutLaunch(record.launchedAccount, cut.fence).accountId : launchedAccountId
 
 export function readAgySwitchCuts(
   input: HostAutomaticAccountSwitchRequest,

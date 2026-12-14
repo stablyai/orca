@@ -38,7 +38,7 @@ export function buildOnwardSwitchCut(
   }
   const failedLaunch = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence)
   const onwardAccountId = adapter?.onwardAccount?.(cutId, record, failedLaunch.accountId)
-  const cutLaunch = usageLimitCutLaunch(record.launchedAccount, cut.fence)
+  const cutLaunch = usageLimitCutLaunch(record.launchedAccount, cut.fence, cut.launchAccount)
   if (
     !onwardAccountId ||
     (cutLaunch.accountId !== undefined && onwardAccountId === cutLaunch.accountId)
@@ -112,13 +112,17 @@ export function filterManagedSwitchCuts(
     ) {
       return false
     }
+    const matchesSelection =
+      c.sourceProof?.kind === 'managed'
+        ? c.sourceProof.accountId === id
+        : c.sourceProof?.kind === 'system'
+          ? c.launchedAccountId === undefined
+          : c.launchedAccountId === undefined || c.launchedAccountId === id
     return c.onward
       ? id !== null &&
           c.onward.accountId === id &&
           isOnwardSwitchCutEligible(handled, cutIdOf(c), id, accountCount)
-      : cutResetAt(c.cut, now) > now &&
-          (c.launchedAccountId === undefined || c.launchedAccountId === id) &&
-          !handled.has(cutIdOf(c))
+      : cutResetAt(c.cut, now) > now && matchesSelection && !handled.has(cutIdOf(c))
   })
   const onward = eligible.some((c) => c.onward !== undefined)
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }

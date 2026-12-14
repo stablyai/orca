@@ -1,4 +1,8 @@
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { hostSelectionId } from './host-account-mutation-queue'
+import type { ManagedAccountLane } from './automatic-switch-reason'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -6,6 +10,58 @@ import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contrac
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
+
+export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
+  claude: {
+    provider: 'claude',
+    accounts: (s) => s.claudeManagedAccounts,
+    hostId: (s) => hostSelectionId('claude', s)
+  },
+  codex: {
+    provider: 'codex',
+    accounts: (s) => s.codexManagedAccounts,
+    hostId: (s) => hostSelectionId('codex', s)
+  }
+}
+
+export const agyCutAccount = ({
+  record,
+  cut,
+  launchedAccountId,
+  sourceProof
+}: AutomaticAccountSwitchCut) => {
+  if (sourceProof?.kind === 'unknown') {
+    return undefined
+  }
+  if (!record) {
+    return launchedAccountId
+  }
+  const launch = usageLimitCutLaunch(record.launchedAccount, cut.fence, cut.launchAccount)
+  return launch.route === 'unknown' ? undefined : launch.accountId
+}
+
+export function provenManagedSwitchCooldown(
+  affected: readonly AutomaticAccountSwitchCut[],
+  onward: boolean,
+  now: number,
+  cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
+  sourceKey: () => string
+): { sourceKey: string | undefined; resetAt: number } {
+  if (onward) {
+    return { sourceKey: undefined, resetAt: 0 }
+  }
+  const proven = affected.filter(
+    (e) =>
+      e.sourceProof === undefined ||
+      e.sourceProof.kind === 'managed' ||
+      e.sourceProof.kind === 'system'
+  )
+  const resetSource = proven.length > 0 ? proven : affected
+  return {
+    sourceKey: proven.length > 0 ? sourceKey() : undefined,
+    resetAt: Math.max(0, ...resetSource.map((e) => cutResetAt(e.cut, now)))
+  }
+}
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
@@ -18,6 +74,12 @@ export type AutomaticAccountSwitchTerminalSubject = {
   resumes: boolean
 }
 
+export type AutomaticAccountSwitchSourceProof =
+  | { kind: 'managed'; accountId: string }
+  | { kind: 'system' }
+  | { kind: 'legacy' }
+  | { kind: 'unknown' }
+
 export type AutomaticAccountSwitchCut = {
   id: string
   record?: AgentSessionRecord
@@ -25,6 +87,8 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
+  /** Explicit attribution proof; `legacy` and `unknown` may route by home but never mark cooldowns. */
+  sourceProof?: AutomaticAccountSwitchSourceProof
   /** Set when hopping onward from a switched-to account that failed sign-in on continue. */
   onward?: { accountId: string; signedOutAt: number }
 }

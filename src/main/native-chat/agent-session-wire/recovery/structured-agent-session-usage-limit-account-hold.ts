@@ -85,7 +85,8 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const cutLaunch = usageLimitCutLaunch(
       record?.launchedAccount,
-      signedOutCutFence(record?.launchedAccount?.fence, limited)
+      signedOutCutFence(record?.launchedAccount?.fence, limited),
+      limited.signedOut ? undefined : limited.launchAccount
     )
     const hit = { cut: switchFreeIdentity(limited), ...cutLaunch }
     const auto = host.usageLimitAutoContinue
@@ -103,7 +104,7 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const savedGroup = this.savedAccounts.groupFor(id, record)
-    if (record && !limited.signedOut) {
+    if (record && !limited.signedOut && cutLaunch.route !== 'unknown') {
       this.savedAccounts.note(
         record.provider,
         normalizedHitAccountId,
