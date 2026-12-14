@@ -15,9 +15,9 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { createCodexAutomaticTerminalAdapter } from './codex-automatic-terminal-adapter'
 import { createManagedDataAutomaticTerminalAdapter } from './managed-data-automatic-terminal-adapter'
-import { DeferredPaneAccountMoveTracker } from './deferred-pane-account-move'
 import {
   classifyPaneForAccountMove,
+  DeferredPaneAccountMoveTracker,
   hasTerminalPaneUnsentDraft,
   moveSingleAgentPane,
   type SinglePaneAccountMoveDeps

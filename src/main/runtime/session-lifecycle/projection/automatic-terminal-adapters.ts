@@ -7,6 +7,7 @@ import {
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
+import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,
@@ -18,10 +19,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import {
-  isAgyTerminalForegroundMovable,
-  isClaudePaneForegroundMovable
-} from './agent-pane-foreground-read'
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 
 type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
@@ -181,13 +179,15 @@ export function createClaudeAutomaticTerminalAdapter(
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? rt.claudePaneOf(pty) : null
-      return isClaudePaneForegroundMovable(
-        rt.ptyController(),
-        pane.pty.ptyId,
-        pane.session?.id,
-        current?.session?.id,
-        !current || isTeam(pane.pty.ptyId)
-      )
+      if (
+        !current ||
+        !pane.session ||
+        current.session?.id !== pane.session.id ||
+        isTeam(pane.pty.ptyId)
+      ) {
+        return false
+      }
+      return (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'claude')) === true
     },
     noteRestarted: (ptyId, accountId, context) => {
       if (context?.previousPtyId) {
@@ -255,21 +255,20 @@ export function createAntigravityAutomaticTerminalAdapter(
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const terminal = pty?.connected ? rt.agyTerminalOf(pty) : null
-      if (!terminal) {
+      if (
+        !terminal ||
+        !pane.session ||
+        terminal.session?.id !== pane.session.id ||
+        (await agyTerminalIsForeign(pane.paneKey))
+      ) {
         return false
       }
-      return isAgyTerminalForegroundMovable(
-        pane.paneKey,
-        pane.pty.ptyId,
-        pane.session?.id ?? null,
-        terminal.session?.id ?? null,
-        true,
-        rt.agyInFront,
-        () => {
-          rt.forgetAgyInvocation(pane.pty.ptyId)
-          explicitlyNotedPtyIds.delete(pane.pty.ptyId)
-        }
-      )
+      const running = await rt.agyInFront(pane.pty.ptyId)
+      if (running === false) {
+        rt.forgetAgyInvocation(pane.pty.ptyId)
+        explicitlyNotedPtyIds.delete(pane.pty.ptyId)
+      }
+      return running === true
     },
     noteRestarted: (ptyId, accountId, context) => {
       if (context?.previousPtyId) {

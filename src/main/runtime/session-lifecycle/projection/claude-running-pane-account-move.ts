@@ -10,10 +10,7 @@ import {
   isClaudePaneOnAccount,
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import {
-  isClaudePaneForegroundMovable,
-  readAgentPaneForeground
-} from './agent-pane-foreground-read'
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import {
   answeredClaudeMove,
   buildClaudeHostMoveSummary,
@@ -262,29 +259,33 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   ): Promise<boolean> {
     const pty = this.ptysById.get(ptyId)
     const pane = pty?.connected ? this.claudePaneOf(pty) : null
-    if (!pane) {
+    const handle = this.handleByPtyId.get(ptyId)
+    if (
+      !pane ||
+      pane.session?.id !== session.id ||
+      (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle))
+    ) {
       return false
     }
     const host = this.accounts.getClaudeAccountsSnapshot()
     const saved = this.store?.getSettings().claudeManagedAccounts ?? []
-    const folder = resolveHostClaudePaneFolder(
-      this.restartedClaudePanes.get(pane.pty.ptyId),
-      pane.session?.transcriptPath,
-      saved,
-      host,
-      process.platform
-    )
-    if (isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)) {
+    if (
+      isClaudePaneOnAccount(
+        resolveHostClaudePaneFolder(
+          this.restartedClaudePanes.get(pane.pty.ptyId),
+          pane.session?.transcriptPath,
+          saved,
+          host,
+          process.platform
+        ),
+        claudeLaunchAccountId(host, host.activeAccountId),
+        host
+      )
+    ) {
       return false
     }
-    const handle = this.handleByPtyId.get(ptyId)
-    return isClaudePaneForegroundMovable(
-      this.ptyController,
-      ptyId,
-      session.id,
-      pane.session?.id,
-      handle !== undefined && this.claudeAgentTeams.holdsHandle(handle),
-      justRestarted
+    return (
+      justRestarted || (await readAgentPaneForeground(this.ptyController, ptyId, 'claude')) === true
     )
   }
 

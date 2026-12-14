@@ -1,10 +1,9 @@
 import type { AutomaticAccountSwitchProvider } from './automatic-switch-providers'
 
 export type AccountSwitchRunningSessionsPreference = 'ask' | 'move' | 'keep'
-
-/** How the caller that triggered a manual account selection handles running sessions. */
 export type ManualAccountSwitchClientMode = 'interactive' | 'cli' | 'headless'
-
+export type ManualAccountSwitchDecision = 'ask' | 'move' | 'keep' | 'none'
+export type ManualAccountSwitchAnswerAction = 'move' | 'keep'
 export type ManualAccountSwitchBlockedReason =
   | 'opencode_separate_profile'
   | 'codex_history_isolated'
@@ -38,16 +37,7 @@ export type ManualAccountSwitchBlockedGroup = {
   count: number
   message: string
 }
-
-export type ManualAccountSwitchCounts = {
-  chats: number
-  terminals: number
-  /** Subset of `chats + terminals` that are orchestration workers. */
-  workers: number
-}
-
-export type ManualAccountSwitchDecision = 'ask' | 'move' | 'keep' | 'none'
-
+export type ManualAccountSwitchCounts = { chats: number; terminals: number; workers: number }
 export type ManualAccountSwitchResult = {
   decision: ManualAccountSwitchDecision
   provider: AutomaticAccountSwitchProvider
@@ -60,15 +50,11 @@ export type ManualAccountSwitchResult = {
   keptCount: number
   askId?: string
 }
-
-export type ManualAccountSwitchAnswerAction = 'move' | 'keep'
-
 export type ManualAccountSwitchAnswerParams = {
   askId: string
   action: ManualAccountSwitchAnswerAction
   remember?: boolean
 }
-
 export type ManualAccountSwitchAnswerResult = {
   accepted: boolean
   stale?: true
@@ -81,12 +67,9 @@ export type ManualAccountSwitchAnswerResult = {
 export function groupManualAccountSwitchBlocked(
   reasons: readonly ManualAccountSwitchBlockedReason[]
 ): ManualAccountSwitchBlockedGroup[] {
-  if (reasons.length === 0) {
-    return []
-  }
   const counts = new Map<ManualAccountSwitchBlockedReason, number>()
-  for (const reason of reasons) {
-    counts.set(reason, (counts.get(reason) ?? 0) + 1)
+  for (const r of reasons) {
+    counts.set(r, (counts.get(r) ?? 0) + 1)
   }
   return Array.from(counts, ([reason, count]) => ({
     reason,
