@@ -23,12 +23,12 @@ import { MobileTasksFilterPage, type MobileTasksFilterPageKey } from './mobile-t
 import {
   ChoiceSection,
   GitHubItemsSections,
-  GiteaSections,
   GitHubProjectSections,
   GitLabSections,
   JiraSections,
   LinearSections
 } from './mobile-tasks-filter-sections'
+import { GiteaSections } from '../providers/gitea/mobile-gitea-filter-sections'
 
 function FilterSheetContent({
   model,
