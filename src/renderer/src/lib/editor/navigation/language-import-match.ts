@@ -14,6 +14,7 @@ import {
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 
 const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+[.\w]+\s+import\s+\*/m
+const BLADE_TEMPLATE_PATH = /\.blade\.php$/i
 
 /**
  * True when a Python package's `__init__.py` may bind `name` to something other than its submodule,
@@ -50,10 +51,12 @@ export async function findLanguageImportMatch(
     return findRustLocalSymbolImport(sourceText, relativePath, symbolName)
   }
   if (family === 'php') {
+    // tree-sitter-php reads a Blade template as inline HTML, so its `@php use ...; @endphp` imports exist only in the raw source.
     return findPhpLocalSymbolImport(
       worktreePath,
       relativePath,
       sourceText,
+      BLADE_TEMPLATE_PATH.test(relativePath) ? sourceText : importText,
       symbolName,
       readFile,
       cacheScopeKey
