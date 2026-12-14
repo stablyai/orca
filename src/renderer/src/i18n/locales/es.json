@@ -6755,8 +6755,7 @@
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
-            "apiSpendToday": "hoy {{value}}",
-            "showingMachine": "Mostrando uso de {{machine}}"
+            "apiSpendToday": "hoy {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Actualizando {{value0}}/{{value1}}",
@@ -6971,10 +6970,16 @@
           "UsageOptionsMenu": {
             "title": "Opciones de uso",
             "machine": "Máquina",
-            "currentWorkspace": "Espacio de trabajo actual",
             "unreachable": "No se puede conectar",
             "show": "Mostrar",
             "view": "Vista"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },

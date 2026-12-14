@@ -6635,8 +6635,7 @@
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
             "apiKeyEstimate": "API 키 · 추정치",
-            "apiSpendToday": "오늘 {{value}}",
-            "showingMachine": "{{machine}}의 사용량 표시 중"
+            "apiSpendToday": "오늘 {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} 업데이트 중",
@@ -6835,10 +6834,16 @@
           "UsageOptionsMenu": {
             "title": "사용량 옵션",
             "machine": "컴퓨터",
-            "currentWorkspace": "현재 워크스페이스",
             "unreachable": "연결할 수 없음",
             "show": "표시",
             "view": "보기"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },

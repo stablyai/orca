@@ -7683,8 +7683,7 @@
             "refreshing": "重新整理中…",
             "apiSpendTokens": "{{tokens}} token",
             "apiKeyEstimate": "API 金鑰 · 預估",
-            "apiSpendToday": "今日 {{value}}",
-            "showingMachine": "正在顯示 {{machine}} 的用量"
+            "apiSpendToday": "今日 {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -7885,10 +7884,16 @@
           "UsageOptionsMenu": {
             "title": "用量選項",
             "machine": "機器",
-            "currentWorkspace": "目前工作區",
             "unreachable": "無法連線",
             "show": "顯示",
             "view": "檢視"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "目前",
+            "filterPlaceholder": "搜尋電腦…",
+            "localActive": "本機 · 目前",
+            "localBadge": "本機",
+            "noMachines": "無符合的電腦"
           }
         }
       },
