@@ -201,11 +201,18 @@ export function automaticAccountSwitchReasonText(
         { agent }
       )
     case 'all-cooling-down':
-      return translate(
-        'accounts.automaticSwitchReason.allCoolingDown',
-        'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
-        { agent }
-      )
+      // A worker's report says on its own whether Orca scheduled a continue.
+      return surface === 'worker'
+        ? translate(
+            'accounts.automaticSwitchReason.allCoolingDownWorker',
+            'All saved {{agent}} accounts are out of usage.',
+            { agent }
+          )
+        : translate(
+            'accounts.automaticSwitchReason.allCoolingDown',
+            'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
+            { agent }
+          )
     case 'all-paused':
       return translate(
         'accounts.automaticSwitchReason.allPaused',

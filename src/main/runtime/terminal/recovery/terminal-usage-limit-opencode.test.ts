@@ -57,6 +57,7 @@ afterEach(() => {
   forgetManagedDataPaneProfile(PTY_ID)
   forgetManagedDataPaneProfile(`${PTY_ID}-2`)
   forgetManagedDataPaneProfile(`${PTY_ID}-3`)
+  forgetManagedDataPaneProfile(`${PTY_ID}-4`)
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -406,4 +407,28 @@ it('a Devin stop never reads as a usage limit, whatever its text says', () => {
   expect(trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toBeNull()
   expect(terminalRequestError(row, { adapterLimit: trigger.classifyLimit(row, NOW) })).toBeNull()
   expect(select).not.toHaveBeenCalled()
+})
+
+it('a worker limited while every profile cools is not promised a continue', async () => {
+  const limit = {
+    root_turn_error_name: 'provider.rate-limit',
+    root_turn_error_resets_at: NOW + 3_600_000
+  }
+  const pane = (n: number) => ({
+    paneKey: `tab-${n}:leaf-1`,
+    ptyId: n === 1 ? PTY_ID : `${PTY_ID}-${n}`,
+    row: rowFromPlugin(limit, `tab-${n}:leaf-1`)
+  })
+  // B, C and D are already left and cooling; A is the last usable profile.
+  const result = await runTurnEnds([
+    { pane: pane(2), launchedOn: B },
+    { pane: pane(3), launchedOn: C },
+    { pane: pane(4), launchedOn: D },
+    { pane: pane(1), launchedOn: A }
+  ])
+  expect(result).toMatchObject({ selects: 0, active: A })
+  expect(result.outcomes[3]).toEqual({
+    outcome: 'unmoved',
+    reasonText: 'All saved OpenCode accounts are out of usage.'
+  })
 })
