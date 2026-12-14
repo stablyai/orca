@@ -56,13 +56,16 @@ export function readClaudeSettingsNamesStartingMode(settings: unknown): boolean 
 export function claudeOwnSettingsStartInAuto(
   session: ClaudeOwnSettingsFacts,
   settings: unknown
-): boolean {
-  return (
-    claudeRunsOwnSettings(session) &&
-    session.firstRootInit?.permissionMode === 'default' &&
-    readClaudeSettingsNamesStartingMode(settings) === false &&
-    readClaudeSettingsAutoDisabled(settings) === false
-  )
+): boolean | undefined {
+  if (!claudeRunsOwnSettings(session) || session.firstRootInit?.permissionMode !== 'default') {
+    return false
+  }
+  const namesStartingMode = readClaudeSettingsNamesStartingMode(settings)
+  const autoDisabled = readClaudeSettingsAutoDisabled(settings)
+  if (namesStartingMode === undefined || autoDisabled === undefined) {
+    return undefined
+  }
+  return namesStartingMode === false && autoDisabled === false
 }
 
 /** The terminal's starting mode for such a chat, while Claude may still accept it. */

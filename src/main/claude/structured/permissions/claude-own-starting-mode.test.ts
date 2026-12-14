@@ -26,13 +26,13 @@ describe("a chat on Claude's own settings", () => {
       settings({ permissions: { defaultMode: 'default' } }),
       settings({ defaultMode: 'default' }),
       settings({ permissions: { disableAutoMode: 'disable' } }),
-      settings({ disableAutoMode: 'disable' }),
-      // An unread settings answer proves nothing.
-      null
+      settings({ disableAutoMode: 'disable' })
     ]
     for (const each of named) {
       expect(claudeOwnSettingsStartInAuto(own(), each)).toBe(false)
     }
+    // An unread settings answer proves neither eligibility nor ineligibility.
+    expect(claudeOwnSettingsStartInAuto(own(), null)).toBeUndefined()
     const chosen = [
       own({ launchIntent: { permissionMode: 'default' } }),
       own({ permissionPick: 1 }),

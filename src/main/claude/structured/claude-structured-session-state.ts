@@ -155,6 +155,10 @@ export type ClaudeSession = {
   permissionModeRequests?: number
   /** The startup `get_settings` read; settles once its facts are recorded, never rejects. */
   startupSettings?: Promise<void>
+  /** A later `get_settings` attempt when the startup answer was unreadable. */
+  retryOwnStartSettings?: () => Promise<void>
+  retryingOwnStartSettings?: Promise<void>
+  startupSettingsSettled?: boolean
   /** Claude's settings turn auto mode off for this process (startup `get_settings`, or a refusal). */
   autoDisabled?: boolean
   /** An own-settings launch opened in Manual with no starting mode named in Claude's settings
