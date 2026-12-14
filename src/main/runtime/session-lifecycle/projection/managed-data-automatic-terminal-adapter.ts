@@ -3,6 +3,7 @@ import type { ManagedDataAccountProvider } from '../../../../shared/agent-accoun
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { managedDataPaneProfile } from '../../../managed-data-accounts/managed-data-pane-profiles'
+import { isSharedOpenCodeAccount } from '../../../managed-data-accounts/opencode-shared-store'
 import type { ManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -11,12 +12,14 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 
 export type ManagedDataTerminalRuntime = Pick<
   AutomaticTerminalRuntime,
   'getPtyRecordForPaneKey' | 'paneOfPty' | 'getAgentStatusRowsForPane' | 'snapshotAgyHostPtys'
->
+> &
+  Partial<Pick<AutomaticTerminalRuntime, 'ptyController'>>
 
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
@@ -56,10 +59,25 @@ export function createManagedDataAutomaticTerminalAdapter(
       ...(cannotFollow ? { cannotFollow: true } : {})
     }
   }
-  const hostAccount = () => {
+  let watched: ReturnType<typeof service> | null = null
+  let unwatch: (() => void) | null = null
+  let cachedState: ReturnType<ManagedDataAccountService['list']> | undefined
+  const hostState = () => {
     const current = service()
-    return (current.snapshot ? current.snapshot(provider) : current.list(provider)).activeAccountId
+    if (current !== watched) {
+      unwatch?.()
+      watched = current
+      cachedState = undefined
+      unwatch = current.onChanged(() => {
+        cachedState = undefined
+      })
+    }
+    if (cachedState === undefined) {
+      cachedState = current.snapshot ? current.snapshot(provider) : current.list(provider)
+    }
+    return cachedState
   }
+  const hostAccount = () => hostState().activeAccountId
   return {
     agents,
     resumes,
@@ -76,6 +94,31 @@ export function createManagedDataAutomaticTerminalAdapter(
     paneAccount: (pane) => {
       const profile = managedDataPaneProfile(pane.pty.ptyId)
       return profile?.provider === provider ? profile.accountId : undefined
-    }
+    },
+    ...(resumes
+      ? {
+          paneStillMoves: async (pane: AutomaticSwitchTerminalPane) => {
+            const state = hostState()
+            const active = state.accounts.find((a) => a.id === state.activeAccountId)
+            if (!active || !isSharedOpenCodeAccount(active)) {
+              return false
+            }
+            const current = rt.getPtyRecordForPaneKey?.(pane.paneKey)
+            const currentPane = current?.connected ? paneOf(current) : null
+            if (
+              !currentPane ||
+              currentPane.cannotFollow ||
+              !pane.session ||
+              currentPane.session?.id !== pane.session.id
+            ) {
+              return false
+            }
+            const controller = rt.ptyController?.()
+            return controller
+              ? (await readAgentPaneForeground(controller, pane.pty.ptyId, 'opencode')) === true
+              : true
+          }
+        }
+      : {})
   }
 }

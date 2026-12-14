@@ -58,12 +58,16 @@ describe('OpenCode shared terminal and worker resume', () => {
     noteManagedDataLaunchProfile('pty-nosess', { provider: 'opencode', accountId: A, shared: true })
     commitManagedDataPaneProfile('pty-nosess', false)
 
+    const C = '33333333-3333-4333-8333-333333333333'
     let activeId: string | null = B
+    let foreground = 'opencode'
+    let onChanged = (): void => {}
     const state = (): ManagedDataAccountsState => ({
       activeAccountId: activeId,
       accounts: [
         { id: A, label: 'A', integrations: ['openai'], credentialIds: ['c-a'], createdAt: 1 },
-        { id: B, label: 'B', integrations: ['openai'], credentialIds: ['c-b'], createdAt: 2 }
+        { id: B, label: 'B', integrations: ['openai'], credentialIds: ['c-b'], createdAt: 2 },
+        { id: C, label: 'C-legacy', integrations: ['openai'], createdAt: 3 }
       ]
     })
     const rowsByPane = new Map<string, AgentStatusIpcPayload[]>([
@@ -93,9 +97,18 @@ describe('OpenCode shared terminal and worker resume', () => {
         getPtyRecordForPaneKey: (k) => ptyByPane.get(k),
         paneOfPty: (p) => ({ paneKey: p ? (paneByPty.get(p.ptyId) ?? null) : null }),
         getAgentStatusRowsForPane: (k) => rowsByPane.get(k) ?? [],
-        snapshotAgyHostPtys: () => [pShared, pAlias, pLegacy, pNoSession]
+        snapshotAgyHostPtys: () => [pShared, pAlias, pLegacy, pNoSession],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal foreground probe fixture.
+        ptyController: () => ({ getForegroundProcess: async () => foreground }) as never
       },
-      () => ({ list: state, snapshot: state, onChanged: () => () => {} })
+      () => ({
+        list: state,
+        snapshot: state,
+        onChanged: (listener) => {
+          onChanged = listener
+          return () => {}
+        }
+      })
     )
 
     expect(adapter.resumes).toBe(true)
@@ -116,8 +129,17 @@ describe('OpenCode shared terminal and worker resume', () => {
       managedDataPaneRestartEnv('opencode', false, { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: A })
     ).toEqual({ [MANAGED_DATA_ACCOUNT_RESUME_ENV]: A })
 
-    // AutomaticPaneMover moves the shared pane with useSelectedAccount: true and refuses legacy/nosess before stop.
-    const restart = vi.fn(async () => ({ ok: true as const, ptyId: 'pty-new' }))
+    // AutomaticPaneMover moves the shared pane with useSelectedAccount: true and refuses legacy/nosess/invalid-target before stop.
+    const stopped: string[] = []
+    const restart = vi.fn(
+      async (ptyId: string, _s: unknown, beforeStop?: () => boolean | Promise<boolean>) => {
+        if (beforeStop && !(await beforeStop())) {
+          return { ok: false as const, reason: 'busy' as const }
+        }
+        stopped.push(ptyId)
+        return { ok: true as const, ptyId: 'pty-new' }
+      }
+    )
     const mover = new AutomaticPaneMover({
       isSwitchingEnabled: () => true,
       continuesAfterUsageLimit: () => true,
@@ -128,13 +150,26 @@ describe('OpenCode shared terminal and worker resume', () => {
 
     expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:legacy')!)).toBe(false)
     expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:nosess')!)).toBe(false)
-    expect(restart).not.toHaveBeenCalled()
+    // Refuses before stop when destination is System (null), legacy profile, or pane exited to shell.
+    activeId = null
+    onChanged()
+    expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!)).toBe(false)
+    activeId = C
+    onChanged()
+    expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!)).toBe(false)
+    activeId = B
+    onChanged()
+    foreground = 'bash'
+    expect(await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!)).toBe(false)
+    expect(stopped).toEqual([])
 
+    foreground = 'opencode'
     expect(
       await mover.movePane('opencode', adapter, adapter.paneForKey!('t1:alias')!, {
         continueAfterLimit: true
       })
     ).toBe(true)
+    expect(stopped).toEqual(['pty-alias'])
     expect(restart).toHaveBeenCalledWith(
       'pty-alias',
       expect.objectContaining({
