@@ -21,10 +21,10 @@ import {
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
-  collectRecoveryHistorySubjects,
   hasClaudeNonSubscriptionSettingsEnv,
   type RecoveryTranscriptReader
 } from './account-recovery-history'
+import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import {
@@ -102,6 +102,9 @@ export async function switchAccountAfterLimit(
   }
   const id = deps.lane.hostId(settings)
   let accounts = deps.lane.accounts(settings) ?? []
+  // Record verified source cooldowns independently of current selection, backups, or switch outcome.
+  settings = recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, deps)
+  accounts = deps.lane.accounts(settings) ?? []
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
@@ -199,18 +202,6 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const affectedChats = await bound(
-      collectRecoveryHistorySubjects(
-        affected,
-        deps.transcript,
-        launchEnv,
-        assertCurrent,
-        provider === 'codex' ? settings : undefined
-      )
-    )
-    if (!affectedChats) {
-      return reasonResult('history-cannot-move')
-    }
     const next = await bound(
       resolveNextHostAccountLogged({
         provider,
@@ -219,7 +210,7 @@ export async function switchAccountAfterLimit(
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats,
+        affectedChats: [],
         now,
         assertCurrent
       })

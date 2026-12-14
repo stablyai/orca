@@ -112,9 +112,9 @@ export function createManagedDataSwitchAdapter(
       if (!active) {
         return
       }
-      // A chat limited on a profile the selection already left keeps that profile cooling too.
+      // Record verified source profile cooldowns independently of backup availability or switch outcome.
       const limits: Record<string, number> = {}
-      for (const cut of stays) {
+      for (const cut of [...stays, ...onActive]) {
         const profile = profiles.get(cut)!
         limits[profile] = Math.max(limits[profile] ?? 0, cutCooldownResetAt(cut.cut, now))
       }

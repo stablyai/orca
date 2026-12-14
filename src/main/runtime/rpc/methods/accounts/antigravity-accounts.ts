@@ -4,6 +4,7 @@ import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import * as chatBackend from './antigravity-chat-backend'
 import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
@@ -199,6 +200,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
         (service) =>
           service.removeAccount(accountId).then((state) => {
             ctx.runtime.getUsageRateLimits?.()?.deleteAccountReadings('antigravity', accountId)
+            if (target.runtime === 'host') {
+              pruneRemovedAgyCooldownsOnStore(ctx.runtime.requireStore?.(), accountId)
+            }
             return chatBackend.evictRemovedAgyAccount(target, accountId, state)
           }),
         'remove'

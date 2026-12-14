@@ -126,6 +126,7 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'a:gemini': RESET,
+    'b:gemini': RESET,
     'b:3p': RESET
   })
 
@@ -206,7 +207,8 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
   expect(onSwitched).not.toHaveBeenCalled()
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
-  expect(h.settings().accountCooldowns).toBeUndefined()
+  // Source-only cooldown evidence is preserved even when selection rolls back; handled cuts roll back.
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
 
@@ -275,7 +277,8 @@ it('rolls back persisted cooldown and handled cut when credential write fails', 
   await expect(h.runSwitch([cut])).rejects.toThrow('credential write failed')
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
-  expect(h.settings().accountCooldowns).toBeUndefined()
+  // Source-only cooldown evidence is preserved even when selection rolls back; handled cuts roll back.
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
 
@@ -324,8 +327,10 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
     recursive: true,
     force: true
   })
+  // Host selection is no longer vetoed by one chat's missing transcript; each chat checks its own continuation.
   expect(await noHistory.runSwitch([cutNoHistory])).toMatchObject({
-    reasons: [{ cut: cutNoHistory, reason: 'history-cannot-move' }]
+    id: 'chat-no-history',
+    movedTo: 'b@example.invalid'
   })
 
   // A skipped Gemini cut's reason is preserved alongside a later 3p cut that switches to b.
@@ -418,6 +423,7 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'a:gemini': RESET,
     'a:3p': RESET + 120_000,
+    'b:3p': RESET,
     'b:all': RESET
   })
 })

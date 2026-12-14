@@ -1,4 +1,7 @@
-import { cutCooldownResetAt } from '../../../shared/settings/host-owned-settings'
+import {
+  automaticAccountSwitchAfter,
+  cutCooldownResetAt
+} from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,
@@ -11,7 +14,7 @@ import {
   antigravitySignInHoldsNativeLogin,
   reserveAntigravityAutomaticLoginWrite
 } from '../../antigravity/antigravity-chat-sign-in'
-import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
+import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
 import {
   AntigravitySelectionSuperseded,
@@ -84,6 +87,14 @@ export async function switchAntigravityAfterLimit(
     let settings = deps.settings()
     const now = deps.now()
     const { cuts: eligibleCuts, handled } = readAgySwitchCuts(input, settings, now)
+    // Record verified source cooldowns independently of current selection, backups, or busy state.
+    settings = recordAgySourceCooldowns(
+      eligibleCuts,
+      automaticAccountSwitchAfter(settings, 'antigravity'),
+      now,
+      input.isCurrent,
+      deps
+    )
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
       sameAutomaticSwitchSettings('antigravity', settings, latest) &&
@@ -134,7 +145,7 @@ export async function switchAntigravityAfterLimit(
     const reasons: AutomaticAccountSwitchSkip[] = []
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
-      const { trigger, cutId, source, handle, group } = entry
+      const { trigger, cutId, source, group } = entry
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
@@ -164,25 +175,6 @@ export async function switchAntigravityAfterLimit(
       }
       const { candidate } = resolution
       const current = () => stillValid() && input.isCurrent(trigger)
-      if (handle) {
-        const transcript = await bound(
-          findAntigravitySessionTranscript({
-            sessionId: trigger.id,
-            providerSessionId: handle.nativeId,
-            accountHome: home,
-            launchEnv: env
-          })
-        )
-        if (transcript === undefined || !stillValid()) {
-          return run.settle()
-        }
-        if (
-          !input.isCurrent(trigger) ||
-          (!transcript && (await onwardState.pushReason('history-cannot-move'), true))
-        ) {
-          continue
-        }
-      }
       const { resetAt, handledIds, groupResets } = onward
         ? {
             resetAt: 0,

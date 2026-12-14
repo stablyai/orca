@@ -33,6 +33,13 @@ import {
 import { applyAgentSessionRecordCommand } from '../../runtime/agent-session/records/agent-session-record-command'
 import Database from '../../sqlite/sync-database'
 import { automaticSwitchCutIdentity } from './automatic-account-switch'
+import {
+  pruneProviderCooldownMarks,
+  recordAgySourceCooldowns,
+  recordManagedSourceCooldowns
+} from './automatic-switch-source-recording'
+import { agyCooldownKey } from '../../antigravity/agy-quota-group'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { agyCutAccount } from './automatic-antigravity-quota-cuts'
 import type { AutomaticAccountSwitchCut, AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
@@ -545,5 +552,118 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     )
     expect(agyApiCut?.sourceProof).toEqual({ kind: 'unknown' })
     expect(agyCutAccount(agyApiCut!)).toBeUndefined()
+  })
+
+  it('records verified source cooldowns independently of selection, backups, and removal pruning', () => {
+    const accounts = [
+      {
+        id: 'acct-a',
+        email: 'a@example.test',
+        managedHomePath: CODEX_HOME_A.path,
+        lastAuthenticatedAt: NOW
+      },
+      {
+        id: 'acct-b',
+        email: 'b@example.test',
+        managedHomePath: CODEX_HOME_B.path,
+        lastAuthenticatedAt: NOW
+      }
+    ]
+    let state: Record<string, unknown> = {
+      automaticAccountSwitching: true,
+      activeCodexManagedAccountId: 'acct-b',
+      accountCooldowns: {}
+    }
+    const deps = {
+      settings: () => state as never,
+      saveState: (patch: Record<string, unknown>) => {
+        state = { ...state, ...patch }
+      }
+    }
+    const cutA: AutomaticAccountSwitchCut = {
+      id: 'chat-a',
+      home: CODEX_HOME_A,
+      sourceProof: { kind: 'managed', accountId: 'acct-a' },
+      launchedAccountId: 'acct-a',
+      cut: { turnItemId: 't1', chain: 0, fence: 1, resetsAt: NOW + HOUR, turnEndedAt: NOW + 1_000 }
+    }
+    const cutUnknown: AutomaticAccountSwitchCut = {
+      id: 'chat-u',
+      home: CODEX_HOME_B,
+      sourceProof: { kind: 'unknown' },
+      cut: {
+        turnItemId: 't2',
+        chain: 0,
+        fence: 2,
+        resetsAt: NOW + 2 * HOUR,
+        turnEndedAt: NOW + 1_000
+      }
+    }
+    // A hits limit while B is selected: records A only, never marks B or consumes handled IDs.
+    recordManagedSourceCooldowns(
+      'codex',
+      [cutA, cutUnknown],
+      0,
+      NOW + 2_000,
+      accounts as never,
+      () => true,
+      deps
+    )
+    expect((state.accountCooldowns as Record<string, Record<string, number>>).codex).toEqual({
+      'acct-a': NOW + HOUR
+    })
+    expect(
+      (state.automaticAccountSwitchHandledCuts as Record<string, string[]> | undefined)?.codex ?? []
+    ).toEqual([])
+
+    // Legacy unique managed home charges its unique owner; duplicate/shared home charges nothing.
+    const legacyCut: AutomaticAccountSwitchCut = {
+      id: 'chat-leg',
+      record: makeRecord('codex', CODEX_HOME_B, 3, { fence: 3, accountHome: CODEX_HOME_B }),
+      home: CODEX_HOME_B,
+      sourceProof: { kind: 'legacy' },
+      cut: { turnItemId: 't3', chain: 0, fence: 3, resetsAt: NOW + HOUR, turnEndedAt: NOW + 1_000 }
+    }
+    recordManagedSourceCooldowns(
+      'codex',
+      [legacyCut],
+      0,
+      NOW + 2_000,
+      accounts as never,
+      () => true,
+      deps
+    )
+    expect((state.accountCooldowns as Record<string, Record<string, number>>).codex['acct-b']).toBe(
+      NOW + HOUR
+    )
+
+    // Antigravity source recording marks source even off-selection without consuming handled IDs.
+    recordAgySourceCooldowns(
+      [{ trigger: cutA, source: 'agy-a', group: 'gemini' }],
+      0,
+      NOW + 2_000,
+      () => true,
+      deps
+    )
+    expect(
+      (state.accountCooldowns as Record<string, Record<string, number>>).antigravity?.[
+        agyCooldownKey('agy-a', 'gemini')
+      ]
+    ).toBe(NOW + HOUR)
+
+    // Pruning removed account marks preserves system keys and remaining accounts.
+    const pruned = pruneProviderCooldownMarks(
+      {
+        [HOST_SYSTEM_DEFAULT_USAGE_IDS.codex]: NOW + HOUR,
+        'acct-a': NOW + HOUR,
+        'acct-b': NOW + HOUR
+      },
+      'codex',
+      new Set(['acct-a'])
+    )
+    expect(pruned).toEqual({
+      [HOST_SYSTEM_DEFAULT_USAGE_IDS.codex]: NOW + HOUR,
+      'acct-b': NOW + HOUR
+    })
   })
 })
