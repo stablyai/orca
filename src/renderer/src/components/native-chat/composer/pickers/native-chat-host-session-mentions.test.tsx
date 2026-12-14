@@ -177,8 +177,9 @@ describe('hostSessionMentions', () => {
 
   it('ranks names that start with the query before names that hold it', () => {
     const row = (name: string) => ({ key: name, name })
-    expect(
-      rankHostSessionMentions([row('my-api'), row('API docs'), row('web')], 'api')
-    ).toEqual(['API docs', 'my-api'])
+    expect(rankHostSessionMentions([row('my-api'), row('API docs'), row('web')], 'api')).toEqual([
+      'API docs',
+      'my-api'
+    ])
   })
 })
