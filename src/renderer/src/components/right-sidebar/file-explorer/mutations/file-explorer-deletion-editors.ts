@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useAppStore } from '@/store/index'
+import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { rewriteRecentlyClosedEditorTabs } from '@/store/slices/editor/closing/rewrite-recently-closed-editor-tabs'
 import {
   editorMoveOwnerFromContext,
@@ -61,7 +62,16 @@ export function retireDeletedPathEditors(
 ): void {
   const owner = editorMoveOwnerFromContext(context, context.worktreeId ?? undefined)
   for (const file of files) {
-    closeFile(file.id, { captureRecentlyClosed: false })
+    const { unifiedTabsByWorktree, closeUnifiedTabs } = useAppStore.getState()
+    const placements = editorPlacementIndex(unifiedTabsByWorktree)
+    // closeFile closes one workspace's tab; a tab left in another would record the deleted file once it closes.
+    if ((placements.workspacesByEntityId.get(file.id)?.size ?? 0) > 1) {
+      closeUnifiedTabs([...(placements.tabIdsByEntityId.get(file.id) ?? [])], {
+        captureRecentlyClosed: false
+      })
+    } else {
+      closeFile(file.id, { captureRecentlyClosed: false })
+    }
   }
   useAppStore.setState((state) =>
     rewriteRecentlyClosedEditorTabs(state, (snapshot) =>
