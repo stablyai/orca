@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useDraftRenameSheet } from '../../components/rename/use-draft-rename-sheet'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
-import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useWorkspaceHostName } from '../../worktree/execution-hosts/use-workspace-host-name'
 import type { HostMutationHandle, HostMutationPhase } from '../../query/host-mutation'
 import type {
   ExplorerWrites,
@@ -36,7 +35,7 @@ export function NameSheet({
 }) {
   const t = useMobileTranslation()
   const { hostId, target, onCreated, onMoved } = writes
-  const hostName = useHostDisplay(useHostProfile(hostId)).title
+  const hostName = useWorkspaceHostName(hostId)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true

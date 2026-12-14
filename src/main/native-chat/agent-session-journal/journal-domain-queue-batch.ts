@@ -32,9 +32,9 @@ import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import {
   queueBatchRevision,
-  queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
 import {
@@ -166,8 +166,8 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  const pause = visibleResumableQueuePause(pauses, liveCards)
-  const paused = pause?.reason === 'stopped' || pause?.reason === 'failed'
+  // Matches the publication, which shows waiting notices as cards while any pause is visible.
+  const paused = visibleResumableQueuePause(pauses, liveCards) !== null
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {
@@ -271,11 +271,11 @@ export function admitJournalQueueBatch(
       })
       changedIds.push(id)
     }
-    const needsHold = later.some(
-      ({ run }) =>
-        !queuePauseHolding(pauses, { ...run.rows[0]!.card, state: 'waiting', holdReason: null })
+    const hold = queueSplitHold(
+      pauses,
+      later.map(({ run }) => run.rows[0]!.card)
     )
-    if (changedIds.length > 0 || needsHold) {
+    if (changedIds.length > 0 || hold) {
       const head = db
         .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
         .get(target.sessionId, target.epoch)
@@ -283,8 +283,8 @@ export function admitJournalQueueBatch(
         throw new Error('queue batch targets a retired chat epoch')
       }
       const splitSeq = Number(head.last_sequence) + 1
-      if (needsHold) {
-        writeJournalDomainQueueReopenMark(db, target, splitSeq, splitSeq)
+      if (hold) {
+        writeJournalDomainQueueReopenMark(db, target, splitSeq, hold.since ?? splitSeq, 'split')
       }
       const change = { items: [], submissions: [], cards: changedIds }
       appendJournalSqlEvent(db, target, splitSeq, savedAt, change, { fence, observedAt: savedAt })

@@ -167,7 +167,6 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   let preStopRefusal: Refusal | null = null
   let stopAttempted = false
   let stopped = false
-  let historyKept = false
   let releasePaneCreate: (() => void) | undefined
   let releaseCodexRestart: (() => void) | undefined
   const release = () => {
@@ -178,13 +177,11 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     ok: false as const,
     refusal,
     stopped,
-    historyKept,
     release
   })
   const okResult = (keptOldAccount?: boolean) => ({
     ok: true as const,
     stopped: true as const,
-    historyKept,
     ...(keptOldAccount && { keptOldAccount: true as const }),
     release
   })
@@ -207,10 +204,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     )
     stopAttempted = true
     try {
-      historyKept =
-        (await ptyController.stopAndWait?.(pty.ptyId, { keepHistory: true }).catch(() => false)) ===
-        true
-      stopped = historyKept || (await ptyController.stopAndWait?.(pty.ptyId)) === true
+      stopped = (await ptyController.stopAndWait?.(pty.ptyId)) === true
     } finally {
       settleStop(stopped)
     }

@@ -1,42 +1,48 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { renameSync } from 'node:fs'
 import { runProcess } from '@orca/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
-import { credential } from '../../antigravity/native-account-test-fixtures'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
-import {
-  ANTIGRAVITY_CREDENTIAL_CONFLICT,
-  markPublishedError
-} from '../../antigravity/native-file-credential-stage'
-import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
-import { AntigravityAccountService } from '../../antigravity/native-account-service'
-import type {
-  AntigravityAccountStore,
-  AntigravityAccountVault
-} from '../../antigravity/native-account-store'
+import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/native-file-credential-stage'
 import {
   parseAntigravityUsageEnvelope,
   projectAntigravityUsageLimits
 } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
-import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { fetchInactiveAntigravityAccountUsage } from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
+import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import type { HostAutomaticAccountSwitchRequest } from './automatic-antigravity-account-switch'
 import {
-  switchAntigravityAfterLimit,
-  type HostAutomaticAccountSwitchRequest
-} from './automatic-antigravity-account-switch'
+  DESTINATION,
+  FOURTH,
+  RESET,
+  SOURCE,
+  THIRD,
+  createAgyHarness as createHarness,
+  stopAgyHarnessRateLimits,
+  storedAccount
+} from './automatic-antigravity-account-switch.test-fixture'
 
-const RESET = NOW + 60_000
-const FENCE = 1
-const SOURCE = credential('a', 1)
-const DESTINATION = credential('b', 2)
-const THIRD = credential('c', 3)
-const TARGET = { runtime: 'host', wslDistro: null } as const
+vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
+  ...(await orig()),
+  followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
+}))
+vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  prepareHostAntigravityRunner: vi.fn()
+}))
+vi.mock(
+  '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage',
+  async (orig) => ({
+    ...(await orig<Record<string, unknown>>()),
+    fetchInactiveAntigravityAccountUsage: vi.fn()
+  })
+)
 
 const exchangeSupported =
   process.platform === 'linux' &&
@@ -48,9 +54,12 @@ const exchangeSupported =
     .catch(() => false))
 
 let root: string
+const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
+  createHarness(root, options)
 
 beforeEach(async () => {
-  vi.stubEnv('ORCA_DISABLE_MACOS_LOGIN_SHELL', '1')
+  // Match the fixture's file-backed login on hosts with a keyring.
+  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
@@ -64,6 +73,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  stopAgyHarnessRateLimits()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -88,173 +98,6 @@ it.runIf(exchangeSupported)(
     expect(await readFile(kept, 'utf8')).toBe(THIRD)
   }
 )
-
-function storedAccount(
-  id: string,
-  credentials: string,
-  usage?: ReturnType<typeof projectAntigravityUsageLimits>
-) {
-  return {
-    id,
-    email: `${id}@example.invalid`,
-    subject: id,
-    credentials,
-    authMethod: 'consumer',
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage }] } : {})
-  }
-}
-
-async function createAgyHarness(
-  options: {
-    accounts?: ReturnType<typeof storedAccount>[]
-    selectedAccountId?: string
-    failWrite?: boolean
-    conflictAfterBeforeWrite?: boolean
-    keychainReadbackTimeout?: boolean
-    onVaultRead?: () => void
-    onSwitched?: () => void
-  } = {}
-) {
-  const home = antigravityHostAccountHome(root)
-  const directory = join(root, '.gemini', 'antigravity-cli')
-  const path = join(directory, 'antigravity-oauth-token')
-  await mkdir(directory, { recursive: true })
-  let vault: AntigravityAccountVault = {
-    selectedAccountId: options.selectedAccountId ?? 'a',
-    accounts: options.accounts ?? [
-      storedAccount('a', SOURCE),
-      storedAccount('b', DESTINATION),
-      storedAccount('c', THIRD)
-    ]
-  }
-  const activeCred =
-    vault.accounts.find((a) => a.id === vault.selectedAccountId)?.credentials ?? SOURCE
-  await writeFile(path, activeCred, { mode: 0o600 })
-  let settings = getDefaultSettings(root)
-  settings.automaticAccountSwitching = true
-  const store: AntigravityAccountStore = {
-    read: async () => {
-      options.onVaultRead?.()
-      return structuredClone(vault)
-    },
-    write: async (next) => {
-      vault = structuredClone(next)
-    }
-  }
-  const backend = createAntigravityFileCredentialBackend(path)
-  const service = new AntigravityAccountService(
-    store,
-    {
-      ...backend,
-      write: async (contents, expected, beforeWrite) => {
-        if (options.failWrite) {
-          throw new Error('credential write failed')
-        }
-        if (options.conflictAfterBeforeWrite) {
-          beforeWrite?.()
-          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-        }
-        if (options.keychainReadbackTimeout) {
-          await backend.write(contents, expected, beforeWrite)
-          throw markPublishedError(new AntigravityKeychainAccessError('readback timed out'))
-        }
-        await backend.write(contents, expected, beforeWrite)
-      }
-    },
-    () => NOW,
-    undefined,
-    undefined,
-    () => true
-  )
-  const makeCut = async (
-    id: string,
-    accountId: string,
-    model: string | undefined,
-    resetsAt: number | null = RESET
-  ) => {
-    const transcriptDir = join(directory, 'brain', id, '.system_generated', 'logs')
-    await mkdir(transcriptDir, { recursive: true })
-    await writeFile(join(transcriptDir, 'transcript.jsonl'), '{}\n')
-    const record = agentSessionRecordFixture({
-      sessionId: id,
-      provider: 'antigravity',
-      accountHome: home,
-      launchedAccount: { accountHome: home, accountId, fence: FENCE },
-      providerHandleChain: [
-        {
-          linkId: id,
-          origin: 'created',
-          mintedAtFence: FENCE,
-          observedAt: NOW,
-          handle: {
-            agent: 'antigravity',
-            transport: 'acp',
-            nativeId: id,
-            resumeCursor: JSON.stringify({
-              v: 1,
-              auth: 'agy-login',
-              ...(model ? { model } : {})
-            })
-          }
-        }
-      ]
-    })
-    return {
-      id,
-      record,
-      home,
-      cut: {
-        chain: 0,
-        turnItemId: id,
-        fence: FENCE,
-        turnEndedAt: NOW - 1,
-        ...(resetsAt !== null ? { resetsAt } : {})
-      }
-    }
-  }
-  const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
-    switchAntigravityAfterLimit(
-      {
-        provider: 'antigravity',
-        hostId: cuts[0].record?.location.executionHostId ?? 'local',
-        cuts,
-        isCurrent: () => true,
-        commitAtCut: async (_, run) => run()
-      },
-      {
-        runtime: {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
-          requireStore: () => ({ getSettings: () => settings }) as never,
-          getUsageRateLimits: () => null,
-          onAntigravityAccountSwitched: async () => {
-            options.onSwitched?.()
-            return {}
-          }
-        },
-        settings: () => settings,
-        saveState: (patch) => {
-          settings = { ...settings, ...patch }
-        },
-        flushState: async () => {},
-        launchEnvironment: async () => ({ HOME: root }),
-        now: () => now,
-        service
-      }
-    )
-
-  return {
-    makeCut,
-    runSwitch,
-    settings: () => settings,
-    setPaused: (ids: string[]) => {
-      settings = { ...settings, pausedAccounts: { antigravity: ids } }
-    },
-    vault: () => vault,
-    tokenContents: () => readFile(path, 'utf8')
-  }
-}
 
 it('switches on any model without usage evidence and scopes cooldowns per Antigravity quota group (gemini vs 3p vs all)', async () => {
   // Two accounts [a, b]: Gemini cut on a -> switches to b and cools a:gemini.
@@ -349,7 +192,7 @@ it('keeps pendingAutomaticSelection and cooldowns when a post-write readback tim
   const onSwitched = vi.fn()
   const h = await createAgyHarness({ keychainReadbackTimeout: true, onSwitched })
   const cut = await h.makeCut('chat-readback-timeout', 'a', 'gemini-4-neon-high')
-  await expect(h.runSwitch([cut])).rejects.toThrow('readback timed out')
+  await expect(h.runSwitch([cut])).rejects.toThrow("The keychain didn't answer.")
   expect(onSwitched).toHaveBeenCalledTimes(1)
   expect(h.vault().pendingAutomaticSelection).toBe('b')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
@@ -499,3 +342,171 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
     skippedReasons: [{ cut: blockedGemini, reason: 'all-cooling-down' }]
   })
 })
+
+function makeTerminalCut(
+  id: string,
+  accountId: string,
+  model?: string,
+  resetsAt: number | null = RESET
+): HostAutomaticAccountSwitchRequest['cuts'][number] {
+  return {
+    id: `terminal:${id}`,
+    subject: {
+      kind: 'terminal',
+      paneKey: id,
+      ptyId: `pty-${id}`,
+      ...(model ? { model } : {}),
+      resumes: true
+    },
+    home: antigravityHostAccountHome(root),
+    launchedAccountId: accountId,
+    cut: {
+      chain: 0,
+      turnItemId: String(NOW - 1),
+      turnEndedAt: NOW - 1,
+      ...(resetsAt !== null ? { resetsAt } : {})
+    }
+  }
+}
+
+it('switches once for concurrent chat and terminal cuts and preserves every quota group reset', async () => {
+  const onSwitched = vi.fn<() => void>()
+  const h = await createAgyHarness({ onSwitched })
+  const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
+  const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'claude-opus-5-5-high', RESET + 60_000)
+  let cooldownsAtSwitch: ReturnType<typeof h.settings>['accountCooldowns']
+  let lateCut: ReturnType<typeof h.runSwitch> | undefined
+  onSwitched.mockImplementationOnce(() => {
+    cooldownsAtSwitch = h.settings().accountCooldowns
+    lateCut = h.runSwitch([
+      makeTerminalCut('tab-1:leaf-3', 'a', 'claude-opus-5-5-high', RESET + 120_000)
+    ])
+  })
+  const [chatOutcome, paneOutcome] = await Promise.all([
+    h.runSwitch([chatCutOnA]),
+    h.runSwitch([paneCutOnA])
+  ])
+  await expect(lateCut).resolves.toBeUndefined()
+  expect(onSwitched).toHaveBeenCalledTimes(1)
+  const movedOutcomes = [chatOutcome, paneOutcome].filter(
+    (entry) => entry && 'movedTo' in entry && entry.movedTo !== undefined
+  )
+  expect(movedOutcomes).toHaveLength(1)
+  expect(
+    movedOutcomes[0] && 'movedTo' in movedOutcomes[0] ? movedOutcomes[0].movedTo : undefined
+  ).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+  expect(cooldownsAtSwitch?.antigravity).toEqual({ 'a:gemini': RESET, 'a:3p': RESET + 60_000 })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000
+  })
+
+  h.setPaused(['c'])
+  const thirdPartyCutOnB = makeTerminalCut('tab-1:leaf-4', 'b', 'claude-opus-5-5-high')
+  expect(await h.runSwitch([thirdPartyCutOnB])).toEqual({
+    reasons: [{ cut: thirdPartyCutOnB, reason: 'all-cooling-down' }]
+  })
+  h.setPaused([])
+
+  // A standalone terminal cut on b with unknown model cools b:all and switches b -> c (no chat transcript required).
+  const paneCutOnB = makeTerminalCut('tab-1:leaf-2', 'b', undefined, RESET)
+  const second = await h.runSwitch([paneCutOnB])
+  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000,
+    'b:all': RESET
+  })
+})
+
+it('rechecks a waiting terminal cut after an expired chat selection rolls back', async () => {
+  let now = NOW
+  const onFlushState = vi.fn<() => void>()
+  const h = await createAgyHarness({ now: () => now, onFlushState })
+  const chatCut = await h.makeCut('chat-expiring', 'a', 'gemini-4-neon-high')
+  const paneCut = makeTerminalCut(
+    'tab-rollback:leaf-1',
+    'a',
+    'claude-opus-5-5-high',
+    RESET + 60_000
+  )
+  let waiting: ReturnType<typeof h.runSwitch> | undefined
+  onFlushState.mockImplementationOnce(() => {
+    waiting = h.runSwitch([paneCut])
+    now = RESET
+  })
+
+  await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
+  await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
+})
+
+it.skipIf(process.platform === 'win32')(
+  'verifies unread backups before switching, skipping spent and unchecked candidates without re-probing',
+  async () => {
+    vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
+      homePath: root,
+      env: { SSH_CONNECTION: '192.0.2.10 54000 192.0.2.20 22' },
+      platform: 'linux',
+      run: vi.fn(),
+      verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
+    })
+    const geminiLimits = (remainingFraction: number) =>
+      projectAntigravityUsageLimits(
+        parseAntigravityUsageEnvelope({
+          status: 'SUCCESS',
+          command: {
+            name: 'usage',
+            data: {
+              groups: [
+                {
+                  name: 'Gemini Models',
+                  buckets: [
+                    {
+                      id: 'gemini-weekly',
+                      name: 'Weekly Limit Remaining',
+                      window: 'weekly',
+                      remaining_fraction: remainingFraction,
+                      reset_time: new Date(RESET).toISOString()
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        })!,
+        NOW
+      )
+    const spentGemini = geminiLimits(0)
+    const probed: string[] = []
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      probed.push(account.id)
+      return { kind: 'ok', limits: spentGemini, refreshedCredentials: null }
+    })
+
+    const h = await createAgyHarness({
+      accounts: [
+        storedAccount('a', SOURCE),
+        {
+          ...storedAccount('b', DESTINATION),
+          usage: [{ target: { runtime: 'host', wslDistro: null }, rateLimits: spentGemini }]
+        },
+        storedAccount('c', THIRD),
+        storedAccount('d', FOURTH)
+      ],
+      withRateLimits: true
+    })
+    const cutOnA = await h.makeCut('chat-verify-a', 'a', 'gemini-4-neon-high')
+    const moved = await h.runSwitch([cutOnA])
+    // Skips known-spent b from stored reading, selects unread c in order without probing any account.
+    expect(probed).toEqual([])
+    expect(moved).toMatchObject({ movedTo: 'c@example.invalid' })
+    expect(h.vault().selectedAccountId).toBe('c')
+    expect(await h.tokenContents()).toBe(THIRD)
+    expect(probed).toEqual([])
+  }
+)

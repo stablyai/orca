@@ -7,6 +7,7 @@ import { mainDeliveryBreadcrumbs } from './debug'
 import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
 import { escapeBoundaryFields, type PtyEscapeBoundary } from './pty-escape-boundary'
+import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function makePtyDataPayload(
@@ -44,13 +45,19 @@ export function sendModelRestoreNeededMarker(
   reason: PtyModelRestoreReason,
   markerSeq: number | undefined,
   hiddenDropEpisode?: number,
-  hiddenTail?: PtyHiddenOutputTail
+  hiddenTail?: PtyHiddenOutputTail,
+  resolvedSlot?: PtyWindowDeliverySlot | null
 ): boolean {
-  if (!session.mainWindow || session.mainWindow.isDestroyed() || !windowHearsPty(id)) {
+  if (!windowHearsPty(id)) {
+    return false
+  }
+  const slot =
+    resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
+  if (!isPtyWindowSlotLive(slot)) {
     return false
   }
   try {
-    session.mainWindow.webContents.send('pty:modelRestoreNeeded', {
+    slot.webContents.send('pty:modelRestoreNeeded', {
       id,
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
@@ -67,27 +74,35 @@ export function sendModelRestoreNeededMarker(
 
 // One batched message per window keeps the IPC rate flat however many hidden PTYs print.
 const HIDDEN_OUTPUT_ACTIVITY_BATCH_MS = 250
-const pendingHiddenOutputActivity = new WeakMap<PtyIpcSession, Set<string>>()
 
-/** Tells the renderer a hidden PTY printed bytes that the delivery gate dropped. */
-export function sendPtyHiddenOutputActivity(session: PtyIpcSession, id: string): void {
+/** Tells the holding window a hidden PTY printed bytes that the delivery gate dropped. */
+export function sendPtyHiddenOutputActivity(
+  session: PtyIpcSession,
+  id: string,
+  resolvedSlot?: PtyWindowDeliverySlot | null
+): void {
   if (!windowHearsPty(id)) {
     return
   }
-  const pending = pendingHiddenOutputActivity.get(session)
-  if (pending) {
-    pending.add(id)
+  const slot =
+    resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
+  if (!slot) {
     return
   }
-  pendingHiddenOutputActivity.set(session, new Set([id]))
-  setTimeout(() => {
-    const ids = pendingHiddenOutputActivity.get(session)
-    pendingHiddenOutputActivity.delete(session)
-    if (!ids || !session.mainWindow || session.mainWindow.isDestroyed()) {
+  if (slot.pendingHiddenOutputActivity) {
+    slot.pendingHiddenOutputActivity.add(id)
+    return
+  }
+  slot.pendingHiddenOutputActivity = new Set([id])
+  slot.pendingHiddenOutputActivityTimer = setTimeout(() => {
+    const ids = slot.pendingHiddenOutputActivity
+    slot.pendingHiddenOutputActivity = null
+    slot.pendingHiddenOutputActivityTimer = null
+    if (!ids || ids.size === 0 || !isPtyWindowSlotLive(slot)) {
       return
     }
     try {
-      session.mainWindow.webContents.send('pty:hiddenOutputActivity', { ids: [...ids] })
+      slot.webContents.send('pty:hiddenOutputActivity', { ids: [...ids] })
     } catch (error) {
       // Disposed frames can throw synchronously on this data path.
       console.error('[pty] renderer hidden-output activity send failed', error)
@@ -98,42 +113,48 @@ export function sendPtyHiddenOutputActivity(session: PtyIpcSession, id: string):
 export function sendPtyDataToRenderer(
   session: PtyIpcSession,
   id: string,
-  payload: PtyDataPayload
+  payload: PtyDataPayload,
+  resolvedSlot?: PtyWindowDeliverySlot | null
 ): boolean {
-  if (!session.mainWindow) {
+  const slot =
+    resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
+  if (!slot) {
     return false
   }
   const charCount = getPtyPayloadCharCount(payload)
-  const accounting = session.rendererDeliveryAccountingByPty.get(id)
+  const accounting = slot.deliveryAccountingByPty.get(id)
   const hadAccounting = accounting !== undefined
   if (accounting) {
     accounting.sentChars += charCount
     accounting.lastSendAtMs = Date.now()
   } else {
-    session.rendererDeliveryAccountingByPty.set(id, {
+    slot.deliveryAccountingByPty.set(id, {
       sentChars: charCount,
       ackedChars: 0,
       lastSendAtMs: Date.now(),
       lastAckAtMs: null
     })
   }
+  slot.inFlightTotalChars += charCount
   session.rendererInFlightTotalChars += charCount
-  recordPtyRendererDeliveryPressure(session, id)
+  recordPtyRendererDeliveryPressure(session, id, slot)
   try {
-    session.mainWindow.webContents.send('pty:data', payload)
+    slot.webContents.send('pty:data', payload)
   } catch (error) {
-    const current = session.rendererDeliveryAccountingByPty.get(id)
+    const current = slot.deliveryAccountingByPty.get(id)
     if (current) {
       const inFlightBeforeRollback = current.sentChars - current.ackedChars
       current.sentChars = Math.max(0, current.sentChars - charCount)
       current.ackedChars = Math.min(current.ackedChars, current.sentChars)
       const inFlightAfterRollback = current.sentChars - current.ackedChars
+      const rollbackDelta = inFlightBeforeRollback - inFlightAfterRollback
+      slot.inFlightTotalChars = Math.max(0, slot.inFlightTotalChars - rollbackDelta)
       session.rendererInFlightTotalChars = Math.max(
         0,
-        session.rendererInFlightTotalChars - (inFlightBeforeRollback - inFlightAfterRollback)
+        session.rendererInFlightTotalChars - rollbackDelta
       )
       if (!hadAccounting && current.sentChars === 0) {
-        session.rendererDeliveryAccountingByPty.delete(id)
+        slot.deliveryAccountingByPty.delete(id)
       }
     }
     session.rendererDeliveryRestoreNeededPtys.add(id)
@@ -150,7 +171,10 @@ export function sendPtyDataToRenderer(
       session,
       id,
       'delivery-heal',
-      session.runtime?.getPtyOutputSequence(id)
+      session.runtime?.getPtyOutputSequence(id),
+      undefined,
+      undefined,
+      slot
     )
   ) {
     // Failed sends must leave restore pending.

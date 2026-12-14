@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { resolveTabNumberShortcutTarget } from './tab-number-shortcuts'
+import { useAppStore } from '@/store/index'
+import { activateTabNumberShortcut, resolveTabNumberShortcutTarget } from './tab-number-shortcuts'
+
+const rpc = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<unknown>>())
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (...args: unknown[]) => rpc(...args)
+}))
 
 const WORKTREE = 'folder:bot-home'
 
@@ -67,5 +74,39 @@ describe('resolveTabNumberShortcutTarget', () => {
     }
     expect(resolveTabNumberShortcutTarget(otherView, 0, () => null)).toBeNull()
     expect(resolveTabNumberShortcutTarget(otherView, 1, () => null, WORKTREE)?.id).toBe('side-b')
+  })
+})
+
+describe('activateTabNumberShortcut', () => {
+  beforeEach(() => {
+    rpc.mockReset().mockResolvedValue({})
+    useAppStore.setState(useAppStore.getInitialState(), true)
+  })
+
+  it('shows the numbered agent-session tab as the active chat, not an editor', () => {
+    const worktreeId = 'wt-chats'
+    useAppStore.setState({ activeView: 'terminal', activeWorktreeId: worktreeId })
+    useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
+      entityId: 'chat-a',
+      label: 'A',
+      activate: false
+    })
+    const second = useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
+      entityId: 'chat-b',
+      label: 'B',
+      activate: false
+    })
+
+    expect(activateTabNumberShortcut(1)).toBe(true)
+
+    const state = useAppStore.getState()
+    expect(state.groupsByWorktree[worktreeId]?.[0]?.activeTabId).toBe(second.id)
+    expect(state.activeTabTypeByWorktree[worktreeId]).toBe('agent-session')
+    expect(state.activeTabType).toBe('agent-session')
+    expect(rpc).toHaveBeenCalledWith(
+      expect.anything(),
+      'session.tabs.activate',
+      expect.objectContaining({ tabId: 'agent-session:chat-b' })
+    )
   })
 })
