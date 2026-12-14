@@ -21,7 +21,12 @@ export function holdWhileRelayedHostAsleep(
           .then(
             (handle) => {
               if (stopped) {
-                handle.unsubscribe()
+                // Released while it was on its way: drop it, as the parking drops a late handle.
+                try {
+                  handle.unsubscribe()
+                } catch (error) {
+                  spec.onUnsubscribeError?.(error)
+                }
               } else {
                 inner = handle
               }
