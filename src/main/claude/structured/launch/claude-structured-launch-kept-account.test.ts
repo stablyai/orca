@@ -16,7 +16,8 @@ const PINNED: ClaudeAccountRecipe = {
   home: '/fixture/personal'
 }
 
-vi.mock('../../relay/claude-kept-agent-account', () => ({
+vi.mock('../../relay/claude-kept-agent-account', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   keptClaudeAgentAccountRecipe: vi.fn()
 }))
 vi.mock('./claude-launch-account', () => ({
@@ -54,6 +55,7 @@ vi.mock('../../configuration/claude-in-chrome-default', () => ({
   claudeInChromeDefaultArgs: async () => ({})
 }))
 vi.mock('./claude-structured-launch-home', () => ({
+  claudeLastLaunchedHome: () => undefined,
   claudeLaunchResumesTranscript: vi.fn(async () => false)
 }))
 vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
