@@ -140,8 +140,22 @@ export async function reopenKeptCodexState(input: {
     spawns,
     ...(open ? { open } : {}),
     // Last, after restate: the tracker has seen each such helper working, so this end closes it.
-    settleUnrebuilt: () =>
+    settleUnrebuilt: () => {
       settleKeptCodexHelperTurns(input.translator, input.sessionId, input.threadId, settle)
+      for (const { threadId, turnId, status, completedAt, error } of all) {
+        if (threadId === input.threadId && status === 'failed' && error != null) {
+          const ended = typeof completedAt === 'number' ? { completedAt } : {}
+          input.translator.handle({
+            type: 'notification',
+            sessionId: input.sessionId,
+            threadId,
+            method: 'turn/completed',
+            params: { threadId, turn: { id: turnId, status, items: [], ...ended, error } }
+          })
+          input.translator.flush()
+        }
+      }
+    }
   }
 }
 
