@@ -6,7 +6,7 @@ import {
   type MobileDesktopRelayHost,
   type MobileDesktopRelayHosts
 } from './mobile-desktop-relay-hosts'
-import { failure, type RelayLink } from './mobile-desktop-relay-link'
+import { failure, relayedClientAudience, type RelayLink } from './mobile-desktop-relay-link'
 import { verifyRelayedAntigravityGeneration } from './relay-antigravity-generation'
 import type { PendingRelayedGeneration } from './relay-generation-cancellation'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
@@ -89,6 +89,7 @@ export async function runRelayedRequestPreflight(args: {
         ...verifyArgs,
         hosts: args.hosts,
         host,
+        audience: relayedClientAudience(link.phone),
         capabilityCache: link.antigravityCapabilities,
         signal: pendingGeneration?.abortController.signal,
         connectionSignal: link.abortController.signal

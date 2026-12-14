@@ -12,15 +12,21 @@ import {
   hasCrossProcessAntigravityCredentialSwitch,
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
-import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
+import {
+  macosCredentialTargetForSlot,
+  readAntigravityMacOSCredentialPresence
+} from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
   readAntigravityLinuxCredential
 } from './native-linux-credentials'
-import { hasAntigravityWindowsCredential } from './native-windows-credentials'
+import {
+  hasAntigravityWindowsCredential,
+  windowsCredentialTargetForSlot
+} from './native-windows-credentials'
+import { antigravityTokenFileForSlot, resolveActiveAntigravitySlot } from './native-credential-slot'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { AGY_UNIFIED_KEYCHAIN_TARGET, AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
  *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
@@ -39,10 +45,16 @@ export type AgyCredentialPresenceOptions = {
 // False where Orca's data folder can't be resolved.
 const strandedLoginPublished = async (
   homePath: string,
-  keychainItem: 'absent' | 'present'
+  keychainItem: 'absent' | 'present',
+  env: NodeJS.ProcessEnv
 ): Promise<boolean> => {
   try {
-    return await publishStrandedAgyLoginFromSlots(getProfileUserDataPath(), homePath, keychainItem)
+    return await publishStrandedAgyLoginFromSlots(
+      getProfileUserDataPath(),
+      homePath,
+      keychainItem,
+      env
+    )
   } catch {
     return false
   }
@@ -58,24 +70,6 @@ export async function agyCredentialPresence(
   homePath: string,
   options: AgyCredentialPresenceOptions = {}
 ): Promise<AgyCredentialPresence> {
-  return (await agyCredentialPresenceWithSlot(homePath, options)).presence
-}
-
-/** `unified`: the login found is the one `agy login` keeps under its own macOS keychain account,
- *  which Orca can't read, save or switch. */
-export async function agyCredentialPresenceWithSlot(
-  homePath: string,
-  options: AgyCredentialPresenceOptions = {}
-): Promise<{ presence: AgyCredentialPresence; unified: boolean }> {
-  const slot = { unified: false }
-  return { presence: await readPresence(homePath, options, slot), unified: slot.unified }
-}
-
-async function readPresence(
-  homePath: string,
-  options: AgyCredentialPresenceOptions,
-  slot: { unified: boolean }
-): Promise<AgyCredentialPresence> {
   const {
     env: envInput = process.env,
     trustKeyringFallbackMarker = true,
@@ -85,12 +79,24 @@ async function readPresence(
   if (signal?.aborted) {
     return 'locked'
   }
+  // Windows environment names are case-insensitive.
+  const env =
+    process.platform === 'win32'
+      ? Object.fromEntries(
+          Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
+        )
+      : envInput
+  const keyringBypassed = await antigravityUsesFileStoreAsync(env)
+  const slot = await resolveActiveAntigravitySlot({ userHome: homePath, keyringBypassed, env })
+  if (slot === 'unreadable') {
+    return 'locked'
+  }
   const keyringFallback = await readAntigravityKeyringFallback(homePath)
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
   if (trustKeyringFallbackMarker && keyringFallback) {
     return 'present'
   }
-  const tokenPath = join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+  const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
   const tokenFile = async (): Promise<AgyCredentialPresence> => {
     if (await exists(tokenPath)) {
       return 'present'
@@ -114,61 +120,46 @@ async function readPresence(
       ? 'locked'
       : 'absent'
   }
-  // Windows environment names are case-insensitive.
-  const env =
-    process.platform === 'win32'
-      ? Object.fromEntries(
-          Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
-        )
-      : envInput
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
-  if (keyringFallback === 'active' || (await antigravityUsesFileStoreAsync(env))) {
+  if (keyringFallback === 'active' || keyringBypassed) {
     return tokenFile()
   }
   if (process.platform === 'darwin') {
-    const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
+    const macPresence = await readAntigravityMacOSCredentialPresence(
+      macosCredentialTargetForSlot(slot),
+      { signal }
+    )
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
     if (macPresence !== 'absent') {
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
       // back after a sign-out. Not waited for: it changes nothing about this answer.
       if (macPresence === 'present') {
-        void strandedLoginPublished(homePath, 'present')
+        void strandedLoginPublished(homePath, 'present', env)
       }
       return macPresence === 'timeout' ? 'locked' : macPresence
-    }
-    // A legacy token file wins over the unified login, as it does where Orca stages agy's login.
-    if (
-      (await exists(join(homePath, '.gemini', 'antigravity-cli', AGY_UNIFIED_SESSION_FLAG))) &&
-      !(await exists(tokenPath))
-    ) {
-      const unified = await readAntigravityMacOSCredentialPresence(AGY_UNIFIED_KEYCHAIN_TARGET, {
-        signal
-      })
-      if (unified !== 'absent') {
-        slot.unified = unified === 'present'
-        // As with the legacy item: agy has a login every chat reads.
-        if (slot.unified) {
-          void strandedLoginPublished(homePath, 'present')
-        }
-        return slot.unified ? 'present' : 'locked'
-      }
     }
     const file = await tokenFile()
     if (file !== 'absent') {
       // As with a keychain item: agy has a login every chat reads.
       if (file === 'present') {
-        void strandedLoginPublished(homePath, 'present')
+        void strandedLoginPublished(homePath, 'present', env)
       }
       return file
     }
+    // Stranded logins are legacy ones, which agy on its unified login never reads.
+    if (slot === 'unified') {
+      return 'absent'
+    }
     // A chat's agy may have moved the login into its slot and deleted the keychain item. Read
     // again after: a check at the same moment may have been the one to publish it.
-    return (await strandedLoginPublished(homePath, 'absent')) || (await exists(tokenPath))
+    return (await strandedLoginPublished(homePath, 'absent', env)) || (await exists(tokenPath))
       ? 'present'
       : 'absent'
   }
   if (process.platform === 'win32') {
-    const found = await hasAntigravityWindowsCredential().then(
+    const found = await hasAntigravityWindowsCredential(
+      windowsCredentialTargetForSlot(slot).target
+    ).then(
       (present) => (present ? 'present' : 'absent'),
       () => 'unread' as const
     )
@@ -179,7 +170,7 @@ async function readPresence(
   // whether it is locked, so it stays `locked`; secret-tool is only needed after gdbus found the
   // collection unlocked, where asking agy can't prompt (though background usage polling still needs
   // a confirmed login so signed-out hosts never launch browser OAuth).
-  const keyring = await readAntigravityLinuxCredential({ signal }).then(
+  const keyring = await readAntigravityLinuxCredential({ signal, slot }).then(
     (credential): AgyCredentialPresence | 'tokenFile' => (credential ? 'present' : 'tokenFile'),
     (error: unknown): AgyCredentialPresence =>
       error instanceof AntigravityKeyringToolMissingError && error.program === 'secret-tool'

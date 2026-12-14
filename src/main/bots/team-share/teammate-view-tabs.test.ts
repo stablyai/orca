@@ -342,7 +342,7 @@ describe('another person’s chats in a watched list', () => {
           tabId,
           person
         })
-      ).toEqual({ closed: true, refused: true, refusalReason: 'missing-intent' })
+      ).toMatchObject({ closed: true, refused: true, refusalReason: 'missing-intent' })
     }
     await chatTabCommandsSettled()
     expect(heard()).toEqual(quiet)

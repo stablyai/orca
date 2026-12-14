@@ -1,3 +1,4 @@
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useCallback, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
@@ -22,7 +23,9 @@ const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getNoBrowserPageIds = (): readonly string[] => NO_BROWSER_PAGE_IDS
 // Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
 const getAppStoreState = (): AppState => useAppStore.getState()
-const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.subscribe(listener)
+const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
+const subscribeAppStore = (listener: () => void): (() => void) =>
+  subscribeAppStoreKeys(SEAM_BROWSER_TAB_FIELDS, listener)
 const getNonFloatingBrowserPageIds = (): readonly string[] =>
   collectNonFloatingBrowserPageIds(getAppStoreState().browserTabsByWorktree)
 // Cache per immutable tab array so unrelated store writes return the same array ref in O(1).
@@ -37,7 +40,7 @@ let lastNonFloatingBrowserPageIdsRef: WeakRef<readonly string[]> | null = null
 export function collectBrowserPageIds(
   tabs: readonly BrowserTabPageIdSource[] | null | undefined
 ): readonly string[] {
-  // Why the early return: no browser tabs is the common case, and this runs on every store write.
+  // Why the early return: no browser tabs is the common case, avoid allocating an empty array.
   if (!tabs || tabs.length === 0) {
     return NO_BROWSER_PAGE_IDS
   }
