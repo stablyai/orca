@@ -13,7 +13,8 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
-  type AutomaticAccountSwitchProvider
+  type AutomaticAccountSwitchProvider,
+  type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -71,7 +72,7 @@ export function resolveManagedCutSourceKey(
 }
 
 /** Records valid source cooldowns idempotently without consuming handled IDs; returns updated settings. */
-export async function recordManagedSourceCooldowns(
+export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwitchSettings>(
   provider: OrderedAccountProvider,
   cuts: readonly AutomaticAccountSwitchCut[],
   after: number,
@@ -79,11 +80,11 @@ export async function recordManagedSourceCooldowns(
   accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[],
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   deps: {
-    settings: () => AccountSwitchSettings
+    settings: () => T
     saveState: (patch: AccountSwitchStatePatch) => void
     skipHome?: (homePath: string) => Promise<boolean>
   }
-): Promise<AccountSwitchSettings> {
+): Promise<T> {
   const existing = deps.settings().accountCooldowns?.[provider]
   const updates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
@@ -130,7 +131,7 @@ export async function recordManagedSourceCooldowns(
 }
 
 /** Records valid Antigravity source cooldowns idempotently after vault snapshot and host home checks. */
-export function recordAgySourceCooldowns(
+export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSettings>(
   cuts: readonly {
     trigger: AutomaticAccountSwitchCut
     source: string
@@ -142,10 +143,10 @@ export function recordAgySourceCooldowns(
   hostHome: AgentSessionAccountHome,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   deps: {
-    settings: () => AccountSwitchSettings
+    settings: () => T
     saveState: (patch: AccountSwitchStatePatch) => void
   }
-): AccountSwitchSettings {
+): T {
   const existing = deps.settings().accountCooldowns?.antigravity
   const updates: Record<string, number> = {}
   for (const { trigger, source, group } of cuts) {
@@ -212,6 +213,7 @@ export function pruneRemovedAgyCooldownsOnStore(
   store: Pick<RuntimeStore, 'getSettings' | 'updateSettings'> | undefined,
   accountId: string
 ): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeStore persists host-owned AutomaticAccountSwitchSettings fields alongside GlobalSettings.
   const settings = store?.getSettings() as AccountSwitchSettings | undefined
   const existing = settings?.accountCooldowns
   const pruned = pruneProviderCooldownMarks(

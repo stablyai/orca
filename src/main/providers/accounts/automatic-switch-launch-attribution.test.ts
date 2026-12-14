@@ -33,12 +33,15 @@ import {
 import { applyAgentSessionRecordCommand } from '../../runtime/agent-session/records/agent-session-record-command'
 import Database from '../../sqlite/sync-database'
 import { automaticSwitchCutIdentity } from './automatic-account-switch'
+import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
+import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import {
   pruneProviderCooldownMarks,
   recordAgySourceCooldowns,
   recordManagedSourceCooldowns
 } from './automatic-switch-source-recording'
 import { agyCooldownKey } from '../../antigravity/agy-quota-group'
+import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { agyCutAccount } from './automatic-antigravity-quota-cuts'
 import type { AutomaticAccountSwitchCut, AutomaticSwitchAdapter } from './automatic-switch-adapter'
@@ -555,28 +558,31 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
   })
 
   it('records verified source cooldowns independently of selection, backups, and removal pruning', async () => {
-    const accounts = [
+    const accounts: CodexManagedAccount[] = [
       {
         id: 'acct-a',
         email: 'a@example.test',
         managedHomePath: CODEX_HOME_A.path,
+        createdAt: NOW,
+        updatedAt: NOW,
         lastAuthenticatedAt: NOW
       },
       {
         id: 'acct-b',
         email: 'b@example.test',
         managedHomePath: CODEX_HOME_B.path,
+        createdAt: NOW,
+        updatedAt: NOW,
         lastAuthenticatedAt: NOW
       }
     ]
-    let state: Record<string, unknown> = {
+    let state: AutomaticAccountSwitchSettings = {
       automaticAccountSwitching: true,
-      activeCodexManagedAccountId: 'acct-b',
       accountCooldowns: {}
     }
     const deps = {
-      settings: () => state as never,
-      saveState: (patch: Record<string, unknown>) => {
+      settings: () => state,
+      saveState: (patch: AccountSwitchStatePatch) => {
         state = { ...state, ...patch }
       }
     }
@@ -605,16 +611,14 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       [cutA, cutUnknown],
       0,
       NOW + 2_000,
-      accounts as never,
+      accounts,
       () => true,
       deps
     )
-    expect((state.accountCooldowns as Record<string, Record<string, number>>).codex).toEqual({
+    expect(state.accountCooldowns?.codex).toEqual({
       'acct-a': NOW + HOUR
     })
-    expect(
-      (state.automaticAccountSwitchHandledCuts as Record<string, string[]> | undefined)?.codex ?? []
-    ).toEqual([])
+    expect(state.automaticAccountSwitchHandledCuts?.codex ?? []).toEqual([])
 
     // Legacy unique managed home charges its unique owner; duplicate/shared home charges nothing.
     const legacyCut: AutomaticAccountSwitchCut = {
@@ -629,13 +633,11 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       [legacyCut],
       0,
       NOW + 2_000,
-      accounts as never,
+      accounts,
       () => true,
       deps
     )
-    expect((state.accountCooldowns as Record<string, Record<string, number>>).codex['acct-b']).toBe(
-      NOW + HOUR
-    )
+    expect(state.accountCooldowns?.codex?.['acct-b']).toBe(NOW + HOUR)
 
     // Antigravity source recording marks source even off-selection without consuming handled IDs.
     recordAgySourceCooldowns(
@@ -647,11 +649,9 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       () => true,
       deps
     )
-    expect(
-      (state.accountCooldowns as Record<string, Record<string, number>>).antigravity?.[
-        agyCooldownKey('agy-a', 'gemini')
-      ]
-    ).toBe(NOW + HOUR)
+    expect(state.accountCooldowns?.antigravity?.[agyCooldownKey('agy-a', 'gemini')]).toBe(
+      NOW + HOUR
+    )
 
     // Pruning removed account marks preserves system keys and remaining accounts.
     const pruned = pruneProviderCooldownMarks(
