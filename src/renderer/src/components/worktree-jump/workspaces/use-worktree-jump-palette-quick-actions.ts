@@ -11,6 +11,8 @@ import { buildCmdJQuickActionContext } from '@/components/cmd-j/quick-action-con
 import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { openHtmlFilePreview } from '@/lib/browser/documents/open-html-file-preview'
+import { localFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
 import { findGroupAndWorktree } from '@/store/slices/tabs/tab-group-state'
 import {
   getNewWorkspaceDialogEligibleRepos,
@@ -131,6 +133,15 @@ export function useWorktreeJumpPaletteQuickActions({
     const workspaceId =
       findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId ?? state.activeWorktreeId
     if (!workspaceId) {
+      return
+    }
+    const localFilePath = localFilePathFromUrl(url)
+    if (localFilePath) {
+      openHtmlFilePreview({
+        filePath: localFilePath,
+        worktreeId: workspaceId,
+        targetGroupId: groupId
+      })
       return
     }
     await openWorkspaceBrowserTab({

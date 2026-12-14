@@ -5,6 +5,7 @@ import {
   classifyExplicitUrl,
   classifyHostUrl
 } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
+import { filesystemPathToFileUri } from '../../../../shared/file-links/file-uri-path'
 import { isCmdJPaletteQueryTooLarge } from './palette-results'
 import { getBrowserWorkspaceActionAvailability } from './quick-action-context'
 import { runBrowserWorkspaceAction, type CmdJQuickAction } from './quick-actions'
@@ -25,6 +26,7 @@ export function buildCmdJBrowserNavigationAction(
   if (!target || target.kind === 'blocked') {
     return null
   }
+  const url = target.kind === 'file-url' ? filesystemPathToFileUri(target.filePath) : target.url
   return {
     id: BROWSER_NAVIGATION_ACTION_ID,
     kind: 'action',
@@ -35,6 +37,6 @@ export function buildCmdJBrowserNavigationAction(
     sourceQuery: input,
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (context) =>
-      runBrowserWorkspaceAction(context, (groupId) => context.openBrowserUrl(groupId, target.url))
+      runBrowserWorkspaceAction(context, (groupId) => context.openBrowserUrl(groupId, url))
   }
 }

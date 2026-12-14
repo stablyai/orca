@@ -163,7 +163,7 @@ export async function openTabEntryWithOperations({
     throw new Error(classification.message)
   }
 
-  if (classification.kind === 'html-file-url') {
+  if (classification.kind === 'file-url') {
     operations.openHtmlFilePreview({
       filePath: classification.filePath,
       worktreeId,

@@ -41,10 +41,12 @@ export function useNetworkSafeTabEntrySelection({
   const rankedClassification =
     rankedOption?.kind === 'entry' ? rankedOption.option.classification : null
   // Explicit URLs cannot match workspace files, even when represented by a history row.
+  const explicitUrlKind = classifyExplicitUrl(query.trim(), t)?.kind
   const rankedNetworkAction =
     !forcedSearch &&
     ((rankedOption?.kind === 'history' &&
-      classifyExplicitUrl(query.trim(), t)?.kind !== 'explicit-url') ||
+      explicitUrlKind !== 'explicit-url' &&
+      explicitUrlKind !== 'file-url') ||
       rankedClassification?.kind === 'search' ||
       rankedClassification?.kind === 'host-url')
   // Hold network Enter until scanning cannot change ranking: completed/failed indexing or an unambiguous search phrase.
