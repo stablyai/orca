@@ -179,6 +179,7 @@ export const CANDIDATE = '0.1.0+cccccccccccc'
 export const STRANDED_SERVER = `
 const fs = require('node:fs'); const lock = process.argv[1];
 fs.writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+process.send('locked');
 process.on('SIGTERM', () => process.exit(0));
 setInterval(() => {}, 1000);
 `
@@ -221,6 +222,9 @@ export type CandidateProfile = Awaited<ReturnType<typeof createCandidateProfile>
 
 export const BUILD_HASH = 'feedfacefeedface'
 
+/** IPC between a test and the fake candidate; not a supervisor message, so the supervisor ignores it. */
+export const FAKE_CANDIDATE_MESSAGE = 'fake-candidate'
+
 /** A real server stand-in: takes the profile only when armed, reports health, records what the record said when told to serve, and like a real candidate leaves its lock behind unless it committed. */
 export const FAKE_SERVER = `
 const fs = require('node:fs'); const { join } = require('node:path');
@@ -231,13 +235,18 @@ let committed = false;
 const leave = () => { if (committed) { try { fs.rmSync(lock) } catch {} } process.exit(0) };
 process.on('disconnect', leave); process.on('SIGTERM', leave);
 setInterval(() => {}, 1000);
-const whenUnstalled = (run) => { const armed = join(root, 'candidate-armed'); fs.writeFileSync(armed, '');
-  const poll = setInterval(() => { if (!fs.existsSync(armed)) { clearInterval(poll); run() } }, 20) };
+// Tells the test what it reached, so a test awaits the step instead of polling for its effect; the supervisor ignores this type.
+const tell = (kind) => { if (process.connected) process.send({ type: '${FAKE_CANDIDATE_MESSAGE}', kind }) };
+// Holds off until the test's go-ahead.
+const whenUnstalled = (run) => { const resume = (m) => { if (m.type === '${FAKE_CANDIDATE_MESSAGE}' && m.kind === 'unstall') {
+  process.off('message', resume); run() } }; process.on('message', resume); tell('stalled') };
 // Like a real candidate, it is admitted to the profile only once the supervisor's reservation has ended.
+// One read: the supervisor removes the owner entry and then the directory, so a separate exists check can race the removal.
+const reservationEnded = (reserved) => { try { return fs.readdirSync(reserved).length === 0 }
+  catch (error) { if (error.code === 'ENOENT') return true; throw error } };
+// No deadline of its own: a reservation that is never released ends in the supervisor's readiness timeout.
 const whenAdmitted = (run) => { const reserved = join(fs.realpathSync(root), '.profile-state-access', 'maintenance');
-  const until = Date.now() + 5000; const poll = setInterval(() => {
-    if (!fs.existsSync(reserved) || fs.readdirSync(reserved).length === 0) { clearInterval(poll); run() }
-    else if (Date.now() > until) process.exit(9) }, 20) };
+  const poll = setInterval(() => { if (reservationEnded(reserved)) { clearInterval(poll); run() } }, 20) };
 process.on('message', (m) => {
   if (m.txn !== txn) return;
   if (m.kind === 'arm' && mode === 'stalls-before-lock' && !m.unstalled) return whenUnstalled(() => process.emit('message', { ...m, unstalled: true }));
@@ -250,7 +259,7 @@ process.on('message', (m) => {
     if (mode === 'changes-state' || mode === 'loses-snapshot') fs.writeFileSync(join(root, 'orca-data.json'), '{"state":"candidate"}\\n');
     if (mode === 'loses-snapshot') { const snaps = join(root, '.orca-remote', 'orcad-state-snapshots');
       for (const dir of fs.readdirSync(snaps)) fs.rmSync(join(snaps, dir, 'state.tar'), { force: true }); }
-    if (mode === 'never-binds') return;
+    if (mode === 'never-binds') return tell('holding');
     if (mode === 'crashes-before-bound') { fs.rmSync(lock); process.exit(7); }
     const daemon = mode === 'healthy' || mode === 'stalls-before-lock' ? 'live' : 'absent';
     send({ kind: 'bound', bound: { pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
@@ -258,7 +267,7 @@ process.on('message', (m) => {
         ownsFreshSessions: true, selfTest: { ok: true, coverage: 'pty-spawn', verdict: 'healthy', durationMs: 1 } } } } });
   }
   if (m.kind === 'commit') committed = true;
-  if (m.kind === 'commit') fs.copyFileSync(join(root, '.orca-remote', 'orcad-active.json'), join(root, 'record-when-serving'));
+  if (m.kind === 'commit') { fs.copyFileSync(join(root, '.orca-remote', 'orcad-active.json'), join(root, 'record-when-serving')); tell('serving'); }
 });
 `
 /** Like the real launcher: loads the server entry only while it matches the digest built into the launcher. */
