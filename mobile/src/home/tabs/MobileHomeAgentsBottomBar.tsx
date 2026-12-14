@@ -28,6 +28,7 @@ function agentsFilterCount(view: AgentListView): number {
   return [
     view.groupBy !== DEFAULT_AGENT_LIST_VIEW.groupBy,
     view.unreadOnly !== DEFAULT_AGENT_LIST_VIEW.unreadOnly,
+    view.workingOnly !== DEFAULT_AGENT_LIST_VIEW.workingOnly,
     view.showWorkers !== DEFAULT_AGENT_LIST_VIEW.showWorkers
   ].filter(Boolean).length
 }
@@ -129,7 +130,14 @@ function AgentsFilterSheet({
       <SectionHeader title={t('agents.filterSheet.show', 'Show')} />
       <ListGroup>
         <SwitchRow
-          label={t('agents.options.unreadOnly', 'Unread only')}
+          label={t('agents.options.workingOnly', 'Working')}
+          accessibilityLabel={t('agents.options.workingOnlyA11y', 'Show only working agents')}
+          value={view.workingOnly}
+          onChange={(workingOnly) => onViewChange({ ...view, workingOnly })}
+        />
+        <SwitchRow
+          label={t('agents.options.unreadOnly', 'Unread')}
+          accessibilityLabel={t('agents.options.unreadOnlyA11y', 'Show only unread agents')}
           value={view.unreadOnly}
           onChange={(unreadOnly) => onViewChange({ ...view, unreadOnly })}
         />

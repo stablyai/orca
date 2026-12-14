@@ -66,6 +66,7 @@ export function MobileHomeAgentsTab(props: {
   onBarHeightChange: (height: number) => void
   /** Absent while no computer is connected to start one on. */
   onNewWorkspace?: () => void
+  readGrace: Readonly<Record<string, number>>
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -112,10 +113,12 @@ export function MobileHomeAgentsTab(props: {
   // An unpaired computer's filter falls back to every computer.
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
   const activeAgentList = useWhileActive(data.agentList, props.active)
+  const readGrace = useWhileActive(props.readGrace, props.active)
   const { now } = activeAgentList
   const list = useMemo(
-    () => buildAgentList(activeAgentList, { view, hostFilter, query: deferredQuery }),
-    [activeAgentList, view, hostFilter, deferredQuery]
+    () =>
+      buildAgentList({ ...activeAgentList, readGrace }, { view, hostFilter, query: deferredQuery }),
+    [activeAgentList, readGrace, view, hostFilter, deferredQuery]
   )
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const nameDesktops = hosts.length > 1 && hostFilter === null

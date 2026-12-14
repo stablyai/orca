@@ -147,3 +147,24 @@ describe('buildAgentList workspace grouping', () => {
     expect(workspaces).toHaveLength(2)
   })
 })
+
+it('keeps matching workers visible once and expires read rows at five minutes', () => {
+  const view = { ...DEFAULT_AGENT_LIST_VIEW, workingOnly: true, unreadOnly: true }
+  const agents = [
+    entry('parent', 'done'),
+    entry('child', 'working', 'parent'),
+    entry('read', 'done')
+  ]
+  const input = {
+    hosts: [{ id: 'host' }],
+    hostStates: { host: 'connected' as const },
+    worktreeInfo: { host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents } },
+    readGrace: { 'host:read': NOW }
+  }
+  const keysAt = (now: number) =>
+    buildAgentList({ ...input, now }, { view, hostFilter: null, query: '' }).sections.flatMap(
+      (section) => section.rows.map((row) => row.key)
+    )
+  expect(keysAt(NOW + 299_999)).toEqual(['host:child', 'host:read'])
+  expect(keysAt(NOW + 300_000)).toEqual(['host:child'])
+})

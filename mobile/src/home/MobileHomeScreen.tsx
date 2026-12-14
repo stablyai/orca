@@ -274,6 +274,7 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                    readGrace={agentActions.readGrace}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab

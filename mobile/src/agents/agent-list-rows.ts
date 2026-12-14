@@ -71,6 +71,8 @@ export type AgentListInput = Readonly<{
   now: number
   /** Writes sent but not yet read back, by row key. */
   pendingActivity?: Readonly<Record<string, AgentActivityChange>>
+  /** Sessions that were unread and opened, with timestamp when read. Used for 5-minute grace period. */
+  readGrace?: Readonly<Record<string, number>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
