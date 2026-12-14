@@ -60,6 +60,7 @@ export function resumableStateFactoryFor(
         ? (messages) => createCursorSessionResumeState(candidate.file, messages, 'grok')
         : null
     case 'devin':
+    case 'trae':
     case 'hermes':
     case 'jcode':
     case 'cline':

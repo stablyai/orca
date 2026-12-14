@@ -24,7 +24,7 @@ import {
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpHistoryScope } from './acp-history-translation'
 import {
-  acpAdoptedRecordIds,
+  acpScopedAdoptedRecordIds,
   type AcpHistoryCandidate,
   type AcpHistoryReadJournal
 } from './acp-history-turn-matching'
@@ -184,7 +184,12 @@ export async function readAcpHistoryJournal(
     )
     const adoptedKeys = new Map(
       candidates.flatMap(({ source }) =>
-        acpAdoptedRecordIds(source.messageIds).map(
+        acpScopedAdoptedRecordIds(
+          source.messageIds,
+          scope.agent,
+          scope.providerSessionId,
+          source.turn
+        ).map(
           (recordId) =>
             [
               agentJournalItemKey({

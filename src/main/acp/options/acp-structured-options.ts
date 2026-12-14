@@ -270,7 +270,7 @@ export class AcpStructuredOptions {
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).refuses
 
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
-    menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
+    menu.acpVariantOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
   /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
   needsInteractionMode(value: string): boolean {
@@ -338,7 +338,7 @@ export class AcpStructuredOptions {
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()
-    return menu.acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
+    return menu.acpVariantConcreteId(model, effort, this.models, this.dialect, this.configOptions)
   }
 
   currentModel = (): string | undefined => this.currentValues().model

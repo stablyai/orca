@@ -55,6 +55,7 @@ export class AcpSessionLaneSlot {
     providerSessionId: string
     attaching: boolean
     onReplayOverflow: () => void
+    historyProjection?: (method: string, params: unknown) => unknown
     now: () => number
   }): void {
     this.lane = input.lane
@@ -90,6 +91,7 @@ export class AcpSessionLaneSlot {
       input.attaching && input.launch.spec.historyCatchUp
         ? new AcpLoadHistory(input.providerSessionId, input.onReplayOverflow)
         : null
+    this.history?.setHistoryProjection(input.historyProjection)
     if (input.attaching) {
       input.lane.translator.beginLoad()
     }

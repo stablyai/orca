@@ -19,19 +19,22 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { AcpSessionSystemPrompt } from '../protocol/acp-session-setup'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
+  /** Appended as `systemPrompt` when opening or reopening a session. */
+  systemPrompt?: AcpSessionSystemPrompt
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
   /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
   resumeSessionMeta?: Record<string, unknown>
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
-  /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
+  /** An agent that doesn't take the standing instructions starts without them instead of refusing to start. */
   sessionMetaOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>

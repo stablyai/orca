@@ -21,6 +21,7 @@ import {
   resetAiVaultSessionSourcesForTests,
   resolveLocalAiVaultScanRoots
 } from '../discovery/ai-vault-scan-roots'
+import { onWslTraeSessionsDirsChanged } from '../../wsl/discovery/wsl-trae-home'
 import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
 import {
   attachAiVaultScopeCwdAliases,
@@ -67,6 +68,8 @@ let scanCoordinator = new AiVaultScanCoordinator()
 let cacheGeneration = 0
 // Advances on each forced refresh, so a scan that began before one cannot cache its older result.
 let forcedRefreshEpoch = 0
+
+onWslTraeSessionsDirsChanged(() => invalidateAiVaultSessionListCache())
 
 export async function listAiVaultSessions(
   args?: AiVaultListArgs,
