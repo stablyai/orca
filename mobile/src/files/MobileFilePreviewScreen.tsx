@@ -361,6 +361,7 @@ function MobileFilePreviewDocument({ route }: Props) {
       <MobileFilePreviewBody
         preview={preview}
         client={client}
+        connected={connState === 'connected'}
         worktreeId={previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined}
         relativePath={displayPath}
         title={title || t('files.filePreviewScreen.fileTitle', 'File')}

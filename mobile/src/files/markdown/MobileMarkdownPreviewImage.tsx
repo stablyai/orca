@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
 import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -13,19 +13,37 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 type Props = {
   client: MobileFilePreviewRpcSender | null
+  connected: boolean
   worktreeId: string
   documentPath: string
   href: string
   alt: string
 }
 
-export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, href, alt }: Props) {
+export function MobileMarkdownPreviewImage({
+  client,
+  connected,
+  worktreeId,
+  documentPath,
+  href,
+  alt
+}: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [load, setLoad] = useState<{ uri?: string; error?: string }>({})
   const [attempt, setAttempt] = useState(0)
   const [aspectRatio, setAspectRatio] = useState(16 / 9)
   const [expanded, setExpanded] = useState(false)
+  const loadedUri = load.uri
+  const wasConnected = useRef(connected)
+  // The document stays across a reconnect, so an image the drop cut off reads again by itself.
+  useEffect(() => {
+    if (connected && !wasConnected.current && !loadedUri) {
+      setLoad({})
+      setAttempt((value) => value + 1)
+    }
+    wasConnected.current = connected
+  }, [connected, loadedUri])
   useEffect(() => {
     let cancelled = false
     void loadMarkdownPreviewImage(client, worktreeId, documentPath, href).then(
