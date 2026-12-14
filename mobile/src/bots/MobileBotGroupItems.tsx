@@ -361,6 +361,7 @@ export function MobileBotGroupItems({
           openBotItemFile({
             path,
             router,
+            client,
             hostId,
             executionHost,
             worktreeId: botHomeWorktreeId(itemBot),

@@ -287,7 +287,9 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     openBotItemFile({
       path,
       router: cur.router,
+      client: cur.client,
       hostId: cur.hostId,
+      executionHost: cur.executionHost,
       worktreeId: cur.worktreeId,
       t: cur.t,
       toast
