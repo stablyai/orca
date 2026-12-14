@@ -122,25 +122,49 @@ function parseJsStubTarget(text: string, stubPath: string): string | null {
   return match ? resolve(dirname(stubPath), match[1]!) : null
 }
 
-/** Follow shell/.cmd wrappers and tiny JS launcher stubs, and stamp the owning package.json when present. */
-async function installPackageStamps(entryPath: string): Promise<unknown[]> {
-  const target = await realpath(entryPath).catch(() => null)
-  if (!target) {
-    return []
+type FileIdentity = {
+  target: string
+  size: number
+  stamp: [string, number, number, number, number]
+}
+
+async function fileIdentity(path: string): Promise<FileIdentity | null> {
+  try {
+    const target = await realpath(path)
+    const info = await stat(target)
+    return {
+      target,
+      size: info.size,
+      stamp: [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
+    }
+  } catch {
+    return null
   }
+}
+
+/** Follow shell/.cmd wrappers and tiny JS launcher stubs, and stamp the owning package.json when present. */
+async function installPackageStamps(entry: FileIdentity): Promise<unknown[]> {
   const stamps: unknown[] = []
-  let effective = target
-  const text = await readSmallTextFile(target, MAX_WRAPPER_BYTES)
+  let effective = entry.target
+  const text =
+    entry.size > 0 && entry.size <= MAX_WRAPPER_BYTES
+      ? await readSmallTextFile(entry.target, MAX_WRAPPER_BYTES)
+      : null
   if (text) {
-    const wrapped = parseWrapperTarget(text, target) ?? parseJsStubTarget(text, target)
-    if (wrapped && wrapped !== target) {
-      stamps.push(await fileStamp(wrapped))
-      const wrappedReal = await realpath(wrapped).catch(() => null)
-      if (wrappedReal) {
-        effective = wrappedReal
-        const nestedText = await readSmallTextFile(wrappedReal, MAX_WRAPPER_BYTES)
-        const nestedStub = nestedText ? parseJsStubTarget(nestedText, wrappedReal) : null
-        if (nestedStub && nestedStub !== wrappedReal) {
+    const wrapped = parseWrapperTarget(text, entry.target) ?? parseJsStubTarget(text, entry.target)
+    if (wrapped && wrapped !== entry.target) {
+      const wrappedIdentity = await fileIdentity(wrapped)
+      stamps.push(wrappedIdentity ? wrappedIdentity.stamp : [wrapped, 'unknown'])
+      if (wrappedIdentity) {
+        effective = wrappedIdentity.target
+        const nestedText =
+          /\.[cm]?js$/i.test(effective) &&
+          wrappedIdentity.size > 0 &&
+          wrappedIdentity.size <= MAX_WRAPPER_BYTES
+            ? await readSmallTextFile(effective, MAX_WRAPPER_BYTES)
+            : null
+        const nestedStub = nestedText ? parseJsStubTarget(nestedText, effective) : null
+        if (nestedStub && nestedStub !== effective) {
           stamps.push(await fileStamp(nestedStub))
         }
       }
@@ -168,12 +192,11 @@ async function fileStamp(
   byContent = false,
   onBytes?: (bytes: Buffer) => void
 ): Promise<unknown> {
+  if (!byContent) {
+    return (await fileIdentity(path))?.stamp ?? [path, 'unknown']
+  }
   try {
     const target = await realpath(path)
-    if (!byContent) {
-      const info = await stat(target)
-      return [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
-    }
     const opened = await openLocalRegularFile(target).catch(() => null)
     if (!opened) {
       const info = await stat(target)
@@ -212,6 +235,8 @@ export async function agentModelCatalogInputStamp(input: {
   referencedFileFor?: (bytes: Buffer) => string | undefined
   credentialFiles?: readonly string[]
   onConfigFileRead?: (file: string, bytes: Buffer) => void
+  /** Follow static wrapper scripts, JS launcher stubs, and owning package.json (opt-in to preserve persisted stamps). */
+  inspectInstallPackage?: boolean
 }): Promise<string> {
   const pathEnv = input.env.PATH ?? input.env.Path ?? ''
   let executable = resolve(input.cwd, input.command)
@@ -235,29 +260,32 @@ export async function agentModelCatalogInputStamp(input: {
   const env = Object.entries(input.env)
     .filter(([key]) => CATALOG_ENV.test(key))
     .sort(([left], [right]) => left.localeCompare(right))
-  const entrypoint = script ?? executable
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        await fileStamp(executable),
-        script ? await fileStamp(script) : null,
-        await installPackageStamps(entrypoint),
-        input.prefixArgs ?? [],
-        env,
-        await Promise.all(
-          (input.configFiles ?? []).map(async (file) => {
-            let referenced: string | undefined
-            const stamp = await fileStamp(resolve(input.cwd, file), true, (bytes) => {
-              input.onConfigFileRead?.(file, bytes)
-              referenced = input.referencedFileFor?.(bytes)
-            })
-            return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
-          })
-        ),
-        await Promise.all(
-          (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))
-        )
-      ])
+  const executableIdentity = await fileIdentity(executable)
+  const scriptIdentity = script ? await fileIdentity(script) : null
+  const entryIdentity = script ? scriptIdentity : executableIdentity
+  const installPackage =
+    input.inspectInstallPackage && entryIdentity ? await installPackageStamps(entryIdentity) : []
+  const payload: unknown[] = [
+    executableIdentity?.stamp ?? [executable, 'unknown'],
+    script ? (scriptIdentity?.stamp ?? [script, 'unknown']) : null,
+    input.prefixArgs ?? [],
+    env,
+    await Promise.all(
+      (input.configFiles ?? []).map(async (file) => {
+        let referenced: string | undefined
+        const stamp = await fileStamp(resolve(input.cwd, file), true, (bytes) => {
+          input.onConfigFileRead?.(file, bytes)
+          referenced = input.referencedFileFor?.(bytes)
+        })
+        return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
+      })
+    ),
+    await Promise.all(
+      (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))
     )
-    .digest('hex')
+  ]
+  if (installPackage.length > 0) {
+    payload.push(installPackage)
+  }
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
 }
