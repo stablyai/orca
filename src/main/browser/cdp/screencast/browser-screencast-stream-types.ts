@@ -23,6 +23,11 @@ export type BrowserScreencastOptions = {
   /** Why no first frame came, when the owner knows; otherwise the stream reports a plain timeout. */
   noFrameMessage?: () => string | undefined
   holdPaint: CapturePaintHold
+  /** Sizes an embedder-bounded webview's hosting box to match the requested screencast viewport; returns false if undelivered. */
+  setHostViewport?: (
+    size: { width: number; height: number } | null,
+    options?: { deadlineAt?: number; restorePreset?: boolean }
+  ) => Promise<boolean | void>
 }
 
 export type BrowserScreencastViewport = Pick<
@@ -46,14 +51,22 @@ export type BrowserScreencastLane = {
   stop: () => void
 }
 
+export type BrowserScreencastCleanFrameOptions = {
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
 export type BrowserScreencastSession = {
   stop: () => void
   done: Promise<void>
   updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
   /** True when `viewport` is still the live applied override at the current guest device-metrics epoch. */
   isViewportApplied?: (viewport: BrowserScreencastViewport) => boolean
-  /** Sends every lane a frame captured from now on, tagged with the mark: a still page sends none by itself. */
-  emitCleanFrame: (cleanMark: number) => void
+  /** Sends every active lane a frame captured from now on, tagged with the mark. Resolves true only when every active lane emitted it. */
+  emitCleanFrame: (
+    cleanMark: number,
+    options?: BrowserScreencastCleanFrameOptions
+  ) => Promise<boolean>
   /** The lane opened from the start options. */
   firstLane: BrowserScreencastLane
   openLane: (

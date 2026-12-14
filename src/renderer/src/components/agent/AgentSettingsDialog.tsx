@@ -20,6 +20,7 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { resolveSettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const AgentsPane = lazy(() =>
   import('@/components/settings/agents/AgentsPane').then((module) => ({
@@ -30,12 +31,14 @@ const AgentsPane = lazy(() =>
 type AgentSettingsDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  hostTarget?: RuntimeClientTarget
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>['onCloseAutoFocus']
 }
 
 export default function AgentSettingsDialog({
   open,
   onOpenChange,
+  hostTarget,
   onCloseAutoFocus
 }: AgentSettingsDialogProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -72,9 +75,9 @@ export default function AgentSettingsDialog({
   if (!settings) {
     return null
   }
-  // Why: no picker here; the pane names the default host it detects on.
+  // Why: no picker here; the pane scopes to the caller's host or the default host.
   const hostScope = resolveSettingsHostScope({
-    choice: null,
+    choice: hostTarget ?? null,
     defaultEnvironmentId: settings.activeRuntimeEnvironmentId,
     savedEnvironmentIds: runtimeEnvironments.map((environment) => environment.id),
     catalogHydrated: runtimeEnvironmentCatalogHydrated

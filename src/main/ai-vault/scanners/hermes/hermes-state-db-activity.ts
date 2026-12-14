@@ -125,7 +125,7 @@ export function hermesConversationActivity(
 }
 
 function fingerprint(values: readonly (number | string)[]): number {
-  // FNV-1a over the parts, kept a safe integer so it round-trips through sizeBytes.
+  // FNV-1a over the parts, kept a safe integer so it round-trips through FileWithMtime.revision.
   let hash = 0x811c9dc5
   for (const char of values.join('\u0000')) {
     // A whole code point: two emoji sharing a high surrogate must still hash differently.

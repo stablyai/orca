@@ -2,6 +2,7 @@ import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import type { BotListWaits } from '../../../src/shared/bots/bot-list-waits'
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import type { BotRowLineChat, BotRowLineLink } from '../../../src/shared/bots/bot-row-line'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -62,6 +63,8 @@ export type ListedHostBots = {
   accessRequests?: readonly ConnectorAccessRequest[]
   /** Each bot's own side chats, by bot id, for its row's line; absent from an older host. */
   ownChats?: Readonly<Record<string, readonly BotRowLineChat[]>>
+  /** Each bot's work that is someone else's, which its status leaves out; absent from an older host. */
+  othersWork?: Readonly<Record<string, BotOthersWork>>
   /** Absent when the host takes a new bot from this phone. */
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */
@@ -95,13 +98,14 @@ export function mergeHostBotListing(
     last.installationId === listing.installationId
   const kept = sameInstall ? last : null
   const groups = kept && listing.kind === 'listed' && !listing.groups ? kept.groups : undefined
-  const threadFacts =
-    kept && !threads
-      ? {
-          ...(kept.links ? { links: kept.links } : {}),
-          ...(kept.ownChats ? { ownChats: kept.ownChats } : {})
-        }
-      : {}
+  // A read without own work, or whose own-work read failed, keeps the last: a failed refresh
+  // never falls back to counting everyone's work.
+  const keepOwnWork = kept && listing.kind === 'listed' && !listing.ownChats
+  const threadFacts = {
+    ...(kept && !threads && kept.links ? { links: kept.links } : {}),
+    ...(keepOwnWork && kept.ownChats ? { ownChats: kept.ownChats } : {}),
+    ...(keepOwnWork && kept.othersWork ? { othersWork: kept.othersWork } : {})
+  }
   return [
     ...previous.filter((entry) => entry.hostId !== hostId),
     { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }

@@ -29,7 +29,11 @@ import {
   completionReportDispatchId,
   reportFollowUpAction
 } from '../../../../orchestration/workers/reports/report-follow-up-action'
-import { formatFinishedReportReplyRefusal } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import {
+  formatFinishedReportReplyRefusal,
+  formatFinishedSenderReplyRefusal
+} from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
@@ -44,6 +48,7 @@ import { supersededReplyWarning } from './superseded-reply-warning'
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
   permission: 'workspace',
+  share: 'not-shared',
   params: ReplyParams,
   access: {
     kind: 'writes',
@@ -171,11 +176,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false, followUp }
       )
     }
-    const recipient = resolveCheckedReplyRecipient(runtime, db, original, {
-      from: params.from,
-      caller: sessionCallerOf(orchestrationCaller),
-      terminalRecipient
-    })
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, () =>
+      resolveCheckedReplyRecipient(runtime, db, original, {
+        from: params.from,
+        caller: sessionCallerOf(orchestrationCaller),
+        terminalRecipient
+      })
+    )
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
@@ -225,6 +232,31 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     )
   }
 })
+
+// Mail an ended worker sent before closing (question, escalation) names a gone terminal: say the worker ended.
+function refuseFinishedSenderOnUnreachable<T>(
+  db: OrchestrationDb,
+  original: MessageRow,
+  resolve: () => T
+): T {
+  try {
+    return resolve()
+  } catch (error) {
+    if (!(error instanceof OrchestrationError) || error.code !== 'terminal_not_found') {
+      throw error
+    }
+    const senderDispatchId = readMessageSenderDispatch(db, original.id)?.dispatchId
+    const followUp = senderDispatchId ? reportFollowUpAction(db, senderDispatchId) : undefined
+    if (!senderDispatchId || !followUp) {
+      throw error
+    }
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      formatFinishedSenderReplyRefusal(senderDispatchId, followUp),
+      { effectsApplied: false, followUp }
+    )
+  }
+}
 
 // The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.
 function refuseNewlyLegacyAttachedSender(

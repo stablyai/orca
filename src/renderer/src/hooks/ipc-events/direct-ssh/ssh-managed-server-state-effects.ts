@@ -307,10 +307,7 @@ function rehomeActiveWorkspace(
     return 'pending'
   }
   if (copy.kind === 'found') {
-    // Why a transition: it makes the active repo follow the row, which a linked project renames.
-    state.setActiveWorktree(copy.worktreeId, runtimeHostId, {
-      stateTransition: () => ({ patch: {}, activate: true })
-    })
+    state.setActiveWorktree(copy.worktreeId, runtimeHostId)
     return 'settled'
   }
   state.setActiveWorktree(null, undefined, {

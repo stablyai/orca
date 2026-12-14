@@ -1,5 +1,6 @@
 import { combinedDiffHeaderAttributes } from '../../combined-diff/scroll-viewport/combined-diff-viewport'
-import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { ChevronDown, ExternalLink } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import {
   changedFileOpenLabel,
   type ChangedFileOpenTarget
@@ -8,6 +9,7 @@ import { ChangedFileOpenIcon } from '@/lib/files/open/ChangedFileOpenIcon'
 import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { splitPathForDisplay } from '../../panel/header/editor-path-display'
+import { formatDiffLineCountsLabel } from '@/components/right-sidebar/source-control/listing/diff-line-counts'
 
 export function DiffSectionHeader({
   path,
@@ -35,6 +37,7 @@ export function DiffSectionHeader({
 }): ReactElement {
   const t = useTranslate()
   const displayPath = splitPathForDisplay(path)
+  const hasLineCounts = added > 0 || removed > 0
   const sectionToggleLabel = collapsed
     ? t('auto.components.editor.DiffSectionHeader.expandSection', 'Expand {{name}}', {
         name: displayPath.fileName
@@ -52,7 +55,7 @@ export function DiffSectionHeader({
         <span
           role="button"
           tabIndex={0}
-          className="flex min-w-0 flex-1 cursor-copy overflow-hidden hover:underline"
+          className="flex min-w-0 cursor-copy overflow-hidden hover:underline"
           onMouseDown={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -80,14 +83,20 @@ export function DiffSectionHeader({
           <span className="path-display-prefix">{displayPath.prefix}</span>
           <span className="path-display-file">{displayPath.fileName}</span>
         </span>
-        <span className="flex shrink-0 items-center">
+        <span className="ml-auto flex shrink-0 items-center">
           {dirty && <span className="font-medium ml-1">M</span>}
-          {(added > 0 || removed > 0) && (
+          {hasLineCounts && (
             <span className="diff-section-header-counts tabular-nums ml-2">
-              {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
-              {added > 0 && removed > 0 && <span> </span>}
-              {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              <span aria-hidden="true">
+                {added > 0 && <span className="text-green-600 dark:text-green-500">+{added}</span>}
+                {added > 0 && removed > 0 && <span> </span>}
+                {removed > 0 && <span className="text-red-500">-{removed}</span>}
+              </span>
             </span>
+          )}
+          {/* Outside the counts so a narrow header's display:none cannot drop it from the a11y tree. */}
+          {hasLineCounts && (
+            <span className="sr-only">{formatDiffLineCountsLabel(added, removed, t)}</span>
           )}
         </span>
       </span>
@@ -133,11 +142,10 @@ export function DiffSectionHeader({
             onToggle()
           }}
         >
-          {collapsed ? (
-            <ChevronRight aria-hidden className="size-3.5 shrink-0" />
-          ) : (
-            <ChevronDown aria-hidden className="size-3.5 shrink-0" />
-          )}
+          <ChevronDown
+            aria-hidden
+            className={cn('size-3.5 shrink-0 transition-transform', collapsed && '-rotate-90')}
+          />
         </button>
       </div>
     </div>

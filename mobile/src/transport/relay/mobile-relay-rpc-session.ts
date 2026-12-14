@@ -5,9 +5,13 @@ import {
 } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { MobileRelayE2eeLink } from '../encryption/mobile-relay-e2ee-link'
+import { RelayE2eeLink } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import {
+  createMobileRelayClientPlatform,
+  MOBILE_RELAY_CLIENT_PLATFORM
+} from '../encryption/mobile-relay-client-platform'
 import { MobileRelayRpcStreams } from './mobile-relay-rpc-streams'
-import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import {
@@ -16,12 +20,14 @@ import {
   type RpcRequestFrame
 } from '../rpc/rpc-envelope-fields'
 import { openRpcRequestBudget, resolvePostConnectRequestTimeout } from '../rpc/rpc-request-budget'
-import { isRpcResponse } from '../rpc/rpc-response-shape'
+import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import { RelayDialStageTracker } from './relay-dial-stage'
 import { RelayPendingRequests } from './relay-pending-requests'
 import { MobileRelayConnectWaiters } from './mobile-relay-connect-waiters'
-import { DECISIVE_PROBE_TIMEOUT_MS } from '../rpc/rpc-session-liveness-watchdog'
-import { createMobileRelayLivenessWatchdog } from './mobile-relay-liveness-watchdog'
+import {
+  createMobileRelayLivenessWatchdog,
+  probeRelayOnForeground
+} from './mobile-relay-liveness-watchdog'
 import { createMobileRelayResumeConfirmationTracker } from './mobile-relay-resume-confirmation'
 import type { RelayHostCloseReason } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 
@@ -78,14 +84,15 @@ export function connectMobileRelayRpcSession(args: {
 
   const keyAuth = args.prepareDeviceKeyAuth?.(true)
 
-  const link = new MobileRelayE2eeLink({
+  const link = new RelayE2eeLink({
+    platform: args.createSocket
+      ? createMobileRelayClientPlatform(args.createSocket)
+      : MOBILE_RELAY_CLIENT_PLATFORM,
     endpoint: args.relay,
     credential: args.resumeToken,
     expectedCredentialKind: 'resume',
-    deviceToken: args.deviceToken,
-    authCredential: keyAuth?.authCredential,
+    authCredential: keyAuth?.authCredential ?? { kind: 'token', deviceToken: args.deviceToken },
     desktopPublicKeyB64: args.desktopPublicKeyB64,
-    createSocket: args.createSocket,
     onHostCloseReason: args.onHostCloseReason,
     onOpen: () => dialStage.advance('awaiting-hello'),
     onHello: (hello) => {
@@ -123,7 +130,7 @@ export function connectMobileRelayRpcSession(args: {
       streams.handleBinary(plaintext)
     },
     onError: (error) => {
-      if (error instanceof MobileE2EEAuthenticationError) {
+      if (error instanceof PairedE2EEAuthenticationError) {
         const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
         if (disposition === 'fallback-to-token') {
           fail(new Error('E2EE device key rejected; falling back to bearer token'))
@@ -170,34 +177,21 @@ export function connectMobileRelayRpcSession(args: {
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
     getTranscriptHashB64: () => link.getTranscriptHashB64(),
     isDeviceKeyAuthenticated: () => link.isDeviceKeyAuthenticated(),
-    onInbound: (listener) => (
-      inboundListeners.add(listener),
-      () => inboundListeners.delete(listener)
-    ),
-    onStateChange: (listener) => (
-      stateListeners.add(listener),
-      () => stateListeners.delete(listener)
-    ),
+    getAuthenticatedDeviceKeyId: () =>
+      link.isDeviceKeyAuthenticated() ? (keyAuth?.deviceKeyId ?? null) : null,
+    onInbound: (listener) => subscribeToSet(inboundListeners, listener),
+    onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
-      if (state !== 'connected') {
-        return
+      if (state === 'connected') {
+        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason)
       }
-      if (reason === 'app-resume') {
-        livenessWatchdog.probeAfterBackground(livenessIdentity)
-        return
-      }
-      livenessWatchdog.probeNow(
-        livenessIdentity,
-        reason === 'network-change' ? DECISIVE_PROBE_TIMEOUT_MS : null
-      )
     },
     close() {
       connectWaiters.releaseAll()
-      if (closed) {
-        return
+      if (!closed) {
+        teardownSession(new Error('Client closed'))
+        publishState('disconnected')
       }
-      teardownSession(new Error('Client closed'))
-      publishState('disconnected')
     },
     getDialStage: () => dialStage.getDialStage(),
     onDialStageChange: (listener) => dialStage.onDialStageChange(listener),
@@ -225,17 +219,21 @@ export function connectMobileRelayRpcSession(args: {
   }
   return client
 
+  function subscribeToSet<T>(set: Set<T>, listener: T): () => void {
+    set.add(listener)
+    return () => set.delete(listener)
+  }
+
   function noteInbound(): void {
     livenessWatchdog.noteAuthenticatedInbound(livenessIdentity)
     inboundListeners.forEach((listener) => listener())
   }
 
   function publishState(next: ConnectionState): void {
-    if (state === next) {
-      return
+    if (state !== next) {
+      state = next
+      stateListeners.forEach((listener) => listener(next))
     }
-    state = next
-    stateListeners.forEach((listener) => listener(next))
   }
 
   function sendRpc(
@@ -305,11 +303,10 @@ export function connectMobileRelayRpcSession(args: {
   }
 
   function fail(error: Error): void {
-    if (closed) {
-      return
+    if (!closed) {
+      failure = error
+      teardownSession(error)
+      publishState(error instanceof PairedE2EEAuthenticationError ? 'auth-failed' : 'disconnected')
     }
-    failure = error
-    teardownSession(error)
-    publishState(error instanceof MobileE2EEAuthenticationError ? 'auth-failed' : 'disconnected')
   }
 }

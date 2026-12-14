@@ -5,7 +5,8 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredChatTabConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { structuredChatDisplayName } from '../../../../../../shared/agent-session/view/structured-chat-row-name'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { buildAgentSessionContinuationPrompt } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
@@ -75,7 +76,7 @@ export function useNativeChatHandOff({
       ? structuredChatTabById(state.unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
       : undefined
   )
-  const conversationName = useStructuredChatTabConversationName(chatTab)
+  const chatNaming = useStructuredChatTabNaming(chatTab)
   const currentAttempt = attempt === active.current && attempt?.key === intentKey ? attempt : null
   const request = currentAttempt?.phase === 'prepared' ? currentAttempt.request : null
   // The dialog launches in the chat's workspace, so it must be the same host the chat runs on.
@@ -135,7 +136,13 @@ export function useNativeChatHandOff({
     const source = {
       sourceKind: 'chat' as const,
       sourceAgent: pane.agent,
-      sourceTitle: chatTab?.customLabel?.trim() || conversationName || chatTab?.label,
+      sourceTitle:
+        structuredChatDisplayName(
+          chatTab?.customLabel,
+          chatNaming.name,
+          chatTab?.label ?? '',
+          chatNaming.userNamed ? 'user' : undefined
+        ) || undefined,
       // The folder the chat runs in, which its transcript's relative paths name.
       sourceWorkingDirectory: directory.pathBase ?? directory.worktreePath,
       transcriptPath,
@@ -178,7 +185,7 @@ export function useNativeChatHandOff({
     pane.sessionId,
     pane.target,
     chatTab,
-    conversationName,
+    chatNaming,
     messages
   ])
   const open = useCallback(() => {

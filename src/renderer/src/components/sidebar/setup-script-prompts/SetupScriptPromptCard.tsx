@@ -27,6 +27,7 @@ import {
 } from './setup-script-prompt-render-state'
 import { useSetupScriptPromptRevalidation } from './useSetupScriptPromptRevalidation'
 import { useSetupScriptPromptInspection } from './useSetupScriptPromptInspection'
+import { invalidateCachedSetupScriptPromptState } from './setup-script-prompt-inspection-cache'
 import { useRenderedSetupScriptPromptState } from './useRenderedSetupScriptPromptState'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,6 +36,7 @@ import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const SetupScriptPromptCardShell = lazy(() =>
   import('./SetupScriptPromptCardShell').then((module) => ({
@@ -51,12 +53,12 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorktree = useWorktreeById(activeWorktreeId)
   const settings = useAppStore((s) => s.settings)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
+  const updateRepo = appStoreActions.updateRepo
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
   const dismissedRepoIds = useAppStore((s) => s.setupScriptPromptDismissedRepoIds)
-  const dismissSetupScriptPrompt = useAppStore((s) => s.dismissSetupScriptPrompt)
+  const dismissSetupScriptPrompt = appStoreActions.dismissSetupScriptPrompt
   const [promptState, setPromptState] = useState<SetupScriptPromptState | null>(null)
   const [setupDraftEdit, setSetupDraftEdit] = useState<SetupScriptDraftEdit | null>(null)
   const [importingRepoHostIdentity, setImportingRepoHostIdentity] = useState<string | null>(null)
@@ -242,6 +244,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
                 editedBeforeSave
               })
             )
+            invalidateCachedSetupScriptPromptState(importedRepoHostIdentity)
             if (actionPrefix === 'save_detected_setup') {
               if (mountedRef.current) {
                 setPromptState((current) =>

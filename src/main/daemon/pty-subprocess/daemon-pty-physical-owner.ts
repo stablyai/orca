@@ -79,7 +79,7 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
       return
     }
     // Re-request the owned job even after a native close; neither request proves exit.
-    terminatePtyJob(proc)
+    void Promise.resolve(terminatePtyJob(proc)).catch(() => {})
     kill()
   }
 

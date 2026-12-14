@@ -1,6 +1,9 @@
 import { serialize } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { UtilityWorkerRelayBudget } from './utility-worker-relay-budget'
+import {
+  UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
+  UtilityWorkerRelayBudget
+} from './utility-worker-relay-budget'
 import type {
   UtilityWorkerHostRequest,
   UtilityWorkerPortEvent
@@ -132,6 +135,140 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
     budget.ackBatch([fullSeq])
     expect(relayed).toHaveLength(totalReplies + 2)
   })
+
+  it('meters per-worker budgets independently from unbudgeted siblings and expires missed acks', () => {
+    vi.useFakeTimers()
+    try {
+      let nowMs = 0
+      const relayed: { id: number; bytes: number; seq: number | undefined }[] = []
+      const expired: number[] = []
+      const budget = new UtilityWorkerRelayBudget(
+        (id, bytes, seq) => relayed.push({ id, bytes: bytes.byteLength, seq }),
+        (id) => expired.push(id),
+        () => nowMs
+      )
+
+      budget.setWorkerLimit(1, 128)
+      budget.setWorkerLimit(3, 128)
+
+      // Worker 1 fills its own 128 B budget; its second reply waits for an ack.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      expect(relayed).toEqual([{ id: 1, bytes: 128, seq: 1 }])
+
+      // Unbudgeted sibling worker 2 relays immediately without a seq/ack cycle.
+      budget.offer(2, new Uint8Array(512))
+      budget.offer(2, new Uint8Array(512))
+      expect(relayed.slice(1)).toEqual([
+        { id: 2, bytes: 512, seq: undefined },
+        { id: 2, bytes: 512, seq: undefined }
+      ])
+
+      // Another per-worker budgeted sibling (worker 3) is not blocked behind worker 1.
+      budget.offer(3, new Uint8Array(64))
+      budget.offer(3, new Uint8Array(64))
+      expect(relayed.slice(3)).toEqual([
+        { id: 3, bytes: 64, seq: 2 },
+        { id: 3, bytes: 64, seq: 3 }
+      ])
+
+      // Acking worker 1 releases its held reply; acking both returns worker 1 to 0 outstanding.
+      budget.ack(1)
+      expect(relayed.at(-1)).toEqual({ id: 1, bytes: 64, seq: 4 })
+      budget.ackBatch([4, 2, 3])
+
+      // Missed-ack path: worker 1 fills its budget and never gets acked; hold limit expires it
+      // and flushes its follower without affecting unbudgeted worker 2.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      let exitedAfterDrop = false
+      budget.after(1, () => {
+        exitedAfterDrop = true
+      })
+      nowMs = UTILITY_WORKER_RELAY_HOLD_LIMIT_MS
+      vi.advanceTimersByTime(UTILITY_WORKER_RELAY_HOLD_LIMIT_MS)
+      expect(expired).toEqual([1])
+      expect(exitedAfterDrop).toBe(true)
+
+      budget.offer(2, new Uint8Array(256))
+      expect(relayed.at(-1)).toEqual({ id: 2, bytes: 256, seq: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps saturated per-worker admission linear across Q and 10Q and drains every reply in exact FIFO order', () => {
+    const measureDistinctBlockedWorkers = (workerCount: number) => {
+      let byteLengthReads = 0
+      class TrackedBytes extends Uint8Array {
+        override get byteLength(): number {
+          byteLengthReads += 1
+          return super.byteLength
+        }
+      }
+      const budget = new UtilityWorkerRelayBudget(
+        () => {},
+        () => {}
+      )
+      for (let id = 1; id <= workerCount; id += 1) {
+        budget.setWorkerLimit(id, 128)
+        budget.offer(id, new Uint8Array(128))
+      }
+      byteLengthReads = 0
+      for (let id = 1; id <= workerCount; id += 1) {
+        budget.offer(id, new TrackedBytes(64))
+      }
+      return byteLengthReads
+    }
+
+    // Per-worker queues check only the offered worker's head once (O(1)/offer vs O(Q^2) shared scan).
+    expect(measureDistinctBlockedWorkers(50)).toBe(50)
+    expect(measureDistinctBlockedWorkers(500)).toBe(500)
+
+    const verifySameWorkerFifo = (count: number) => {
+      const relayed: { id: number; tag: number; seq: number | undefined }[] = []
+      const budget = new UtilityWorkerRelayBudget(
+        (id, bytes, seq) => relayed.push({ id, tag: bytes[0] ?? 0, seq }),
+        () => {}
+      )
+      budget.setWorkerLimit(1, 128)
+      budget.setWorkerLimit(3, 128)
+
+      // Fill worker 1's 128 B credit so subsequent same-worker offers stay blocked.
+      budget.offer(1, new Uint8Array(128))
+      const expectedTags: number[] = []
+      for (let i = 1; i <= count; i += 1) {
+        const tag = i % 251
+        expectedTags.push(tag)
+        const payload = new Uint8Array(64)
+        payload[0] = tag
+        budget.offer(1, payload)
+      }
+
+      // Sibling worker 3 and unbudgeted worker 2 still make immediate progress.
+      budget.offer(2, new Uint8Array([99]))
+      budget.offer(3, new Uint8Array([77]))
+      expect(relayed[1]).toEqual({ id: 2, tag: 99, seq: undefined })
+      expect(relayed[2]).toEqual({ id: 3, tag: 77, seq: 2 })
+
+      // Partially drain all but the final blocked reply, then ack to finish draining in exact FIFO order.
+      const drainedTags: number[] = []
+      let cursor = 0
+      while (cursor < relayed.length) {
+        const item = relayed[cursor++]!
+        if (item.id === 1 && item.seq !== undefined) {
+          if (cursor > 1) {
+            drainedTags.push(item.tag)
+          }
+          budget.ack(item.seq)
+        }
+      }
+      expect(drainedTags).toEqual(expectedTags)
+    }
+
+    verifySameWorkerFifo(50)
+    verifySameWorkerFifo(500)
+  })
 })
 
 describe('UtilityWorkerHost batched acks', () => {
@@ -223,5 +360,74 @@ describe('UtilityWorkerHost batched acks', () => {
     const terminated = worker2.terminate()
     port1b.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
     await terminated
+  })
+
+  it('forwards per-spawn relayBudgetBytes on an unbudgeted host without setting a host-wide limit', async () => {
+    const host = new UtilityWorkerHost(
+      'test-heavy',
+      () => '/tmp/host-entry.js',
+      () => {
+        throw new Error('should not fall back in-process')
+      }
+    )
+
+    const catalog = host.spawn({
+      filename: '/tmp/worktree-catalog-worker-entry.js',
+      name: 'orca-worktree-catalog',
+      relayBudgetBytes: 32 * 2 ** 20
+    })
+    const scan = host.spawn({
+      filename: '/tmp/workspace-space-scan-worker-entry.js',
+      name: 'orca-workspace-space-scan'
+    })
+    const child = electronMock.children[0]!
+    const { port1: catalogPort } = electronMock.portPairs[0]!
+    const { port1: scanPort } = electronMock.portPairs[1]!
+
+    child.emit('message', { type: 'ready' })
+    expect(child.posted.filter((msg) => msg.type === 'budget')).toEqual([])
+    const spawns = child.posted.filter((msg) => msg.type === 'spawn')
+    expect(spawns).toHaveLength(2)
+    expect(spawns[0]).toMatchObject({
+      name: 'orca-worktree-catalog',
+      relayBudgetBytes: 32 * 2 ** 20
+    })
+    expect(spawns[1]).toMatchObject({ name: 'orca-workspace-space-scan' })
+    expect(spawns[1]?.relayBudgetBytes).toBeUndefined()
+
+    const catalogReleases: (() => void)[] = []
+    catalog.on('message', (_msg: unknown, release?: () => void) => {
+      if (release) {
+        catalogReleases.push(release)
+      }
+    })
+    const scanReleases: ((() => void) | undefined)[] = []
+    scan.on('message', (_msg: unknown, release?: () => void) => {
+      scanReleases.push(release)
+    })
+
+    catalogPort.postMessage({
+      type: 'message',
+      bytes: serialize({ ok: 'catalog' }),
+      more: false,
+      seq: 1
+    } satisfies UtilityWorkerPortEvent)
+    scanPort.postMessage({
+      type: 'message',
+      bytes: serialize({ ok: 'scan' }),
+      more: false
+    } satisfies UtilityWorkerPortEvent)
+
+    expect(catalogReleases).toHaveLength(1)
+    expect(scanReleases).toEqual([undefined])
+    catalogReleases[0]!()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(child.posted.filter((msg) => msg.type === 'ack')).toEqual([{ type: 'ack', seqs: [1] }])
+
+    const doneCatalog = catalog.terminate()
+    const doneScan = scan.terminate()
+    catalogPort.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
+    scanPort.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
+    await Promise.all([doneCatalog, doneScan])
   })
 })

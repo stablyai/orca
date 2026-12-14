@@ -1,9 +1,11 @@
+import { SettingsBackButton } from '../navigation/SettingsBackButton'
 import type React from 'react'
 import { createContext, useContext } from 'react'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { SettingsSectionSearchProvider } from './settings-section-search-context'
 
 // Share active section through context to avoid threading it through every section call.
 const ActiveSettingsSectionContext = createContext<string | null>(null)
@@ -12,12 +14,13 @@ export const ActiveSettingsSectionProvider = ActiveSettingsSectionContext.Provid
 
 type SettingsSectionProps = {
   id: string
-  title: string
-  description: React.ReactNode
+  title: React.ReactNode
+  description?: React.ReactNode
   searchEntries?: SettingsSearchEntry[]
   children?: React.ReactNode
   className?: string
   bodyClassName?: string
+  back?: React.ComponentProps<typeof SettingsBackButton>
   badge?: string
   badgeAccessory?: React.ReactNode
   forceVisible?: boolean
@@ -41,6 +44,7 @@ export function SettingsSection({
   children,
   className,
   bodyClassName,
+  back,
   badge,
   badgeAccessory,
   forceVisible = false,
@@ -65,6 +69,20 @@ export function SettingsSection({
     }
   }
 
+  const heading = (
+    <h2
+      className={cn(
+        'flex min-w-0 flex-wrap items-center gap-2 text-2xl font-semibold leading-tight wrap-anywhere text-foreground',
+        fullWidthDescriptionOnNarrow &&
+          '@max-lg/settings-section:text-xl @max-xs/settings-section:text-settings-heading @max-[14rem]/settings-section:text-sm wrap-anywhere'
+      )}
+      onClick={onTitleClick}
+    >
+      {title}
+      {badge ? <span className="text-2xs font-normal text-muted-foreground">{badge}</span> : null}
+      {badgeAccessory}
+    </h2>
+  )
   return (
     <section
       id={id}
@@ -78,7 +96,8 @@ export function SettingsSection({
       <div
         hidden={hideHeader}
         className={cn(
-          'flex items-start justify-between gap-4 border-b border-border/60 pb-5',
+          // Spacing alone sets the page header off; it sits farther from the body than groups sit apart.
+          'flex flex-wrap items-start justify-between gap-x-4 gap-y-3',
           fullWidthDescriptionOnNarrow &&
             '@max-lg/settings-section:grid @max-lg/settings-section:grid-cols-[minmax(0,1fr)_auto] @max-lg/settings-section:gap-2 @max-xs/settings-section:gap-x-1'
         )}
@@ -86,39 +105,36 @@ export function SettingsSection({
         <div
           className={cn(
             'min-w-0 flex-1',
+            headerAction && 'basis-56',
             fullWidthDescriptionOnNarrow
-              ? '@max-lg/settings-section:contents @lg/settings-section:space-y-2'
-              : 'space-y-2'
+              ? '@max-lg/settings-section:contents @lg/settings-section:space-y-1'
+              : 'space-y-1'
           )}
         >
-          <h2
-            className={cn(
-              'flex flex-wrap items-center gap-2 text-2xl font-semibold leading-tight text-foreground',
-              fullWidthDescriptionOnNarrow &&
-                '@max-lg/settings-section:text-xl @max-xs/settings-section:text-settings-heading @max-[14rem]/settings-section:text-sm wrap-anywhere'
-            )}
-            onClick={onTitleClick}
-          >
-            {title}
-            {badge ? (
-              <span className="text-2xs font-normal text-muted-foreground">{badge}</span>
-            ) : null}
-            {badgeAccessory}
-          </h2>
-          <p
-            className={cn(
-              'max-w-3xl text-sm leading-6 text-muted-foreground',
-              fullWidthDescriptionOnNarrow &&
-                '@max-lg/settings-section:col-span-2 @max-lg/settings-section:row-start-2 @max-xs/settings-section:truncate @max-xs/settings-section:text-settings-detail'
-            )}
-          >
-            {description}
-          </p>
+          {back ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <SettingsBackButton {...back} />
+              {heading}
+            </div>
+          ) : (
+            heading
+          )}
+          {description ? (
+            <p
+              className={cn(
+                'max-w-3xl text-sm leading-5 wrap-anywhere text-muted-foreground',
+                fullWidthDescriptionOnNarrow &&
+                  '@max-lg/settings-section:col-span-2 @max-lg/settings-section:row-start-2 @max-xs/settings-section:text-settings-detail'
+              )}
+            >
+              {description}
+            </p>
+          ) : null}
         </div>
         {headerAction ? (
           <div
             className={cn(
-              'shrink-0',
+              'max-w-full shrink-0',
               fullWidthDescriptionOnNarrow &&
                 '@max-lg/settings-section:col-start-2 @max-lg/settings-section:row-start-1'
             )}
@@ -128,7 +144,11 @@ export function SettingsSection({
         ) : null}
       </div>
       {/* Panes are built from SettingsGroup cards; the body draws no card of its own. */}
-      <div className={cn('flex flex-col gap-8', bodyClassName)}>{children}</div>
+      <div className={cn('flex flex-col gap-10', bodyClassName)}>
+        <SettingsSectionSearchProvider entries={searchEntries}>
+          {children}
+        </SettingsSectionSearchProvider>
+      </div>
     </section>
   )
 }

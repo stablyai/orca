@@ -10,8 +10,8 @@ import {
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 import { findRegisteredTerminalTab } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { addParkedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
@@ -40,6 +40,8 @@ export function appendParkedTerminalTabsToGraph(
   for (const { worktreeId, tab } of candidateTabs) {
     const layout = state.terminalLayoutsByTabId[tab.id]
     if (
+      // A viewed teammate's terminals are theirs: this window publishes none of them.
+      isPersonWorkspaceKey(worktreeId) ||
       findRegisteredTerminalTab(tab.id, worktreeId) !== null ||
       isWebOnlyMirroredTerminalTab(tab, layout)
     ) {
@@ -59,8 +61,8 @@ export function appendParkedTerminalTabsToGraph(
     if (liveLeaves.length === 0) {
       continue
     }
-    // Switch point: main lists this workspace's panes; the window says only which it parks.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
+    // Main lists this workspace's panes; the window says only which it parks.
+    if (mainListsWorkspaceTerminals(state, worktreeId)) {
       addParkedPanes(graph, tab.id, liveLeaves, state)
       continue
     }

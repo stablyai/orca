@@ -4,6 +4,7 @@ import {
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
@@ -131,6 +132,43 @@ export function* sqlJournalStatusItems(
       params.push(selection.turnItemId)
       ascending = true
       break
+    case 'reply-boundaries': {
+      // Bound journal_items_kind strictly to this turn even when a newer command turn (e.g. /compact) followed.
+      const turnOrdinal =
+        selection.afterOrdinal ??
+        Number(
+          scope.db
+            .prepare(
+              'SELECT ordinal FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
+            )
+            .get(...scope.prefix, selection.turnItemId)?.ordinal
+        )
+      if (!Number.isFinite(turnOrdinal)) {
+        return
+      }
+      predicates.push(
+        "root=1 AND kind='status' AND turn_item_id=?",
+        `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.provider') END)=?`,
+        `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)=?`,
+        'ordinal>=?',
+        'ordinal<=?',
+        '(sequence,sequence_index,ordinal)<(?,?,?)'
+      )
+      params.push(
+        selection.turnItemId,
+        AGENT_SESSION_REPLY_BOUNDARY_FRAME.provider,
+        AGENT_SESSION_REPLY_BOUNDARY_FRAME.kind,
+        turnOrdinal,
+        selection.before.ordinal,
+        selection.before.sequence,
+        selection.before.sequenceIndex,
+        selection.before.ordinal
+      )
+      indexedBy = 'INDEXED BY journal_items_kind'
+      // Most turns carry zero or one reply boundary; start with a 1-row page.
+      limit = 1
+      break
+    }
     case 'tools':
       predicates.push(
         selection.running
@@ -174,7 +212,12 @@ export function* sqlJournalStatusItems(
   if (maxRows !== undefined) {
     limit = Math.min(1, maxRows)
   }
-  const columns = raw ? ['sequence', 'ordinal'] : ['sequence', 'sequence_index', 'ordinal']
+  const columns =
+    selection.kind === 'reply-boundaries'
+      ? ['ordinal']
+      : raw
+        ? ['sequence', 'ordinal']
+        : ['sequence', 'sequence_index', 'ordinal']
   const order = columns.map((column) => `${column} ${ascending ? 'ASC' : 'DESC'}`).join(',')
   let after: number[] | undefined
   let fetched = 0

@@ -55,7 +55,7 @@ export function SettingsGroup({
       data-settings-group-card=""
       className={cn(
         // Search can filter out every row; hide the empty card but keep the header and its action.
-        'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs has-[>[data-settings-group-body]:empty]:hidden',
+        'overflow-hidden rounded-xl border border-border bg-card shadow-xs has-[>[data-settings-group-body]:empty]:hidden',
         SETTINGS_GROUP_INSET_CLASS,
         bodyClassName
       )}
@@ -93,14 +93,14 @@ export function SettingsGroupHeader({
   return (
     <div
       className={cn(
-        'flex items-end justify-between gap-3 px-1',
+        'flex items-end justify-between gap-3',
         wrapAction && 'flex-wrap gap-y-2',
         className
       )}
       onClick={onClick}
     >
       <div className={cn('min-w-0 space-y-1', wrapAction && 'min-w-[min(15rem,100%)] flex-1')}>
-        <h3 data-settings-group-heading="" className="text-base font-semibold leading-tight">
+        <h3 data-settings-group-heading="" className="text-settings-heading font-semibold">
           {title}
         </h3>
         {description ? (

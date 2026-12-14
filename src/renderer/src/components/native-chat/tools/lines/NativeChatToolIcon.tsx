@@ -35,7 +35,8 @@ const NATIVE_CHAT_TOOL_GLYPHS: Record<NativeChatToolIconName, LucideIcon> = {
   brain: Brain
 }
 
-/** Use the same fixed glyph slot for known and unknown categories to align rows. */
+/** Use the same fixed glyph slot for known and unknown categories to align rows: the transcript's
+ *  14px icon column, with the row's words 6px after it. */
 function NativeChatGlyphSlot({
   glyph: Glyph,
   className
@@ -44,7 +45,7 @@ function NativeChatGlyphSlot({
   className?: string
 }): React.JSX.Element {
   return (
-    <span className={cn('flex size-4 shrink-0 items-center justify-center', className)}>
+    <span className={cn('flex size-3.5 shrink-0 items-center justify-center', className)}>
       <Glyph aria-hidden className="size-3.5" />
     </span>
   )

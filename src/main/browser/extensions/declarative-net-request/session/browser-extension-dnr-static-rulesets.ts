@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 import {
   buildDnrRulesetInSlices,
   type DnrInvalidRulePolicy
@@ -144,7 +145,7 @@ async function loadStaticRuleset(
   if (!file) {
     return null
   }
-  const rules: unknown = JSON.parse(await readFile(file, 'utf8'))
+  const rules = parseJsonWithoutByteOrderMark(await readFile(file, 'utf8'))
   if (!Array.isArray(rules)) {
     return null
   }
