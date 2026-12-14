@@ -56,6 +56,10 @@ export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
   private readonly mutations: HostAccountMutationQueue
   readonly accountMutationIdle = () => this.mutations.idle()
+  private selectionRevision = 0
+  readonly getSelectionRevision = (): number => this.selectionRevision
+  readonly runAccountMutation = <T>(operation: () => Promise<T>): Promise<T> =>
+    this.serializeMutation(operation)
 
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
     return this.mutations.person(operation)
@@ -241,17 +245,20 @@ export class CodexAccountService {
     }
   }
 
-  async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId))
+  selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
+    return this.selectAccountForTarget(accountId)
   }
 
-  async selectAccountForTarget(
+  selectAccountForTarget(
     accountId: string | null,
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId, target))
+    return this.serializeMutation(async () => {
+      const state = await this.selection.select(accountId, target)
+      this.selectionRevision += 1
+      return state
+    })
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
