@@ -61,6 +61,7 @@ export function sameWslMoveOrchestratorRecord(
     JSON.stringify(a.retakeAutomations) === JSON.stringify(b.retakeAutomations) &&
     JSON.stringify(a.notice) === JSON.stringify(b.notice) &&
     a.toldOf === b.toldOf &&
+    JSON.stringify(a.toldSkipped) === JSON.stringify(b.toldSkipped) &&
     // A Retry that only clears the answer is a change: the answer gates automatic moves.
     JSON.stringify(a.answer) === JSON.stringify(b.answer) &&
     JSON.stringify(a.state) === JSON.stringify(b.state)
@@ -83,8 +84,15 @@ export function wslMoveStepRecordChanged(
     newDistroProjects: _current,
     notice: _currentNotice,
     toldOf: _currentTold,
+    toldSkipped: _currentSkipped,
     ...stepCurrent
   } = current
-  const { newDistroProjects: _seen, notice: _seenNotice, toldOf: _seenTold, ...stepSeen } = seen
+  const {
+    newDistroProjects: _seen,
+    notice: _seenNotice,
+    toldOf: _seenTold,
+    toldSkipped: _seenSkipped,
+    ...stepSeen
+  } = seen
   return !sameWslMoveOrchestratorRecord(stepCurrent, stepSeen)
 }

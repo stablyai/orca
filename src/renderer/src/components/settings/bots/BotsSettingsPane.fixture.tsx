@@ -40,7 +40,10 @@ export const withWorkspaceCleanup = defineFixture({
   store: { settings: getDefaultSettings('/Users/test') },
   setup: () =>
     stubBots([], undefined, {
-      results: { 'workspaceCleanup.preview': { evaluatedAt: 0, rows: [] } }
+      results: {
+        'pairedServerAsks.servers': { servers: [] },
+        'workspaceCleanup.preview': { evaluatedAt: 0, rows: [] }
+      }
     }),
   interact: (frame) => {
     for (const group of frame.querySelectorAll<HTMLButtonElement>(

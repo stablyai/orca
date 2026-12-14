@@ -146,7 +146,7 @@ export function SidebarBotsSection({
   const showSectionBar = !tabScoped
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
-  const searchOpen = search.open
+  const { open: searchOpen, endForReveal } = search
   const { selectedEntryKeys, selectionForEntry } = useBotSidebarSelection({
     entries: visibleEntries,
     activeWorkspaceId: activeBotMatchWorkspaceId,
@@ -179,24 +179,19 @@ export function SidebarBotsSection({
   const listShown = !collapsed && treeRows.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
-  const reveal = useBotsSidebarReveal(
-    listRef,
-    listShown,
-    savedEntries,
-    search.endForReveal,
-    windowScoped
-  )
+  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, endForReveal, windowScoped)
   useBotsKeyboardCyclePublication({ entries: visibleEntries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = useBotsActiveHome(
     activeBotMatchWorkspaceId,
     visibleEntries
   )
-  const handleRenameFromPreview = useCallback(
+  const handleRenameEntry = useCallback(
     (entryKey: string) => {
+      endForReveal()
       setPendingRenameKey(entryKey)
       unfoldBotSidebarEntry(entryKey, undefined, !windowScoped)
     },
-    [windowScoped]
+    [endForReveal, windowScoped]
   )
   const handleNewFolder = useCallback((entryKeys: readonly string[]) => {
     setFolderDialog({ type: 'moveEntriesToNewFolder', entryKeys })
@@ -241,7 +236,7 @@ export function SidebarBotsSection({
           searchOpen={searchOpen}
           facts={facts}
           onOpenBot={onOpenBot}
-          onRenameBot={handleRenameFromPreview}
+          onRenameBot={handleRenameEntry}
           hasEntries={hasEntries}
           savedEntries={savedEntries}
           searchButtonRef={search.buttonRef}
@@ -266,16 +261,14 @@ export function SidebarBotsSection({
       ) : null}
       {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
       <BotSidebarSearchHost
-        open={searchOpen}
-        regionRef={search.regionRef}
+        search={search}
         fillHeight={windowScoped}
         panel={{
           entries,
           allEntries: savedEntries,
           bots,
-          onSelect: search.select,
-          onSupersede: search.supersede,
-          onCancel: search.cancel
+          onRenameEntry: handleRenameEntry,
+          onManageGroupMembers: setEditingGroup
         }}
       >
         <BotsRevealProvider value={reveal}>
@@ -297,7 +290,11 @@ export function SidebarBotsSection({
                 {t('bots.options.noneMatch', 'No bots match these filters.')}
               </div>
             ) : null}
-            {!collapsed && treeRows.length === 0 && !hasRequests && knownNoBot ? (
+            {!collapsed &&
+            treeRows.length === 0 &&
+            unresolvedClaims.length === 0 &&
+            !hasRequests &&
+            knownNoBot ? (
               <SidebarBotsEmptyState onNewBot={openNewBot} />
             ) : null}
             {listShown ? (

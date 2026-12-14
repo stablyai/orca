@@ -187,6 +187,8 @@ export function BotSidebarTreeEntry({
             onDelete={() => onDeleteGroup(group)}
             dragHandle={drag?.onPointerDown !== undefined}
             onNewFolder={onNewFolder}
+            beginRename={pendingRenameKey === entry.id}
+            onBeginRenameConsumed={() => onRenameConsumed(entry.id)}
             selection={selection}
           />
         </BotSidebarDragFrame>
