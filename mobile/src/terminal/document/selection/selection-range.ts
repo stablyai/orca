@@ -1,6 +1,6 @@
 import { getLineText } from '../viewport/cell-geometry'
 import type { TerminalDocumentScope, TerminalDocumentSelection } from '../document-scope'
-import type { TerminalDocumentLine } from '../document-terminal-shape'
+import type { TerminalDocumentBuffer, TerminalDocumentLine } from '../document-terminal-shape'
 import { isTerminalWordSeparator } from '../../../../../src/shared/terminal/input/terminal-word-separator'
 
 // Match xterm double-click: a space grows over spaces, anything else over non-separators.
@@ -45,12 +45,14 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
 }
 
 function wordCellRange(
-  line: TerminalDocumentLine | undefined,
+  buffer: TerminalDocumentBuffer | undefined,
   col: number,
+  row: number,
   cols: number,
   separators: string
-) {
-  const units = line && selectionUnits(line, cols)
+): TerminalSelectionRange | null {
+  const unitsOf = (line: TerminalDocumentLine | undefined) => line && selectionUnits(line, cols)
+  const units = unitsOf(buffer?.getLine(row))
   const index = units?.findIndex((unit) => unit.start <= col && col <= unit.end) ?? -1
   if (!units || index < 0) {
     return null
@@ -66,7 +68,39 @@ function wordCellRange(
   while (end + 1 < units.length && joins(units[end + 1])) {
     end++
   }
-  return { start: units[start].start, end: units[end].end }
+  const range = {
+    start: { col: units[start].start, row },
+    end: { col: units[end].end, row }
+  }
+  if (!buffer || pressed === ' ') {
+    return range
+  }
+  // As in xterm, a word that reaches the row's edge goes on over the wrapped rows.
+  while (start === 0 && buffer.getLine(range.start.row)?.isWrapped) {
+    const above = unitsOf(buffer.getLine(range.start.row - 1))
+    if (!above?.length || !joins(above[above.length - 1])) {
+      break
+    }
+    start = above.length - 1
+    while (start > 0 && joins(above[start - 1])) {
+      start--
+    }
+    range.start = { col: above[start].start, row: range.start.row - 1 }
+  }
+  let atRowEnd = end === units.length - 1
+  while (atRowEnd && buffer.getLine(range.end.row + 1)?.isWrapped) {
+    const below = unitsOf(buffer.getLine(range.end.row + 1))
+    if (!below?.length || !joins(below[0])) {
+      break
+    }
+    end = 0
+    while (end + 1 < below.length && joins(below[end + 1])) {
+      end++
+    }
+    atRowEnd = end === below.length - 1
+    range.end = { col: below[end].end, row: range.end.row + 1 }
+  }
+  return range
 }
 
 export type TerminalSelectionRange = {
@@ -77,15 +111,16 @@ export type TerminalSelectionRange = {
 export function seedWordSelection(scope: TerminalDocumentScope, col: number, absRow: number) {
   const separators = scope.wordSeparator
   const cells = wordCellRange(
-    scope.term?.buffer.active.getLine(absRow),
+    scope.term?.buffer.active,
     col,
+    absRow,
     scope.term?.cols ?? 0,
     separators
   )
   if (cells) {
     scope.sel = {
-      anchor: { col: cells.start, row: absRow },
-      focus: { col: cells.end, row: absRow },
+      anchor: cells.start,
+      focus: cells.end,
       activeHandle: null
     }
     applyXtermSelection(scope)
