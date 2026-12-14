@@ -128,16 +128,10 @@ export function createManagedDataSwitchAdapter(
       const savedCooldowns = settings.accountCooldowns?.[provider] ?? {}
       const recordStays = () => {
         if (Object.entries(limits).some(([p, until]) => until > (savedCooldowns[p] ?? 0))) {
-          const patch = nextAutomaticAccountSwitchState(
-            deps.settings(),
-            provider,
-            undefined,
-            0,
-            [],
-            now,
-            limits
+          const s = deps.settings()
+          deps.saveState(
+            nextAutomaticAccountSwitchState(s, provider, undefined, 0, [], now, limits)
           )
-          deps.saveState(patch)
         }
       }
       const cooldowns = { ...savedCooldowns }
@@ -191,8 +185,12 @@ export function createManagedDataSwitchAdapter(
       ) => marks.sharedOpenCodeSwitchResult(provider, list, dest, from, continueOn, staysOn)
       if (!trigger || !next) {
         recordStays()
+        const activeOk =
+          !paused.has(active.id) &&
+          active.signedOutAt === undefined &&
+          !((cooldowns[active.id] ?? 0) > now)
         const joined =
-          !onActive.length && stays.length
+          !onActive.length && stays.length && activeOk
             ? sharedResult(stays, active, labelOf(profiles.get(stays[0])!))
             : undefined
         if (joined) {
@@ -262,13 +260,17 @@ export function createManagedDataSwitchAdapter(
     hopAfterSignOut: async (id) => {
       const from = onward
       const settings = deps.settings()
-      const service = deps.service()
-      const state = service.list(provider)
-      const index = from ? state.accounts.findIndex((a) => a.id === from.to) : -1
       if (
         !from ||
         from.to.toLowerCase() !== id.toLowerCase() ||
-        automaticAccountSwitchAfter(settings, provider) === Infinity ||
+        automaticAccountSwitchAfter(settings, provider) === Infinity
+      ) {
+        return
+      }
+      const service = deps.service()
+      const state = service.list(provider)
+      const index = state.accounts.findIndex((a) => a.id === from.to)
+      if (
         index === -1 ||
         state.activeAccountId !== from.to ||
         from.hops >= Math.min(3, state.accounts.length - 1)

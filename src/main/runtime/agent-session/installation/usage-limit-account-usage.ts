@@ -22,7 +22,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
-import { withOpenCodeSavedAccounts } from '../../../managed-data-accounts/profile-sign-in-marks'
+import { withOpenCodeSavedAccounts } from '../../../managed-data-accounts/opencode-account-runtime'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 

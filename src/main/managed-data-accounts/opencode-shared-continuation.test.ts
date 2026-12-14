@@ -7,9 +7,13 @@ import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
 import { createManagedDataSwitchAdapter } from './automatic-managed-data-account-switch'
-import { claimOpenCodeProfileProcess } from './profile-sign-in-marks'
+import { claimOpenCodeProfileProcess } from './opencode-account-runtime'
 import { sharedOpenCodeDatabasePath } from './opencode-shared-store'
 import { ManagedDataAccountService } from './service'
+import {
+  environmentForStructuredOpenCodeAccountHome,
+  resolveStructuredOpenCodeAccountHome
+} from '../opencode/accounts/opencode-structured-account-home'
 import { sendUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-send'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -124,6 +128,19 @@ describe('shared OpenCode continuation and handover invariants', () => {
     expect(joined && 'movedTo' in joined ? joined.movedTo : undefined).toBe('Account B')
     expect(joined && 'handled' in joined ? joined.handled : undefined).toEqual([lateCut])
     expect(service.list('opencode').activeAccountId).toBe(B)
+
+    // Shared locator resolves to shared and refuses resume when no shared account is selected.
+    expect(resolveStructuredOpenCodeAccountHome({ managedAccounts: service })).toEqual({
+      kind: 'opencode',
+      locator: { kind: 'shared' }
+    })
+    await service.select('opencode', null)
+    expect(() =>
+      environmentForStructuredOpenCodeAccountHome(
+        { kind: 'opencode', locator: { kind: 'shared' } },
+        { managedAccounts: service, baseEnvironment: {} }
+      )
+    ).toThrow(/Select a saved OpenCode account/)
   })
 
   it('does not continue chats when continuation-after-limit is explicitly turned off', async () => {
@@ -202,6 +219,7 @@ describe('shared OpenCode continuation and handover invariants', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(onAccepted).not.toHaveBeenCalled()
     expect(onTerminalFailure).toHaveBeenCalledWith('failed')
+    expect(baseArgs.attempts.get('chat-handover')?.unconfirmed).toBe(true)
 
     const onAcceptedOk = vi.fn()
     await sendUsageLimitContinue({
