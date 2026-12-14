@@ -104,12 +104,22 @@ export async function parseAgentSessionFile(
         platform,
         candidate.codexHome,
         undefined,
-        messages
+        messages,
+        'codex',
+        signal
       )
     case 'gemini':
       return parseGeminiSessionFile(candidate.file, platform, messages, signal)
     case 'trae':
-      return parseCodexSessionFile(candidate.file, platform, null, undefined, messages, 'trae')
+      return parseCodexSessionFile(
+        candidate.file,
+        platform,
+        null,
+        undefined,
+        messages,
+        'trae',
+        signal
+      )
     case 'antigravity':
       return parseAntigravitySessionFile(
         candidate.file,

@@ -53,10 +53,13 @@ const subagentSchema = lazyZodSchema(() =>
 
 export const traeToolSubagents: NonNullable<AcpDialect['toolSubagents']> = (update) => {
   const parsed = subagentSchema.safeParse(update._meta)
-  if (!parsed.success || parsed.data.traex.action !== 'spawn_agent' || update.status === 'failed') {
+  if (!parsed.success || parsed.data.traex.action !== 'spawn_agent') {
     return []
   }
   const child = parsed.data.traex
+  if (update.status === 'failed') {
+    return [{ id: child.childThreadId, state: 'failed' }]
+  }
   return [
     {
       id: child.childThreadId,

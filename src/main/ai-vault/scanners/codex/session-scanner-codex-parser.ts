@@ -48,10 +48,11 @@ export async function parseCodexSessionFile(
   codexHome: string | null = null,
   executionHostId?: ExecutionHostId,
   messages?: TranscriptMessageSink,
-  agent: 'codex' | 'trae' = 'codex'
+  agent: 'codex' | 'trae' = 'codex',
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
-  const raw = openTranscriptReadStream(file.path, {}, 'scan')
+  const raw = openTranscriptReadStream(file.path, {}, 'scan', signal)
   const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {

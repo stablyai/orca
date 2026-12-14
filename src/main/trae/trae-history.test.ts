@@ -146,3 +146,70 @@ test('TRAE imports only its pinned store and requires a terminal latest turn for
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('TRAE fork tip follows the latest turn when consecutive turns share one timestamp', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-trae-import-equal-ts-'))
+  const store = join(directory, 'sessions')
+  const sessionId = '33333333-3333-4333-8333-333333333333'
+  const parentId = '44444444-4444-4444-8444-444444444444'
+  const file = (id: string) => `rollout-2026-12-08T18-45-42-${id}.jsonl`
+  const path = join(store, file(sessionId))
+  const timestamp = '2026-12-08T10:45:42.000Z'
+  const record = (ordinal: number, type: string, payload: unknown) =>
+    `${JSON.stringify({ ordinal, timestamp, type, payload })}\n`
+  const metadata = (id: string) => ({
+    id,
+    cwd: directory,
+    model_provider: 'trae',
+    history_mode: 'paginated',
+    source: 'acp'
+  })
+  const parent = record(0, 'session_meta', metadata(parentId))
+  const history = [
+    record(1, 'session_meta', {
+      ...metadata(sessionId),
+      history_base: {
+        thread_id: parentId,
+        end_ordinal_exclusive: 1,
+        end_byte_offset: Buffer.byteLength(parent)
+      }
+    }),
+    record(2, 'event_msg', { type: 'task_started', turn_id: 'first' }),
+    record(3, 'event_msg', {
+      type: 'item_completed',
+      turn_id: 'first',
+      item: { type: 'AgentMessage', id: 'stale', content: [{ type: 'Text', text: 'Stale' }] }
+    }),
+    record(4, 'event_msg', { type: 'task_started', turn_id: 'second' }),
+    record(5, 'event_msg', {
+      type: 'item_completed',
+      turn_id: 'second',
+      item: { type: 'AgentMessage', id: 'reply', content: [{ type: 'Text', text: 'Done' }] }
+    }),
+    record(6, 'event_msg', { type: 'task_complete', turn_id: 'second' })
+  ].join('')
+  const input = {
+    agent: 'trae' as const,
+    sessionId,
+    options: {
+      filePath: path,
+      source: { providerSessionId: sessionId, workspaceCwd: directory, conversationStore: store }
+    }
+  }
+  try {
+    await mkdir(store)
+    await writeFile(join(store, file(parentId)), parent)
+    await writeFile(path, history)
+    const imported = await prepareLegacyTranscriptImport(input)
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) {
+      throw new Error(imported.error)
+    }
+    expect(
+      imported.items.filter((row) => row.body.kind === 'turn').map((row) => row.body.state)
+    ).toEqual(['running', 'completed'])
+    expect(imported.forkTipItemIds).toHaveLength(2)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

@@ -140,7 +140,7 @@ export function createCodexHistoryCollector(
           !turn &&
           turnId !== lastTurnId &&
           Number.isFinite(time) &&
-          time > lastStart
+          time >= lastStart
         ) {
           interval = null
           lastStart = time
