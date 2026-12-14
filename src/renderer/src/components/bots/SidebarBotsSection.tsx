@@ -377,6 +377,7 @@ export function SidebarBotsSection({
                             setPendingRenameKey((c) => (c === entry.id ? null : c))
                           }
                           selection={entrySelection}
+                          previewActive={keyboardPreview?.botEntryKey === entry.id}
                         />
                       )
                     }}

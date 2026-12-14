@@ -74,7 +74,8 @@ export function BotSidebarEntry({
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
-  selection
+  selection,
+  previewActive = false
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -87,6 +88,8 @@ export function BotSidebarEntry({
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
+  /** A held-key cycle is previewing this row; its card stays lit even when a chat row owns the selection. */
+  previewActive?: boolean
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -150,7 +153,7 @@ export function BotSidebarEntry({
         bot={bot}
         home={home}
         // Let a chat row own the highlight only when its list shows and one of the bot's chats is the front tab.
-        isActive={isActive && !(listsUnderRow && chatRowActive)}
+        isActive={isActive && !(listsUnderRow && chatRowActive && !previewActive)}
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
         dragHandle={drag !== undefined && !offline}
