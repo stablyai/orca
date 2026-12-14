@@ -30,7 +30,6 @@ import { useWorkspaceUsage, type WorkspaceUsageRow } from '../../fleet/use-works
 import { useHomeTabComputer, type HomeTabComputer } from './MobileHomeTabComputer'
 import {
   MobileHomeTabHeader,
-  MobileHomeTabTitle,
   useMobileHomeTabTitle,
   type MobileHomeTabTitleState
 } from './MobileHomeTabHeader'
@@ -81,7 +80,7 @@ export function MobileHomeFleetTab(props: {
   )
   const coordinator = coordinators.find((host) => host.id === pickedId) ?? coordinators[0] ?? null
   const coordinatorTitle = useHostDisplay(coordinator).title
-  const options = useMemo(() => hostPickerOptions([...coordinators]), [coordinators])
+  const options = useMemo(() => hostPickerOptions(t, [...coordinators]), [coordinators, t])
   const { computer, picker } = useHomeTabComputer({
     label: coordinatorTitle,
     state: coordinator ? (props.hostStates[coordinator.id] ?? 'disconnected') : null,
@@ -93,7 +92,7 @@ export function MobileHomeFleetTab(props: {
       desktop: coordinatorTitle
     })
   })
-  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.fleet', 'Fleet')
   const top = useMemo(() => <FleetViewSwitch view={view} onPick={pickView} />, [pickView, view])
   const hostsShown = view === 'hosts'
@@ -249,11 +248,6 @@ function FleetTabFrame(props: FleetPageFrameProps) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <MobileHomeTabTitle
-          title={chrome.title}
-          tabTitle={chrome.tabTitle}
-          computer={chrome.computer}
-        />
         <View style={[styles.content, props.fill && styles.fill]}>
           {chrome.top}
           {props.children}
