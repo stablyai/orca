@@ -55,6 +55,7 @@ const RepoHeaderMenuContext = createContext<RepoHeaderMenuContextValue | null>(n
 export function RepoHeaderMenuScope({
   repo,
   hostRepos,
+  hostRepoIds,
   label,
   projectGroups,
   actions,
@@ -62,6 +63,7 @@ export function RepoHeaderMenuScope({
 }: {
   repo: Repo | null
   hostRepos?: ReadonlyMap<string, Repo>
+  hostRepoIds?: ReadonlyMap<string, readonly string[]>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
@@ -144,6 +146,7 @@ export function RepoHeaderMenuScope({
                 <LazyRepoHeaderProjectActionsMenuContent
                   repo={repo}
                   hostRepos={hostRepos}
+                  hostRepoIds={hostRepoIds}
                   label={label}
                   projectGroups={projectGroups}
                   actions={actions}
@@ -164,6 +167,7 @@ export function RepoHeaderMenuScope({
 export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
   hostRepos,
+  hostRepoIds,
   label,
   projectGroups,
   actions
@@ -171,6 +175,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   repo: Repo
   /** A header spanning hosts: every copy it shows, which Hide hides together. */
   hostRepos?: ReadonlyMap<string, Repo>
+  hostRepoIds?: ReadonlyMap<string, readonly string[]>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
@@ -233,6 +238,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
           <LazyRepoHeaderProjectActionsMenuContent
             repo={repo}
             hostRepos={hostRepos}
+            hostRepoIds={hostRepoIds}
             label={label}
             projectGroups={projectGroups}
             actions={actions}
@@ -247,6 +253,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
 export function RepoHeaderRepoButtons({
   repo,
   hostRepos,
+  hostRepoIds,
   label,
   pinHost,
   hostLocalized,
@@ -255,6 +262,7 @@ export function RepoHeaderRepoButtons({
 }: {
   repo: Repo
   hostRepos?: ReadonlyMap<string, Repo>
+  hostRepoIds?: ReadonlyMap<string, readonly string[]>
   label: string
   pinHost: boolean
   hostLocalized: boolean
@@ -266,6 +274,7 @@ export function RepoHeaderRepoButtons({
       <RepoHeaderProjectActionsMenu
         repo={repo}
         hostRepos={hostRepos}
+        hostRepoIds={hostRepoIds}
         label={label}
         projectGroups={projectGroups}
         actions={actions}

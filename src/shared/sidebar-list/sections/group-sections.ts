@@ -1,7 +1,10 @@
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
@@ -97,6 +100,25 @@ function getProjectHeaderHostScope(
   }
 }
 
+function getProjectHeaderRepoIds(
+  ctx: SectionAppendContext,
+  group: WorktreeGroupEntry,
+  hostRepos: GroupHeaderRow['hostRepos']
+): GroupHeaderRow['hostRepoIds'] {
+  const hostOf = (repo: Repo | undefined) =>
+    getRepoExecutionHostIdOrDefault(repo, ctx.defaultHostId)
+  const shownHostIds = new Set(hostRepos ? hostRepos.keys() : [hostOf(group.repo)])
+  const hostRepoIds = new Map<ExecutionHostId, string[]>()
+  for (const repoId of group.repoIds) {
+    const repo = ctx.repoMap.get(repoId)
+    const hostId = hostOf(repo)
+    if (repo && shownHostIds.has(hostId)) {
+      hostRepoIds.set(hostId, [...(hostRepoIds.get(hostId) ?? []), repoId])
+    }
+  }
+  return hostRepoIds
+}
+
 export function appendOrderedGroups(
   ctx: SectionAppendContext,
   groupsToAppend: OrderedGroupEntry[],
@@ -142,6 +164,9 @@ export function appendOrderedGroups(
         header.hostRepos = hostScope.hostRepos
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
+      }
+      if (group.repoIds.size > 1) {
+        header.hostRepoIds = getProjectHeaderRepoIds(ctx, group, hostScope?.hostRepos)
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =

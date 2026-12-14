@@ -69,22 +69,26 @@ function getWorktreeVisibilityMenuLabel(
       )
 }
 
-function awakeProjectWorktrees(state: AppState, repos: readonly Repo[]): Worktree[] {
+function awakeProjectWorktrees(state: AppState, repoIds: readonly string[]): Worktree[] {
   const worktreesByRepo = selectWorktreesByRepo(state)
-  return [...new Set(repos.map((repo) => repo.id))]
+  return [...new Set(repoIds)]
     .flatMap((repoId) => worktreesByRepo[repoId] ?? [])
     .filter((worktree) => hasSleepableWorkspaceActivity(worktree.id, state))
 }
 
 // Its own component: menu items mount only while the menu is open, so the store read stays cheap.
-function SleepAllWorkspacesMenuItem({ repos }: { repos: readonly Repo[] }): React.JSX.Element {
+function SleepAllWorkspacesMenuItem({
+  repoIds
+}: {
+  repoIds: readonly string[]
+}): React.JSX.Element {
   const t = useTranslate()
-  const count = useAppStore((s) => awakeProjectWorktrees(s, repos).length)
+  const count = useAppStore((s) => awakeProjectWorktrees(s, repoIds).length)
   return (
     <DropdownMenuItem
       disabled={count === 0}
       onSelect={() =>
-        sleepWorktreesAfterMenuClose(awakeProjectWorktrees(useAppStore.getState(), repos))
+        sleepWorktreesAfterMenuClose(awakeProjectWorktrees(useAppStore.getState(), repoIds))
       }
     >
       <Moon className="size-3.5" />
@@ -100,6 +104,7 @@ function SleepAllWorkspacesMenuItem({ repos }: { repos: readonly Repo[] }): Reac
 export function RepoHeaderProjectActionsMenuContent({
   repo,
   hostRepos,
+  hostRepoIds,
   label,
   projectGroups,
   actions,
@@ -109,6 +114,7 @@ export function RepoHeaderProjectActionsMenuContent({
 }: {
   repo: Repo
   hostRepos?: ReadonlyMap<string, Repo>
+  hostRepoIds?: ReadonlyMap<string, readonly string[]>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
@@ -119,6 +125,11 @@ export function RepoHeaderProjectActionsMenuContent({
   const t = useTranslate()
   // A header spanning hosts acts on every copy it shows, as Hide does.
   const projectRepos = hostRepos ? [...hostRepos.values()] : [repo]
+  // One header can group several repos of a host, and projectRepos names only one per host.
+  const projectRepoIds = [
+    ...projectRepos.map((projectRepo) => projectRepo.id),
+    ...[...(hostRepoIds?.values() ?? [])].flat()
+  ]
   return (
     <DropdownMenuContent
       align={align}
@@ -179,7 +190,7 @@ export function RepoHeaderProjectActionsMenuContent({
         </DropdownMenuItem>
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
-      <SleepAllWorkspacesMenuItem repos={projectRepos} />
+      <SleepAllWorkspacesMenuItem repoIds={projectRepoIds} />
       <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => void setProjectHidden(projectRepos, true, label)}>

@@ -199,6 +199,7 @@ export function renderWorktreeSectionHeaderRow(
         <RepoHeaderMenuScope
           repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
           hostRepos={row.hostRepos}
+          hostRepoIds={row.hostRepoIds}
           label={label}
           projectGroups={ctx.projectGroups}
           actions={ctx.projectActions}
@@ -395,6 +396,7 @@ export function renderWorktreeSectionHeaderRow(
                   <RepoHeaderRepoButtons
                     repo={row.repo}
                     hostRepos={row.hostRepos}
+                    hostRepoIds={row.hostRepoIds}
                     label={label}
                     pinHost={isSingleHostProjectHeader(row)}
                     hostLocalized={row.hostId !== undefined}

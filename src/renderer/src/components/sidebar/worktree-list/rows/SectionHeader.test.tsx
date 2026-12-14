@@ -4,10 +4,14 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { projectHostSetupProjectionFromRepos } from '../../../../../../shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { buildRows } from '../grouping/build-rows.test-fixture'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 
 afterEach(() => {
@@ -315,5 +319,60 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(header?.getAttribute('role')).toBe('group')
     expect(header?.getAttribute('aria-label')).toBe('empty-repo — Build box')
     expect(header?.getAttribute('tabindex')).toBeNull()
+  })
+
+  it('counts the workspaces of every repo a project header groups in Sleep All', async () => {
+    const repos = ['clone-a', 'clone-b'].map((id): Repo => ({
+      id,
+      path: `/work/${id}`,
+      displayName: id,
+      badgeColor: '#6366f1',
+      addedAt: 0,
+      kind: 'git',
+      upstream: { owner: 'acme', repo: 'widget' }
+    }))
+    const worktrees = repos.map((repo) =>
+      makeWorktree({ id: `${repo.id}::/work/${repo.id}`, repoId: repo.id })
+    )
+    const projection = projectHostSetupProjectionFromRepos(repos)
+    const headers = buildRows(
+      'repo',
+      worktrees,
+      new Map(repos.map((repo) => [repo.id, repo])),
+      null,
+      new Set(),
+      undefined,
+      undefined,
+      'manual',
+      {},
+      undefined,
+      false,
+      undefined,
+      [],
+      new Set(),
+      new Map(),
+      new Map(),
+      [],
+      {
+        projects: projection.projects,
+        projectHostSetups: projection.setups,
+        groupingSettings: { mode: 'repository' }
+      }
+    ).filter((row) => row.type === 'header')
+    expect(headers).toHaveLength(1)
+    useAppStore.setState({
+      worktreesByRepo: Object.fromEntries(
+        worktrees.map((worktree) => [worktree.repoId, [worktree]])
+      ),
+      tabsByWorktree: Object.fromEntries(
+        worktrees.map((worktree) => [worktree.id, [{ id: `tab-${worktree.repoId}` }]])
+      ),
+      ptyIdsByTabId: { 'tab-clone-a': ['pty-a'], 'tab-clone-b': ['pty-b'] }
+    } as never)
+
+    const { container, findByText } = renderHeader({ row: headers[0]! })
+    fireEvent.contextMenu(container.querySelector('[data-repo-header-id]')!)
+
+    expect(await findByText('Sleep All Workspaces (2)')).not.toBeNull()
   })
 })
