@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
-import { getTrustedUIRendererWindow } from '../../ipc/ui'
+import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
@@ -56,7 +56,7 @@ function buildUpdaterSetupOptions(
   options?: UpdaterSetupHooks
 ): UpdaterSetupOptions {
   return {
-    getMainWindow: getTrustedUIRendererWindow,
+    getMainWindow: mainWindow,
     getLastUpdateCheckAt: () => nativeSettings.getUI().lastUpdateCheckAt,
     onBeforeQuit: async () => {
       try {

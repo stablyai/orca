@@ -42,7 +42,7 @@ async function assertServerStreamForwardable(environmentId: string): Promise<voi
     (await runtimeEnvironmentSupportsCapability(
       environmentId,
       NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
-    ).catch(() => false))
+    ))
   if (!supported) {
     throw new Error(
       translate(

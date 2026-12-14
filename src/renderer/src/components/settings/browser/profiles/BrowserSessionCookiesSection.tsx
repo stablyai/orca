@@ -83,7 +83,8 @@ export function BrowserSessionCookiesSection({
     activeProfileId,
     translateBrowserSessionProfileLabel(
       activeProfile?.label || (activeProfileId === 'default' ? 'Default' : 'Browser profile'),
-      activeProfileId
+      activeProfileId,
+      t
     )
   )
   const activeProfileRefreshing = useIsCookieRefreshActive({
@@ -209,8 +210,8 @@ export function BrowserSessionCookiesSection({
           onCheckedChange={onToggleSuggestSignInImport}
         />
       </div>
-      <div className="flex items-center justify-between gap-3 pt-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
           <Label>{t('browser.profileCookieClear.label', 'Cookies')}</Label>
           <p className="text-xs text-muted-foreground">{profileCookieClear.rowText}</p>
           {profileCookieClear.available ? null : (
@@ -234,8 +235,8 @@ export function BrowserSessionCookiesSection({
           {t('browser.profileCookieClear.action', 'Clear cookies…')}
         </Button>
       </div>
-      <div className="flex items-center justify-between gap-3 pt-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
           <Label>{t('browser.googleCookieClear.fe3f6e1721', 'Google cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
