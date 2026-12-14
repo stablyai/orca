@@ -501,9 +501,15 @@
       "importing": "Importation en cours…",
       "submit": "Importer",
       "result": {
-        "passwordsCount": "Mots de passe ajoutés : {{count}}",
-        "cookiesCount": "Cookies importés : {{count}}",
-        "historyCount": "Pages importées : {{count}}",
+        "passwordsCount_one": "Mots de passe ajoutés : {{count}}",
+        "passwordsCount_other": "Mots de passe ajoutés : {{count}}",
+        "passwordsCount_many": "Mots de passe ajoutés : {{count}}",
+        "cookiesCount_one": "Cookies importés : {{count}}",
+        "cookiesCount_other": "Cookies importés : {{count}}",
+        "cookiesCount_many": "Cookies importés : {{count}}",
+        "historyCount_one": "Pages importées : {{count}}",
+        "historyCount_other": "Pages importées : {{count}}",
+        "historyCount_many": "Pages importées : {{count}}",
         "extensionsCount": "Installées : {{count}}",
         "extensionsAlready": "Déjà installées : {{count}}"
       },
