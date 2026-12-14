@@ -112,6 +112,8 @@ it('searches one folder without its git-ignored files or a link out of the root'
   expect(await files('pkgs/\\[app\\]/**')).toEqual(['pkgs/[app]/own.txt'])
   expect(await files('link/**')).toEqual([])
   expect(await files('missing/**')).toEqual([])
+  writeFileSync(join(root, '.git', 'config'), 'a = 1;\n')
+  expect(await files('.git/**')).toEqual([])
   expect((await search('1;$', 'pkgs/\\[app\\]/**', 'pkgs')).files).toEqual([])
 })
 
