@@ -5,7 +5,7 @@ import {
 } from '@orca/process-host/native-executable-resolution'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { spawnProcess } from '@orca/process-host'
-import { boundChildOutputAfterExit } from '../../shared/process-streams/bounded-child-output-drain'
+import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
 import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
@@ -134,7 +134,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     child.on('error', postError)
     child.on('exit', (code, signal) => port.postMessage({ type: 'exit', id, code, signal }))
     if (spec.boundOutputAfterExit) {
-      boundChildOutputAfterExit(child)
+      boundWorkerChildOutputAfterExit(child)
     }
     child.on('close', (code, signal) => {
       state.closed = true
