@@ -13,12 +13,16 @@ import {
 } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 import { useAppStore } from '@/store'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function WorkspaceGridViewMenuItems({
   workspaceId,
+  executionHostId,
   disabled
 }: {
   workspaceId: string
+  /** The row's host: ids repeat across hosts, so the cell shows the copy the user picked. */
+  executionHostId?: ExecutionHostId
   disabled: boolean
 }): JSX.Element {
   const t = useTranslate()
@@ -45,7 +49,7 @@ export function WorkspaceGridViewMenuItems({
   }
   const addItem = (
     <DropdownMenuItem
-      onSelect={() => addWorkspaceToGridViewAndShow(workspaceId)}
+      onSelect={() => addWorkspaceToGridViewAndShow(workspaceId, executionHostId)}
       disabled={disabled || isFull}
       className={isFull ? 'data-[disabled]:pointer-events-auto' : undefined}
     >

@@ -204,7 +204,11 @@ export function WorktreeContextMenuPopup({
                   ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
                   : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
               </DropdownMenuItem>
-              <WorkspaceGridViewMenuItems workspaceId={worktree.id} disabled={isDeleting} />
+              <WorkspaceGridViewMenuItems
+                workspaceId={worktree.id}
+                executionHostId={worktree.hostId}
+                disabled={isDeleting}
+              />
             </>
           )}
           <WorktreeStatusMenuItems

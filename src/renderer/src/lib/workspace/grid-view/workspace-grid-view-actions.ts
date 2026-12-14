@@ -1,15 +1,33 @@
 import { useAppStore } from '@/store'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
-import { activateAndRevealWorkspace } from '../activation/worktree-activation'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  activateAndRevealWorkspace,
+  activateAndRevealWorkspaceWithOutcome
+} from '../activation/worktree-activation'
 import { isUnfocusedGridViewMember } from './workspace-grid-view-membership'
 
+/** Activates a member on the host its cell shows; a host that no longer lists it falls back to the default owner. */
+function activateGridViewMember(workspaceId: string, executionHostId: ExecutionHostId | undefined) {
+  if (executionHostId) {
+    const outcome = activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId })
+    if (!('refused' in outcome) || outcome.refused.reason !== 'workspace-missing') {
+      return
+    }
+  }
+  activateAndRevealWorkspace(workspaceId)
+}
+
 /** Adds a workspace and opens the grid view when the user is looking at a workspace outside it. */
-export function addWorkspaceToGridViewAndShow(workspaceId: string): void {
-  useAppStore.getState().addWorkspaceToGridView(workspaceId)
+export function addWorkspaceToGridViewAndShow(
+  workspaceId: string,
+  executionHostId?: ExecutionHostId
+): void {
+  useAppStore.getState().addWorkspaceToGridView(workspaceId, executionHostId)
   const { workspaceGridViewMemberIds, activeWorktreeId } = useAppStore.getState()
   // Why: the grid view shows only while one of its members is active.
   if (!activeWorktreeId || !workspaceGridViewMemberIds.includes(activeWorktreeId)) {
-    activateAndRevealWorkspace(workspaceId)
+    activateGridViewMember(workspaceId, executionHostId)
   }
 }
 
@@ -24,9 +42,11 @@ export function removeWorkspaceFromGridViewKeepingFocus(workspaceId: string): vo
           (id) => id !== workspaceId && isKnownGridViewWorkspace(state, id)
         ) ?? null)
       : null
+  // Read before removing: a grid view left with one member is cleared, hosts included.
+  const nextFocusHostId = nextFocusId ? state.workspaceGridViewHostIdById[nextFocusId] : undefined
   state.removeWorkspaceFromGridView(workspaceId)
   if (nextFocusId) {
-    activateAndRevealWorkspace(nextFocusId)
+    activateGridViewMember(nextFocusId, nextFocusHostId)
   }
 }
 
@@ -37,7 +57,8 @@ export function mayTakeWorkspaceFocus(workspaceId: string | undefined): boolean 
 }
 
 export function focusWorkspaceGridViewMember(workspaceId: string): void {
-  if (useAppStore.getState().activeWorktreeId !== workspaceId) {
-    activateAndRevealWorkspace(workspaceId)
+  const { activeWorktreeId, workspaceGridViewHostIdById } = useAppStore.getState()
+  if (activeWorktreeId !== workspaceId) {
+    activateGridViewMember(workspaceId, workspaceGridViewHostIdById[workspaceId])
   }
 }

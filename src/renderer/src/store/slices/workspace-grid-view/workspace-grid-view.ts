@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   addWorkspaceGridViewMember,
@@ -15,8 +16,12 @@ export type WorkspaceGridViewSlice = {
   /** Workspaces shown together on the grid view, in cell order. Window presentation only: never
    *  sent to paired hosts or mobile clients. */
   workspaceGridViewMemberIds: readonly string[]
-  addWorkspaceToGridView: (workspaceId: string) => void
+  /** The host each member was last shown on. Ids omit the host (STA-4343), so an unfocused cell
+   *  would otherwise fall back to another host's copy. Kept for this session only. */
+  workspaceGridViewHostIdById: Readonly<Record<string, ExecutionHostId>>
+  addWorkspaceToGridView: (workspaceId: string, executionHostId?: ExecutionHostId) => void
   removeWorkspaceFromGridView: (workspaceId: string) => void
+  rememberWorkspaceGridViewHost: (workspaceId: string, executionHostId: ExecutionHostId) => void
 }
 
 /** Whether a stored member still names a worktree or folder workspace this window knows. */
@@ -41,14 +46,18 @@ export const createWorkspaceGridViewSlice: StateCreator<
     if (next === get().workspaceGridViewMemberIds) {
       return
     }
-    set({ workspaceGridViewMemberIds: next })
+    const hostIdById = Object.fromEntries(
+      Object.entries(get().workspaceGridViewHostIdById).filter(([id]) => next.includes(id))
+    )
+    set({ workspaceGridViewMemberIds: next, workspaceGridViewHostIdById: hostIdById })
     saveWorkspaceGridViewMemberIds(next)
   }
 
   return {
     workspaceGridViewMemberIds: loadWorkspaceGridViewMemberIds(),
+    workspaceGridViewHostIdById: {},
 
-    addWorkspaceToGridView: (workspaceId) => {
+    addWorkspaceToGridView: (workspaceId, executionHostId) => {
       const state = get()
       commit(
         addWorkspaceGridViewMember(
@@ -58,10 +67,29 @@ export const createWorkspaceGridViewSlice: StateCreator<
           (memberId) => isKnownGridViewWorkspace(state, memberId)
         )
       )
+      if (executionHostId) {
+        get().rememberWorkspaceGridViewHost(workspaceId, executionHostId)
+      }
     },
 
     removeWorkspaceFromGridView: (workspaceId) => {
       commit(removeWorkspaceGridViewMember(get().workspaceGridViewMemberIds, workspaceId))
+    },
+
+    rememberWorkspaceGridViewHost: (workspaceId, executionHostId) => {
+      const { workspaceGridViewMemberIds, workspaceGridViewHostIdById } = get()
+      if (
+        !workspaceGridViewMemberIds.includes(workspaceId) ||
+        workspaceGridViewHostIdById[workspaceId] === executionHostId
+      ) {
+        return
+      }
+      set({
+        workspaceGridViewHostIdById: {
+          ...workspaceGridViewHostIdById,
+          [workspaceId]: executionHostId
+        }
+      })
     }
   }
 }

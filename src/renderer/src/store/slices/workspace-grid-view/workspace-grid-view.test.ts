@@ -103,4 +103,18 @@ describe('createWorkspaceGridViewSlice', () => {
     store.getState().addWorkspaceToGridView('b')
     expect(store.getState().workspaceGridViewMemberIds).toEqual(['a', 'b'])
   })
+
+  it("keeps each member's host only while it is a member", () => {
+    const store = makeStore('a')
+    store.getState().addWorkspaceToGridView('b', 'runtime:b')
+    store.getState().addWorkspaceToGridView('c')
+    store.getState().rememberWorkspaceGridViewHost('a', 'ssh:a')
+    store.getState().rememberWorkspaceGridViewHost('outside', 'ssh:x')
+    expect(store.getState().workspaceGridViewHostIdById).toEqual({ a: 'ssh:a', b: 'runtime:b' })
+
+    store.getState().removeWorkspaceFromGridView('b')
+    expect(store.getState().workspaceGridViewHostIdById).toEqual({ a: 'ssh:a' })
+    store.getState().removeWorkspaceFromGridView('c')
+    expect(store.getState().workspaceGridViewHostIdById).toEqual({})
+  })
 })

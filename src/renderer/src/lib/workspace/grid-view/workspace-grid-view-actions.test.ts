@@ -5,6 +5,7 @@ import { removeWorkspaceFromGridViewKeepingFocus } from './workspace-grid-view-a
 type MockGridViewState = {
   activeWorktreeId: string | null
   workspaceGridViewMemberIds: readonly string[]
+  workspaceGridViewHostIdById: Readonly<Record<string, string>>
   folderWorkspaces: readonly { id: string }[]
   getKnownWorktreeById: (id: string) => { id: string } | undefined
   removeWorkspaceFromGridView: (id: string) => void
@@ -15,7 +16,10 @@ const mocks = vi.hoisted(() => ({
   knownWorktreeIds: new Set<string>()
 }))
 
-vi.mock('../activation/worktree-activation', () => ({ activateAndRevealWorkspace: mocks.activate }))
+vi.mock('../activation/worktree-activation', () => ({
+  activateAndRevealWorkspace: mocks.activate,
+  activateAndRevealWorkspaceWithOutcome: mocks.activate
+}))
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
   const { removeWorkspaceGridViewMember } = await import('./workspace-grid-view-membership')
@@ -23,6 +27,7 @@ vi.mock('@/store', async () => {
     useAppStore: create<MockGridViewState>((set, get) => ({
       activeWorktreeId: null,
       workspaceGridViewMemberIds: [],
+      workspaceGridViewHostIdById: {},
       folderWorkspaces: [],
       getKnownWorktreeById: (id) => (mocks.knownWorktreeIds.has(id) ? { id } : undefined),
       removeWorkspaceFromGridView: (id) =>

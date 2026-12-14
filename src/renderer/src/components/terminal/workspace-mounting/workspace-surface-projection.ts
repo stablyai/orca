@@ -31,7 +31,8 @@ export function projectWorkspaceSurfaces({
   worktreesById,
   folderWorkspaces,
   activeWorkspaceId,
-  activeWorkspaceResolvedHostId
+  activeWorkspaceResolvedHostId,
+  shownFolderHostIdById
 }: {
   worktreesById: ReadonlyMap<string, Pick<Worktree, 'path'>>
   folderWorkspaces: readonly FolderWorkspaceSurfaceRow[]
@@ -39,6 +40,8 @@ export function projectWorkspaceSurfaces({
   activeWorkspaceId: string | null
   /** Resolved (not user-selected) host of the active workspace; the folder tie-break. */
   activeWorkspaceResolvedHostId: ExecutionHostId | null
+  /** The same tie-break for other folder workspaces on screen (grid view cells), by surface id. */
+  shownFolderHostIdById?: ReadonlyMap<string, ExecutionHostId>
 }): WorkspaceSurface[] {
   const surfaces: WorkspaceSurface[] = []
   for (const [worktreeId, worktree] of worktreesById) {
@@ -55,11 +58,11 @@ export function projectWorkspaceSurfaces({
       continue
     }
     // Opaque folder IDs can collide across paths; use the active resolved host, requiring explicit row host identity, otherwise retain first-wins.
-    if (
-      activeWorkspaceResolvedHostId &&
-      id === activeWorkspaceId &&
-      getStampedFolderWorkspaceHostId(workspace) === activeWorkspaceResolvedHostId
-    ) {
+    const preferredHostId =
+      activeWorkspaceResolvedHostId && id === activeWorkspaceId
+        ? activeWorkspaceResolvedHostId
+        : shownFolderHostIdById?.get(id)
+    if (preferredHostId && getStampedFolderWorkspaceHostId(workspace) === preferredHostId) {
       surfaces[existingIndex] = surface
     } else if (surfaces[existingIndex].path !== surface.path) {
       // Report unresolved path drops: that path becomes PTY cwd when no startupCwd exists.

@@ -9,6 +9,11 @@ import { resolveVisibleWorkspaceIds } from '@/lib/workspace/grid-view/workspace-
 import type { WorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 import { projectWorkspaceSurfaces } from '../workspace-mounting/workspace-surface-projection'
 import {
+  parseShownFolderHostsKey,
+  selectShownFolderHostsKey,
+  useRememberGridViewMemberHost
+} from '../workspace-mounting/shown-folder-surface-hosts'
+import {
   parseWslMovedSurfacesKey,
   selectWslMovedSurfacesKey
 } from '@/store/repos/wsl-moved-projects'
@@ -82,12 +87,15 @@ export function useTerminalWorkspaceFoundation() {
   const wslMovedSurfacesKey = useAppStore(selectWslMovedSurfacesKey)
   // Empty while only listed workspaces are shown, so ordinary switches keep the projection.
   const unlistedSurfacesKey = useAppStore(selectUnlistedSurfacesKey)
+  // Unfocused grid view folder cells keep their own host instead of falling back to another's path.
+  const shownFolderHostsKey = useAppStore(selectShownFolderHostsKey)
   const workspaceSurfaces = useMemo(() => {
     const surfaces = projectWorkspaceSurfaces({
       worktreesById,
       folderWorkspaces,
       activeWorkspaceId: activeFolderSurfaceId,
-      activeWorkspaceResolvedHostId: activeFolderSurfaceHostId
+      activeWorkspaceResolvedHostId: activeFolderSurfaceHostId,
+      shownFolderHostIdById: parseShownFolderHostsKey(shownFolderHostsKey)
     })
     // WSL-moved chats and hidden shown worktrees mount beside the catalog, which lists neither.
     const unlisted = parseWslMovedSurfacesKey(wslMovedSurfacesKey)
@@ -106,7 +114,8 @@ export function useTerminalWorkspaceFoundation() {
     activeFolderSurfaceId,
     activeFolderSurfaceHostId,
     wslMovedSurfacesKey,
-    unlistedSurfacesKey
+    unlistedSurfacesKey,
+    shownFolderHostsKey
   ])
   // Reuse equal ID arrays across worktree row replacements to avoid restarting mount/park effects and rebuilding their Sets.
   const workspaceSurfaceIds = useReusedArrayIdentity(
@@ -117,6 +126,11 @@ export function useTerminalWorkspaceFoundation() {
     [workspaceSurfaceIds]
   )
   const workspaceGridViewMemberIds = useAppStore((state) => state.workspaceGridViewMemberIds)
+  useRememberGridViewMemberHost(
+    renderedActiveWorktreeId,
+    activeWorktreeDeferralHostId,
+    workspaceGridViewMemberIds
+  )
   // Why separate from renderedActiveWorktreeId: grid view members are on screen together, but only
   // the active one owns keyboard focus and global shortcuts.
   const visibleWorkspaceIds = useReusedArrayIdentity(
