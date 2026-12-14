@@ -58,7 +58,7 @@ export class PiRpcDialogCallbacks {
     this.subagentProgress = new PiRpcSubagentProgress({
       apply: (events) => lane.apply(events),
       deliver: onChildWork,
-      listed: (id) => subagents.listed(id),
+      isLive: (id) => subagents.isLive(id),
       spawnCallOf: (id) => subagents.spawnCallOf(id)
     })
   }

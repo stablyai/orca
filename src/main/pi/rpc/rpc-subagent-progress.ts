@@ -37,8 +37,9 @@ type TrackedRun = {
 export type PiRpcSubagentProgressDeps = {
   apply: (events: ProviderTimelineEvent[]) => void
   deliver: (evidence: AgentChildWorkEvidence[]) => void
-  /** Only children this session's roster listed get rows; other runs in the snapshot are not ours. */
-  listed: (id: string) => boolean
+  /** Only children this session's roster lists as live get rows: other runs in the snapshot are not
+   *  ours, and one that left the roster has ended, however long ago its settlement was forgotten. */
+  isLive: (id: string) => boolean
   spawnCallOf: (id: string) => string | undefined
 }
 
@@ -60,7 +61,7 @@ export class PiRpcSubagentProgress {
     const evidence: AgentChildWorkEvidence[] = []
     const observedAt = Date.now()
     for (const run of runs ?? []) {
-      if (this.settled.has(run.id) || !this.deps.listed(run.id)) {
+      if (this.settled.has(run.id) || !this.deps.isLive(run.id)) {
         continue
       }
       this.observe(run.id, run.lanes, observedAt, events, evidence)

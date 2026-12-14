@@ -156,6 +156,24 @@ describe('Pi background subagent progress', () => {
     expect(h.rows()).toEqual([])
   })
 
+  it('never draws a run that left the roster, even after its settlement is forgotten', async () => {
+    const h = await harness()
+    const end = async (id: string) => {
+      h.extension.emitPiEvent('subagent:async-started', { id, agent: 'delegate' })
+      await Promise.resolve()
+      h.extension.emitPiEvent('subagent:async-complete', { id, success: true, state: 'complete' })
+      await Promise.resolve()
+    }
+    await end(RUN)
+    // More endings than the settled set keeps, all still within the roster's memory of listed ids.
+    for (let index = 0; index < 300; index += 1) {
+      await end(`${RUN.slice(0, -4)}${index.toString(16).padStart(4, '0')}`)
+    }
+
+    h.dialogs.receive(widget('running', { currentTool: 'bash', turnCount: 1, toolCount: 1 }))
+    expect(h.rows()).toEqual([])
+  })
+
   it('refines a run that left the roster unexplained once its real ending arrives', async () => {
     const h = await harness()
     h.extension.emitPiEvent('subagent:async-started', { id: RUN, agent: 'delegate' })

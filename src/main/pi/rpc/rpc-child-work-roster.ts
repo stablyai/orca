@@ -49,7 +49,7 @@ export const PI_RPC_BACKGROUND_COMMANDS_CHANNEL: PiRpcChildWorkChannel = {
 }
 
 const RESERVED_ID_PREFIXES = [PI_RPC_BACKGROUND_COMMANDS_CHANNEL.idPrefix]
-/** Ids this session listed, so a child's final progress still finds it after it leaves the roster. */
+/** Ids this session listed, so a child's settled rows still name their spawn call after it leaves the roster. */
 const MAX_SEEN_IDS = 2 * PI_CHILD_WORK_ROSTER_MAX_ENTRIES
 
 /** Turns one roster status line into child-work edges; a child that leaves the roster has ended. */
@@ -136,9 +136,9 @@ export class PiRpcChildWorkRoster {
     return true
   }
 
-  /** Whether this session's roster ever listed the child: its progress may then attach to it. */
-  listed(id: string): boolean {
-    return this.seen.has(id)
+  /** Whether this session's roster lists the child right now: only then may its progress draw it. */
+  isLive(id: string): boolean {
+    return this.live.has(id)
   }
 
   /** The parent's tool call that started the child, when its roster row named one. */
