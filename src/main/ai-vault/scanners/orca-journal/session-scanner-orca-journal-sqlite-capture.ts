@@ -30,19 +30,15 @@ import {
   populatePreviewMetadata,
   readOrcaJournalVisibleMessages,
   VISIBLE_MESSAGE_WHERE,
-  type OrcaJournalReadArgs
+  type OrcaJournalReadArgs,
+  type OrcaJournalVisibleMessages
 } from './session-scanner-orca-journal-sqlite-read'
 
 type OrcaJournalCaptureArgs = Omit<OrcaJournalReadArgs, 'fullFirstUserPrompt'> & {
   resume?: OrcaJournalCaptureResume
 }
 
-type OrcaJournalCaptureOutcome = {
-  session: AiVaultSession | null
-  mode: 'append' | 'replace'
-  committedSequence: number
-  prefixHash?: string
-}
+type OrcaJournalCaptureOutcome = Omit<OrcaJournalCaptureValue, 'messages'>
 
 type CaptureContext = OrcaJournalPrefixScope & {
   args: OrcaJournalCaptureArgs
@@ -110,18 +106,61 @@ function visibleSession(ctx: CaptureContext): AiVaultSession | null {
   return finalized && { ...finalized, resumeCommand: '' }
 }
 
+/** Keep an existing settled prefix out of the mutable tail of a running root turn. */
+function settledCaptureWindow(
+  db: SyncDatabase,
+  sessionId: string,
+  visible: OrcaJournalVisibleMessages
+): OrcaJournalVisibleMessages {
+  const { header, floorClause, floorParams } = visible
+  // Older running markers can be stale. Check the newest visible root before testing its state.
+  const turn = asRecord(
+    db
+      .prepare(
+        `SELECT sequence, lifecycle_state FROM journal_items INDEXED BY journal_items_turn_marker
+         WHERE session_id = ? AND epoch = ? AND hidden = 0 AND turn_marker = 1 AND root = 1${floorClause}
+         ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
+      )
+      .get(sessionId, header.epoch, ...floorParams)
+  )
+  if (turn?.lifecycle_state !== 'running' || typeof turn.sequence !== 'number') {
+    return visible
+  }
+  const running = turn.sequence
+  // Count only the live tail. A chat with no prior history must be searchable immediately.
+  const deferred = asRecord(
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM journal_items INDEXED BY journal_items_root_position
+         WHERE ${VISIBLE_MESSAGE_WHERE} AND sequence >= ?`
+      )
+      .get(sessionId, header.epoch, running)
+  )?.n
+  if (typeof deferred !== 'number' || deferred >= visible.messageCount) {
+    return visible
+  }
+  return {
+    ...visible,
+    header: { ...header, headerLastSequence: Math.min(header.headerLastSequence, running - 1) },
+    floorClause: `${floorClause} AND sequence < ?`,
+    floorParams: [...floorParams, running],
+    messageCount: visible.messageCount - deferred
+  }
+}
+
 function captureOrcaJournalSessionInSnapshot(
   db: SyncDatabase,
   args: OrcaJournalCaptureArgs,
   sink: TranscriptMessageSink
 ): OrcaJournalCaptureOutcome {
-  const visible = readOrcaJournalVisibleMessages(db, {
+  const discovered = readOrcaJournalVisibleMessages(db, {
     orcaSessionId: args.orcaSessionId,
     folderWorkspacePathsById: args.folderWorkspacePathsById
   })
-  if (!visible) {
+  if (!discovered) {
     return EMPTY_OUTCOME
   }
+  const visible = settledCaptureWindow(db, args.orcaSessionId, discovered)
   const { header, contextFloor } = visible
   const hasTailTable = tableExists(db, 'journal_text_tail')
   const tailSeqColumn = buildTailSeqColumn(hasTailTable)
@@ -144,8 +183,13 @@ function captureOrcaJournalSessionInSnapshot(
   if (!session) {
     return EMPTY_OUTCOME
   }
+  const historySession =
+    visible.messageCount < discovered.messageCount
+      ? visibleSession({ ...ctx, ...discovered })
+      : null
   return {
     session,
+    ...(historySession ? { historySession } : {}),
     mode: afterSequence === null ? 'replace' : 'append',
     committedSequence: header.headerLastSequence,
     prefixHash: hasher.digest('hex')

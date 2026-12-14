@@ -13,7 +13,8 @@ import {
   type TranscriptReadStart
 } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
-import { fileIdentity } from '../storage/session-search-file-cursor'
+import { isOpenCodeSnapshot, proveOpenCodeSnapshot } from './session-search-opencode-snapshot'
+import { fileIdentity, type SessionSearchIndexedFile } from '../storage/session-search-file-cursor'
 import type { SessionSearchFileWrite } from '../storage/session-search-index-writer'
 import type {
   SessionSearchResumableCursor,
@@ -74,6 +75,14 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
     ) {
       return null
     }
+    const snapshot =
+      start.mode === 'replace' && isOpenCodeSnapshot(candidate)
+        ? this.store.indexedFile(candidate.file.path, fileIdentity(candidate.file))
+        : undefined
+    // Opportunistic history listings bypass the index pass's retry gate.
+    if (snapshot?.heldOutAt === candidate.file.mtimeMs) {
+      return null
+    }
     if (start.mode === 'append') {
       const cursor = this.store.indexedFile(candidate.file.path, fileIdentity(candidate.file))
       if (!cursor || cursor.byteOffset !== start.previousByteOffset) {
@@ -114,7 +123,7 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
     if (!write) {
       return null
     }
-    return new SessionSearchReadConsumer(this.store, start, write, resume)
+    return new SessionSearchReadConsumer(this.store, start, write, resume, snapshot)
   }
 
   private provableCursor(start: TranscriptReadStart): SessionSearchResumableCursor | null {
@@ -129,13 +138,40 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
 class SessionSearchReadConsumer implements TranscriptReadConsumer {
   private failed = false
   private prefixProven = false
+  private snapshot?: ReturnType<typeof proveOpenCodeSnapshot>
 
   constructor(
     private readonly store: SessionSearchIndexStore,
     private readonly start: TranscriptReadStart,
-    private readonly write: SessionSearchFileWrite,
-    private readonly resume: SessionSearchResumableCursor | null = null
+    private write: SessionSearchFileWrite,
+    private readonly resume: SessionSearchResumableCursor | null = null,
+    private readonly cursor?: SessionSearchIndexedFile | null
   ) {}
+
+  startSnapshot(messages: readonly TranscriptMessage[]): number {
+    if (this.cursor === undefined || this.write.cancelled?.() || this.write.failed?.()) {
+      return 0
+    }
+    const { candidate, identity, indexing, signal } = this.start
+    const proof = proveOpenCodeSnapshot(candidate, messages, this.cursor)
+    if (proof.offset !== null) {
+      const append = this.store.beginWrite(
+        candidate,
+        'append',
+        proof.offset,
+        identity,
+        indexing,
+        signal
+      )
+      if (!append) {
+        return 0
+      }
+      this.write.discard()
+      this.write = append
+    }
+    this.snapshot = proof
+    return proof.offset ?? 0
+  }
 
   async drain(): Promise<void> {
     await this.write.drain?.()
@@ -184,8 +220,16 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     let cancelled = false
     try {
       // Incomplete streams cannot advance the index cursor.
-      committed =
-        !this.failed && !outcome.incomplete && this.write.commit(withoutTextTaskSession(outcome))
+      if (!this.failed && !outcome.incomplete) {
+        const filtered = withoutTextTaskSession(outcome)
+        const next = this.snapshot ? this.snapshot.outcome(filtered) : filtered
+        if (!next) {
+          return
+        }
+        // Even a replacement or a dropped session can race a title change at the same offset.
+        const previousPrefixHash = this.cursor?.snapshotHash
+        committed = this.write.commit(previousPrefixHash ? { ...next, previousPrefixHash } : next)
+      }
     } catch (error) {
       this.store.reportWriteFailure(error)
     } finally {

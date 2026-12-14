@@ -181,6 +181,7 @@ export class SessionSearchIndexWriter {
     }
     // Stop buffering after a fence failure rather than opening a doomed transaction per message.
     let fenced = false
+    let proof: string | undefined
 
     // A missing cursor cannot distinguish a first read from its removed source.
     const current = (): boolean => {
@@ -190,7 +191,10 @@ export class SessionSearchIndexWriter {
       const row = this.records.cursor(path)
       return (
         row?.session_row_id === expected?.session_row_id &&
-        row?.byte_offset === expected?.byte_offset
+        row?.byte_offset === expected?.byte_offset &&
+        (!proof ||
+          expected !== opened ||
+          this.records.indexedFile(path, null)?.snapshotHash === proof)
       )
     }
 
@@ -275,6 +279,7 @@ export class SessionSearchIndexWriter {
           discard()
           return false
         }
+        proof = outcome.previousPrefixHash
         const decoded = outcome.session
         const unindexedPrefix = append && opened?.session_row_id === null && decoded !== null
         if (

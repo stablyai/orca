@@ -261,11 +261,12 @@ export async function captureOrcaJournalSessionViaWorker(args: {
   return (await getOrcaJournalSqliteClient()).capture(args)
 }
 
-function parseOrcaJournalCaptureValue(value: unknown): OrcaJournalCaptureValue {
+function parseOrcaJournalCaptureValue(value: OrcaJournalCaptureValue): OrcaJournalCaptureValue {
   const { session, messages } = parseOpenCodeSqliteCaptureValue(value)
   const record = asRecord(value)
   return {
     session,
+    ...(value?.historySession ? { historySession: value.historySession } : {}),
     messages,
     mode: record?.mode === 'append' ? 'append' : 'replace',
     committedSequence: typeof record?.committedSequence === 'number' ? record.committedSequence : 0,
