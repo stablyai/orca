@@ -45,7 +45,7 @@ import {
   type PhoneWake,
   wslHostPhoneRefusal
 } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
-import type { WslHostRelayAudience } from '../../../wsl/host-lifecycle/wsl-host-add-admission'
+import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
@@ -58,7 +58,7 @@ import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
  *  is not a phone (a paired desktop/web client relayed to the host). */
 export type ManagedRuntimeCallPreparation = {
   wslStart?: 'never'
-  audience?: WslHostRelayAudience
+  audience?: RelayedClientAudience
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean

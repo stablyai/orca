@@ -191,7 +191,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
-          preparation: PHONE_CALL_PREPARATION,
+          preparation: {
+            ...PHONE_CALL_PREPARATION,
+            ...(options?.audience === 'computer' ? { audience: options.audience } : {})
+          },
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId

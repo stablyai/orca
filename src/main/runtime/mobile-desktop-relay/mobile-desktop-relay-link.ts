@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -24,7 +25,7 @@ export type OpenedRelayLink = {
 /** Who a refusal on this link is worded for: a paired desktop/web client is another computer. */
 export function relayedClientAudience(
   phone: Pick<RelayedPhone, 'delegatedScope'>
-): 'phone' | 'computer' {
+): RelayedClientAudience {
   return phone.delegatedScope === 'runtime' ? 'computer' : 'phone'
 }
 

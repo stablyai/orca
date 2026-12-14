@@ -5,9 +5,9 @@ import {
   wslHostHiddenFromPhoneMessage,
   wslHostStoppedForPhoneMessage,
   wslHostUnavailableForPhoneMessage,
-  wslHostRunRefusal,
-  type WslHostRelayAudience
+  wslHostRunRefusal
 } from './wsl-host-add-admission'
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -57,7 +57,7 @@ export function wslHostPhoneReach(host: {
 export function wslHostPhoneRefusal(
   reach: WslHostPhoneReach,
   distro: string,
-  audience: WslHostRelayAudience = 'phone'
+  audience: RelayedClientAudience = 'phone'
 ): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(
     'remote_runtime_unavailable',
@@ -96,7 +96,7 @@ export class WslHostPhoneGate {
     environmentId: string,
     wake: PhoneWake = 'never',
     /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
-    audience: WslHostRelayAudience = 'phone'
+    audience: RelayedClientAudience = 'phone'
   ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId

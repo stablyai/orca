@@ -9,6 +9,7 @@ import {
   type WslHostAddRefusalCode,
   type WslHostCopyParams
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
@@ -34,16 +35,10 @@ export function wslHostNotConnectedMessage(distro: string): string {
   return `The WSL host ${distro} isn’t connected. If it’s stopped, click Start; otherwise open one of its projects or connect it in Settings → Remote Orca Servers.`
 }
 
-/**
- * Who a relayed refusal is shown to: a paired phone, or a paired desktop/web client (another
- * computer, for which "your computer" would name itself, not the Windows desktop the host runs on).
- */
-export type WslHostRelayAudience = 'phone' | 'computer'
-
 /** Shown on a relayed client once a stop is confirmed: only the desktop starts a distro. */
 export function wslHostStoppedForPhoneMessage(
   distro: string,
-  audience: WslHostRelayAudience = 'phone'
+  audience: RelayedClientAudience = 'phone'
 ): string {
   return audience === 'computer'
     ? `The WSL host ${distro} is stopped. To start it, click Start or open a new terminal in one of its projects on the computer it runs on.`
@@ -53,7 +48,7 @@ export function wslHostStoppedForPhoneMessage(
 /** Shown on a relayed client while WSL hosts are switched off, or this one is being removed. */
 export function wslHostHiddenFromPhoneMessage(
   distro: string,
-  audience: WslHostRelayAudience = 'phone'
+  audience: RelayedClientAudience = 'phone'
 ): string {
   return audience === 'computer'
     ? `The WSL host ${distro} is turned off or being removed on the computer it runs on.`
@@ -63,7 +58,7 @@ export function wslHostHiddenFromPhoneMessage(
 /** Shown on a relayed client while the desktop can't confirm the host runs (starting, reconnecting). */
 export function wslHostUnavailableForPhoneMessage(
   distro: string,
-  audience: WslHostRelayAudience = 'phone'
+  audience: RelayedClientAudience = 'phone'
 ): string {
   return audience === 'computer'
     ? `The WSL host ${distro} isn’t available from this computer right now. On the computer it runs on, click Start if it’s stopped; otherwise open one of its projects to connect it.`
