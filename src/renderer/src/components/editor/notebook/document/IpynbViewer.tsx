@@ -268,8 +268,13 @@ export default function IpynbViewer({
                       }
                       cell={cell}
                       source={source}
-                      active={editingCellKey === cellKey}
-                      onActivate={() => setEditingCellKey(cellKey)}
+                      canEdit={cell.editable}
+                      active={cell.editable && editingCellKey === cellKey}
+                      onActivate={() => {
+                        if (cell.editable) {
+                          setEditingCellKey(cellKey)
+                        }
+                      }}
                       onDeactivate={() =>
                         setEditingCellKey((current) => (current === cellKey ? null : current))
                       }
@@ -284,6 +289,8 @@ export default function IpynbViewer({
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
+                    canEdit={cell.editable}
+                    canDelete={cell.deletable}
                     canMoveUp={index > 0}
                     canMoveDown={index < notebook.cells.length - 1}
                     onKindChange={(kind) => updateCellKind(index, kind)}

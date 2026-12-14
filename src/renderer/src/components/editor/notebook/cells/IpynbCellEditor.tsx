@@ -55,6 +55,7 @@ type IpynbCellSourceProps = {
   modelKey: string | null
   cell: IpynbCell
   source: string
+  canEdit?: boolean
   active: boolean
   onActivate: () => void
   onDeactivate: () => void
@@ -65,6 +66,7 @@ type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePr
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
   const { cell, source, active, onActivate } = props
+  const canEdit = props.canEdit ?? cell.editable
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
   const activate = (nextPress: CellPress | null): void => {
@@ -78,14 +80,15 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     }
   }
 
-  if (!active && cell.kind === 'markdown') {
+  if ((!active || !canEdit) && cell.kind === 'markdown') {
     return (
       <div
-        role="button"
+        role={canEdit ? 'button' : undefined}
+        // Why a tabIndex even when protected: Shift+Enter walks focus to the next [tabindex="0"].
         tabIndex={0}
-        className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onDoubleClick={() => activate(null)}
-        onKeyDown={activateOnEnter}
+        className="min-h-8 rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        onDoubleClick={canEdit ? () => activate(null) : undefined}
+        onKeyDown={canEdit ? activateOnEnter : undefined}
       >
         <IpynbCellAttachments attachments={cell.attachments}>
           <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
@@ -96,32 +99,43 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
-      {active ? (
+      {active && canEdit ? (
         <IpynbSourceEditor {...props} press={press} />
       ) : (
         <div
-          role="button"
+          role={canEdit ? 'button' : undefined}
+          // Why a tabIndex even when protected: Shift+Enter walks focus to the next [tabindex="0"].
           tabIndex={0}
-          className="cursor-text outline-none"
+          className="outline-none"
           // Activate on press before the previous cell collapses and moves the click target.
-          onMouseDown={(event) => {
-            if (event.button === 0) {
-              event.preventDefault()
-              const preview = event.currentTarget.firstElementChild
-              activate({
-                x: event.clientX,
-                y: event.clientY,
-                // Raw cells wrap in Monaco, so only code cells gain a horizontal scrollbar.
-                previewScrollsX:
-                  cell.kind === 'code' && !!preview && preview.scrollWidth > preview.clientWidth,
-                replayMousePress: shouldReplayMousePress(event, pressedByTouchRef.current)
-              })
-            }
-          }}
-          onPointerDown={(event) => {
-            pressedByTouchRef.current = event.pointerType === 'touch'
-          }}
-          onKeyDown={activateOnEnter}
+          onMouseDown={
+            canEdit
+              ? (event) => {
+                  if (event.button === 0) {
+                    event.preventDefault()
+                    const preview = event.currentTarget.firstElementChild
+                    activate({
+                      x: event.clientX,
+                      y: event.clientY,
+                      // Raw cells wrap in Monaco, so only code cells gain a horizontal scrollbar.
+                      previewScrollsX:
+                        cell.kind === 'code' &&
+                        !!preview &&
+                        preview.scrollWidth > preview.clientWidth,
+                      replayMousePress: shouldReplayMousePress(event, pressedByTouchRef.current)
+                    })
+                  }
+                }
+              : undefined
+          }
+          onPointerDown={
+            canEdit
+              ? (event) => {
+                  pressedByTouchRef.current = event.pointerType === 'touch'
+                }
+              : undefined
+          }
+          onKeyDown={canEdit ? activateOnEnter : undefined}
         >
           <IpynbCodePreview source={source} language={cell.language} />
         </div>
