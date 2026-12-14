@@ -22,6 +22,8 @@ export function useAutomationsPageEscape({
 }): AutomationPageBack {
   const t = useTranslate()
   const { activeModal, closeAutomationsPage } = store
+  // Why: the sidebar tab mounts this hook while another view is active; Escape there belongs to that view.
+  const pageActive = useAppStore((s) => s.activeView === 'automations')
   const {
     createOpen,
     deleteTarget,
@@ -60,7 +62,13 @@ export function useAutomationsPageEscape({
     runPageOrigin
   ])
   useEffect(() => {
-    if (createOpen || deleteTarget || externalDeleteTarget || activeModal !== 'none') {
+    if (
+      !pageActive ||
+      createOpen ||
+      deleteTarget ||
+      externalDeleteTarget ||
+      activeModal !== 'none'
+    ) {
       return
     }
 
@@ -103,7 +111,7 @@ export function useAutomationsPageEscape({
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [activeModal, createOpen, deleteTarget, externalDeleteTarget, goBack])
+  }, [activeModal, pageActive, createOpen, deleteTarget, externalDeleteTarget, goBack])
   const listLabel = t('auto.components.automations.AutomationsPage.77c2778945', 'Automations')
   const runsLabel = t('auto.components.automations.AutomationsPage.0e110a3469', 'Runs')
   const destination =
