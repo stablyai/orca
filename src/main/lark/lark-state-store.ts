@@ -2,8 +2,10 @@
 import {
   capForApp,
   deleteForApp,
+  listForApp,
   pairKey,
   readSnapshotFile,
+  serializeSnapshot,
   writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
@@ -36,6 +38,7 @@ export class LarkStateStore {
   private loaded = false
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private flushChain: Promise<void> = Promise.resolve()
+  private lastWriteError: unknown = null
   private readonly persistDebounceMs: number
 
   constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
@@ -151,14 +154,7 @@ export class LarkStateStore {
   }
 
   listSeenPeople(appId: string): LarkSeenPerson[] {
-    const out: LarkSeenPerson[] = []
-    for (const entry of this.seenPeople.values()) {
-      if (entry.appId === appId) {
-        out.push({ ...entry })
-      }
-    }
-    out.sort((a, b) => b.lastSeenAt - a.lastSeenAt)
-    return out
+    return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
   upsertThread(input: {
@@ -206,14 +202,7 @@ export class LarkStateStore {
   }
 
   listThreadsForApp(appId: string): LarkThreadRecord[] {
-    const out: LarkThreadRecord[] = []
-    for (const entry of this.threads.values()) {
-      if (entry.appId === appId) {
-        out.push({ ...entry })
-      }
-    }
-    out.sort((a, b) => b.updatedAt - a.updatedAt)
-    return out
+    return listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
   }
 
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
@@ -264,15 +253,21 @@ export class LarkStateStore {
     }
   }
 
-  async flush(): Promise<void> {
+  async flush(options?: { throwOnError?: boolean }): Promise<void> {
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
+    }
+    if (options?.throwOnError && this.filePath !== ':memory:' && !this.loaded) {
+      throw new Error('Lark state store is not loaded')
     }
     if (this.dirty && this.loaded) {
       this.enqueuePersist()
     }
     await this.flushChain
+    if (options?.throwOnError && this.lastWriteError !== null) {
+      throw this.lastWriteError
+    }
   }
 
   /** Writes what the debounce still holds, then stops persisting. */
@@ -305,8 +300,11 @@ export class LarkStateStore {
         }
         this.dirty = false
         await this.writeSnapshot()
+        this.lastWriteError = null
       })
       .catch((error) => {
+        this.dirty = true
+        this.lastWriteError = error
         console.warn('[lark] Failed to persist state file:', error)
       })
   }
@@ -314,14 +312,11 @@ export class LarkStateStore {
   private async writeSnapshot(): Promise<void> {
     await writeSnapshotFile(
       this.filePath,
-      JSON.stringify({
-        version: 1,
-        threads: [...this.threads.values()],
-        seenPeople: [...this.seenPeople.values()],
-        seenMessages: [...this.seenMessages.values()],
-        ...(this.pendingStatusCards.size > 0
-          ? { pendingStatusCards: [...this.pendingStatusCards.values()] }
-          : {})
+      serializeSnapshot({
+        threads: this.threads.values(),
+        seenPeople: this.seenPeople.values(),
+        seenMessages: this.seenMessages.values(),
+        pendingStatusCards: [...this.pendingStatusCards.values()]
       })
     )
   }
