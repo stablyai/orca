@@ -116,7 +116,8 @@ function BotItemCommentField({
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
   const access = useBotItemCommentAttachments(bot, item, attachTo)
-  const intakeSession = access.hostNotice ? null : access.session
+  // An outage blocks new files without changing the owner that uploads already under way check against.
+  const takesFiles = Boolean(access.session) && !access.hostNotice
   const { notices, setNotice } = useNativeChatComposerNotice(
     undefined,
     access.hostNotice,
@@ -162,9 +163,9 @@ function BotItemCommentField({
     draftScopeKey: scopeKey,
     targetPtyId: null,
     terminalTabId: scopeKey,
-    structuredWorktreeId: intakeSession ? attachTo?.worktreeId : undefined,
-    structuredSession: intakeSession ?? undefined,
-    disabled: !intakeSession || hidden,
+    structuredWorktreeId: access.session ? attachTo?.worktreeId : undefined,
+    structuredSession: access.session ?? undefined,
+    disabled: !takesFiles || hidden,
     attachResolvedPaths: attachments.attachResolvedPaths,
     pendingChips: attachments.pendingChips,
     setNotice
@@ -374,7 +375,7 @@ function BotItemCommentField({
           </div>
         ) : null}
         <div className={cn('flex flex-wrap items-end gap-0.5', nav && BOT_ITEM_TOOL_ROW_TOUCH_FIT)}>
-          {intakeSession ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
+          {takesFiles ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
             <NativeChatPromptEditor
               key={scopeKey}
