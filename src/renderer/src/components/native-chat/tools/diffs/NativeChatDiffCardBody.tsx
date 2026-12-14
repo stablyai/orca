@@ -15,8 +15,7 @@ import {
 
 const DIFF_OPTIONS = {
   ...NATIVE_CHAT_DIFF_RENDER_OPTIONS,
-  diffStyle: 'unified',
-  overflow: 'wrap',
+
   disableFileHeader: true,
   hunkSeparators: 'simple',
   diffIndicators: 'classic',
@@ -72,32 +71,43 @@ function labelRenderedDiff(host: HTMLElement, phase: PostRenderPhase, gapLabel: 
 
 /** Mounted only while a card is open, so collapsed cards build no diff and hold no workers. */
 export default function NativeChatDiffCardBody({
-  file
+  file,
+  inPane = false
 }: {
+  inPane?: boolean
   file: NativeChatEditFile
 }): React.JSX.Element | null {
   // A highlighter that cannot load (a stale or offline web client) would never draw the rows.
   const highlighterFailed = useNativeChatDiffHighlighterFailed()
-  const converted = nativeChatEditFileDiff(file)
+  const converted = nativeChatEditFileDiff(file, inPane)
   const highlighterReady = useNativeChatDiffHighlighterReady()
   const ready = !highlighterFailed && highlighterReady
   const pool = useNativeChatDiffWorkerPool(ready ? converted?.diff : undefined)
   const t = useTranslate()
   const gapLabel = t('components.native-chat.tool.diffGap', 'Lines not shown')
-  const options = useMemo(
+  const options = useMemo<FileDiffOptions<undefined, undefined>>(
     () => ({
       ...DIFF_OPTIONS,
+      diffStyle: inPane ? 'split' : 'unified',
+      overflow: inPane ? 'scroll' : 'wrap',
       disableLineNumbers: !converted?.showLineNumbers,
       onPostRender: (host: HTMLElement, _diff: unknown, phase: PostRenderPhase) =>
         labelRenderedDiff(host, phase, gapLabel)
     }),
-    [converted?.showLineNumbers, gapLabel]
+    [converted?.showLineNumbers, gapLabel, inPane]
   )
   useEffect(() => warmNativeChatDiffHighlighter(file.path), [file.path])
   if (!converted) {
     return null
   }
   if (!ready) {
+    if (inPane && !highlighterFailed) {
+      return (
+        <div className="p-3 text-sm text-muted-foreground">
+          {t('auto.components.editor.EditorContent.c88c73a0d3', 'Loading diff...')}
+        </div>
+      )
+    }
     return (
       <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
         <NativeChatDiffView
@@ -113,7 +123,11 @@ export default function NativeChatDiffCardBody({
     <div
       data-native-chat-code-content
       tabIndex={0}
-      className="ml-6 mt-1 max-h-72 overflow-auto rounded-lg border border-chat-code-border bg-chat-code-surface py-1 scrollbar-sleek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className={
+        inPane
+          ? 'min-w-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+          : 'ml-6 mt-1 max-h-72 overflow-auto rounded-lg border border-chat-code-border bg-chat-code-surface py-1 scrollbar-sleek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+      }
     >
       <WorkerPoolContext value={pool}>
         <FileDiff fileDiff={converted.diff} options={options} style={DIFF_STYLE} />

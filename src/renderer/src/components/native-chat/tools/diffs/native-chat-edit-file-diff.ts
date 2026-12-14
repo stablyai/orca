@@ -16,7 +16,8 @@ const CHANGE_TYPES: Record<NativeChatEditFile['changeKind'], ChangeTypes> = {
   renamed: 'rename-changed'
 }
 
-const converted = new WeakMap<NativeChatEditFile, EditFileDiff>()
+const inlineDiffs = new WeakMap<NativeChatEditFile, EditFileDiff>()
+const splitDiffs = new WeakMap<NativeChatEditFile, EditFileDiff>()
 let nextCacheKey = 0
 
 const oldSide = (region: Region): Region => region.filter((line) => line.kind !== 'add')
@@ -104,7 +105,11 @@ function patchText(regions: readonly Region[], starts: readonly HunkStart[]): st
 }
 
 /** A card's rows as the diff library's file model; cached per file so re-renders reuse its highlight. */
-export function nativeChatEditFileDiff(file: NativeChatEditFile): EditFileDiff | null {
+export function nativeChatEditFileDiff(
+  file: NativeChatEditFile,
+  split = false
+): EditFileDiff | null {
+  const converted = split ? splitDiffs : inlineDiffs
   const cached = converted.get(file)
   if (cached) {
     return cached
@@ -115,8 +120,8 @@ export function nativeChatEditFileDiff(file: NativeChatEditFile): EditFileDiff |
     regions.length > 0 &&
     processFile(patchText(regions, known ?? syntheticStarts(regions)), {
       cacheKey: `native-chat-edit:${nextCacheKey++}`,
-      // Draw rows in the order the edit gave them, as Copy diff and the phone do.
-      disableLineMatching: true
+      // Align similar lines across panes. Inline cards keep the original patch order.
+      disableLineMatching: !split
     })
   if (!parsed) {
     return null

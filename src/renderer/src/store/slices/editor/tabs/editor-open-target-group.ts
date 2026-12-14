@@ -154,6 +154,7 @@ export function resolveEditorLinkOpenPlacement(
     return { kind: 'default' }
   }
   const groupId = pickAdjacentEditorOpenGroupId({
+    rightOnly: intent.rightOnly,
     layout,
     groups: state.groupsByWorktree?.[worktreeId] ?? [],
     tabs,
@@ -161,6 +162,12 @@ export function resolveEditorLinkOpenPlacement(
     fileId,
     contentType: editorTabContentTypeForMode(mode)
   })
+  if (intent.rightOnly && !groupId) {
+    return {
+      kind: 'split',
+      split: { sourceGroupId: source.groupId, splitDirection: 'right', activate: false }
+    }
+  }
   if (
     groupId === source.groupId &&
     !tabs.some(

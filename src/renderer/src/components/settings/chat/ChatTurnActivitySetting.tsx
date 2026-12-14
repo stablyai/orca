@@ -14,7 +14,7 @@ import {
 } from './chat-turn-activity-search'
 import { useTranslate } from '../../../i18n/use-translate'
 
-/** What a turn did, shown under its reply: each switch also has a Hide on its card. */
+/** Visibility and click behavior of the cards below a reply. */
 export function ChatTurnActivitySetting({
   settings,
   updateSettings,
@@ -47,6 +47,22 @@ export function ChatTurnActivitySetting({
           checked={turnDiffsShown}
           ariaLabel={entries.turnDiffs.title}
           onChange={() => updateSettings({ nativeChatTurnDiffSummary: !turnDiffsShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.openTurnDiff}
+        id={entries.openTurnDiff.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.openTurnDiff.title}
+          description={entries.openTurnDiff.description}
+          checked={settings.nativeChatOpenTurnDiffToSide === true}
+          ariaLabel={entries.openTurnDiff.title}
+          onChange={() =>
+            updateSettings({ nativeChatOpenTurnDiffToSide: !settings.nativeChatOpenTurnDiffToSide })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

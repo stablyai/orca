@@ -32,6 +32,7 @@ export function refreshExistingOpenFile(args: {
   const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
   const needsExistingUpdate =
     existing.mode !== file.mode ||
+    existing.turnPatches !== file.turnPatches ||
     existing.diffSource !== file.diffSource ||
     existing.branchCompare?.compareVersion !== file.branchCompare?.compareVersion ||
     existing.commitCompare?.compareVersion !== file.commitCompare?.compareVersion ||
@@ -64,6 +65,7 @@ export function refreshExistingOpenFile(args: {
     terminalArtifactGrantId: nextGrantId,
     operationProvenance: nextOperationProvenance,
     mode: file.mode,
+    turnPatches: file.turnPatches,
     diffSource: file.diffSource,
     branchCompare: file.branchCompare,
     commitCompare: file.commitCompare,

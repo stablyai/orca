@@ -86,6 +86,7 @@ export function applyOpenFileToState(
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
   const existing = s.openFiles.find(
     (f) =>
+      (file.turnPatches ? f.id === options?.reopenId : !f.turnPatches) &&
       matchesEditorMode(f, reusableOpenFileModes) &&
       isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
       (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))

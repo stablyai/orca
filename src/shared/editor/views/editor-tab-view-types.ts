@@ -1,5 +1,6 @@
 // Share nonplain editor views with runtime layout records and renderer open files.
 
+import type { NativeChatEditFile } from '../../native-chat/tools/native-chat-edit-model'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
@@ -14,6 +15,8 @@ import type {
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+
+export type TurnDiffPatch = { order: number; patch: NativeChatEditFile }
 
 export type DiffSource =
   | 'unstaged'
@@ -90,6 +93,7 @@ export type EditorTabView =
   | {
       mode: 'diff'
       diffSource?: DiffSource
+      turnPatches?: TurnDiffPatch[]
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
       branchOldPath?: string

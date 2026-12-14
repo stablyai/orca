@@ -25681,6 +25681,8 @@
         "ciResultLinesSearchChecks": "checks",
         "ciResultLinesSearchPr": "PR",
         "turnActivityTitle": "Turn activity",
+        "openTurnDiffTitle": "Open side-by-side diffs from chat",
+        "openTurnDiffCopy": "Click a changed file below a reply to review that turn’s edits to the right of chat. When off, the current file opens.",
         "turnDiffsTitle": "Turn diffs",
         "turnDiffsCopy": "Shows the files each turn changed, with line counts, below the reply.",
         "turnDiffsSearchChangedFiles": "changed files",

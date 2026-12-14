@@ -14,6 +14,7 @@ import type {
   CommitCompareSnapshot,
   ConflictReviewState,
   DiffSource,
+  TurnDiffPatch,
   OpenCheckRunDetailsState,
   OpenConflictMetadata
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
@@ -53,6 +54,7 @@ export type OpenFile = {
   markdownPreviewSourceFileId?: string
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
+  turnPatches?: TurnDiffPatch[]
   diffSource?: DiffSource
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
