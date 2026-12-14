@@ -79,24 +79,17 @@ export function hasTerminalPaneUnsentDraft(
   if (!row) {
     return true
   }
-  if (row.state === 'working') {
-    return inputAt >= row.stateStartedAt
-  }
-  if (row.state === 'done') {
-    const floor =
-      row.turnStartedAt !== undefined
-        ? Math.min(row.stateStartedAt, row.turnStartedAt)
-        : row.stateStartedAt
-    return inputAt >= floor
-  }
-  return false
+  const floor =
+    row.state === 'done' && row.turnStartedAt !== undefined
+      ? Math.min(row.stateStartedAt, row.turnStartedAt)
+      : row.stateStartedAt
+  return (row.state === 'working' || row.state === 'done') && inputAt >= floor
 }
 
 function mapRefusalReason(refusal: string): ManualAccountSwitchBlockedReason {
-  if (refusal === 'viewer_cannot_follow' || refusal === 'saved_layout_differs') {
-    return refusal
-  }
-  return 'restart_failed'
+  return refusal === 'viewer_cannot_follow' || refusal === 'saved_layout_differs'
+    ? refusal
+    : 'restart_failed'
 }
 
 export function classifyPaneForAccountMove(
@@ -115,27 +108,22 @@ export function classifyPaneForAccountMove(
   options?: { checkDraft?: boolean }
 ): SinglePaneMoveClassification {
   const account = terminal.paneAccount(pane)
-  if (account === undefined) {
-    return { kind: 'skipped', reason: 'unknown_account' }
-  }
-  if (account === targetAccount) {
-    return { kind: 'skipped', reason: 'already_on_target' }
-  }
-  if (!terminal.resumes) {
+  if (account === undefined || account === targetAccount) {
     return {
-      kind: 'blocked',
-      reason: terminal.resumesBlockedReason ?? pane.cannotFollowReason ?? 'restart_failed'
+      kind: 'skipped',
+      reason: account === undefined ? 'unknown_account' : 'already_on_target'
     }
   }
-  const targetBlocked = terminal.targetBlockReason?.(targetAccount) ?? null
-  if (targetBlocked !== null) {
-    return { kind: 'blocked', reason: targetBlocked }
-  }
-  if (pane.cannotFollow || !pane.session) {
-    return { kind: 'blocked', reason: pane.cannotFollowReason ?? 'unverified_conversation' }
-  }
-  if (isShared) {
-    return { kind: 'blocked', reason: 'shared_conversation' }
+  const blocked = !terminal.resumes
+    ? (terminal.resumesBlockedReason ?? pane.cannotFollowReason ?? 'restart_failed')
+    : (terminal.targetBlockReason?.(targetAccount) ??
+      (pane.cannotFollow || !pane.session
+        ? (pane.cannotFollowReason ?? 'unverified_conversation')
+        : isShared
+          ? 'shared_conversation'
+          : null))
+  if (blocked !== null) {
+    return { kind: 'blocked', reason: blocked }
   }
   const refusal = deps.restartRefusalBeforeStop(pane.pty)
   if (refusal !== null) {
@@ -144,16 +132,15 @@ export function classifyPaneForAccountMove(
   if (!isAgentPaneIdlePhase(deps.phaseOf(pane.paneKey))) {
     return { kind: 'deferred', reason: 'busy' }
   }
-  if (options?.checkDraft !== false) {
-    const row = deps.readStatusRow?.(pane.paneKey, pane.agent) ?? null
-    const hasDraft = hasTerminalPaneUnsentDraft(
-      row,
+  if (
+    options?.checkDraft !== false &&
+    hasTerminalPaneUnsentDraft(
+      deps.readStatusRow?.(pane.paneKey, pane.agent) ?? null,
       deps.readLastTypedInputAt?.(pane.pty.ptyId),
       deps.readHeldMailNoticeAt?.(pane.pty.ptyId)
     )
-    if (hasDraft) {
-      return { kind: 'deferred', reason: 'terminal_draft' }
-    }
+  ) {
+    return { kind: 'deferred', reason: 'terminal_draft' }
   }
   return { kind: 'eligible' }
 }

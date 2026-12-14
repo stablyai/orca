@@ -85,78 +85,65 @@ export class DeferredPaneAccountMoveTracker {
     if (!entry || this.inFlightPaneKeys.has(paneKey)) {
       return null
     }
-    if (
-      !this.options.isGenerationCurrent(entry.provider, entry.generation) ||
-      entry.terminal.hostAccount() !== entry.targetAccount
-    ) {
-      this.prune(paneKey)
-      return { status: 'skipped', reason: 'superseded' }
+    const isCurrentEntry = () =>
+      this.pendingByPaneKey.get(paneKey) === entry &&
+      this.options.isGenerationCurrent(entry.provider, entry.generation) &&
+      entry.terminal.hostAccount() === entry.targetAccount
+    const settle = (outcome: SinglePaneMoveOutcome) => {
+      if (this.pendingByPaneKey.get(paneKey) === entry) {
+        this.prune(paneKey)
+      }
+      if (outcome.status !== 'skipped') {
+        this.options.onSettled?.(entry, outcome)
+      }
+      return outcome
     }
-    const current = entry.terminal.paneForKey?.(paneKey) ?? null
+    const current = isCurrentEntry() ? (entry.terminal.paneForKey?.(paneKey) ?? null) : null
     if (
       !current ||
       current.pty.ptyId !== entry.ptyId ||
       (current.pty.incarnationId ?? null) !== entry.incarnationId ||
       current.session?.id !== entry.sessionId
     ) {
-      this.prune(paneKey)
-      return { status: 'skipped', reason: 'superseded' }
+      return settle({ status: 'skipped', reason: 'superseded' })
     }
-    // Check cheap synchronous gates before acquiring in-flight state or scanning holders.
-    const classification = classifyPaneForAccountMove(
+    const cls = classifyPaneForAccountMove(
       current,
       entry.terminal,
       entry.targetAccount,
       this.deps,
       false
     )
-    if (classification.kind === 'deferred') {
-      return { status: 'deferred', reason: classification.reason }
+    if (cls.kind === 'deferred') {
+      return { status: 'deferred', reason: cls.reason }
     }
-    if (classification.kind === 'blocked') {
-      this.prune(paneKey)
-      const outcome: SinglePaneMoveOutcome = { status: 'blocked', reason: classification.reason }
-      this.options.onSettled?.(entry, outcome)
-      return outcome
-    }
-    if (classification.kind === 'skipped') {
-      this.prune(paneKey)
-      return { status: 'skipped', reason: classification.reason }
+    if (cls.kind !== 'eligible') {
+      return settle(
+        cls.kind === 'blocked'
+          ? { status: 'blocked', reason: cls.reason }
+          : { status: 'skipped', reason: cls.reason }
+      )
     }
     this.inFlightPaneKeys.add(paneKey)
     try {
       if (this.options.holders) {
-        const timeoutMs = this.deps.preStopTimeoutMs ?? SINGLE_PANE_PRE_STOP_TIMEOUT_MS
-        const sharedResult = await withTimeoutResult(
+        const shared = await withTimeoutResult(
           this.options.holders.isShared(
             entry.provider,
             entry.terminal,
             current,
             entry.targetAccount
           ),
-          timeoutMs
+          this.deps.preStopTimeoutMs ?? SINGLE_PANE_PRE_STOP_TIMEOUT_MS
         )
-        if (
-          this.pendingByPaneKey.get(paneKey) !== entry ||
-          !this.options.isGenerationCurrent(entry.provider, entry.generation) ||
-          entry.terminal.hostAccount() !== entry.targetAccount
-        ) {
-          if (this.pendingByPaneKey.get(paneKey) === entry) {
-            this.prune(paneKey)
-          }
-          return { status: 'skipped', reason: 'superseded' }
+        if (!isCurrentEntry()) {
+          return settle({ status: 'skipped', reason: 'superseded' })
         }
-        if (!sharedResult.ok) {
+        if (!shared.ok) {
           return { status: 'deferred', reason: 'busy' }
         }
-        if (sharedResult.value) {
-          this.prune(paneKey)
-          const outcome: SinglePaneMoveOutcome = {
-            status: 'blocked',
-            reason: 'shared_conversation'
-          }
-          this.options.onSettled?.(entry, outcome)
-          return outcome
+        if (shared.value) {
+          return settle({ status: 'blocked', reason: 'shared_conversation' })
         }
       }
       const outcome = await moveSingleAgentPane(this.deps, {
@@ -166,18 +153,9 @@ export class DeferredPaneAccountMoveTracker {
         targetAccount: entry.targetAccount,
         continueAfterLimit: entry.continueAfterLimit,
         holders: this.options.holders,
-        stillAllowed: () =>
-          this.pendingByPaneKey.get(paneKey) === entry &&
-          this.options.isGenerationCurrent(entry.provider, entry.generation) &&
-          entry.terminal.hostAccount() === entry.targetAccount
+        stillAllowed: isCurrentEntry
       })
-      if (outcome.status !== 'deferred') {
-        if (this.pendingByPaneKey.get(paneKey) === entry) {
-          this.prune(paneKey)
-        }
-        this.options.onSettled?.(entry, outcome)
-      }
-      return outcome
+      return outcome.status === 'deferred' ? outcome : settle(outcome)
     } finally {
       this.inFlightPaneKeys.delete(paneKey)
     }
