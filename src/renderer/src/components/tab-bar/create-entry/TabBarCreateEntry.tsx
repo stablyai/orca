@@ -127,7 +127,8 @@ function TabBarCreateEntrySession({
       getTabEntryOptions(query, fileList, 4, {
         allowAbsolutePaths,
         localPlatform,
-        searchEngine
+        searchEngine,
+        workspacePath: worktreePath
       }),
       tabResults,
       worktreePath

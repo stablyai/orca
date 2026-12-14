@@ -29,6 +29,7 @@ export type TabEntryOptionsContext = {
   allowAbsolutePaths?: boolean
   localPlatform?: TabEntryLocalPlatform
   searchEngine?: SearchEngine
+  workspacePath?: string | null
 }
 
 export function getTabEntryAbsolutePathRemoteBlockedMessage(t: Translate = translate): string {
@@ -200,7 +201,8 @@ export function getTabEntryOptions(
   let newFile: TabEntryActionClassification | null = null
   let pathError: unknown = null
   try {
-    newFile = { kind: 'new-file', relativePath: validateNewTabEntryRelativePath(trimmed, t) }
+    const relativePath = validateNewTabEntryRelativePath(trimmed, context.workspacePath, t)
+    newFile = { kind: 'new-file', relativePath }
   } catch (error) {
     pathError = error
   }

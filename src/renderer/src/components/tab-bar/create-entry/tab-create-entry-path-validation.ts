@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { normalizeAbsolutePath } from '../../../../../shared/file-links/file-link-path-normalization'
 import { isAbsolutePathLike } from '../../editor/view-mode/editor-panel-file-mode'
 
@@ -84,7 +85,11 @@ export function validateNewTabEntryAbsolutePath(
   return normalized.normalized
 }
 
-export function validateNewTabEntryRelativePath(query: string, t: Translate = translate): string {
+export function validateNewTabEntryRelativePath(
+  query: string,
+  workspacePath: string | null | undefined,
+  t: Translate = translate
+): string {
   // Keep new-file paths workspace-relative; absolute/home/traversal/UNC syntax follows separate routes.
   const trimmed = query.trim()
   if (!trimmed) {
@@ -136,7 +141,13 @@ export function validateNewTabEntryRelativePath(query: string, t: Translate = tr
       )
     )
   }
-  if (trimmed.split(/[\\/]/).some((segment) => segment.length === 0)) {
+  // Why: `\` is a legal POSIX name character, so the workspace path, not the client OS, decides.
+  const normalized =
+    workspacePath && !isWindowsAbsolutePathLike(workspacePath)
+      ? trimmed
+      : trimmed.replace(/\\/g, '/')
+  const segments = normalized.split('/')
+  if (segments.some((segment) => segment.length === 0)) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainEmptySegments',
@@ -145,8 +156,6 @@ export function validateNewTabEntryRelativePath(query: string, t: Translate = tr
     )
   }
 
-  const normalized = trimmed.replace(/\\/g, '/')
-  const segments = normalized.split('/')
   if (segments.some((segment) => segment === '.' || segment === '..')) {
     throw new Error(
       t(
