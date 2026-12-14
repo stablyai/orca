@@ -17,8 +17,8 @@ const EXPECTED_CASE_COUNTS = {
   'arm64:part-a': 11,
   'x64:part-b': 5,
   'x64:all': 20,
-  'x64:onehop': 6,
-  'arm64:onehop': 6,
+  'x64:onehop': 7,
+  'arm64:onehop': 7,
   'x64:onehop-shots': 1
 }
 

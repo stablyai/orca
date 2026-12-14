@@ -2,9 +2,10 @@
 // 1. onehop-1-single-restart: old (<1.4.307) -> B -> X in a single restart (no second prompt, B never opens main app).
 // 2. onehop-2-offline-fail-open: offline during finishing -> fails open to B main app.
 // 3. onehop-3-bad-signature-fail-open: wrong-publisher X -> Authenticode rejects -> fails open to B main app.
-// 4. onehop-4-window-closed-midway: user closes 'Finishing update…' window during download -> cancels & fails open to B.
-// 5. onehop-5-timeout-fail-open: stalled download exceeds 120s timeout -> cancels & fails open to B main app.
+// 4. onehop-4-window-close-blocked: WM_CLOSE on non-closable 'Orca Setup' window is ignored and download finishes to X.
+// 5. onehop-5-timeout-fail-open: stalled download hits 30s no-progress timeout -> cancels & fails open to B main app.
 // 6. onehop-6-loop-guard-after-failed-install: failed attempt persisted -> relaunching B with valid X opens B directly.
+// 7. onehop-7-slow-steady-past-2min: steady slow download (>2 min) does not time out and finishes to X.
 
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -307,8 +308,8 @@ export async function runOneHopCases({
 
   results.push(
     await runCase({
-      id: 'onehop-4-window-closed-midway',
-      title: 'One-hop finishing window closed midway cancels download and opens bridge app',
+      id: 'onehop-4-window-close-blocked',
+      title: 'One-hop non-closable Orca Setup window ignores WM_CLOSE and completes to target',
       outDir,
       proxy,
       fn: async (caseDir) => {
@@ -327,31 +328,30 @@ export async function runOneHopCases({
           frozen,
           postHop1Scenario: {
             ...standardPostHop1Scenario,
-            stallExeDownloads: true,
-            stallAfterBytes: 65_536
+            throttleExeSeconds: 20
           }
         })
 
-        const closeResult = await waitForAndCloseFinishingWindow({ timeoutMs: 120_000 })
+        const closeAttempt = await waitForAndCloseFinishingWindow({ timeoutMs: 120_000 })
         const runtime = await waitForAutoRelaunchedRuntime({
           userDataDir,
           oldPid,
           oldRuntimeId,
-          expectedVersion: bridgeBuild.version,
+          expectedVersion: targetBuild.version,
           expectedExePath: exePath,
           expectedMarkerRepoName: markerRepoName,
           listOrcaProcesses,
           isPidAlive,
-          timeoutMs: 120_000
+          timeoutMs: 240_000
         })
         await stopRelaunchedRuntime(runtime)
 
         const state = readOneHopStateFile(userDataDir)
         assert(
           state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
-          `Expected loop-guard state after user-closed window, got ${JSON.stringify(state)}`
+          `Expected loop-guard state after blocked close, got ${JSON.stringify(state)}`
         )
-        return { closeResult, landedVersion: runtime.status.appVersion, oneHopState: state }
+        return { closeAttempt, landedVersion: runtime.status.appVersion, oneHopState: state }
       }
     })
   )
@@ -359,7 +359,7 @@ export async function runOneHopCases({
   results.push(
     await runCase({
       id: 'onehop-5-timeout-fail-open',
-      title: 'One-hop stalled download times out (~120s) and fails open to bridge app',
+      title: 'One-hop stalled download times out after ~30s stall and fails open to bridge app',
       outDir,
       proxy,
       fn: async (caseDir) => {
@@ -403,7 +403,10 @@ export async function runOneHopCases({
           state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
           `Expected loop-guard state after download timeout, got ${JSON.stringify(state)}`
         )
-        assert(elapsedMs >= 110_000, `Timeout fired unexpectedly early (${elapsedMs}ms)`)
+        assert(
+          elapsedMs >= 25_000 && elapsedMs < 110_000,
+          `Expected ~30s stall timeout (25s..110s), got ${elapsedMs}ms`
+        )
         return { elapsedMs, landedVersion: runtime.status.appVersion, oneHopState: state }
       }
     })
@@ -499,6 +502,65 @@ export async function runOneHopCases({
           `Loop guard must keep bridge version ${bridgeBuild.version}, got ${readInstalledVersion(installDir)}`
         )
         return { landedVersion: secondRuntime.status.appVersion, oneHopState: finalState }
+      }
+    })
+  )
+
+  results.push(
+    await runCase({
+      id: 'onehop-7-slow-steady-past-2min',
+      title: 'One-hop slow steady download past 2 min completes without timing out',
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-7-${arch}`
+        const startedAt = Date.now()
+        const { oldPid, oldRuntimeId } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: {
+            ...standardPostHop1Scenario,
+            throttleExeSeconds: 130
+          }
+        })
+
+        const runtime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: targetBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 360_000
+        })
+        const elapsedMs = Date.now() - startedAt
+        await stopRelaunchedRuntime(runtime)
+
+        assert(
+          readInstalledVersion(installDir) === targetBuild.version,
+          `Expected disk version ${targetBuild.version}, got ${readInstalledVersion(installDir)}`
+        )
+        assert(
+          elapsedMs >= 120_000,
+          `Slow steady download finished unexpectedly fast (${elapsedMs}ms)`
+        )
+        const state = readOneHopStateFile(userDataDir)
+        assert(
+          state?.bridgeVersion === bridgeBuild.version && state?.attempts === 1,
+          `Unexpected one-hop state after slow steady success: ${JSON.stringify(state)}`
+        )
+        return { elapsedMs, landedVersion: runtime.status.appVersion, oneHopState: state }
       }
     })
   )
