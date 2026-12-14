@@ -244,12 +244,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...parentFields,
       noParent: flags.get('no-parent') === true
     })
+    const serverFlag = followUpServerFlag(flags)
+    const serverSuffix = serverFlag ? ` ${serverFlag}` : ''
     const result = await withWorktreeSelectorRecovery(
       pending,
       parentSelector
         ? [
             `Orca could not find the worktree selector "${worktree}" or the parent selector "${parentSelector}". The server did not identify which selector failed.`,
-            'Check both selectors with orca worktree show --worktree <selector> --json.'
+            `Check both selectors with orca worktree show --worktree <selector> --json${serverSuffix}.`
           ]
         : []
     )
