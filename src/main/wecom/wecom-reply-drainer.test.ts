@@ -3,7 +3,7 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { weComReplyAccount } from '../../shared/connector-bot-wecom-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { WeComReplyBody } from './wecom-ws-types'
-import { WeComReplyDrainer } from './wecom-reply-drainer'
+import { MAX_DELIVERY_ATTEMPTS, WeComReplyDrainer } from './wecom-reply-drainer'
 import { WeComStateStore } from './wecom-state-store'
 
 const BOT = 'wecom-bot-0001'
@@ -53,7 +53,6 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
   }
   const store = new WeComStateStore(':memory:')
   const frames: { wecomBotId: string; reqId: string; body: WeComReplyBody }[] = []
-  const failures: unknown[] = []
   let refuse = false
   const drainer = new WeComReplyDrainer({
     stateStore: store,
@@ -73,7 +72,6 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
     store,
     frames,
     sent,
-    failures,
     refuse: (value: boolean) => {
       refuse = value
     }
@@ -152,6 +150,50 @@ describe('WeComReplyDrainer', () => {
       markdown: { content: 'Build is green.' }
     })
     expect(sent.size).toBe(1)
+    drainer.stop()
+    store.close()
+  })
+
+  it('abandons a reply whose 24-hour window has closed instead of retrying it for ever', async () => {
+    const dayMs = 24 * 60 * 60 * 1_000
+    const { drainer, store, frames, sent } = createDrainer([row()], 2 * dayMs)
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId: `${BOT}:single:${OWNER}`,
+      deliveryId: 'msg-1',
+      reqId: 'callback_msg-1',
+      createdAt: 1_000
+    })
+
+    await drainer.drain(BOT)
+    await drainer.drain(BOT)
+
+    expect(frames).toEqual([])
+    expect(sent.size).toBe(0)
+    drainer.stop()
+    store.close()
+  })
+
+  it('stops sending a reply the platform keeps refusing, without claiming it was delivered', async () => {
+    const { drainer, store, frames, sent, refuse } = createDrainer([row()])
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId: `${BOT}:single:${OWNER}`,
+      deliveryId: 'msg-1',
+      reqId: 'callback_msg-1',
+      createdAt: 9_000
+    })
+    refuse(true)
+
+    for (let attempt = 0; attempt < MAX_DELIVERY_ATTEMPTS + 2; attempt += 1) {
+      await drainer.drain(BOT)
+    }
+
+    expect(sent.size).toBe(0)
+    expect(store.getReplyBinding(`${BOT}:single:${OWNER}`, 'msg-1')).not.toBeNull()
+    const attempted = frames.length
+    await drainer.drain(BOT)
+    expect(frames.length).toBe(attempted)
     drainer.stop()
     store.close()
   })

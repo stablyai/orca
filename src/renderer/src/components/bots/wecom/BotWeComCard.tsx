@@ -136,7 +136,7 @@ export function BotWeComCard({
             <p className="text-[13px] leading-relaxed text-muted-foreground">
               {t(
                 'bots.wecom.card.pairingBody',
-                'Only the person who sends this code from a WeCom direct message becomes the owner. Nobody else can ask the bot until an owner invites them.'
+                'Only the person who sends this code from a WeCom direct message becomes the owner. Until then, nobody’s message reaches the bot.'
               )}
             </p>
             <div className="flex items-center gap-2">

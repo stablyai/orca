@@ -6,6 +6,7 @@ import type {
   WeComFailureReason
 } from '../../shared/connector-bot-wecom-contract'
 import { WeComBridge } from './wecom-bridge'
+import { WeComCallbackAdmission } from './wecom-callback-admission'
 import {
   defaultWeComCredentialStorePath,
   WeComCredentialStore,
@@ -38,6 +39,7 @@ export class WeComHostService {
   private readonly stateStore: WeComStateStore
   private readonly router: WeComRouter
   private readonly bridge: WeComBridge
+  private readonly callbacks: WeComCallbackAdmission
   private started = false
   private closed = false
   /** Frames from the platform, after dedupe and the router's admission: for tests and diagnostics. */
@@ -53,6 +55,10 @@ export class WeComHostService {
       new WeComCredentialStore(defaultWeComCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new WeComStateStore(defaultWeComStateStorePath(deps.userDataPath))
+    this.callbacks = new WeComCallbackAdmission({
+      stateStore: this.stateStore,
+      ...(deps.now ? { now: deps.now } : {})
+    })
     this.router = new WeComRouter({
       getCredential: (wecomBotId) => this.live.get(wecomBotId)?.credential ?? null,
       getBot: (botId) => this.deps.getBots().find((bot) => bot.id === botId) ?? null,
@@ -159,25 +165,7 @@ export class WeComHostService {
         }
         node.lastInboundMessageAt = this.now()
         this.onInbound?.(credential.wecomBotId, frame.reqId, frame.body)
-        // The platform re-pushes callbacks it did not see answered: answer each one exactly once.
-        if (
-          frame.body.msgid &&
-          !this.stateStore.markMessageSeen(credential.wecomBotId, frame.body.msgid, this.now())
-        ) {
-          return
-        }
-        void this.router
-          .handleMessage({
-            wecomBotId: credential.wecomBotId,
-            reqId: frame.reqId,
-            body: frame.body
-          })
-          .catch((error: unknown) => {
-            console.warn('[wecom] inbound routing failed', {
-              wecomBotId: credential.wecomBotId,
-              reason: error instanceof Error ? error.message : 'unknown'
-            })
-          })
+        this.acceptCallback(credential.wecomBotId, frame.reqId, frame.body)
       },
       onEvent: (frame) => {
         const node = this.live.get(credential.wecomBotId)
@@ -193,6 +181,22 @@ export class WeComHostService {
       connectionState: 'connecting'
     })
     client.connect()
+  }
+
+  private acceptCallback(wecomBotId: string, reqId: string, body: WeComInboundBody): void {
+    const msgid = body.msgid
+    if (!msgid) {
+      return
+    }
+    this.callbacks.accept({ wecomBotId, msgid }, () =>
+      this.router.handleMessage({ wecomBotId, reqId, body }).catch((error: unknown) => {
+        console.warn('[wecom] inbound routing failed; a re-push may try again', {
+          wecomBotId,
+          reason: error instanceof Error ? error.message : 'unknown'
+        })
+        throw error
+      })
+    )
   }
 
   /** Reconnects a bot the SDK gave up on, or one whose credential the owner just replaced. */
@@ -321,6 +325,11 @@ export class WeComHostService {
     if (update.state === 'connected') {
       // Anything the platform owed this bot while the socket was away goes out now.
       void this.bridge.drainReplies(wecomBotId)
+    }
+    if (update.state === 'taken_over') {
+      // Another host answers this BotID now: what this one still owed must never be sent here.
+      this.stateStore.clearReplyBindings(wecomBotId)
+      this.bridge.clearBot(wecomBotId)
     }
     this.deps.onStateChanged?.()
   }

@@ -12,16 +12,9 @@ export const WECOM_WS_URL = 'wss://openws.work.weixin.qq.com'
 
 /** BotID from the admin console's AI bot page (API mode, long connection). */
 export const WECOM_BOT_ID_PATTERN = /^[A-Za-z0-9_-]{4,64}$/
-/** The long-connection Secret, which is a different credential from the callback Token/AESKey. */
-export const WECOM_SECRET_PATTERN = /^[A-Za-z0-9+/=._-]{16,256}$/
-
-export function isWeComBotId(value: string): boolean {
-  return WECOM_BOT_ID_PATTERN.test(value.trim())
-}
-
-export function isWeComSecret(value: string): boolean {
-  return WECOM_SECRET_PATTERN.test(value.trim())
-}
+/** The Secret's length only: its alphabet is the platform's business, never a local guess. */
+export const WECOM_SECRET_MIN_LENGTH = 8
+export const WECOM_SECRET_MAX_LENGTH = 256
 
 /** Admin console page where BotID + Secret live: a first-run hint, never fetched. */
 export const WECOM_ADMIN_CONSOLE_URL = 'https://work.weixin.qq.com/wework_admin/frame#/aiHelper'

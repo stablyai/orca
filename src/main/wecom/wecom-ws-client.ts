@@ -215,7 +215,8 @@ export class WeComWsClient {
       return
     }
     this.state = state
-    this.failureReason = state === 'failed' || state === 'taken_over' ? failureReason : undefined
+    // A retried auth failure keeps saying why: the card must not read "Reconnecting" with no cause.
+    this.failureReason = failureReason
     this.options.onState({
       state,
       ...(this.failureReason ? { failureReason: this.failureReason } : {}),

@@ -7,39 +7,49 @@ Connect an Orca bot to a WeCom (企业微信) AI bot (智能机器人) over its 
 1. In the WeCom admin console, open the AI bot and turn on **API 模式** with the **长连接** (long connection) option. The other option — a callback URL — cannot reach a laptop.
 2. Copy the bot's **BotID** and its long-connection **Secret**. This Secret is not the callback Token or EncodingAESKey; the two modes are mutually exclusive, and switching to the URL mode closes the long connection.
 3. In Orca: **Connectors → Add → WeCom**, paste the BotID and Secret, then **Connect**.
-4. The card shows a pairing code. Send `pair <code>` to the bot in a WeCom direct message. Only that sender becomes the owner; the first message a bot ever receives can never make its sender the owner.
+4. The card shows a pairing code, e.g. `pair 418203`. Send that in a **direct message** to the bot in WeCom.
 
-The Secret is sealed into `~/.orca/wecom/bots.enc` through the OS secret store with owner-only permissions, and it is never shown again, logged, or included in status or diagnostics.
+The Secret is sealed into `~/.orca/wecom/bots.enc` through the OS secret store with owner-only permissions. It is never shown again, never written to a log, and never part of connection status or diagnostics.
+
+### Pairing and Who Can Ask
+
+- Sending the code is the only way to become the owner, and it is the first message the bot can act on: the first message a stranger happens to send can never make them the owner.
+- Pairing happens only in a direct chat. A group message never pairs, even with the right code.
+- The code lasts one hour, allows five wrong guesses per sender and ten per code, and Orca mints at most three an hour per bot. Reading the card again shows the same live code rather than a new one, and once an owner is confirmed the code is gone for good — including after a restart.
+- Afterwards the owner, and only the owner, can ask. Everyone else gets one notice an hour telling them to ask the owner, and the agent never wakes for them.
+- Members are matched by WeCom user id, so renaming someone in the directory changes nothing. This version does not include a people directory or an invitation flow yet: the owner is the whole of Who can ask.
 
 ## Using the Bot in WeCom
 
-- **Direct messages**: anyone the bot may answer can message it directly.
-- **Group chats**: WeCom only delivers a group message to the bot when the sender **@mentions** it; Orca relies on that platform rule and never treats an `@` inside someone's text as permission. Every group message is still checked against Who can ask.
-- **Who can ask**: the paired owner first. Everyone else gets one notice an hour telling them to ask the owner, and never wakes the agent.
-- **Owner only, by user id**: members are matched by WeCom user id, so a rename in the directory changes nothing.
+- **Direct messages**: the owner, and anyone the bot lists for this BotID, can message it directly.
+- **Group chats**: WeCom's own rule is that a group message reaches an AI bot only when it @mentions the bot, so a normal group message never arrives here. Orca relies on that delivery rule and does not decide a mention from the text: an `@` typed inside a message grants nothing, and every group message that does arrive is still checked against Who can ask.
+- Each conversation is keyed by the bot, the chat type and WeCom's own chat id, so a group and a direct chat that share an id — or two bots — can never answer into each other.
 
 ## One Connection Per Bot
 
-WeCom allows a single long connection per AI bot. When another client subscribes the same BotID, WeCom disconnects the older one and tells it why.
+WeCom allows a single long connection per AI bot. Per its documentation, when another client subscribes the same BotID, WeCom disconnects the older connection and says why.
 
 - Orca treats that as **Connected elsewhere**: it stops competing instead of reconnecting in a loop, and the card offers **Reconnect** for when the other client is gone.
+- Replies this host still owed are dropped at that moment, so nothing is delivered to whoever holds the connection now; they stay owed in the journal and are given up on rather than reported as sent.
 - The desktop, `orca serve` and `orcad` each keep their own data folder, so a BotID saved on two of them means they take the connection from each other. Keep a bot connected in one place.
-- Nothing is replayed after a takeover: replies the bot still owed are dropped rather than delivered to the wrong connection.
 
 ## Replies and Limits
 
-- The platform expects an answer within **5 seconds**. Orca opens a streamed reply immediately (it updates in place), then finishes it with the agent's answer.
-- A stream lives at most **10 minutes**; a slower turn's answer is posted as its own Markdown message instead, on the same callback.
-- A conversation allows 30 messages a minute and 1000 an hour. Orca sends one answer per turn, not a message per token.
-- Replies are accepted for 24 hours after the message that asked. A restart reserves the time it needs to reconnect first, so an answer that can no longer be delivered is never reported as delivered.
+- WeCom's callback expects an answer quickly — Orca opens a streamed reply immediately, so the answer starts in place, and finishes that stream with the agent's answer. The stream's acknowledgement is not waited on before the agent starts working.
+- A stream can be refreshed for at most **10 minutes**; a slower turn's answer is posted as its own Markdown message instead, on the same callback.
+- Per WeCom's documented limits, a conversation allows 30 messages a minute and 1000 an hour, and a reply is accepted for 24 hours after the message that asked. One turn sends two frames (the placeholder and its finish), not a message per token.
+- Long answers are cut at the platform's 20480-byte cap, on a character boundary.
+- A reply stops being owed only after WeCom acknowledges the frame, so a refused or timed-out reply is retried and never reported as delivered. After 8 refused tries, or once its 24-hour window has closed, Orca gives up on that reply, logs it, and leaves it owed rather than claiming success.
+- Reply state lives beside the credentials (`~/.orca/wecom/state.json`), so a restart on the same host can still answer what it owed. Dropping the Secret or deleting the bot drops those bindings with it.
 
 ## Not Included Yet
 
-Contacts, proactive outreach, approval cards, and automation triggers are out of scope for this connector. Attachments (images, files, video) are not read; the bot says so and asks for the text instead.
+Contacts, invitations, proactive outreach, approval cards, and automation triggers are out of scope for this connector. Attachments (images, files, video) are not read; the bot says so and asks for the text instead. Voice messages use the platform's own transcript.
 
 ## Troubleshooting
 
-- **Credential refused**: WeCom rejected the BotID or Secret. Copy both again from the bot's API settings. A wrong Secret is retried a few times and then stops, so it never spins forever.
+- **Credential refused**: WeCom rejected the BotID or Secret. Copy both again from the bot's API settings. A wrong Secret is retried a few times, the card says why while it retries, and then it stops instead of spinning forever.
 - **Connected elsewhere**: another Orca host or another app holds the connection. Close it there, then click **Reconnect**.
-- **Nothing arrives in a group**: check the message @mentions the bot, and that the sender is the owner or someone the bot lists.
+- **No pairing code**: the bot already has an owner, so there is nothing to pair. Disconnect and connect again to start over — that also drops the replies still owed.
+- **Nothing arrives in a group**: check the message @mentions the bot, and that the sender is the owner.
 - **Nothing arrives at all**: check the admin console still has API mode set to the long connection; switching to the callback URL mode closes this one.

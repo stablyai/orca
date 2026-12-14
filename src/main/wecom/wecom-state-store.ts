@@ -2,6 +2,7 @@
 // A callback's `req_id` is the only way the platform accepts a reply, so it is bound to the exact
 // message and conversation that asked, persisted, and dropped the moment that binding can go stale.
 import { join } from 'node:path'
+import { connectorStateFolder } from '../bots/profile-state-root'
 import {
   pairKey,
   readSnapshotFile,
@@ -71,6 +72,12 @@ export class WeComStateStore {
     if (this.dirty) {
       this.queuePersist()
     }
+  }
+
+  /** Whether this callback was already answered, within the TTL: read-only, so handling can decide. */
+  hasSeenMessage(wecomBotId: string, msgid: string, now: number = Date.now()): boolean {
+    const existing = this.seenMessages.get(pairKey(wecomBotId, msgid))
+    return existing !== undefined && existing.seenAt >= now - WECOM_SEEN_MESSAGE_TTL_MS
   }
 
   /** First sight of a callback: false for a duplicate the platform re-pushed within the TTL. */
@@ -168,8 +175,18 @@ export class WeComStateStore {
     }
   }
 
-  replyBindingsFor(wecomBotId: string): WeComReplyBinding[] {
-    return [...this.replyBindings.values()].filter((entry) => entry.wecomBotId === wecomBotId)
+  /** Replies still owed to one bot's callbacks: dropped when that connection can no longer answer. */
+  clearReplyBindings(wecomBotId: string): void {
+    let changed = false
+    for (const [key, entry] of this.replyBindings) {
+      if (entry.wecomBotId === wecomBotId) {
+        this.replyBindings.delete(key)
+        changed = true
+      }
+    }
+    if (changed) {
+      this.markDirty()
+    }
   }
 
   pruneSeenMessages(now: number = Date.now()): number {
@@ -229,6 +246,7 @@ export class WeComStateStore {
   }
 }
 
+/** Beside the credentials, so a shared profile folder keeps both: a binding without its bot is useless. */
 export function defaultWeComStateStorePath(userDataPath: string): string {
-  return join(userDataPath, 'wecom', 'state.json')
+  return join(connectorStateFolder('wecom', userDataPath), 'state.json')
 }

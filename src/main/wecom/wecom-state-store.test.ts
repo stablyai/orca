@@ -51,7 +51,7 @@ describe('WeComStateStore', () => {
 
     expect(store.getLastInboundMessageAt(BOT)).toBeUndefined()
     expect(store.getLastInboundMessageAt(OTHER)).toBe(1_000)
-    expect(store.replyBindingsFor(BOT)).toEqual([])
+    expect(store.getReplyBinding(`${BOT}:single:zhangsan`, 'msg-1')).toBeNull()
   })
 
   it('drops reply bindings older than the platform reply window', () => {

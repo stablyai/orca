@@ -19,9 +19,16 @@ export function capWeComReplyText(text: string): string {
   if (Buffer.byteLength(text, 'utf8') <= WECOM_REPLY_MAX_BYTES) {
     return text
   }
-  let cut = text
-  while (Buffer.byteLength(cut, 'utf8') > WECOM_REPLY_MAX_BYTES - 3) {
-    cut = cut.slice(0, Math.floor(cut.length * 0.95))
+  // Count whole code points, so an emoji is never cut into half a surrogate pair.
+  let bytes = 0
+  let cut = ''
+  for (const character of text) {
+    const size = Buffer.byteLength(character, 'utf8')
+    if (bytes + size > WECOM_REPLY_MAX_BYTES - 3) {
+      break
+    }
+    cut += character
+    bytes += size
   }
   return `${cut}…`
 }

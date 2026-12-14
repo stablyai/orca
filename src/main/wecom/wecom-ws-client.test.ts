@@ -125,6 +125,22 @@ describe('WeComWsClient', () => {
     expect(server.connections.length).toBeGreaterThan(0)
   })
 
+  it('says why it is retrying while WeCom keeps refusing the Secret', async () => {
+    const server = await serve()
+    server.refuseSubscribeWith(4010)
+    const updates: WeComConnectionUpdate[] = []
+    const client = makeClient(server, updates, { maxAuthFailureAttempts: 8 })
+    clients.push(client)
+
+    client.connect()
+    await waitFor(() => updates.some((update) => update.state === 'reconnecting'), 3_000)
+
+    // The card must not read "Reconnecting" with no cause while the SDK retries.
+    expect(updates.find((update) => update.state === 'reconnecting')?.failureReason).toBe(
+      'auth_error'
+    )
+  })
+
   it('reconnects after a plain socket close without a second backoff from us', async () => {
     const server = await serve()
     const updates: WeComConnectionUpdate[] = []

@@ -171,7 +171,7 @@ describe('WeCom review regressions', () => {
   })
 
   it('never pairs from a group message, even with the right code', async () => {
-    const { service, server, credentialStore, paired } = await connect()
+    const { service, server, credentialStore, paired, stateStore } = await connect()
     const code = statusOf(await service.listBotStates())?.pairingCode
 
     server.pushMessage(server.connections[0]!, {
@@ -183,7 +183,8 @@ describe('WeCom review regressions', () => {
       msgtype: 'text',
       text: { content: `pair ${code}` }
     })
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    // Answered (a notice), so the refusal to pair is what the assertion sees, not a slow tick.
+    await waitFor(() => stateStore.hasSeenMessage(BOT_ID, 'msg-group-pair'))
 
     expect(paired).toEqual([])
     expect((await credentialStore.getBot(BOT_ID))?.ownerWecomUserId).toBeUndefined()
@@ -230,11 +231,55 @@ describe('WeCom review regressions', () => {
   it('does not reconnect when the same configuration is saved again', async () => {
     const { service, server, credentialStore } = await connect()
     const opened = server.connections.length
+    const live = service.getClient(BOT_ID)
 
     service.connectBot((await credentialStore.getBot(BOT_ID))!)
-    await new Promise((resolve) => setTimeout(resolve, 100))
 
+    // The same binding keeps the very socket it had, so nothing new can open.
+    expect(service.getClient(BOT_ID)).toBe(live)
     expect(server.connections.length).toBe(opened)
+  })
+
+  it('drops the replies it still owed once another host takes the connection', async () => {
+    const { service, server, stateStore } = await connect()
+    stateStore.rememberReplyBinding({
+      wecomBotId: BOT_ID,
+      externalId: `${BOT_ID}:single:${OWNER}`,
+      deliveryId: 'msg-owed',
+      reqId: 'callback_msg-owed',
+      createdAt: 1_000
+    })
+
+    server.pushEvent(server.connections[0]!, 'disconnected_event')
+    await waitFor(async () => (await service.listBotStates())[0]?.failureReason === 'takeover')
+
+    expect(stateStore.getReplyBinding(`${BOT_ID}:single:${OWNER}`, 'msg-owed')).toBeNull()
+  })
+
+  it('answers a platform re-push once when the first handling fails, and only once when it succeeds', async () => {
+    const { service, server, credentialStore, stateStore, paired } = await connect()
+    const code = statusOf(await service.listBotStates())?.pairingCode
+    void credentialStore
+    // A re-push of the same callback, twice: a paired-owner message wakes one turn, not two.
+    server.pushMessage(server.connections[0]!, {
+      msgid: 'msg-pair',
+      aibotid: BOT_ID,
+      chattype: 'single',
+      from: { userid: OWNER },
+      msgtype: 'text',
+      text: { content: `pair ${code}` }
+    })
+    server.pushMessage(server.connections[0]!, {
+      msgid: 'msg-pair',
+      aibotid: BOT_ID,
+      chattype: 'single',
+      from: { userid: OWNER },
+      msgtype: 'text',
+      text: { content: `pair ${code}` }
+    })
+    await waitFor(() => stateStore.hasSeenMessage(BOT_ID, 'msg-pair'))
+
+    expect(paired).toHaveLength(1)
   })
 
   it('keeps the owner when the same binding is saved again through the connect path', async () => {

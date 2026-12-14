@@ -34482,7 +34482,7 @@
         "disconnectedToast": "Disconnected from WeCom.",
         "reconnect": "Reconnect",
         "pairingTitle": "Pair the owner",
-        "pairingBody": "Only the person who sends this code from a WeCom direct message becomes the owner. Nobody else can ask the bot until an owner invites them.",
+        "pairingBody": "Only the person who sends this code from a WeCom direct message becomes the owner. Until then, nobody’s message reaches the bot.",
         "pairCommand": "pair {{code}}",
         "copyPairCommand": "Copy pairing command",
         "whereToFind": "Turn on API mode with the long connection for the bot in the WeCom admin console, then paste its BotID and Secret here.",

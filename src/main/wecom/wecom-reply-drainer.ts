@@ -10,11 +10,13 @@ import {
 } from '../external-conversations/local-connector-replies'
 import { sendWeComAnswer, type WeComReplySender } from './wecom-bridge-delivery'
 import { parseWeComConversationExternalId } from './wecom-message-text'
-import type { WeComStateStore } from './wecom-state-store'
+import { WECOM_REPLY_BINDING_TTL_MS, type WeComStateStore } from './wecom-state-store'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
+/** A reply the platform keeps refusing is given up on after this many tries, never claimed as sent. */
+export const MAX_DELIVERY_ATTEMPTS = 8
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -35,8 +37,12 @@ export class WeComReplyDrainer {
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
-  /** Rows whose callback binding is gone: retried no more loudly than once per attempt. */
-  private readonly abandoned = new Map<string, number>()
+  /** Rows this drain has given up on, with the reason: a log line each, never a delivery claim. */
+  private readonly abandoned = new Map<string, string>()
+  /** Failed sends per row, so a permanently refused reply stops instead of retrying for ever. */
+  private readonly attempts = new Map<string, number>()
+  /** Cleared bots keep their generation, so a drain already in flight cannot re-arm a retry. */
+  private readonly generation = new Map<string, number>()
 
   constructor(deps: WeComReplyDrainerDeps) {
     this.deps = deps
@@ -45,6 +51,9 @@ export class WeComReplyDrainer {
   }
 
   stop(): void {
+    for (const wecomBotId of this.generation.keys()) {
+      this.generation.set(wecomBotId, (this.generation.get(wecomBotId) ?? 0) + 1)
+    }
     for (const timer of this.retryTimers.values()) {
       clearTimeout(timer)
     }
@@ -52,6 +61,7 @@ export class WeComReplyDrainer {
     this.retryAttempts.clear()
     this.again.clear()
     this.abandoned.clear()
+    this.attempts.clear()
   }
 
   clearBot(wecomBotId: string): void {
@@ -61,9 +71,12 @@ export class WeComReplyDrainer {
       this.retryTimers.delete(wecomBotId)
     }
     this.retryAttempts.delete(wecomBotId)
-    for (const key of this.abandoned.keys()) {
-      if (key.startsWith(`${wecomBotId}\0`)) {
-        this.abandoned.delete(key)
+    this.generation.set(wecomBotId, (this.generation.get(wecomBotId) ?? 0) + 1)
+    for (const map of [this.abandoned, this.attempts]) {
+      for (const key of map.keys()) {
+        if (key.startsWith(`${wecomBotId}\0`)) {
+          map.delete(key)
+        }
       }
     }
   }
@@ -96,6 +109,7 @@ export class WeComReplyDrainer {
   }
 
   private async drainBot(journal: ConnectorReplyJournal, wecomBotId: string): Promise<void> {
+    const startedInGeneration = this.generation.get(wecomBotId) ?? 0
     const account = weComReplyAccount(wecomBotId)
     let after: string | null = null
     let hadFailure = false
@@ -105,7 +119,7 @@ export class WeComReplyDrainer {
         page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
       } catch (error: unknown) {
         console.warn('[wecom] could not read the reply outbox', error)
-        this.scheduleRetry(wecomBotId)
+        this.scheduleRetry(wecomBotId, startedInGeneration)
         return
       }
       after = page.at(-1)?.deliveryId ?? after
@@ -128,7 +142,7 @@ export class WeComReplyDrainer {
       }
     }
     if (hadFailure) {
-      this.scheduleRetry(wecomBotId)
+      this.scheduleRetry(wecomBotId, startedInGeneration)
       return
     }
     this.retryAttempts.delete(wecomBotId)
@@ -143,50 +157,77 @@ export class WeComReplyDrainer {
     if (!parsed || parsed.wecomBotId !== wecomBotId) {
       return false
     }
+    const key = `${wecomBotId}\0${row.deliveryId}`
+    if (this.abandoned.has(key)) {
+      return false
+    }
     const binding = this.deps.stateStore.getReplyBinding(
       row.conversation.externalId,
       row.deliveryId
     )
+    const now = this.now()
     if (!binding) {
       // Nothing can honestly be delivered without the callback's req_id: say so once, keep the row owed.
-      const key = `${wecomBotId}\0${row.deliveryId}`
-      if (!this.abandoned.has(key)) {
-        this.abandoned.set(key, this.now())
-        console.warn('[wecom] no reply binding for a filled row; leaving it owed', {
-          wecomBotId,
-          deliveryId: row.deliveryId,
-          outcome: row.fill.outcome
-        })
-      }
+      this.giveUp(key, wecomBotId, row.deliveryId, 'binding_missing')
+      return false
+    }
+    if (now - binding.createdAt > WECOM_REPLY_BINDING_TTL_MS) {
+      // The platform stopped accepting replies to this callback: abandoned, never reported as sent.
+      this.giveUp(key, wecomBotId, row.deliveryId, 'reply_window_closed')
       return false
     }
     const text = localReplyText(row.fill)
-    const now = this.now()
     if (text !== null) {
-      await sendWeComAnswer(this.deps.send, {
-        wecomBotId,
-        reqId: binding.reqId,
-        text,
-        ...(binding.streamId && binding.streamStartedAt !== undefined
-          ? {
-              stream: {
-                id: binding.streamId,
-                startedAt: binding.streamStartedAt,
-                accepted: binding.placeholderAccepted === true
+      try {
+        await sendWeComAnswer(this.deps.send, {
+          wecomBotId,
+          reqId: binding.reqId,
+          text,
+          ...(binding.streamId && binding.streamStartedAt !== undefined
+            ? {
+                stream: {
+                  id: binding.streamId,
+                  startedAt: binding.streamStartedAt,
+                  accepted: binding.placeholderAccepted === true
+                }
               }
-            }
-          : {}),
-        now
-      })
+            : {}),
+          now
+        })
+      } catch (error: unknown) {
+        this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1)
+        if ((this.attempts.get(key) ?? 0) >= MAX_DELIVERY_ATTEMPTS) {
+          this.giveUp(key, wecomBotId, row.deliveryId, 'refused_too_often')
+        }
+        throw error
+      }
     }
     // Only now, after the platform acked, does the row stop being owed.
+    this.attempts.delete(key)
     for (const deliveryId of ids) {
       this.deps.stateStore.forgetReplyBinding(row.conversation.externalId, deliveryId)
     }
     return true
   }
 
-  private scheduleRetry(wecomBotId: string): void {
+  /** One log line per row this drain stops trying; the row itself stays owed. */
+  private giveUp(key: string, wecomBotId: string, deliveryId: string, reason: string): void {
+    if (this.abandoned.has(key)) {
+      return
+    }
+    this.abandoned.set(key, reason)
+    console.warn('[wecom] giving up on a reply; it stays owed and is not reported as delivered', {
+      wecomBotId,
+      deliveryId,
+      reason
+    })
+  }
+
+  private scheduleRetry(wecomBotId: string, startedInGeneration: number): void {
+    // A bot cleared while this drain ran keeps its generation: nothing may re-arm its timer.
+    if ((this.generation.get(wecomBotId) ?? 0) !== startedInGeneration) {
+      return
+    }
     if (this.retryTimers.has(wecomBotId)) {
       return
     }

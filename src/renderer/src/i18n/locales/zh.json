@@ -34418,7 +34418,7 @@
         "disconnectedToast": "已断开企业微信连接。",
         "reconnect": "重新连接",
         "pairingTitle": "配对所有者",
-        "pairingBody": "只有用这个配对码通过企业微信单聊发送消息的人才能成为所有者；在所有者邀请他人之前，其他人无法向机器人提问。",
+        "pairingBody": "只有用这个配对码通过企业微信单聊发送消息的人才能成为所有者；在完成配对之前，任何人的消息都不会被处理。",
         "pairCommand": "pair {{code}}",
         "copyPairCommand": "复制配对命令",
         "whereToFind": "在企业微信管理后台为机器人开启 API 模式并选择长连接，然后在这里填入它的 BotID 和 Secret。",

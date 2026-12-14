@@ -37,6 +37,8 @@ function createBridge(
   options: {
     startThrows?: boolean
     linked?: boolean
+    /** A placeholder the platform never acks, as a slow connection does. */
+    stalledPlaceholder?: boolean
   } = {}
 ) {
   const frames: { reqId: string; body: WeComReplyBody }[] = []
@@ -64,6 +66,9 @@ function createBridge(
     stateStore: store,
     send: async (_wecomBotId, reqId, body) => {
       frames.push({ reqId, body })
+      if (options.stalledPlaceholder && body.msgtype === 'stream' && body.stream.finish !== true) {
+        await new Promise(() => undefined)
+      }
     },
     listBotIds: () => [BOT],
     replyJournal: () => null,
@@ -87,6 +92,17 @@ describe('WeComBridge', () => {
       reqId: 'callback_msg-1',
       placeholderAccepted: true
     })
+    bridge.stop()
+    store.close()
+  })
+
+  it('starts the turn without waiting for the placeholder’s ack', async () => {
+    const { bridge, store, starts } = createBridge({ stalledPlaceholder: true })
+
+    await bridge.dispatchInbound(routed())
+
+    // The frame is out, the platform is slow to ack it, and the agent is already working.
+    expect(starts).toHaveLength(1)
     bridge.stop()
     store.close()
   })

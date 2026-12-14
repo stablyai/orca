@@ -71,8 +71,6 @@ export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
 export { call as connectorHostCall }
 
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
-type ConnectorWeComConnectResult = { bot: ConnectorWeComBotStatus }
-
 function call<T>(
   hostId: ExecutionHostId,
   method: string,
@@ -232,6 +230,8 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
       call<ConnectorTelegramDiagnosticsResult>(hostId, 'bots.telegram.exportDiagnostics', args)
   }
 }
+
+type ConnectorWeComConnectResult = { bot: ConnectorWeComBotStatus }
 
 export function botWeComCalls(hostId: ExecutionHostId) {
   return {

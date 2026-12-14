@@ -7,6 +7,7 @@ import type { ConversationKey } from '../external-conversations/external-convers
 import {
   openWeComReplyWindow,
   sendWeComAnswer,
+  weComStreamId,
   type WeComReplySender
 } from './wecom-bridge-delivery'
 import { WeComReplyDrainer } from './wecom-reply-drainer'
@@ -60,29 +61,38 @@ export class WeComBridge {
   async dispatchInbound(routed: WeComRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
     if (!seam) {
-      return
+      // Nothing can answer here: throwing keeps the callback unseen, so a re-push retries later.
+      throw new Error('wecom_conversations_unavailable')
     }
     const { credential } = routed
     const wecomBotId = credential.wecomBotId
     const externalId = routed.externalId
     const now = this.now()
-    // The platform wants an answer inside five seconds, so the stream opens before any agent work.
-    const opened = await openWeComReplyWindow(this.deps.send, {
+    // The platform wants an answer inside five seconds, so the stream opens before any agent work. Its
+    // ack is not waited on: the frame is out, and the answer queues behind it on the same req_id.
+    const opening = openWeComReplyWindow(this.deps.send, {
       wecomBotId,
       reqId: routed.reqId,
       deliveryId: routed.msgid,
       now
     })
+    const streamId = weComStreamId(routed.msgid)
     this.deps.stateStore.rememberReplyBinding({
       wecomBotId,
       externalId,
       deliveryId: routed.msgid,
       reqId: routed.reqId,
-      streamId: opened.streamId,
+      streamId,
       streamStartedAt: now,
-      placeholderAccepted: opened.accepted,
       createdAt: now
     })
+    void opening
+      .then((opened) => {
+        this.deps.stateStore.updateReplyBinding(externalId, routed.msgid, {
+          placeholderAccepted: opened.accepted
+        })
+      })
+      .catch(() => undefined)
 
     const key: ConversationKey = { source: 'wecom', externalId }
     const asker = {
@@ -114,13 +124,12 @@ export class WeComBridge {
         wecomBotId,
         reason: error instanceof Error ? error.message : 'unknown'
       })
+      // The stream is already out; its placeholder is what the asker saw, so the notice replaces it.
       await sendWeComAnswer(this.deps.send, {
         wecomBotId,
         reqId: routed.reqId,
         text: START_FAILED_NOTICE,
-        ...(opened.accepted
-          ? { stream: { id: opened.streamId, startedAt: now, accepted: true } }
-          : {}),
+        stream: { id: streamId, startedAt: now, accepted: true },
         now: this.now()
       }).catch(() => undefined)
     }
