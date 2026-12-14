@@ -40,6 +40,7 @@ export const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
       />
       <SelectContent
         data-testid="remote-browser-select-popup"
+        aria-label={popup.label || undefined}
         position="popper"
         side="bottom"
         align="start"
