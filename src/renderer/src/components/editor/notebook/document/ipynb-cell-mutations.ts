@@ -3,6 +3,7 @@ import {
   parseJsonWithoutByteOrderMark,
   withByteOrderMarkOf
 } from '../../../../../../shared/text/byte-order-mark'
+import { detectDominantEol, restoreEol } from '../../markdown/source-scanning/markdown-line-endings'
 import { isRecord, type IpynbCellKind } from './ipynb-parse'
 
 function splitIpynbSource(source: string): string[] {
@@ -43,8 +44,30 @@ function ensureCell(root: Record<string, unknown>, index: number): Record<string
   return cells[index]
 }
 
+// Why: Colab can write `<`, `>` and `&` as `\u003c`, and Python's json.dump every non-ASCII character.
+const ESCAPED_CHARACTERS = [
+  { raw: /[<>&]/g, escape: /(?<!\\)(?:\\\\)*\\u00(?:3c|3e|26)/ },
+  { raw: /[\u0080-\uffff]/g, escape: /(?<!\\)(?:\\\\)*\\u(?!00[0-7])[\da-f]{4}/ }
+]
+
+/** Writes `root` the way `content` is formatted, so a diff of the file shows only what changed. */
 function serializeNotebook(content: string, root: Record<string, unknown>): string {
-  return withByteOrderMarkOf(content, `${JSON.stringify(root, null, 1)}\n`)
+  const body = content.trim()
+  const indent = /\n([ \t]*)\S/.exec(body)?.[1]
+  let text = JSON.stringify(root, null, indent === '' ? 1 : indent)
+  if (indent === '') {
+    text = text.replace(/\n +/g, '\n')
+  }
+  for (const { raw, escape } of ESCAPED_CHARACTERS) {
+    if (escape.test(body) && body.search(raw) === -1) {
+      text = text.replace(
+        raw,
+        (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+      )
+    }
+  }
+  const trailing = content.slice(content.trimEnd().length)
+  return withByteOrderMarkOf(content, restoreEol(text, detectDominantEol(content)) + trailing)
 }
 
 export function updateIpynbCellSource(content: string, index: number, source: string): string {
