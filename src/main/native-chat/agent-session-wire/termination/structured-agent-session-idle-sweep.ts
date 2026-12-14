@@ -214,11 +214,12 @@ export class StructuredAgentSessionIdleSweep {
         : null
     // Never only keeps agents running; a handle with no agent still retires on the default window.
     const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
+    // An idle chat whose only open work is a provider background task has no child handle, so the
+    // settle below must not wait for one; otherwise its rows never leave the running state.
     if (
       idleMs !== null &&
       session.child &&
       session.child.phase !== 'starting' &&
-      this.deps.childWorkOpen(sessionId) &&
       this.deps.reconcileStaleChildWork?.(sessionId)
     ) {
       await this.deps.drainProviderEvidence(sessionId)
