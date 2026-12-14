@@ -17,9 +17,12 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/orca-test-user-data', getVersion: () => '0.0.0' },
   ipcMain: { handle: () => {}, removeHandler: () => {} }
 }))
-vi.mock('../ui', () => ({
-  getTrustedUIRendererWebContents: () => null,
-  getTrustedUIRendererWindow: () => null
+vi.mock('../../window/app-window-registry', () => ({
+  fullAppWindows: () => [],
+  mainWindowWebContents: () => null
+}))
+vi.mock('../../window/app-window-routing', () => ({
+  sendToMainWindow: () => false
 }))
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsGateOpen: () => true,

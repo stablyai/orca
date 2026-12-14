@@ -154,23 +154,24 @@ export async function runNativeChatWorktreeFork(input: {
   if (!created) {
     return false
   }
+  const createdWorktree = created.worktree
   toast.message(
     translate('components.native-chat.fork.worktree.created', 'Created {{name}}', {
-      name: created.displayName
+      name: createdWorktree.displayName
     }),
     {
-      description: `${created.path}${created.branch ? ` · ${shortBranch(created.branch)}` : ''}`
+      description: `${createdWorktree.path}${createdWorktree.branch ? ` · ${shortBranch(createdWorktree.branch)}` : ''}`
     }
   )
   const subagent = input.mode === 'subagent' ? input.subagent : undefined
   if (!subagent) {
-    activateAndRevealWorktree(created.id, { sidebarRevealBehavior: 'auto' })
+    activateAndRevealWorktree(createdWorktree.id, { sidebarRevealBehavior: 'auto' })
   }
   const draft = subagent ? undefined : input.draft
   const outcome = await input.request(
     input.throughItemId,
     subagent ? { question: await subagentFirstMessage(subagent.task, subagent) } : undefined,
-    { worktreeId: created.id },
+    { worktreeId: createdWorktree.id },
     ...(draft ? [draft] : [])
   )
   // A launch failure is already reported; a fork that never started says so here.

@@ -1,4 +1,8 @@
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  resolveCreatedWorkspaceOtherOwner,
+  type CreatedWorkspaceOtherOwner
+} from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { useAppStore } from '@/store/index'
 import {
   toRuntimeExecutionHostId,
@@ -71,7 +75,7 @@ type CreatedForkWorktree = Awaited<
 
 /** Creates a sibling worktree for a fork on its source's host, once its setup hooks are confirmed;
  *  null when that is cancelled. Throws what creation threw. Without `baseBranch` the new branch
- *  starts from the project's default base. */
+ *  starts from the project's default base. `otherOwner` is set when another window owns it. */
 export async function createForkWorktree(input: {
   sourceWorktreeId: string
   repoId: string
@@ -86,7 +90,10 @@ export async function createForkWorktree(input: {
   displayName?: string
   /** Nests the fork under its source in the sidebar. */
   nestUnderSource?: boolean
-}): Promise<CreatedForkWorktree | null> {
+}): Promise<{
+  worktree: CreatedForkWorktree
+  otherOwner: CreatedWorkspaceOtherOwner | null
+} | null> {
   const store = useAppStore.getState()
   const name = input.name || forkWorkspaceName(input.sourceName)
   const executionHostId = forkCreationHostId(store, input.sourceWorktreeId)
@@ -135,5 +142,11 @@ export async function createForkWorktree(input: {
       ...(input.nestUnderSource ? { parentWorktreeId: input.sourceWorktreeId } : {})
     }
   )
-  return created.worktree
+  return {
+    worktree: created.worktree,
+    otherOwner: resolveCreatedWorkspaceOtherOwner(created, executionHostId, {
+      repoId: input.repoId,
+      hasParentWorktree: input.nestUnderSource
+    })
+  }
 }

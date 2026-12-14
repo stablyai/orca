@@ -8,6 +8,7 @@ import {
   RTL_LETTER_PATTERN,
   type TextDirection
 } from '../../../../shared/text/first-strong-text-direction'
+import { orderedListWideNumberIndent } from './markdown-ordered-list-indent'
 
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
 
@@ -316,8 +317,14 @@ export function MarkdownList({
       {children}
     </MarkdownListDirectionContext.Provider>
   )
+  const wideNumberIndent = tag === 'ol' ? orderedListWideNumberIndent(node) : undefined
   return tag === 'ol' ? (
-    <ol start={start} dir={dir} className={className}>
+    <ol
+      start={start}
+      dir={dir}
+      className={className}
+      style={wideNumberIndent ? { paddingInlineStart: wideNumberIndent } : undefined}
+    >
       {content}
     </ol>
   ) : (

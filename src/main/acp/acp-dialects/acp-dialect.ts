@@ -256,6 +256,8 @@ export type AcpDialect = {
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
+  /** An advertised /steer command answers independently of the running prompt. */
+  steerCommand?: true
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true

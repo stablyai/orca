@@ -134,6 +134,16 @@ export function selectMobileTasksGitLabView(model: ConnectionPresentationModel, 
   }
 }
 
+export function selectMobileTasksGitLabInboxSource(
+  model: ConnectionPresentationModel,
+  repoId: string | null
+): void {
+  if (model.selectedGitLabTodoRepoId !== repoId) {
+    model.setSelectedGitLabTodoRepoId(repoId)
+    model.setItems([])
+  }
+}
+
 export function selectMobileTasksLinearFilter(
   model: ConnectionPresentationModel,
   filter: LinearFilter
@@ -230,11 +240,9 @@ export function mobileTasksFilterCount(model: ConnectionPresentationModel): numb
     return count(reposNarrowed(model), !githubPresetIsDefault(model), model.taskSort !== 'updated')
   }
   if (provider === 'gitlab') {
-    return count(
-      reposNarrowed(model),
-      model.gitlabView === 'project' && model.gitlabFilter !== 'opened',
-      model.taskSort !== 'updated'
-    )
+    return model.gitlabView === 'todos'
+      ? count(model.selectedGitLabTodoRepoId !== null, model.taskSort !== 'updated')
+      : count(reposNarrowed(model), model.gitlabFilter !== 'opened', model.taskSort !== 'updated')
   }
   if (provider === 'linear') {
     const teams = model.selectedLinearTeamIds.size
@@ -260,6 +268,11 @@ export function resetMobileTasksFilters(model: ConnectionPresentationModel): voi
   const { provider } = model
   if (provider === 'github' && model.githubMode === 'project') {
     model.setGithubProjectSortOverride(null)
+    return
+  }
+  if (provider === 'gitlab' && model.gitlabView === 'todos') {
+    selectMobileTasksGitLabInboxSource(model, null)
+    model.setTaskSort('updated')
     return
   }
   if (provider === 'github' || provider === 'gitlab') {

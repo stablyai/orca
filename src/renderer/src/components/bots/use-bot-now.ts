@@ -18,7 +18,13 @@ import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { usePairedServerAsks } from './use-paired-server-asks'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { useBotSessionFeedState } from './bot-feed-home-status'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
@@ -29,11 +35,25 @@ export function useBotNow(bot: Bot | null): BotNowView {
   const others = useBotOthersWorkScope(bot)
   const agentHostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const activity = useBotActivity(bot)
-  const chatState = useAppStore((s) =>
+  const storeChatState = useAppStore((s) =>
     bot?.chatSessionId
       ? (s.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
       : null
   )
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const ownedHere =
+    bot === null ||
+    isWorkspaceOwnedByThisWindow(
+      folderWorkspaceKey(bot.folderWorkspaceId),
+      bot.hostId,
+      ownershipSnapshot
+    )
+  const feedChatState = useBotSessionFeedState(
+    bot,
+    bot?.chatSessionId ?? null,
+    !ownedHere && storeChatState === null
+  )
+  const chatState = storeChatState ?? feedChatState
   const { chats } = useBotChatTree(bot)
   const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
