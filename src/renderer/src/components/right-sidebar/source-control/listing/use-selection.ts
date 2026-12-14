@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { SourceControlRowOpenEvent } from './split-open'
+import { isSourceControlSecondaryClick, type SourceControlRowOpenEvent } from './split-open'
 
 function isMacPlatform(): boolean {
   return typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
@@ -114,6 +114,10 @@ export function useSourceControlSelection({
   }
 
   const handleSelect = useCallback((e: React.MouseEvent, key: string, entry: GitStatusEntry) => {
+    // The context menu selects the row itself; opening the diff too would surprise a Ctrl-click.
+    if (isSourceControlSecondaryClick(e, isMacPlatform())) {
+      return
+    }
     if (shouldOpenAsSplitRef.current?.(e)) {
       setSelectedKeys((prev) => (prev.size > 0 ? new Set() : prev))
       setAnchorKey(null)

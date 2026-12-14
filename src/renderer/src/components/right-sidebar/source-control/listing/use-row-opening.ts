@@ -17,6 +17,7 @@ import type { GitStatusEntry } from '../../../../../../shared/git/status/git-sta
 import { buildActiveOpenFileSignature, buildActiveOpenRowKeys } from './active-open-file-keys'
 import type { FlatEntry } from './use-selection'
 import {
+  isSourceControlSecondaryClick,
   isSourceControlSplitOpenModifier,
   shouldOpenSourceControlRowAsPreview,
   type SourceControlRowOpenEvent
@@ -103,6 +104,9 @@ export function useSourceControlRowOpening({
 
   const handleOpenDiff = useCallback(
     (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => {
+      if (event && isSourceControlSecondaryClick(event, isMac)) {
+        return
+      }
       if (!activeWorktreeId || !worktreePath) {
         return
       }
@@ -121,6 +125,7 @@ export function useSourceControlRowOpening({
       executionHostId,
       runtimeEnvironmentId,
       activeWorktreeId,
+      isMac,
       worktreePath,
       resolveSplitTargetGroupId
     ]
@@ -128,6 +133,9 @@ export function useSourceControlRowOpening({
 
   const openCommittedDiff = useCallback(
     (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => {
+      if (event && isSourceControlSecondaryClick(event, isMac)) {
+        return
+      }
       if (
         !activeWorktreeId ||
         !worktreePath ||
@@ -159,6 +167,7 @@ export function useSourceControlRowOpening({
       executionHostId,
       runtimeEnvironmentId,
       activeWorktreeId,
+      isMac,
       branchSummary,
       resolveSplitTargetGroupId,
       worktreePath

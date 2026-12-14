@@ -19,6 +19,14 @@ export function isSourceControlSplitOpenModifier(
   return platformPrimary || event.shiftKey || event.altKey
 }
 
+/** macOS Ctrl-click is the native secondary click; the row's context menu handles it, not a diff open. */
+export function isSourceControlSecondaryClick(
+  event: SourceControlOpenModifierKeys,
+  isMac: boolean
+): boolean {
+  return isMac && event.ctrlKey && !event.metaKey
+}
+
 export function shouldOpenSourceControlRowAsPreview(
   event: SourceControlRowOpenEvent | undefined,
   targetGroupId: string | undefined
