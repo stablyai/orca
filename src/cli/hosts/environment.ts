@@ -85,12 +85,17 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     }))
     // Read the local pairing store without dialing every server, so listing works offline.
     const localStatus = await readLocalHostDescriptor(client)
-    const environments = (await listEnvironments(getDefaultUserDataPath())).map((environment) => ({
+    const paired = await listEnvironments(getDefaultUserDataPath())
+    const environments = paired.map((environment) => ({
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
       selector: `--environment ${quoteCliCommandArgument(environment.name)}`
     }))
+    const relayed =
+      flags.get('include-wsl') === true
+        ? await listRelayedWslHostsForCli(paired)
+        : { hosts: [], unknown: [] }
     const hosts = [
       {
         kind: 'local' as const,
@@ -101,9 +106,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         platform: localStatus.platform ?? process.platform
       },
       ...sshTargets,
-      ...environments
+      ...environments,
+      ...relayed.hosts
     ]
-    printResult(localSuccess({ hosts }), json, formatHostList)
+    const relayedWslUnknown =
+      relayed.unknown.length > 0 ? { relayedWslUnknown: relayed.unknown } : {}
+    printResult(localSuccess({ hosts, ...relayedWslUnknown }), json, formatHostList)
   },
   'host rm': async ({ client, flags, json }) => {
     rejectLocalPairingStoreRetargeting(
@@ -167,6 +175,37 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         `Removed environment ${result.removed.name} (${result.removed.id}).`
     )
   }
+}
+
+/** Each paired machine's own WSL hosts, dialed in parallel; reads only their catalogs. */
+async function listRelayedWslHostsForCli(
+  paired: readonly { id: string; name: string; source?: string; orcadDeployment?: unknown }[]
+) {
+  if (paired.length === 0) {
+    return { hosts: [], unknown: [] }
+  }
+  const [
+    { listRelayedWslHostEntries, couldRelayWslHosts },
+    { resolveRemoteConnection },
+    transport
+  ] = await Promise.all([
+    import('./relayed-wsl-host-list.js'),
+    import('../runtime/pairing/runtime-remote-pairing.js'),
+    import('../runtime/connection/websocket-transport.js')
+  ])
+  const userDataPath = getDefaultUserDataPath()
+  return await listRelayedWslHostEntries(paired.filter(couldRelayWslHosts), {
+    resolveConnection: (environmentId) =>
+      resolveRemoteConnection(userDataPath, null, environmentId),
+    sendWithStatusPreflight: (connection, method, params, timeoutMs, validateStatus) =>
+      transport.sendWebSocketRequestWithStatusPreflight(
+        connection,
+        method,
+        params,
+        timeoutMs,
+        validateStatus
+      )
+  })
 }
 
 function describeRuntimeHost(status: RuntimeStatus): HostNameResult {

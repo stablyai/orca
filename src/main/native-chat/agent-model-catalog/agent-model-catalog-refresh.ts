@@ -40,6 +40,8 @@ export type AgentModelCatalogRefresh = {
   current: () => boolean
   /** Its scope is bound and the listing it found started (or none was due), or it ended. */
   listing: Promise<void>
+  /** Its inputs are checked (a due listing reruns the lookup next, or it is bound), or it ended. */
+  inputsChecked: Promise<void>
   /** The folder's default settings reached its binding, or it ended. */
   defaults: Promise<void>
   /** Its listing ingested and the account's list seeded, or it ended. */
@@ -88,6 +90,8 @@ export function createAgentModelCatalogRefreshes(context: {
       ])
     const listing = Promise.withResolvers<void>()
     const defaults = Promise.withResolvers<void>()
+    const inputsChecked = Promise.withResolvers<void>()
+    void Promise.all([listing.promise, defaults.promise]).then(() => inputsChecked.resolve())
     const targets = new Set<string>()
     const holders = new Set<AbortSignal>()
     let register: ((holder?: AbortSignal) => void) | undefined
@@ -141,7 +145,7 @@ export function createAgentModelCatalogRefreshes(context: {
       const scope = await bounded(
         resolveAgentModelCatalogScope(
           deps,
-          { ...scopeParams, relistRequested: () => relisting },
+          { ...scopeParams, relistRequested: () => relisting, onRecover: inputsChecked.resolve },
           scoped,
           base,
           probeHome,
@@ -243,7 +247,6 @@ export function createAgentModelCatalogRefreshes(context: {
         await bounded(seeded)
       }
     }
-    const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
       hold: (reader) => {
@@ -265,6 +268,7 @@ export function createAgentModelCatalogRefreshes(context: {
         register?.(holder)
       },
       listing: listing.promise,
+      inputsChecked: inputsChecked.promise,
       defaults: defaults.promise,
       done: Promise.resolve(),
       want: (model) => {
@@ -281,7 +285,7 @@ export function createAgentModelCatalogRefreshes(context: {
         }
       },
       workspaceId: launch.records.record?.location.workspaceId,
-      end
+      end: () => ended.abort()
     }
     refreshes.set(key, held)
     held.done = run()

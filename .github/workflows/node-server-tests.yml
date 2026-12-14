@@ -538,18 +538,9 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - name: Restore cached mobile web bundle
-        id: mobile-web-cache
-        if: ${{ !inputs.disable_cache }}
-        uses: actions/cache/restore@v5
-        with:
-          path: out/mobile-web
-          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
+      # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
-        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
-        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
-      # Upload the run artifact before saving the Actions cache so persistence lanes unblock immediately.
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -557,13 +548,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
-      - name: Save mobile web bundle cache on non-PR runs
-        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: out/mobile-web
-          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
 
   linux_glibc_floor:
     needs: [changes, mobile_web_bundle]

@@ -19,6 +19,7 @@ import { RemoteServerAboutRow } from './RemoteServerAboutRow'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
+import { getRemoteServerUpdatesSearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
 
 const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
@@ -346,7 +347,7 @@ export function GeneralRemoteServerUpdates({
         'auto.components.settings.GeneralRemoteServerUpdates.description',
         'Check and update paired Orca servers from this client.'
       )}
-      keywords={['remote server', 'update all', 'paired', 'version']}
+      keywords={getRemoteServerUpdatesSearchEntry().keywords}
       forceVisible={forceVisible}
       className="@container/about-servers"
     >
