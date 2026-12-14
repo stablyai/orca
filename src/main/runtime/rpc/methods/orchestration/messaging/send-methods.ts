@@ -38,6 +38,7 @@ import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-del
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
+import { pendingQuestionWarnings } from './send-pending-question-warning'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -232,6 +233,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
+        sendWarnings.push(...pendingQuestionWarnings(db, addressedDispatchId))
         const federatedControl = sendWorkerControlMail({
           params,
           runtime,
