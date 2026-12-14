@@ -7,8 +7,10 @@ import {
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
 import type { OptimisticHarnessSwitchState } from './native-chat-harness-switch-rpc'
 
-/** Drops a composer pick that no longer applies: picked from another agent, or cleared by the host. */
+/** Drops a composer pick that no longer applies: picked from another agent, cleared by the host, or
+ *  saved in a chat that may not switch now. */
 export function useClearStaleHarnessPick(args: {
+  switchAllowed: boolean
   watchesPick: boolean
   picked: NativeChatComposerTargetSelection | undefined
   activeAgent: string
@@ -18,6 +20,7 @@ export function useClearStaleHarnessPick(args: {
   stagedTargetSupported: boolean
 }): void {
   const {
+    switchAllowed,
     watchesPick,
     picked,
     activeAgent,
@@ -26,6 +29,13 @@ export function useClearStaleHarnessPick(args: {
     stagedTargetSelection,
     stagedTargetSupported
   } = args
+  useEffect(() => {
+    // An ordinary chat ignores a pick while switching is off, and an empty draft keeping one would
+    // never be deleted. A bot chat that looks ordinary for a moment still has its pick on the host.
+    if (!switchAllowed && readNativeChatComposerDraft(scopeKey).targetSelection) {
+      setNativeChatComposerTargetSelection(scopeKey, undefined)
+    }
+  }, [scopeKey, switchAllowed])
   useEffect(() => {
     if (!watchesPick || !picked) {
       return

@@ -67,6 +67,15 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError('Only the owner can change the default agent or model.')
   }
   if (
+    (u.fallbackAgents !== undefined ||
+      u.chatAutoClose !== undefined ||
+      u.chatIdleStopMinutes !== undefined) &&
+    context.callerScope?.kind === 'bot-share'
+  ) {
+    // These choose agents run on the owner's computer and how long their chats stay open.
+    throw new InvalidArgumentError('Only the owner can change fallback agents or when chats close.')
+  }
+  if (
     isTeammate &&
     (u.slack !== undefined ||
       u.slackApps !== undefined ||

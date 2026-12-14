@@ -18,6 +18,8 @@ import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { clientReadsStructuredSessionAgent } from './structured-sessions/structured-agent-session-policy'
 import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
@@ -163,6 +165,12 @@ const BOT_CHAT_SET_AGENT_METHOD = defineMethod({
       caller ?? (context.pairedDeviceId === undefined ? params.callerSessionId : undefined)
     if (asking && runtime.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
+    // Like send and setTargetSelection: a client must not leave a chat on an agent it cannot show.
+    if (!clientReadsStructuredSessionAgent(context, params.agent)) {
+      throw agentSessionRefusalError('structured_agent_session_unsupported', {
+        reason: 'clientCapabilityMissing'
+      })
     }
     const raw = params.chatId.trim()
     const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw

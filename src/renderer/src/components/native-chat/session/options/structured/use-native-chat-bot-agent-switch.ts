@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { setNativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-store'
 
+type ApplyingSwitch = { scopeKey: string; agent: string }
+
 /** What an immediate bot-chat switch did: applied, or refused by the host. */
 export type BotAgentSwitchOutcome = 'applied' | 'failed'
 
@@ -27,9 +29,12 @@ export function useNativeChatBotAgentSwitch(args: {
   const { bot, sessionId, scopeKey, turnRunning } = args
   // The agent an applying `bots.chat.setAgent` moves the chat to. Until it settles, another pick
   // would race it: the picker skips a pick of the still-displayed agent, so the late RPC wins.
-  const [applyingAgent, setApplyingAgent] = useState<string | null>(null)
-  const applyingRef = useRef(false)
-  const isApplying = useCallback(() => applyingRef.current, [])
+  // Kept per chat, so a switch still applying in one chat never shows in the next one.
+  const [applying, setApplying] = useState<ApplyingSwitch | null>(null)
+  const applyingRef = useRef<ApplyingSwitch | null>(null)
+  const scopeRef = useRef(scopeKey)
+  scopeRef.current = scopeKey
+  const isApplying = useCallback(() => applyingRef.current?.scopeKey === scopeRef.current, [])
   const applyNow = useCallback(
     (
       agent: string,
@@ -39,8 +44,9 @@ export function useNativeChatBotAgentSwitch(args: {
       if (!bot || turnRunning || agent === activeAgent) {
         return 'skipped'
       }
-      applyingRef.current = true
-      setApplyingAgent(agent)
+      const entry: ApplyingSwitch = { scopeKey, agent }
+      applyingRef.current = entry
+      setApplying(entry)
       return setBotChatAgent(bot, sessionId, agent, options)
         .then(
           (): BotAgentSwitchOutcome => {
@@ -51,12 +57,16 @@ export function useNativeChatBotAgentSwitch(args: {
           (): BotAgentSwitchOutcome => 'failed'
         )
         .finally(() => {
-          applyingRef.current = false
-          setApplyingAgent(null)
+          // A later switch owns the state now; this one only clears its own.
+          if (applyingRef.current === entry) {
+            applyingRef.current = null
+            setApplying(null)
+          }
         })
     },
     [bot, scopeKey, sessionId, turnRunning]
   )
+  const applyingAgent = applying?.scopeKey === scopeKey ? applying.agent : null
   return { applyingAgent, isApplying, applyNow }
 }
 

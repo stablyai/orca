@@ -87,7 +87,7 @@ export function createBotUsageLimitFallbackRunner(
           )
         : Promise.resolve(false),
     retain: (openSessionIds) => coordinator.retain(openSessionIds),
-    clear: () => coordinator.clearSession('*')
+    clear: () => coordinator.clear()
   }
 }
 
@@ -243,6 +243,10 @@ export async function handleBotUsageLimitFallback(
         ...(pick.effort ? { options: { effort: pick.effort } } : {}),
         keepPermissionMode: true
       })
+      // A busy or vanished chat says nothing about the agent: retry on a later pass.
+      if (!switched.ok && (switched.code === 'busy' || switched.code === 'not_found')) {
+        return false
+      }
       committed = switched.ok ? switched.record : null
     } catch (error) {
       // The record is updated before the divider is written, so a rejection can follow a commit.

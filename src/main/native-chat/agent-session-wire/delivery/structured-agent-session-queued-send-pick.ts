@@ -65,7 +65,8 @@ export async function queuedSendWaits(
         work,
         child: context.sessions.get(sessionId)?.child,
         stopping: await context.readStopping(sessionId),
-        adapter: context.deps.adapter
+        adapter: context.deps.adapter,
+        picksApply: isProviderSwitchAllowedForRecord(context.deps, record)
       },
       row
     )

@@ -3,6 +3,7 @@ import type { BotFallbackEntryInput } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   BotUsageLimitFallbackCoordinator,
+  createBotUsageLimitFallbackRunner,
   handleBotUsageLimitFallback,
   runBotFallbackSweepPass,
   type BotUsageLimitFallbackRunner
@@ -236,12 +237,59 @@ describe('handleBotUsageLimitFallback recovery', () => {
     expect(h.send).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['busy', 'not_found'])(
+    'leaves the fallbacks usable when the chat answers %s to the switch',
+    async (code) => {
+      const h = makeHarness({ fallbackAgents: ['claude', 'codex', 'grok'] })
+      h.switchChatProvider.mockResolvedValueOnce({ ok: false, code, message: code } as never)
+      expect(await handleBotUsageLimitFallback(h.deps, cutInput())).toBe(false)
+      expect(h.switchChatProvider).toHaveBeenCalledTimes(1)
+      expect(h.appendItem).not.toHaveBeenCalled()
+      // The chat state was passing: the next pass switches to the first fallback.
+      expect(await handleBotUsageLimitFallback(h.deps, cutInput())).toBe(true)
+      expect(h.getRecord().provider).toBe('codex')
+    }
+  )
+
   it('does not repeat a continue whose send threw, since it may have been accepted', async () => {
     const send = vi.fn<() => Promise<unknown>>().mockRejectedValue(new Error('lost reply'))
     const h = makeHarness({ fallbackAgents: ['claude', 'codex'], send })
     expect(await handleBotUsageLimitFallback(h.deps, cutInput())).toBe(true)
     expect(await handleBotUsageLimitFallback(h.deps, cutInput())).toBe(false)
     expect(h.send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createBotUsageLimitFallbackRunner', () => {
+  it('forgets every chat when cleared, so a later run notices again', async () => {
+    const h = makeHarness({ fallbackAgents: ['claude', 'codex'] })
+    const context = {
+      deps: {
+        botByHome: h.deps.botByHome,
+        store: h.deps.store,
+        logger: h.logger,
+        agents: { definition: () => ({}) },
+        adapter: {}
+      },
+      now: h.deps.now
+    }
+    const note = h.deps.hostForNote as unknown as { deps: unknown; conversation: unknown }
+    const host = {
+      switchChatProvider: h.switchChatProvider,
+      send: h.send,
+      deps: note.deps,
+      conversation: note.conversation
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runner reads only these members.
+    const runner = createBotUsageLimitFallbackRunner(context as never, host as never, {
+      publishStatus: vi.fn()
+    })
+    const input = cutInput(['claude', 'codex'])
+    expect(await runner.run(input)).toBe(false)
+    expect(h.appendItem).toHaveBeenCalledTimes(1)
+    runner.clear()
+    expect(await runner.run(input)).toBe(false)
+    expect(h.appendItem).toHaveBeenCalledTimes(2)
   })
 })
 

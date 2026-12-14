@@ -16,7 +16,11 @@ import { BOT_CHAT_AGENT_METHODS } from './bots-chat-agent'
 
 const SET_AGENT = BOT_CHAT_AGENT_METHODS[0]!
 
-async function setAgent(mode: string | undefined) {
+async function setAgent(
+  mode: string | undefined,
+  agent = 'antigravity',
+  client: Partial<RpcContext> = {}
+) {
   getRecord.mockReturnValue({ provider: 'claude', permissionMode: mode })
   switchChatProvider.mockResolvedValue({
     ok: true,
@@ -30,8 +34,8 @@ async function setAgent(mode: string | undefined) {
     ensureStructuredAgentSessionHost: async () => undefined
   }
   await (SET_AGENT.handler as (p: unknown, c: unknown) => Promise<unknown>)(
-    { bot: 'Reviewer', chatId: 'chat-1', agent: 'antigravity' },
-    { runtime } as unknown as RpcContext
+    { bot: 'Reviewer', chatId: 'chat-1', agent },
+    { runtime, ...client } as unknown as RpcContext
   )
 }
 
@@ -47,5 +51,12 @@ describe('bots.chat.setAgent permission mode', () => {
       provider: 'antigravity',
       keepPermissionMode: true
     })
+  })
+
+  it('refuses an agent the calling client cannot show', async () => {
+    await expect(
+      setAgent('full-access', 'pi', { clientKind: 'mobile', clientCapabilities: [] })
+    ).rejects.toThrow()
+    expect(switchChatProvider).not.toHaveBeenCalled()
   })
 })

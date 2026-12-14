@@ -77,6 +77,14 @@ export class BotUsageLimitFallbackCoordinator {
     this.pendingContinuations.delete(sessionId)
   }
 
+  /** Forgets every chat, as when the host shuts down. */
+  clear(): void {
+    this.exhaustedByChat.clear()
+    this.switchedByCut.clear()
+    this.notifiedKeyByChat.clear()
+    this.pendingContinuations.clear()
+  }
+
   retain(openSessionIds: ReadonlySet<string>): void {
     for (const id of this.exhaustedByChat.keys()) {
       if (!openSessionIds.has(id)) {

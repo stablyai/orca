@@ -2,6 +2,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
+import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY } from '../../../../../../../shared/bot-runtime-capabilities'
 import { clearDraftMemoryForTests } from '../../../drafts/native-chat-composer-draft-memory'
 import {
   createMemoryNativeChatComposerDraftStorage,
@@ -13,7 +15,8 @@ import {
   resetNativeChatComposerDraftLoadForTests
 } from '../../../drafts/native-chat-composer-draft-load'
 
-const { callSession, callBot } = vi.hoisted(() => ({
+const { callSession, callBot, hostCapabilities } = vi.hoisted(() => ({
+  hostCapabilities: new Map<string, string>(),
   callSession: vi.fn<
     (target: unknown, method: string, params?: unknown) => Promise<{ ok: boolean }>
   >(() => Promise.resolve({ ok: true })),
@@ -27,7 +30,8 @@ vi.mock(
   () => ({ isAgentSessionProviderSwitchReleased: () => false })
 )
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
-  useStructuredAgentSessionHostCapabilityState: () => 'unknown'
+  useStructuredAgentSessionHostCapabilityState: (target: unknown, capability: string) =>
+    target ? (hostCapabilities.get(capability) ?? 'unknown') : 'unknown'
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: callSession
@@ -65,6 +69,7 @@ afterEach(() => {
   clearDraftMemoryForTests()
   resetNativeChatComposerDraftPersistenceForTests()
   setNativeChatComposerDraftStorageForTests(null)
+  hostCapabilities.clear()
 })
 
 it('switches an idle bot chat at once through bots.chat.setAgent without staging a pick', async () => {
@@ -119,5 +124,64 @@ it('keeps an ordinary chat unable to switch while unreleased', async () => {
     expect(await hook.result.current?.switchTo('codex')).toBe(false)
   })
   expect(callBot).not.toHaveBeenCalled()
+  expect(callSession).not.toHaveBeenCalled()
+})
+
+const remoteBotArgs = {
+  ...botArgs,
+  target: { kind: 'environment' as const, environmentId: 'env-1' },
+  turnRunning: false
+}
+
+it('switches an idle bot chat on a paired host that takes bots.chat.setAgent', async () => {
+  hostCapabilities.set(AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY, 'unsupported')
+  hostCapabilities.set(BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY, 'supported')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteBotArgs))
+  expect(hook.result.current).not.toBeNull()
+  expect(hook.result.current?.unavailable).toBeUndefined()
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options)).toBe(true)
+  })
+  expect(callBot).toHaveBeenCalledWith(BOT, 'bots.chat.setAgent', expect.anything())
+})
+
+it('names an older paired host that cannot switch a bot chat', async () => {
+  hostCapabilities.set(BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY, 'unsupported')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteBotArgs))
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-1',
+    reason: 'host-unsupported'
+  })
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex')).toBe(false)
+  })
+  expect(callBot).not.toHaveBeenCalled()
+})
+
+it('keeps a switch applying in one chat out of the chat shown next', async () => {
+  let reject: (error: Error) => void = () => {}
+  callBot.mockReturnValueOnce(
+    new Promise((_resolve, fail) => {
+      reject = fail
+    })
+  )
+  const hook = renderHook(
+    (props: { sessionId: string }) =>
+      useNativeChatHarnessSwitch({ ...botArgs, ...props, turnRunning: false }),
+    { initialProps: { sessionId: 'chat-a' } }
+  )
+  let first: Promise<boolean | undefined> = Promise.resolve(undefined)
+  act(() => {
+    first = hook.result.current!.switchTo('codex', CODEX.options)
+  })
+  expect(hook.result.current?.switching).toBe(true)
+  hook.rerender({ sessionId: 'chat-b' })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.switching).toBe(false)
+  await act(async () => {
+    reject(new Error('busy'))
+    expect(await first).toBe(false)
+  })
+  // Chat A's refused switch must not stage its pick once chat B is shown.
   expect(callSession).not.toHaveBeenCalled()
 })

@@ -29,3 +29,25 @@ describe('bots.update default agent', () => {
     expect(update).not.toHaveBeenCalled()
   })
 })
+
+describe('bots.update chat lifecycle on a shared bot', () => {
+  const fields: [string, Parameters<typeof updateBot>[0]['updates']][] = [
+    ['fallbackAgents', { fallbackAgents: ['claude'] }],
+    ['chatAutoClose', { chatAutoClose: 'off' }],
+    ['chatIdleStopMinutes', { chatIdleStopMinutes: 0 }]
+  ]
+
+  it.each(fields)('refuses a teammate changing %s', async (_field, updates) => {
+    const { context, update } = contextFor({ kind: 'bot-share' })
+    await expect(updateBot({ botId: 'bot-1', updates }, context)).rejects.toThrow(
+      'Only the owner can change fallback agents or when chats close.'
+    )
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it.each(fields)('lets the owner change %s', async (_field, updates) => {
+    const { context, update } = contextFor(undefined)
+    await updateBot({ botId: 'bot-1', updates }, context)
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+})

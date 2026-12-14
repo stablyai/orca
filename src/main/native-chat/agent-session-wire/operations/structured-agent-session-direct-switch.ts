@@ -122,9 +122,10 @@ export async function switchStructuredAgentSessionProvider(
       if (target.model !== undefined) {
         ctx.deps.adapter.noteModelPick?.({ sessionId, fence: record.lease.runtimeFence })
       }
+      const cleared = await dropStagedPickAfterDirectSwitch(ctx, sessionId)
       ctx.publishWorkChanged(sessionId)
       ctx.publishStatus(sessionId)
-      return { ok: true, record: updated }
+      return { ok: true, record: cleared ?? updated }
     }
     const approvalRefusal = queuedPickApprovalRefusal(target.provider, record)
     if (approvalRefusal) {
@@ -198,7 +199,27 @@ export async function switchStructuredAgentSessionProvider(
         latest.permissionMode
       )
     })
+    const cleared = await dropStagedPickAfterDirectSwitch(ctx, sessionId)
+    if (cleared) {
+      ctx.publishWorkChanged(sessionId)
+    }
     ctx.publishStatus(sessionId)
-    return { ok: true, record: updated }
+    return { ok: true, record: cleared ?? updated }
+  })
+}
+
+// Why: a direct switch is the chat's newest agent choice; an older staged pick would otherwise
+// move the chat back on its next non-composer wake.
+async function dropStagedPickAfterDirectSwitch(
+  ctx: Pick<ProviderSwitchHostContext, 'deps' | 'now'>,
+  sessionId: string
+): Promise<AgentSessionRecord | null> {
+  if (!ctx.deps.store.getRecord(sessionId)?.stagedTargetSelection) {
+    return null
+  }
+  return ctx.deps.store.updateRecord(sessionId, {
+    kind: 'staged-target-selection',
+    targetSelection: null,
+    now: ctx.now()
   })
 }

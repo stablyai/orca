@@ -95,29 +95,31 @@ describe('bot chat provider switch before general release', () => {
     let owed = true
     const current = await createIdleRig({ botHome: true, hasOpenDispatch: () => owed })
 
-    const queuedPick = await current.send('Queued while owed', undefined, {
-      targetSelection: { agent: 'codex' }
-    }).result
-    if (!queuedPick.ok || !('queued' in queuedPick.value)) {
-      throw new Error('expected a queued pick')
+    const queue = async (text: string) => {
+      const queued = await current.send(text, undefined, { targetSelection: { agent: 'codex' } })
+        .result
+      if (!queued.ok || !('queued' in queued.value)) {
+        throw new Error('expected a queued pick')
+      }
+      return queued.value.queued.messageId
     }
-    const { messageId } = queuedPick.value.queued
+    // Two cards, so the queue has a real batch revision for Send all.
+    const messageIds = [await queue('Queued while owed'), await queue('Second while owed')]
     const workerTaskOpen = {
       ok: false,
       refusal: { code: 'agent_session_operation_invalid', details: { reason: 'workerTaskOpen' } }
     }
-    expect(await current.sendNow(messageId)).toMatchObject(workerTaskOpen)
+    expect(await current.sendNow(messageIds[0]!)).toMatchObject(workerTaskOpen)
 
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
-    if (!page.ok || page.page.queuedMessages?.length !== 1) {
-      throw new Error('expected one queued pick')
+    const queuedNow = page.ok ? page.page.queuedMessages : undefined
+    const revision = queuedNow?.[0]?.batchRevision
+    if (queuedNow?.length !== 2 || typeof revision !== 'string') {
+      throw new Error('expected two queued picks with a batch revision')
     }
-    const batch = {
-      revision: page.page.queuedMessages[0]!.batchRevision!,
-      messageIds: [messageId]
-    }
-    expect(
-      await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+    const sendAll = () => {
+      const batch = { revision, messageIds }
+      return current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
         envelope: {
           ...current.envelope(
             { batch },
@@ -128,13 +130,36 @@ describe('bot chat provider switch before general release', () => {
         },
         batch
       })
-    ).toMatchObject(workerTaskOpen)
+    }
+    expect(await sendAll()).toMatchObject(workerTaskOpen)
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 
     owed = false
     const deliveries = current.dispatch.mock.calls.length
-    expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(await sendAll()).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThan(deliveries))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it('drops a staged pick when the chat switches agents directly', async () => {
+    const current = await createIdleRig({ botHome: true })
+    expect(await stageTarget(current, { agent: 'codex' })).toMatchObject({ ok: true })
+
+    expect(
+      await current.host.switchChatProvider(SESSION, { provider: 'claude', model: 'opus' })
+    ).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+
+    // A staged pick of another model on the old agent survives the commit's own clear.
+    expect(
+      await stageTarget(current, { agent: 'claude', options: { model: 'sonnet' } })
+    ).toMatchObject({
+      ok: true
+    })
+    expect(await current.host.switchChatProvider(SESSION, { provider: 'codex' })).toMatchObject({
+      ok: true
+    })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
   })
 })
