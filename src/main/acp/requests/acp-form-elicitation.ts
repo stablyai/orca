@@ -6,7 +6,10 @@ import {
   legacyAgentSessionQuestionAnswers
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import {
+  MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS,
+  MAX_JOURNAL_PROMPT_OPTIONS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { pendingAcpResolution, type AcpRequestPresentation } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
 
@@ -191,6 +194,11 @@ export function acpFormElicitationPresentation(
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
     // A text companion already carries typed text, which the choice field's schema would reject.
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
+    // The card lists only the first MAX_JOURNAL_PROMPT_OPTIONS choices. With no box to type a value
+    // in, a choice past them could never be picked, so the form is not one the card can show.
+    if (choices && choices.length > MAX_JOURNAL_PROMPT_OPTIONS && !otherKey && !writeIn) {
+      throw unsupportedForm()
+    }
     const id = `q${index + 1}`
     const defaults = defaultChoiceValues(property)
     const ownText = [property.title, property.description].filter(Boolean)
