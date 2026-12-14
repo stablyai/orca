@@ -139,6 +139,8 @@ describe('SessionHistorySettingsPane WSL hosts', () => {
       const toggle = await screen.findByRole('switch', SWITCH)
       expect(toggle.hasAttribute('disabled')).toBe(true)
       expect(screen.getByText('Checking…')).toBeTruthy()
+      // A host still starting has not answered off, so "Enable everywhere" must not target it.
+      expect(screen.queryByRole('button', { name: 'Enable everywhere' })).toBeNull()
       await settle()
       expect(api.searchStatus).not.toHaveBeenCalledWith(WSL_HOST_ID)
     }
