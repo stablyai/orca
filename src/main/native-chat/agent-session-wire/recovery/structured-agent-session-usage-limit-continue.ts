@@ -59,6 +59,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly startedAt: number
   private readonly told = new Set<(sessionId?: string) => void>()
 
+  recoverUnopenedRoots = (ids?: readonly string[]) =>
+    this.deps.unopenedRoots?.recoverNow(ids) ?? Promise.resolve()
+
   /** A chat's (or, with none named, every chat's) continue may have ended without a status publish:
    *  the setting turned, or the chat closed. */
   onDispositionChange(listener: (sessionId?: string) => void): () => void {
@@ -86,6 +89,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   start(): void {
     // Seeded, so a chat closed before the first sweep is still told closed.
     this.shown = new Set(openUsageLimitChats(this.deps.host.store))
+    this.deps.unopenedRoots?.schedule()
     this.timer = setInterval(() => void this.tick(), 10_000)
     this.timer.unref?.()
     // A newly selected saved account can free a held chat at once.
@@ -120,6 +124,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
+    this.deps.unopenedRoots?.dispose()
     this.pendingHoldIds.clear()
     ;[
       this.limitedProviders,

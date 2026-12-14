@@ -145,7 +145,7 @@ function usageLimitCutForTurn(
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
       ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-      turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
+      turnEndedAt: latest.lifecycle.completedAt ?? latest.item.recoveredAt
     }
   }
 }

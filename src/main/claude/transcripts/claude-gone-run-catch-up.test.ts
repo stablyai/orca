@@ -204,6 +204,8 @@ async function relaunchAfter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
     ),
     state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
+    outcome: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.outcome,
+    cut: await journal.reads.usageLimitCut(),
     stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
     replies: items.map(text).filter(Boolean),
     // The offer a crash cut leaves: it drives both the automatic resume and the Continue button.
@@ -722,4 +724,33 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
   })
   await expect(first).resolves.toMatchObject({ type: 'point' })
   expect(slot.pendingCount).toBe(0)
+})
+
+it('a usage-limit refusal in a gone Claude transcript settles the running turn as a failed usage-limit cut with original event time', async () => {
+  const limitRow = row('a-limit-err', 'u1', 5, {
+    type: 'assistant',
+    error: 'rate_limit',
+    isApiErrorMessage: true,
+    apiError: 'usage_limit_reached',
+    apiErrorStatus: 429,
+    message: {
+      id: 'msg-limit-err',
+      type: 'message',
+      role: 'assistant',
+      model: '<synthetic>',
+      stop_reason: 'stop_sequence',
+      content: [
+        { type: 'text', text: "You've hit your session limit · resets 3am (America/New_York)" }
+      ]
+    }
+  })
+  const relaunched = await relaunchAfter([...before, asked, limitRow])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.outcome).toBe('failure')
+  expect(relaunched.cut).toMatchObject({
+    turnItemId: relaunched.turnItemId,
+    turnEndedAt: Date.parse(String(limitRow.timestamp))
+  })
+  expect(relaunched.cut?.resetsAt).toBeGreaterThan(Date.parse(String(limitRow.timestamp)))
 })

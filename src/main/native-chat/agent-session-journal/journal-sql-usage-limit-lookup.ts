@@ -174,3 +174,35 @@ export function readJournalSqlUsageLimitChats(
     .all(JSON.stringify(sessionIds))
     .map((row) => String(row.session_id))
 }
+
+/** Migrated chats whose current epoch still holds an unfinished running root turn.
+ *  Returns null when `journal_items_unsettled` is absent so callers fall back to budgeted point reads. */
+export function readJournalSqlRunningRootChats(
+  db: Database.Database,
+  sessionIds: readonly string[]
+): string[] | null {
+  if (sessionIds.length === 0) {
+    return []
+  }
+  if (!hasJournalLookupIndex(db, 'journal_items_unsettled')) {
+    return null
+  }
+  return db
+    .prepare(
+      `SELECT wanted.value AS session_id
+      FROM json_each(?) AS wanted
+      JOIN journal_chat_state AS c ON c.session_id=wanted.value
+      WHERE EXISTS (
+        SELECT 1 FROM journal_items INDEXED BY journal_items_unsettled
+        WHERE session_id=c.session_id
+          AND epoch=c.epoch
+          AND hidden=0
+          AND (lifecycle_state IN ('running','pending') OR live_work=1)
+          AND lifecycle_state='running'
+          AND root=1
+          AND kind='turn'
+      )`
+    )
+    .all(JSON.stringify(sessionIds))
+    .map((row) => String(row.session_id))
+}

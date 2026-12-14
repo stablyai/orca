@@ -77,6 +77,24 @@ export async function readUsageLimitCandidateSessions(
   return result.sessionIds
 }
 
+/** Returns unopened sessions whose current epoch still has a running root turn, or null when unindexed. */
+export async function readRunningRootCandidateSessions(
+  database: Pick<JournalSqlDatabase, 'readOnly' | 'readers'>,
+  sessionIds: readonly string[]
+): Promise<string[] | null> {
+  if (database.readOnly || sessionIds.length === 0) {
+    return []
+  }
+  const result = await database.readers.database({
+    kind: 'running-root-chats',
+    sessionIds: [...sessionIds]
+  })
+  if (result.kind !== 'running-root-chats') {
+    throw new Error('journal reader returned no running-root chats')
+  }
+  return result.sessionIds
+}
+
 export const CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS = 64
 
 export type MigratedUsageLimitCutRead =

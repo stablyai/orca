@@ -64,7 +64,7 @@ function usageLimitCutFromLatest(
   return {
     turnItemId: latest.turnItem.itemId,
     ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-    turnEndedAt: latest.turnItem.recoveredAt ?? turn?.completedAt
+    turnEndedAt: turn?.completedAt ?? latest.turnItem.recoveredAt
   }
 }
 

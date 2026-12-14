@@ -34,7 +34,9 @@ const SLOT_WAIT_MS = 5_000
 const FIND_MS = 5_000
 const IMPORT_MS = 10_000
 
-export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun): Promise<void> {
+export async function catchUpClaudeGoneRun(
+  input: StructuredAgentSessionGoneRun
+): Promise<'incomplete' | void> {
   const { record, journal } = input
   const head = activeProviderContext(record).head?.handle
   const leafUuid = head ? claudeProviderHandleLeafUuid(head) : undefined
@@ -56,7 +58,7 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
       scope: 'claude-gone-run',
       sessionId: record.sessionId
     })
-    return
+    return 'incomplete'
   }
   try {
     const providerSessionId = head.nativeId
@@ -67,12 +69,12 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
         scope: 'claude-gone-run',
         sessionId: record.sessionId
       })
-      return
+      return 'incomplete'
     }
     const runningItem = (await journal.reads.runningTurn())?.item
     const running = readAgentJournalTurn(runningItem?.body)
     const read: { end?: ClaudeTranscriptTurnEnd } = {}
-    await catchUpClaudeTranscript({
+    const caughtUp = await catchUpClaudeTranscript({
       sessionId: record.sessionId,
       providerSessionId,
       leafUuid,
@@ -95,6 +97,9 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
         : {}),
       logger: input.logger
     })
+    if (!caughtUp) {
+      return 'incomplete'
+    }
     if (read.end && runningItem) {
       await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end)
     }
@@ -199,7 +204,7 @@ async function completeRunningTurn(
         body: agentJournalTurnBody({
           ...kept,
           state: 'completed',
-          outcome: 'success',
+          outcome: end.outcome ?? 'success',
           ...(completedAt === undefined ? {} : { completedAt }),
           ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
         }),
