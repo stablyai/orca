@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
+import { nativeChatAgentRowWords } from '../rows/native-chat-message-row-words'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
 import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
@@ -21,6 +22,24 @@ export function nativeChatSlotCopyText(
 ): string | null {
   const slot = slots.find((entry) => entry.kind === 'message' && entry.message.id === messageId)
   return slot?.kind === 'message' && slot.drawsMessage ? nativeChatRowCopyText(slot.message) : null
+}
+
+/** The copy text of the newest finished agent response, or null when none exists. */
+export function nativeChatLastResponseCopyText(
+  slots: readonly NativeChatTranscriptSlot[]
+): string | null {
+  const slot = slots.findLast(
+    (entry) =>
+      entry.kind === 'message' &&
+      entry.drawsMessage &&
+      !entry.receipt &&
+      entry.message.role === 'assistant' &&
+      entry.activeTurnIsWorking !== true &&
+      (entry.endsResponse === true ||
+        (entry.endsResponse === undefined && nativeChatAgentRowWords(entry.message).length > 0))
+  )
+  const text = slot?.kind === 'message' ? nativeChatRowCopyText(slot.message) : ''
+  return text.length > 0 ? text : null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
