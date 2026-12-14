@@ -30,7 +30,7 @@ function runIdOf(receipt: object): string | undefined {
 }
 
 /** Orca cannot wake a headless coordinator, so a start receipt says how to wait instead.
- * Local, legacy-remote and remote-owned receipts all lead with AWAIT_WAKE; any warning after it is kept. */
+ * Ready receipts lead with AWAIT_WAKE, kept warnings follow; starting receipts get the wait appended. */
 export function withAutomationWait(
   params: { from: string },
   ctx: { orchestrationCaller?: OrchestrationEntryCaller },
@@ -46,13 +46,17 @@ export function withAutomationWait(
     return receipt
   }
   const { next } = receipt
-  if (typeof next !== 'string' || !next.startsWith(AWAIT_WAKE)) {
+  if (typeof next !== 'string') {
     return receipt
   }
-  return {
-    ...receipt,
-    next: automationAwaitReports(params.from, runIdOf(receipt)) + next.slice(AWAIT_WAKE.length)
+  const wait = automationAwaitReports(params.from, runIdOf(receipt))
+  if (next.startsWith(AWAIT_WAKE)) {
+    return { ...receipt, next: wait + next.slice(AWAIT_WAKE.length) }
   }
+  // A start still waiting on its agent promises a wake Orca cannot give, from any start path.
+  return 'state' in receipt && receipt.state === 'starting'
+    ? { ...receipt, next: `${next} ${wait}` }
+    : receipt
 }
 
 /** The local start's receipt, with the automation wait instruction when the caller is headless. */
