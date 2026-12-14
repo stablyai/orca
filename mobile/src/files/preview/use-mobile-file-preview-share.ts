@@ -1,6 +1,5 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback } from 'react'
 import { useFocusEffect, useNavigation } from 'expo-router'
-import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 
 export type MobileFilePreviewShare = {
@@ -20,7 +19,6 @@ export function useMobileFilePreviewShare(
   const cancel = sharing?.cancel
   const navigation = useNavigation()
   useFocusEffect(useCallback(() => cancel, [cancel]))
-  useEffect(() => (cancel ? onPageAppInactive(cancel) : undefined), [cancel])
   if (!sharing) {
     return null
   }
