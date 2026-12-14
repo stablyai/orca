@@ -20,6 +20,6 @@ export function resolveProviderExecPath(platform: NodeJS.Platform = process.plat
 }
 
 /** Needs no AppEnvironment, so it also works during preflight in a packaged Linux build. */
-export function packagedLinuxProviderExecPath(): string {
-  return join(process.resourcesPath, 'bin', 'orca-provider-exec')
+export function packagedLinuxProviderExecPath(resourcesPath = process.resourcesPath): string {
+  return join(resourcesPath, 'bin', 'orca-provider-exec')
 }
