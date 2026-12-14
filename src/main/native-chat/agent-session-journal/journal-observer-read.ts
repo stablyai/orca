@@ -120,3 +120,120 @@ export function copyJournalCurrentWorkAuthority(
     operationalRevision: authority.operationalRevision
   }
 }
+
+function sameStringMultiset(a: readonly string[], b: readonly string[]): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      const left = [...a].sort()
+      const right = [...b].sort()
+      return left.every((value, index) => value === right[index])
+    }
+  }
+  return true
+}
+
+/** Compare the same live fields as the snapshot, ignoring insertion order of send IDs. */
+export function sameJournalCurrentWorkAuthority(
+  a: JournalCurrentWorkAuthority,
+  b: JournalCurrentWorkAuthority
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (
+    a.handle !== b.handle ||
+    a.operationalRevision !== b.operationalRevision ||
+    a.openedThrough.epoch !== b.openedThrough.epoch ||
+    a.openedThrough.sequence !== b.openedThrough.sequence
+  ) {
+    return false
+  }
+  if (a.record !== b.record) {
+    if (
+      a.record === null ||
+      b.record === null ||
+      a.record.currentFence !== b.record.currentFence ||
+      a.record.ownerObservation.claimStatus !== b.record.ownerObservation.claimStatus ||
+      a.record.ownerObservation.unreconciled !== b.record.ownerObservation.unreconciled ||
+      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage
+    ) {
+      return false
+    }
+  }
+  if (a.ended !== b.ended) {
+    if (
+      !a.ended ||
+      !b.ended ||
+      a.ended.fence !== b.ended.fence ||
+      a.ended.rootGone !== b.ended.rootGone ||
+      a.ended.cause !== b.ended.cause
+    ) {
+      return false
+    }
+  }
+  if (a.replaced !== b.replaced) {
+    if (
+      !a.replaced ||
+      !b.replaced ||
+      a.replaced.fence !== b.replaced.fence ||
+      Boolean(a.replaced.kept) !== Boolean(b.replaced.kept)
+    ) {
+      return false
+    }
+  }
+  if (a.child !== b.child) {
+    if (
+      a.child === null ||
+      a.child === undefined ||
+      b.child === null ||
+      b.child === undefined ||
+      a.child.fence !== b.child.fence
+    ) {
+      return false
+    }
+    if (a.child.heldSends !== b.child.heldSends) {
+      if (
+        a.child.heldSends === undefined ||
+        b.child.heldSends === undefined ||
+        !sameStringMultiset(a.child.heldSends, b.child.heldSends)
+      ) {
+        return false
+      }
+    }
+  }
+  return (
+    sameStringMultiset(a.handingOver, b.handingOver) &&
+    sameStringMultiset(a.continuingUnadmitted, b.continuingUnadmitted) &&
+    sameStringMultiset(a.finalizing, b.finalizing)
+  )
+}
+
+export function sameJournalWorkAuthority(
+  a: JournalWorkAuthority,
+  b: JournalWorkAuthority
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.stopRevision !== b.stopRevision || !sameJournalCurrentWorkAuthority(a, b)) {
+    return false
+  }
+  if (a.reopenFloor !== b.reopenFloor) {
+    if (
+      a.reopenFloor === null ||
+      b.reopenFloor === null ||
+      a.reopenFloor.epoch !== b.reopenFloor.epoch ||
+      a.reopenFloor.sequence !== b.reopenFloor.sequence ||
+      a.reopenFloor.held !== b.reopenFloor.held
+    ) {
+      return false
+    }
+  }
+  return a.stop === b.stop || JSON.stringify(a.stop) === JSON.stringify(b.stop)
+}

@@ -27,7 +27,6 @@ import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/wor
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
 import { toggleWorktreeProjectPin } from './worktree-project-pin'
-import { REFUSED_NOTE } from '../view-settings/use-host-view-settings'
 
 // worktree.set resolves git worktrees only, so these refuse a folder workspace's id.
 const GIT_WORKTREE_ONLY_ACTIONS = new Set([
@@ -183,7 +182,14 @@ export function useWorkspaceRowMenuActions(args: {
             icon: row.isPinnedInProject ? PinOff : Pin,
             onPress: () => {
               void toggleWorktreeProjectPin(client, hostCapabilities, row).then(
-                (accepted) => accepted || state.setActionError(REFUSED_NOTE)
+                (accepted) =>
+                  accepted ||
+                  state.setActionError(
+                    t(
+                      'hostScreen.viewSettings.desktopRejected',
+                      'The desktop did not take that change.'
+                    )
+                  )
               )
               close()
             }

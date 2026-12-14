@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { translate } from '../../../i18n/mobile-i18n'
 import type {
   GitLabAssignableUser,
   GitLabJobTraceResult,
@@ -288,7 +289,10 @@ export const gitlabJobTraceSchema: z.ZodType<GitLabJobTraceResult, unknown> = z.
   z
     .looseObject({ ok: z.literal(true), trace: z.string() })
     .transform((r) => ({ ok: true as const, trace: r.trace })),
-  z
-    .looseObject({ ok: z.literal(false), error: prText('error') })
-    .transform((r) => ({ ok: false as const, error: r.error ?? 'Failed to load job log' }))
+  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
+    ok: false as const,
+    error:
+      r.error ??
+      translate('sourceControl.reviewErrors.failedToLoadJobLog', 'Failed to load job log')
+  }))
 ])

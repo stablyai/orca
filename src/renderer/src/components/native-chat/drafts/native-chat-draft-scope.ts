@@ -1,5 +1,6 @@
 export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
 export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
+export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
 
 /** A structured chat's draft belongs to its conversation, so it outlives the tab showing it. */
 export function structuredAgentSessionDraftScopeKey(sessionId: string): string {
@@ -17,7 +18,8 @@ export function structuredAgentSessionIdOfDraftScope(scopeKey: string): string |
 export function nativeChatDraftScopeSupportsStagedRemoteUploads(scopeKey: string): boolean {
   return (
     structuredAgentSessionIdOfDraftScope(scopeKey) !== null ||
-    scopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
+    scopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX) ||
+    scopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   )
 }
 

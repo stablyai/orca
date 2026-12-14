@@ -65,6 +65,19 @@ describe('parseArgs', () => {
   })
 
   it.each([
+    [['tab', 'move', '--tab', 't1', '--new-window']],
+    [['tab', 'move', '--tab=t1', '--back']],
+    [['tab', 'move', '--back', '--tab', 't1']]
+  ])('reads the tab id after --tab in %j', (argv) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
+
+    expect(parsed.commandPath).toEqual(['tab', 'move'])
+    expect(parsed.flags.get('tab')).toBe('t1')
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  })
+
+  it.each([
     [['status', '--json'], true],
     [['status', '--json=true'], true],
     [['status', '--json=false'], false],

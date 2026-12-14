@@ -132,12 +132,14 @@ async function drainAnswer(
           : progress.slot
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
+      const prose = fill.prose?.trim()
+      const sentence = prose || outcomeSentence(fill.outcome, botName, fill.toolsRan)
       await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,
         externalId,
         target,
-        markdown: fill.prose?.trim() || outcomeSentence(fill.outcome, botName),
+        markdown: !prose && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
         botName,
         replyToMessageId: progress.slot?.replyToMessageId,
         durationSec,

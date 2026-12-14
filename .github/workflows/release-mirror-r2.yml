@@ -17,6 +17,11 @@ on:
         required: false
         default: ''
         type: string
+      require_bridge_manifests:
+        description: Require byte-identical stable*.yml bridge manifests alongside latest*.yml
+        required: false
+        default: true
+        type: boolean
   workflow_dispatch:
     inputs:
       tag:
@@ -28,6 +33,11 @@ on:
         required: false
         default: ''
         type: string
+      require_bridge_manifests:
+        description: Require byte-identical stable*.yml bridge manifests (leave false to backfill pre-bridge tags)
+        required: false
+        default: false
+        type: boolean
 
 # Why: two releases landing close together must not interleave writes to latest/.
 concurrency:
@@ -56,6 +66,8 @@ jobs:
           REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
           ASSETS: ${{ inputs.assets }}
+          # Enforce bridge manifests on automated release-cut mirrors; manual backfills default to false for pre-bridge tags.
+          REQUIRE_BRIDGE_MANIFESTS: ${{ inputs.require_bridge_manifests && '1' || '0' }}
           # R2 S3 API keys with Object Read & Write on the orca-downloads bucket.
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

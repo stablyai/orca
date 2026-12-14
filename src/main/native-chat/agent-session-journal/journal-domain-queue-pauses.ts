@@ -7,7 +7,8 @@ import type {
 import {
   createQueuePauseContext,
   failedQueueTurnSequence,
-  type QueuePauseContext
+  type QueuePauseContext,
+  type QueuePauseFacts
 } from './queued-messages/queued-message-pause'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
@@ -15,7 +16,10 @@ import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
+import {
+  readJournalSqlTurnUsageLimit,
+  readJournalSqlUsageLimitCut
+} from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -111,7 +115,7 @@ export function readJournalDomainQueuePauseContext(
     latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
     latestPersonAcceptedSequence: Number(head.latest_person_accepted ?? 0)
   }
-  const { failedAt, turnItemId } = readJournalDomainQueueFailure(db, target)
+  const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
   return createQueuePauseContext(
     {
       epoch: target.epoch,
@@ -120,20 +124,31 @@ export function readJournalDomainQueuePauseContext(
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
-        ? {
-            failedAtUsageLimit:
-              readJournalSqlTurnUsageLimit(
-                new JournalSqlStatusContext(
-                  new JournalSqlScope(db, target.sessionId, target.epoch)
-                ),
-                turnItemId
-              ) !== null
-          }
+        ? failedTurnLimitFacts(db, target, turnItemId, commandTurn)
         : {}),
       reopenFloor
     },
     clearMembers
   )
+}
+
+/** A failed turn holds mail at its own usage limit. Auto-continue skips command turns and resumes the
+ *  chat's cut, so a command turn that hit a usage limit holds mail only while the chat's cut stands. */
+function failedTurnLimitFacts(
+  db: Database.Database,
+  target: Target,
+  turnItemId: string,
+  commandTurn: boolean
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> {
+  const status = new JournalSqlStatusContext(
+    new JournalSqlScope(db, target.sessionId, target.epoch)
+  )
+  const failedAtUsageLimit = readJournalSqlTurnUsageLimit(status, turnItemId) !== null
+  return {
+    failedAtUsageLimit,
+    limitAwaitsContinue:
+      failedAtUsageLimit && (!commandTurn || readJournalSqlUsageLimitCut(status) !== null)
+  }
 }
 
 /** The command appends its own reopen event before the admission event. Every cause raises the

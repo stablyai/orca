@@ -22,6 +22,23 @@ export function isCanonicalPathContained(targetPath: string, basePath: string): 
   )
 }
 
+/** Links a loose anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
+export async function linkLooseFile(sourcePath: string, targetPath: string): Promise<void> {
+  try {
+    await fs.symlink(sourcePath, targetPath, 'file')
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) {
+      throw error
+    }
+    const sourceStat = await fs.stat(sourcePath)
+    if (!sourceStat.isFile()) {
+      throw error
+    }
+    await fs.link(sourcePath, targetPath)
+  }
+}
+
 /** Removes a POSIX symlink or Windows file symlink/directory junction without touching its target. */
 export async function removeSymlinkOrJunction(targetPath: string): Promise<void> {
   try {
@@ -144,7 +161,7 @@ export async function verifyGitMemberCheckoutDir(
 }
 
 /** Reads a manifest only if it is a real regular file (never a symlink). */
-export async function readRealManifestFile(manifestPath: string): Promise<string | null> {
+async function readRealManifestFile(manifestPath: string): Promise<string | null> {
   const stat = await fs.lstat(manifestPath).catch(() => null)
   if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
     return null
@@ -194,7 +211,7 @@ export async function readPendingManifestState(manifestPath: string): Promise<{
 }
 
 /** Writes a manifest only if the existing file is a real regular file (never a symlink) and root identity holds. */
-export async function writeRealManifestFile(
+async function writeRealManifestFile(
   identity: TaskFolderRootIdentity,
   manifestPath: string,
   content: string
@@ -209,7 +226,22 @@ export async function writeRealManifestFile(
   await fs.writeFile(manifestPath, content, 'utf8')
 }
 
-/** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */
+/** Merges `fields` into a real (non-symlink) JSON-object manifest and stamps `updatedAt`; a missing or non-object manifest is left alone. */
+export async function patchRealManifestFile(
+  identity: TaskFolderRootIdentity,
+  manifestPath: string,
+  fields: Record<string, unknown>
+): Promise<void> {
+  const raw = await readRealManifestFile(manifestPath)
+  const parsed: unknown = raw ? JSON.parse(raw) : null
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return
+  }
+  const updated = { ...parsed, ...fields, updatedAt: Date.now() }
+  await writeRealManifestFile(identity, manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
+}
+
+/** Unlinks loose file links and removes empty real intermediate directories inside `identity`. */
 export async function cleanupLinkedRootEntriesAndEmptyParents(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
@@ -219,26 +251,37 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   if (!identity || !(await verifyTaskFolderRootIdentity(identity))) {
     return
   }
+  const parents = new Set(memberCheckoutPaths.map((member) => path.dirname(path.resolve(member))))
   for (const entryName of linkedRootEntries) {
+    const segments = entryName.split('/')
     if (
-      !entryName ||
-      entryName === '.' ||
-      entryName === '..' ||
-      entryName.includes('/') ||
-      entryName.includes('\\')
+      segments.some((part) => !part || part === '.' || part === '..') ||
+      (process.platform === 'win32' && /[\\:]/.test(entryName))
     ) {
       continue
     }
     const candidate = path.join(taskFolderRoot, entryName)
+    if (
+      segments.length > 1 &&
+      (segments.some((part) => part.toLowerCase() === '.git') ||
+        memberCheckoutPaths.some((member) => isCanonicalPathContained(candidate, member)) ||
+        !(await assertPathContainedWithoutIntermediateSymlinks(identity, candidate)))
+    ) {
+      continue
+    }
+    parents.add(path.dirname(candidate))
     const stat = await fs.lstat(candidate).catch(() => null)
-    if (stat?.isSymbolicLink()) {
+    // On Windows only unlink regular files that are still hardlinked elsewhere (nlink > 1), never a sole copy or user replacement.
+    if (
+      stat?.isSymbolicLink() ||
+      (process.platform === 'win32' && stat?.isFile() && stat.nlink > 1)
+    ) {
       await removeSymlinkOrJunction(candidate).catch(() => undefined)
     }
   }
 
   const normalizedRoot = identity.rootPath
-  for (const checkoutPath of memberCheckoutPaths) {
-    let dir = path.dirname(path.resolve(checkoutPath))
+  for (let dir of parents) {
     while (
       isCanonicalPathContained(dir, normalizedRoot) &&
       path.relative(normalizedRoot, dir) !== ''
@@ -260,7 +303,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   }
 }
 
-/** Safely removes `<taskFolderRoot>/.orca` (only if a real directory, never following symlinks), manifest, and empty root. */
+/** Remove the manifest and empty directories only. Users can store their own files in .orca. */
 export async function finalizeTaskFolderRootRemoval(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
@@ -272,7 +315,7 @@ export async function finalizeTaskFolderRootRemoval(
   const orcaDir = path.join(taskFolderRoot, '.orca')
   const orcaDirStat = await fs.lstat(orcaDir).catch(() => null)
   if (orcaDirStat && !orcaDirStat.isSymbolicLink() && orcaDirStat.isDirectory()) {
-    await fs.rm(orcaDir, { recursive: true, force: true }).catch(() => undefined)
+    await fs.rmdir(orcaDir).catch(() => undefined)
   }
   const manifestStat = await fs.lstat(manifestPath).catch(() => null)
   if (manifestStat && !manifestStat.isSymbolicLink() && manifestStat.isFile()) {

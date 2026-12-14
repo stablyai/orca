@@ -5,7 +5,8 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { LarkBridge } from './lark-bridge'
-import { recallAnsweredTurnCards, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
+import { recallAnsweredTurnCards } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import { larkReplyAccount } from './lark-reply-drainer'
@@ -87,7 +88,7 @@ function memoryJournal(owed: JournalConnectorReplyRow[]) {
 }
 
 function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
-  const { client, deleted } = fakeClient()
+  const { client, deleted, raw } = fakeClient()
   const listeners = new Set<ConversationWatchListener>()
   const linked = new Set<string>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch, linkedChat, start and send
@@ -156,7 +157,7 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     bridge.stopWatching()
     store.close()
   }
-  return { bridge, routed, owed, sent, deleted, endTurn, close }
+  return { bridge, routed, owed, sent, deleted, endTurn, close, store, raw }
 }
 
 describe('LarkBridge status card recall', () => {
@@ -185,6 +186,25 @@ describe('LarkBridge status card recall', () => {
     await bridge.drainReplies(APP)
 
     expect(deleted).toEqual(['om_card_1'])
+    close()
+  })
+
+  it('keeps a failed recall pending after the answer is sent until a later sweep succeeds', async () => {
+    const { bridge, routed, owed, sent, deleted, store, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    const unavailable = vi.spyOn(raw, 'deleteMessage').mockRejectedValue(new Error('offline'))
+    await bridge.drainReplies(APP)
+
+    expect(sent.has('om_msg_0001')).toBe(true)
+    expect(store.listPendingStatusCards(APP).map((card) => card.messageId)).toEqual(['om_card_1'])
+
+    unavailable.mockRestore()
+    await bridge.drainReplies(APP)
+    expect(deleted).toEqual(['om_card_1'])
+    expect(store.listPendingStatusCards(APP)).toEqual([])
     close()
   })
 
@@ -224,5 +244,19 @@ describe('LarkBridge status card recall', () => {
     await recalling
 
     expect(turn.statusMessageId).toBe('om_card_b')
+  })
+
+  it('closes a status card only once when drainReplies and turn-ended race concurrently', async () => {
+    const { bridge, routed, owed, deleted, endTurn, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+
+    // Fire drainReplies and turn-ended together without awaiting between them.
+    const draining = bridge.drainReplies(APP)
+    endTurn()
+    await draining
+
+    expect(deleted).toEqual(['om_card_1'])
+    close()
   })
 })

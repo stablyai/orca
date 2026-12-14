@@ -52,7 +52,7 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t('auto.components.settings.AdvancedPane.8d8d8ac599', 'Compatibility')}
         description={t(
