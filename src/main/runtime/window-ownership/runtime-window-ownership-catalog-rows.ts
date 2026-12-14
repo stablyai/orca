@@ -4,7 +4,10 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { folderWorkspaceToWorktree } from '../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceToWorktree,
+  getFolderWorkspaceWorktreeHostId
+} from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   workspaceIdentityOf,
   type WorkspaceIdentity
@@ -131,7 +134,7 @@ export function findCatalogWorkspaceRow(
     for (const folder of deps.getStore()?.getFolderWorkspaces?.() ?? []) {
       if (
         folder.id === parsedScope.folderWorkspaceId &&
-        rowHostOf(folder.executionHostId) === hostId
+        rowHostOf(getFolderWorkspaceWorktreeHostId(folder)) === hostId
       ) {
         return folderWorkspaceToWorktree(folder)
       }
