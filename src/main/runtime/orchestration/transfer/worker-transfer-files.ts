@@ -1,9 +1,12 @@
 import { runProcess } from '@orca/process-host'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { lstat, mkdir, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createZstdCompress, createZstdDecompress } from 'node:zlib'
+import { TransferTooLargeError } from './worker-transfer-staging'
+import { WORKER_TRANSFER_MAX_BYTES_LIMIT } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
 
 const TAR_TIMEOUT_MS = 10 * 60_000
 
@@ -25,6 +28,8 @@ async function tar(args: string[], maxOutputBytes = 16 * 1024 * 1024): Promise<s
 // Names the archive may not carry: they would not survive tar's file list or a Windows checkout.
 const UNSAFE_NAME = /[\n\r\0\\]/
 const MAX_FILES = 100_000
+/** The unpacked tar either side accepts, so a small archive cannot fill the receiving disk. */
+const MAX_UNPACKED_BYTES = WORKER_TRANSFER_MAX_BYTES_LIMIT
 
 export class TransferPathError extends Error {}
 
@@ -101,6 +106,11 @@ export async function packFiles(
   const out = join(dir, 'files.tar.zst')
   await writeFile(list, `${files.join('\n')}\n`, { mode: 0o600 })
   await tar(['-cf', plain, '-C', root, '-T', list])
+  const unpacked = (await stat(plain)).size
+  if (unpacked > MAX_UNPACKED_BYTES) {
+    await rm(plain, { force: true })
+    throw new TransferTooLargeError(unpacked, MAX_UNPACKED_BYTES)
+  }
   await pipeline(
     createReadStream(plain),
     createZstdCompress(),
@@ -143,7 +153,15 @@ export async function unpackFiles(
 ): Promise<void> {
   checkDeclaredFiles(declared)
   const plain = join(dir, 'received.tar')
-  await pipeline(createReadStream(archive), createZstdDecompress(), createWriteStream(plain))
+  await pipeline(
+    createReadStream(archive),
+    createZstdDecompress(),
+    capBytes(MAX_UNPACKED_BYTES),
+    createWriteStream(plain)
+  ).catch(async (error: unknown) => {
+    await rm(plain, { force: true })
+    throw error
+  })
   const listed = (await tar(['-tf', plain], 64 * 1024 * 1024))
     .split('\n')
     .map((line) => line.replace(/\r$/, ''))
@@ -156,4 +174,18 @@ export async function unpackFiles(
   await mkdir(dest, { recursive: true, mode: 0o700 })
   await tar(['-xf', plain, '-C', dest])
   await rm(plain, { force: true })
+}
+
+/** Passes bytes through until more than `max` went by, then fails the pipeline. */
+function capBytes(max: number): Transform {
+  let seen = 0
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      seen += chunk.length
+      done(
+        seen > max ? new TransferPathError(`The archive unpacks to over ${max} bytes.`) : null,
+        chunk
+      )
+    }
+  })
 }
