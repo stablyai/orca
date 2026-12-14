@@ -1,3 +1,5 @@
+import { CHECKING } from '../host-gates/mobile-web-shell-gates'
+import { CLEAR_RETRY_FLAGS } from '../update-recovery/shell-failure-recovery'
 import type {
   MobileWebShellSession,
   MobileWebShellSessionEffect,
@@ -10,4 +12,43 @@ export function step(
   effects: readonly MobileWebShellSessionEffect[] = []
 ): MobileWebShellStep {
   return { session: { ...session, ...patch }, effects }
+}
+
+export function createMobileWebShellSession(
+  routePathname: string,
+  wide = false,
+  appNamesRoute = true
+): MobileWebShellSession {
+  return {
+    routePathname,
+    appNamesRoute,
+    wide,
+    pageRoutes: [],
+    pageRouteGrants: [],
+    routeGrants: [],
+    routes: undefined,
+    ownsHostArea: false,
+    state: CHECKING,
+    retriedOnce: false,
+    remountedOnce: false,
+    reclaimedOnce: false,
+    pageRemountedOnce: false,
+    pageReady: false,
+    pagePainted: false,
+    documentLoaded: false,
+    pageBackClaimed: false,
+    gates: null,
+    cached: null,
+    updateNotice: null,
+    requestedBuildId: null,
+    requestedCompat: null,
+    verdicted: false,
+    pageFaultBuildId: null,
+    verifiedDownloadBuildId: null,
+    repairedGenerationBuildId: null,
+    confirmedHostBuildId: null,
+    unsupportedBuildId: null,
+    ...CLEAR_RETRY_FLAGS,
+    flow: 0
+  }
 }

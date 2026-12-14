@@ -41,6 +41,7 @@ export function resolveManifestOpen(
     const opened = openCachedGeneration(session, session.cached, {
       ...view,
       ...CLEAR_RETRY_FLAGS,
+      confirmedHostBuildId: manifest.buildId,
       verdicted: true,
       sameBuildReopened: session.retryingSameBuildId === manifest.buildId
     })
