@@ -15,7 +15,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { migrateWorktreeMetadataLocator } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { ownsRawIdBucket } from '../loading-store/workspace-lineage/metadata-lineage-operations'
-import { rebaseIfInside, relocationSessionPaths } from './repo-relocation-session-paths'
+import { relocationSessionPaths } from './repo-relocation-session-paths'
 import { getAutomationRunRepoId } from '../../../shared/automations/history/automation-run-identity'
 import {
   migrateWorktreeIdentity,
@@ -23,19 +23,18 @@ import {
 } from './worktree-identity-migration'
 
 export type RepoRelocationPersistenceOptions = {
+  physicalRoot?: string
   gitRemoteIdentity?: Repo['gitRemoteIdentity']
 }
 
 function rebaseRepoPaths(
   repo: Repo,
-  oldPath: string,
-  newPath: string,
+  rebase: (value: string) => string,
   worktreeIds: ReadonlyMap<string, string>,
   options?: RepoRelocationPersistenceOptions
 ): void {
-  repo.path = newPath
   if (repo.folderUpgradeGitRootPath) {
-    repo.folderUpgradeGitRootPath = rebaseIfInside(repo.folderUpgradeGitRootPath, oldPath, newPath)
+    repo.folderUpgradeGitRootPath = rebase(repo.folderUpgradeGitRootPath)
   }
   const relocatedWorktree = (path: string): string => {
     const destination = worktreeIds.get(composeWorktreeId(repo.id, path))
@@ -50,13 +49,11 @@ function rebaseRepoPaths(
   }
   if (repo.customWorktreeVisibilitySources) {
     repo.customWorktreeVisibilitySources = repo.customWorktreeVisibilitySources.map((source) =>
-      source.rootPath
-        ? { ...source, rootPath: rebaseIfInside(source.rootPath, oldPath, newPath) }
-        : source
+      source.rootPath ? { ...source, rootPath: rebase(source.rootPath) } : source
     )
   }
   if (repo.worktreeBasePath && isAbsolute(repo.worktreeBasePath)) {
-    repo.worktreeBasePath = rebaseIfInside(repo.worktreeBasePath, oldPath, newPath)
+    repo.worktreeBasePath = rebase(repo.worktreeBasePath)
   }
   if (options && 'gitRemoteIdentity' in options) {
     if (options.gitRemoteIdentity) {
@@ -139,9 +136,9 @@ export function applyRepoRelocationToState(
   options?: RepoRelocationPersistenceOptions
 ): boolean {
   const hostId = getRepoExecutionHostId(repo)
-  rebaseRepoPaths(repo, oldPath, newPath, worktreeIds, options)
-
-  const paths = relocationSessionPaths(oldPath, newPath)
+  const paths = relocationSessionPaths(oldPath, newPath, options?.physicalRoot)
+  repo.path = newPath
+  rebaseRepoPaths(repo, paths.path, worktreeIds, options)
   let identityMigrated = false
   for (const [oldWorktreeId, newWorktreeId] of worktreeIds) {
     if (oldWorktreeId === newWorktreeId) {

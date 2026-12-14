@@ -138,11 +138,13 @@ it('merges tabs and open files already under a nested destination without rebasi
     },
     activeTabIdByWorktree: { [newId]: 'target' },
     openFilesByWorktree: {
-      [oldId]: [file(oldId, '/a/file'), file(oldId, '/a/shared')],
+      [oldId]: [file(oldId, '/a/file'), file(oldId, '/physical/shared')],
       [newId]: [file(newId, '/a/new/shared')]
     }
   }
-  applyRepoRelocationToState(state, repo, '/a', '/a/new', new Map([[oldId, newId]]))
+  applyRepoRelocationToState(state, repo, '/a', '/a/new', new Map([[oldId, newId]]), {
+    physicalRoot: '/physical'
+  })
   expect(state.workspaceSession.tabsByWorktree).toEqual({
     [newId]: [tab(newId, 'target', '/a/new/docs'), tab(newId, 'source', '/a/new/src')]
   })

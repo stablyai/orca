@@ -20,6 +20,7 @@ import { pruneWorktreeStateForRepo as pruneWorktreeStateForRepoOperation } from 
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
 import { retireLocalWorktreeMetadataPruneStateForRepo } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
+import type { RepoRelocationPersistenceOptions } from '../../tracking-repos/repo-relocation-persistence'
 import type { RepoUpdatePersistenceOperations } from '../../tracking-repos/repo-update-operations'
 import {
   commitRepoRelocation,
@@ -248,7 +249,7 @@ export class RepoLifecycleOperations {
     target: Repo,
     newPath: string,
     worktreeIds: ReadonlyMap<string, string>,
-    options?: { gitRemoteIdentity?: Repo['gitRemoteIdentity'] }
+    options?: RepoRelocationPersistenceOptions
   ) {
     return commitRepoRelocation(this, target, newPath, worktreeIds, options)
   }

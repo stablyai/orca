@@ -178,7 +178,7 @@ export class RuntimeRepositoryRelocationController {
 
     await this.deps.assertAgentSessionStoreWritable()
     const oldPath = repo.path
-    const moved = await repairLinkedWorktrees(oldPath, newPath, commonDir)
+    const { moved, physicalRoot } = await repairLinkedWorktrees(oldPath, newPath, commonDir)
     const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath, moved)
     const relocateRepoPath = store.relocateRepoPath.bind(store)
     const { relocated, worktreeIds } = await withProjectProcessesStopped(
@@ -210,7 +210,10 @@ export class RuntimeRepositoryRelocationController {
           throw new Error('Registered projects changed during relocation. Retry the command.')
         }
         const ordered = new Map(worktreeMoveBatches([...worktreeIds]).flat())
-        const relocated = relocateRepoPath(repo, newPath, ordered, persistOptions)
+        const relocated = relocateRepoPath(repo, newPath, ordered, {
+          ...persistOptions,
+          physicalRoot
+        })
         return { relocated, worktreeIds: ordered }
       }
     )

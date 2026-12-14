@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, join, posix, resolve } from 'node:path'
 import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { gitTooOldForWorktreeRepair } from '../../../shared/wsl-move/wsl-worktree-repair-types'
@@ -35,18 +35,50 @@ async function adminEntries(root: string): Promise<string[]> {
   }
 }
 
+// Git records physical paths even when the registered root is a now-dangling alias.
+async function physicalSourceRoot(path: string, links = 0): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
+  }
+  const parent = dirname(path)
+  if (parent === path || links >= 40) {
+    throw new Error(`Cannot resolve the previous Git checkout path: ${path}`)
+  }
+  const base = await physicalSourceRoot(parent, links)
+  let target: string
+  try {
+    target = await readlink(path)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return join(base, basename(path))
+    }
+    throw error
+  }
+  return physicalSourceRoot(resolveWorktreeLink(base, target), links + 1)
+}
+
 export async function repairLinkedWorktrees(
-  oldRoot: string,
+  savedRoot: string,
   newRoot: string,
   commonDir: string
-): Promise<Map<string, string>> {
+): Promise<{ moved: Map<string, string>; physicalRoot: string }> {
   const entries = await adminEntries(join(commonDir, 'worktrees'))
   const moved = new Map<string, string>()
   if (!entries.length) {
-    return moved
+    return { moved, physicalRoot: savedRoot }
   }
+  const physicalRoot = await physicalSourceRoot(savedRoot)
+  const oldRoot = runtimePathsEqual(physicalRoot, newRoot) ? savedRoot : physicalRoot
   const distro = (path: string) => parseWslUncPath(path)?.distro.toLowerCase()
-  if (distro(oldRoot) !== distro(newRoot) || distro(newRoot) !== distro(commonDir)) {
+  if (
+    distro(savedRoot) !== distro(oldRoot) ||
+    distro(oldRoot) !== distro(newRoot) ||
+    distro(newRoot) !== distro(commonDir)
+  ) {
     throw new Error('Cannot repair linked worktrees across WSL distributions.')
   }
   const repairs = new Map<string, string>()
@@ -59,9 +91,10 @@ export async function repairLinkedWorktrees(
     }
     const dir = dirname(original)
     const candidate = rebaseIfInside(dir, oldRoot, newRoot)
+    const aliasCandidate = rebaseIfInside(dir, savedRoot, newRoot)
     let found = false
     let missing = true
-    for (const folder of new Set([dir, candidate])) {
+    for (const folder of new Set([dir, candidate, aliasCandidate])) {
       const check = await checkWorktreeFolder(folder)
       if (check.state === 'missing') {
         continue
@@ -74,7 +107,11 @@ export async function repairLinkedWorktrees(
         continue
       }
       const back = resolveWorktreeLink(folder, check.link)
-      if (!runtimePathsEqual(back, entry) && !runtimePathsEqual(back, oldEntry)) {
+      if (
+        !runtimePathsEqual(back, entry) &&
+        !runtimePathsEqual(back, oldEntry) &&
+        !runtimePathsEqual(back, rebaseIfInside(entry, newRoot, savedRoot))
+      ) {
         continue
       }
       const current =
@@ -125,5 +162,5 @@ export async function repairLinkedWorktrees(
       }
     }
   }
-  return moved
+  return { moved, physicalRoot: oldRoot }
 }

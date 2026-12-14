@@ -25,14 +25,20 @@ export function rebaseIfInside(value: string, oldRoot: string, newRoot: string):
 
 export function relocationSessionPaths(
   oldRoot: string,
-  newRoot: string
+  newRoot: string,
+  physicalRoot = oldRoot
 ): WorktreeSessionPathRewriter {
+  const path = (value: string): string => {
+    const rebased = rebaseIfInside(value, oldRoot, newRoot)
+    return rebased === value && physicalRoot !== oldRoot
+      ? rebaseIfInside(value, physicalRoot, newRoot)
+      : rebased
+  }
   const rewriter: OrcadMigrationPathRewriter = {
-    path: (value, form) =>
-      form === 'relative' || form === 'url' ? value : rebaseIfInside(value, oldRoot, newRoot)
+    path: (value, form) => (form === 'relative' || form === 'url' ? value : path(value))
   }
   return {
-    path: (value: string) => rebaseIfInside(value, oldRoot, newRoot),
+    path,
     editorId: (id: string) => rewriteOrcadMigrationPathValue(id, 'editor-file-id', rewriter),
     ptyId: (id: string) => rewriteOrcadMigrationPathValue(id, 'pty-session-id', rewriter)
   }
