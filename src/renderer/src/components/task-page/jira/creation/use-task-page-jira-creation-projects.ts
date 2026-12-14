@@ -42,7 +42,13 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
         .map((project) => withJiraSiteLabel(project, jiraSites))
         .sort(jiraProjectDisplayLabelComparator(includeJiraSiteNameInProjectLabel, intlLocale)),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the comparator collates in the UI language.
-    [availableJiraProjects, jiraSites, includeJiraSiteNameInProjectLabel, languageRevision, intlLocale]
+    [
+      availableJiraProjects,
+      jiraSites,
+      includeJiraSiteNameInProjectLabel,
+      languageRevision,
+      intlLocale
+    ]
   )
   const filteredNewJiraIssueProjects = useMemo(() => {
     return filterJiraProjectPickerProjects({
