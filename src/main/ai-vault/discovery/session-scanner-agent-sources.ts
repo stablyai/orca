@@ -147,6 +147,21 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: (name, depth) => depth === 0 || (depth === 1 && name === 'chats'),
     filePredicate: (filePath) => /[\\/]chats[\\/][^\\/]+$/.test(filePath)
   },
+  trae: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.traeSessionsDir ??
+          join(
+            resolveAbsoluteDirOverride(process.env.TRAE_HOME, join(homedir(), '.trae')),
+            'cli',
+            'sessions'
+          ),
+        wslHomeDirs,
+        ['.trae', 'cli', 'sessions']
+      ),
+    extensions: ['.jsonl'],
+    filePredicate: (filePath) => /^rollout-.+\.jsonl$/.test(basename(filePath))
+  },
   copilot: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(options.copilotSessionsDir ?? COPILOT_SESSIONS_DIR, wslHomeDirs, [

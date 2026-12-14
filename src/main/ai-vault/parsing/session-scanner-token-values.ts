@@ -1,6 +1,19 @@
 import type { CodexUsageSnapshot } from '../session-scanner-types'
 import { asRecord } from './session-record-fields'
 
+export function accumulateCodexUsage(
+  info: Record<string, unknown>,
+  previous: CodexUsageSnapshot | null
+): { totals: CodexUsageSnapshot | null; delta: CodexUsageSnapshot | null } {
+  const total = normalizeCodexUsage(info.total_token_usage)
+  const last = normalizeCodexUsage(info.last_token_usage)
+  return total
+    ? { totals: total, delta: subtractCodexUsage(total, previous) }
+    : last
+      ? { totals: previous ? addCodexUsage(previous, last) : last, delta: last }
+      : { totals: previous, delta: null }
+}
+
 export function tokenTotal(value: unknown): number {
   const usage = asRecord(value)
   if (!usage) {

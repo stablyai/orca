@@ -14,6 +14,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'claude',
   'codebuddy',
   'codex',
+  'trae',
   'qoder',
   'qoder-cn',
   'qwen-code',

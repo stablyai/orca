@@ -114,9 +114,10 @@ export function projectCodexHistoryItem(
 export function projectCodexHistoryTurn(
   segment: string,
   source: Record<string, unknown>,
-  userItemId?: string
+  userItemId?: string,
+  running = false
 ) {
-  const lifecycle = historicalTurnLifecycle(segment, source)!
+  const lifecycle = historicalTurnLifecycle(segment, source, running)!
   delete lifecycle.userItemId
   if (userItemId) {
     lifecycle.userItemId = userItemId

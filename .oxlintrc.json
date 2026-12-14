@@ -524,6 +524,19 @@
       }
     },
     {
+      "files": [
+        "src/main/acp/acp-dialects/acp-dialect.ts",
+        "src/main/acp/options/acp-option-write-resolution.ts",
+        "src/main/acp/options/acp-structured-options.ts",
+        "src/main/acp/session/acp-structured-session-adapter.ts",
+        "src/main/acp/session/start/acp-structured-handshake.ts",
+        "src/main/acp/timeline/acp-timeline-translator.ts"
+      ],
+      "rules": {
+        "max-lines": ["error", { "max": 340, "skipBlankLines": true, "skipComments": true }]
+      }
+    },
+    {
       "files": ["**/*.tsx"],
       "rules": {
         "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]

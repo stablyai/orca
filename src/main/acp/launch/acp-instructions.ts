@@ -22,6 +22,8 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
+  /** Appended on new sessions only; agents persist this with their native session. */
+  systemPrompt?: { mode: 'append'; content: { type: 'text'; text: string }[] }
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>

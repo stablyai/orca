@@ -36,7 +36,22 @@ export async function importedAgentSessionForkTipSettled(input: {
   const imported = await prepareLegacyTranscriptImport({
     agent: input.record.provider,
     sessionId: input.providerSessionId,
-    options: { filePath: source.transcriptPath }
+    options: {
+      filePath: source.transcriptPath,
+      ...(input.record.provider === 'trae'
+        ? {
+            source: {
+              providerSessionId: input.providerSessionId,
+              workspaceCwd: source.folder,
+              conversationStore:
+                metadata.transcriptImport.conversationStore({
+                  accountHome: source.accountHome,
+                  launchEnv: input.launchEnv
+                }) ?? undefined
+            }
+          }
+        : {})
+    }
   })
   return imported.ok && Boolean(imported.forkTipItemIds?.includes(input.selectedItemId))
 }

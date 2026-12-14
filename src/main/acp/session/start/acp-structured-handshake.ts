@@ -206,6 +206,7 @@ export async function initializeAcpStructuredSession(
         {
           cwd: launch.cwd,
           mcpServers: launch.mcpServers ?? [],
+          ...(launch.systemPrompt ? { systemPrompt: launch.systemPrompt } : {}),
           ...acpSessionOpenFields(launch, meta, sessionMetaRefused, false),
           ...setup
         },

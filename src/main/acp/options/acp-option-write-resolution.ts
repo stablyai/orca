@@ -47,7 +47,7 @@ export function resolveAcpOptionWrite(
     return option?.type === 'select' ? { method: 'config', configId: option.id, value } : null
   }
   if (key === 'model') {
-    const option = acpSelectByCategory(configOptions, 'model')
+    const option = dialect.modelStateControls ? null : acpSelectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(option, models)
     const rawCurrent = (option?.currentValue ?? models?.currentModelId) || undefined
     const families = dialect.modelVariantFamilies
@@ -56,6 +56,9 @@ export function resolveAcpOptionWrite(
       (families && option && models && !rawModels.some(({ id }) => id === value)
         ? groupedFamilySelector(families, value, option, models)
         : null)
+    if (dialect.modelStateControls && !resolved && !rawModels.some((row) => row.id === value)) {
+      return null
+    }
     const model = resolved ?? acpChatModel(dialect, value, option)
     return option
       ? { method: 'config', configId: option.id, value: model }
@@ -64,6 +67,19 @@ export function resolveAcpOptionWrite(
         : null
   }
   if (key === 'effort') {
+    if (dialect.modelStateControls && models) {
+      const rawModels = acpListedModels(null, models)
+      const families = dialect.modelVariantFamilies
+      const current = models.currentModelId
+      const family = families?.splitCurrent(current, rawModels)?.model ?? current
+      const variant = families?.resolveModelId(family, value, rawModels, current)
+      if (variant) {
+        return { method: 'model', modelId: variant }
+      }
+      if (families?.efforts(family, rawModels)) {
+        return null
+      }
+    }
     const option = acpEffortOption(configOptions)
     if (option) {
       const wireValue = dialect.wireEffortValue ? dialect.wireEffortValue.toWire(value) : value
@@ -88,7 +104,7 @@ export function resolveAcpOptionWrite(
         : null
   }
   if (key === 'interactionMode') {
-    const option = acpSelectByCategory(configOptions, 'mode')
+    const option = acpSelectByCategory(configOptions, dialect.interactionModeCategory ?? 'mode')
     const native = acpInteractionModeValue(dialect.interactionModes, option, value)
     return option && native ? { method: 'config', configId: option.id, value: native } : null
   }
@@ -248,11 +264,21 @@ export function acpConcreteModelId(
   model: string | undefined,
   effort: string | undefined,
   state: SessionModelState | null,
-  dialect?: Pick<AcpDialect, 'modelVariantFamilies'>,
+  dialect?: Pick<AcpDialect, 'modelVariantFamilies' | 'modelStateControls'>,
   configOptions?: readonly SessionConfigOption[]
 ): string | undefined {
   if (!model || !effort) {
     return model
+  }
+  if (dialect?.modelStateControls && state) {
+    return (
+      dialect.modelVariantFamilies?.resolveModelId(
+        model,
+        effort,
+        acpListedModels(null, state),
+        state.currentModelId
+      ) ?? model
+    )
   }
   const available = state?.availableModels
   const hasAvailable = Boolean(available && available.length > 0)

@@ -3,8 +3,9 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AcpInstructionsLaunch } from '../launch/acp-instructions'
 import {
   AcpAuthRequiredError,
   AcpRpcError,
@@ -38,12 +39,20 @@ const resumeSessionSchema = lazyZodSchema(() =>
     models: SessionModelStateSchema.optional()
   })
 )
+const systemPromptCapability = lazyZodSchema(() =>
+  z.object({
+    agentCapabilities: z.object({
+      sessionCapabilities: z.object({ systemPrompt: z.object({}) })
+    })
+  })
+)
 
 export type AcpSessionStarted =
   | { kind: 'new'; sessionId: string; response: z.infer<typeof newSessionSchema> }
   | { kind: 'load'; sessionId: string; response: z.infer<typeof loadSessionSchema> }
   | { kind: 'resume'; sessionId: string; response: z.infer<typeof resumeSessionSchema> }
 export type AcpSessionStartOptions = NewSessionRequest & {
+  systemPrompt?: AcpInstructionsLaunch['systemPrompt']
   sessionId?: string
   resumePreference?: 'load' | 'resume'
   authMethodId?: string
@@ -171,9 +180,16 @@ export async function setupAcpSession(
     mcpServers: advertisedMcpServers(rest.mcpServers, initialized)
   }
   const setup = async (): Promise<AcpSessionStarted> => {
+    const { systemPrompt, ...sessionParams } = params
     if (sessionId === undefined) {
-      const response = await request('session/new', params, newSessionSchema, (response) =>
-        received?.({ kind: 'new', sessionId: response.sessionId, response })
+      if (systemPrompt && !systemPromptCapability.safeParse(initialized).success) {
+        throw new AcpRpcError(-32601, 'ACP agent cannot take this chat’s standing instructions')
+      }
+      const response = await request(
+        'session/new',
+        { ...sessionParams, ...(systemPrompt ? { systemPrompt } : {}) },
+        newSessionSchema,
+        (response) => received?.({ kind: 'new', sessionId: response.sessionId, response })
       )
       return { kind: 'new', sessionId: response.sessionId, response }
     }
@@ -186,7 +202,7 @@ export async function setupAcpSession(
         sessionId,
         response: await request(
           'session/load',
-          { ...params, sessionId },
+          { ...sessionParams, sessionId },
           loadSessionSchema,
           (response) => received?.({ kind: 'load', sessionId, response })
         )
@@ -198,7 +214,7 @@ export async function setupAcpSession(
         sessionId,
         response: await request(
           'session/resume',
-          { ...params, sessionId },
+          { ...sessionParams, sessionId },
           resumeSessionSchema,
           (response) => received?.({ kind: 'resume', sessionId, response })
         )

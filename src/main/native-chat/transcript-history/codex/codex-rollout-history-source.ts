@@ -9,13 +9,17 @@ export function codexPhysicalRolloutId(path: string): string | null {
   return (match?.[2] ?? match?.[1])?.toLowerCase() ?? null
 }
 
-export async function codexHistorySources(filePath: string, roots?: readonly string[]) {
+export async function codexHistorySources(
+  filePath: string,
+  roots?: readonly string[],
+  rootPolicy: 'exact' | 'codex-siblings' = 'codex-siblings'
+) {
   let stores: string[] | undefined
   let selected = filePath
   for (const root of roots ?? []) {
     const name = basename(root)
     const candidates =
-      name === 'sessions' || name === 'archived_sessions'
+      rootPolicy === 'codex-siblings' && (name === 'sessions' || name === 'archived_sessions')
         ? [join(dirname(root), 'sessions'), join(dirname(root), 'archived_sessions')]
         : [root]
     for (const store of candidates) {

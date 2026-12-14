@@ -45,7 +45,7 @@ export class AcpThreadGoalTimeline {
         }
       ]
     }
-    const { id, ...reported } = report.goal
+    const { id, createdAt, ...reported } = report.goal
     const same = shown !== 'cleared' && shown?.id === id ? shown.goal : null
     if (
       same &&
@@ -59,7 +59,7 @@ export class AcpThreadGoalTimeline {
     }
     const goal: AgentJournalThreadGoal = {
       ...reported,
-      createdAt: same?.createdAt ?? at,
+      createdAt: same?.createdAt ?? createdAt ?? at,
       updatedAt: at
     }
     this.shown = { id, goal }

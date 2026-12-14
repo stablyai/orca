@@ -16,6 +16,7 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
     ['.codex', 'sessions']
   ],
   copilot: [['.copilot', 'session-state']],
+  trae: [['.trae', 'cli', 'sessions']],
   grok: [['.grok', 'sessions']],
   'grok-agent-host': [['.grok', 'agent-host', 'projects']],
   // Grok Build desktop ignores GROK_HOME.

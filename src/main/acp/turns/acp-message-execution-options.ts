@@ -133,7 +133,7 @@ export async function prepareAcpMessageOptions(
     try {
       if (key === 'model' && !write) {
         if (!modelCommand) {
-          if (session.spec.dialect.requiresModelWrite) {
+          if (session.spec.dialect.requiresModelWrite || session.spec.dialect.modelStateControls) {
             throw modelConfirmationRejected(
               'the selected model cannot be applied in this chat. Reopen the chat and try again'
             )
