@@ -81,6 +81,8 @@ export async function gitPush(
   }
 }
 
+const FALSE_GIT_BOOL_PATTERN = /^(?:false|no|off|0)?$/i
+
 function toExactUpstreamStatusOptions(options: GitRuntimeOptions): UpstreamGitExecOptions {
   return {
     ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
@@ -89,11 +91,52 @@ function toExactUpstreamStatusOptions(options: GitRuntimeOptions): UpstreamGitEx
   }
 }
 
+async function isPullRebaseConfigured(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  const execOptions = gitOptionsForWorktree(worktreePath, options)
+  let branchName = ''
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['symbolic-ref', '-q', '--short', 'HEAD'],
+      execOptions
+    )
+    branchName = stdout.trim()
+  } catch {
+    // Detached HEAD has no branch.<name>.rebase; fall back to pull.rebase.
+  }
+  const readConfig = async (key: string): Promise<string | null> => {
+    try {
+      const { stdout } = await gitExecFileAsync(['config', '--get', key], execOptions)
+      return stdout.trim()
+    } catch (error) {
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? (error as { code?: unknown }).code
+          : undefined
+      // Exit code 1 means unset; fail closed on unexpected config errors so rebase cannot silently drop commits.
+      return code === 1 ? null : 'true'
+    }
+  }
+  if (branchName) {
+    const branchRebase = await readConfig(`branch.${branchName}.rebase`)
+    if (branchRebase !== null) {
+      return !FALSE_GIT_BOOL_PATTERN.test(branchRebase)
+    }
+  }
+  const pullRebase = await readConfig('pull.rebase')
+  return pullRebase !== null && !FALSE_GIT_BOOL_PATTERN.test(pullRebase)
+}
+
 function shouldRefreshTrackingRefBeforePull(
   status: GitUpstreamStatus,
   hasPushTarget: boolean
 ): boolean {
-  return status.ahead > 0 || (hasPushTarget && !status.hasUpstream)
+  return (
+    status.ahead > 0 ||
+    (!status.hasUpstream && (hasPushTarget || status.hasConfiguredPushTarget === true))
+  )
 }
 
 async function runGitFetch(
@@ -165,7 +208,10 @@ async function gitPullWithArgs(
 
   try {
     let effectivePullArgs = pullArgs
-    if (!pullArgsSpecifyReconciliation(pullArgs)) {
+    if (
+      !pullArgsSpecifyReconciliation(pullArgs) &&
+      (await isPullRebaseConfigured(worktreePath, options))
+    ) {
       const upstreamOptions = toExactUpstreamStatusOptions(options)
       const initialStatus = await getUpstreamStatus(worktreePath, pushTarget, upstreamOptions)
       if (hasUpstreamPatchIdCollision(initialStatus)) {

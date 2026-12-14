@@ -164,4 +164,50 @@ describe('gitPull patch-id collision safety against real git', () => {
       git(other, ['rev-parse', 'HEAD'])
     )
   })
+
+  it('fetches and merges when a configured upstream has no local tracking ref yet', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    // Remove the local tracking ref while keeping branch.topic.remote/merge configured.
+    git(work, ['update-ref', '-d', 'refs/remotes/origin/topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+
+    await expect(gitPull(work)).rejects.toThrow()
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
+      git(other, ['rev-parse', 'HEAD'])
+    )
+  })
+
+  it('skips collision pre-fetch when pull.rebase is disabled, while honoring branch.<name>.rebase=true', async () => {
+    git(work, ['config', 'pull.rebase', 'false'])
+    const other = cloneTopic()
+    await commitFile(other, 'remote.txt', 'remote\n', 'remote change')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'local.txt', 'local\n', 'local change')
+
+    const original = gitExec.gitExecFileAsync
+    const commands: string[][] = []
+    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
+      commands.push([...args])
+      return original(args, options)
+    })
+
+    await gitPull(work)
+    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
+
+    // branch.topic.rebase=true overrides pull.rebase=false and still protects whitespace twins.
+    git(work, ['config', 'branch.topic.rebase', 'true'])
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+
+    await expect(gitPull(work)).rejects.toThrow()
+    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
+      git(other, ['rev-parse', 'HEAD'])
+    )
+  })
 })
