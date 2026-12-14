@@ -81,10 +81,16 @@ test('runs a completed assistant shell block beside the chat @golden', async ({
   })
   expect(terminalLeft).toBeGreaterThan(chat!.x)
   const first = await readPaneIdentitySnapshot(orcaPage)
+  if (!first?.tabId) {
+    throw new Error('첫 번째 명령을 실행한 터미널 탭을 찾지 못했습니다.')
+  }
   await button.click()
   await expect
-    .poll(async () => (await readPaneIdentitySnapshot(orcaPage))?.tabId)
-    .not.toBe(first?.tabId)
+    .poll(async () => {
+      const next = await readPaneIdentitySnapshot(orcaPage)
+      return Boolean(next?.tabId && next.tabId !== first.tabId && next.tabId !== pane.tabId)
+    })
+    .toBe(true)
   await expectOneResult()
   expect(
     await orcaPage.evaluate(
