@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -74,14 +73,10 @@ export function useResourcePickedHost(
     ? (picks.find((p) => p.key === selectedHostId) ?? null)
     : null
   const worker = pick?.kind === 'worker' ? pick : null
-  // A re-read snapshot makes new picks; ask again only for another worker.
-  const coordinator = worker?.fleet.ref.target ?? null
-  const workerId = worker?.host.environmentId ?? null
-  const asked = useMemo(
-    () => (coordinator && workerId ? { coordinator, host: workerId } : null),
-    [coordinator, workerId]
+  const memory = useFleetWorkerMemory(
+    worker?.fleet.ref.target ?? null,
+    worker?.host.environmentId ?? null
   )
-  const memory = useFleetWorkerMemory(asked)
   return {
     hostGroup: worker
       ? workerGroup(t, worker, memory)

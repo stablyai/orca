@@ -12,6 +12,22 @@ import { RuntimeHostAccessForm } from '../../runtime-access/RuntimeHostAccessFor
 import type { RuntimeHostAccessFailure } from '../../runtime-access/RuntimeHostAccessFailureAlert'
 import { parseBootstrapPairingLink } from '../../../../../shared/remote-runtime/pairing/bootstrap-pairing-link'
 
+async function pairHost(
+  request: { name: string; pairingCode: string; allowLoopback: boolean },
+  onFailure: (failure: RuntimeHostAccessFailure) => void,
+  onPaired: (environmentId: string) => void
+): Promise<void> {
+  const api = window.api.runtimeEnvironments
+  const result = await api.verifyAndAddFromPairingCode(request)
+  if (!result.ok) {
+    onFailure(result)
+    return
+  }
+  useAppStore.getState().setRuntimeEnvironments(await api.list())
+  void api.connect({ selector: result.environment.id }).catch(() => undefined)
+  onPaired(result.environment.id)
+}
+
 /** Today's pairing (a link from an Orca server or coordinator, an install link included), reachable from Fleet. */
 export function FleetPairHostDialog({
   onPaired,
@@ -38,24 +54,10 @@ export function FleetPairHostDialog({
     }
     setBusy(true)
     setFailure(null)
-    try {
-      const api = window.api.runtimeEnvironments
-      const result = await api.verifyAndAddFromPairingCode({
-        name: hostName,
-        pairingCode,
-        allowLoopback
-      })
-      if (!result.ok) {
-        setFailure(result)
-        return
-      }
-      useAppStore.getState().setRuntimeEnvironments(await api.list())
-      void api.connect({ selector: result.environment.id }).catch(() => undefined)
-      onPaired(result.environment.id)
+    await pairHost({ name: hostName, pairingCode, allowLoopback }, setFailure, (environmentId) => {
+      onPaired(environmentId)
       onClose()
-    } finally {
-      setBusy(false)
-    }
+    }).finally(() => setBusy(false))
   }
 
   return (

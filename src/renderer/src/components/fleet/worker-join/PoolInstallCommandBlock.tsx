@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,15 +26,16 @@ export function PoolInstallCommandBlock({
   const [revealed, setRevealed] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  // poolKey covers every setting the command renders.
   const poolKey = JSON.stringify(pool)
+  const readPreview = useEffectEvent(() => join.readInstallCommandPreview(pool.name))
   useEffect(() => {
     let live = true
     setRevealed(null)
-    void join.readInstallCommandPreview(pool.name).then((command) => live && setMasked(command))
+    void readPreview().then((command) => live && setMasked(command))
     return () => {
       live = false
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- poolKey covers every setting the command renders.
   }, [poolKey])
   const work = (task: () => Promise<void>): void => {
     setBusy(true)

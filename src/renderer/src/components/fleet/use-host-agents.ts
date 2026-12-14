@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { FLEET_SNAPSHOT_UNREADABLE } from './use-fleet-dashboard'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -48,8 +48,11 @@ export function useHostAgents(
   const [state, setState] = useState<HostAgentsState>(() =>
     key ? (lastRead.get(key)?.state ?? { kind: 'loading' }) : { kind: 'unreachable' }
   )
+  // key names the target; a new object for the same host is not a new read.
+  const currentTarget = useEffectEvent(() => target)
   useEffect(() => {
-    if (!target || !key) {
+    const readTarget = currentTarget()
+    if (!readTarget || !key) {
       setState({ kind: 'unreachable' })
       return
     }
@@ -66,7 +69,7 @@ export function useHostAgents(
       : 0
     const timer = setTimeout(() => {
       lastRead.set(key, { at: Date.now(), state: cached?.state ?? { kind: 'loading' } })
-      void readAgents(target).then((next) => {
+      void readAgents(readTarget).then((next) => {
         lastRead.set(key, { at: Date.now(), state: next })
         if (live) {
           setState(next)
@@ -77,7 +80,6 @@ export function useHostAgents(
       live = false
       clearTimeout(timer)
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- key names the target; a new object for the same host is not a new read.
   }, [key, revision, enabled])
   return state
 }

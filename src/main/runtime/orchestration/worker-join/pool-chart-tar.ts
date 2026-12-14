@@ -1,4 +1,7 @@
-import { gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
+
+const gzipAsync = promisify(gzip)
 
 /** A gzipped ustar archive in memory: enough for a chart download, no extraction-side features. */
 
@@ -39,10 +42,10 @@ function headerOf(entry: TarEntry, mtime: number): Buffer {
 }
 
 /** Entries in the given order; directories end in '/' and have no content. */
-export function gzipTar(
+export async function gzipTar(
   entries: readonly TarEntry[],
   mtime = Math.floor(Date.now() / 1000)
-): Buffer {
+): Promise<Buffer> {
   const parts: Buffer[] = []
   for (const entry of entries) {
     parts.push(headerOf(entry, mtime))
@@ -53,5 +56,5 @@ export function gzipTar(
     }
   }
   parts.push(Buffer.alloc(BLOCK * 2))
-  return gzipSync(Buffer.concat(parts))
+  return gzipAsync(Buffer.concat(parts))
 }

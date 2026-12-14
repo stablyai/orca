@@ -77,25 +77,23 @@ export function useFleetDashboard(
       return
     }
     reading.current = true
-    try {
-      const next = readFleetSnapshot(
-        await callRuntimeRpc(target, 'orchestration.fleetSnapshot', {})
-      )
-      if (alive.current) {
-        setSnapshot(next)
-        setError(next ? null : FLEET_SNAPSHOT_UNREADABLE)
+    do {
+      again.current = false
+      try {
+        const next = readFleetSnapshot(
+          await callRuntimeRpc(target, 'orchestration.fleetSnapshot', {})
+        )
+        if (alive.current) {
+          setSnapshot(next)
+          setError(next ? null : FLEET_SNAPSHOT_UNREADABLE)
+        }
+      } catch (failure) {
+        if (alive.current) {
+          setError(errorText(failure))
+        }
       }
-    } catch (failure) {
-      if (alive.current) {
-        setError(errorText(failure))
-      }
-    } finally {
-      reading.current = false
-      if (again.current && alive.current) {
-        again.current = false
-        void read()
-      }
-    }
+    } while (again.current && alive.current)
+    reading.current = false
   }, [target])
 
   const reload = useCallback(() => {
@@ -165,10 +163,9 @@ export function useFleetDashboard(
       await callRuntimeRpc(target, 'orchestration.fleetRefresh', {})
     } catch (failure) {
       setError(errorText(failure))
-    } finally {
-      setRefreshing(false)
-      void read()
     }
+    setRefreshing(false)
+    void read()
   }, [read, target])
 
   return { snapshot, error, refreshing, reload, refresh }

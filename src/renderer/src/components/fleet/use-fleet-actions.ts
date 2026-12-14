@@ -97,51 +97,44 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
   const t = useTranslate()
   const [dialog, setDialog] = useState<FleetDialog | null>(null)
   const run = useCallback(
-    async (method: string, params: unknown): Promise<boolean> => {
-      try {
-        await callRuntimeRpc(target, method, params)
-        return true
-      } catch (error) {
-        toast.error(
-          t('fleet.action.failed', 'The coordinator refused: {{reason}}', {
-            reason: failureText(error)
-          })
-        )
-        return false
-      } finally {
-        reload()
-      }
-    },
+    async (method: string, params: unknown): Promise<boolean> =>
+      callRuntimeRpc(target, method, params)
+        .then(() => true)
+        .catch((error: unknown) => {
+          toast.error(
+            t('fleet.action.failed', 'The coordinator refused: {{reason}}', {
+              reason: failureText(error)
+            })
+          )
+          return false
+        })
+        .finally(() => reload()),
     [reload, t, target]
   )
   const move = useCallback(
-    async (dispatchId: string, to: string): Promise<boolean> => {
-      try {
-        const result = await callRuntimeRpc(target, 'orchestration.fleetWorkerMove', {
-          dispatch: dispatchId,
-          to
-        })
-        const queued = queuedMoveAnswer(result)
-        if (queued) {
-          const { text, warning } = queuedMoveToast(t, queued)
-          if (warning) {
-            toast.warning(text, { description: warning })
-          } else {
-            toast.success(text)
+    async (dispatchId: string, to: string): Promise<boolean> =>
+      callRuntimeRpc(target, 'orchestration.fleetWorkerMove', { dispatch: dispatchId, to })
+        .then((result) => {
+          const queued = queuedMoveAnswer(result)
+          if (queued) {
+            const { text, warning } = queuedMoveToast(t, queued)
+            if (warning) {
+              toast.warning(text, { description: warning })
+            } else {
+              toast.success(text)
+            }
           }
-        }
-        return true
-      } catch (error) {
-        toast.error(
-          t('fleet.action.failed', 'The coordinator refused: {{reason}}', {
-            reason: failureText(error)
-          })
-        )
-        return false
-      } finally {
-        reload()
-      }
-    },
+          return true
+        })
+        .catch((error: unknown) => {
+          toast.error(
+            t('fleet.action.failed', 'The coordinator refused: {{reason}}', {
+              reason: failureText(error)
+            })
+          )
+          return false
+        })
+        .finally(() => reload()),
     [reload, t, target]
   )
   return useMemo(
@@ -167,13 +160,10 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
       askDrain: (host) => setDialog({ kind: 'drain', host }),
       askBudget: (host) => setDialog({ kind: 'budget', host }),
       askTrust: (host) => setDialog({ kind: 'trust', host }),
-      setTrust: async (host, trust) => {
-        try {
-          return await setFleetHostTrust(callRuntimeRpc, target, host.environmentId, trust)
-        } finally {
+      setTrust: async (host, trust) =>
+        setFleetHostTrust(callRuntimeRpc, target, host.environmentId, trust).finally(() =>
           reload()
-        }
-      },
+        ),
       askMove: (host, worker) => setDialog({ kind: 'move', host, worker }),
       move,
       cancelMove: (worker) =>

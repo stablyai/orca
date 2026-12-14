@@ -49,7 +49,9 @@ export function useWorkerDockQueuedMoves(
   const t = useTranslate()
   const watch = useRef<Watch>({ dispatchIds: new Set(), stop: null })
   const failed = useRef(onFailed)
-  failed.current = onFailed
+  useEffect(() => {
+    failed.current = onFailed
+  }, [onFailed])
   const close = useCallback(() => {
     watch.current.stop?.()
     watch.current = { dispatchIds: new Set(), stop: null }

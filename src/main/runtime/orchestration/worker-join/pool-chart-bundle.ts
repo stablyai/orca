@@ -134,6 +134,6 @@ export async function buildPoolBundle(input: PoolBundleInput): Promise<JoinableP
   ]
   return {
     fileName: `${root}-${version}.tgz`,
-    base64: gzipTar(entries).toString('base64')
+    base64: (await gzipTar(entries)).toString('base64')
   }
 }

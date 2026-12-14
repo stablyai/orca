@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { WorktreeMemory } from '../../../../../../shared/diagnostics/process-stats-types'
@@ -27,8 +27,15 @@ function isMethodMissing(failure: unknown): boolean {
 }
 
 /** A fleet worker's usage by workspace, asked through its coordinator; re-read every 30 s while
- *  the worker stays picked. */
-export function useFleetWorkerMemory(asked: Asked | null): FleetWorkerMemoryState {
+ *  the worker stays picked. A re-read snapshot makes new picks; ask again only for another worker. */
+export function useFleetWorkerMemory(
+  coordinator: RuntimeClientTarget | null,
+  host: string | null
+): FleetWorkerMemoryState {
+  const asked = useMemo<Asked | null>(
+    () => (coordinator && host ? { coordinator, host } : null),
+    [coordinator, host]
+  )
   const [read, setRead] = useState<{ for: Asked | null; state: FleetWorkerMemoryState }>({
     for: null,
     state: { kind: 'loading' }
