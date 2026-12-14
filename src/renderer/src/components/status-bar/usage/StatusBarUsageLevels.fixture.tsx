@@ -152,7 +152,11 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
               <ProviderSegment key={p.provider} p={p} compact display="used" mode="compact" />
             ))}
             {providers.length > 1 ? (
-              <UsageOverflowChip hidden={providers.slice(2)} providerCount={4} display="used" />
+              <UsageOverflowChip
+                hidden={providers.slice(2).map((p) => ({ p }))}
+                providerCount={4}
+                display="used"
+              />
             ) : null}
           </div>
         ))}

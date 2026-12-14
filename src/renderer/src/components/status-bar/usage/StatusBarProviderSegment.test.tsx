@@ -50,7 +50,7 @@ it('builds no tooltip for an off-layout measuring chip', () => {
 
 it('keeps naming hidden providers in the overflow chip tooltip', () => {
   const { container } = render(
-    <UsageOverflowChip hidden={[FABLE]} providerCount={2} display="used" />
+    <UsageOverflowChip hidden={[{ p: FABLE }]} providerCount={2} display="used" />
   )
   expect(chipTitle(container)).toBe('Also: Claude Fable 96% used')
 })

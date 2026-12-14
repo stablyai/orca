@@ -50,6 +50,7 @@ const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
   statusBarItems: lazyZodSchema(() => z.array(StatusBarItem).optional()),
+  hiddenStatusBarClaudeAccountIds: lazyZodSchema(() => z.array(z.string()).optional()),
   _portsStatusBarDefaultAdded: OptionalBoolean,
   _kimiStatusBarDefaultAdded: OptionalBoolean,
   _minimaxStatusBarDefaultAdded: OptionalBoolean,
