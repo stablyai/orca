@@ -115,6 +115,7 @@ export function createFileExplorerPreviewScheduler(opts: {
   getPreview: () => ((node: TreeNode) => void) | undefined
   getActiveWorktreeId: () => string | null
   getSelectedPath: () => string | null
+  isExplorerFocused?: () => boolean
 }): {
   schedule: (node: TreeNode, options: { repeat: boolean }) => void
   cancel: () => void
@@ -163,6 +164,9 @@ export function createFileExplorerPreviewScheduler(opts: {
       ) {
         return
       }
+      if (opts.isExplorerFocused && !opts.isExplorerFocused()) {
+        return
+      }
       opts.getPreview()?.(node)
     }, HELD_ARROW_PREVIEW_DEBOUNCE_MS)
   }
@@ -191,7 +195,15 @@ export function useFileExplorerPreviewScheduler(
     schedulerRef.current ??= createFileExplorerPreviewScheduler({
       getPreview: () => previewNodeRef.current,
       getActiveWorktreeId: () => activeWorktreeIdRef.current,
-      getSelectedPath: () => selectedPathRef.current
+      getSelectedPath: () => selectedPathRef.current,
+      isExplorerFocused: () => {
+        const container = opts.containerRef.current
+        return (
+          container !== null &&
+          typeof document !== 'undefined' &&
+          container.contains(document.activeElement)
+        )
+      }
     })
     schedulerRef.current.schedule(node, options)
   }, [])
@@ -221,10 +233,21 @@ export function useFileExplorerPreviewScheduler(
   useEffect(() => {
     const container = opts.containerRef.current
     const onPointerDown = (): void => schedulerRef.current?.cancel()
+    const onFocusOut = (event: FocusEvent): void => {
+      if (!container) {
+        return
+      }
+      const nextTarget = event.relatedTarget instanceof Node ? event.relatedTarget : null
+      if (!nextTarget || !container.contains(nextTarget)) {
+        schedulerRef.current?.cancel()
+      }
+    }
     container?.addEventListener('pointerdown', onPointerDown, true)
+    container?.addEventListener('focusout', onFocusOut)
     return () => {
       schedulerRef.current?.cancel()
       container?.removeEventListener('pointerdown', onPointerDown, true)
+      container?.removeEventListener('focusout', onFocusOut)
     }
   }, [opts.containerRef])
 
