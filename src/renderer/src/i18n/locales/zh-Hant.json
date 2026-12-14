@@ -2910,7 +2910,9 @@
         "failed": "失敗",
         "retryAll": "全部重試",
         "updateAllNarrow": "全部更新",
-        "retryAllNarrow": "全部重試"
+        "retryAllNarrow": "全部重試",
+        "manualHelpIcon": "關於手動更新",
+        "howToUpdate": "如何更新"
       },
       "status": {
         "browserBlockGuidance": "結束瀏覽器行程（PID {{pids}}）後重試。其伺服器會繼續執行。",
@@ -4355,8 +4357,9 @@
         "parentViewFailed": "Claude 無法開啟上層對話。請在 Claude 窗格中再試一次。",
         "childViewFailed": "Claude 無法開啟此代理程式。請在 Claude 窗格中再試一次。",
         "parentNavigationSetup": "Claude 無法開啟上層對話。請在「設定 → 代理程式」中啟用子代理程式導覽，然後在此窗格中重新啟動 Claude。",
-        "subagentNavigationSetup": "請先在「設定 → 代理程式」啟用 Claude 子代理程式導覽，再於 Orca 中啟動 Claude 2.1.300+。請確認 keybindings.json 仍將 Ctrl+Alt+G、H 或 V 繫結至 command:orca-agent-view。",
-        "permissionPrompt": "切換代理程式前，請先回應 Claude 的權限提示。"
+        "subagentNavigationSetup": "請先在「設定 → 代理程式」啟用 Claude CLI 子代理程式導覽，再於 Orca 中啟動 Claude 2.1.300+。請確認 keybindings.json 仍將 Ctrl+Alt+G、H 或 V 繫結至 command:orca-agent-view。",
+        "permissionPrompt": "切換代理程式前，請先回應 Claude 的權限提示。",
+        "subagentNavigationPolicyBlocked": "你所屬組織的 Claude 原則封鎖了外掛程式，因此 Orca 無法從側邊欄開啟子代理程式。"
       },
       "wslHostWindowsDriveRefusal": {
         "addOnThisComputer": "在這台電腦上新增",
@@ -5873,7 +5876,9 @@
         "labelCount_one": "{{count}} 個標籤",
         "memberCount_one": "{{count}} 位成員",
         "changedFileCount_one": "{{count}} 個檔案",
-        "shownCount_one": "已顯示 {{count}} 項"
+        "shownCount_one": "已顯示 {{count}} 項",
+        "gitlabSearchIssues": "搜尋 GitLab 議題或 #123",
+        "gitlabSearchMrs": "搜尋 GitLab 合併請求"
       },
       "Terminal": {
         "73768427cf": "關閉",
@@ -6887,7 +6892,9 @@
             "reattachingBody": "Orca 正在自動將此終端機重新連接至 {{server}}。",
             "serverReplacedTitle": "此主機執行的是另一個 Orca 伺服器",
             "serverReplacedBody": "Orca 正以其他 SSH 使用者連線至主機，或其伺服器已重新安裝，因此重新連線無法還原此終端機。請在設定中忘記此伺服器，然後連線至 SSH 主機以配對目前的伺服器。",
-            "serverReplacedButton": "開啟伺服器設定"
+            "serverReplacedButton": "開啟伺服器設定",
+            "terminalNotFoundTitle": "在 {{server}} 上找不到終端機",
+            "terminalNotFoundBody": "恢復後 Orca 會自動重新附加。重新連線以立即嘗試。"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主機不可用",
@@ -14918,17 +14925,18 @@
           "restarting": "正在重新啟動…",
           "updated": "已更新",
           "failed": "更新失敗",
-          "nodeServerHelp": "遠端更新已關閉：此伺服器執行 Orca 時沒有內建更新程式，Orca 的 Node 伺服器（orcad）就是如此。請在伺服器上安裝較新的 Orca 版本，然後重新啟動 orca serve。",
-          "updaterNotStartedHelp": "遠端更新已關閉：此伺服器上的 Orca 尚未啟動更新程式。請在伺服器上重新啟動 Orca 後再檢查一次，或直接在伺服器上更新。",
-          "headlessServeHelp": "遠端更新已關閉：此伺服器執行 orca serve 時沒有更新監督程式，因此無法自行以新版本重新啟動。請在伺服器上更新 Orca，然後重新啟動其服務。",
-          "systemPackageHelp": "遠端更新已關閉：此伺服器上的 Orca 是透過系統套件或其他安裝程式安裝的，必須由它來更新。請用安裝時的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
-          "disabledByHostPolicyHelp": "遠端更新已關閉。此伺服器的管理員已關閉 Orca 更新。",
-          "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
-          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
+          "nodeServerHelp": "請在伺服器上安裝較新的 Orca 版本，然後重新啟動 orca serve。",
+          "updaterNotStartedHelp": "此伺服器上的 Orca 尚未啟動更新程式。請在伺服器上重新啟動 Orca 後再檢查一次，或直接在伺服器上更新。",
+          "headlessServeHelp": "此伺服器執行 orca serve 時沒有更新監督程式。請在伺服器上更新 Orca，然後重新啟動其服務。",
+          "systemPackageHelp": "請使用伺服器的套件管理員更新 Orca，例如 .deb 或 .rpm 使用 apt 或 dnf。",
+          "disabledByHostPolicyHelp": "此伺服器的管理員已關閉 Orca 更新。",
+          "devBuildHelp": "此伺服器執行的是開發版本。請從其原始碼目錄更新。",
+          "legacyHelp": "請在伺服器主機上更新 Orca。",
           "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Orca」。",
           "olderThanClient": "版本比此應用程式舊",
-          "pinnedUpdateUnsupportedHelp": "遠端更新已關閉：此伺服器版本過舊，無法強制執行你團隊的更新原則。請在伺服器上手動更新 Orca 一次，以啟用自動更新。",
-          "updatesDisabledByPolicyHelp": "遠端更新已關閉：你的團隊已停用 Orca 更新。"
+          "pinnedUpdateUnsupportedHelp": "此伺服器版本過舊，無法強制執行你團隊的更新原則。請在伺服器上更新 Orca 一次，以啟用自動更新。",
+          "updatesDisabledByPolicyHelp": "你的團隊已停用 Orca 更新。",
+          "oldOrcadUpdateHelp": "此伺服器使用的是較舊版本，不支援跨機器更新。請在伺服器本機更新一次，之後即可從這裡更新。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面和 {{shortcut}} 始終使用系統瀏覽器。",
@@ -16165,15 +16173,19 @@
           "manualDeleteWarning": "確認沒有其他共用此家目錄的電腦使用此設定檔執行 Orca 後，才可執行此操作。"
         },
         "claudeSubagentNavigation": {
-          "title": "Claude 子代理程式導覽",
-          "description": "從側邊欄開啟 Claude 子代理程式。會在 Claude 的 keybindings.json 中新增快速鍵，並在新的 Orca 窗格中載入 Orca mod。需要 Claude 2.1.300+ 和狀態掛鉤。關閉時會移除 Orca 新增的快速鍵；已刪除的快速鍵不會復原。",
+          "title": "Claude CLI 子代理程式導覽",
+          "description": "按一下側邊欄中的 Claude CLI 子代理程式，即可在其終端機中開啟。僅於 Claude CLI 終端機中使用小型 Orca 外掛程式。關閉即可停止載入。",
           "search": {
             "subagent": "子代理程式",
             "navigation": "導覽",
             "plugin": "外掛",
             "mod": "mod",
             "shortcut": "快速鍵"
-          }
+          },
+          "helpLabel": "關於 Claude 外掛程式",
+          "helpTooltip": "為了從側邊欄開啟子代理程式，Orca 會在新的 Claude CLI 終端機中載入小型本機外掛程式，並在 Claude 的按鍵繫結中新增快速鍵。需要 Claude 2.1.300+ 與代理程式狀態掛鉤；已刪除的快速鍵不會復原。",
+          "policyTitle": "已自動略過。",
+          "policyBody": "你所屬組織的 Claude 原則封鎖了外掛程式，因此 Claude CLI 會在未載入該外掛程式的情況下正常啟動。"
         },
         "notification": {
           "settings": {
@@ -27034,7 +27046,30 @@
       "commitPlaceholder": "提交訊息",
       "batchPushPr": "推送與 PR ({{count}})",
       "includedSummary": "已納入 {{included}} / {{total}} 個存放庫",
-      "includeAll": "全部納入"
+      "includeAll": "全部納入",
+      "unavailable": "無法使用",
+      "projectOverview": "原始檢出",
+      "projectHint": "唯讀檢視。請建立工作區以在獨立分支上工作。",
+      "createWorkspace": "建立工作區",
+      "missingMember": "{{name}} 無法使用",
+      "loadingOverview": "正在檢查存放庫…",
+      "detachedHead": "分離 HEAD",
+      "includeFile": "將 {{path}} 納入提交",
+      "changedDraft": "檔案或分支已變更。提交前請檢視選取項目。",
+      "reviewed": "確認選取",
+      "selectedCount_one": "已選取 1 個檔案",
+      "selectedCount_other": "已選取 {{count}} 個檔案",
+      "upgradeActions": "請更新主機上的 Orca 以安全地提交與推送。",
+      "unavailableWarning": "請重新整理或排除無法使用的存放庫以繼續。",
+      "detached": "請在提交或推送前檢出一個分支。",
+      "hasConflicts": "請在提交或推送前解決合併衝突。",
+      "mixedBranches": "分支不一致。請選取單一存放庫或對齊分支以繼續。",
+      "missingCheckout": "請先在 {{path}} 還原原始檢出，然後重新整理。",
+      "stagedCount": "{{count}} 項僅暫存",
+      "stagedCount_one": "{{count}} 項僅暫存",
+      "stagedCount_other": "{{count}} 項僅暫存",
+      "unavailableDiff": "檔案或檢出無法使用。請還原或重新整理存放庫清單。",
+      "retryDiff": "重試差異"
     },
     "sectionAgentStarted": "已在 {{value0}} 中啟動",
     "actionSaveFailed": "無法儲存此動作。請在「設定」中再試著儲存。",
@@ -28298,7 +28333,11 @@
       },
       "notCheckedCount": "{{count}} 個尚未檢查",
       "notDeletedChildrenChanged": "未刪除工作區：開啟此視窗期間其子工作區已變更。請再試一次。",
-      "notDeletedChildrenUpdateFailed": "未刪除工作區：無法更新其子工作區。請再試一次。"
+      "notDeletedChildrenUpdateFailed": "未刪除工作區：無法更新其子工作區。請再試一次。",
+      "taskBatchDescription": "從 Orca 移除這些工作區，並刪除其 Git worktree（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
+      "taskDescription": "從磁碟刪除此工作區中的所有 worktree（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
+      "taskChanges": "刪除前請先提交或儲藏每個存放庫中的變更。",
+      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
@@ -34627,6 +34666,9 @@
       "featureOff": "已關閉",
       "turnOn": "已關閉。顯示此項目即可重新開啟。",
       "moreOptions": "更多選項"
+    },
+    "createEntry": {
+      "outsideGit": "在 Git 外建立"
     }
   },
   "emulatorPane": {
@@ -35075,7 +35117,8 @@
     "moveBack": "移回",
     "moveBackFailed": "無法將這些分頁移回。",
     "chip_one": "{{count}} 個分頁在 {{window}} 中",
-    "chip_other": "{{count}} 個分頁在 {{window}} 中"
+    "chip_other": "{{count}} 個分頁在 {{window}} 中",
+    "hostOutdated": "請更新此工作區所在伺服器上的 Orca，以便在視窗間移動其分頁。"
   },
   "statusBar": {
     "plugins": {
@@ -35139,7 +35182,12 @@
       "title": "成員基礎分支（{{count}}）",
       "overrideCount": "已覆寫 {{count}} 個",
       "usingDefaults": "專案預設值",
-      "memberInputAria": "{{name}} 的基礎分支"
+      "memberInputAria": "{{name}} 的基礎分支",
+      "choose": "存放庫",
+      "include": "納入 {{name}}",
+      "selected": "{{count}} / {{total}}",
+      "selected_one": "{{count}} / {{total}}",
+      "selected_other": "{{count}} / {{total}}"
     }
   },
   "orchestration": {

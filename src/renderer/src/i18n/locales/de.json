@@ -2910,7 +2910,9 @@
         "failed": "Fehlgeschlagen",
         "retryAll": "Alle wiederholen",
         "updateAllNarrow": "Alle",
-        "retryAllNarrow": "Wiederholen"
+        "retryAllNarrow": "Wiederholen",
+        "manualHelpIcon": "Über manuelle Updates",
+        "howToUpdate": "Update-Anleitung"
       },
       "status": {
         "browserBlockGuidance": "Beende den Browser-Prozess (PID {{pids}}) und versuche es erneut. Sein Server läuft weiter.",
@@ -4351,12 +4353,13 @@
         }
       },
       "claudeAgentRowView": {
-        "subagentNavigationSetup": "Die Navigation zwischen Claude-Subagenten unter Einstellungen → Agenten aktivieren, dann Claude 2.1.300+ in Orca starten. Prüfen, ob keybindings.json Ctrl+Alt+G, H oder V weiterhin command:orca-agent-view zuweist.",
+        "subagentNavigationSetup": "Die Navigation zwischen Claude-CLI-Subagenten unter Einstellungen → Agenten aktivieren, dann Claude 2.1.300+ in Orca starten. Prüfen, ob keybindings.json Ctrl+Alt+G, H oder V weiterhin command:orca-agent-view zuweist.",
         "permissionPrompt": "Vor dem Wechseln zwischen Agenten Claudes Berechtigungsabfrage beantworten.",
         "openParentConversation": "Übergeordnete Unterhaltung öffnen",
         "parentViewFailed": "Claude konnte die übergeordnete Unterhaltung nicht öffnen. Versuche es im Claude-Bereich erneut.",
         "childViewFailed": "Claude konnte diesen Agenten nicht öffnen. Versuche es im Claude-Bereich erneut.",
-        "parentNavigationSetup": "Claude konnte die übergeordnete Unterhaltung nicht öffnen. Aktiviere die Subagenten-Navigation unter Einstellungen → Agenten und starte Claude in diesem Bereich dann neu."
+        "parentNavigationSetup": "Claude konnte die übergeordnete Unterhaltung nicht öffnen. Aktiviere die Subagenten-Navigation unter Einstellungen → Agenten und starte Claude in diesem Bereich dann neu.",
+        "subagentNavigationPolicyBlocked": "Die Claude-Richtlinie deiner Organisation blockiert Plugins, sodass Orca keine Subagenten aus der Seitenleiste öffnen kann."
       },
       "wslHostWindowsDriveRefusal": {
         "addOnThisComputer": "Auf diesem Computer hinzufügen",
@@ -5873,7 +5876,9 @@
           "linearProjectRestoreFailed": "Gespeichertes Linear-Projekt konnte nicht wiederhergestellt werden.",
           "linearViewNotFound": "Gespeicherte Linear-Ansicht wurde nicht gefunden.",
           "linearViewRestoreFailed": "Gespeicherte Linear-Ansicht konnte nicht wiederhergestellt werden."
-        }
+        },
+        "gitlabSearchIssues": "GitLab-Issues oder #123 suchen",
+        "gitlabSearchMrs": "GitLab-Merge-Requests suchen"
       },
       "Terminal": {
         "73768427cf": "Schließen",
@@ -6886,7 +6891,9 @@
             "reattachingBody": "Orca stellt die Verbindung dieses Terminals zu {{server}} automatisch wieder her.",
             "serverReplacedTitle": "Auf diesem Host läuft ein anderer Orca-Server",
             "serverReplacedBody": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Daher kann dieses Terminal nicht durch erneutes Verbinden wiederhergestellt werden. Entferne diesen Server in den Einstellungen und verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln.",
-            "serverReplacedButton": "Servereinstellungen öffnen"
+            "serverReplacedButton": "Servereinstellungen öffnen",
+            "terminalNotFoundTitle": "Terminal auf {{server}} nicht gefunden",
+            "terminalNotFoundBody": "Orca verbindet es erneut, sobald es wieder verfügbar ist. Erneut verbinden, um es jetzt zu versuchen."
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "Host nicht verfügbar",
@@ -14915,17 +14922,18 @@
           "restarting": "Wird neu gestartet…",
           "updated": "Aktualisiert",
           "failed": "Aktualisierung fehlgeschlagen",
-          "nodeServerHelp": "Remote-Updates sind aus: Dieser Server führt Orca ohne eingebauten Updater aus, wie es der Node-Server von Orca (orcad) tut. Installiere die neuere Orca-Version auf dem Server und starte dann orca serve neu.",
-          "updaterNotStartedHelp": "Remote-Updates sind aus: Orca auf diesem Server hat seinen Updater nicht gestartet. Starte Orca dort neu und prüfe erneut, oder aktualisiere es auf dem Server.",
-          "headlessServeHelp": "Remote-Updates sind aus: Dieser Server führt orca serve ohne Update-Supervisor aus und kann sich daher nicht selbst in einer neuen Version neu starten. Aktualisiere Orca auf dem Server und starte dann den Dienst neu.",
-          "systemPackageHelp": "Remote-Updates sind aus: Orca wurde auf diesem Server über ein Systempaket oder einen anderen Installer installiert, der es auch aktualisieren muss. Aktualisiere es auf demselben Weg, zum Beispiel mit apt oder dnf bei einem .deb- oder .rpm-Paket.",
-          "disabledByHostPolicyHelp": "Remote-Updates sind deaktiviert. Der Administrator dieses Servers hat Orca-Updates ausgeschaltet.",
-          "devBuildHelp": "Remote-Updates sind aus: Dieser Server führt einen Entwicklungs-Build aus. Aktualisiere ihn über seinen Quellcode-Checkout.",
-          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren.",
+          "nodeServerHelp": "Installiere die neuere Orca-Version auf dem Server und starte dann orca serve neu.",
+          "updaterNotStartedHelp": "Orca auf diesem Server hat seinen Updater nicht gestartet. Starte Orca dort neu und prüfe erneut, oder aktualisiere es auf dem Server.",
+          "headlessServeHelp": "Dieser Server führt orca serve ohne Update-Supervisor aus. Aktualisiere Orca auf dem Server und starte dann den Dienst neu.",
+          "systemPackageHelp": "Aktualisiere Orca auf dem Server über dessen Paketmanager, zum Beispiel mit apt oder dnf für ein .deb- oder .rpm-Paket.",
+          "disabledByHostPolicyHelp": "Der Administrator dieses Servers hat Orca-Updates ausgeschaltet.",
+          "devBuildHelp": "Dieser Server führt einen Entwicklungs-Build aus. Aktualisiere ihn über seinen Quellcode-Checkout.",
+          "legacyHelp": "Orca auf dem Server-Host aktualisieren.",
           "managedOverSshRowMenuHelp": "Dieser Desktop-Client aktualisiert diesen Server über SSH. Wähle unter „Entfernte Orca-Server“ im ⋯-Menü des Servers „Orca auf diesem Host aktualisieren“.",
           "olderThanClient": "Älter als diese App",
-          "pinnedUpdateUnsupportedHelp": "Remote-Updates sind aus: Dieser Server ist zu alt, um die Update-Richtlinie deines Teams durchzusetzen. Aktualisiere Orca einmal manuell auf dem Server, um automatische Updates zu aktivieren.",
-          "updatesDisabledByPolicyHelp": "Remote-Updates sind aus: Dein Team hat Orca-Updates deaktiviert."
+          "pinnedUpdateUnsupportedHelp": "Dieser Server ist zu alt, um die Update-Richtlinie deines Teams durchzusetzen. Aktualisiere Orca einmal auf dem Server, um automatische Updates zu aktivieren.",
+          "updatesDisabledByPolicyHelp": "Dein Team hat Orca-Updates deaktiviert.",
+          "oldOrcadUpdateHelp": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
         },
         "BrowserLinkRoutingSetting": {
           "description": "http(s)-Links aus ganz Orca im integrierten Browser von Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden immer den Systembrowser.",
@@ -16162,15 +16170,19 @@
           "manualDeleteWarning": "Nur ausführen, wenn auf keinem anderen Rechner mit diesem gemeinsamen Home-Verzeichnis Orca für dieses Profil läuft."
         },
         "claudeSubagentNavigation": {
-          "title": "Navigation zu Claude-Subagenten",
-          "description": "Claude-Subagenten über die Seitenleiste öffnen. Fügt in keybindings.json von Claude ein Tastenkürzel hinzu und lädt eine Orca-Mod in neuen Orca-Bereichen. Erfordert Claude 2.1.300+ und Status-Hooks. Beim Deaktivieren wird das Orca-Tastenkürzel entfernt; gelöschte Tastenkürzel bleiben gelöscht.",
+          "title": "Navigation zu Claude-CLI-Subagenten",
+          "description": "Klicke in der Seitenleiste auf einen Claude-CLI-Subagenten, um ihn in seinem Terminal zu öffnen. Verwendet ein kleines Orca-Plugin nur in Claude-CLI-Terminals. Zum Deaktivieren ausschalten.",
           "search": {
             "subagent": "Subagent",
             "navigation": "Navigation",
             "plugin": "Plugin",
             "mod": "Mod",
             "shortcut": "Tastenkürzel"
-          }
+          },
+          "helpLabel": "Über das Claude-Plugin",
+          "helpTooltip": "Um Subagenten aus der Seitenleiste zu öffnen, lädt Orca ein kleines lokales Plugin in neuen Claude-CLI-Terminals und fügt den Tastenkürzeln von Claude eine Verknüpfung hinzu. Erfordert Claude 2.1.300+ und Agenten-Status-Hooks; gelöschte Tastenkürzel bleiben gelöscht.",
+          "policyTitle": "Automatisch übersprungen.",
+          "policyBody": "Die Claude-Richtlinie deiner Organisation blockiert Plugins, daher startet Claude CLI normal ohne das Plugin."
         },
         "notification": {
           "settings": {
@@ -27031,7 +27043,30 @@
       "commitPlaceholder": "Commit-Nachricht",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} von {{total}} Repos eingeschlossen",
-      "includeAll": "Alle einschließen"
+      "includeAll": "Alle einschließen",
+      "unavailable": "Nicht verfügbar",
+      "projectOverview": "Ursprüngliche Checkouts",
+      "projectHint": "Schreibgeschützte Ansicht. Erstelle einen Arbeitsbereich, um auf separaten Branches zu arbeiten.",
+      "createWorkspace": "Arbeitsbereich erstellen",
+      "missingMember": "{{name}} ist nicht verfügbar",
+      "loadingOverview": "Repositorys werden geprüft…",
+      "detachedHead": "Detached HEAD",
+      "includeFile": "{{path}} in Commit einschließen",
+      "changedDraft": "Dateien oder Branches haben sich geändert. Prüfe die Auswahl vor dem Committen.",
+      "reviewed": "Auswahl bestätigen",
+      "selectedCount_one": "1 Datei ausgewählt",
+      "selectedCount_other": "{{count}} Dateien ausgewählt",
+      "upgradeActions": "Aktualisiere Orca auf dem Host, um sicher zu committen und zu pushen.",
+      "unavailableWarning": "Aktualisiere oder schließe nicht verfügbare Repositorys aus, um fortzufahren.",
+      "detached": "Wechsle vor dem Committen oder Pushen auf einen Branch.",
+      "hasConflicts": "Löse Merge-Konflikte vor dem Committen oder Pushen.",
+      "mixedBranches": "Branches weichen ab. Wähle ein Repository aus oder gleiche die Branches an, um fortzufahren.",
+      "missingCheckout": "Stelle den ursprünglichen Checkout unter {{path}} wieder her und aktualisiere dann.",
+      "stagedCount": "{{count}} nur gestaged",
+      "stagedCount_one": "{{count}} nur gestaged",
+      "stagedCount_other": "{{count}} nur gestaged",
+      "unavailableDiff": "Datei oder Checkout nicht verfügbar. Stelle sie wieder her oder aktualisiere die Repository-Liste.",
+      "retryDiff": "Diff erneut laden"
     },
     "sectionAgentStarted": "In {{value0}} gestartet",
     "actionSaveFailed": "Diese Aktion konnte nicht gespeichert werden. In den Einstellungen erneut speichern.",
@@ -28295,7 +28330,11 @@
       },
       "notCheckedCount": "{{count}} nicht geprüft",
       "notDeletedChildrenChanged": "Arbeitsbereich nicht gelöscht: Seine untergeordneten Arbeitsbereiche haben sich geändert, während dies geöffnet war. Erneut versuchen.",
-      "notDeletedChildrenUpdateFailed": "Arbeitsbereich nicht gelöscht: Untergeordnete Arbeitsbereiche konnten nicht aktualisiert werden. Erneut versuchen."
+      "notDeletedChildrenUpdateFailed": "Arbeitsbereich nicht gelöscht: Untergeordnete Arbeitsbereiche konnten nicht aktualisiert werden. Erneut versuchen.",
+      "taskBatchDescription": "Entfernt diese Arbeitsbereiche aus Orca und löscht ihre Git-Worktrees einschließlich ignorierter Dateien. Ursprüngliche Repositorys und verknüpfte Ordner bleiben erhalten.",
+      "taskDescription": "Löscht alle Worktrees in diesem Arbeitsbereich von der Festplatte, einschließlich ignorierter Dateien. Ursprüngliche Repositorys und verknüpfte Ordner bleiben erhalten.",
+      "taskChanges": "Committe oder stashe Änderungen in jedem Repository vor dem Löschen.",
+      "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut."
     },
     "archiveTrust": {
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
@@ -34619,6 +34658,9 @@
       "featureOff": "Aus",
       "turnOn": "Deaktiviert. Blende es ein, um es wieder zu aktivieren.",
       "moreOptions": "Weitere Optionen"
+    },
+    "createEntry": {
+      "outsideGit": "Außerhalb von Git erstellen"
     }
   },
   "emulatorPane": {
@@ -35067,7 +35109,12 @@
       "title": "Basis-Branches der Mitglieder ({{count}})",
       "overrideCount": "{{count}} überschrieben",
       "usingDefaults": "Projektstandards",
-      "memberInputAria": "Basis-Branch für {{name}}"
+      "memberInputAria": "Basis-Branch für {{name}}",
+      "choose": "Repos",
+      "include": "{{name}} einschließen",
+      "selected": "{{count}} von {{total}}",
+      "selected_one": "{{count}} von {{total}}",
+      "selected_other": "{{count}} von {{total}}"
     }
   },
   "orchestration": {
@@ -35258,7 +35305,8 @@
     "moveBack": "Zurückverschieben",
     "moveBackFailed": "Die Tabs konnten nicht zurückverschoben werden.",
     "chip_one": "{{count}} Tab in {{window}}",
-    "chip_other": "{{count}} Tabs in {{window}}"
+    "chip_other": "{{count}} Tabs in {{window}}",
+    "hostOutdated": "Aktualisiere Orca auf dem Server dieses Arbeitsbereichs, um seine Tabs zwischen Fenstern zu verschieben."
   },
   "agentOptions": {
     "modelDescription": {
