@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { buildWindowsRunnerScript } from './setup-runner-script-text'
+import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
   '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
@@ -396,5 +397,12 @@ describe('buildWindowsRunnerScript', () => {
     expect(buildWindowsRunnerScript('#!/bin/bash\nif true')).toMatch(
       /^@echo off\r\n.*\r\nexit \/b 1\r\n$/s
     )
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
+  it.each(['-n', '-o noexec', '-euo pipefail'])('runs a script declared with bash %s', (flags) => {
+    const runner = buildPosixRunnerScript(`#!/bin/bash ${flags}\nexit 7 | cat\nexit 8`)
+    expect(spawnSync('bash', ['-c', runner]).status).toBe(flags.includes('pipefail') ? 7 : 8)
   })
 })
