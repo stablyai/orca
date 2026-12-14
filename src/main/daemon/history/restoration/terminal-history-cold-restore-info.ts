@@ -104,6 +104,7 @@ export function coldRestoreInfoFromSnapshot(
 
 // Replay through the daemon emulator to preserve modes, alternate screens and snapshot normalization.
 export async function coldRestoreInfoFromIncrementalLog(opts: {
+  sessionId: string
   meta: SessionMeta
   checkpoint: TerminalCheckpointFile | null
   log: TerminalHistoryLogContents
@@ -172,6 +173,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     // Degrade to checkpoint-only restore instead of failing spawn.
     return { restoreInfo: null, readFailed: true }
   } finally {
+    replay.reportIfSlow(opts.sessionId)
     emulator.dispose()
   }
 }

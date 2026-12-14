@@ -328,6 +328,23 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(revealOwners.has(getWorktreeHostIdentity(humanRow))).toBe(false)
   })
 
+  it('keeps the dispatch task and run on a new top-level worker create from a bot home', async () => {
+    const { store } = makeInMemoryStore()
+    const folder = makeFolder(HOME_NOVA)
+    const controller = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({ kind: 'folder', folder, hostId: 'local' }),
+      showTerminal: async () => ({ worktreeId: `folder:${HOME_NOVA}` }),
+      getSessionWorkspaceKey: async () => `folder:${HOME_NOVA}`
+    })
+    vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+    const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
+    const create = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
+    const res = await controller.resolveCreate(create)
+    expect(res).toMatchObject({ parent: { workspaceKey: `folder:${HOME_NOVA}` }, ...dispatch })
+  })
+
   it('stamps the acting member bot on a group-home create and never stamps a human workspace', async () => {
     const humanId = 'repo-demo::/work/wt-human-own'
     const { store } = makeInMemoryStore({ metas: { [humanId]: makeMeta(humanId) } })
@@ -380,7 +397,7 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(store.getWorktreeMeta(humanId)?.botOwner).toBeUndefined()
   })
 
-  it('survives parent removal and manual re-parent, and refuses local botOwner spoofing', async () => {
+  it('survives manual re-parent, clears on Move to Project (noParent), and refuses local botOwner spoofing', async () => {
     const workerId = 'repo-demo::/work/wt-stamped'
     const otherHumanId = 'repo-demo::/work/wt-other-human'
     const stamp: WorkspaceBotOwner = {
@@ -421,6 +438,7 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     expect(metas[workerId]?.botOwner).toEqual(stamp)
 
+    // Explicit Move to Project (noParent: true) transfers ownership back to the project (#60555 / #60704).
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${workerId}`,
       updates: { lineage: { noParent: true } },
@@ -437,14 +455,11 @@ describe('durable workspace botOwner (step 1)', () => {
         showWorktree: async () => workerRow
       }
     })
-    expect(metas[workerId]?.botOwner).toEqual(stamp)
-    expect(botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })).toEqual(
-      {
-        kind: 'bot',
-        ...stamp
-      }
-    )
-    expect(readHostBotWorkspacePlace(store, workerId)).toBe('below-home')
+    expect(metas[workerId]?.botOwner).toBeUndefined()
+    expect(
+      botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
+    ).toBeNull()
+    expect(readHostBotWorkspacePlace(store, workerId)).toBeNull()
   })
 
   it('worktree ps and teammate view see the bot on a broken chain, preserve stamp whole, and prevent re-parent widening', async () => {

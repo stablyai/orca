@@ -23,8 +23,24 @@ describe('local worktree metadata prune gate', () => {
     expect(isLocalWorktreeMetadataPruneDue('repo-b')).toBe(false)
 
     markLocalWorktreeMetadataPruneStarted('repo-a')
-    invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
+    invalidateLocalWorktreeMetadataPruneInputs('session-host-removed')
     expect(isLocalWorktreeMetadataPruneDue('repo-a')).toBe(true)
     expect(isLocalWorktreeMetadataPruneDue('repo-b')).toBe(true)
+  })
+
+  it('scopes missing-worktree-sessions-pruned, session-owner-removed, and worktree-metadata-removed to affected repos only', () => {
+    for (const reason of [
+      'missing-worktree-sessions-pruned',
+      'session-owner-removed',
+      'worktree-metadata-removed'
+    ] as const) {
+      markLocalWorktreeMetadataPruneStarted('repo-a')
+      markLocalWorktreeMetadataPruneStarted('repo-b')
+
+      invalidateLocalWorktreeMetadataPruneInputsForOwners(['repo-a::/work/a-feature'], reason)
+
+      expect(isLocalWorktreeMetadataPruneDue('repo-a'), reason).toBe(true)
+      expect(isLocalWorktreeMetadataPruneDue('repo-b'), reason).toBe(false)
+    }
   })
 })

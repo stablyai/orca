@@ -67,9 +67,42 @@ it('allows scoped descendant :has() beneath root or shell ancestors', () => {
   const allowed = [
     ':root:not([data-reduce-effects]) body > [data-slot="dialog-content"]:has(~ [data-slot="dialog-overlay"]) { opacity: 1; }',
     '[data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) { background: var(--worktree-sidebar); }',
-    '[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) { background: transparent; }',
+    '[data-shell-card] :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) { background: transparent; }',
     '[data-shell-card] [data-tab-group-strip-id] [data-tab-strip-slot]:has(+ [data-tab-strip-slot])::after { content: ""; }',
-    ':not(body):has(.x) { color: red; }'
+    '.card:not(body):has(.x) { color: red; }'
+  ]
+  for (const css of allowed) {
+    expect(findHasRestyleProblems(css), css).toEqual([])
+  }
+})
+
+it('flags universal-subject :has(), [attr] *, and unscoped ::highlight() rules', () => {
+  const flagged = [
+    '[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) { background: transparent; }',
+    ':not(body):has(.x) { color: red; }',
+    ':not(:has(.x)) { color: red; }',
+    ':nth-child(2n of :has(.x)) { color: red; }',
+    ':where([data-orca-scrollbars="sleek"] *) { scrollbar-width: thin; }',
+    ':where([data-orca-scrollbars="sleek"] *)::-webkit-scrollbar { width: 12px; }',
+    ':where([data-orca-scrollbars="sleek"] *:hover) { scrollbar-color: auto; }',
+    '[data-orca-scrollbars="sleek"] * { scrollbar-width: thin; }',
+    '::highlight(markdown-preview-search-match) { background-color: yellow; }',
+    '::highlight(native-chat-find-match) { background-color: yellow; }',
+    '*::highlight(search-match) { background-color: yellow; }'
+  ]
+  for (const css of flagged) {
+    expect(findHasRestyleProblems(css), css).toHaveLength(1)
+  }
+})
+
+it('allows container-scoped ::highlight() and class-scoped attribute descendants', () => {
+  const allowed = [
+    '.markdown-preview ::highlight(markdown-preview-search-match) { background-color: yellow; }',
+    '[data-native-chat-root] ::highlight(native-chat-find-match) { background-color: yellow; }',
+    '.foo:where([data-reduce-effects] *) { transition: none; }',
+    '.dark-item:is([data-native-chat-scheme="dark"] *) { color: white; }',
+    ':where([data-foo] *) .bar { color: red; }',
+    '.card:not(:has(.x)) { color: red; }'
   ]
   for (const css of allowed) {
     expect(findHasRestyleProblems(css), css).toEqual([])

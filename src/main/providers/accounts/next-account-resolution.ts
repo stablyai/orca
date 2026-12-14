@@ -14,19 +14,22 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
+import {
+  canonicalPath,
+  readRecoveryHistory,
+  type RecoveryHistorySubject
+} from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -69,26 +72,22 @@ function latestAccountReading(
   )
 }
 
-/** A confirmed sign-out holds until the account signs in again, however old. A `stale-token` 401
- *  may be a lapsed access token the CLI renews on its next run, so it vetoes only while fresh. */
-function readingNeedsSignIn(
-  provider: OrderedAccountProvider,
-  reading: ProviderRateLimits
-): boolean {
-  const failure = reading.usageMetadata?.failureKind
-  return provider === 'claude'
-    ? failure === 'missing-credentials'
-    : reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
-}
-
-const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
-  chats.some(({ record }) => /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? ''))
+const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
+  chats.some((entry) =>
+    /^(?:claude-)?fable(?:-|$)/i.test(
+      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
+    )
+  )
     ? 'fableWeekly'
     : undefined
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
-  | { reason: AutomaticAccountSwitchSkipReason }
+  | {
+      reason: AutomaticAccountSwitchSkipReason
+      /** Why each later account was passed over, for the log. */
+      skipped?: SkippedAccountCandidate[]
+    }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
@@ -100,7 +99,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  affectedChats: readonly { record: AgentSessionRecord; transcriptPath?: string }[]
+  affectedChats: readonly RecoveryHistorySubject[]
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -125,21 +124,30 @@ export async function resolveNextHostAccount(input: {
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const modelWindow = recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
-  const flags = { historyBlocked: false, coolingDown: false, notSignedIn: false, paused: false }
+  const flags = {
+    historyBlocked: false,
+    coolingDown: false,
+    notSignedIn: false,
+    paused: false
+  }
+  const skipped: SkippedAccountCandidate[] = []
+  const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
+    skipped.push({ id: account.id, reason })
+    flags[reason] = true
+  }
 
   for (const account of candidates) {
     input.assertCurrent?.()
-    const runtime =
-      'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
-    const canReadLogin =
-      runtime !== 'wsl' &&
-      (provider !== 'claude' || router !== undefined) &&
-      !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
-    if (!canReadLogin) {
+    const block = switchDestinationBlock(account, paused)
+    if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue
     }
-    if (paused.has(account.id)) {
-      flags.paused = true
+    if (block === 'paused') {
+      skip(account, 'paused')
+      continue
+    }
+    if (account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt) {
+      skip(account, 'notSignedIn')
       continue
     }
     const login =
@@ -151,7 +159,7 @@ export async function resolveNextHostAccount(input: {
           }
         : await readClaudeLogin?.(account)
     if (!login) {
-      flags.notSignedIn = true
+      skip(account, 'notSignedIn')
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
@@ -168,23 +176,20 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      flags.coolingDown = true
+      skip(account, 'coolingDown')
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
-      flags.coolingDown = true
+      skip(account, 'coolingDown')
       continue
     }
-    const authRejected =
-      (latest !== null &&
-        readingNeedsSignIn(provider, latest) &&
-        account.lastAuthenticatedAt <= latest.updatedAt) ||
-      (reading?.usageMetadata?.failureKind === 'stale-token' &&
-        account.lastAuthenticatedAt <= reading.updatedAt)
+    // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
+    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
+    const authRejected = signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
     if (authRejected || (await login.checkLogin?.()) !== true) {
-      flags.notSignedIn = true
+      skip(account, 'notSignedIn')
       continue
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
@@ -196,7 +201,7 @@ export async function resolveNextHostAccount(input: {
       (typeof history === 'object' &&
         history.projects === (await resolveHome(join(login.home, 'projects'))))
     if (!canOpen) {
-      flags.historyBlocked = true
+      skip(account, 'historyBlocked')
       continue
     }
     return {
@@ -206,8 +211,15 @@ export async function resolveNextHostAccount(input: {
       }
     }
   }
-  return { reason: pickAutomaticSwitchSkipReason(flags) }
+  return {
+    reason: pickAutomaticSwitchSkipReason(flags),
+    ...(skipped.length ? { skipped } : {})
+  }
 }
+
+/** `resolveNextHostAccount`, logging why no account could take over. */
+export const resolveNextHostAccountLogged: typeof resolveNextHostAccount = async (input) =>
+  logNoAccountOnce(input.provider, await resolveNextHostAccount(input))
 
 export async function selectNextHostAccount(
   input: Parameters<typeof resolveNextHostAccount>[0]

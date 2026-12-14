@@ -355,4 +355,53 @@ describe('ProjectSecretResolver', () => {
     expect((await resolver.resolve(newArgs)).resolvedEnv).toEqual(newEnv)
     await readBeforeUpdate
   })
+
+  it('prevents an in-flight resolve from re-seeding cache after invalidation', async () => {
+    const gates = Array.from({ length: 4 }, () => Promise.withResolvers<void>())
+    let opBatchCalls = 0
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      onePasswordBatchRunner: async (queries) => {
+        const call = ++opBatchCalls
+        await gates[call - 1]?.promise
+        return {
+          resolved: new Map(queries.map((q) => [q.name, `v${call}`])),
+          errors: new Map()
+        }
+      }
+    })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj_op',
+      hostId: 'local',
+      name: 'TOKEN',
+      value: { kind: 'onepassword', reference: 'op://Eng/api/token' },
+      updatedAt: 1
+    }
+    const args = {
+      projectId: 'proj_op',
+      declarations: [{ name: 'TOKEN', required: true }],
+      bindings: [binding]
+    }
+
+    // Per-project invalidation: a late settle must not overwrite a newer cached secret.
+    const first = resolver.resolve(args)
+    resolver.invalidate('proj_op')
+    const second = resolver.resolve(args)
+    gates[1].resolve()
+    expect((await second).resolvedEnv).toEqual({ TOKEN: 'v2' })
+    gates[0].resolve()
+    expect((await first).resolvedEnv).toEqual({ TOKEN: 'v1' })
+    expect((await resolver.resolve(args)).resolvedEnv).toEqual({ TOKEN: 'v2' })
+    expect(opBatchCalls).toBe(2)
+
+    // Global invalidation: a pre-invalidation fresh resolve must not re-seed an empty cache.
+    const third = resolver.resolve({ ...args, fresh: true })
+    resolver.invalidate()
+    gates[2].resolve()
+    expect((await third).resolvedEnv).toEqual({ TOKEN: 'v3' })
+    const fourth = resolver.resolve(args)
+    gates[3].resolve()
+    expect((await fourth).resolvedEnv).toEqual({ TOKEN: 'v4' })
+    expect(opBatchCalls).toBe(4)
+  })
 })

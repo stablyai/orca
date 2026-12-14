@@ -15,10 +15,16 @@ import {
   type createStructuredWorkerSessionForWorktree,
   type WorkerSetupReceipt
 } from './placement/worker-placement-topology'
-import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
+import {
+  joinWorkerStartWarnings,
+  type OrchestrationWorkerLaunchReceipt
+} from './launch/worker-launch-preferences'
+import { workerModelNotFoundStartWarning } from './launch/worker-model-warning'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { replaceDispatchCapabilities } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import { redactString } from '../../../../../../../shared/observability/redactor'
+import { stripAnsiEscapeSequences } from '../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../../../../../shared/text/display-text-safety'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -99,14 +105,27 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   const worker = unknown
     ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
     : args.db.failWorkerStart(args.dispatchId, args.failedStage, reason)
+  const modelWarning = workerModelNotFoundStartWarning({
+    error: args.error,
+    structuredSession: args.structuredSession,
+    launch: args.launch
+  })
+  const rawWarning = joinWorkerStartWarnings(args.warning, modelWarning)
+  const warning = rawWarning
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(rawWarning)) || undefined
+    : undefined
   // A structured session is torn down below, so only a surface that stays can hold an unsent brief.
   if (unknown && !args.structuredSession) {
     void args.runtime.reportUnconfirmedWorkerStart(args.dispatchId).catch((error: unknown) => {
       console.warn('[orchestration] reporting an unconfirmed worker start failed', error)
     })
   } else if (!unknown) {
-    reportFailedWorkerStart(args.db, worker, (handle, type) =>
-      args.runtime.notifyMessageArrived(handle, type)
+    reportFailedWorkerStart(
+      args.db,
+      worker,
+      (handle, type) => args.runtime.notifyMessageArrived(handle, type),
+      undefined,
+      warning ? { warning } : undefined
     )
   }
   if (!unknown) {
@@ -138,7 +157,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     mode: args.mode,
     effects: JSON.parse(worker.effects) as unknown[],
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
-    ...(args.warning ? { warning: args.warning } : {}),
+    ...(warning ? { warning } : {}),
     ...(releasable
       ? {
           recovery: `This start left a worker session open. Close it with: orca orchestration worker-release --dispatch ${args.dispatchId}`

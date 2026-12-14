@@ -15,6 +15,7 @@ import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
+import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -94,13 +95,25 @@ export const BotMemoryUndo = lazyZodSchema(() =>
   BotChat.extend({ id: requiredString('Missing change id') })
 )
 
+/** The calling bot's own asks, named by its run's token; there is no way to name another bot's. */
+export const BotAsks = lazyZodSchema(() => z.object({ botToken: OptionalString }))
+
 /** A bot's chats; from a bot's own chat with no botId, that bot's, with the calling chat marked. */
 export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
+    /** Closed chats too. */
     all: OptionalBoolean
+  })
+)
+
+/** Adopts an existing continuation chat in the bot's home folder as its new owner Home Chat. */
+export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    replacedSessionId: requiredString('Missing replaced session id'),
+    nextSessionId: requiredString('Missing next session id')
   })
 )
 
@@ -123,6 +136,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
@@ -155,7 +169,12 @@ export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
-    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'itemsCleared'
+    | 'itemActivityMarks'
+    | 'shares'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -276,6 +295,26 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         guilds.has(member.workspaceId)
     )
   }
+  if (rest.telegramBots) {
+    // Drop Telegram access entries for bots removed from this record.
+    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'telegram' ||
+        member.workspaceId === undefined ||
+        telegramBotIds.has(member.workspaceId)
+    )
+  }
+  if (rest.larkApps) {
+    // Drop Lark access entries for apps removed from this record.
+    const appIds = new Set(rest.larkApps.map((app) => app.appId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'lark' ||
+        member.workspaceId === undefined ||
+        appIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {
@@ -286,5 +325,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
   }
-  return next
+  return rest.agent !== undefined && rest.agent !== bot.agent
+    ? withUnrecordedBotHomeAgents(next, bot.agent)
+    : next
 }

@@ -15,6 +15,7 @@ import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { unpricedCostLabel } from './unpriced-cost-label'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RANGE_OPTIONS: CodexUsageRange[] = ['7d', '30d', '90d', 'all']
 const SCOPE_OPTIONS: { value: CodexUsageScope; label: string }[] = [
@@ -59,12 +60,12 @@ export function CodexUsagePane(): React.JSX.Element {
   const recentSessions = useAppStore((state) => state.codexUsageRecentSessions)
   const scope = useAppStore((state) => state.codexUsageScope)
   const range = useAppStore((state) => state.codexUsageRange)
-  const observeCodexUsage = useAppStore((state) => state.observeCodexUsage)
-  const setCodexUsageEnabled = useAppStore((state) => state.setCodexUsageEnabled)
-  const refreshCodexUsage = useAppStore((state) => state.refreshCodexUsage)
-  const setCodexUsageScope = useAppStore((state) => state.setCodexUsageScope)
-  const setCodexUsageRange = useAppStore((state) => state.setCodexUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeCodexUsage = appStoreActions.observeCodexUsage
+  const setCodexUsageEnabled = appStoreActions.setCodexUsageEnabled
+  const refreshCodexUsage = appStoreActions.refreshCodexUsage
+  const setCodexUsageScope = appStoreActions.setCodexUsageScope
+  const setCodexUsageRange = appStoreActions.setCodexUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeCodexUsage)
 

@@ -26,10 +26,11 @@ import {
   type NameMatchResults
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
 export type FileExplorerSearchControl = {
   clear: () => void
-  open: (seed?: string) => void
+  open: (options?: OpenExplorerSearchOptions) => void
 }
 
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
@@ -170,15 +171,17 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   })
   const { clearQuery, retireLatch, inputRef, field } = search
   const { onQueryChange } = field
-  const pendingFocusRef = useRef<'focus' | 'caret-end' | null>(null)
+  const pendingFocusRef = useRef<'focus' | 'select' | 'caret-end' | null>(null)
   const focusSearchInput = useCallback(
-    (mode: 'focus' | 'caret-end') => {
+    (mode: 'focus' | 'select' | 'caret-end') => {
       const el = inputRef.current
       if (!el) {
         return false
       }
       el.focus({ preventScroll: true })
-      if (mode === 'caret-end') {
+      if (mode === 'select') {
+        el.select()
+      } else if (mode === 'caret-end') {
         el.setSelectionRange(el.value.length, el.value.length)
       }
       return true
@@ -195,8 +198,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     }
   }, [focusSearchInput, query, searchOpen])
   const openSearch = useCallback(
-    (seed?: string) => {
-      const mode = seed !== undefined ? 'caret-end' : 'focus'
+    (options?: OpenExplorerSearchOptions) => {
+      const seed = typeof options === 'string' ? options : undefined
+      const mode =
+        seed !== undefined
+          ? 'caret-end'
+          : typeof options === 'object' && options?.select
+            ? 'select'
+            : 'focus'
       if (seed !== undefined) {
         onQueryChange(seed)
       }
