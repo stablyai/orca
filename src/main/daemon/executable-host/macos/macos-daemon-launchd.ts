@@ -39,6 +39,7 @@ import {
 } from './macos-daemon-job-state'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
 
 type MacDaemonLaunchOptions = Omit<
   DaemonChildSpawnOptions,
@@ -239,6 +240,7 @@ export async function launchMacDaemonFromStableBundle(
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
+  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -275,6 +277,7 @@ export async function launchMacDaemonFromStableBundle(
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
+  healthProbe.markReady(client.getDaemonIdentity()?.pid)
   return await holdDaemonAdoptionLease(
     { shutdown: () => stopMacDaemonJob(service) },
     {

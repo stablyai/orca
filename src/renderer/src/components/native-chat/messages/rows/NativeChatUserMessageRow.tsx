@@ -46,7 +46,6 @@ function UserMessageMeta({
   markdown,
   messageId,
   timestamp,
-  sending,
   replyable,
   rewind,
   endsRow
@@ -54,30 +53,23 @@ function UserMessageMeta({
   markdown: string
   messageId: string
   timestamp: number | null
-  sending: boolean
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
-  /** Nothing draws under it, so where hover reveals it, it lies in the gap below and takes no height. */
+  /** Nothing draws under it, so where hover reveals it, the row reserves `pb-3` and it sits flush under the bubble. */
   endsRow: boolean
-}): React.JSX.Element | null {
-  if (!markdown && timestamp === null && !rewind) {
-    return null
-  }
+}): React.JSX.Element {
   return (
     <div
       // Hover-only, so find skips it.
       data-native-chat-find-skip
-      // A "New" line under it leaves it room (`NativeChatTranscriptRow`).
-      data-native-chat-hover-strip={endsRow ? 'prompt' : undefined}
       className={cn(
         'flex select-none items-center gap-1',
         USER_META_REVEAL,
-        // A 16px strip in the block gap, spanning the row so a pointer moving down keeps it shown;
-        // `pt-2` drops its 24px buttons to start at the bubble's edge, not overlap it, so while shown
-        // it sits above the next row, whose top its hover fill and focus ring reach into.
+        // Sits flush under the bubble: the row reserves `pb-3` (12px) so this 24px strip overhangs
+        // only 12px into the 16px inter-row gap, leaving 4px clear above the next row.
         endsRow &&
-          'can-hover:absolute can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:justify-end can-hover:pt-2 group-hover:z-10 [.group:has(:focus-visible)_&]:z-10'
+          'can-hover:absolute can-hover:inset-x-0 can-hover:-bottom-3 can-hover:h-6 can-hover:justify-end group-hover:z-10 [.group:has(:focus-visible)_&]:z-10'
       )}
     >
       {markdown ? <NativeChatCopyButton text={markdown} /> : null}
@@ -85,9 +77,7 @@ function UserMessageMeta({
         <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
       ) : null}
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
-      {rewind && !sending ? (
-        <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
-      ) : null}
+      {rewind ? <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} /> : null}
     </div>
   )
 }
@@ -134,6 +124,15 @@ export function NativeChatUserMessageRow({
   // writes one into a connector asker's words, so text shaped like it there shows as typed.
   const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(markdown)
   const shownMarkdown = replyQuote?.rest ?? markdown
+  const rewindAction = rewind && !sending ? { itemId: message.id, surface: rewind } : undefined
+  const showsMeta =
+    !from &&
+    !(sending && deliveryNotice?.text !== undefined) &&
+    (Boolean(markdown) || message.timestamp !== null || rewindAction !== undefined)
+  const metaEndsRow =
+    slackMirrorPostLine(slackPost) === null &&
+    deliveryNotice?.text === undefined &&
+    !deliveryNotice?.detail
   return (
     <div
       ref={rowRef}
@@ -144,12 +143,11 @@ export function NativeChatUserMessageRow({
       data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
-      // A "New" line right after it leaves room for its hover actions (`NativeChatTranscriptRow`).
-      data-native-chat-prompt-row
       className={cn(
         'group relative flex flex-col gap-0.5',
         NATIVE_CHAT_ROW_LANDING_RING,
-        from ? 'items-start' : 'items-end'
+        from ? 'items-start' : 'items-end',
+        showsMeta && metaEndsRow && 'can-hover:pb-3'
       )}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
@@ -244,19 +242,14 @@ export function NativeChatUserMessageRow({
             : t('components.native-chat.steer.notAnswered', 'Not answered')}
         </p>
       ) : null}
-      {!from && !(sending && deliveryNotice?.text !== undefined) ? (
+      {showsMeta ? (
         <UserMessageMeta
           markdown={markdown}
           messageId={message.id}
           timestamp={message.timestamp}
-          sending={sending}
           replyable={replyable}
-          {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
-          endsRow={
-            slackMirrorPostLine(slackPost) === null &&
-            deliveryNotice?.text === undefined &&
-            !deliveryNotice?.detail
-          }
+          {...(rewindAction ? { rewind: rewindAction } : {})}
+          endsRow={metaEndsRow}
         />
       ) : null}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}

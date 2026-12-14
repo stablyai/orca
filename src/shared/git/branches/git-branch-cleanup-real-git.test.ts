@@ -308,6 +308,28 @@ describe('branch cleanup with real Git', () => {
     }
   )
 
+  it('keeps a branch whose edit main made only at another place with the same surrounding lines', async () => {
+    const block = (label: string, changed: string) => [label, 'a', 'b', 'c', changed, 'd', 'e', 'f']
+    const blocks = (first: string, second: string) => [
+      ...block('first', first),
+      ...block('second', second)
+    ]
+    await commitLines(blocks('old', 'old'), 'lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(blocks('NEW', 'old'), 'feature edits the first block')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commitLines(blocks('old', 'NEW'), 'main edits the second block')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
   it('proves a squash of new and edited files after main adds a sibling', async () => {
     await mkdir(join(remote, 'dir'))
     await commit(remote, 'dir/edited')
@@ -373,6 +395,30 @@ describe('branch cleanup with real Git', () => {
         new GitCapabilityCache()
       )
     ).resolves.toBe(squashed)
+  })
+
+  it('keeps a branch whose merge commit adds a file when the merge count cannot be read', async () => {
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commit(remote, 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commit(remote, 'main-only')
+    await git(remote, ['cherry-pick', 'feature'])
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-commit', '--no-ff', 'main~1'])
+    await commit(remote, 'merge-only')
+    const runGitWithoutMergeCount: GitBranchCleanupExec = (args, options) =>
+      args.includes('--merges')
+        ? Promise.reject(Object.assign(new Error('fatal: unable to read'), { code: 128 }))
+        : runGit(args, options)
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGitWithoutMergeCount,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
   })
 
   it('never remembers a "not landed" that a failed read produced', async () => {
