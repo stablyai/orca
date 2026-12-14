@@ -44,11 +44,8 @@ import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
-import {
-  OrphanRepoHeaderAction,
-  RepoHeaderMenuScope,
-  RepoHeaderRepoButtons
-} from './repo-header-project-actions'
+import { RepoHeaderMenuScope, RepoHeaderRepoButtons } from './repo-header-project-actions'
+import { OrphanRepoHeaderAction } from './OrphanRepoHeaderAction'
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
