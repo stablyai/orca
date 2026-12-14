@@ -245,6 +245,7 @@ export async function startLocalWorker(args: {
       setupStage,
       authority,
       external,
+      claimTerminal: params.ownedTerminal === true && Boolean(params.terminal) && !workerChat,
       sleptProcessIncarnation: sleptIncarnation,
       retained
     })
