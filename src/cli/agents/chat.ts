@@ -1,10 +1,14 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import type { RuntimeClient } from '../runtime/client'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
+type ChatSwitchReply =
+  | { ok: true; sessionId: string; workspaceId: string; agent: string; focused?: true }
+  | { ok: false; refusal: { code: string; message: string } }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat rename': async ({ flags, client, json }) => {
@@ -30,7 +34,57 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Not renamed: the name has no visible text.')
     }
     printResult(result, json, (value) => `Renamed chat to "${value.name}".`)
+  },
+  'chat switch': async ({ flags, client, json }) => {
+    await switchToChat(client, getRequiredStringFlag(flags, 'session'), json)
   }
+}
+
+/** Shows `sessionId`'s chat in the host's window, opening its tab if it was closed. */
+export async function switchToChat(
+  client: RuntimeClient,
+  sessionId: string,
+  json: boolean
+): Promise<void> {
+  const response = await client
+    .call<ChatSwitchReply>('agentSession.reveal', { sessionId, focus: true })
+    .catch((error: unknown) => {
+      throw explainSwitchRefusal(error)
+    })
+  const reply = response.result
+  if (!reply.ok) {
+    throw new RuntimeClientError(reply.refusal.code, reply.refusal.message)
+  }
+  // Without focused the host published the tab but did not move its window.
+  if (reply.focused !== true) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host opened the chat but cannot show it from the CLI. Update Orca on that host.'
+    )
+  }
+  const chat = { sessionId: reply.sessionId, worktreeId: reply.workspaceId, agent: reply.agent }
+  printResult(
+    { ...response, result: { chat } },
+    json,
+    () => `Asked Orca to show chat ${sessionId}.`
+  )
+}
+
+function explainSwitchRefusal(error: unknown): unknown {
+  if (!(error instanceof RuntimeClientError)) {
+    return error
+  }
+  // Strict params on an older host refuse the unknown focus field.
+  const olderHost =
+    error.code === 'method_not_found' ||
+    error.message === 'structured_agent_session_unsupported' ||
+    (error.code === 'invalid_argument' && /\bfocus\b/.test(error.message))
+  return olderHost
+    ? new RuntimeClientError(
+        'incompatible_runtime',
+        'This Orca host cannot show chats from the CLI. Update Orca on that host, or check that it has chats turned on.'
+      )
+    : error
 }
 
 // The host answers with bare wire codes; say what they mean for this command.

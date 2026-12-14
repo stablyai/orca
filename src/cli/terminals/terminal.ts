@@ -52,6 +52,8 @@ import {
 } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
 import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
+import { chatSessionOfTerminalReference } from './chat-terminal-reference'
+import { switchToChat } from '../agents/chat'
 import { terminalCloseHandler } from './terminal-close'
 import { terminalSendHandler } from './terminal-send'
 
@@ -59,6 +61,12 @@ import { terminalSendHandler } from './terminal-send'
 const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
 
 const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
+  // A chat's pane address is not a terminal; callers listing agents pass it here (#67905).
+  const chatSessionId = chatSessionOfTerminalReference(getPresentStringFlag(flags, 'terminal'))
+  if (chatSessionId) {
+    await switchToChat(client, chatSessionId, json)
+    return
+  }
   const terminal = await getTerminalHandle(flags, cwd, client)
   const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
     terminal,

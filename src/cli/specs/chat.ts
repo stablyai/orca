@@ -15,5 +15,20 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
       'orca chat rename --name "Migrate auth to OAuth"',
       'orca chat rename --session <sessionId> --name "Release notes" --json'
     ]
+  },
+  {
+    path: ['chat', 'switch'],
+    summary: 'Ask Orca to show a chat tab',
+    usage: 'orca chat switch --session <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session'],
+    notes: [
+      '--session takes the chat session id `orca agent launch` and `orca agent list` print.',
+      'It asks an Orca window to show the chat, opening its tab if it was closed; agents should run it only when the user asked to switch.',
+      "With --environment, Orca asks that server's window."
+    ],
+    examples: [
+      'orca chat switch --session <sessionId>',
+      'orca chat switch --session <sessionId> --json'
+    ]
   }
 ]

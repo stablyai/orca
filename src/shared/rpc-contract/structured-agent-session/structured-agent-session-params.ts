@@ -48,7 +48,9 @@ export const CommandsParams = lazyZodSchema(() =>
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    navigation: z.literal('caller').optional()
+    navigation: z.literal('caller').optional(),
+    /** Also show the chat in the host's window, as `orca chat switch` asks. */
+    focus: z.literal(true).optional()
   }).strict()
 )
 
