@@ -181,6 +181,7 @@ export function HostWorkspaceList({
               item={item}
               view={view}
               isReadOnly={isReadOnly}
+              offline={offline}
               status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
               repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
               repoIcon={repoLookById.get(item.repoId)?.icon ?? null}

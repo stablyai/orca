@@ -28,7 +28,7 @@ import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import { projectGroupRowIndent } from '../project-sections/project-group-indent'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
-import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
+import { botSettingsPaneKey } from '../../bots/bot-items-page-host'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
 import { MobileBotWorkerLine } from '../../bots/MobileBotChatRows'
 import { botWorkspaceLineAgent } from '../../../../src/shared/bots/bot-sidebar-workspaces'
@@ -52,6 +52,8 @@ type Props = {
   item: Worktree
   view: WorktreeRowView
   isReadOnly: boolean
+  /** The paired computer is out of reach, so a bot row offers no settings. */
+  offline?: boolean
   repoColor: string
   repoIcon?: MobileRenderableRepoIcon | null
   // Grouped repo header already identifies project; omit duplicate icon/name on each row.
@@ -82,6 +84,7 @@ function WorktreeListRowComponent({
   item,
   view,
   isReadOnly,
+  offline = false,
   repoColor,
   repoIcon,
   hideRepo = false,
@@ -170,6 +173,8 @@ function WorktreeListRowComponent({
   }
 
   if (view.botFacts) {
+    const { chatSessionId } = view.botFacts.line
+    const homeChatPane = chatSessionId ? chatPaneKey(chatSessionId) : undefined
     return (
       <MobileBotHomeRow
         item={item}
@@ -178,11 +183,7 @@ function WorktreeListRowComponent({
         pairedHostId={pairedHostId}
         // Open the chat the row previews when it names a side chat or thread; otherwise Home Chat.
         onPress={(previewPaneKey) => {
-          const targetPaneKey =
-            previewPaneKey ??
-            (view.botFacts?.line.chatSessionId
-              ? chatPaneKey(view.botFacts.line.chatSessionId)
-              : undefined)
+          const targetPaneKey = previewPaneKey ?? homeChatPane
           if (targetPaneKey && onAgentPress) {
             onAgentPress(item, targetPaneKey)
           } else {
@@ -190,7 +191,11 @@ function WorktreeListRowComponent({
           }
         }}
         onLongPress={openActions}
-        onSettings={onAgentPress ? () => onAgentPress(item, BOT_SETTINGS_OPEN_PANE_KEY) : undefined}
+        onSettings={
+          onAgentPress && !offline
+            ? () => onAgentPress(item, botSettingsPaneKey(homeChatPane))
+            : undefined
+        }
         onToggle={onToggleLineage ? () => onToggleLineage({ row: item, view }) : undefined}
       />
     )

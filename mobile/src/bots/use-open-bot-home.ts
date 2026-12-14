@@ -9,6 +9,7 @@ import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
+import { BOT_SETTINGS_OPEN_PANE_KEY, botSettingsPaneKey } from './bot-items-page-host'
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { translate } from '../i18n/mobile-i18n'
@@ -30,7 +31,8 @@ type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
   item?: number
-  /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat. */
+  /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat.
+   *  BOT_SETTINGS_OPEN_PANE_KEY opens the bot's settings over Home Chat instead. */
   paneKey?: string
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
@@ -68,7 +70,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
             ? {}
             : { executionHost: place.executionHost })
         })
-      if (paneKey && item === undefined && !homeDraft) {
+      const settings = paneKey === BOT_SETTINGS_OPEN_PANE_KEY
+      if (paneKey && !settings && item === undefined && !homeDraft) {
         if (current?.() !== false) {
           openHome(paneKey)
         }
@@ -83,7 +86,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
           Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
           return
         }
-        openHome()
+        openHome(settings ? paneKey : null)
         return
       }
       const scoped = botPlaceClient(client, place)
@@ -104,7 +107,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
         if (current?.() !== false) {
-          openHome(sessionId ? chatPaneKey(sessionId) : null)
+          const chatPane = sessionId ? chatPaneKey(sessionId) : null
+          openHome(settings ? botSettingsPaneKey(chatPane) : chatPane)
         }
       })
     },

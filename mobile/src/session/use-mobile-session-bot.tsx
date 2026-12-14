@@ -12,10 +12,10 @@ import type { BotPanelOpen } from '../bots/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
-  BOT_SETTINGS_OPEN_PANE_KEY,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
+  readBotSettingsPaneKey,
   useBotItemsPagePublished
 } from '../bots/bot-items-page-host'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
@@ -248,7 +248,7 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
-    } else if (paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY) {
+    } else if (readBotSettingsPaneKey(paneRequest?.value)) {
       openedPaneRequest.current = paneRequest
       openBotPanel({ settings: undefined })
     }
