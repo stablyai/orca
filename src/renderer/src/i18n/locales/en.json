@@ -33893,6 +33893,7 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateEndpoint": "The sign-in server resolved to a private address, which Orca blocks for an app on the public internet. If this is your organization’s internal sign-in server, it can’t be used this way yet.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
         "denied": "Access wasn’t allowed.",

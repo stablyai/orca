@@ -39,7 +39,7 @@ export async function sortAddedBotTool(
   signal?: AbortSignal
 ): Promise<
   | { server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }
-  | { failure: 'unsupported' | 'unavailable' }
+  | { failure: 'unsupported' | 'unavailable' | 'private-endpoint' }
 > {
   if (!('url' in server) || server.credential || Object.keys(server.headers ?? {}).length > 0) {
     return { server }
@@ -56,7 +56,12 @@ export async function sortAddedBotTool(
       signIn: new Map([[id, { url: server.url, signIn: true }]])
     }
   }
-  return { failure: need.kind }
+  return {
+    failure:
+      need.kind === 'unavailable' && need.reason === 'private-endpoint'
+        ? 'private-endpoint'
+        : need.kind
+  }
 }
 
 /** Adds `given` to the bot, as Orca's own sign-in tool when its address needs a sign-in. */

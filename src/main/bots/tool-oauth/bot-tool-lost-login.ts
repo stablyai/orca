@@ -207,7 +207,13 @@ export async function adoptLostBotToolSignIn(
     clientRefusalIsUnsupported: true
   })
   if (need.kind !== 'oauth') {
-    throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
+    throw new BotToolSignInError(
+      need.kind === 'unavailable'
+        ? need.reason === 'private-endpoint'
+          ? 'private-endpoint'
+          : 'unavailable'
+        : 'unsupported'
+    )
   }
   const adopted = await botToolCredentialsTransaction(folder, async () => {
     // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.

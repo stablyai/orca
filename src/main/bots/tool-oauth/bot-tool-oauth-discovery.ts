@@ -8,7 +8,12 @@ import type {
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
-import { isSecureOAuthEndpoint, secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
+import {
+  isSecureOAuthEndpoint,
+  OAuthFetchRefused,
+  secureOAuthFetch,
+  type OAuthFetch
+} from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** Where an app signs Orca in, as discovery found it. */
@@ -27,8 +32,11 @@ export type BotToolAuthNeed =
   | ({ kind: 'oauth' } & BotToolAuthServer)
   /** It needs a sign-in Orca can't make yet: no dynamic registration. */
   | { kind: 'unsupported' }
-  /** No answer to decide on: unreachable, a server error, or not an MCP server. Try again later. */
-  | { kind: 'unavailable' }
+  /**
+   * No answer to decide on: unreachable, a server error, or not an MCP server. Try again later.
+   * `private-endpoint` says why: the named sign-in server resolved to a private address.
+   */
+  | { kind: 'unavailable'; reason?: 'private-endpoint'; origin?: string }
 
 export type BotToolDiscoveryOptions = {
   signal?: AbortSignal
@@ -44,6 +52,9 @@ const PROTOCOL_VERSION = '2025-06-18'
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
 class Unavailable extends Error {}
+
+const privateEndpointOrigin = (error: unknown): string | undefined =>
+  error instanceof OAuthFetchRefused && error.code === 'private-endpoint' ? error.origin : undefined
 
 /** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
 async function probe(url: string, options: BotToolDiscoveryOptions) {
@@ -227,7 +238,11 @@ export async function discoverBotToolAuth(
       return { kind: 'unsupported' }
     }
     return { kind: 'oauth', ...server }
-  } catch {
+  } catch (error) {
+    const origin = privateEndpointOrigin(error)
+    if (origin) {
+      return { kind: 'unavailable', reason: 'private-endpoint', origin }
+    }
     // Unreachable, timed out, or a document that isn't metadata: nothing to decide on yet.
     return { kind: 'unavailable' }
   }
@@ -275,7 +290,10 @@ export async function findAuthServer(
       },
       watched
     )
-  } catch {
+  } catch (error) {
+    if (privateEndpointOrigin(error)) {
+      throw error
+    }
     // Only a clear answer (a 404 or another refusal below 500) means "no metadata".
     if (status === null || transient(status)) {
       throw new Unavailable()
@@ -304,7 +322,10 @@ export async function findAuthServer(
   let metadata: AuthorizationServerMetadata | undefined
   try {
     metadata = await issuerMetadata(issuer, fetchFn)
-  } catch {
+  } catch (error) {
+    if (privateEndpointOrigin(error)) {
+      throw error
+    }
     throw new Unavailable()
   }
   if (!metadata) {
