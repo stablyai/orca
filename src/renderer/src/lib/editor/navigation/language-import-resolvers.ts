@@ -1,5 +1,11 @@
 import { createTimedLruCache } from './definition-candidate-ranking'
-import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
+import type { LanguageFamilyId } from './language-grammar-registry'
+import { MAX_PASSIVE_PROBES } from './import-path-resolver'
+import {
+  isModuleFilePath,
+  joinWorktreePath,
+  normalizePosixUnderRoot
+} from './import-candidate-paths'
 import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
 
 export {
@@ -15,10 +21,15 @@ export type LanguageImportMatch = {
   candidates: string[]
   /** Symbol name to locate inside the resolved file. */
   importedName: string
-  /** True only for direct module imports (`mod foo;`) where line 1 of the file is a valid target. */
+  /**
+   * True when the module file itself is the target (`mod foo;`, Rust `{self}` imports), so line 1 is valid and
+   * the module's own file wins over any same-named item inside it.
+   */
   isModuleTarget?: boolean
-  /** True for PHP `require_once` lists where multiple distinct existing files should be searched. */
+  /** True when multiple distinct existing files should be searched (PHP `require_once` lists, Rust `{self}` imports). */
   searchAllExisting?: boolean
+  /** Python submodules are module targets, not containers to search for the imported name. */
+  pythonSubmoduleCandidates?: string[]
   /** True for wildcard imports (`import q.*;`) that have lower precedence than same-package siblings. */
   isWildcard?: boolean
 }
@@ -42,6 +53,9 @@ export function findRustLocalSymbolImport(
   currentRelativePath: string,
   symbolName: string
 ): LanguageImportMatch | null {
+  // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
+  // same-named item imported elsewhere in the file.
+  let selfModuleMatch: LanguageImportMatch | null = null
   for (const match of sourceText.matchAll(RUST_USE_PATTERN)) {
     const basePath = match[1]
     const braceList = match[2]
@@ -54,6 +68,24 @@ export function findRustLocalSymbolImport(
         }
         const aliasParts = /^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
         const itemPath = aliasParts ? aliasParts[1] : item
+        if (itemPath === 'self') {
+          const moduleSegments = basePath.split('::')
+          const moduleName = moduleSegments.at(-1)
+          if (moduleName && (aliasParts?.[2] ?? moduleName) === symbolName) {
+            const candidates = buildRustModuleCandidates(currentRelativePath, moduleSegments, {
+              childModuleFirst: true
+            })
+            if (candidates.length > 0) {
+              selfModuleMatch ??= {
+                candidates,
+                importedName: moduleName,
+                searchAllExisting: true,
+                isModuleTarget: true
+              }
+            }
+          }
+          continue
+        }
         const localName = aliasParts ? aliasParts[2] : itemPath.split('::').at(-1)
         if (localName === symbolName) {
           const fullSegments = `${basePath}::${itemPath}`.split('::')
@@ -87,14 +119,14 @@ export function findRustLocalSymbolImport(
       }
     }
   }
-  return null
+  return selfModuleMatch
 }
 
 /** Converts Rust path segments (`['crate', 'net', 'frame', 'parse']`) into candidate `.rs` paths. */
 export function buildRustModuleCandidates(
   currentRelativePath: string,
   segments: readonly string[],
-  options?: { childModuleOnly?: boolean }
+  options?: { childModuleOnly?: boolean; childModuleFirst?: boolean }
 ): string[] {
   if (segments.length < 2) {
     return []
@@ -146,8 +178,11 @@ export function buildRustModuleCandidates(
     }
   }
 
+  const childModuleParts = [...baseParts, ...tailParts]
+  if (options?.childModuleOnly || options?.childModuleFirst) {
+    addModule(childModuleParts)
+  }
   if (options?.childModuleOnly) {
-    addModule([...baseParts, ...tailParts])
     return candidates
   }
   if (tailParts.length >= 2) {
@@ -161,7 +196,7 @@ export function buildRustModuleCandidates(
       addModule(baseParts)
     }
   }
-  addModule([...baseParts, ...tailParts])
+  addModule(childModuleParts)
   return candidates
 }
 
@@ -222,4 +257,25 @@ export async function listGoPackageSiblingFiles(
       const relativePath = dirRel ? `${dirRel}/${name}` : name
       return { filePath: joinWorktreePath(worktreePath, relativePath), relativePath }
     })
+}
+
+export function importCandidates(
+  match: LanguageImportMatch,
+  family: LanguageFamilyId,
+  passive = false
+): string[] {
+  const { candidates, importedName } = match
+  if (!passive) {
+    return candidates
+  }
+  if (!match.isModuleTarget) {
+    return candidates.slice(0, MAX_PASSIVE_PROBES)
+  }
+  // Rust grouped self can also name an enum. Keep parent probes for conventional type names.
+  if (family !== 'rust' || !match.searchAllExisting || !/^[A-Z]/.test(importedName)) {
+    return []
+  }
+  return candidates
+    .filter((path) => !isModuleFilePath(family, path, importedName))
+    .slice(0, MAX_PASSIVE_PROBES)
 }

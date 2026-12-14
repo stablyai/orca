@@ -29,7 +29,7 @@ type OutgrownChildReading = Pick<
 }
 
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
-function owesWakeUp(
+export function structuredAgentSessionChildOwesWakeUp(
   ended: number | undefined,
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
@@ -71,10 +71,14 @@ function picksNewLaunchModel(
 export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
-  currentKey: (() => string | null) | undefined
+  currentKey: (() => string | null) | undefined,
+  authRetired?: () => boolean
 ): Promise<boolean> {
   if (!child || child.phase === 'starting' || child.close) {
     return false
+  }
+  if (authRetired?.() === true) {
+    return true
   }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
@@ -109,6 +113,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
+    launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -133,7 +138,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const { accountSwitch } = deps
   if (accountSwitch) {
     // The account first: its lookup can wait on files while the provider opens work.
-    if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
+    if (
+      !(await launchedUnderOtherAccount(
+        child,
+        deps.launchAccountHome,
+        deps.launchAccountKey,
+        deps.launchAuthRetired
+      ))
+    ) {
       return
     }
     const unchanged = unchangedStructuredAgentSessionChild(session, child)
@@ -142,7 +154,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     // Child work and held sends change without a journal row, so the stop asks again at the end.
     const owes = (answer: JournalWorkAnswer<'child-work'>) =>
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
-      owesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
+      structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
       return
     }
@@ -176,7 +188,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
               : (await launchedUnderOtherAccount(
                     session.child,
                     deps.launchAccountHome,
-                    deps.launchAccountKey
+                    deps.launchAccountKey,
+                    deps.launchAuthRetired
                   ))
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
@@ -190,7 +203,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    (!spentAccount &&
+      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
     return
   }
@@ -225,6 +239,6 @@ export async function structuredAgentSessionChildOwesWork(
   const current = await work.currentWork()
   return (
     structuredAgentSessionChildHasOpenWork(work, current) ||
-    owesWakeUp(current?.newestTurnCompletedAt, work.childWork())
+    structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork())
   )
 }

@@ -42,6 +42,7 @@ import {
   type AcpVisualsLaunchFields
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
+export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export { acpProcessEnvironment } from './acp-launch-invocation'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &

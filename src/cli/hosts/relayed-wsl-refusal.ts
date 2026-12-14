@@ -19,7 +19,9 @@ export function isPairedRelayedWslSelector(
     `Unknown Orca server in --environment ${selector}: the computer this WSL host runs on is no longer paired here.`,
     {
       knownEnvironments: environments,
-      nextSteps: ['Run `orca host list` to see every WSL host you can target and its flag.']
+      nextSteps: [
+        'Run `orca host list --include-wsl` to see every WSL host you can target and its flag.'
+      ]
     }
   )
 }

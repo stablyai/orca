@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import { ArrowLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BreadcrumbButton } from '../../ui/breadcrumb-button'
@@ -39,30 +39,18 @@ export function SettingsHeader({
   const scrolled = useIsScrolledPastTop(scrollElement)
   const closeLabel = t('settings.breadcrumb.close', 'Close settings')
   const rootLabel = t('settings.breadcrumb.settings', 'Settings')
-  const back = subPageTitle ? onParent : groupTitle ? onGroup : undefined
-  const backLabel = t('settings.breadcrumb.back', 'Back to {{label}}', {
-    label: subPageTitle ? title : (groupTitle ?? rootLabel)
-  })
   const separator = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
   return (
     <header
       className={cn(
-        '@container/header flex h-12 shrink-0 items-center gap-2 border-b px-4 text-[13px] transition-colors',
+        '@container/header relative flex h-12 shrink-0 items-center gap-2 px-4 pb-px text-[13px]',
+        // Fade just the hairline so scrolling doesn't rasterize the entire header tile.
+        'after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-border after:transition-opacity after:will-change-[opacity] motion-reduce:after:transition-none',
         navigationToggle && 'px-3',
-        scrolled ? 'border-border' : 'border-transparent'
+        !scrolled && 'after:opacity-0'
       )}
     >
       {navigationToggle}
-      {back ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={back} aria-label={backLabel}>
-              <ArrowLeft />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{backLabel}</TooltipContent>
-        </Tooltip>
-      ) : null}
       <nav
         aria-label={t('settings.breadcrumb.label', 'Settings breadcrumb')}
         className="flex min-w-0 items-center gap-2"

@@ -16,7 +16,17 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { dismissAutomaticAccountSwitchCuts } from '../../../shared/settings/host-owned-settings'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
+import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import {
+  automaticAccountSwitchAfter,
+  dismissAutomaticAccountSwitchCuts
+} from '../../../shared/settings/host-owned-settings'
 import { automaticSwitchOutMarker, automaticSwitchStopMarker } from './automatic-switch-onward'
 import {
   automaticSwitchCutIdentity,
@@ -71,7 +81,7 @@ function codexSubscription(email: string, accountId: string): string {
   })
 }
 
-function makeCodexFixture(root: string, ids: readonly string[]) {
+function makeCodexFixture(root: string, ids: readonly string[], sourceHome?: string) {
   installFakeAppEnvironment({ getPath: () => root })
   const accounts: CodexManagedAccount[] = ids.map((id) => ({
     id,
@@ -84,7 +94,7 @@ function makeCodexFixture(root: string, ids: readonly string[]) {
     updatedAt: NOW - HOUR,
     lastAuthenticatedAt: NOW - HOUR
   }))
-  const rolloutDir = join(accounts[0].managedHomePath, 'sessions', '2026', '12', '07')
+  const rolloutDir = join(sourceHome ?? accounts[0].managedHomePath, 'sessions', '2026', '12', '07')
   mkdirSync(rolloutDir, { recursive: true })
   const transcriptPath = join(rolloutDir, 'rollout-2026-12-07T00-00-00-fixture.jsonl')
   writeFileSync(transcriptPath, '{}\n')
@@ -609,3 +619,139 @@ it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fail
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(['personal', null])(
+  'rearms an existing Codex stop on %s and continues the same thread on Team',
+  async (source) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-codex-rearm-'))
+    try {
+      const systemHome = source ? undefined : join(root, '.codex')
+      const { settings, accounts, transcriptPath } = makeCodexFixture(
+        root,
+        source ? [source, 'team'] : ['team'],
+        systemHome
+      )
+      const team = accounts.at(-1)!
+      const resetsAt = NOW + HOUR
+      const now = () => NOW + 1000
+      let state: ReturnType<typeof getDefaultSettings> = {
+        ...settings,
+        automaticAccountSwitching: false,
+        nativeChatAutoContinueAfterUsageLimit: false,
+        activeCodexManagedAccountId: source,
+        activeCodexManagedAccountIdsByRuntime: { host: source, wsl: {} }
+      }
+      const getSettings = () => state
+      const patch = (fields: Partial<typeof state>) => {
+        state = { ...state, ...fields }
+      }
+      const selected = () => ({
+        variable: 'CODEX_HOME' as const,
+        path:
+          state.activeCodexManagedAccountId === team.id
+            ? team.managedHomePath
+            : (systemHome ?? accounts[0].managedHomePath)
+      })
+      const rateLimits = makeRateLimits(accounts, source ?? 'system')
+      vi.mocked(fetchCodexRateLimits).mockResolvedValue({
+        provider: 'codex',
+        status: 'ok',
+        updatedAt: NOW,
+        error: null,
+        weekly: null,
+        session: { usedPercent: 36, resetsAt, windowMinutes: 300, resetDescription: null }
+      })
+      const adapter: AutomaticSwitchAdapter = {
+        provider: 'codex',
+        label: 'Codex',
+        idle: () => true,
+        stateKey: () => '',
+        after: () => automaticAccountSwitchAfter(state, 'codex'),
+        switch: (request) =>
+          switchAccountAfterLimit(
+            { ...request, provider: 'codex' },
+            {
+              lane: MANAGED_ACCOUNT_LANES.codex,
+              settings: getSettings,
+              saveState: patch,
+              rateLimits,
+              now,
+              launchEnv: () => ({}),
+              launchHome: async () => selected(),
+              transcript: async () => transcriptPath,
+              canPrepare: () => true,
+              select: async (id, beforeCommit) => {
+                beforeCommit(() => true)
+                patch({
+                  activeCodexManagedAccountId: id,
+                  activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
+                })
+                return { activeAccountId: id }
+              }
+            }
+          )
+      }
+      const rig = await createQueuedMessageTestRig({
+        restartable: true,
+        attach: { accountHome: selected() },
+        acquiredAccountHome: selected,
+        now,
+        usageLimitAutoContinue: {
+          ...usageLimitAutoContinueSwitchDeps(getSettings, () => null, patch),
+          isAccountSwitchingEnabled: () => true,
+          isWorkspaceAsleep: () => false,
+          subscribe: () => () => {},
+          automaticSwitchAdapters: new Map([['codex', adapter]])
+        }
+      })
+      try {
+        const { host, store, dispatch } = rig
+        host.deps.launchAccountHome = async () => selected()
+        const record = () => store.getRecord(SESSION)!
+        await eventually(() =>
+          expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+        )
+        await host.setSessionTabVisibility(SESSION, true)
+        const { journal } = await host.conversation(SESSION)
+        const thread = record().providerHandleChain.at(-1)!.handle.nativeId
+        const turnItemId = agentJournalItemKey({
+          provider: 'orca',
+          clientMessageId: 'usage-limited'
+        })
+        await appendUsageLimitedTurn(journal, {
+          fence: record().lease.runtimeFence,
+          resetsAt,
+          at: NOW + 10
+        })
+        patch({
+          automaticAccountSwitching: true,
+          automaticAccountSwitchFloors: { codex: NOW + 500 }
+        })
+        await host.usageLimitContinue.tick()
+        expect(dispatch).not.toHaveBeenCalled()
+        expect(state.activeCodexManagedAccountId).toBe(source)
+        const writes = vi.spyOn(journal, 'write')
+        await host.usageLimitContinue.resume({ sessionId: SESSION, turnItemId, resetsAt })
+        await host.usageLimitContinue.tick()
+        await eventually(() => expect(dispatch).toHaveBeenCalledTimes(1))
+        const [{ clientMessageId }] = dispatch.mock.calls[0]
+        expect(
+          writes.mock.calls.some(
+            ([op]) =>
+              op.kind === 'send-admission' &&
+              op.continuationOfTurnItemId === turnItemId &&
+              op.input.clientMessageId === clientMessageId
+          )
+        ).toBe(true)
+        expect(state.activeCodexManagedAccountId).toBe(team.id)
+        expect(record().launchedAccount?.accountHome).toEqual(selected())
+        expect(record().providerHandleChain.at(-1)?.handle.nativeId).toBe(thread)
+        await rig.settleAccepted(clientMessageId, 'continued')
+      } finally {
+        await rig.dispose()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
