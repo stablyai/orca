@@ -139,7 +139,7 @@ export async function dismissStartupNotices(
   return result
 }
 
-function waitForOutputOrDelay(
+export function waitForOutputOrDelay(
   runtime: Partial<Pick<OrcaRuntimeService, 'subscribeToTerminalData'>>,
   ptyId: string | null,
   maxWaitMs: number,
