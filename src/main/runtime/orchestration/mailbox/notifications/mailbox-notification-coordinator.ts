@@ -255,8 +255,11 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
   }
 
-  /** The terminal's current working-stretch start decides the hold; reaching idle needs no database rewrite. */
-  observeAgentIdle(ptyId: string, _cameToRest: boolean): void {
+  observeAgentIdle(ptyId: string, cameToRest: boolean): void {
+    if (cameToRest) {
+      // A title reaching idle ends the take's working stretch even when a hook status lags.
+      this.retireTakenPointers(ptyId)
+    }
     this.deps.pointerDelivery.observeAgentIdle(ptyId)
   }
 

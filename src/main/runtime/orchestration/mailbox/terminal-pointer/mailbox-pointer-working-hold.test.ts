@@ -184,6 +184,37 @@ it('wakes the idle worker for mail its unread working-turn pointer held back', a
   }
 })
 
+it('wakes on an idle title when a fresh hook still reports working', async () => {
+  const startedAt = Date.now() - 1_000
+  const hookRows = (): AgentStatusIpcPayload[] => [
+    {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: 'codex',
+      state: 'working',
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: startedAt,
+      mainAgent: { state: 'working', stateStartedAt: startedAt }
+    }
+  ]
+  const { db, send, title, typed, pointers } = await setUp('codex', { hookRows })
+  try {
+    await send('First')
+    await send('Second')
+    expect(pointers()).toBe(1)
+
+    await title('idle')
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(pointers()).toBe(2)
+    expect(typed().at(-1)).toBe('\r')
+  } finally {
+    db.close()
+  }
+})
+
 it.each(['claude', 'codex'] as const)(
   '%s: types new mail at once in a later turn when an earlier turn left its pointer mail unread',
   async (agent) => {
