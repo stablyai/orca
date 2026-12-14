@@ -19,6 +19,7 @@ import {
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { findAllDefinitionsInText } from './tree-sitter-document-queries'
+import { findDefinitionsInText } from './tree-sitter-runtime'
 
 describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
@@ -505,6 +506,52 @@ describe('Co-worker review regression invariants', () => {
     expect(kinds.get('inner_helper')).toBe('function')
   })
 
+  it('lists Python class-level attributes in the document outline', async () => {
+    const pySrc = [
+      'class Repo:',
+      '    name = "repo"',
+      '    count: int = 0',
+      '    label: str',
+      '',
+      '    def save(self):',
+      '        local = 1',
+      '        self.name = "x"',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('python', pySrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Repo:class',
+      'name:property',
+      'count:property',
+      'label:property',
+      'save:method'
+    ])
+    expect(symbols.filter((s) => s.outlineOnly).map((s) => s.name)).toEqual([
+      'name',
+      'count',
+      'label'
+    ])
+
+    const withModuleName = `name = "module"\n${pySrc}`
+    expect(await findDefinitionsInText('python', withModuleName, 'name')).toEqual([
+      { line: 1, column: 1, endLine: 1, endColumn: 5 }
+    ])
+
+    const manyAttributes = Array.from({ length: 600 }, (_, i) => `    a${i} = ${i}`)
+    const crowdedSrc = [
+      'class Big:',
+      '    def first(self):',
+      '        pass',
+      ...manyAttributes,
+      '    def last(self):',
+      '        pass',
+      ''
+    ].join('\n')
+    const crowded = await findAllDefinitionsInText('python', crowdedSrc)
+    expect(crowded).toHaveLength(500)
+    expect(crowded.filter((s) => s.kind === 'method').map((s) => s.name)).toEqual(['first', 'last'])
+  })
+
   it('classifies Java and C# constructors as method, not struct', async () => {
     const javaSrc = [
       'public class Repo {',
@@ -559,6 +606,25 @@ describe('Co-worker review regression invariants', () => {
       'Widget:function',
       'draw:function'
     ])
+  })
+
+  it('lists C++ and C# destructors in the document outline', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  ~Widget();',
+      '};',
+      'Widget::~Widget() {}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Widget:class', '~Widget:function', '~Widget:function'])
+
+    const csSrc = ['public class Store {', '  ~Store() {}', '}', ''].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Store:class', '~Store:method'])
   })
 
   it('lists Java, C# and PHP class fields as properties', async () => {

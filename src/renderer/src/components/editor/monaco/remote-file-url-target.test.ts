@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { resolveRemoteFileUrlTarget } from './remote-file-url-target'
+
+function folderState(folderPath: string, repoPath: string, connectionId?: string): AppState {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only these slices
+  return {
+    settings: null,
+    runtimeEnvironments: [],
+    folderWorkspaces: [{ id: 'fw', projectGroupId: 'g', folderPath, connectionId }],
+    projectGroups: [{ id: 'g', parentPath: folderPath, connectionId }],
+    repos: [{ id: 'r', path: repoPath, projectGroupId: 'g', connectionId }],
+    worktreesByRepo: { r: [{ id: `r::${repoPath}`, repoId: 'r', path: repoPath }] },
+    detectedWorktreesByRepo: {},
+    sshConnectionStates: new Map(),
+    sshStateByEnvironment: new Map()
+  } as unknown as AppState
+}
+
+function folderFile(filePath: string, relativePath: string): OpenFile {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the file's identity is read
+  return { worktreeId: folderWorkspaceKey('fw'), filePath, relativePath } as OpenFile
+}
+
+describe('resolveRemoteFileUrlTarget in a folder workspace', () => {
+  it.each([
+    ['/ws', '/ws/app', '/ws/app/src/a.ts'],
+    // The folder and the repo can name one WSL directory through different UNC hosts.
+    [
+      '\\\\wsl$\\Ubuntu\\ws',
+      '\\\\wsl.localhost\\Ubuntu\\ws\\app',
+      '\\\\wsl$\\Ubuntu\\ws\\app\\src\\a.ts'
+    ]
+  ])('names the repo inside %s that holds the file', (folder, repo, filePath) => {
+    const file = folderFile(filePath, 'app/src/a.ts')
+
+    expect(resolveRemoteFileUrlTarget(folderState(folder, repo), file, file.relativePath)).toEqual({
+      git: {
+        target: { kind: 'local' },
+        worktreeId: `r::${repo}`,
+        worktreePath: repo,
+        connectionId: undefined
+      },
+      relativePath: 'src/a.ts'
+    })
+  })
+
+  it("keeps an SSH repo's connection on the request", () => {
+    const state = folderState('/ws', '/ws/app', 'box')
+    const file = folderFile('/ws/app/a.ts', 'app/a.ts')
+
+    expect(resolveRemoteFileUrlTarget(state, file, file.relativePath)?.git.connectionId).toBe('box')
+  })
+
+  it('names nothing for a file outside every repo', () => {
+    const state = folderState('/ws', '/ws/app')
+    const file = folderFile('/ws/notes.md', 'notes.md')
+
+    expect(resolveRemoteFileUrlTarget(state, file, file.relativePath)).toBeNull()
+  })
+})

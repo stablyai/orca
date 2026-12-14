@@ -13,7 +13,11 @@ import {
   type BotLinkHostAnswer,
   type BotLinkResolution
 } from '../../../shared/bots/bot-link-resolution'
-import { openBotItemNumber, type BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
+import {
+  openBotItemNumber,
+  runBotItemLinkOpen,
+  type BotItemNumberOpen
+} from '@/components/bots/items/bot-item-open'
 import type { BotAccessRedeemOutcome } from '../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -257,39 +261,34 @@ function sayNotOpened(
 /** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
  *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
 export function openBotLinkItem(botId: string, number: number): Promise<void> {
-  // A newer navigation cancels it as it does a thread link, so a late read can't pull focus back.
-  return runBotThreadOpen(JSON.stringify([botId, 'item', number]), (signal) =>
-    openLinkedItem(botId, number, signal)
-  )
-}
-
-async function openLinkedItem(botId: string, number: number, signal: AbortSignal): Promise<void> {
-  await refreshBots()
-  const resolution = resolveBotLink(botId, botLinkHostAnswers())
-  if (signal.aborted) {
-    return
-  }
-  if (resolution.kind === 'missing') {
-    toast.info(
-      translate(
-        'bots.deepLink.itemNotOwner',
-        "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+  return runBotItemLinkOpen([botId, 'item', number], async (signal, openPage) => {
+    await refreshBots()
+    const resolution = resolveBotLink(botId, botLinkHostAnswers())
+    if (signal.aborted) {
+      return
+    }
+    if (resolution.kind === 'missing') {
+      toast.info(
+        translate(
+          'bots.deepLink.itemNotOwner',
+          "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+        )
       )
+      return
+    }
+    if (resolution.kind !== 'open') {
+      return sayNotOpened(resolution)
+    }
+    const { bot } = resolution.match
+    if (routeBotOpen(bot, { kind: 'itemNumber', number })) {
+      return
+    }
+    await fetchBotHomeFolders(bot)
+    sayBotItemNotOpened(
+      await openBotItemNumber({ bot, group: false }, number, openPage, { always: bot, signal }),
+      bot.hostId
     )
-    return
-  }
-  if (resolution.kind !== 'open') {
-    return sayNotOpened(resolution)
-  }
-  const { bot } = resolution.match
-  if (routeBotOpen(bot, { kind: 'itemNumber', number })) {
-    return
-  }
-  await fetchBotHomeFolders(bot)
-  sayBotItemNotOpened(
-    await openBotItemNumber({ bot, group: false }, number, openBotHome, { always: bot, signal }),
-    bot.hostId
-  )
+  })
 }
 
 /** Why an item link opened nothing, when it didn't. */

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
 import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
@@ -50,6 +51,7 @@ export function BrowserSessionCookiesSection({
   onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const hostId = useId()
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
   )
@@ -102,8 +104,8 @@ export function BrowserSessionCookiesSection({
       keywords={getBrowserPaneSettingKeywords('sessionCookies')}
       className="space-y-3 py-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{t('auto.components.settings.BrowserPane.ddd634b250', 'Session & cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -123,13 +125,13 @@ export function BrowserSessionCookiesSection({
       {hostOptions.length > 1 ? (
         <div
           data-settings-row=""
-          className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border/70 px-3 py-2"
         >
-          <div className="min-w-0 space-y-0.5">
-            <Label className="text-xs">
+          <div className="min-w-0 grow basis-32 space-y-0.5">
+            <Label htmlFor={hostId}>
               {t('auto.components.settings.BrowserPane.5e19a692f7', 'Host')}
             </Label>
-            <p className="truncate text-2xs text-muted-foreground">
+            <p className="wrap-anywhere text-2xs text-muted-foreground">
               {selectedHost?.detail ??
                 t(
                   'auto.components.settings.BrowserPane.6480776a03',
@@ -141,7 +143,7 @@ export function BrowserSessionCookiesSection({
             value={selectedHostId}
             onValueChange={(value) => onSelectHost(value as ExecutionHostId)}
           >
-            <SelectTrigger size="sm" className="max-w-48">
+            <SelectTrigger id={hostId} size="sm" className="max-w-[min(100%,12rem)]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
