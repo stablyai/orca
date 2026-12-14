@@ -8,6 +8,8 @@ import { isSafeOwnedDirectory } from '../../../../shared/secure-storage/owned-pr
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { isDirectChild } from '../../../filesystem/owned-temp-staging-root'
+import { randomUUID } from 'node:crypto'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
 import {
   getRuntimeMetadataPath,
@@ -143,13 +145,23 @@ async function isUsablePersistentProfile(profilePath: string): Promise<boolean> 
   return false
 }
 
+// Written whole, then renamed in: a partial write would leave the leftover profile unreadable, so the next start could not clean it up.
+async function writeProfileRecord(orcadUserDataPath: string, profilePath: string): Promise<void> {
+  const target = join(orcadUserDataPath, PROFILE_RECORD_FILE)
+  const temp = `${target}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temp, JSON.stringify({ profilePath }), { mode: 0o600, flag: 'wx' })
+    await renameFileWithWindowsRetryAsync(temp, target)
+  } finally {
+    await rm(temp, { force: true }).catch(() => undefined)
+  }
+}
+
 /** Unpredictable per start, so no other account can claim the name first. */
 async function createElectronSidecarProfile(orcadUserDataPath: string): Promise<string> {
   const profilePath = await mkdtemp(join(temporaryRoot(), PROFILE_PREFIX))
   try {
-    await writeFile(join(orcadUserDataPath, PROFILE_RECORD_FILE), JSON.stringify({ profilePath }), {
-      mode: 0o600
-    })
+    await writeProfileRecord(orcadUserDataPath, profilePath)
   } catch (error) {
     await removeTree(profilePath).catch(() => undefined)
     throw error
