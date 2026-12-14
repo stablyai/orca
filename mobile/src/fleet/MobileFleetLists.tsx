@@ -18,7 +18,10 @@ import {
   fleetHostStateLabel,
   fleetHostStateReason
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { fleetUsageLine } from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
+import {
+  fleetUsageLine,
+  fleetWorkerStateText
+} from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
 import { queuedMoveText } from '../../../src/shared/orchestration/fleet-dashboard/fleet-queued-move'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { fleetStateColor } from './fleet-state-color'
@@ -109,8 +112,8 @@ export function MobileFleetHosts({
                   title={worker.title ?? worker.dispatchId}
                   subtitle={
                     worker.queuedMove
-                      ? `${worker.agent ?? na} · ${queuedMoveText(t, worker.queuedMove)}`
-                      : (worker.agent ?? na)
+                      ? `${fleetWorkerStateText(t, worker)} · ${queuedMoveText(t, worker.queuedMove)}`
+                      : fleetWorkerStateText(t, worker)
                   }
                   navigates
                   onPress={() => actions.setSheet({ kind: 'worker', host, worker })}

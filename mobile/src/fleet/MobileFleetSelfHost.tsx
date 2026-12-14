@@ -9,6 +9,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   fleetAgentActivityLabel,
   fleetAgentRows,
+  fleetAgentStates,
   type FleetHostAgents
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
 import {
@@ -16,8 +17,9 @@ import {
   setFleetHostExpanded
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
 
-/** A host as one row (name, version, agent counts, CPU/RAM) that opens to its agents, busy first;
- *  collapsed until tapped, and kept open while the app runs. */
+/** A host as one row (name, version, agent counts, CPU/RAM) that opens to its overview; its agents,
+ *  busy first, sit behind their own "Agents (n)" row. Both start collapsed and stay open while the
+ *  app runs. */
 export function MobileFleetSelfHost({
   expansionKey,
   title,
@@ -39,12 +41,18 @@ export function MobileFleetSelfHost({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [open, setOpen] = useState(() => isFleetHostExpanded(expansionKey))
+  const agentsKey = `${expansionKey}:agents`
+  const [agentsOpen, setAgentsOpen] = useState(() => isFleetHostExpanded(agentsKey))
   const [showAllIdle, setShowAllIdle] = useState(false)
   const toggle = () => {
     setFleetHostExpanded(expansionKey, !open)
     setOpen(!open)
   }
-  const rows = agents ? fleetAgentRows(agents, showAllIdle) : null
+  const toggleAgents = () => {
+    setFleetHostExpanded(agentsKey, !agentsOpen)
+    setAgentsOpen(!agentsOpen)
+  }
+  const rows = agents && agentsOpen ? fleetAgentRows(agents, showAllIdle) : null
   return (
     <ListGroup>
       <ListRow
@@ -73,6 +81,19 @@ export function MobileFleetSelfHost({
           title={t('fleet.action.freeUpSpace', 'Free up space…')}
           accent
           onPress={onOpenReclaim}
+        />
+      ) : null}
+      {open && agents && agents.agents.length > 0 ? (
+        <ListRow
+          title={t('fleet.agents.title', 'Agents ({{n}})', { n: agents.agents.length })}
+          value={fleetAgentStates(t, agents)}
+          expanded={agentsOpen}
+          accessory={
+            <DisclosureChevron expanded={agentsOpen} collapsedDeg={-90} expandedDeg={0}>
+              <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
+            </DisclosureChevron>
+          }
+          onPress={toggleAgents}
         />
       ) : null}
       {open && rows

@@ -118,7 +118,12 @@ export function FleetCoordinatorNode({
         <div className="mt-3 space-y-3 border-t border-border pt-3">
           <FleetHostAgentList state={agents} nowMs={nowMs} expansionKey={`${ref.key}:local`} />
           {self ? (
-            <FleetHostWorkers host={self} actions={coordinator.actions} nowMs={nowMs} />
+            <FleetHostWorkers
+              host={self}
+              actions={coordinator.actions}
+              nowMs={nowMs}
+              expansionKey={`${ref.key}:local`}
+            />
           ) : null}
           <FleetHistorySection scope={{ kind: 'host', environmentId: 'local' }} />
           <FleetWorkerGroups

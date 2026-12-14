@@ -195,6 +195,7 @@ function FleetWorkerCard({
       details={details}
       onRemove={onRemove}
       agentsLine={agentsLine}
+      expansionKey={`${coordinator.ref.key}:${entry.host.environmentId}`}
     >
       <FleetHostAgentList
         state={agents}

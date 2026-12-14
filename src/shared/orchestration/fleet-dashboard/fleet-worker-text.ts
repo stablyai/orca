@@ -1,7 +1,8 @@
 import { formatMib } from '../hosts/host-resources-contract'
 import { formatHostRamShort, hostCpuLoadPercent } from '../hosts/host-usage-numbers'
-import type { FleetHost } from './fleet-dashboard-contract'
+import type { FleetHost, FleetHostWorker } from './fleet-dashboard-contract'
 import type { FleetTranslate } from './fleet-dashboard-text'
+import { fleetAgentActivityLabel } from './fleet-host-agents'
 
 /** A host's room in one line: free RAM, load on CPUs, free disk; null before it reported any. */
 export function fleetResourceLine(t: FleetTranslate, host: FleetHost): string | null {
@@ -49,4 +50,19 @@ export function fleetWorkersText(t: FleetTranslate, host: FleetHost): string {
   return host.maxWorkers !== null
     ? t('fleet.tree.workersOf', '{{n}} of {{max}} workers', { n: host.load, max: host.maxWorkers })
     : t('fleet.tree.workers', '{{n}} workers', { n: host.load })
+}
+
+/** A placed worker's agent and state; a coordinator older than `activity` says only the agent. */
+export function fleetWorkerStateText(t: FleetTranslate, worker: FleetHostWorker): string {
+  const na = t('fleet.notAvailable', 'not available')
+  if (worker.activity === undefined) {
+    return worker.agent ?? na
+  }
+  const state =
+    worker.activity === null
+      ? na
+      : worker.activity === 'stopped'
+        ? t('fleet.agents.stateStopped', 'stopped')
+        : fleetAgentActivityLabel(t, worker.activity)
+  return worker.agent ? `${worker.agent} · ${state}` : state
 }

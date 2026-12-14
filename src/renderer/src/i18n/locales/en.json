@@ -35832,9 +35832,11 @@
       "stateWorking": "working",
       "stateWaiting": "waiting",
       "stateIdle": "idle",
+      "stateStopped": "stopped",
       "error": "agents not readable: {{reason}}",
       "bot": "bot {{name}}",
       "placed": "Placed workers ({{n}})",
+      "title": "Agents ({{n}})",
       "showAllIdle": "Show all {{n}} idle"
     },
     "queuedMove": {
@@ -35996,6 +35998,7 @@
       "poolPod": "pool {{pool}}, pod {{name}}",
       "strip": "Busy time per hour over the last 24 hours",
       "stripHour": "busy minutes: {{n}}",
+      "stripHourFailed": "busy minutes: {{n}} · a job failed",
       "empty": "Nothing finished here in the last 24 hours.",
       "emptyWeek": "Nothing finished here in the last 7 days.",
       "pods": "Pods",

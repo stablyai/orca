@@ -3346,6 +3346,7 @@
       "none": "No agents running",
       "one": "1 agent: {{states}}",
       "stateIdle": "idle",
+      "stateStopped": "stopped",
       "stateWaiting": "waiting",
       "stateWorking": "working",
       "waiting": "{{n}} waiting",

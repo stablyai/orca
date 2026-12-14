@@ -21,6 +21,7 @@ import type { FederationServerLease } from '../../../../shared/orchestration/fed
 import { coordinatorReplicaStatus } from './coordinator-replica-status'
 import { noteFleetChanged } from './fleet-event-bus'
 import { listFleetHostWorkers } from './fleet-host-workers'
+import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
 import { cachedPoolHeadroom } from './fleet-pool-headroom'
 import { fleetJobView } from './fleet-job-view'
 
@@ -86,7 +87,12 @@ async function readHosts(runtime: OrcaRuntimeService): Promise<FleetHost[]> {
       ...host,
       ...(fit ? { room: { ...hostRoom(fit), full: hostFullReason(host, fit, nextStart) } } : {}),
       lease: leaseView(leases.get(host.environmentId)),
-      workers: listFleetHostWorkers(db, host.environmentId),
+      // Activity is read from this computer's own statuses, so only its own workers carry it.
+      workers: listFleetHostWorkers(
+        db,
+        host.environmentId,
+        host.environmentId === COORDINATOR_HOST_ID ? runtime : undefined
+      ),
       jobs: jobs.get(host.environmentId) ?? [],
       drain: drains.get(host.environmentId) ?? null
     })

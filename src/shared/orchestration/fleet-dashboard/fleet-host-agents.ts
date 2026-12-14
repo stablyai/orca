@@ -108,20 +108,27 @@ export function readFleetHostAgents(reply: unknown): FleetHostAgents | null {
   }
 }
 
+/** "3 working, 2 waiting, 9 idle": the states that have agents, in that order. */
+export function fleetAgentStates(t: FleetTranslate, agents: FleetHostAgents): string {
+  return [
+    agents.working > 0 ? t('fleet.agents.working', '{{n}} working', { n: agents.working }) : null,
+    agents.waiting > 0 ? t('fleet.agents.waiting', '{{n}} waiting', { n: agents.waiting }) : null,
+    agents.idle > 0 ? t('fleet.agents.idle', '{{n}} idle', { n: agents.idle }) : null
+  ]
+    .filter((part): part is string => part !== null)
+    .join(', ')
+}
+
 /** "12 agents: 3 working, 9 idle"; "No agents running" only when the host listed none. */
 export function fleetAgentsSummary(t: FleetTranslate, agents: FleetHostAgents): string {
   const n = agents.agents.length
   if (n === 0) {
     return t('fleet.agents.none', 'No agents running')
   }
-  const parts = [
-    agents.working > 0 ? t('fleet.agents.working', '{{n}} working', { n: agents.working }) : null,
-    agents.waiting > 0 ? t('fleet.agents.waiting', '{{n}} waiting', { n: agents.waiting }) : null,
-    agents.idle > 0 ? t('fleet.agents.idle', '{{n}} idle', { n: agents.idle }) : null
-  ].filter((part): part is string => part !== null)
+  const states = fleetAgentStates(t, agents)
   return n === 1
-    ? t('fleet.agents.one', '1 agent: {{states}}', { states: parts.join(', ') })
-    : t('fleet.agents.many', '{{n}} agents: {{states}}', { n, states: parts.join(', ') })
+    ? t('fleet.agents.one', '1 agent: {{states}}', { states })
+    : t('fleet.agents.many', '{{n}} agents: {{states}}', { n, states })
 }
 
 export function fleetAgentActivityLabel(t: FleetTranslate, activity: FleetAgentActivity): string {

@@ -87,7 +87,7 @@ function FleetHistoryBody({
         </span>
         <span className="tabular-nums text-muted-foreground">{fleetSummaryText(t, summary)}</span>
       </div>
-      <FleetActivityStrip hourly={summary.hourly} />
+      <FleetActivityStrip hourly={summary.hourly} failedHourly={summary.failedHourly} />
       {work.length === 0 && pods.length === 0 ? (
         <p className="text-muted-foreground">
           {week

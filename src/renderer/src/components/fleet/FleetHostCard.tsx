@@ -43,6 +43,7 @@ export function FleetHostCard({
   details,
   onRemove,
   agentsLine = null,
+  expansionKey,
   children
 }: {
   host: FleetHost
@@ -56,6 +57,8 @@ export function FleetHostCard({
   onRemove?: () => void
   /** What runs there, as the host itself lists it; replaces the placed-workers state when no lease is kept. */
   agentsLine?: string | null
+  /** Names the host under its coordinator, so its open lists stay open while the app runs. */
+  expansionKey: string
   /** The host's own agents list, under its meters. */
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -183,7 +186,7 @@ export function FleetHostCard({
         />
       </div>
       {children}
-      <FleetHostWorkers host={host} actions={actions} nowMs={nowMs} />
+      <FleetHostWorkers host={host} actions={actions} nowMs={nowMs} expansionKey={expansionKey} />
       <FleetHistorySection scope={{ kind: 'host', environmentId: host.environmentId }} />
     </section>
   )

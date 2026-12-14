@@ -94,6 +94,9 @@ export type FleetQueuedMove = {
   warning: string | null
 }
 
+/** What a ready worker does now, read from its session's or pane's status. */
+export type FleetWorkerActivity = 'working' | 'waiting' | 'idle' | 'stopped'
+
 /** A worker as a host row lists it. */
 export type FleetHostWorker = {
   dispatchId: string
@@ -103,6 +106,9 @@ export type FleetHostWorker = {
   status: string | null
   startedAt: string | null
   queuedMove?: FleetQueuedMove | null
+  /** Set for this coordinator's own ready workers; null when their status cannot be read, absent
+   *  from older coordinators and for work on other hosts. */
+  activity?: FleetWorkerActivity | null
 }
 
 /** A command job as a host row lists it (no worktree path). */

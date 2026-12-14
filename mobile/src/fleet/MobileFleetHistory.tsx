@@ -162,7 +162,9 @@ function MobileHistoryGroup({
       <ListGroup>
         <ListRow
           title={fleetSummaryText(t, summary)}
-          detail={<MobileActivityStrip hourly={summary.hourly} />}
+          detail={
+            <MobileActivityStrip hourly={summary.hourly} failedHourly={summary.failedHourly} />
+          }
         />
         {work.length === 0 && pods.length === 0 ? (
           <ListRow
@@ -215,21 +217,38 @@ function MobileHistoryGroup({
   )
 }
 
-function MobileActivityStrip({ hourly }: { hourly: number[] }) {
+/** Busy minutes per hour; an hour in which a job failed shows a red bar, at least a sliver high. */
+function MobileActivityStrip({
+  hourly,
+  failedHourly
+}: {
+  hourly: number[]
+  failedHourly: boolean[]
+}) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const peak = Math.max(60, ...hourly)
-  const bars = hourly.map((minutes, hour) => ({ id: `hour-${hour}`, minutes }))
+  const bars = hourly.map((minutes, hour) => ({
+    id: `hour-${hour}`,
+    minutes,
+    failed: failedHourly[hour] === true
+  }))
   return (
     <View
       style={styles.strip}
       accessible
       accessibilityLabel={t('fleet.history.strip', 'Busy time per hour over the last 24 hours')}
     >
-      {bars.map(({ id, minutes }) => (
+      {bars.map(({ id, minutes, failed }) => (
         <View key={id} style={styles.track}>
-          {minutes > 0 ? (
-            <View style={[styles.bar, { height: `${Math.max(12, (minutes / peak) * 100)}%` }]} />
+          {minutes > 0 || failed ? (
+            <View
+              style={[
+                styles.bar,
+                failed ? styles.failedBar : null,
+                { height: `${Math.max(12, (minutes / peak) * 100)}%` }
+              ]}
+            />
           ) : null}
         </View>
       ))}
@@ -253,5 +272,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: 1
   },
-  bar: { width: '100%' as const, backgroundColor: colors.textSecondary, borderRadius: 1 }
+  bar: { width: '100%' as const, backgroundColor: colors.textSecondary, borderRadius: 1 },
+  failedBar: { backgroundColor: colors.statusRed }
 }))

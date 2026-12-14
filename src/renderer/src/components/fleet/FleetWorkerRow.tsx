@@ -140,8 +140,17 @@ export function FleetWorkerRow({
       </div>
       {open ? (
         <>
-          <FleetHostAgentList state={agents} nowMs={coordinator.nowMs} />
-          <FleetHostWorkers host={host} actions={coordinator.actions} nowMs={coordinator.nowMs} />
+          <FleetHostAgentList
+            state={agents}
+            nowMs={coordinator.nowMs}
+            expansionKey={`${coordinator.ref.key}:${host.environmentId}`}
+          />
+          <FleetHostWorkers
+            host={host}
+            actions={coordinator.actions}
+            nowMs={coordinator.nowMs}
+            expansionKey={`${coordinator.ref.key}:${host.environmentId}`}
+          />
           <FleetHistorySection scope={{ kind: 'host', environmentId: host.environmentId }} />
         </>
       ) : null}

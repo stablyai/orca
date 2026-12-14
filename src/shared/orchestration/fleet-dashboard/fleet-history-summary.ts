@@ -19,6 +19,8 @@ export type FleetHistorySummary = {
   failuresToday: number
   /** Busy minutes per hour over the last 24 h, oldest first (parallel work adds up). */
   hourly: number[]
+  /** Per hour of the strip, whether a job that ended in it failed. */
+  failedHourly: boolean[]
 }
 
 export function fleetHistoryWorkIn(
@@ -59,6 +61,7 @@ export function fleetHistorySummary(
   const dayStart = midnight.getTime()
   const stripStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS - (FLEET_ACTIVITY_HOURS - 1) * HOUR_MS
   const hourly = Array.from({ length: FLEET_ACTIVITY_HOURS }, () => 0)
+  const failedHourly = Array.from({ length: FLEET_ACTIVITY_HOURS }, () => false)
   let jobsToday = 0
   let busyMsToday = 0
   let failuresToday = 0
@@ -69,6 +72,10 @@ export function fleetHistorySummary(
       jobsToday += 1
       failuresToday += item.outcome === 'failed' ? 1 : 0
     }
+    const endHour = Math.floor((endedAt - stripStart) / HOUR_MS)
+    if (item.outcome === 'failed' && endHour >= 0 && endHour < FLEET_ACTIVITY_HOURS) {
+      failedHourly[endHour] = true
+    }
     if (!range) {
       continue
     }
@@ -78,7 +85,13 @@ export function fleetHistorySummary(
       hourly[index] += overlap(range, from, from + HOUR_MS) / 60_000
     })
   }
-  return { jobsToday, busyMsToday, failuresToday, hourly: hourly.map((m) => Math.round(m)) }
+  return {
+    jobsToday,
+    busyMsToday,
+    failuresToday,
+    hourly: hourly.map((m) => Math.round(m)),
+    failedHourly
+  }
 }
 
 export function fleetDurationText(t: FleetTranslate, ms: number): string {

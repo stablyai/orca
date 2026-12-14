@@ -8,8 +8,10 @@ import type {
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { FleetTranslate } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { queuedMoveText } from '../../../../shared/orchestration/fleet-dashboard/fleet-queued-move'
+import { fleetWorkerStateText } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
 import type { FleetActions } from './use-fleet-actions'
 import { FleetWorkerTransfers } from './FleetWorkerTransfers'
+import { FleetDisclosure } from './FleetDisclosure'
 
 function drainStateLabel(t: FleetTranslate, state: FleetDrainWorkerState): string {
   switch (state) {
@@ -34,15 +36,19 @@ function runtimeText(t: FleetTranslate, startedAt: string | null, nowMs: number)
     : t('fleet.worker.hours', '{{n}} h', { n: Math.round(minutes / 60) })
 }
 
-/** A host's workers and command jobs, with the drain's progress when one runs. */
+/** A host's workers behind one "Placed workers (n)" row, its command jobs, and the drain's
+ *  progress when one runs. */
 export function FleetHostWorkers({
   host,
   actions,
-  nowMs
+  nowMs,
+  expansionKey
 }: {
   host: FleetHost
   actions: FleetActions
   nowMs: number
+  /** Names the host under its coordinator, so its placed-workers row stays open while the app runs. */
+  expansionKey: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [shownTransfers, setShownTransfers] = useState<string | null>(null)
@@ -69,78 +75,88 @@ export function FleetHostWorkers({
         </p>
       ) : null}
       {host.workers.length > 0 ? (
-        <p className="mb-1 text-xs font-medium text-muted-foreground">
-          {t('fleet.agents.placed', 'Placed workers ({{n}})', { n: host.workers.length })}
-        </p>
+        <FleetDisclosure
+          expansionKey={`${expansionKey}:placed`}
+          title={t('fleet.agents.placed', 'Placed workers ({{n}})', { n: host.workers.length })}
+          flush
+          forceOpen={Boolean(host.drain) || host.workers.some((w) => w.queuedMove?.warning)}
+        >
+          <ul className="space-y-1">
+            {host.workers.map((worker) => {
+              const step = drain.get(worker.dispatchId)
+              return (
+                <li key={worker.dispatchId} className="text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate">
+                      {worker.title ?? worker.dispatchId}
+                      <span className="text-muted-foreground">
+                        {' · '}
+                        {fleetWorkerStateText(t, worker)}
+                        {' · '}
+                        {runtimeText(t, worker.startedAt, nowMs)}
+                        {step ? ` · ${drainStateLabel(t, step.state)}` : ''}
+                        {step?.reason ? ` (${step.reason})` : ''}
+                      </span>
+                    </span>
+                    {worker.queuedMove ? (
+                      <Badge variant="secondary" className="shrink-0">
+                        {queuedMoveText(t, worker.queuedMove)}
+                      </Badge>
+                    ) : null}
+                    <Button variant="ghost" size="xs" onClick={() => actions.openWorker(worker)}>
+                      {t('fleet.action.open', 'Open')}
+                    </Button>
+                    {worker.queuedMove && !worker.queuedMove.startedAt ? (
+                      <Button variant="ghost" size="xs" onClick={() => actions.cancelMove(worker)}>
+                        {t('fleet.queuedMove.cancel', 'Cancel move')}
+                      </Button>
+                    ) : null}
+                    <Button variant="ghost" size="xs" onClick={() => actions.askMove(host, worker)}>
+                      {t('fleet.action.move', 'Move…')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-expanded={shownTransfers === worker.dispatchId}
+                      onClick={() =>
+                        setShownTransfers((v) =>
+                          v === worker.dispatchId ? null : worker.dispatchId
+                        )
+                      }
+                    >
+                      {t('fleet.action.shared', 'Shared')}
+                    </Button>
+                  </div>
+                  {shownTransfers === worker.dispatchId ? (
+                    <FleetWorkerTransfers dispatchId={worker.dispatchId} actions={actions} />
+                  ) : null}
+                  {worker.queuedMove?.warning ? (
+                    <p className="mt-0.5 truncate text-status-warning-text">
+                      {t('fleet.queuedMove.warning', 'It may not run then: {{reason}}', {
+                        reason: worker.queuedMove.warning
+                      })}
+                    </p>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        </FleetDisclosure>
       ) : null}
-      <ul className="space-y-1">
-        {host.workers.map((worker) => {
-          const step = drain.get(worker.dispatchId)
-          return (
-            <li key={worker.dispatchId} className="text-xs">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">
-                  {worker.title ?? worker.dispatchId}
-                  <span className="text-muted-foreground">
-                    {' · '}
-                    {worker.agent ?? t('fleet.notAvailable', 'not available')}
-                    {' · '}
-                    {runtimeText(t, worker.startedAt, nowMs)}
-                    {step ? ` · ${drainStateLabel(t, step.state)}` : ''}
-                    {step?.reason ? ` (${step.reason})` : ''}
-                  </span>
-                </span>
-                {worker.queuedMove ? (
-                  <Badge variant="secondary" className="shrink-0">
-                    {queuedMoveText(t, worker.queuedMove)}
-                  </Badge>
-                ) : null}
-                <Button variant="ghost" size="xs" onClick={() => actions.openWorker(worker)}>
-                  {t('fleet.action.open', 'Open')}
-                </Button>
-                {worker.queuedMove && !worker.queuedMove.startedAt ? (
-                  <Button variant="ghost" size="xs" onClick={() => actions.cancelMove(worker)}>
-                    {t('fleet.queuedMove.cancel', 'Cancel move')}
-                  </Button>
-                ) : null}
-                <Button variant="ghost" size="xs" onClick={() => actions.askMove(host, worker)}>
-                  {t('fleet.action.move', 'Move…')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  aria-expanded={shownTransfers === worker.dispatchId}
-                  onClick={() =>
-                    setShownTransfers((v) => (v === worker.dispatchId ? null : worker.dispatchId))
-                  }
-                >
-                  {t('fleet.action.shared', 'Shared')}
-                </Button>
-              </div>
-              {shownTransfers === worker.dispatchId ? (
-                <FleetWorkerTransfers dispatchId={worker.dispatchId} actions={actions} />
-              ) : null}
-              {worker.queuedMove?.warning ? (
-                <p className="mt-0.5 truncate text-status-warning-text">
-                  {t('fleet.queuedMove.warning', 'It may not run then: {{reason}}', {
-                    reason: worker.queuedMove.warning
-                  })}
-                </p>
-              ) : null}
+      {host.jobs.length > 0 ? (
+        <ul className="mt-1 space-y-1">
+          {host.jobs.map((job) => (
+            <li key={job.jobId} className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate font-mono">{job.command}</span>
+              <span>
+                {job.seeding
+                  ? t('fleet.job.seeding', 'job cloning {{repo}}', { repo: job.seeding })
+                  : t('fleet.job.state', 'job {{state}}', { state: job.state })}
+              </span>
             </li>
-          )
-        })}
-        {host.jobs.map((job) => (
-          <li key={job.jobId} className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate font-mono">{job.command}</span>
-            <span>
-              {job.seeding
-                ? t('fleet.job.seeding', 'job cloning {{repo}}', { repo: job.seeding })
-                : t('fleet.job.state', 'job {{state}}', { state: job.state })}
-            </span>
-          </li>
-        ))}
-      </ul>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }
