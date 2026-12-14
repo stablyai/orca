@@ -207,6 +207,9 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         leaf.tailPreview = pty.tailPreview
         leaf.waitBlockedAt = pty.waitBlockedAt
         // The PTY wait scan is throttled; copying undefined invalidates the leaf cache for exact recomputation next chunk.
+        if (!('tailWaitState' in leaf)) {
+          this.terminalIdentity.handleTouches.touchInstallPty(ptyId)
+        }
         leaf.tailWaitState = pty.tailWaitState
       } else {
         for (let other = leafIndex + 1; other < leaves.length; other += 1) {
@@ -248,6 +251,9 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         )
         if (tailGainedNewerBlockedReason(previousWaitState, nextWaitState, normalized.text)) {
           leaf.waitBlockedAt = at
+        }
+        if (!('tailWaitState' in leaf)) {
+          this.terminalIdentity.handleTouches.touchInstallPty(ptyId)
         }
         leaf.tailWaitState = nextWaitState
         leaf.tailBuffer = nextTail.lines

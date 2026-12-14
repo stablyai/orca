@@ -231,7 +231,7 @@ export function NativeChatWorkerApprovalStack({
     <div
       ref={root}
       className={cn(
-        'scrollbar-sleek min-h-0 max-h-[max(44px,min(40cqh,calc(100cqh-180px)))] overflow-y-auto overscroll-contain',
+        'scrollbar-sleek min-h-0 max-h-[max(44px,min(40cqh,calc(100cqh-180px)))] overflow-y-auto overscroll-contain rounded-lg bg-card',
         APPROVAL_DOCK_DARK_FRAME
       )}
       data-native-chat-worker-approvals=""

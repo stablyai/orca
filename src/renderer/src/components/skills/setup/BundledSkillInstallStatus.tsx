@@ -64,7 +64,7 @@ export function BundledSkillInstallStatus(props: {
     <div className={cn('flex flex-wrap items-baseline gap-2', props.className)}>
       <p
         className={cn(
-          'min-w-0 flex-1 whitespace-pre-line text-xs leading-snug',
+          'min-w-0 flex-1 whitespace-pre-line text-xs leading-snug wrap-anywhere',
           problem ? 'text-destructive' : 'text-muted-foreground'
         )}
       >
