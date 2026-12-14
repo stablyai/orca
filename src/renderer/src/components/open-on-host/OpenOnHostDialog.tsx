@@ -18,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
@@ -39,7 +40,7 @@ function readString(value: unknown): string {
 const OpenOnHostDialog = React.memo(function OpenOnHostDialog() {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const sourceHostId = readString(modalData.sourceHostId)
   const worktreeId = readString(modalData.worktreeId)
   const repo = useAppStore((s) =>
