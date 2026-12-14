@@ -15,7 +15,7 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 import type { NativeChatEditPatch } from '../native-chat-types'
 
 // NotebookEdit has only new cell text; diff cards would falsely mark unchanged cells added. Keep the generic view.
-const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
+const SNIPPET_AND_WRITE_TOOLS = new Set(['edit', 'multiedit', 'write', 'str_replace'])
 /** Codex rollouts drop the success flag of these command results, so only apply_patch's own
  * success line in their output proves the patch landed. */
 const LANDED_PATCH_OUTPUT_TOOLS = new Set(['exec_command', 'shell_command'])
@@ -31,7 +31,11 @@ const PATCH_ENVELOPE_TOOLS = new Set(['apply_patch', ...COMMAND_PATCH_TOOLS])
 const PATCH_TEXT_TOOLS = new Set(['apply_patch', 'Diff'])
 
 export function isEditToolName(name: string): boolean {
-  return CLAUDE_EDIT_TOOLS.has(name) || PATCH_ENVELOPE_TOOLS.has(name) || PATCH_TEXT_TOOLS.has(name)
+  return (
+    SNIPPET_AND_WRITE_TOOLS.has(name.toLowerCase()) ||
+    PATCH_ENVELOPE_TOOLS.has(name) ||
+    PATCH_TEXT_TOOLS.has(name)
+  )
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -98,8 +102,8 @@ function multiEditFiles(input: Record<string, unknown>, path: string): NativeCha
   let truncated = false
   for (const entry of input.edits) {
     const edit = record(entry)
-    const oldString = text(edit?.old_string) ?? text(edit?.oldString)
-    const newString = text(edit?.new_string) ?? text(edit?.newString)
+    const oldString = text(edit?.old_string) ?? text(edit?.oldString) ?? text(edit?.oldText)
+    const newString = text(edit?.new_string) ?? text(edit?.newString) ?? text(edit?.newText)
     if (oldString === null && newString === null) {
       continue
     }
@@ -125,13 +129,16 @@ function multiEditFiles(input: Record<string, unknown>, path: string): NativeCha
   ]
 }
 
-function claudeEditFiles(
+function snippetOrWriteFiles(
   name: string,
   input: Record<string, unknown>,
   output: string | undefined
 ): NativeChatEditFile[] | null {
   const path = text(input.file_path) ?? text(input.path) ?? 'file'
-  if (name === 'MultiEdit') {
+  if (
+    name.toLowerCase() === 'multiedit' ||
+    (name.toLowerCase() === 'edit' && Array.isArray(input.edits))
+  ) {
     return multiEditFiles(input, path)
   }
   const oldString = text(input.old_string) ?? text(input.oldString)
@@ -264,8 +271,8 @@ export function editFilesFromToolPair(pair: {
     }
   }
 
-  if (input && CLAUDE_EDIT_TOOLS.has(pair.name)) {
-    return claudeEditFiles(pair.name, input, pair.result?.output)
+  if (input && SNIPPET_AND_WRITE_TOOLS.has(pair.name.toLowerCase())) {
+    return snippetOrWriteFiles(pair.name, input, pair.result?.output)
   }
 
   if (!PATCH_TEXT_TOOLS.has(pair.name)) {

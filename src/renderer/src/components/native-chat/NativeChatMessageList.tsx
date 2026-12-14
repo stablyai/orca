@@ -8,8 +8,6 @@ import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store'
-import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { describeNativeChatActiveTurnLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
@@ -134,9 +132,12 @@ export function NativeChatMessageList({
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
-  const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
   const turns = scope.conversationTurns
-  const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
+  const turnDiffs = useNativeChatTurnDiffs(turnBot ? null : turns, rowsInOrder, {
+    transcriptKey,
+    working,
+    subagentId
+  })
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
   // The clock starts once the host has the opening message.
   const turnWorking =

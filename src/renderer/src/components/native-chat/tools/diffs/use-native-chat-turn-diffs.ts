@@ -1,3 +1,7 @@
+import { nativeChatShowsTurnDiffSummary } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { useAppStore } from '@/store/index'
+import { useNativeChatArtifacts } from './use-native-chat-artifacts'
+import { withArtifacts } from '../../../../../../shared/native-chat/tools/native-chat-artifacts'
 import { useMemo } from 'react'
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatRowsInTranscriptOrder } from '../../subagents/native-chat-subagent-scope'
@@ -13,9 +17,18 @@ const NO_TURN_DIFFS: ReadonlyMap<string, NativeChatTurnDiff> = new Map()
 
 /** Count subagent edits in their owning turn; omit totals without a journal or for partially loaded turns. */
 export function useNativeChatTurnDiffs(
-  turns: NativeChatTurnRows | null,
-  subagentRows: readonly NativeChatSubagentRow[]
+  rows: NativeChatTurnRows | null,
+  subagentRows: readonly NativeChatSubagentRow[],
+  live?: { transcriptKey: string; working: boolean; subagentId: string | null }
 ): ReadonlyMap<string, NativeChatTurnDiff> {
+  const show = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
+  const turns = show ? rows : null
+  const artifacts = useNativeChatArtifacts(
+    live?.transcriptKey ?? '',
+    live?.working ?? false,
+    turns?.liveTurnKey,
+    !!turns && live?.subagentId === null
+  )
   // Edits never live in reply text, so a reply that only streams leaves the totals as they were.
   const messages = turns ? (turns.structureMessages ?? turns.messages) : null
   const turnKeys = turns?.turnKeys
@@ -41,6 +54,18 @@ export function useNativeChatTurnDiffs(
       return NO_TURN_DIFFS
     }
     const merged = nativeChatRowsInTranscriptOrder(messages, turnKeys, subagentRows)
-    return nativeChatTurnDiffs(merged.messages, merged.turnKeys, undefined, partialTurnKey, fileKey)
-  }, [fileKey, messages, partialTurnKey, subagentRows, turnKeys])
+    const result = nativeChatTurnDiffs(
+      merged.messages,
+      merged.turnKeys,
+      undefined,
+      partialTurnKey,
+      fileKey
+    )
+    if (artifacts && fileKey) {
+      for (const [turn, files] of artifacts) {
+        result.set(turn, withArtifacts(result.get(turn), files, fileKey))
+      }
+    }
+    return result
+  }, [artifacts, fileKey, messages, partialTurnKey, subagentRows, turnKeys])
 }

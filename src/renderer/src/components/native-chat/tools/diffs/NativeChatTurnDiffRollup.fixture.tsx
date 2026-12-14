@@ -1,3 +1,8 @@
+import { NativeChatFileOpenContext } from '../../links/actions/native-chat-link-click-context'
+import {
+  changedArtifacts,
+  withArtifacts
+} from '../../../../../../shared/native-chat/tools/native-chat-artifacts'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatTurnDiffRollup } from './NativeChatTurnDiffRollup'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
@@ -61,6 +66,33 @@ const diff = nativeChatTurnDiffs(
 export const settled = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />
+})
+const fixtureOpener = {
+  worktreeId: 'fixture',
+  worktreePath: '/repo',
+  resolvePath: () => null,
+  destinationFor: () => 'editor' as const,
+  open: () => {}
+}
+export const generated = defineFixture({
+  width: 560,
+  render: () => (
+    <NativeChatFileOpenContext.Provider value={fixtureOpener}>
+      <NativeChatTurnDiffRollup
+        diff={withArtifacts(
+          diff,
+          changedArtifacts(
+            new Map(),
+            new Map([
+              ['/repo/charts/plot.png', { size: 12345, mtime: 1 }],
+              ['/repo/report.docx', { size: 19870, mtime: 1 }]
+            ])
+          ),
+          (path) => path
+        )}
+      />
+    </NativeChatFileOpenContext.Provider>
+  )
 })
 export const opened = defineFixture({
   width: 560,

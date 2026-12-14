@@ -24,7 +24,21 @@ export type NativeChatTurnDiffEdit = {
   order: number
 }
 
+export type NativeChatArtifact = {
+  contentKind: 'bytes'
+  path: string
+  size: number
+  edits: []
+  target: null
+  added: 0
+  removed: 0
+  truncated: false
+  deleted: false
+}
+
 export type NativeChatTurnDiffFile = {
+  contentKind?: 'text'
+  size?: never
   path: string
   added: number
   removed: number
@@ -36,7 +50,7 @@ export type NativeChatTurnDiffFile = {
 }
 
 export type NativeChatTurnDiff = {
-  files: NativeChatTurnDiffFile[]
+  files: (NativeChatTurnDiffFile | NativeChatArtifact)[]
   added: number
   removed: number
   truncated: boolean
@@ -149,6 +163,8 @@ export function sameNativeChatTurnDiff(
         const other = right.files[index]!
         return (
           file.path === other.path &&
+          file.contentKind === other.contentKind &&
+          file.size === other.size &&
           file.added === other.added &&
           file.removed === other.removed &&
           file.truncated === other.truncated &&
