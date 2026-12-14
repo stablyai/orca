@@ -3,6 +3,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AutomationConnectorEventTrigger } from '../../../../shared/automation-event-triggers'
 import type { AutomationGoogleTrigger } from '../../../../shared/automation-google-triggers'
+import type { AutomationFleetTrigger } from '../../../../shared/automation-fleet-triggers'
 import { isConnectorWorkspaceRef, isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
@@ -206,6 +207,28 @@ export function exceptPhrase(rule: Rule): string | null {
       })
     )
   })
+}
+
+/** "on build-box-1", "in pool ci-pool": where a fleet rule listens. */
+export function fleetTriggerPhrases(
+  rule: Pick<AutomationFleetTrigger, 'hosts' | 'pools'>
+): string[] {
+  return [
+    ...(rule.hosts?.length
+      ? [
+          translate('bots.automations.fleet.hosts', 'on {{hosts}}', {
+            hosts: rule.hosts.join(', ')
+          })
+        ]
+      : []),
+    ...(rule.pools?.length
+      ? [
+          translate('bots.automations.fleet.pools', 'in pool {{pools}}', {
+            pools: rule.pools.join(', ')
+          })
+        ]
+      : [])
+  ]
 }
 
 /** A Gmail or Calendar rule's filters: "from sam@x.com", "subject containing “invoice”", "10 min before". */

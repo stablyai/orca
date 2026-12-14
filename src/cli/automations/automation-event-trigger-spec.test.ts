@@ -46,6 +46,24 @@ describe('--on trigger specs', () => {
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(spaced))).toEqual(spaced)
   })
 
+  it('reads a fleet rule with its hosts and pools, and formats it back', () => {
+    const rule = parseAutomationEventTrigger(
+      'fleet.host_offline host=build-box-2,build-box-1 pool=ci-pool'
+    )
+    expect(rule).toMatchObject({
+      source: 'fleet',
+      event: 'host_offline',
+      hosts: ['build-box-1', 'build-box-2'],
+      pools: ['ci-pool']
+    })
+    expect(formatAutomationEventTrigger(rule)).toBe(
+      'fleet.host_offline host=build-box-1,build-box-2 pool=ci-pool'
+    )
+    expect(() => parseAutomationEventTrigger('fleet.pipeline_finished host=build-box-1')).toThrow(
+      'takes no host='
+    )
+  })
+
   it('says "1 minute" for a calendar rule one minute before an event', () => {
     const describeBefore = (before: number) =>
       describeAutomationEventTrigger(

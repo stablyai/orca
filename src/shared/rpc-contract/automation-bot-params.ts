@@ -107,6 +107,16 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             minutesBefore: z.number().int().nonnegative()
           })
           .strict(),
+        // Checked on the fleet's coordinator only; the store checks which events take a filter.
+        z
+          .object({
+            id: FilterText,
+            source: z.literal('fleet'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.fleet),
+            hosts: z.array(FilterText).optional(),
+            pools: z.array(FilterText).optional()
+          })
+          .strict(),
         // id '' and rev 0 ask the host to make the hook; the store checks paths and sizes.
         z
           .object({

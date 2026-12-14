@@ -57,7 +57,8 @@ export function leaseEventToFleet(event: FederationLeaseEvent): FleetEventInput 
   }
 }
 
-function hostName(db: OrchestrationDb, environmentId: string | null): string | null {
+/** A host's fleet name, also after it left or was removed. */
+export function hostName(db: OrchestrationDb, environmentId: string | null): string | null {
   if (environmentId === null) {
     return null
   }

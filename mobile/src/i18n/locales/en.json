@@ -6649,7 +6649,19 @@
       "githubFallback": "On a GitHub event",
       "linearFallback": "On a Linear event",
       "webhookFallback": "When its webhook is called",
-      "anyFallback": "On an event"
+      "anyFallback": "On an event",
+      "fleet": {
+        "workerFinished": "When a fleet worker finishes",
+        "workerFailed": "When a fleet worker fails",
+        "workerStuck": "When a fleet worker gets stuck",
+        "hostOffline": "When a fleet host goes offline",
+        "hostBack": "When a fleet host is back online",
+        "poolFull": "When a fleet pool is full",
+        "pipelineFinished": "When a pipeline finishes",
+        "hosts": "on {{hosts}}",
+        "pools": "in pool {{pools}}"
+      },
+      "fleetFallback": "On a fleet event"
     },
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {

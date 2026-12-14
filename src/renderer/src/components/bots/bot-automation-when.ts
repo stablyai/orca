@@ -6,7 +6,7 @@ import {
   type AutomationEventTrigger
 } from '../../../../shared/automation-event-triggers'
 import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
-import { placesPhrase, subjectPhrase } from './bot-automation-event-places'
+import { fleetTriggerPhrases, placesPhrase, subjectPhrase } from './bot-automation-event-places'
 import type {
   BotAutomationFacts,
   BotAutomationTrigger
@@ -24,6 +24,7 @@ function isConnectorTriggerFacts(trigger: BotAutomationTrigger): trigger is Conn
 type SlackTrigger = Extract<AutomationEventTrigger, { source: 'slack' }>
 type GitHubTrigger = Extract<AutomationEventTrigger, { source: 'github' }>
 type LinearTrigger = Extract<AutomationEventTrigger, { source: 'linear' }>
+type FleetTrigger = Extract<AutomationEventTrigger, { source: 'fleet' }>
 
 function slackLabel(event: SlackTrigger['event']): string {
   switch (event) {
@@ -102,6 +103,25 @@ function linearLabel(event: LinearTrigger['event']): string {
   }
 }
 
+function fleetLabel(event: FleetTrigger['event']): string {
+  switch (event) {
+    case 'worker_finished':
+      return translate('bots.automations.on.fleetWorkerFinished', 'When a fleet worker finishes')
+    case 'worker_failed':
+      return translate('bots.automations.on.fleetWorkerFailed', 'When a fleet worker fails')
+    case 'worker_stuck':
+      return translate('bots.automations.on.fleetWorkerStuck', 'When a fleet worker gets stuck')
+    case 'host_offline':
+      return translate('bots.automations.on.fleetHostOffline', 'When a fleet host goes offline')
+    case 'host_back':
+      return translate('bots.automations.on.fleetHostBack', 'When a fleet host is back online')
+    case 'pool_full':
+      return translate('bots.automations.on.fleetPoolFull', 'When a fleet pool is full')
+    case 'pipeline_finished':
+      return translate('bots.automations.on.fleetPipelineFinished', 'When a pipeline finishes')
+  }
+}
+
 export function eventLabel(trigger: AutomationEventKind): string {
   switch (trigger.source) {
     case 'slack':
@@ -116,6 +136,8 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return translate('bots.automations.on.gmailNewEmail', 'On a new email')
     case 'calendar':
       return translate('bots.automations.on.calendarStartingSoon', 'Before a meeting starts')
+    case 'fleet':
+      return fleetLabel(trigger.event)
   }
 }
 
@@ -123,7 +145,9 @@ export function eventLabel(trigger: AutomationEventKind): string {
 function eventWithPlace(trigger: BotAutomationTrigger): string {
   const place = isConnectorTriggerFacts(trigger)
     ? (subjectPhrase(trigger) ?? placesPhrase(trigger))
-    : null
+    : trigger.source === 'fleet'
+      ? fleetTriggerPhrases(trigger).join(' ') || null
+      : null
   return place ? `${eventLabel(trigger)} ${place}` : eventLabel(trigger)
 }
 

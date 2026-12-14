@@ -142,7 +142,9 @@ export const storedAutomationSaved = {
             event: z.string(),
             in: z.array(z.string()).optional(),
             subject: text,
-            names: z.record(z.string(), z.string()).optional()
+            names: z.record(z.string(), z.string()).optional(),
+            hosts: z.array(z.string()).optional(),
+            pools: z.array(z.string()).optional()
           })
         )
         .optional(),

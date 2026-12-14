@@ -24768,6 +24768,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "Calendar",
+        "fleet": "Fleet",
         "instructions": "Instructions",
         "event": "Event",
         "startError": "Error",
@@ -24850,7 +24851,16 @@
           "calendar": {
             "starting_soon": "Meeting starting soon"
           },
-          "other": "Event"
+          "other": "Event",
+          "fleet": {
+            "worker_finished": "Worker finished",
+            "worker_failed": "Worker failed",
+            "worker_stuck": "Worker stuck",
+            "host_offline": "Host offline",
+            "host_back": "Host back online",
+            "pool_full": "Pool full",
+            "pipeline_finished": "Pipeline finished"
+          }
         },
         "afterThirtyDays": "After 30 days",
         "cancel": "Cancel",
@@ -31461,7 +31471,14 @@
         "linearIssueMoved": "When a Linear issue moves",
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
-        "calendarStartingSoon": "Before a meeting starts"
+        "calendarStartingSoon": "Before a meeting starts",
+        "fleetWorkerFinished": "When a fleet worker finishes",
+        "fleetWorkerFailed": "When a fleet worker fails",
+        "fleetWorkerStuck": "When a fleet worker gets stuck",
+        "fleetHostOffline": "When a fleet host goes offline",
+        "fleetHostBack": "When a fleet host is back online",
+        "fleetPoolFull": "When a fleet pool is full",
+        "fleetPipelineFinished": "When a pipeline finishes"
       },
       "google": {
         "minutesBefore": "{{count}} min before",
@@ -31486,7 +31503,11 @@
       "nextAt": "next {{time}}",
       "deleting": "Deleting…",
       "deleteFailed": "Couldn’t delete {{name}}",
-      "deleteDescription": "Delete <name/> and its run history."
+      "deleteDescription": "Delete <name/> and its run history.",
+      "fleet": {
+        "hosts": "on {{hosts}}",
+        "pools": "in pool {{pools}}"
+      }
     },
     "access": {
       "thisComputer": "this computer",

@@ -26,3 +26,31 @@ export function noteWorkerSettled(dispatchId: string): void {
     }
   })
 }
+
+/** How a Dispatch here, or one a fleet host owns for this Orca, ended. */
+export type DispatchSettlement = { dispatchId: string; outcome: 'succeeded' | 'failed' }
+
+type DispatchObserver = (settled: DispatchSettlement) => void
+
+const dispatchObservers = new Set<DispatchObserver>()
+
+export function onDispatchSettled(observer: DispatchObserver): () => void {
+  dispatchObservers.add(observer)
+  return () => dispatchObservers.delete(observer)
+}
+
+/** Called once a Dispatch's settled state is written; observers run after the write's transaction. */
+export function noteDispatchSettled(settled: DispatchSettlement): void {
+  if (dispatchObservers.size === 0) {
+    return
+  }
+  setImmediate(() => {
+    for (const observer of dispatchObservers) {
+      try {
+        observer(settled)
+      } catch (error) {
+        console.warn('[orchestration] a dispatch settle observer failed', settled.dispatchId, error)
+      }
+    }
+  })
+}

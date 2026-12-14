@@ -4,7 +4,7 @@ import { workerDockSourcesFor } from './worker-dock-source-presence'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
-import { noteWorkerSettled } from './worker-dispatch/worker-settle-observers'
+import { noteDispatchSettled, noteWorkerSettled } from './worker-dispatch/worker-settle-observers'
 
 const WORKER_FINAL_STATES: ReadonlySet<string> = new Set([
   'succeeded',
@@ -213,6 +213,16 @@ export function transitionLifecycleWithDb(
     if (WORKER_FINAL_STATES.has(params.to)) {
       noteWorkerSettled(params.id)
     }
+  }
+  if (
+    params.entity === 'dispatch' &&
+    !SETTLED_DISPATCH_STATES.has(current.state) &&
+    SETTLED_DISPATCH_STATES.has(params.to)
+  ) {
+    noteDispatchSettled({
+      dispatchId: params.id,
+      outcome: params.to === 'completed' ? 'succeeded' : 'failed'
+    })
   }
   // A peer Run's change is queued home by trigger in this statement.
   notifyPeerMailQueued(db)

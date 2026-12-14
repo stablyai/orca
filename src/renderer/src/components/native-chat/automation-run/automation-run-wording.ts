@@ -24,6 +24,7 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   webhook: 'components.native-chat.automationRun.webhook',
   gmail: 'components.native-chat.automationRun.gmail',
   calendar: 'components.native-chat.automationRun.calendar',
+  fleet: 'components.native-chat.automationRun.fleet',
   instructions: 'components.native-chat.automationRun.instructions',
   event: 'components.native-chat.automationRun.event',
   startError: 'components.native-chat.automationRun.startError',
@@ -118,6 +119,14 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.linear.issue_moved': 'components.native-chat.automationRun.what.linear.issue_moved',
   'what.gmail.new_email': 'components.native-chat.automationRun.what.gmail.new_email',
   'what.calendar.starting_soon': 'components.native-chat.automationRun.what.calendar.starting_soon',
+  'what.fleet.worker_finished': 'components.native-chat.automationRun.what.fleet.worker_finished',
+  'what.fleet.worker_failed': 'components.native-chat.automationRun.what.fleet.worker_failed',
+  'what.fleet.worker_stuck': 'components.native-chat.automationRun.what.fleet.worker_stuck',
+  'what.fleet.host_offline': 'components.native-chat.automationRun.what.fleet.host_offline',
+  'what.fleet.host_back': 'components.native-chat.automationRun.what.fleet.host_back',
+  'what.fleet.pool_full': 'components.native-chat.automationRun.what.fleet.pool_full',
+  'what.fleet.pipeline_finished':
+    'components.native-chat.automationRun.what.fleet.pipeline_finished',
   'what.other': 'components.native-chat.automationRun.what.other'
 }
 

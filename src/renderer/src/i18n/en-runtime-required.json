@@ -2320,6 +2320,7 @@
         "factsAt": "{{facts}} · {{time}}",
         "finished": "Finished",
         "firstCall": "First call",
+        "fleet": "Fleet",
         "github": "GitHub",
         "gmail": "Gmail",
         "happened": "Happened",
@@ -2368,6 +2369,15 @@
         "what": {
           "calendar": {
             "starting_soon": "Meeting starting soon"
+          },
+          "fleet": {
+            "host_back": "Host back online",
+            "host_offline": "Host offline",
+            "pipeline_finished": "Pipeline finished",
+            "pool_full": "Pool full",
+            "worker_failed": "Worker failed",
+            "worker_finished": "Worker finished",
+            "worker_stuck": "Worker stuck"
           },
           "github": {
             "assigned": "Assigned",

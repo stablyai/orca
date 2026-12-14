@@ -22,7 +22,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import type { PhoneBot } from '../bots/host-bots-operations'
-import { eventLabel } from '../bots/mobile-bot-sheet-copy'
+import { eventLine } from '../bots/mobile-bot-sheet-copy'
 import { readBotAgentChoices } from '../bots/new-bot-host-reads'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationShowRead, automationUpdateWrite } from './automation-operations'
@@ -358,7 +358,7 @@ export function BotAutomationEditor(props: {
                 ...events.map((trigger) => (
                   <ListRow
                     key={trigger.id}
-                    title={eventLabel(trigger, t)}
+                    title={eventLine(trigger, t)}
                     wrapTitle
                     leading={<Zap size={17} color={colors.statusAmber} strokeWidth={1.8} />}
                   />

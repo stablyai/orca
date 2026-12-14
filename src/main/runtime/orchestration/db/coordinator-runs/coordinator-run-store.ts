@@ -3,6 +3,31 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { everyColumnOf } from '../row-column-lists'
 
+type FinishedObserver = (run: CoordinatorRun) => void
+
+const finishedObservers = new Set<FinishedObserver>()
+
+/** Each Run that reaches completed or failed, once, after its write; it may re-read the row. */
+export function onCoordinatorRunFinished(observer: FinishedObserver): () => void {
+  finishedObservers.add(observer)
+  return () => finishedObservers.delete(observer)
+}
+
+function noteFinished(run: CoordinatorRun): void {
+  if (finishedObservers.size === 0) {
+    return
+  }
+  setImmediate(() => {
+    for (const observer of finishedObservers) {
+      try {
+        observer(run)
+      } catch (error) {
+        console.warn('[orchestration] a run finish observer failed', run.id, error)
+      }
+    }
+  })
+}
+
 export type CoordinatorRun = {
   id: string
   spec: string
@@ -62,14 +87,19 @@ export function updateCoordinatorRun(
   id: string,
   status: CoordinatorStatus
 ): CoordinatorRun | undefined {
-  const completedAt =
-    status === 'completed' || status === 'failed' ? new Date().toISOString() : null
+  const finished = status === 'completed' || status === 'failed'
+  const completedAt = finished ? new Date().toISOString() : null
+  const before = finished ? this.getCoordinatorRun(id)?.status : undefined
   this.db
     .prepare(
       'UPDATE coordinator_runs SET status = ?, completed_at = COALESCE(?, completed_at) WHERE id = ?'
     )
     .run(status, completedAt, id)
-  return this.getCoordinatorRun(id)
+  const run = this.getCoordinatorRun(id)
+  if (run && finished && before !== 'completed' && before !== 'failed') {
+    noteFinished(run)
+  }
+  return run
 }
 
 export function getActiveCoordinatorRun(this: OrchestrationDb): CoordinatorRun | undefined {

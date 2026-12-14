@@ -36,6 +36,7 @@ import { installGatewayClientMaterial } from '../../credential-gateway/credentia
 import { gatewayClientMaterial } from '../../runtime/orchestration/hosts/credential-gateway/gateway-client-store'
 import { drainingHostIds } from '../../runtime/orchestration/db/hosts/host-drain-store'
 import { installFleetEventRecorder } from '../../runtime/orchestration/fleet-dashboard/fleet-event-recorder'
+import { installFleetTriggerSightings } from '../../automations/fleet/fleet-trigger-sightings'
 import { installMemberArchiveCheck } from '../../runtime/orchestration/hosts/pools/host-pool-admin'
 import { readHostTaskRepo } from '../../runtime/orchestration/db/hosts/host-repo-store'
 import { getRemoteDispatch } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
@@ -102,6 +103,8 @@ export function wireFleetPieces(runtime: OrcaRuntimeService): void {
   )
   // The Fleet dashboard's log listens to liveness, moves, pools and placement; drains carry on.
   installFleetEventRecorder(runtime)
+  // Fleet automation rules hear the same liveness, placement and settled work, dashboard on or off.
+  installFleetTriggerSightings(runtime)
   resumeDrainsAfterRestart(runtime)
   // A pool member is destroyed only once its live work's newest turn is saved here.
   installMemberArchiveCheck((environmentId) => memberWorkArchived(runtime, environmentId))
