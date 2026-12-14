@@ -32,10 +32,16 @@ export function keptClaudeAgentAccountRecipe(
   return receipt.recipe
 }
 
+/** The account home a kept agent's recipe runs in; null without one. */
+export function keptAgentHome(
+  recipe: ClaudeAccountRecipe | null
+): LegacyAgentSessionAccountHome | null {
+  return recipe ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, recipe.home) : null
+}
+
 /** The home of keptClaudeAgentAccountRecipe. */
 export function keptClaudeAgentAccountHome(
   record: AgentSessionRecord
 ): LegacyAgentSessionAccountHome | null {
-  const recipe = keptClaudeAgentAccountRecipe(record)
-  return recipe ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, recipe.home) : null
+  return keptAgentHome(keptClaudeAgentAccountRecipe(record))
 }
