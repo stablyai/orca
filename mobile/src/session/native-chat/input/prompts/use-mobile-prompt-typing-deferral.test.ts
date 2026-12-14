@@ -265,7 +265,8 @@ it('defers group room prompts while a photo attachment or dictation is active wi
         },
         respondPermission: async () => true,
         respondQuestion: async () => true,
-        cancelPrompt: async () => true
+        cancelPrompt: async () => true,
+        workerApprovals: { open: [], answer: async () => false }
       }
     ]
   ])

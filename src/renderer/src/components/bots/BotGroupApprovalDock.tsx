@@ -9,6 +9,8 @@ import { useStructuredPromptResponseHold } from '../native-chat/prompts/use-stru
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { useBots } from '@/lib/bot-catalog'
+import { botTarget } from '@/lib/bot-hosts'
+import { NativeChatWorkerApprovalStack } from '../native-chat/worker-approvals/NativeChatWorkerApprovals'
 import {
   Select,
   SelectContent,
@@ -19,10 +21,12 @@ import {
 
 export function BotGroupApprovalDock({
   group,
-  sessions
+  sessions,
+  isVisible
 }: {
   group: Pick<BotGroup, 'hostId' | 'members'>
   sessions: ReadonlyMap<string, BotGroupSession>
+  isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const bots = useBots()
@@ -35,7 +39,17 @@ export function BotGroupApprovalDock({
   const member = waiting.find((member) => member.botId === selected) ?? waiting[0]
   const session = member && sessions.get(member.sessionId)
   if (!member || !session) {
-    return null
+    // Every room (including each thread) has its own member sessions. Read those mailboxes only.
+    const approvals = members.flatMap(
+      ({ sessionId }) => sessions.get(sessionId)?.workerApprovals ?? []
+    )
+    return (
+      <NativeChatWorkerApprovalStack
+        approvals={approvals}
+        target={botTarget(group)}
+        isVisible={isVisible}
+      />
+    )
   }
   return (
     <div

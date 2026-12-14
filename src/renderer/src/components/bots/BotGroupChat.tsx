@@ -384,7 +384,7 @@ export function BotGroupChat({
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
-          {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+          {found ? <BotGroupApprovalDock {...{ group: found, sessions, isVisible }} /> : null}
           <NativeChatComposer
             ref={composerRef}
             terminalTabId={tabId}
