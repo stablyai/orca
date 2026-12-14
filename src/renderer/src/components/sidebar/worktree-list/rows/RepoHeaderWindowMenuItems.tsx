@@ -23,11 +23,11 @@ import {
 } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
-  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
   currentWindowKey,
   fetchWindowMoveDestinations,
   focusWindowByKey,
+  getImmediateSingleWindowMoveDestinations,
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 
@@ -36,6 +36,25 @@ export type ResolvedProjectWindowEntry = {
   readonly repoId: string
   readonly claim: ProjectWindowClaim
   readonly resolved: WindowMoveDestinationsResult
+}
+
+export function getImmediateProjectHeaderWindowEntries(
+  repo: Repo,
+  hostRepos?: ReadonlyMap<string, Repo>
+): readonly ResolvedProjectWindowEntry[] | null {
+  const candidates: readonly Repo[] =
+    hostRepos && hostRepos.size > 1 ? [...hostRepos.values()] : [repo]
+  const entries: ResolvedProjectWindowEntry[] = []
+  for (const hostRepo of candidates) {
+    const hostId = getRepoExecutionHostId(hostRepo)
+    const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
+    const resolved = getImmediateSingleWindowMoveDestinations(claim)
+    if (!resolved) {
+      return null
+    }
+    entries.push({ hostId, repoId: hostRepo.id, claim, resolved })
+  }
+  return entries
 }
 
 export async function fetchProjectHeaderWindowEntries(
@@ -48,9 +67,7 @@ export async function fetchProjectHeaderWindowEntries(
     candidates.map(async (hostRepo) => {
       const hostId = getRepoExecutionHostId(hostRepo)
       const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-      const resolved = await fetchWindowMoveDestinations(claim, {
-        timeoutMs: MENU_WINDOW_DESTINATIONS_TIMEOUT_MS
-      })
+      const resolved = await fetchWindowMoveDestinations(claim)
       return resolved ? { hostId, repoId: hostRepo.id, claim, resolved } : null
     })
   )

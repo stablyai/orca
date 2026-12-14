@@ -22,6 +22,7 @@ import {
 } from './header-event-guards'
 import {
   fetchProjectHeaderWindowEntries,
+  getImmediateProjectHeaderWindowEntries,
   type ResolvedProjectWindowEntry
 } from './RepoHeaderWindowMenuItems'
 
@@ -84,14 +85,19 @@ export function RepoHeaderMenuScope({
       }
       const requestId = openRequestIdRef.current + 1
       openRequestIdRef.current = requestId
+      const immediate = getImmediateProjectHeaderWindowEntries(repo, hostRepos)
+      setResolvedWindowEntries(immediate)
+      setAnchorPoint(point)
+      setOpen(true)
+      if (immediate !== null) {
+        return
+      }
       void fetchProjectHeaderWindowEntries(repo, hostRepos)
         .then((entries) => {
           if (openRequestIdRef.current !== requestId) {
             return
           }
           setResolvedWindowEntries(entries)
-          setAnchorPoint(point)
-          setOpen(true)
         })
         .catch((error: unknown) => {
           if (openRequestIdRef.current !== requestId) {
@@ -102,9 +108,6 @@ export function RepoHeaderMenuScope({
               ? error.message
               : t('sidebar.windowMenu.destinationsFailed', 'Could not load window actions.')
           )
-          setResolvedWindowEntries(null)
-          setAnchorPoint(point)
-          setOpen(true)
         })
     },
     [hostRepos, repo, t]
@@ -219,21 +222,20 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
     }
     const requestId = localRequestIdRef.current + 1
     localRequestIdRef.current = requestId
+    const immediate = getImmediateProjectHeaderWindowEntries(repo, hostRepos)
+    setLocalResolved(immediate)
+    setLocalOpen(true)
+    if (immediate !== null) {
+      return
+    }
     void fetchProjectHeaderWindowEntries(repo, hostRepos)
       .then((entries) => {
         if (localRequestIdRef.current !== requestId) {
           return
         }
         setLocalResolved(entries)
-        setLocalOpen(true)
       })
-      .catch(() => {
-        if (localRequestIdRef.current !== requestId) {
-          return
-        }
-        setLocalResolved(null)
-        setLocalOpen(true)
-      })
+      .catch(() => {})
   }
 
   const open = scope ? scope.buttonMenuOpen : localOpen

@@ -101,6 +101,58 @@ export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalog
   return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
 }
 
+export function findCatalogWorkspaceRow(
+  deps: RuntimeWindowOwnershipCatalogDeps,
+  hostId: ExecutionHostId,
+  workspaceKey: string
+): Worktree | undefined {
+  const identity = workspaceIdentityOf(hostId, workspaceKey)
+  const pending = deps.getPendingCreatedWorktrees?.().get(identity)
+  const localWorktrees =
+    deps.getWorkspaceRows()?.resolvedWorktrees() ?? deps.getCachedResolvedWorktrees() ?? []
+
+  for (const wt of localWorktrees) {
+    if (wt.id !== workspaceKey || rowHostOf(wt.hostId) !== hostId) {
+      continue
+    }
+    // Scan rows stay authoritative once they carry the fresh instanceId; only supersede when a stale scan predates a re-create (Decision 5).
+    if (pending && pending.instanceId !== undefined && wt.instanceId !== pending.instanceId) {
+      return pending
+    }
+    return wt.hostId === hostId ? wt : { ...wt, hostId }
+  }
+
+  if (pending && pending.id === workspaceKey && rowHostOf(pending.hostId) === hostId) {
+    return pending
+  }
+
+  const parsedScope = parseWorkspaceKey(workspaceKey)
+  if (parsedScope?.type === 'folder') {
+    for (const folder of deps.getStore()?.getFolderWorkspaces?.() ?? []) {
+      if (
+        folder.id === parsedScope.folderWorkspaceId &&
+        rowHostOf(folder.executionHostId) === hostId
+      ) {
+        return folderWorkspaceToWorktree(folder)
+      }
+    }
+  }
+
+  const pairedSnapshot = deps.getPairedServerRows()?.peekSnapshot()
+  for (const server of pairedSnapshot?.servers ?? []) {
+    if (normalizeExecutionHostId(server.hostId) !== hostId) {
+      continue
+    }
+    for (const row of server.rows) {
+      if (row.worktreeId === workspaceKey) {
+        return worktreeFromPairedOwnershipRow(hostId, row)
+      }
+    }
+  }
+
+  return undefined
+}
+
 export function indexCatalogRowsByIdentity(
   rows: readonly Worktree[]
 ): Map<WorkspaceIdentity, Worktree> {

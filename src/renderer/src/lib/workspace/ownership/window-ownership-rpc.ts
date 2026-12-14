@@ -1,7 +1,11 @@
-import type {
-  WindowClaim,
-  WindowOwnershipSnapshot
+import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowClaim,
+  type WindowOwnershipSnapshot
 } from '../../../../../shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { isValidOwnershipSnapshot } from './window-ownership-snapshot-queries'
 import type {
   ClaimResult,
@@ -14,6 +18,47 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export const MENU_WINDOW_DESTINATIONS_TIMEOUT_MS = 250
+
+/** Fast path when only Main is open and the item cannot be a bot home or folder project group. */
+export function resolveImmediateSingleWindowMoveDestinations(
+  item: WindowClaim,
+  snapshot: WindowOwnershipSnapshot,
+  options: { readonly hydrated: boolean; readonly isMainWindow: boolean }
+): WindowMoveDestinationsResult | null {
+  if (
+    typeof window === 'undefined' ||
+    !window.api?.runtime?.call ||
+    !options.hydrated ||
+    !options.isMainWindow ||
+    snapshot.claims.length > 0
+  ) {
+    return null
+  }
+  if (item.kind === 'workspace') {
+    if (
+      item.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID ||
+      parseWorkspaceKey(item.workspaceKey)?.type === 'folder'
+    ) {
+      return null
+    }
+    return {
+      currentOwnerWindowKey: MAIN_WINDOW_KEY,
+      canOpenInNewWindow: true,
+      destinations: []
+    }
+  }
+  if (item.kind === 'project') {
+    if (projectGroupIdFromRepoId(item.repoId) !== null) {
+      return null
+    }
+    return {
+      currentOwnerWindowKey: MAIN_WINDOW_KEY,
+      canOpenInNewWindow: true,
+      destinations: []
+    }
+  }
+  return null
+}
 
 export async function fetchWindowMoveDestinations(
   item: WindowClaim,

@@ -12,6 +12,7 @@ import {
   type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
+import type { WindowMoveDestinationsResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   canHidePoppedOut,
   currentWindowKey,
@@ -38,7 +39,10 @@ import {
   workspaceRefForRenderer
 } from './window-ownership-snapshot-queries'
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
-import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
+import {
+  attachWindowOwnershipClientSync,
+  resolveImmediateSingleWindowMoveDestinations
+} from './window-ownership-rpc'
 
 export {
   canHidePoppedOut,
@@ -197,6 +201,14 @@ export const primaryClaimForCurrentWindow = (
 export function hasWindowOwnershipSnapshotHydrated(): boolean {
   return ownershipSnapshotHydrated
 }
+
+export const getImmediateSingleWindowMoveDestinations = (
+  item: WindowClaim
+): WindowMoveDestinationsResult | null =>
+  resolveImmediateSingleWindowMoveDestinations(item, currentSnapshot, {
+    hydrated: ownershipSnapshotHydrated,
+    isMainWindow: isMainWindow()
+  })
 
 export function setWindowOwnershipSnapshot(
   snapshot: WindowOwnershipSnapshot,
