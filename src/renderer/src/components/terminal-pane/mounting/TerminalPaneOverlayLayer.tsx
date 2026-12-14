@@ -18,6 +18,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalOverlayAssignment = {
   unifiedTabId: string
@@ -80,8 +81,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
       }
     })
   )
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const consumeSuppressedPtyExit = useAppStore((state) => state.consumeSuppressedPtyExit)
+  const focusGroup = appStoreActions.focusGroup
+  const consumeSuppressedPtyExit = appStoreActions.consumeSuppressedPtyExit
 
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 

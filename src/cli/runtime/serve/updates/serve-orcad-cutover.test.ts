@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
@@ -19,9 +18,12 @@ import type { ServeChildExit } from './serve-orcad-pending-intent'
 import {
   ACTIVE,
   alive,
+  BUILD_HASH,
   CANDIDATE,
   children,
   createCandidateProfile,
+  FAKE_LAUNCHER,
+  FAKE_SERVER,
   HOST,
   PROFILE_MEMBER,
   recordingTransport,
@@ -46,64 +48,28 @@ vi.mock('../../../../main/managed-server/orcad-serve-update-runtime', async (ori
   }
 })
 
-const BUILD_HASH = 'feedfacefeedface'
 const INCUMBENT_PID = 2 ** 22 + 4242
 /** Every host command of a settlement runs under the fence; one after it is work the supervisor waits on. */
 const FENCED_COMMAND = '.orca-fence-owner'
 const CLEAN_EXIT: ServeChildExit = { pid: INCUMBENT_PID, code: 0, signal: null }
-
-/** A real server stand-in: takes the profile only when armed, reports health, records what the record said when told to serve, and like a real candidate leaves its lock behind unless it committed. */
-const FAKE_SERVER = `
-const fs = require('node:fs'); const { join } = require('node:path');
-const txn = process.env.ORCA_SERVE_CANDIDATE_TXN, root = process.env.ORCA_USER_DATA;
-const mode = process.env.FAKE_CANDIDATE, lock = join(root, 'orcad.lock');
-const send = (body) => process.send({ type: 'orca:serve-supervisor', txn, ...body });
-let committed = false;
-const leave = () => { if (committed) { try { fs.rmSync(lock) } catch {} } process.exit(0) };
-process.on('disconnect', leave); process.on('SIGTERM', leave);
-setInterval(() => {}, 1000);
-const whenUnstalled = (run) => { const armed = join(root, 'candidate-armed'); fs.writeFileSync(armed, '');
-  const poll = setInterval(() => { if (!fs.existsSync(armed)) { clearInterval(poll); run() } }, 20) };
-// Like a real candidate, it is admitted to the profile only once the supervisor's reservation has ended.
-const whenAdmitted = (run) => { const reserved = join(fs.realpathSync(root), '.profile-state-access', 'maintenance');
-  const until = Date.now() + 5000; const poll = setInterval(() => {
-    if (!fs.existsSync(reserved) || fs.readdirSync(reserved).length === 0) { clearInterval(poll); run() }
-    else if (Date.now() > until) process.exit(9) }, 20) };
-process.on('message', (m) => {
-  if (m.txn !== txn) return;
-  if (m.kind === 'arm' && mode === 'stalls-before-lock' && !m.unstalled) return whenUnstalled(() => process.emit('message', { ...m, unstalled: true }));
-  if (m.kind === 'arm') {
-    if (mode === 'loses-profile') process.exit(1);
-    const journal = JSON.parse(fs.readFileSync(join(root, '.orca-remote', '.orcad-activation-transaction', 'transaction.json'), 'utf8'));
-    fs.writeFileSync(lock, JSON.stringify({ ...journal.candidateProcess, identity: 'tester', version: '${CANDIDATE}',
-      acquiredAt: '2026-12-01T00:00:00.000Z', nonce: 'candidate-lock' }));
-    if (!m.admitted) return whenAdmitted(() => process.emit('message', { ...m, unstalled: true, admitted: true }));
-    if (mode === 'changes-state' || mode === 'loses-snapshot') fs.writeFileSync(join(root, 'orca-data.json'), '{"state":"candidate"}\\n');
-    if (mode === 'loses-snapshot') { const snaps = join(root, '.orca-remote', 'orcad-state-snapshots');
-      for (const dir of fs.readdirSync(snaps)) fs.rmSync(join(snaps, dir, 'state.tar'), { force: true }); }
-    if (mode === 'never-binds') return;
-    if (mode === 'crashes-before-bound') { fs.rmSync(lock); process.exit(7); }
-    const daemon = mode === 'healthy' || mode === 'stalls-before-lock' ? 'live' : 'absent';
-    send({ kind: 'bound', bound: { pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
-      health: { buildHash: '${BUILD_HASH}', buildVersion: '${CANDIDATE}', terminalDaemon: { state: daemon,
-        ownsFreshSessions: true, selfTest: { ok: true, coverage: 'pty-spawn', verdict: 'healthy', durationMs: 1 } } } } });
-  }
-  if (m.kind === 'commit') committed = true;
-  if (m.kind === 'commit') fs.copyFileSync(join(root, '.orca-remote', 'orcad-active.json'), join(root, 'record-when-serving'));
-});
-`
-/** Like the real launcher: loads the server entry only while it matches the digest built into the launcher. */
-const FAKE_LAUNCHER = `
-const { createHash } = require('node:crypto'); const { readFileSync } = require('node:fs');
-const server = require('node:path').join(__dirname, 'orcad-server.js');
-if (createHash('sha256').update(readFileSync(server)).digest('hex') !== '${createHash('sha256').update(FAKE_SERVER).digest('hex')}') process.exit(78);
-require(server);
-`
 afterEach(() => resetSupervisedServeStop())
 
-async function createCutoverProfile(options: { fromBase?: boolean; from?: string } = {}) {
+async function createCutoverProfile(
+  options: {
+    fromBase?: boolean
+    from?: string
+    baseAppVersion?: string
+    candidateAppVersion?: string
+  } = {}
+) {
   const profile = await createCandidateProfile()
   const { paths } = profile
+  if (options.baseAppVersion) {
+    await writeFile(
+      join(profile.appRoot, 'VERSION'),
+      `orca ${options.baseAppVersion}\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n`
+    )
+  }
   await writeFile(join(profile.candidateDir, 'orcad-server.js'), FAKE_SERVER)
   await writeFile(join(profile.candidateDir, 'orcad.js'), FAKE_LAUNCHER)
   if (options.fromBase) {
@@ -115,9 +81,10 @@ async function createCutoverProfile(options: { fromBase?: boolean; from?: string
       JSON.stringify({
         schemaVersion: 1,
         candidateVersion: CANDIDATE,
-        candidateAppVersion: '1.4.301',
+        candidateAppVersion: options.candidateAppVersion ?? '1.4.301',
         buildHash: BUILD_HASH,
-        fromVersion: options.from ?? (options.fromBase ? '1.4.290' : '1.4.300'),
+        fromVersion:
+          options.from ?? (options.fromBase ? (options.baseAppVersion ?? '1.4.290') : '1.4.300'),
         requestedAt: '2026-12-01T00:00:00.000Z',
         incumbentPid
       })
@@ -155,10 +122,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
   it('commits a first cutover with the base identity before the candidate serves, and collects nothing', async () => {
     const profile = await createCutoverProfile({ fromBase: true })
     const result = await profile.cutover('healthy')
-    expect(result).toMatchObject({
-      kind: 'activated',
-      maintenance: { settled: 'activated', candidateVersion: CANDIDATE }
-    })
+    expect(result).toMatchObject({ kind: 'activated' })
     const committed = await profile.record()
     expect(committed).toMatchObject({
       active: CANDIDATE,
@@ -194,14 +158,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const profile = await createCutoverProfile()
     const before = await profile.record()
     const result = await profile.cutover('unhealthy')
-    expect(result).toEqual({
-      kind: 'rolled-back',
-      maintenance: {
-        transactionId: expect.any(String),
-        settled: 'rolled-back',
-        candidateVersion: CANDIDATE
-      }
-    })
+    expect(result).toEqual({ kind: 'rolled-back' })
     expect(await profile.record()).toEqual(before)
     expect(await profile.notice()).toMatchObject({
       failurePhase: 'install',
@@ -444,16 +401,72 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
   })
 
   it('refuses an update asked for by a build the profile does not record as serving', async () => {
-    // A newer base tarball serving under an older record: that record's slot is not what to return to.
     const profile = await createCutoverProfile({ from: '1.4.305' })
     const before = await profile.record()
-    expect(await profile.cutover('healthy')).toEqual({ kind: 'rolled-back', maintenance: null })
+    expect(await profile.cutover('healthy')).toEqual({ kind: 'rolled-back' })
     expect(profile.candidate()).toBeUndefined()
     expect(await profile.record()).toEqual(before)
     expect(existsSync(profile.paths.fence)).toBe(false)
     expect(await profile.notice()).toMatchObject({
       targetVersion: '1.4.301',
       message: expect.stringContaining('1.4.305 asked for the update')
+    })
+  })
+
+  it('activates from a newer manual base tarball over an older record and records it as previousBase', async () => {
+    const profile = await createCutoverProfile({
+      baseAppVersion: '1.4.305',
+      from: '1.4.305',
+      candidateAppVersion: '1.4.306'
+    })
+    const result = await profile.cutover('healthy')
+    expect(result).toMatchObject({
+      kind: 'activated',
+      running: { child: { pid: expect.any(Number) } }
+    })
+    const after = await profile.record()
+    expect(after).toMatchObject({
+      active: CANDIDATE,
+      activeAppVersion: '1.4.306',
+      previous: null,
+      previousBase: { orcadVersion: '0.1.0+111111111111', buildHash: expect.any(String) },
+      snapshot: { readableByVersion: null }
+    })
+    expect(after.previousAppVersion).toBeUndefined()
+    expect(existsSync(profile.paths.fence)).toBe(false)
+    expect(existsSync(profile.paths.intent)).toBe(false)
+    if (result.kind === 'activated' && result.running) {
+      await stopServeChildAndWait(result.running.child)
+    }
+  })
+
+  it('stops before snapshotting when a stop arrives after the intent is claimed', async () => {
+    const profile = await createCutoverProfile()
+    const before = await profile.record()
+    const beforeState = await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')
+    const snapshotsDir = join(profile.userDataPath, '.orca-remote', 'orcad-state-snapshots')
+    const snapshotsBefore = await readdir(snapshotsDir)
+    const commands: string[] = []
+    const observed = recordingTransport(commands, undefined, (command) => {
+      if (command.includes('orcad-active.json')) {
+        requestSupervisedServeStop()
+      }
+      return undefined
+    })
+
+    expect(await profile.cutover('healthy', { conn: observed })).toEqual({
+      kind: 'interrupted'
+    })
+    expect(profile.candidate()).toBeUndefined()
+    expect(await readdir(snapshotsDir)).toEqual(snapshotsBefore)
+    expect(existsSync(profile.paths.journal)).toBe(false)
+    expect(existsSync(profile.paths.fence)).toBe(false)
+    expect(existsSync(profile.paths.intent)).toBe(false)
+    expect(await profile.record()).toEqual(before)
+    expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toBe(beforeState)
+    expect(await profile.notice()).toMatchObject({
+      targetVersion: '1.4.301',
+      message: expect.stringContaining('stopped before the cutover')
     })
   })
 

@@ -19,11 +19,11 @@ import type {
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatCommandOptions } from '../../composer/delivery/mobile-native-chat-command-write'
 import { createNativeChatPtySessionOptions } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-pty-session-options'
+import type { NativeChatTurnHeldOptionSurface } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
 import {
-  holdNativeChatOptionPicksDuringTurns,
-  type NativeChatTurnHeldOptionSurface
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
-import { useMobileTurnHeldOptionPicks } from './use-mobile-turn-held-option-picks'
+  holdMobileOptionPicksDuringTurns,
+  useMobileTurnHeldOptionPicks
+} from './use-mobile-turn-held-option-picks'
 import {
   readNativeChatSessionOptionCache,
   writeNativeChatSessionOptionCache
@@ -35,10 +35,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-status-session-options'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
-import {
-  mobileHeldPickFailedMessage,
-  mobileNativeChatSessionOptionSay
-} from './native-chat-session-option-copy'
+import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -170,13 +167,9 @@ function createMobileSurfaceEntry(args: {
     canSwitchOmpModel: args.canSwitchOmpModel,
     models: null,
     retired: false,
-    surface: holdNativeChatOptionPicksDuringTurns({
-      surface: ptySurface,
-      scopeKey: identity,
-      onHeldPickFailed: () => {
-        if (activeIdentity.current === identity) {
-          latest.current.onOptionError?.(mobileHeldPickFailedMessage(args.t))
-        }
+    surface: holdMobileOptionPicksDuringTurns(ptySurface, identity, args.t, (message) => {
+      if (activeIdentity.current === identity) {
+        latest.current.onOptionError?.(message)
       }
     })
   }
@@ -239,7 +232,7 @@ export function useMobileNativeChatSessionOptions(
   const surface = entry?.surface ?? null
   useMobileTurnHeldOptionPicks(surface, identity, args.isWorking === true)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (entry && discoveredModels && entry.models !== discoveredModels) {
       entry.models = discoveredModels
       entry.surface.replaceModels(discoveredModels)
@@ -250,14 +243,20 @@ export function useMobileNativeChatSessionOptions(
     if (!surface || !scopeKey || !agent || !catalog || !reportedModel) {
       return
     }
-    // A restarted session reports afresh, even the same model and effort.
+    const currentModelDescriptor = surface.getSnapshot().find((row) => row.id === 'model')
+    const selectedModelId =
+      currentModelDescriptor?.kind.type === 'select'
+        ? (currentModelDescriptor.kind.currentValue ?? null)
+        : null
+    // Keep the surface's last discovered list while a reconnect refreshes discovery, avoiding a seed fallback.
     const report = takeNativeChatStatusReport(
       appliedReportByScope,
       scopeKey,
       agent,
       catalog,
-      discoveredModels ?? catalog.models,
-      { model: reportedModel, providerSession: { id: reportingSessionId, effort: reportedEffort } }
+      discoveredModels ?? entry?.models ?? catalog.models,
+      { model: reportedModel, providerSession: { id: reportingSessionId, effort: reportedEffort } },
+      selectedModelId
     )
     if (report) {
       surface.reportSessionOptions(report.values, report.forNewModel)
@@ -266,6 +265,7 @@ export function useMobileNativeChatSessionOptions(
     agent,
     catalog,
     discoveredModels,
+    entry,
     reportedEffort,
     reportedModel,
     reportingSessionId,
@@ -322,9 +322,10 @@ export function useMobileNativeChatSessionOptions(
   )
   const pendingId =
     pending && pending.identity === identity ? pending.id : (surface?.sendingHeldPick() ?? null)
+  const optionSurface: SessionOptionsSurface | undefined = surface ?? undefined
 
   return useMemo(
-    () => ({ snapshot, pendingId, setOption, invokeAction, recordCommand }),
-    [snapshot, pendingId, setOption, invokeAction, recordCommand]
+    () => ({ optionSurface, snapshot, pendingId, setOption, invokeAction, recordCommand }),
+    [optionSurface, snapshot, pendingId, setOption, invokeAction, recordCommand]
   )
 }

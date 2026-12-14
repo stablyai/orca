@@ -43,12 +43,13 @@ import {
   type DictationSession,
   type DictationSessionEvent
 } from './dictation-session-machine'
+import { appStoreActions } from '@/store/actions'
 
 export function DictationController() {
   const dictationState = useAppStore((s) => s.dictationState)
-  const setDictationState = useAppStore((s) => s.setDictationState)
-  const setLiveText = useAppStore((s) => s.setLiveText)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const setDictationState = appStoreActions.setDictationState
+  const setLiveText = appStoreActions.setLiveText
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const voice = useAppStore((s) => s.settings?.voice)
   const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
   const keybindings = useAppStore((s) => s.keybindings)

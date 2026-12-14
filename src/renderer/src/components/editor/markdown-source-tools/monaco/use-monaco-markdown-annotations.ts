@@ -35,6 +35,7 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from './monaco-markdown-selection-annotation'
+import { appStoreActions } from '@/store/actions'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
@@ -82,11 +83,11 @@ export function useMonacoMarkdownAnnotations(params: {
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
+  const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
 
   const markdownComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(

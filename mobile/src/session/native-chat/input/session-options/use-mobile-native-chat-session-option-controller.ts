@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useCallback, useMemo, useState } from 'react'
@@ -30,6 +31,16 @@ const isRefusedWrite = (applied: boolean): boolean => !applied
 
 function isAuthoritativeListing(catalog: AgentSessionOptionCatalog | null): boolean {
   return catalog?.listModels !== undefined && catalog.discoveredModelsAreAuthoritative === true
+}
+
+function supportsMobileModelDiscovery(
+  agent: string | null,
+  catalog: AgentSessionOptionCatalog | null
+): boolean {
+  return (
+    catalog?.listModels !== undefined &&
+    (isAuthoritativeListing(catalog) || (agent !== null && optionCatalogAgent(agent) === 'claude'))
+  )
 }
 
 export function useMobileNativeChatSessionOptionController(args: {
@@ -92,19 +103,22 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
-  const discoveredModels = useMobileNativeChatModelDiscovery({
-    client,
-    agent,
-    hostId,
-    worktreeId,
-    isWorking,
-    // Phone-only limit: only lists that can retire a model are fetched; desktop also enriches seed lists, without per-visit CLI probes.
-    enabled:
-      !activeChatStructured &&
-      activeSessionTabId !== null &&
-      agent !== null &&
-      isAuthoritativeListing(getAgentSessionOptionCatalog(agent))
-  })
+  const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
+  const { models: discoveredModels, demand: demandModelCatalog } =
+    useMobileNativeChatModelDiscovery({
+      client,
+      agent,
+      hostId,
+      worktreeId,
+      isWorking,
+      // Subscribe to cached host models and allow picker demand; only authoritative catalogs (e.g. OMP) fetch on mount.
+      enabled:
+        !activeChatStructured &&
+        activeSessionTabId !== null &&
+        agent !== null &&
+        supportsMobileModelDiscovery(agent, catalog),
+      eager: isAuthoritativeListing(catalog)
+    })
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
     modelSwitchCommand: reportedStatus?.modelSwitchCommand,
@@ -159,16 +173,30 @@ export function useMobileNativeChatSessionOptionController(args: {
       structured.optionSurface
     ]
   )
+  const terminalOptionSurface = useMemo<SessionOptionsSurface | undefined>(
+    () =>
+      sessionOptions.optionSurface
+        ? { ...sessionOptions.optionSurface, demandModelCatalog }
+        : undefined,
+    [demandModelCatalog, sessionOptions.optionSurface]
+  )
+  const terminalController = useMemo<MobileNativeChatSessionOptionsController>(
+    () =>
+      terminalOptionSurface
+        ? { ...sessionOptions, optionSurface: terminalOptionSurface }
+        : sessionOptions,
+    [sessionOptions, terminalOptionSurface]
+  )
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured
         ? structuredController
           ? { controller: structuredController }
           : null
-        : sessionOptions.snapshot.length > 0
-          ? { controller: sessionOptions }
+        : terminalController.snapshot.length > 0
+          ? { controller: terminalController }
           : null,
-    [activeChatStructured, sessionOptions, structuredController]
+    [activeChatStructured, structuredController, terminalController]
   )
 
   return { nativeChatSessionOptions, recordCommand: sessionOptions.recordCommand }

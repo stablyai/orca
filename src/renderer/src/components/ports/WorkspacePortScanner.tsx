@@ -21,6 +21,7 @@ import {
 } from '@/lib/workspace-ports/workspace-port-scan-debounce'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
+import { appStoreActions } from '@/store/actions'
 
 const WORKSPACE_PORT_SCAN_INTERVAL_MS = 30_000
 const WORKSPACE_PORT_ADVERTISED_URL_SETTLE_MS = 1_000
@@ -48,9 +49,9 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const hasWorktrees = useAppStore((state) =>
     getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   )
-  const setWorkspacePortScan = useAppStore((s) => s.setWorkspacePortScan)
-  const setWorkspacePortScanProjection = useAppStore((s) => s.setWorkspacePortScanProjection)
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
+  const setWorkspacePortScan = appStoreActions.setWorkspacePortScan
+  const setWorkspacePortScanProjection = appStoreActions.setWorkspacePortScanProjection
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const inFlightRef = useRef<Promise<void> | null>(null)
   const generationRef = useRef(0)
   const wasEnabledRef = useRef(false)

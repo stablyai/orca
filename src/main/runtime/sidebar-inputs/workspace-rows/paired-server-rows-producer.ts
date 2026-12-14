@@ -18,8 +18,8 @@ import {
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
-import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -35,6 +35,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private refreshListing: Promise<void> | null = null
   private listingDirty = false
   private displayedHosts = ''
+  private lastListing: MobileDesktopRelayListing | null = null
   readonly revision = new ProducerRevision()
 
   constructor(
@@ -127,9 +128,22 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     return this.withPreparedSnapshot((snapshot) => snapshot)
   }
 
+  /** Synchronous view of already-cached paired-server rows without awaiting a listing refresh. */
+  peekSnapshot(): PairedServerRowsSnapshot {
+    return pairedServerRowsSnapshot(
+      this.lastListing,
+      this.servers.values(),
+      this.revision.value,
+      this.options.hostLabelOverrides()
+    )
+  }
+
   /** Keeps fresh host facts and their complete synchronous consumption in one continuation. */
   async withPreparedSnapshot<T>(consume: (snapshot: PairedServerRowsSnapshot) => T): Promise<T> {
-    return this.withPreparedListing((listing) => consume(this.snapshotFromListing(listing)))
+    return this.withPreparedListing((listing) => {
+      this.lastListing = listing
+      return consume(this.snapshotFromListing(listing))
+    })
   }
 
   private async refreshInvalidatedListing(): Promise<void> {
@@ -290,27 +304,13 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   }
 
   private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
-    const { contactGeneration } = entry
-    const { fetched, catalog, readCatalog } = await fetchPairedServerEntry(hosts, this.reads, entry)
-    // Discard replies from pairings replaced or removed while fetching.
-    if (this.servers.get(entry.environmentId) !== entry) {
-      return
-    }
-    if (catalog) {
-      entry.catalog = catalog
-      this.revision.bump()
-    } else if (readCatalog) {
-      entry.catalogStale = true
-    }
-    if (!fetched) {
-      this.unconfirm(entry)
-      return
-    }
-    entry.rows = fetched.rows
-    entry.rowsSentAt = fetched.sentAt
-    // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
-    entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
-    // Every answer moves the revision: rows carry activity that changes without a catalog event.
-    this.revision.bump()
+    await fetchPairedServerEntry({
+      hosts,
+      reads: this.reads,
+      entry,
+      isCurrent: (candidate) => this.servers.get(candidate.environmentId) === candidate,
+      bumpRevision: () => this.revision.bump(),
+      unconfirm: (candidate) => this.unconfirm(candidate)
+    })
   }
 }

@@ -9,6 +9,7 @@ export type CodexAppServerExit = {
   endedBy?: 'protocol' | 'stdin'
   code?: number | null
   signal?: NodeJS.Signals | null
+  relayStop?: ProviderRelayStopReason
 }
 
 export type CodexAppServerConnectionHandlers = {
@@ -89,6 +90,7 @@ export type CodexAppServerConnection = {
     ) => Promise<boolean | 'pending' | undefined>
   }
 }
+import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 
 export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null

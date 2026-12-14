@@ -10,6 +10,15 @@ export function appliesAfterTurnText(t: Translate): string {
   return t('components.native-chat.composer.appliesAfterTurn', 'Applies when this turn finishes')
 }
 
+export function NativeChatAppliesAfterTurnNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div role="status" className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+      {appliesAfterTurnText(t)}
+    </div>
+  )
+}
+
 export function NativeChatSessionOptionPickerTrigger({
   triggerRef,
   ...props

@@ -37,6 +37,7 @@ import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
+import { appStoreActions } from '@/store/actions'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -66,7 +67,7 @@ function EditorPanelInner({
       ? canShowWorkspaceFileBrowserAction(s, activeWorktreeId, activeFile.filePath)
       : false
   )
-  const markFileDirty = useAppStore((s) => s.markFileDirty)
+  const markFileDirty = appStoreActions.markFileDirty
   const pendingEditorReveal = useAppStore((s) => s.pendingEditorReveal)
   // Git refreshes for other worktrees must not wake every mounted editor pane.
   const gitStatusEntries = useAppStore((s) =>
@@ -77,33 +78,33 @@ function EditorPanelInner({
   )
   const markdownViewMode = useAppStore((s) => s.markdownViewMode)
   const markdownDefaultViewMode = useAppStore((s) => s.settings?.markdownDefaultViewMode)
-  const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
+  const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
   const markdownRichModeSizeOverridden = useAppStore(
     (s) => activeFileId !== null && s.markdownRichModeSizeOverride[activeFileId] === true
   )
   const editorViewMode = useAppStore((s) => s.editorViewMode)
-  const setEditorViewMode = useAppStore((s) => s.setEditorViewMode)
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const setEditorViewMode = appStoreActions.setEditorViewMode
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const isMarkdownFrontmatterVisible = useAppStore((s) =>
     markdownDocumentStateFileId
       ? (s.markdownFrontmatterVisible[markdownDocumentStateFileId] ?? true)
       : true
   )
-  const setMarkdownFrontmatterVisible = useAppStore((s) => s.setMarkdownFrontmatterVisible)
+  const setMarkdownFrontmatterVisible = appStoreActions.setMarkdownFrontmatterVisible
   const isMarkdownTableOfContentsVisible = useAppStore((s) =>
     markdownDocumentStateFileId
       ? (s.markdownTableOfContentsVisible[markdownDocumentStateFileId] ?? false)
       : false
   )
-  const setMarkdownTableOfContentsVisible = useAppStore((s) => s.setMarkdownTableOfContentsVisible)
-  const clearUntitled = useAppStore((s) => s.clearUntitled)
+  const setMarkdownTableOfContentsVisible = appStoreActions.setMarkdownTableOfContentsVisible
+  const clearUntitled = appStoreActions.clearUntitled
   const editorDraftSelector = useMemo(
     () => createEditorPanelDraftSelector(activeFile),
     [activeFile]
   )
   const editorDrafts = useAppStore(editorDraftSelector)
   const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const customEditors = useFileCustomEditors(activeFileId, activeFile?.filePath)
   const markdownReviewNotesEnabled = useAppStore((s) => isMarkdownReviewNotesEnabled(s.settings))
   const panelRef = useRef<HTMLDivElement>(null)
