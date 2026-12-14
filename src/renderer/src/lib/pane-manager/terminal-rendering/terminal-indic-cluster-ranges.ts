@@ -12,12 +12,12 @@ const VIRAMAS = '\\u094D\\u09CD\\u0A4D\\u0ACD\\u0B4D\\u0C4D\\u0CCD\\u0D4D\\u0DCA
 
 // Base letter, then marks/joiners, or a letter that follows a virama (+ optional ZWJ) as a conjunct.
 // Malayalam virama + ZWJ is a legacy chillu, which ends its cluster instead of joining the next letter.
-// A Thai/Lao letter takes marks and SARA AM.
+// A Thai/Lao letter joins only through SARA AM, with nonspacing marks on either side.
 const INDIC_CLUSTER = new RegExp(
-  `(?=\\p{L})(?:[\\u0900-\\u0DFF](?:[\\p{M}\\u200C\\u200D]|(?<=[${VIRAMAS}]\\u200D?)(?<!\\u0D4D\\u200D)(?=\\p{L})[\\u0900-\\u0DFF])*|(?![${SARA_AMS}])[\\u0E00-\\u0EFF][\\p{M}${SARA_AMS}]*)`,
+  `(?=\\p{L})(?:[\\u0900-\\u0DFF](?:[\\p{M}\\u200C\\u200D]|(?<=[${VIRAMAS}]\\u200D?)(?<!\\u0D4D\\u200D)(?=\\p{L})[\\u0900-\\u0DFF])*|(?![${SARA_AMS}])[\\u0E00-\\u0EFF]\\p{Mn}*[${SARA_AMS}][\\p{Mn}${SARA_AMS}]*)`,
   'gu'
 )
-// Mn-only clusters (e.g. কু, กี) already render in their single base cell.
+// Mn-only clusters (e.g. কু) already render in their single base cell.
 const SPANS_MULTIPLE_CELLS = new RegExp(`\\p{Mc}|[${VIRAMAS}]\\u200D?\\p{L}|[${SARA_AMS}]`, 'u')
 
 export function containsIndicScriptText(text: string): boolean {

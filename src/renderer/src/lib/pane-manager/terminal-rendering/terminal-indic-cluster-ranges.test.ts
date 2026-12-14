@@ -20,8 +20,8 @@ describe('findIndicClusterRanges', () => {
   })
 
   it('joins only letter-based SARA AM clusters on a mixed row', () => {
-    // Decomposed NIGGAHITA + AA already renders per-cell; a bare or cross-script SARA AM has no Thai/Lao letter to join.
-    expect(findIndicClusterRanges('ls ทำ ທໍາ aำ ำ ক্ষ কำ ນ້ຳ')).toEqual([
+    // Decomposed NIGGAHITA + AA already renders per-cell; a bare or cross-script SARA AM, or a Thai letter + Devanagari spacing mark, does not join.
+    expect(findIndicClusterRanges('ls ทำ ທໍາ aำ ำ ক্ষ কำ ນ້ຳ \u0E01\u093E')).toEqual([
       [3, 5],
       [15, 18],
       [22, 25]
