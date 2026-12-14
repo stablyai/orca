@@ -11,8 +11,12 @@ const registered = vi.hoisted(() => {
 vi.mock('../native-chat/agent-session/use-mobile-registered-agent', () => ({
   useMobileRegisteredAgents: () => registered.rows
 }))
+const stored = vi.hoisted(() => {
+  const state: { pick: 'chat' | 'terminal' | null } = { pick: null }
+  return state
+})
 vi.mock('../../storage/session-view-preferences', () => ({
-  loadNewAgentSurface: async () => null,
+  loadNewAgentSurface: async () => stored.pick,
   saveNewAgentSurface: async () => {}
 }))
 
@@ -22,12 +26,16 @@ afterEach(async () => {
   await act(async () => renderer?.unmount())
   renderer = undefined
   registered.rows = undefined
+  stored.pick = null
 })
 
-async function offeredChoice(requireListedChatAgents: boolean | undefined): Promise<boolean> {
+async function renderChoice(
+  requireListedChatAgents: boolean | undefined
+): Promise<{ offered: boolean; sent: boolean | undefined }> {
   let offered = false
+  let sent: boolean | undefined
   function Probe(): null {
-    const { surfaceChoice } = useMobileAgentSurfaceChoice({
+    const { surfaces, surfaceChoice } = useMobileAgentSurfaceChoice({
       client: createFakeRpcClient(),
       connected: true,
       structuredHost: true,
@@ -38,23 +46,32 @@ async function offeredChoice(requireListedChatAgents: boolean | undefined): Prom
       requireListedChatAgents
     })
     offered = surfaceChoice !== null
+    sent = surfaces?.nativeChatDefaultFor('claude')
     return null
   }
   await act(async () => {
     renderer = create(<Probe />)
   })
-  return offered
+  return { offered, sent }
 }
 
 it('waits for the host to list its chat agents when asked to', async () => {
-  expect(await offeredChoice(true)).toBe(false)
+  expect((await renderChoice(true)).offered).toBe(false)
+})
+
+it.each([
+  ['chat', true],
+  ['terminal', false]
+] as const)('sends the saved %s pick for a create before the list arrives', async (pick, sent) => {
+  stored.pick = pick
+  expect(await renderChoice(true)).toEqual({ offered: false, sent })
 })
 
 it('offers the pick once the list names the agent', async () => {
   registered.rows = [{ agent: 'claude' }]
-  expect(await offeredChoice(true)).toBe(true)
+  expect((await renderChoice(true)).offered).toBe(true)
 })
 
 it('keeps New tab offering the pick before the list arrives', async () => {
-  expect(await offeredChoice(undefined)).toBe(true)
+  expect((await renderChoice(undefined)).offered).toBe(true)
 })
