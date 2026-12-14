@@ -2,7 +2,6 @@ import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orc
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { TaskRow } from '../../db/orchestration-records'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { senderDispatchLaunch } from '../../mailbox/senders/sender-dispatch-launch'
@@ -17,17 +16,17 @@ export type WorkerIdentity = Readonly<{
   hostLabel: string | null
 }>
 
-/** The Task's title, else its display name. */
+/** The Task's title (else its spec's first line), else its display name; null with no Task. */
 export function workerTaskTitle(
-  task: Pick<TaskRow, 'spec' | 'task_title' | 'display_name'> | undefined
+  task: { spec?: unknown; task_title?: unknown; display_name?: unknown } | undefined
 ): string | null {
-  if (!task) {
+  if (typeof task?.spec !== 'string') {
     return null
   }
   const display = buildOrchestrationTaskDisplayMetadata({
     spec: task.spec,
-    taskTitle: task.task_title,
-    displayName: task.display_name
+    taskTitle: typeof task.task_title === 'string' ? task.task_title : null,
+    displayName: typeof task.display_name === 'string' ? task.display_name : null
   })
   return display.taskTitle || display.displayName || null
 }

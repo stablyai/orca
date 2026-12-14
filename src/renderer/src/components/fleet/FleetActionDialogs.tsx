@@ -69,7 +69,7 @@ export function FleetActionDialogs({
     case 'move':
       return (
         <MoveDialog
-          title={dialog.worker.title ?? dialog.worker.dispatchId}
+          title={dialog.worker.title ?? t('components.native-chat.workerDock.worker', 'Worker')}
           dispatchId={dialog.worker.dispatchId}
           from={dialog.host.environmentId}
           hosts={hosts}

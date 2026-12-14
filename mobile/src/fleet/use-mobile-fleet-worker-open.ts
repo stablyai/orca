@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -19,6 +20,7 @@ export function useMobileFleetWorkerOpen(
   showToast: (message: string) => void
 ) {
   const openMobileSession = useOpenMobileSession()
+  const t = useMobileTranslation()
   return useCallback(
     (host: Pick<FleetHost, 'environmentId'>, worker: FleetHostWorker) => {
       const executionHost =
@@ -28,7 +30,7 @@ export function useMobileFleetWorkerOpen(
       openBotItemWorker(
         {
           key: worker.dispatchId,
-          title: worker.title ?? worker.dispatchId,
+          title: worker.title ?? t('bots.chats.untitledWorker', 'Worker'),
           state: 'running',
           startedAt: worker.startedAt ? Date.parse(worker.startedAt) : 0,
           dispatchId: worker.dispatchId
@@ -52,6 +54,6 @@ export function useMobileFleetWorkerOpen(
         }
       )
     },
-    [client, hostId, openMobileSession, showToast]
+    [client, hostId, openMobileSession, showToast, t]
   )
 }

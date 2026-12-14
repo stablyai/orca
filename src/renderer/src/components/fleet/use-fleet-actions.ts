@@ -146,7 +146,7 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
           {
             partyKey: worker.dispatchId,
             role: 'worker',
-            label: worker.title ?? worker.dispatchId,
+            label: worker.title ?? t('components.native-chat.workerDock.worker', 'Worker'),
             agentKind: 'unknown',
             status: worker.status ?? 'unknown',
             openTarget: { kind: 'dispatch', address: `dispatch:${worker.dispatchId}` }
@@ -197,7 +197,7 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
         return outcome
       }
     }),
-    [dialog, move, reload, run, target]
+    [dialog, move, reload, run, t, target]
   )
 }
 

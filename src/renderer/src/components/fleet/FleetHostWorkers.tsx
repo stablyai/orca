@@ -88,7 +88,7 @@ export function FleetHostWorkers({
                 <li key={worker.dispatchId} className="text-xs">
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate">
-                      {worker.title ?? worker.dispatchId}
+                      {worker.title ?? t('components.native-chat.workerDock.worker', 'Worker')}
                       <span className="text-muted-foreground">
                         {' · '}
                         {fleetWorkerStateText(t, worker)}

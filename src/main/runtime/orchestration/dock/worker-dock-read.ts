@@ -4,6 +4,7 @@ export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
 export { readWorkerDockResult } from './worker-dock-result'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
 import { epoch, launchOptions } from './worker-dock-row-values'
+import { workerTaskTitle } from '../workers/identity/worker-identity'
 import {
   workerLaunchModel,
   workerStartOptionsAgentValue
@@ -212,7 +213,7 @@ function readWorkerDockOnce(
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
       w.start_options, w.created_at, w.last_error, w.state,
-      fd.dispatch_id IS NOT NULL AS remote, ${WORKER_DOCK_WHERE_SQL}, d.last_failure, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name
+      fd.dispatch_id IS NOT NULL AS remote, ${WORKER_DOCK_WHERE_SQL}, d.last_failure, d.progress_note, d.progress_updated_at, t.spec, t.task_title, t.display_name
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id
@@ -233,7 +234,7 @@ function readWorkerDockOnce(
         ...identity,
         source,
         name: row.display_name ?? launch.name ?? agent ?? 'Worker',
-        title: row.title,
+        title: workerTaskTitle(row) ?? '',
         ...(agent ? { agent } : {}),
         model: workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,

@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { listActiveHostWork, type ActiveHostWork } from '../db/hosts/host-load'
 import { listQueuedMoves } from '../db/fleet/queued-move-store'
+import { workerTaskTitle } from '../workers/identity/worker-identity'
 import { deriveActivity, type ActivityRuntime } from '../dock/worker-dock-activity'
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type {
@@ -8,9 +9,9 @@ import type {
   FleetWorkerActivity
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
-// The same rows host load counts, with what a person needs to recognise each: never the spec.
+// The same rows host load counts, with what a person needs to recognise each: its Task title, never the whole spec.
 const WORKER_SQL = `SELECT d.id AS dispatch_id, d.task_id AS task_id,
-    COALESCE(t.display_name, t.task_title) AS title,
+    t.spec, t.task_title, t.display_name,
     r.agent AS agent, COALESCE(r.worker_state, d.status) AS status,
     COALESCE(d.dispatched_at, d.created_at) AS started_at,
     d.status AS dispatch_status, d.assignee_handle AS assignee_handle,
@@ -20,7 +21,7 @@ const WORKER_SQL = `SELECT d.id AS dispatch_id, d.task_id AS task_id,
   LEFT JOIN remote_dispatches r ON r.dispatch_id = d.id
   WHERE d.id = ?
   UNION ALL
-  SELECT r.dispatch_id, r.task_id, COALESCE(t.display_name, t.task_title), r.agent,
+  SELECT r.dispatch_id, r.task_id, t.spec, t.task_title, t.display_name, r.agent,
     COALESCE(r.worker_state, r.status), r.created_at, NULL, NULL, NULL, NULL
   FROM remote_dispatches r
   LEFT JOIN tasks t ON t.id = r.task_id
@@ -78,7 +79,7 @@ function workerView(
   return {
     dispatchId,
     taskId: text(row?.task_id),
-    title: text(row?.title),
+    title: workerTaskTitle(row),
     agent: text(row?.agent),
     status: work.unconfirmed ? 'starting' : text(row?.status),
     startedAt: text(row?.started_at),

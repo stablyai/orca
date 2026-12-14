@@ -5,7 +5,7 @@ import {
   WorkerDockEntry,
   type WorkerDockSnapshot
 } from '../../../../shared/orchestration/dock/worker-dock'
-import { buildOrchestrationTaskDisplayMetadata } from '../../../../shared/orchestration/orchestration-task-display'
+import { workerTaskTitle } from '../workers/identity/worker-identity'
 import { epoch } from './worker-dock-row-values'
 import { workerDockWhereField } from './worker-dock-placement'
 import { workerDockSourceOfSession } from './worker-dock-source'
@@ -47,11 +47,6 @@ export function readRemoteOwnedDockRows(
   const rows = new Map<string, WorkerDockEntry>()
   for (const row of db.db.prepare(ACTIVE_SQL).all(source)) {
     const dispatchId = String(row.dispatch_id)
-    const display = buildOrchestrationTaskDisplayMetadata({
-      spec: text(row.spec) ?? '',
-      taskTitle: text(row.task_title),
-      displayName: text(row.display_name)
-    })
     const agent = text(row.agent)
     const progressNote = text(row.progress_note)
     rows.set(
@@ -61,7 +56,7 @@ export function readRemoteOwnedDockRows(
         dispatchId,
         source,
         name: text(row.display_name) ?? agent ?? 'Worker',
-        title: display.taskTitle || display.displayName || dispatchId,
+        title: workerTaskTitle(row) ?? '',
         ...(agent ? { agent } : {}),
         model: null,
         state: state(row),

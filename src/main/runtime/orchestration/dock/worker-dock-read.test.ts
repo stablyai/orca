@@ -524,6 +524,7 @@ describe('worker dock server-owned workers', () => {
       const rows = emit.mock.lastCall?.[0].rows ?? []
       expect(rows.map((row) => row.dispatchId).sort()).toEqual([local, 'ctx_remote'].sort())
       expect(rows.find((row) => row.dispatchId === 'ctx_remote')).toMatchObject({
+        title: '',
         state: 'running',
         where: { kind: 'host', name: 'test-server' }
       })

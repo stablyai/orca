@@ -109,7 +109,7 @@ export function MobileFleetHosts({
               {host.workers.map((worker) => (
                 <ListRow
                   key={worker.dispatchId}
-                  title={worker.title ?? worker.dispatchId}
+                  title={worker.title ?? t('bots.chats.untitledWorker', 'Worker')}
                   subtitle={
                     worker.queuedMove
                       ? `${fleetWorkerStateText(t, worker)} · ${queuedMoveText(t, worker.queuedMove)}`

@@ -75,7 +75,7 @@ export function FleetDrainDialog({
         ) : null}
         {plan?.plan.map((item) => (
           <li key={item.dispatchId} className="truncate">
-            {item.title ?? item.dispatchId}
+            {item.title ?? t('components.native-chat.workerDock.worker', 'Worker')}
             {' → '}
             <span className={item.to ? '' : 'text-muted-foreground'}>
               {item.to ? hostName(item.to === 'here' ? null : item.to) : (item.why ?? '')}

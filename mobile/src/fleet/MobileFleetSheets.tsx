@@ -221,7 +221,7 @@ export function MobileFleetSheets({
                     : [
                         ...sheet.plan.plan.map(
                           (item) =>
-                            `${item.title ?? item.dispatchId} → ${item.to ? nameOf(item.to) : (item.why ?? '')}`
+                            `${item.title ?? t('bots.chats.untitledWorker', 'Worker')} → ${item.to ? nameOf(item.to) : (item.why ?? '')}`
                         ),
                         ...sheet.plan.jobs.map(
                           (job) =>
@@ -244,7 +244,9 @@ export function MobileFleetSheets({
       <ActionSheetModal
         visible={sheet?.kind === 'worker'}
         title={
-          sheet?.kind === 'worker' ? (sheet.worker.title ?? sheet.worker.dispatchId) : undefined
+          sheet?.kind === 'worker'
+            ? (sheet.worker.title ?? t('bots.chats.untitledWorker', 'Worker'))
+            : undefined
         }
         onClose={close}
         actions={

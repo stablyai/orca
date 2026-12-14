@@ -119,7 +119,11 @@ export function ResourceFleetUsage({
         <dl className="flex flex-col gap-0.5">
           <UsageLine
             label={t('resourceManager.fleet.runs', 'Runs')}
-            value={pick.host.workers.map((w) => w.title ?? w.agent ?? w.dispatchId).join(', ')}
+            value={pick.host.workers
+              .map(
+                (w) => w.title ?? w.agent ?? t('components.native-chat.workerDock.worker', 'Worker')
+              )
+              .join(', ')}
           />
         </dl>
       ) : null}
