@@ -9,7 +9,10 @@ import {
   goneFolderKey,
   goneFolderOf
 } from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
-import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
+import {
+  SESSION_PARSE_CACHE_SCHEMA_VERSION,
+  SessionParseCacheDatabase
+} from '../../parse-cache/session-parse-cache-database'
 import {
   flushSessionParseCachePersist,
   initSessionParseCachePersistence,
@@ -262,5 +265,82 @@ it('keeps resumed display cwd separate from the last-turn deletion guard', async
         lastTurnInGoneFolder ? 'eligible' : 'resumedElsewhere'
       )
     }
+  }
+})
+
+it('reparses legacy Codex cwd after repair while preserving current SQLite rows', async () => {
+  const { root, roots, file } = await fixture('/home/ada/before')
+  const stale = (await scanAiVaultSessions({ ...roots, unlimited: true })).sessions.find(
+    (session) => session.sessionId === SESSION_ID
+  )
+  if (!stale) {
+    throw new Error('expected the original Codex conversation')
+  }
+  await appendFile(file, `${JSON.stringify(settingsRecord('/home/ada/after'))}\n`)
+  const metadata = await stat(file)
+  const persistence = { filePath: join(root, 'session-parse-cache.json'), appVersion: 'test' }
+  const databasePath = sessionParseCacheDatabasePath(root)
+  const keptFile = join(root, 'already-current-codex.jsonl')
+  const otherFile = join(root, 'legacy-claude.jsonl')
+  const legacyRow = {
+    mtimeMs: metadata.mtimeMs,
+    sizeBytes: metadata.size,
+    platform: process.platform,
+    session: stale
+  }
+  const current = new SessionParseCacheDatabase(databasePath)
+  try {
+    expect(
+      current.sql(
+        (db) =>
+          db
+            .prepare("SELECT value FROM meta WHERE key = 'codex_thread_settings_cwd_rows_version'")
+            .get(),
+        undefined
+      )
+    ).toEqual({ value: '1' })
+    expect(
+      current.write(
+        [[keptFile, { ...legacyRow, session: { ...stale, cwd: '/home/ada/current' } }]],
+        metadata.mtimeMs
+      )
+    ).toBe(true)
+  } finally {
+    current.close()
+  }
+  await writeFile(
+    persistence.filePath,
+    JSON.stringify({
+      schemaVersion: SESSION_PARSE_CACHE_SCHEMA_VERSION,
+      appVersion: 'old',
+      entries: [
+        [file, legacyRow],
+        [keptFile, legacyRow],
+        [
+          otherFile,
+          { ...legacyRow, session: { ...stale, agent: 'claude', cwd: '/home/ada/other' } }
+        ]
+      ]
+    })
+  )
+  resetSessionParseCacheForTests()
+  initSessionParseCachePersistence(persistence)
+
+  const scanned = await scanAiVaultSessions({ ...roots, unlimited: true })
+  expect(scanned.sessions.find((session) => session.sessionId === SESSION_ID)?.cwd).toBe(
+    '/home/ada/after'
+  )
+  await flushSessionParseCachePersist()
+  resetSessionParseCachePersistenceForTests()
+  const persisted = new SessionParseCacheDatabase(databasePath)
+  try {
+    expect(persisted.read(file)?.session?.cwd).toBe('/home/ada/after')
+    expect(persisted.read(keptFile)?.session?.cwd).toBe('/home/ada/current')
+    expect(persisted.read(otherFile)?.session).toMatchObject({
+      agent: 'claude',
+      cwd: '/home/ada/other'
+    })
+  } finally {
+    persisted.close()
   }
 })
