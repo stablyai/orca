@@ -1,5 +1,6 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { reconcileRetainedUpdateTarget } from './retained-update-target'
+import { reduceFleetTargetLatch } from '../runtime-host-updates/fleet-update-target'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   normalizeBrowserPageZoomLevel
@@ -15,7 +16,12 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
     updateStatus: { state: 'idle' },
     retainedUpdateTarget: null,
     setUpdateStatus: (status) => {
-      const { updateStatus: previousStatus, retainedUpdateTarget, updateUserInitiatedCycle } = get()
+      const {
+        updateStatus: previousStatus,
+        retainedUpdateTarget,
+        updateUserInitiatedCycle,
+        fleetTargetLatch
+      } = get()
       const update: Partial<
         Pick<
           UISlice,
@@ -71,7 +77,7 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
             status.recovery?.kind !== 'linux-package-install' &&
             !('version' in previousStatus && previousStatus.version !== undefined))
       }
-      set(update)
+      set({ ...update, fleetTargetLatch: reduceFleetTargetLatch(fleetTargetLatch, status) })
     },
     updateChangelog: null,
     updateUserInitiatedCycle: false,
@@ -90,6 +96,11 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
     },
     clearDismissedUpdateVersion: () => {
       set({ dismissedUpdateVersion: null })
+    },
+    dismissedRemoteUpdateTarget: null,
+    dismissRemoteUpdate: (target) => {
+      void window.api.ui.set({ dismissedRemoteUpdateTarget: target }).catch(console.error)
+      set({ dismissedRemoteUpdateTarget: target })
     },
     releaseChannelOverride: null,
     setReleaseChannelOverride: (channel) => {

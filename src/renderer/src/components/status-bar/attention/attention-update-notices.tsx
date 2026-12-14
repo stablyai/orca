@@ -1,5 +1,13 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Clock3, Download, Loader2, RefreshCw } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowUpCircle,
+  CheckCircle2,
+  Clock3,
+  Download,
+  Loader2,
+  RefreshCw
+} from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
@@ -117,14 +125,16 @@ export function appUpdateNotice(
   }
 }
 
+/** `behind`: servers behind the fleet target, shown even after its card was dismissed. */
 export function serverUpdatesNotice(
   entries: readonly { phase: string }[],
   running: boolean,
-  t: Translate
+  t: Translate,
+  behind = 0
 ): AttentionUpdateNotice | null {
   const failed = entries.filter((entry) => entry.phase === 'failed').length
   const updated = entries.filter((entry) => entry.phase === 'updated').length
-  if (!running && failed === 0 && updated === 0) {
+  if (!running && failed === 0 && updated === 0 && behind === 0) {
     return null
   }
   const name = t('statusBar.attention.servers', 'Servers')
@@ -170,6 +180,23 @@ export function serverUpdatesNotice(
         'Open Remote Orca Server updates to review and retry'
       ),
       attention: true,
+      count: 1
+    }
+  }
+  if (behind > 0) {
+    return {
+      id: 'servers',
+      name,
+      icon: <ArrowUpCircle className={`${ICON} text-muted-foreground`} />,
+      status: t('statusBar.attention.serversBehind', '{{count}} servers behind', {
+        count: behind,
+        defaultValue_one: '{{count}} server behind'
+      }),
+      tooltip: t(
+        'statusBar.attention.serversBehindTooltip',
+        'Open Remote Orca Server updates to update them'
+      ),
+      attention: false,
       count: 1
     }
   }

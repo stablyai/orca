@@ -145,6 +145,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'usageMachine',
   'statusBarUsageFormat',
   'dismissedUpdateVersion',
+  'dismissedRemoteUpdateTarget',
   'dismissedUnexpectedSignoutVersion',
   'lastUpdateCheckAt',
   'releaseChannelOverride',

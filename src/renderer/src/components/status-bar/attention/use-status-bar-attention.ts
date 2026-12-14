@@ -2,6 +2,9 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { selectFleetBehindKey } from '../../maintenance/update-card/fleet-update-model'
 import { useShallow } from '@/store/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useAgentCliUpdateGroups } from '@/components/agent-cli-update/use-agent-cli-update-groups'
@@ -123,6 +126,11 @@ export function useStatusBarAttention(): StatusBarAttention {
   const updateStatus = useAppStore((state) => state.updateStatus)
   const serverUpdates = useRemoteServerUpdates()
   const serversRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
+  const fleetBehind = useAppStoreWithHostStatusesWhen(
+    !isPairedWebClientWindow(),
+    selectFleetBehindKey,
+    ''
+  )
   const wslPendingHostIds = useAppStore(
     useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
   )
@@ -161,11 +169,16 @@ export function useStatusBarAttention(): StatusBarAttention {
     () =>
       [
         appUpdateNotice(updateStatus, t),
-        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t),
+        serverUpdatesNotice(
+          [...serverUpdates.values()],
+          serversRunning,
+          t,
+          fleetBehind === '' ? 0 : fleetBehind.split('\n').length
+        ),
         wslRuntimeUpdatesNotice(wslPendingHostIds, t),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
-    [updateStatus, serverUpdates, serversRunning, wslPendingHostIds, skillRun, t]
+    [updateStatus, serverUpdates, serversRunning, fleetBehind, wslPendingHostIds, skillRun, t]
   )
   const cliFact = useMemo(
     () => agentCliUpdatesFact(cliGroups.flatMap((group) => group.rows)),
