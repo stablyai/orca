@@ -42,3 +42,17 @@ export function localAgentInventoryContextKey(
       : localPreflightContextKey(context)
   return includeDisabled ? `${key}${ALL_AGENTS_SUFFIX}` : key
 }
+
+/** Physical host/distro scope for background freshness & coalescing across projects sharing one WSL distro. */
+export function localAgentInventoryHostScopeKey(
+  context: LocalPreflightContextKeyInput,
+  includeDisabled = false
+): string {
+  const key =
+    context?.projectRuntime?.status === 'resolved'
+      ? context.projectRuntime.runtime.kind === 'wsl'
+        ? `wsl:${context.projectRuntime.runtime.distro}`
+        : 'host'
+      : localPreflightContextKey(context)
+  return includeDisabled ? `${key}${ALL_AGENTS_SUFFIX}` : key
+}

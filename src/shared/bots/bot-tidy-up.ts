@@ -15,43 +15,110 @@ export const TIDY_UP_EVERY_LABELS: Record<TidyUpEvery, string> = {
   week: 'Once a week, after 3 AM'
 }
 
-/** Local hours a night's tidy-up starts in while the host is awake; a host asleep through them
- *  catches up once it is awake, until the next night starts. */
+/** Local hours a default tidy-up starts in while the host is awake; a host asleep through them
+ *  catches up once it is awake, until the next scheduled start. */
 export const TIDY_UP_HOURS = { from: 3, until: 8 } as const
+export const TIDY_UP_WINDOW_MS = (TIDY_UP_HOURS.until - TIDY_UP_HOURS.from) * 60 * 60 * 1000
+export const TIDY_UP_DEFAULT_AT = '03:00' as const
+export const TIDY_UP_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export const TidyUpTimeSchema = lazyZodSchema(() => z.string().regex(TIDY_UP_TIME_PATTERN))
+
+/** Half-hour time choices ("00:00" .. "23:30") for Settings and the phone. */
+export const TIDY_UP_HALF_HOURS: readonly string[] = Array.from({ length: 48 }, (_, slot) => {
+  const hour = Math.floor(slot / 2)
+  const minute = (slot % 2) * 30
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+})
+
+export function parseTidyUpTime(at: string | undefined): { hour: number; minute: number } {
+  if (!at || !TIDY_UP_TIME_PATTERN.test(at)) {
+    return { hour: TIDY_UP_HOURS.from, minute: 0 }
+  }
+  return { hour: Number(at.slice(0, 2)), minute: Number(at.slice(3, 5)) }
+}
+
+/** The latest scheduled start at or before `now` on the host's local clock. */
+export function tidyUpSlot(now: number, at: string = TIDY_UP_DEFAULT_AT): number {
+  const { hour, minute } = parseTidyUpTime(at)
+  const day = new Date(now)
+  day.setHours(hour, minute, 0, 0)
+  if (day.getTime() > now) {
+    day.setDate(day.getDate() - 1)
+    day.setHours(hour, minute, 0, 0)
+  }
+  return day.getTime()
+}
+
+/** Half-hour choices including `current` in order, so a non-half-hour saved time stays selectable. */
+export function tidyUpTimeChoices(current: string): string[] {
+  if (!TIDY_UP_TIME_PATTERN.test(current) || TIDY_UP_HALF_HOURS.includes(current)) {
+    return [...TIDY_UP_HALF_HOURS]
+  }
+  return [...TIDY_UP_HALF_HOURS, current].sort()
+}
+
+const TIDY_UP_CLOCK_FORMAT: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+
+export function formatTidyUpTime(
+  at: string | undefined,
+  format: (date: Date, options: Intl.DateTimeFormatOptions) => string
+): string {
+  const { hour, minute } = parseTidyUpTime(at)
+  return format(new Date(2000, 0, 1, hour, minute), TIDY_UP_CLOCK_FORMAT)
+}
 
 export const BotTidyUpSchema = lazyZodSchema(() =>
   z.object({
     on: z.boolean(),
     // A choice a newer client saved reads as the default rather than voiding the bot.
     every: z.enum(TIDY_UP_EVERY_CHOICES).catch('night').optional(),
+    // Local start time ("HH:MM"); absent or malformed reads as 3:00 AM.
+    at: z.string().regex(TIDY_UP_TIME_PATTERN).catch(TIDY_UP_DEFAULT_AT).optional(),
     /** When it was last turned on; absent, it has been on since the bot was made. */
-    since: z.number().optional()
+    since: z.number().optional(),
+    /** When `at` was last changed; the slot already open then waits for the next one. */
+    atSince: z.number().optional()
   })
 )
 
-export type BotTidyUp = { on: boolean; every: TidyUpEvery; since?: number }
+export type BotTidyUp = {
+  on: boolean
+  every: TidyUpEvery
+  at: string
+  since?: number
+  atSince?: number
+}
 
 export function botTidyUp(bot: { tidyUp?: z.infer<typeof BotTidyUpSchema> }): BotTidyUp {
   const since = bot.tidyUp?.since
+  const at = bot.tidyUp?.at
+  const atSince = bot.tidyUp?.atSince
   return {
     on: bot.tidyUp?.on ?? true,
     every: bot.tidyUp?.every ?? 'night',
-    ...(since !== undefined ? { since } : {})
+    at: at && TIDY_UP_TIME_PATTERN.test(at) ? at : TIDY_UP_DEFAULT_AT,
+    ...(since !== undefined ? { since } : {}),
+    ...(atSince !== undefined ? { atSince } : {})
   }
 }
 
 /** The setting after an edit: turning it on stamps when, so only nights from then on catch up. */
 export function patchTidyUp(
   current: BotTidyUp,
-  patch: Partial<Pick<BotTidyUp, 'on' | 'every'>>,
+  patch: Partial<Pick<BotTidyUp, 'on' | 'every' | 'at'>>,
   now: number
 ): BotTidyUp {
   const on = patch.on ?? current.on
   const since = on && !current.on ? now : current.since
+  const at = patch.at ?? current.at
+  const atSince = patch.at !== undefined && patch.at !== current.at ? now : current.atSince
   return {
     on,
     every: patch.every ?? current.every,
-    ...(since !== undefined ? { since } : {})
+    at,
+    ...(since !== undefined ? { since } : {}),
+    ...(atSince !== undefined ? { atSince } : {})
   }
 }
 
@@ -92,7 +159,12 @@ export function tidyUpChangeCount(summary: BotTidyUpSummary): number {
 /** A bot's Tidy-up as Settings and the phone show it. */
 export const BotTidyUpViewSchema = lazyZodSchema(() =>
   z.object({
-    setting: z.object({ on: z.boolean(), every: z.enum(TIDY_UP_EVERY_CHOICES) }),
+    setting: z.object({
+      on: z.boolean(),
+      every: z.enum(TIDY_UP_EVERY_CHOICES),
+      // Optional so a newer client still reads an older host's view.
+      at: z.string().regex(TIDY_UP_TIME_PATTERN).optional()
+    }),
     /** The last tidy-up that changed something. */
     last: BotTidyUpSummarySchema.extend({ undone: z.boolean() }).nullable(),
     running: z.boolean(),

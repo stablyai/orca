@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { Keyboard, ScrollView, Text, View } from 'react-native'
+import { MessageCircleQuestion } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -16,11 +16,9 @@ import {
   askUnansweredRequired,
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import {
   MobileNativeChatPromptCardNotNow,
   MobileNativeChatPromptCardSend,
@@ -33,6 +31,7 @@ import {
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
+import { MobileNativeChatAskStepTabs } from './MobileNativeChatAskStepTabs'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
@@ -45,6 +44,7 @@ import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { AskOtherInput, isAskMicLive, type AskDictation } from './MobileNativeChatAskOtherInput'
 
 type Props = {
   prompt: AskPrompt
@@ -75,6 +75,8 @@ type Props = {
   files?: MobileNativeChatAskFiles | null
   /** The step the card opens on, for a card that moved between the chat and the drawer. */
   initialStep?: number
+  /** Optional voice dictation for the free-text / "Other…" input. */
+  dictation?: AskDictation | null
   onStepChange?: (index: number) => void
 }
 
@@ -97,6 +99,7 @@ export function MobileNativeChatAsk({
   autoFocus = true,
   files: askFiles = null,
   initialStep = 0,
+  dictation: askDictation = null,
   onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
@@ -107,21 +110,15 @@ export function MobileNativeChatAsk({
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
-  const [[selections, setSelections], [otherText, setOtherText], { setPicks, setOther, seeds }] =
+  const [[selections, setSelections], [otherText, setOtherText], answers] =
     useMobileNativeChatAskAnswers(prompt, freeTextInputs, questionKeys, drafts)
   // Pasted or dropped answer text loses hidden characters as the composer's does, with its warning.
   const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
-  const {
-    held,
-    sending,
-    requestOut,
-    answer: answerHeld,
-    cancel: cancelHeld
-  } = useMobileNativeChatAskHold(answerSendSource)
+  const hold = useMobileNativeChatAskHold(answerSendSource)
   useEffect(() => onStepChange?.(index), [index, onStepChange])
-  const busy = (): boolean => requestOut() || held || answerPending
-  const submitting = held || answerPending
-  const cancelBusy = busyControl === 'cancel' && held
+  const busy = (): boolean => hold.requestOut() || hold.held || answerPending
+  const submitting = hold.held || answerPending
+  const cancelBusy = busyControl === 'cancel' && hold.held
   const confirmBusy = submitting && !cancelBusy
   const [shownKeys, setShownKeys] = useState(questionKeys)
   // Counts lines answered elsewhere while on screen: the line that takes over opens as showStep opens it.
@@ -139,8 +136,8 @@ export function MobileNativeChatAsk({
         return at === -1 ? fill(qi) : values[at]!
       })
     setShownKeys(questionKeys)
-    setSelections(carry(selections, (qi) => [...(seeds[qi]?.picks ?? [])]))
-    setOtherText(carry(otherText, (qi) => seeds[qi]?.other ?? ''))
+    setSelections(carry(selections, (qi) => [...(answers.seeds[qi]?.picks ?? [])]))
+    setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
     if (at === -1) {
@@ -178,7 +175,7 @@ export function MobileNativeChatAsk({
     const next = selections.map((s, i) =>
       i === qi ? toggleAskOption(cur, optIndex, multi, choosing) : s
     )
-    setPicks(qi, next)
+    answers.setPicks(qi, next)
   }
 
   // Pass the new selection explicitly because setState has not committed it yet.
@@ -214,7 +211,7 @@ export function MobileNativeChatAsk({
     }
     setBusyControl('confirm')
     triggerSelection()
-    await answerHeld(async (hooks) => {
+    await hold.answer(async (hooks) => {
       const accepted = await onAnswer(
         prompt.questions.map((_, i) => selectionFor(i, sel)),
         hooks
@@ -238,10 +235,10 @@ export function MobileNativeChatAsk({
   }
 
   const cancel = async (control: 'confirm' | 'cancel'): Promise<void> => {
-    if (!requestOut() && onCancel) {
+    if (!hold.requestOut() && onCancel) {
       setBusyControl(control)
       triggerSelection()
-      await cancelHeld(async () => {
+      await hold.cancel(async () => {
         const accepted = await onCancel()
         if (accepted) {
           askFiles?.clear()
@@ -258,17 +255,9 @@ export function MobileNativeChatAsk({
       onCollapse()
     })
 
-  // Send and Return only move on: leaving is Cancel's, so an empty Return never cancels.
-  const confirm = (): void => {
-    if (askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'proceed') {
-      void advance()
-    }
-  }
-
   const q = prompt.questions[index]!
   const otherAllowed = allowOther?.[index] !== false
   const otherSelected = (selections[index] ?? []).includes(OTHER)
-  const freeTextInput = freeTextInputs?.[index]
   const currentAnswered = isAnswered(index)
   // A required question offers Next or Submit, never Skip, and waits until it is answered.
   const waitsForAnswer = q.required === true && !currentAnswered
@@ -284,40 +273,30 @@ export function MobileNativeChatAsk({
   const skips = confirmSkips && !isLast
   const confirmBlocked =
     askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
+  const micLive = isAskMicLive(askDictation)
+  const sendBlocked =
+    submitting ||
+    confirmBlocked ||
+    (confirmSkips && isLast) ||
+    askFiles?.uploading === true ||
+    micLive
+  // Send and Return only move on: leaving is Cancel's, so an empty Return never cancels.
+  const confirm = (): void => {
+    if (!micLive && !confirmBlocked) {
+      void advance()
+    }
+  }
 
   return (
     <View style={styles.card}>
       {total > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabs}
-          contentContainerStyle={styles.tabsContent}
-          keyboardShouldPersistTaps="always"
-        >
-          {prompt.questions.map((qq, i) => (
-            <Pressable
-              // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
-              key={i}
-              style={({ pressed }) => [
-                styles.tab,
-                i === index && styles.tabActive,
-                pressed && pressedStyle
-              ]}
-              disabled={submitting}
-              onPress={() => {
-                showStep(() => i)
-              }}
-            >
-              <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
-                {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
-              </Text>
-              {isAnswered(i) ? (
-                <Check size={11} color={colors.statusGreen} strokeWidth={3} />
-              ) : null}
-            </Pressable>
-          ))}
-        </ScrollView>
+        <MobileNativeChatAskStepTabs
+          questions={prompt.questions}
+          index={index}
+          disabled={submitting || micLive}
+          isAnswered={(i) => isAnswered(i)}
+          onShow={(i) => showStep(() => i)}
+        />
       ) : null}
 
       <ScrollView
@@ -335,7 +314,7 @@ export function MobileNativeChatAsk({
             />
           }
           onFold={collapse}
-          foldDisabled={sending}
+          foldDisabled={hold.sending}
         >
           <MobileNativeChatQuestionText title content={q.question} />
         </MobileNativeChatPromptCardTitle>
@@ -355,7 +334,7 @@ export function MobileNativeChatAsk({
                 }}
                 selected={(selections[index] ?? []).includes(optIndex)}
                 multi={q.multiSelect}
-                disabled={submitting}
+                disabled={submitting || micLive}
                 onPress={() => toggle(index, optIndex, q.multiSelect)}
               />
             ))}
@@ -365,28 +344,30 @@ export function MobileNativeChatAsk({
                 label={t('chat.ask.other', 'Other…')}
                 selected={otherSelected}
                 multi={q.multiSelect}
-                disabled={submitting}
+                disabled={submitting || micLive}
                 onPress={() => toggle(index, OTHER, q.multiSelect)}
               />
             ) : null}
           </ListGroup>
         ) : null}
         {otherSelected || typesOnly(index) ? (
-          <MessageBox
+          <AskOtherInput
             inputRef={inputRef}
-            onFocus={revealReply}
             style={styles.other}
             value={otherText[index] ?? ''}
-            onChangeText={(v) => setOther(index, hidden.stripEdit(otherText[index] ?? '', v))}
-            placeholder={
-              freeTextInput?.placeholder ?? t('chat.ask.answerPlaceholder', 'Type your answer')
-            }
-            // A declared input (Pi's `input`) is one line unless it asks for more, as on desktop.
-            multiline={freeTextInput ? freeTextInput.multiline === true : true}
-            lines={answerLines}
-            onSubmitEditing={confirm}
+            index={index}
+            questionKey={questionKeys?.[index] ?? String(index)}
+            freeTextInput={freeTextInputs?.[index]}
+            answerLines={answerLines}
             autoFocus={autoFocus}
-            leading={askFiles && takesFiles(index) ? askFiles.button(submitting) : undefined}
+            submitting={submitting}
+            attachButton={askFiles && takesFiles(index) ? askFiles.button(submitting) : null}
+            dictation={askDictation}
+            onFocus={revealReply}
+            onSubmitEditing={confirm}
+            stripEdit={hidden.stripEdit}
+            setOther={answers.setOther}
+            setOtherByKey={answers.setOtherByKey}
           />
         ) : null}
         {askFiles?.strip(submitting)}
@@ -400,7 +381,7 @@ export function MobileNativeChatAsk({
           // An async question's cancel only skips it; any other ends the turn.
           cancelStops={!prompt.replyAsMessage}
           pending={cancelBusy}
-          disabled={sending}
+          disabled={hold.sending}
         />
         {(notice ?? askFiles?.notice ?? hidden.removal) ? (
           <Text style={styles.notice} accessibilityRole="alert">
@@ -420,9 +401,7 @@ export function MobileNativeChatAsk({
                 : t('chat.ask.skip', 'Skip')
           }
           pending={confirmBusy}
-          disabled={
-            submitting || confirmBlocked || (confirmSkips && isLast) || askFiles?.uploading === true
-          }
+          disabled={sendBlocked}
           onPress={confirm}
           skips={skips}
           alone={!(onCancel || collapse)}

@@ -272,7 +272,7 @@ export function MobileNativeChatView({
     loadEarlier,
     tail
   })
-  const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, styles)
+  const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, styles, t)
   // Changing text size, face or spacing relays out every row, so preserve the page’s reading anchor.
   const layoutKey = `${fontScale}:${font}:${lineSpacing}`
   const footer = mobileNativeChatListFooter({

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { GitCommitHorizontal, GitPullRequest } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
@@ -34,6 +35,7 @@ export function TaskFolderUnifiedSourceControl({
   anchorContent
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
+  const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
   const [selectedRepoRoot, setSelectedRepoRoot] = useState<string>('all')
   const [excludedRoots, setExcludedRoots] = useState<Record<string, boolean>>({})
   const [batchMessage, setBatchMessage] = useState('')
@@ -93,7 +95,7 @@ export function TaskFolderUnifiedSourceControl({
       await loadStatus()
       setCommittingRoot(null)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
       setCommittingRoot(null)
     }
   }
@@ -118,7 +120,7 @@ export function TaskFolderUnifiedSourceControl({
       await loadStatus()
       setPushingRoot(null)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
       setPushingRoot(null)
     }
   }
@@ -142,9 +144,7 @@ export function TaskFolderUnifiedSourceControl({
         })
         committedNames.push(`${repo.displayName} (${res.commitHash})`)
       } catch (error) {
-        failures.push(
-          `${repo.displayName}: ${error instanceof Error ? error.message : String(error)}`
-        )
+        failures.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
       }
     }
     if (committedNames.length > 0) {
@@ -177,9 +177,7 @@ export function TaskFolderUnifiedSourceControl({
           await openSystemHttpLink(res.compareUrl)
         }
       } catch (error) {
-        failures.push(
-          `${repo.displayName}: ${error instanceof Error ? error.message : String(error)}`
-        )
+        failures.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
       }
     }
     if (pushedNames.length > 0) {
@@ -202,7 +200,8 @@ export function TaskFolderUnifiedSourceControl({
       : (repositories.find((repo) => repo.rootPath === selectedRepoRoot) ?? null)
 
   const hasStagedInBatch = includedStagedRepos.length > 0
-  const batchCommitLabel = hasStagedInBatch
+  const batchCommitCount = hasStagedInBatch ? includedStagedRepos.length : includedDirtyRepos.length
+  const batchCommitTooltip = hasStagedInBatch
     ? t('sourceControl.multiRepo.batchCommitStaged', 'Commit staged ({{count}})', {
         count: includedStagedRepos.length
       })
@@ -210,9 +209,27 @@ export function TaskFolderUnifiedSourceControl({
         count: includedDirtyRepos.length
       })
   const focusedHasStaged = Boolean(focusedRepo?.changes.some((change) => change.staged))
-  const focusedCommitLabel = focusedHasStaged
+  const focusedCommitTooltip = focusedHasStaged
     ? t('sourceControl.multiRepo.commitStaged', 'Commit staged')
     : t('sourceControl.multiRepo.stageAllAndCommit', 'Stage all & commit')
+  const commitButtonLabel = focusedRepo
+    ? t('sourceControl.multiRepo.commit', 'Commit')
+    : t('sourceControl.multiRepo.batchCommit', 'Commit ({{count}})', { count: batchCommitCount })
+  const commitTooltip = focusedRepo ? focusedCommitTooltip : batchCommitTooltip
+  const pushButtonLabel = focusedRepo
+    ? t('sourceControl.multiRepo.pushPr', 'Push & PR')
+    : t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
+        count: includedRepos.length
+      })
+  const commitDisabled = focusedRepo
+    ? blocked ||
+      committingRoot === focusedRepo.rootPath ||
+      !(commitMessages[focusedRepo.rootPath] ?? '').trim() ||
+      focusedRepo.changes.length === 0
+    : blocked || !batchMessage.trim() || includedDirtyRepos.length === 0
+  const pushDisabled = focusedRepo
+    ? blocked || pushingRoot === focusedRepo.rootPath
+    : blocked || includedRepos.length === 0
 
   // A repo-backed Task Folder keeps its single-repo view while the unified read has never worked.
   if (anchorContent && failure && snapshot === null) {
@@ -253,6 +270,7 @@ export function TaskFolderUnifiedSourceControl({
         <div className="flex flex-1 flex-col">
           <div className="space-y-2 border-b border-border/60 px-3 py-2.5">
             <Input
+              density="compact"
               value={focusedRepo ? (commitMessages[focusedRepo.rootPath] ?? '') : batchMessage}
               onChange={(event) => {
                 const next = event.target.value
@@ -276,15 +294,8 @@ export function TaskFolderUnifiedSourceControl({
                   }
                 }
               }}
-              placeholder={
-                focusedRepo
-                  ? t('sourceControl.multiRepo.commitPlaceholder', 'Commit message...')
-                  : t(
-                      'sourceControl.multiRepo.batchCommitPlaceholder',
-                      'Commit message for {{count}} selected repo(s)...',
-                      { count: includedDirtyRepos.length }
-                    )
-              }
+              aria-label={commitPlaceholder}
+              placeholder={commitPlaceholder}
               disabled={
                 focusedRepo
                   ? blocked ||
@@ -294,56 +305,50 @@ export function TaskFolderUnifiedSourceControl({
               }
             />
             <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                disabled={
-                  focusedRepo
-                    ? blocked ||
-                      committingRoot === focusedRepo.rootPath ||
-                      !(commitMessages[focusedRepo.rootPath] ?? '').trim() ||
-                      focusedRepo.changes.length === 0
-                    : blocked || !batchMessage.trim() || includedDirtyRepos.length === 0
-                }
-                onClick={() =>
-                  focusedRepo
-                    ? void handleSingleCommit(
-                        focusedRepo.rootPath,
-                        focusedRepo.displayName,
-                        focusedHasStaged
-                      )
-                    : void handleBatchCommit()
-                }
-              >
-                <GitCommitHorizontal className="size-3" />
-                {focusedRepo ? focusedCommitLabel : batchCommitLabel}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="flex min-w-0" tabIndex={commitDisabled ? 0 : undefined}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="xs-tight"
+                      className="min-w-0 w-full"
+                      aria-description={commitTooltip}
+                      disabled={commitDisabled}
+                      onClick={() =>
+                        focusedRepo
+                          ? void handleSingleCommit(
+                              focusedRepo.rootPath,
+                              focusedRepo.displayName,
+                              focusedHasStaged
+                            )
+                          : void handleBatchCommit()
+                      }
+                    >
+                      <span className="truncate">{commitButtonLabel}</span>
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top">{commitTooltip}</TooltipContent>
+              </Tooltip>
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
-                disabled={
-                  focusedRepo
-                    ? blocked || pushingRoot === focusedRepo.rootPath
-                    : blocked || includedRepos.length === 0
-                }
+                size="xs-tight"
+                className="min-w-0 w-full"
+                title={pushButtonLabel}
+                disabled={pushDisabled}
                 onClick={() =>
                   focusedRepo
                     ? void handleSinglePushAndPr(focusedRepo.rootPath, focusedRepo.displayName)
                     : void handleBatchPushAndPr()
                 }
               >
-                <GitPullRequest className="size-3" />
-                {focusedRepo
-                  ? t('sourceControl.multiRepo.pushPr', 'Push & PR')
-                  : t('sourceControl.multiRepo.batchPushPr', 'Push & PR ({{count}})', {
-                      count: includedRepos.length
-                    })}
+                <span className="truncate">{pushButtonLabel}</span>
               </Button>
             </div>
-            {!focusedRepo ? (
-              <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
+            {!focusedRepo && excludedCount > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-2xs text-muted-foreground">
                 <span>
                   {t(
                     'sourceControl.multiRepo.includedSummary',
@@ -351,15 +356,13 @@ export function TaskFolderUnifiedSourceControl({
                     { included: includedRepos.length, total: repositories.length }
                   )}
                 </span>
-                {excludedCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setExcludedRoots({})}
-                    className="font-medium text-foreground hover:underline"
-                  >
-                    {t('sourceControl.multiRepo.includeAll', 'Include all')}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setExcludedRoots({})}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  {t('sourceControl.multiRepo.includeAll', 'Include all')}
+                </button>
               </div>
             ) : null}
           </div>

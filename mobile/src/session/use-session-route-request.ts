@@ -3,6 +3,7 @@ import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import type { BridgeClearableRouteParam } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { useOwnsShellRequest } from './session-shell-request'
 
 // Module-wide so a remounted page never reuses a pane-change intent an earlier mount consumed.
 let paneChanges = 0
@@ -24,7 +25,9 @@ export function useSessionRouteRequest(
   const search = useLocalSearchParams<Record<string, string | string[]>>()
   const urlValue = firstParam(search[param]) || null
   const urlIntent = (intentParam && firstParam(search[intentParam])) || null
-  const shellParams = client.getShellSession()?.route?.params
+  // Only the screen holding the shell route's request reads it; every other screen reads its own URL.
+  const ownsShellRequest = useOwnsShellRequest()
+  const shellParams = ownsShellRequest ? client.getShellSession()?.route?.params : undefined
   const shellIntent = (intentParam && shellParams?.[intentParam]) || null
   // A shell route naming an intent is the latest request: its item, or none, beats the boot URL's.
   const seed = shellParams?.[param] || (shellIntent ? null : urlValue)
@@ -78,7 +81,7 @@ export function useSessionRouteRequest(
   }, [navigation, param, record, startsIntent, urlIntent, urlValue])
 
   useEffect(() => {
-    const initial = client.getShellSession()?.route?.params?.[param]
+    const initial = ownsShellRequest ? client.getShellSession()?.route?.params?.[param] : undefined
     if (initial) {
       client.clearRouteParam(param, initial)
     }
@@ -103,6 +106,6 @@ export function useSessionRouteRequest(
       }
       record(value)
     })
-  }, [client, intentParam, paneParam, param, record, startsIntent])
+  }, [client, intentParam, ownsShellRequest, paneParam, param, record, startsIntent])
   return request
 }

@@ -26,6 +26,8 @@ export type MobileNativeChatTurnRow = {
   /** The turn said something or did something others see. */
   inActingTurn?: true
   activeTurnIsWorking: boolean
+  /** Not a settled turn's last words, so its copy and ⋯ stay off. */
+  withoutMeta: boolean
   trailingRun: boolean
   workRun?: readonly NativeChatMessage[]
   joinsWorkRun?: boolean
@@ -83,6 +85,7 @@ export type MobileNativeChatSheetDisclosures = {
 /** Which sheet row is the child's live frontier while it still works. */
 export type MobileNativeChatSheetLive = {
   activeTurnIsWorking: boolean
+  withoutMeta: boolean
   trailingRun: boolean
   mayStillGrow: boolean
 }
@@ -111,6 +114,7 @@ export function mobileNativeChatSheetRowProps(
     turnStatus: null,
     turnExpanded: false,
     activeTurnIsWorking: sheet.live.activeTurnIsWorking,
+    withoutMeta: sheet.live.withoutMeta,
     trailingRun: sheet.live.trailingRun,
     mayStillGrow: sheet.live.mayStillGrow,
     // The sheet has no live line to draw a live reasoning row, so it would vanish.

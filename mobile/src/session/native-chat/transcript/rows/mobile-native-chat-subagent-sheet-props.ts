@@ -11,6 +11,7 @@ import {
   type MobileNativeChatRowProps,
   type MobileNativeChatSheetDisclosures
 } from '../projection/use-mobile-native-chat-row-props'
+import { mobileNativeChatReplyHasActions } from '../turn-state/mobile-native-chat-reply-actions'
 
 const NO_RECEIPTS: ReadonlyMap<string, NativeChatResolvedPrompt> = new Map()
 
@@ -27,6 +28,8 @@ export function mobileNativeChatSubagentSheetProps(
     nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
   )
   const latestAssistantIndex = projected.findLastIndex((row) => row.role === 'assistant')
+  const inLiveWork = (index: number): boolean =>
+    child.working && trailingIndex !== -1 && index >= trailingIndex
   return projected.map((message, index) =>
     mobileNativeChatSheetRowProps(
       index,
@@ -40,7 +43,9 @@ export function mobileNativeChatSubagentSheetProps(
       {
         disclosures: child.disclosures,
         live: {
-          activeTurnIsWorking: child.working && trailingIndex !== -1 && index >= trailingIndex,
+          activeTurnIsWorking: inLiveWork(index),
+          // The child is one turn: its last words carry copy and ⋯ once it settles, as a chat turn's do.
+          withoutMeta: !mobileNativeChatReplyHasActions(projected, [], index, () => child.working),
           trailingRun: child.working && index === trailingIndex,
           mayStillGrow: child.working && index === latestAssistantIndex
         }

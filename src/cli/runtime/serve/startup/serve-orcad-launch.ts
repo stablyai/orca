@@ -1,4 +1,5 @@
 /** The app selects the local serve runtime; the CLI runs that selection. */
+import type { ChildProcess } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
@@ -159,7 +160,9 @@ export function serveWithOrcad(
   webClientRoot?: string,
   /** orcad’s slot has no speech recognizer; use the app’s copy. */
   speechRecognizerDir?: string,
-  appImagePath?: string
+  appImagePath?: string,
+  /** Given by a supervisor that settles this server's cutovers: it owns the child over IPC and is shown the process. */
+  ownedBy?: { onChild: (child: ChildProcess) => void }
 ): Promise<number> {
   const spec = orcadServeProcessSpec(
     selection,
@@ -168,7 +171,8 @@ export function serveWithOrcad(
     baseEnv,
     webClientRoot,
     speechRecognizerDir,
-    appImagePath
+    appImagePath,
+    ownedBy ? {} : undefined
   )
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)
     ? redactingSpawn(spawnProcess)
@@ -177,6 +181,7 @@ export function serveWithOrcad(
     return Promise.resolve(0)
   }
   const child = spawnChild(spec)
+  ownedBy?.onChild(child)
   if (args.recipeJson) {
     return waitForRecipeJson(child)
   }

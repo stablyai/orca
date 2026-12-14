@@ -10,10 +10,8 @@ import {
   structuredAgentSessionQueueSendsNext
 } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { mobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
-import {
-  projectStructuredPermission,
-  projectStructuredQuestion
-} from '../input/prompts/mobile-structured-agent-prompts'
+import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
+import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
 import type {
   MobileStructuredAgentSessionArgs,
   StructuredMobileSession
@@ -289,7 +287,7 @@ export function useMobileStructuredAgentSession(
     cancelPrompt: (prompt) => requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: projectStructuredPermission(approvalPrompt, args.appendComposerText && agent),
+    permission: useMobileStructuredPermission(approvalPrompt, args),
     question: projectStructuredQuestion(questionPrompt),
     ...promptResponses,
     queued,
