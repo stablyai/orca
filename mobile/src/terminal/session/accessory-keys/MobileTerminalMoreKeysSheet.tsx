@@ -81,7 +81,7 @@ export function MobileTerminalMoreKeysSheet({
             : TERMINAL_RAIL_KEY_IDS
       }
       builtInKeys={visibleBuiltInAccessoryKeys}
-      customKeys={customKeys}
+      customKeys={customKeys.filter((key) => key.visible !== false)}
       onPaste={() => void handlePaste()}
       onAttachImage={() => void attachImage('library')}
       onAttachFile={() => void attachImage('files')}

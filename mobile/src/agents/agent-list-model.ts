@@ -219,16 +219,23 @@ export function buildAgentList(
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({
-          // A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
-          key: row.entry.executionHost
-            ? `${row.hostId}:${row.entry.executionHost.id}:${row.entry.worktreeId}`
-            : `${row.hostId}:${row.entry.worktreeId}`,
+          // The desktop, the host the agent runs on and the workspace's own identity: a relayed
+          // host's workspace can share the desktop's worktree id, and the host keeps them apart.
+          key: JSON.stringify([
+            row.hostId,
+            row.entry.executionHost?.id ?? row.entry.executionHostId ?? 'local',
+            row.entry.workspaceIdentityKey ?? row.entry.worktreeId
+          ]),
           title: row.entry.workspaceName,
           hostId: row.hostId
         }))
       : view.groupBy === 'project'
         ? groupRows(rows, (row) => ({
-            key: `${row.hostId}:${row.entry.repo}`,
+            key: JSON.stringify([
+              row.hostId,
+              row.entry.executionHost?.id ?? row.entry.executionHostId ?? 'local',
+              row.entry.repoId ?? row.entry.repo
+            ]),
             title: row.entry.repo,
             hostId: row.hostId
           }))

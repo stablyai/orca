@@ -33,7 +33,8 @@ import {
   directPairingsParamsSchema,
   directPairingsResultSchema
 } from './bridge-direct-pairings-verb'
-import { PAGE_STORAGE_MAX_KEY_CHARS } from '../../page-storage/page-storage-keys'
+import { automationCatalogReadResultSchema } from './bridge-automation-catalog-verb'
+import { storageReadParamsSchema, storageReadResultSchema } from './bridge-page-storage-verb'
 import {
   isOfficeDocumentMime,
   mobileFileMediaMime,
@@ -63,6 +64,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
+  'native.automation.catalog.read',
   'native.a11y.announce',
   'native.link.open',
   BRIDGE_SHARED_AGENTS_VERB,
@@ -106,11 +108,6 @@ export const clipboardReadParamsSchema = z.strictObject({ mime: mimeSchema })
 
 export const clipboardWriteResultSchema = z.strictObject({ written: z.boolean() })
 export const clipboardReadResultSchema = z.strictObject({ value: z.string() })
-
-export const storageReadParamsSchema = z.strictObject({
-  key: z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS)
-})
-export const storageReadResultSchema = z.strictObject({ value: z.string().nullable() })
 
 // The shell downloads the file itself; page bytes would need staging verbs and exceed the frame cap.
 // Bridge requests cannot be cancelled, so a preview the user left sends cancel; one verb keeps routes within the grant ceiling.
@@ -274,6 +271,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   [BRIDGE_STORE_VERB]: {
     params: storeParamsSchema,
     result: storeResultSchema
+  },
+  'native.automation.catalog.read': {
+    params: z.strictObject({}),
+    result: automationCatalogReadResultSchema
   },
   'native.a11y.announce': {
     params: a11yAnnounceParamsSchema,

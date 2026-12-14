@@ -32,8 +32,8 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/automations',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    // A run's Copy run ID writes the clipboard; an older shell reports it couldn't copy.
-    optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write']
+    // A run's Copy run id writes the clipboard; an older shell reports it couldn't copy.
+    optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write', 'native.automation.catalog.read']
   },
   // Accounts needs navigate/storage/externalLink for Back/shared layout wall; haptics census requires seam grant.
   {

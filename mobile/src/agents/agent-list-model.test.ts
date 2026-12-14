@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentListStatus } from '../../../src/shared/agent-status/presentation/agent-list-status'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
-import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
+import { agentListRowsIn, buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
 import { selectActiveAgents, selectAgentsNeedingYou } from './agent-list-rows'
 
 const NOW = 1_000_000
@@ -138,4 +138,37 @@ describe('buildAgentList workspace grouping', () => {
     )
     expect(workspaces).toHaveLength(2)
   })
+})
+
+describe('buildAgentList row identity', () => {
+  it.each([
+    ['with its label', { id: 'runtime:build-mac' as const, label: 'Build Mac' }, undefined],
+    // The native shell's catalog names the host by its bare id, and scopes its writes to it.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HomeCatalog.ets stores that bare id in this field.
+    ['by its bare id', 'runtime:build-mac' as unknown as HomeAgentEntry['executionHost'], false]
+  ])(
+    "keeps the desktop's waiting agent apart from a same-keyed pane of a relayed host named %s",
+    (_named, executionHost, relayedUnread) => {
+      const own = entry('pane', 'waiting')
+      const relayed = { ...entry('pane', 'working'), executionHost }
+      const input = {
+        hosts: [{ id: 'host' }],
+        hostStates: { host: 'connected' as const },
+        worktreeInfo: {
+          host: { hostId: 'host', totalWorktrees: 2, activeCount: 2, agents: [own, relayed] }
+        },
+        now: NOW
+      }
+      const { sections } = buildAgentList(input, {
+        view: DEFAULT_AGENT_LIST_VIEW,
+        hostFilter: null,
+        query: ''
+      })
+      expect(agentListRowsIn(sections).map((row) => [row.key, row.dotState, row.unread])).toEqual([
+        ['host:pane', 'waiting', false],
+        ['host:runtime:build-mac:pane', 'working', relayedUnread]
+      ])
+      expect(selectAgentsNeedingYou(input).map((row) => row.key)).toEqual(['host:pane'])
+    }
+  )
 })

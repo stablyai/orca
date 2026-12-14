@@ -1,4 +1,6 @@
 import { RelayHostReachabilityLatch } from './relay-host-reachability-latch'
+import { isExplicitCredentialRejection } from './relay-credential-eligibility'
+import { relayHostReachabilityForFailure } from './relay-host-reachability-failure'
 import { RelayPairingRejectionLatch } from './relay-pairing-rejection-latch'
 import { RelayDirectorRefusalStreak } from './relay-director-refusal-streak'
 import type { RelayRetryDelays } from './mobile-relay-retry-delays'
@@ -48,7 +50,10 @@ export class RelayRecoveryEvidence {
   // directorRefusal: the attempt's director 401, which paces retries but is not the screen's verdict.
   record(error: Error | null, directorRefusal: Error | null = error): void {
     this.pairingRejection.record(error)
-    this.hostReachability.record(error)
+    this.hostReachability.record(
+      relayHostReachabilityForFailure(error),
+      isExplicitCredentialRejection(error)
+    )
     this.directorRefusals.note(directorRefusal)
   }
 

@@ -10,7 +10,7 @@ import { RelayResolveTimeoutBudget } from '../../../../src/shared/remote-runtime
 import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
-import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
+import { relayHostReachabilityForFailure } from './relay-host-reachability-failure'
 import { isDirectorRefusal } from './relay-director-refusal-streak'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { RelayReconnectController } from './mobile-relay-reconnect-controller'

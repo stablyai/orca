@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { MobileAutomation, MobileAutomationRun } from './automation-reply-schema'
 import { AutomationManager } from './AutomationManager'
+import { restoreAutomationCatalog } from './use-automation-catalog'
 
 const pendingTimings: ((finished: boolean) => void)[] = []
 let deferCloseTimings = false
@@ -159,7 +160,9 @@ describe('AutomationManager late Run now reply', () => {
     queryClient = null
   })
 
-  async function mountManager() {
+  async function mountManager(
+    mount: { startOnAutomation?: string; holdList?: Promise<void> } = {}
+  ) {
     const client = createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
     const runsScopes: (string | undefined)[] = []
     let pendingRunNow: { resolve: (run: MobileAutomationRun) => void } | null = null
@@ -167,15 +170,17 @@ describe('AutomationManager late Run now reply', () => {
     const originalSend = client.sendRequest
     client.sendRequest = (method, params, options) => {
       if (method === 'automation.list') {
-        return Promise.resolve(
-          reply('list', {
-            automations: [AUTO_A, AUTO_B],
-            items: [
-              { automationId: 'auto-a', selector: { kind: 'self' }, usageSummary: null },
-              { automationId: 'auto-b', selector: { kind: 'self' }, usageSummary: null }
-            ]
-          })
-        )
+        const read = () =>
+          Promise.resolve(
+            reply('list', {
+              automations: [AUTO_A, AUTO_B],
+              items: [
+                { automationId: 'auto-a', selector: { kind: 'self' }, usageSummary: null },
+                { automationId: 'auto-b', selector: { kind: 'self' }, usageSummary: null }
+              ]
+            })
+          )
+        return mount.holdList ? mount.holdList.then(read) : read()
       }
       if (method === 'status.get') {
         return Promise.resolve(reply('status', { capabilities: [] }))
@@ -219,6 +224,7 @@ describe('AutomationManager late Run now reply', () => {
           createElement(AutomationManager, {
             client,
             hostId: 'host-1',
+            ...(mount.startOnAutomation ? { startOnAutomation: mount.startOnAutomation } : {}),
             renderHeader: (tabs, bar) =>
               createElement(
                 'Header',
@@ -424,5 +430,39 @@ describe('AutomationManager late Run now reply', () => {
     })
 
     expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('opens the automation a link asked for once the desktop lists it, though an older copy landed first', async () => {
+    let releaseList = () => {}
+    const held = new Promise<void>((resolve) => {
+      releaseList = resolve
+    })
+    const harness = await mountManager({ startOnAutomation: 'auto-a', holdList: held })
+    expect(harness.visiblePageTitles()).toEqual([])
+
+    // The copy an earlier visit left arrives after the page mounted, and predates Alpha: it was read
+    // after no read at all, and before the one in flight.
+    await act(async () => {
+      restoreAutomationCatalog(queryClient!, 'host-1', {
+        result: {
+          automations: [AUTO_B],
+          items: [{ automationId: 'auto-b', selector: { kind: 'self' }, usageSummary: null }]
+        },
+        readAt: 1
+      })
+      await flushMicrotasks()
+    })
+    expect(harness.visiblePageTitles()).toEqual([])
+
+    await act(async () => {
+      releaseList()
+      await flushMicrotasks()
+    })
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+  })
+
+  it('opens nothing for a link to an automation the desktop no longer lists', async () => {
+    const harness = await mountManager({ startOnAutomation: 'auto-gone' })
+    expect(harness.visiblePageTitles()).toEqual([])
   })
 })

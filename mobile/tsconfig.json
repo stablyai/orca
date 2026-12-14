@@ -18,6 +18,7 @@
     "node_modules",
     "android",
     "ios",
+    "harmonyos",
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/*.test-fixture.ts"
