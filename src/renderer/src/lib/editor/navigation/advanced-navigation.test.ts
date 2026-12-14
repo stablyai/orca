@@ -508,6 +508,44 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       )
       expect(targets.map((t) => t.relativePath)).toEqual(['src/Models/User.php'])
     })
+
+    it('ignores require_once paths inside comments', async () => {
+      const files = {
+        ...phpFiles,
+        '/repo/src/Renderer.php': `<?php\nfunction render_view() {}\n`,
+        '/repo/src/Old/Renderer.php': `<?php\nfunction render_view() {}\n`,
+        '/repo/src/Old/StaticRenderer.php': `<?php\nfunction render_view() {}\n`,
+        '/repo/src/Old/HashRenderer.php': `<?php\nfunction render_view() {}\n`
+      }
+      const source = [
+        '<?php',
+        `// Old bootstrap: require_once __DIR__ . '/Old/Renderer.php';`,
+        '/*',
+        `require_once __DIR__ . '/Old/StaticRenderer.php';`,
+        '*/',
+        `# require_once __DIR__ . '/Old/HashRenderer.php';`,
+        `require_once __DIR__ . '/Renderer.php';`,
+        'render_view();',
+        ''
+      ].join('\n')
+      const lines = source.split('\n')
+      const lineNumber = lines.findIndex((line) => line.includes('render_view()'))
+      const targets = await resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/src/index.php',
+          relativePath: 'src/index.php',
+          languageId: 'php',
+          sourceText: source,
+          lineText: lines[lineNumber],
+          lineNumber: lineNumber + 1,
+          column: lines[lineNumber].lastIndexOf('render_view') + 1,
+          symbolName: 'render_view'
+        },
+        createInMemoryHost(files)
+      )
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Renderer.php'])
+    })
   })
 
   it('resolves Go same-package sibling files via listDir without ripgrep (enabling Go Hover)', async () => {
