@@ -375,4 +375,42 @@ describe('renderWorktreeSectionHeaderRow', () => {
 
     expect(await findByText('Sleep All Workspaces (2)')).not.toBeNull()
   })
+
+  it('leaves the copy on another host out of Sleep All on a host section header', async () => {
+    const repo: Repo = {
+      id: 'shared',
+      path: '/work/shared',
+      displayName: 'shared',
+      badgeColor: '#6366f1',
+      addedAt: 0,
+      executionHostId: 'local'
+    }
+    const copy = { id: 'shared::/work/shared', repoId: 'shared' }
+    useAppStore.setState({
+      repos: [repo],
+      worktreesByRepo: {
+        shared: [
+          makeWorktree({ ...copy, hostId: 'local' }),
+          makeWorktree({ ...copy, hostId: 'ssh:box' })
+        ]
+      },
+      tabsByWorktree: { [copy.id]: [{ id: 'tab' }] },
+      ptyIdsByTabId: { tab: ['pty'] }
+    } as never)
+
+    const { container, findByText } = renderHeader({
+      row: {
+        type: 'header',
+        key: 'repo:shared',
+        label: 'shared',
+        count: 1,
+        icon: { kind: 'project' },
+        repo,
+        hostId: 'local'
+      }
+    })
+    fireEvent.contextMenu(container.querySelector('[data-repo-header-id]')!)
+
+    expect(await findByText('Sleep All Workspaces (1)')).not.toBeNull()
+  })
 })

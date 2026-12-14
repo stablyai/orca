@@ -32,6 +32,11 @@ import type {
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  getRepoExecutionHostIdOrDefault,
+  getSettingsFocusedExecutionHostId,
+  getWorktreeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import '../../../../../../shared/worktree/visibility/ownership'
 import {
@@ -69,26 +74,49 @@ function getWorktreeVisibilityMenuLabel(
       )
 }
 
-function awakeProjectWorktrees(state: AppState, repoIds: readonly string[]): Worktree[] {
+type HeaderRepos = {
+  repo: Repo
+  hostRepos?: ReadonlyMap<string, Repo>
+  hostRepoIds?: ReadonlyMap<string, readonly string[]>
+}
+
+/** Awake workspaces of the header's repos, only on the hosts it shows: a host twin shares the workspace id. */
+function awakeProjectWorktrees(
+  state: AppState,
+  { repo, hostRepos, hostRepoIds }: HeaderRepos
+): Worktree[] {
+  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  const hostIdsByRepoId = new Map<string, Set<string>>()
+  const add = (hostId: string, repoId: string) =>
+    hostIdsByRepoId.set(repoId, (hostIdsByRepoId.get(repoId) ?? new Set()).add(hostId))
+  for (const [hostId, hostRepo] of hostRepos ?? [
+    [getRepoExecutionHostIdOrDefault(repo, defaultHostId), repo] as const
+  ]) {
+    add(hostId, hostRepo.id)
+  }
+  for (const [hostId, repoIds] of hostRepoIds ?? []) {
+    repoIds.forEach((repoId) => add(hostId, repoId))
+  }
   const worktreesByRepo = selectWorktreesByRepo(state)
-  return [...new Set(repoIds)]
-    .flatMap((repoId) => worktreesByRepo[repoId] ?? [])
-    .filter((worktree) => hasSleepableWorkspaceActivity(worktree.id, state))
+  return [...hostIdsByRepoId].flatMap(([repoId, hostIds]) => {
+    const ownRepo = state.repos.find((candidate) => candidate.id === repoId)
+    return (worktreesByRepo[repoId] ?? []).filter(
+      (worktree) =>
+        hostIds.has(getWorktreeExecutionHostId(worktree, ownRepo, defaultHostId)) &&
+        hasSleepableWorkspaceActivity(worktree.id, state)
+    )
+  })
 }
 
 // Its own component: menu items mount only while the menu is open, so the store read stays cheap.
-function SleepAllWorkspacesMenuItem({
-  repoIds
-}: {
-  repoIds: readonly string[]
-}): React.JSX.Element {
+function SleepAllWorkspacesMenuItem(headerRepos: HeaderRepos): React.JSX.Element {
   const t = useTranslate()
-  const count = useAppStore((s) => awakeProjectWorktrees(s, repoIds).length)
+  const count = useAppStore((s) => awakeProjectWorktrees(s, headerRepos).length)
   return (
     <DropdownMenuItem
       disabled={count === 0}
       onSelect={() =>
-        sleepWorktreesAfterMenuClose(awakeProjectWorktrees(useAppStore.getState(), repoIds))
+        sleepWorktreesAfterMenuClose(awakeProjectWorktrees(useAppStore.getState(), headerRepos))
       }
     >
       <Moon className="size-3.5" />
@@ -125,11 +153,6 @@ export function RepoHeaderProjectActionsMenuContent({
   const t = useTranslate()
   // A header spanning hosts acts on every copy it shows, as Hide does.
   const projectRepos = hostRepos ? [...hostRepos.values()] : [repo]
-  // One header can group several repos of a host, and projectRepos names only one per host.
-  const projectRepoIds = [
-    ...projectRepos.map((projectRepo) => projectRepo.id),
-    ...[...(hostRepoIds?.values() ?? [])].flat()
-  ]
   return (
     <DropdownMenuContent
       align={align}
@@ -190,7 +213,7 @@ export function RepoHeaderProjectActionsMenuContent({
         </DropdownMenuItem>
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
-      <SleepAllWorkspacesMenuItem repoIds={projectRepoIds} />
+      <SleepAllWorkspacesMenuItem repo={repo} hostRepos={hostRepos} hostRepoIds={hostRepoIds} />
       <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => void setProjectHidden(projectRepos, true, label)}>
