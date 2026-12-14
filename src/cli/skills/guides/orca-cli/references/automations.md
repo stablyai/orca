@@ -4,6 +4,7 @@ An automation is a scheduled Orca prompt run by a chosen provider against either
 
 ```text
 ORCA automations list --json
+ORCA automations list --bot <botName> --json   # only that bot's automations
 ORCA automations show <automationId> --json
 ORCA automations create --name "Daily review" --trigger daily --time 09:00 --prompt "Review open changes" --provider codex --repo id:<repoId> --json
 ORCA automations create --name "Weekday triage" --trigger "0 9 * * 1-5" --prompt "Triage issues" --provider claude --repo path:/abs/repo --disabled --json
