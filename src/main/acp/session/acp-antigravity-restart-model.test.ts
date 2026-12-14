@@ -1,14 +1,16 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
@@ -22,6 +24,7 @@ type StubOpenBehavior = {
   includeNeon?: boolean
   emptyCatalog?: boolean
   failResume?: boolean
+  poisonOnPrompt?: number
   initialModel?: { model: string; effort: string }
 }
 
@@ -115,7 +118,6 @@ function buildCatalog(
 }
 
 async function createAntigravityRestartRig(input: {
-  initialAuth?: AntigravityChatAuthConfig
   initialMcpNames?: string[]
   openBehavior: (openIndex: number) => StubOpenBehavior
 }) {
@@ -125,10 +127,9 @@ async function createAntigravityRestartRig(input: {
     configuredModel: async () => undefined,
     prepareSessionStore: undefined
   }
-  let antigravityChatAuth: AntigravityChatAuthConfig = input.initialAuth ?? {
-    method: 'oauth-personal'
-  }
+  const antigravityChatAuth = { method: 'oauth-personal' as const }
   let orcaMcpServerNames = [...(input.initialMcpNames ?? [])]
+  let clock = HOST_TEST_NOW
   let openCount = 0
   let sessionCounter = 0
   const savedSessionModels = new Map<string, { model: string; effort: string }>()
@@ -166,10 +167,7 @@ async function createAntigravityRestartRig(input: {
       cwd: tempHome,
       env: {
         HOME: tempHome,
-        USERPROFILE: tempHome,
-        ...(antigravityChatAuth.method === 'gemini-api-key'
-          ? { GEMINI_API_KEY: 'stub-api-key' }
-          : {})
+        USERPROFILE: tempHome
       },
       envToDelete: [],
       fullAccess: false,
@@ -188,10 +186,11 @@ async function createAntigravityRestartRig(input: {
     dataDirectory: tmpdir(),
     readProcessStartTime: async () => 1,
     stopGraceMs: 1_000,
+    now: () => ++clock,
     persistResumePoint: async ({ sessionId, fence, handle }) => {
       await rigRef?.store.updateRecord(sessionId, {
         kind: 'resume-point',
-        args: { fence, handle, now: Date.now() }
+        args: { fence, handle, now: ++clock }
       })
     },
     connect: (connectInput, options) => {
@@ -293,7 +292,15 @@ async function createAntigravityRestartRig(input: {
         }
         agent.reply(req, {})
       })
+      let promptCount = 0
       agent.on('session/prompt', (req) => {
+        promptCount += 1
+        if (behavior.poisonOnPrompt === promptCount) {
+          agent.fail(req, -32603, 'Internal error', {
+            details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
+          })
+          return
+        }
         promptExecutions.push({
           openIndex,
           sessionId: live.sessionId,
@@ -390,9 +397,6 @@ async function createAntigravityRestartRig(input: {
     headLink,
     sendAndComplete,
     sendExpectReturned,
-    setAuth: (next: AntigravityChatAuthConfig) => {
-      antigravityChatAuth = next
-    },
     setMcpNames: (next: string[]) => {
       orcaMcpServerNames = [...next]
     }
@@ -505,45 +509,40 @@ describe('Antigravity keeps chat model across session restarts', () => {
     })
   })
 
-  it('controls A and B: backend-changed keeps listed unpinned model and blocks unlisted unpinned model', async () => {
-    const listed = await createAntigravityRestartRig({
+  it('keeps recorded model on an unpinned chat across poisoned replacement', async () => {
+    const chat = await createAntigravityRestartRig({
       openBehavior: (openIndex) =>
         openIndex === 0
           ? { initialModel: { model: 'gemini-3-flash', effort: 'low' } }
-          : { initialModel: { model: 'gemini-3.1-pro', effort: 'high' } }
+          : openIndex === 1
+            ? { poisonOnPrompt: 1 }
+            : { initialModel: { model: 'gemini-3.1-pro', effort: 'high' } }
     })
-    await listed.sendAndComplete('Control A turn 1')
-    expect(listed.promptExecutions[0]!.concreteModel).toBe('gemini-3-flash-low')
-    await listed.rig.host.close(HOST_TEST_SESSION, 'evict')
-    listed.setAuth({ method: 'gemini-api-key' })
-    await listed.sendAndComplete('Control A turn 2')
-    expect(listed.promptExecutions).toHaveLength(2)
-    expect(listed.promptExecutions[1]!.concreteModel).toBe('gemini-3-flash-low')
-    expect(listed.headLink()?.replaces?.reason).toBe('backend-changed')
 
-    const unlisted = await createAntigravityRestartRig({
-      openBehavior: (openIndex) =>
-        openIndex === 0
-          ? { includeNeon: true, initialModel: { model: 'gemini-4-neon', effort: 'high' } }
-          : { includeNeon: false, initialModel: { model: 'gemini-3.1-pro', effort: 'high' } }
+    await chat.sendAndComplete('Turn 1 unpinned')
+    expect(chat.promptExecutions).toHaveLength(1)
+    expect(chat.promptExecutions[0]!.concreteModel).toBe('gemini-3-flash-low')
+
+    // Reopen so the session is resumed, then fail with a corrupted thought signature to poison it.
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+    const poisonedTurn = chat.rig.send('Turn 2 hits corrupted thought signature', undefined, {
+      fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
-    await unlisted.sendAndComplete('Control B turn 1')
-    expect(unlisted.promptExecutions[0]!.concreteModel).toBe('gemini-4-neon-high')
-    const beforeHead = unlisted.headLink()
-    await unlisted.rig.host.close(HOST_TEST_SESSION, 'evict')
-    unlisted.setAuth({ method: 'gemini-api-key' })
-    const { items } = await unlisted.sendExpectReturned('Control B turn 2')
-    expect(unlisted.promptExecutions).toHaveLength(1)
-    expect(unlisted.headLink()?.handle.nativeId).toBe(beforeHead?.handle.nativeId)
-    expect(items).toContainEqual(
-      expect.objectContaining({
-        body: expect.objectContaining({
-          kind: 'status',
-          tone: 'error',
-          text: expect.stringContaining("Antigravity couldn't use gemini-4-neon-high")
-        })
-      })
-    )
+    expect(await poisonedTurn.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(chat.agents).toHaveLength(2)
+      expect(
+        chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
+      ).toBeNull()
+    })
+
+    await chat.sendAndComplete('Turn 3 after poisoned replacement')
+    expect(chat.promptExecutions).toHaveLength(2)
+    expect(chat.promptExecutions[1]!.concreteModel).toBe('gemini-3-flash-low')
+    expect(chat.headLink()?.replaces?.reason).toBe('poisoned')
+    expect(JSON.parse(chat.headLink()?.handle.resumeCursor ?? '{}')).toMatchObject({
+      model: 'gemini-3-flash-low'
+    })
   })
 
   it('fails closed with modelUnavailable when a replacement session returns an empty catalog', async () => {
