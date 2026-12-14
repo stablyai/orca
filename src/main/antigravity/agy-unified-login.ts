@@ -8,7 +8,11 @@ import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { AgyLoginStoreSnapshot } from './agy-login-store-snapshot'
-import { readAntigravityCredentialFile } from './native-file-credentials'
+import {
+  antigravityUsesFileStoreAsync,
+  readAntigravityCredentialFile
+} from './native-file-credentials'
+import { readAntigravityKeyringFallback } from './native-credential-backend'
 import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -65,15 +69,33 @@ async function writeCopy(file: string, contents: Buffer): Promise<void> {
  *  keeps it. */
 export type AgyUnifiedMarkerRule = 'withToken' | 'legacyWins' | 'alone' | 'skip'
 
+/** Whether agy keeps its login in files in `userHome` for a launch with `env`, so a unified token
+ *  file there is its login (the same store choice credential presence makes). Elsewhere agy keeps
+ *  its unified login in the OS store, and a unified file, as a Mac keeps after agy's hour on its
+ *  files following a keyring timeout, is stale: it is never copied, watched or counted. */
+export async function agyKeepsUnifiedLoginInFile(
+  userHome: string,
+  env: NodeJS.ProcessEnv
+): Promise<boolean> {
+  return (
+    (await readAntigravityKeyringFallback(userHome)) === 'active' ||
+    (await antigravityUsesFileStoreAsync(env))
+  )
+}
+
 /** The unified login files from `sourceDir` that belong in a copy, in `AGY_UNIFIED_LOGIN_FILES`
  *  order, `null` for each that doesn't; `rewriting` while agy has truncated the token to rewrite
  *  it, which must not replace a good copy. */
 async function readAgyUnifiedLoginSources(
   sourceDir: string,
-  marker: AgyUnifiedMarkerRule
+  marker: AgyUnifiedMarkerRule,
+  withToken = true
 ): Promise<(Buffer | null)[] | 'rewriting'> {
+  // Without the token (a host whose unified login is in the OS store), only the marker may count.
   const sources = await Promise.all(
-    AGY_UNIFIED_LOGIN_FILES.map((name) => readOrNull(join(sourceDir, name)))
+    AGY_UNIFIED_LOGIN_FILES.map((name, i) =>
+      i === 0 && !withToken ? Promise.resolve(null) : readOrNull(join(sourceDir, name))
+    )
   )
   const [token] = sources
   if (token !== null && token.length === 0) {
@@ -131,13 +153,15 @@ async function writeAgyUnifiedLogin(
 }
 
 /** Gives a fresh folder (a discovery home) a private copy of agy's unified login from
- *  `sourceDir`, its marker by `marker`. */
+ *  `sourceDir`: its token only where `token` (agy keeps that login in files), its marker by
+ *  `marker`. */
 export async function copyAgyUnifiedLoginInto(
   folder: string,
   sourceDir: string,
-  marker: AgyUnifiedMarkerRule
+  marker: AgyUnifiedMarkerRule,
+  token: boolean
 ): Promise<void> {
-  const sources = await readAgyUnifiedLoginSources(sourceDir, marker)
+  const sources = await readAgyUnifiedLoginSources(sourceDir, marker, token)
   if (sources !== 'rewriting') {
     await writeAgyUnifiedLogin(folder, sources, marker)
   }
@@ -182,20 +206,24 @@ export async function syncAgyUnifiedLogin(
 /** What agy's unified login in `dir` looks like from outside, read without opening the token:
  *  `null` when there is no unified token. Changes whenever agy rewrites the token or its marker
  *  comes or goes. */
-async function readAgyUnifiedLoginFingerprint(dir: string): Promise<string | null> {
+async function readAgyUnifiedLoginFingerprint(
+  dir: string
+): Promise<{ fingerprint: string; marker: boolean } | null> {
   const token = await stat(join(dir, AGY_UNIFIED_LOGIN_FILE)).catch(() => null)
   if (!token) {
     return null
   }
   const marker = await stat(join(dir, AGY_UNIFIED_SESSION_MARKER)).then(
-    () => 1,
-    () => 0
+    () => true,
+    () => false
   )
-  return `unified:${token.ino}:${token.size}:${token.mtimeMs}:${marker}`
+  const fingerprint = `unified:${token.ino}:${token.size}:${token.mtimeMs}:${marker ? 1 : 0}`
+  return { fingerprint, marker }
 }
 
 /** Folds agy's unified login into its token file's snapshot, so the unified token's writes count as
- *  changes, and where it is agy's only file login, it stands for it. */
+ *  changes, and where it is agy's only file login (with its marker, without which agy can't sign
+ *  in from it), it stands for it. */
 export async function withAgyUnifiedLogin(
   dir: string,
   legacy: AgyLoginStoreSnapshot,
@@ -209,12 +237,15 @@ export async function withAgyUnifiedLogin(
     return legacy
   }
   if (legacy.contents !== 'none') {
-    return { ...legacy, contents: `${legacy.contents}|${unified}` }
+    return { ...legacy, contents: `${legacy.contents}|${unified.fingerprint}` }
+  }
+  if (!unified.marker) {
+    return legacy
   }
   const raw = await readAntigravityCredentialFile(join(dir, AGY_UNIFIED_LOGIN_FILE)).catch(
     () => null
   )
   // A unified token in a format Orca can't attribute still counts as a stored login.
   const grantId = raw === null ? null : grantIdOf(raw)
-  return { contents: unified, grantId, readable: grantId !== null, uncertain: false }
+  return { contents: unified.fingerprint, grantId, readable: grantId !== null, uncertain: false }
 }

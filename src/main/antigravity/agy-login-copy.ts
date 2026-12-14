@@ -19,13 +19,10 @@ import {
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
 } from './agy-stranded-login'
-import {
-  AGY_UNIFIED_SESSION_FLAG,
-  isAgyMacKeychainHost,
-  syncAgyUnifiedSessionFlag
-} from './agy-unified-session'
+import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
 import {
   AGY_UNIFIED_LOGIN_FILE,
+  agyKeepsUnifiedLoginInFile,
   agyOwnLoginMarkerRule,
   syncAgyUnifiedLogin
 } from './agy-unified-login'
@@ -119,16 +116,16 @@ export async function copyAgyLoginIntoAppDataDir(
   options?: AgyLoginCopyOptions
 ): Promise<boolean | 'pending'> {
   const legacy = await copyLegacyAgyLogin(folder, userHome, google)
-  // On a macOS keychain host the flag stands for the keychain's login and is synced below instead.
-  const marker = (await isAgyMacKeychainHost(userHome, env))
-    ? 'skip'
-    : await agyOwnLoginMarkerRule(userHome, options?.savedAccount)
+  // Where agy keeps its unified login in the OS store, a unified file is stale: no copy of it stays,
+  // and the flag is left to the sync below (on a macOS keychain host it stands for that login).
+  const fileStore = await agyKeepsUnifiedLoginInFile(userHome, env)
+  const marker = fileStore ? await agyOwnLoginMarkerRule(userHome, options?.savedAccount) : 'skip'
   const unified =
     legacy === 'pending' ||
     (await syncAgyUnifiedLogin(
       folder,
       join(userHome, '.gemini', 'antigravity-cli'),
-      google,
+      google && fileStore,
       marker
     ))
   await syncAgyUnifiedSessionFlag(folder, userHome, google, env)

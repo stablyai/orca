@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
@@ -21,8 +21,12 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
-import { isAgyMacKeychainHost, syncAgyUnifiedSessionFlag } from './agy-unified-session'
-import { agyOwnLoginMarkerRule, copyAgyUnifiedLoginInto } from './agy-unified-login'
+import { syncAgyUnifiedSessionFlag } from './agy-unified-session'
+import {
+  agyKeepsUnifiedLoginInFile,
+  agyOwnLoginMarkerRule,
+  copyAgyUnifiedLoginInto
+} from './agy-unified-login'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -152,24 +156,31 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
+    // copyFile keeps the source's mode; a login copy is private whatever agy's file allowed.
+    await chmod(join(target, 'antigravity-oauth-token'), 0o600).catch(ignoreMissing)
     // On a file-store host agy signs in from its unified token only with the session flag beside
-    // it, and a flag without the token blocks sign-in, so both are copied or neither. On a macOS
-    // keychain host the flag stands for the keychain's unified login: synced from agy's own home,
-    // or copied as an Orca home had it staged when the chat on it was prepared.
+    // it, and a flag without the token blocks sign-in, so both are copied or neither. Elsewhere agy
+    // keeps its unified login in the OS store, so a unified file is stale and never copied, and the
+    // flag (on a macOS keychain host it stands for the keychain's login) is synced from agy's own
+    // home, or copied as an Orca home had it staged when the chat on it was prepared.
     const env = options?.env ?? process.env
     const ownHome = appData === 'antigravity-cli'
-    const keychain = await isAgyMacKeychainHost(ownHome ? dirname(sourceHome) : homedir(), env)
+    const fileStore = await agyKeepsUnifiedLoginInFile(
+      ownHome ? dirname(sourceHome) : homedir(),
+      env
+    )
     // From agy's own home a selected saved account's legacy login wins; an Orca home was staged so.
     await copyAgyUnifiedLoginInto(
       target,
       from,
-      keychain
+      !fileStore
         ? ownHome
           ? 'skip'
           : 'alone'
         : ownHome
           ? await agyOwnLoginMarkerRule(dirname(sourceHome))
-          : 'withToken'
+          : 'withToken',
+      fileStore
     )
     if (ownHome) {
       await syncAgyUnifiedSessionFlag(target, dirname(sourceHome), true, env)

@@ -52,6 +52,7 @@ const FILE_STORE: NodeJS.ProcessEnv = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
 const roots: string[] = []
 
 afterEach(() => {
+  vi.restoreAllMocks()
   hostSelection('', null)
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -244,7 +245,8 @@ describe("agy's unified login in isolated homes", () => {
   it.skipIf(process.platform === 'win32')(
     'writes unified copies private even from a world-readable source',
     async () => {
-      const { userHome, agyDir } = userHomeWith({ unified: true, marker: true })
+      const { userHome, agyDir } = userHomeWith({ legacy: true, unified: true, marker: true })
+      chmodSync(join(agyDir, LEGACY), 0o644)
       chmodSync(join(agyDir, UNIFIED), 0o644)
       chmodSync(join(agyDir, MARKER), 0o644)
       const slot = tempDir()
@@ -258,8 +260,39 @@ describe("agy's unified login in isolated homes", () => {
       ])) {
         expect(statSync(path).mode & 0o777).toBe(0o600)
       }
+      // The legacy login's discovery copy too, which copyFile made with the source's mode.
+      expect(statSync(join(discovery, LEGACY)).mode & 0o777).toBe(0o600)
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'never copies a stale unified token on a macOS keychain host, and drops an earlier copy',
+    async () => {
+      // agy's hour on its files after a keyring timeout left a unified token; it is back on the keychain.
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      const { userHome } = userHomeWith({ legacy: true, unified: true })
+      const slot = tempDir()
+      writeFileSync(join(slot, UNIFIED), 'stale-copy')
+      expect(await copyAgyLoginIntoAppDataDir(slot, userHome, true, {})).toBe(true)
+      expect(existsSync(join(slot, LEGACY))).toBe(true)
+      expect(existsSync(join(slot, UNIFIED))).toBe(false)
+
+      const own = tempDir()
+      await agyDiscoveryHomeArgs(own, join(userHome, '.gemini'), { env: {} })
+      expect(existsSync(join(own, 'agy-home', 'antigravity-cli', UNIFIED))).toBe(false)
+      const chatHome = tempDir()
+      mkdirSync(join(chatHome, 'antigravity-acp'))
+      writeFileSync(join(chatHome, 'antigravity-acp', UNIFIED), 'stale-copy')
+      const fromChat = tempDir()
+      await agyDiscoveryHomeArgs(fromChat, chatHome, { env: {} })
+      expect(existsSync(join(fromChat, 'agy-home', 'antigravity-acp', UNIFIED))).toBe(false)
+    }
+  )
+
+  it('never counts a unified token without its session flag as a file login', async () => {
+    const { userHome } = userHomeWith({ unified: true })
+    expect(await agyCredentialPresence(userHome, { env: FILE_STORE })).toBe('absent')
+  })
 
   it('reports a unified-only file login as present', async () => {
     const { userHome } = userHomeWith({ unified: true, marker: true })

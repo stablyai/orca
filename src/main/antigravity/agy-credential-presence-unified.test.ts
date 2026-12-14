@@ -21,13 +21,16 @@ afterEach(() => {
   homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true }))
 })
 
-/** A home holding only a unified token file agy left behind. */
-function homeWithUnifiedFile(): string {
+/** A home holding only a unified token file agy left behind, with its session flag if `flag`. */
+function homeWithUnifiedFile(flag = false): string {
   const home = mkdtempSync(join(tmpdir(), 'agy-presence-unified-'))
   homes.push(home)
   const dir = join(home, '.gemini', 'antigravity-cli')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'antigravity-oauth-token-unified'), 'stale-unified', { mode: 0o600 })
+  if (flag) {
+    writeFileSync(join(dir, 'antigravity-oauth-token-unified-session'), '')
+  }
   return home
 }
 
@@ -43,10 +46,11 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'counts a unified file as a login on a file-store host',
+  'counts a unified file with its flag as a login on a file-store host',
   async () => {
-    const home = homeWithUnifiedFile()
     const env = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-    expect(await agyCredentialPresence(home, { env })).toBe('present')
+    expect(await agyCredentialPresence(homeWithUnifiedFile(true), { env })).toBe('present')
+    // Without its flag agy can't sign in from it.
+    expect(await agyCredentialPresence(homeWithUnifiedFile(), { env })).toBe('absent')
   }
 )

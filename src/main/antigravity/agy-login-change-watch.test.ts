@@ -53,7 +53,8 @@ vi.mock('./native-windows-credentials', async (original) => ({
 
 vi.mock('./native-file-credentials', async (original) => ({
   ...(await original<object>()),
-  forcesAntigravityFileStore: () => state.forceFileStore
+  forcesAntigravityFileStore: () => state.forceFileStore,
+  antigravityUsesFileStoreAsync: async () => state.forceFileStore
 }))
 
 vi.mock('./native-macos-credentials', async (original) => ({
@@ -571,6 +572,15 @@ it("counts agy's unified login as a stored file login and follows its rewrites",
   const attributed = await readAgyLoginStoreSnapshot(fileStore!)
   expect(attributed.readable).toBe(true)
   expect(attributed.grantId).not.toBeNull()
+
+  // A Mac back on its keychain after agy's hour on its files: the unified file left there is stale.
+  state.forceFileStore = false
+  expect((await readAgyLoginStoreSnapshot(fileStore!)).contents).toBe('none')
+  state.forceFileStore = true
+  // Without its session flag agy can't sign in from the unified token.
+  await rm(join(dir, 'antigravity-oauth-token-unified-session'))
+  expect((await readAgyLoginStoreSnapshot(fileStore!)).contents).toBe('none')
+  await writeFile(join(dir, 'antigravity-oauth-token-unified-session'), '')
 
   const revisions: number[] = []
   const follow = followAgyLoginChanges((rev) => revisions.push(rev))

@@ -98,8 +98,12 @@ async function readPresence(
   // (on macOS it would otherwise claim the logins a chat's agy stranded in its slot).
   const unifiedPath = join(tokenDir, AGY_UNIFIED_LOGIN_FILE)
   let countsUnified = false
+  // The unified token counts only with its session flag, without which agy can't sign in from it.
   const hasTokenFile = async () =>
-    (await exists(tokenPath)) || (countsUnified && (await exists(unifiedPath)))
+    (await exists(tokenPath)) ||
+    (countsUnified &&
+      (await exists(unifiedPath)) &&
+      (await exists(join(tokenDir, AGY_UNIFIED_SESSION_FLAG))))
   const tokenFile = async (): Promise<AgyCredentialPresence> => {
     if (await hasTokenFile()) {
       return 'present'

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
@@ -20,7 +20,11 @@ import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from './antigravity-
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { AGY_UNIFIED_LOGIN_FILES, withAgyUnifiedLogin } from './agy-unified-login'
+import {
+  AGY_UNIFIED_LOGIN_FILES,
+  agyKeepsUnifiedLoginInFile,
+  withAgyUnifiedLogin
+} from './agy-unified-login'
 
 const UNSETTLED_MS = 1000
 
@@ -124,7 +128,11 @@ export async function readAgyLoginStoreSnapshot(
     }
   }
   const legacy = await readTokenFileSnapshot(join(store.dir, store.file), options)
-  return store.companions ? withAgyUnifiedLogin(store.dir, legacy, fileStoreGrantId) : legacy
+  // Only where agy keeps its login in files; elsewhere a unified token file is stale.
+  return store.companions &&
+    (await agyKeepsUnifiedLoginInFile(dirname(dirname(store.dir)), process.env))
+    ? withAgyUnifiedLogin(store.dir, legacy, fileStoreGrantId)
+    : legacy
 }
 
 async function readTokenFileSnapshot(
