@@ -59,13 +59,16 @@ type CachedFix = {
 }
 const fixes = new BoundedMap<string, CachedFix>({ maxEntries: 256 })
 
-async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+async function probeLostBotToolLoginFix(
+  url: string,
+  allowPrivateAuthServer?: boolean
+): Promise<BotToolLostLoginFix> {
   const deadline = AbortSignal.timeout(probeDeadlineMs)
   let release: (() => void) | undefined
   try {
     release = await probeSlots.acquire(0, deadline)
     const need = await discoverBotToolAuth(url, {
-      ...discoveryOptions(deadline),
+      ...discoveryOptions(deadline, allowPrivateAuthServer),
       clientRefusalIsUnsupported: true
     })
     return need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key'
@@ -84,8 +87,9 @@ function isInsecureOAuthUrl(url: string): boolean {
   }
 }
 
-function cachedFix(url: string): CachedFix {
-  const kept = fixes.get(url)
+function cachedFix(url: string, allowPrivateAuthServer?: boolean): CachedFix {
+  const key = `${url}\0${allowPrivateAuthServer ? 'private-auth' : ''}`
+  const kept = fixes.get(key)
   if (kept && now() - kept.at < kept.ttl) {
     return kept
   }
@@ -94,14 +98,14 @@ function cachedFix(url: string): CachedFix {
   const entry: CachedFix = {
     at: now(),
     ttl: FIX_TTL_MS,
-    fix: probeLostBotToolLoginFix(url),
+    fix: probeLostBotToolLoginFix(url, allowPrivateAuthServer),
     shown,
     listed: new Set(kept?.listed)
   }
-  fixes.set(url, entry)
+  fixes.set(key, entry)
   void entry.fix.then((answer) => {
     entry.answer = answer
-    if (answer === null && fixes.get(url) === entry) {
+    if (answer === null && fixes.get(key) === entry) {
       entry.at = now()
       entry.ttl = FAILURE_TTL_MS
     }
@@ -117,20 +121,23 @@ function cachedFix(url: string): CachedFix {
   return entry
 }
 
-export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+export function lostBotToolLoginFix(
+  url: string,
+  allowPrivateAuthServer?: boolean
+): Promise<BotToolLostLoginFix> {
   if (isInsecureOAuthUrl(url)) {
     return Promise.resolve('key')
   }
-  return cachedFix(url).fix
+  return cachedFix(url, allowPrivateAuthServer).fix
 }
 
 function lostLogins(
   reader: BotToolCredentialsReader,
   servers: readonly BotToolServer[]
-): (readonly [credential: string, url: string])[] {
+): (readonly [credential: string, url: string, allowPrivateAuthServer: boolean])[] {
   return servers.flatMap((server) =>
     'url' in server && server.credential && lostBotToolLogin(reader, server)
-      ? [[server.credential, server.url] as const]
+      ? [[server.credential, server.url, server.allowPrivateAuthServer === true] as const]
       : []
   )
 }
@@ -143,7 +150,7 @@ export async function lostBotToolLogins(
 ): Promise<Map<string, BotToolLostLoginFix>> {
   const lost = lostLogins(reader, servers)
   const answers = await waitForPromiseWithSignal(
-    Promise.all(lost.map(([, url]) => lostBotToolLoginFix(url))),
+    Promise.all(lost.map(([, url, allow]) => lostBotToolLoginFix(url, allow))),
     signal
   )
   return new Map(lost.map(([id], i) => [id, answers[i]!]))
@@ -159,11 +166,11 @@ export function knownLostBotToolLogins(
   folder: string
 ): Map<string, BotToolLostLoginFix> {
   return new Map(
-    lostLogins(reader, servers).map(([id, url]) => {
+    lostLogins(reader, servers).map(([id, url, allow]) => {
       if (isInsecureOAuthUrl(url)) {
         return [id, 'key' as const]
       }
-      const entry = cachedFix(url)
+      const entry = cachedFix(url, allow)
       entry.listed.add(folder)
       return [id, entry.answer !== undefined ? entry.answer : entry.shown]
     })
@@ -200,10 +207,11 @@ export async function adoptLostBotToolSignIn(
   credentialId: string,
   url: string,
   lost: BotToolLostLogin,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  allowPrivateAuthServer?: boolean
 ): Promise<boolean> {
   const need = await discoverBotToolAuth(url, {
-    ...discoveryOptions(signal),
+    ...discoveryOptions(signal, allowPrivateAuthServer),
     clientRefusalIsUnsupported: true
   })
   if (need.kind !== 'oauth') {
@@ -223,7 +231,17 @@ export async function adoptLostBotToolSignIn(
     return commitBotToolOAuthAsync(
       folder,
       credentialId,
-      (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
+      (current) =>
+        current
+          ? undefined
+          : {
+              url,
+              grant: 0,
+              record: {
+                resource: url,
+                ...(allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
+              }
+            },
       { replaceUnreadable: lost === 'unreadable' }
     )
   })

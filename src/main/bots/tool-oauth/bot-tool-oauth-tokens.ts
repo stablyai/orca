@@ -75,7 +75,11 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     return
   }
   const issuer = record.issuer
-  const fetchFn = fetchFor(entry.url, AbortSignal.timeout(TOKEN_DEADLINE_MS))
+  const fetchFn = fetchFor(
+    entry.url,
+    AbortSignal.timeout(TOKEN_DEADLINE_MS),
+    record.allowPrivateAuthServer
+  )
   let tokens: OAuthTokens
   const [
     { refreshAuthorization },

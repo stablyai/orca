@@ -72,7 +72,9 @@ export const BotToolServerSchema = lazyZodSchema(() =>
       credential: z
         .string()
         .regex(/^[A-Za-z0-9_-]{8,64}$/)
-        .optional()
+        .optional(),
+      /** The owner trusts this tool to reach a sign-in server that resolves to a private address. */
+      allowPrivateAuthServer: z.literal(true).optional()
     }),
     z.object({
       name: BotToolName,
@@ -103,7 +105,9 @@ export const BotToolInputSchema = lazyZodSchema(() =>
       name: BotToolName,
       url: BotToolUrl,
       transport: z.literal('http'),
-      headers: Secrets
+      headers: Secrets,
+      /** An explicit opt-in for a corporate sign-in server that resolves to a private address. */
+      allowPrivateAuthServer: z.boolean().optional()
     }),
     z.strictObject({
       name: BotToolName,
@@ -152,7 +156,12 @@ export type BotToolMaskedSecret = { key: string; configured: boolean }
 export type BotToolDetails = {
   version: string
   server: { name: string } & (
-    | { url: string; transport: 'http'; headers: BotToolMaskedSecret[] }
+    | {
+        url: string
+        transport: 'http'
+        headers: BotToolMaskedSecret[]
+        allowPrivateAuthServer?: boolean
+      }
     | { command: string; args: string[]; env: BotToolMaskedSecret[] }
   )
 }

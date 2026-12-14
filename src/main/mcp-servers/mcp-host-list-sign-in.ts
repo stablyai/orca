@@ -47,7 +47,8 @@ export async function mcpServerSignInKey(
     credentialId,
     server.url,
     lost,
-    starting?.signal
+    starting?.signal,
+    server.allowPrivateAuthServer
   )
   // Not replaced: it opens again, or went, since it was read; the next press reads it afresh.
   return replaced ? key : null

@@ -56,6 +56,8 @@ export type SecureOAuthFetchOptions = {
   /** The transport underneath; Orca's own HTTP client (and its proxy settings) by default. */
   fetch?: OAuthFetch
   deadlineMs?: number
+  /** The owner explicitly trusted this tool to sign in through a private address. */
+  allowPrivateAuthServer?: boolean
 }
 
 const isKnownPrivateHost = (url: URL): boolean => {
@@ -115,7 +117,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
       return
     }
     if (await isProxied(url)) {
-      if (isKnownPrivateHost(url)) {
+      if (isKnownPrivateHost(url) && !options.allowPrivateAuthServer) {
         throw new OAuthFetchRefused('private-endpoint', url.origin)
       }
       return
@@ -126,7 +128,10 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     } catch {
       throw new OAuthFetchRefused('lookup-failed', url.origin)
     }
-    if (addresses.length === 0 || !addresses.every(isPublicIpAddress)) {
+    if (addresses.length === 0) {
+      throw new OAuthFetchRefused('private-endpoint', url.origin)
+    }
+    if (!addresses.every(isPublicIpAddress) && !options.allowPrivateAuthServer) {
       throw new OAuthFetchRefused('private-endpoint', url.origin)
     }
   }

@@ -26,6 +26,8 @@ export type BotToolDraft = {
   args: { id: string; value: string }[]
   headers: SecretDraft[]
   env: SecretDraft[]
+  /** The owner lets this URL tool reach a sign-in server on a private address. */
+  allowPrivateAuthServer: boolean
 }
 export const emptyBotToolDraft = (): BotToolDraft => ({
   name: '',
@@ -34,7 +36,8 @@ export const emptyBotToolDraft = (): BotToolDraft => ({
   command: '',
   args: [],
   headers: [],
-  env: []
+  env: [],
+  allowPrivateAuthServer: false
 })
 export function draftFromServer(server: BotToolServer | BotToolDetails['server']): BotToolDraft {
   const draft = { ...emptyBotToolDraft(), name: server.name }
@@ -50,7 +53,12 @@ export function draftFromServer(server: BotToolServer | BotToolDetails['server']
         }))
       : Object.entries(values ?? {}).map(([key, value]) => ({ id: createUuid(), key, value }))
   return 'url' in server
-    ? { ...draft, url: server.url, headers: rows(server.headers) }
+    ? {
+        ...draft,
+        url: server.url,
+        headers: rows(server.headers),
+        allowPrivateAuthServer: server.allowPrivateAuthServer === true
+      }
     : {
         ...draft,
         mode: 'command',
@@ -67,7 +75,13 @@ export function botToolDraftInput(draft: BotToolDraft): BotToolInput {
         : { key: row.key, value: row.value }
     )
   return draft.mode === 'url'
-    ? { name: draft.name, url: draft.url, transport: 'http', headers: rows(draft.headers) }
+    ? {
+        name: draft.name,
+        url: draft.url,
+        transport: 'http',
+        headers: rows(draft.headers),
+        allowPrivateAuthServer: draft.allowPrivateAuthServer
+      }
     : {
         name: draft.name,
         command: draft.command,

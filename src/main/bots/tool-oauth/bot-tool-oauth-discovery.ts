@@ -44,6 +44,8 @@ export type BotToolDiscoveryOptions = {
   fetch?: OAuthFetch
   /** An already-saved tool's server: a 400/403 refusal without OAuth metadata is key-only (`unsupported`), not `unavailable`. */
   clientRefusalIsUnsupported?: boolean
+  /** The owner explicitly trusted this tool to sign in through a private address. */
+  allowPrivateAuthServer?: boolean
 }
 
 const PROBE_DEADLINE_MS = 15_000
@@ -263,7 +265,8 @@ export async function findAuthServer(
     resource: url,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.lookup ? { lookup: options.lookup } : {}),
-    ...(options.fetch ? { fetch: options.fetch } : {})
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
   })
   let resourceMetadata: OAuthProtectedResourceMetadata | undefined
   let status: number | null = null

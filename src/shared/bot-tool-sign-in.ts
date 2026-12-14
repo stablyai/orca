@@ -91,7 +91,7 @@ export function botToolSignInFailureWords(
     case 'private-endpoint':
       return t(
         'bots.tools.signInFailure.privateEndpoint',
-        'The sign-in server resolved to a private address, which Orca blocks for an app on the public internet. If this is your organization’s internal sign-in server, it can’t be used this way yet.'
+        'The sign-in server resolved to a private address, which Orca blocks for an app on the public internet. If this is your organization’s internal sign-in server, add or edit the tool with Allow private sign-in server.'
       )
     case 'no-tool':
       return t('bots.tools.signInFailure.noTool', 'This bot no longer has that tool.')

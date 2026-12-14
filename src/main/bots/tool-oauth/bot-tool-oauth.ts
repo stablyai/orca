@@ -41,19 +41,28 @@ export const REFRESH_MARGIN_MS = 60_000
 
 export const keyOf = (key: BotToolOAuthKey): string => `${key.folder}\0${key.credentialId}`
 
-export function fetchFor(resource: string, signal?: AbortSignal): OAuthFetch {
+export function fetchFor(
+  resource: string,
+  signal?: AbortSignal,
+  allowPrivateAuthServer?: boolean
+): OAuthFetch {
   return secureOAuthFetch({
     resource,
     ...(signal ? { signal } : {}),
     ...(deps.lookup ? { lookup: deps.lookup } : {}),
-    ...(deps.fetch ? { fetch: deps.fetch } : {})
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    ...(allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
   })
 }
 
-export const discoveryOptions = (signal?: AbortSignal): BotToolDiscoveryOptions => ({
+export const discoveryOptions = (
+  signal?: AbortSignal,
+  allowPrivateAuthServer?: boolean
+): BotToolDiscoveryOptions => ({
   ...(signal ? { signal } : {}),
   ...(deps.lookup ? { lookup: deps.lookup } : {}),
-  ...(deps.fetch ? { fetch: deps.fetch } : {})
+  ...(deps.fetch ? { fetch: deps.fetch } : {}),
+  ...(allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
 })
 
 const MetadataExtras = lazyZodSchema(() =>

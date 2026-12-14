@@ -44,7 +44,10 @@ export async function sortAddedBotTool(
   if (!('url' in server) || server.credential || Object.keys(server.headers ?? {}).length > 0) {
     return { server }
   }
-  const need = await discoverBotToolAuth(server.url, discoveryOptions(signal))
+  const need = await discoverBotToolAuth(
+    server.url,
+    discoveryOptions(signal, server.allowPrivateAuthServer)
+  )
   if (need.kind === 'none') {
     return { server }
   }
@@ -53,7 +56,16 @@ export async function sortAddedBotTool(
     // The tools file and the signed-out sign-in are written in one transaction.
     return {
       server: { ...server, credential: id },
-      signIn: new Map([[id, { url: server.url, signIn: true }]])
+      signIn: new Map([
+        [
+          id,
+          {
+            url: server.url,
+            signIn: true,
+            ...(server.allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
+          }
+        ]
+      ])
     }
   }
   return {
@@ -103,7 +115,8 @@ export async function ownedSignInKey(
     server.credential,
     server.url,
     lost,
-    starting?.signal
+    starting?.signal,
+    server.allowPrivateAuthServer
   )
   return adopted ? key : null
 }
