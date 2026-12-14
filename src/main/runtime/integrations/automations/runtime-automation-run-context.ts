@@ -54,3 +54,15 @@ export type RuntimeAutomationTargetInput = Pick<
   RuntimeAutomationCreateInput,
   'repo' | 'workspace' | 'workspaceMode' | 'runContext'
 >
+
+export function automationCreateSchedule(input: RuntimeAutomationCreateInput) {
+  return {
+    timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezoneExplicit: input.timezoneExplicit,
+    rrule: input.rrule,
+    dtstart: input.dtstart,
+    enabled: input.enabled,
+    pauseUntil: input.pauseUntil,
+    missedRunGraceMinutes: input.missedRunGraceMinutes
+  }
+}

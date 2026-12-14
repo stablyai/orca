@@ -29987,6 +29987,17 @@
     "surfaceTerminal": "Terminal"
   },
   "automations": {
+    "timedPause": {
+      "action": "Pause until…",
+      "title": "Pause automation until",
+      "description": "The regular schedule will resume after this time. Skipped runs stay skipped.",
+      "dateTime": "Resume date and time",
+      "invalidDate": "Choose a valid date and time in the future.",
+      "saveFailed": "Could not save the pause. Try again.",
+      "saving": "Saving…",
+      "until": "Paused until {{date}}",
+      "updateRequired": "Update Orca on this host to use timed pauses."
+    },
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} on this computer",
       "cliNotOnPath": "{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH."

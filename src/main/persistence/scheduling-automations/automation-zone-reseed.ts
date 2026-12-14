@@ -1,6 +1,7 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { automationScheduleZone } from './automation-schedule-operations'
+import { automationOccurrenceSearchStart } from '../../../shared/automations/scheduling/automation-timed-pause'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
@@ -28,7 +29,12 @@ export function reseedOffZoneNextRuns(
       if (latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone) === nextRunAt) {
         return automation
       }
-      const reseeded = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
+      const reseeded = nextAutomationOccurrenceAfter(
+        rrule,
+        dtstart,
+        automationOccurrenceSearchStart(now, automation.pauseUntil),
+        timezone
+      )
       changed = true
       return { ...automation, nextRunAt: reseeded }
     } catch {

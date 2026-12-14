@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { updatedAutomationSchedule } from './automation-schedule-operations'
+import {
+  getLatestAutomationOccurrence,
+  updatedAutomationSchedule
+} from './automation-schedule-operations'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -39,6 +42,28 @@ describe('updatedAutomationSchedule', () => {
     const { nextRunAt } = updatedAutomationSchedule(paused, { enabled: true }, 'desktop', resumeAt)
 
     expect(nextRunAt).toBe(dtstart + 3 * DAY)
+  })
+
+  it('retains a timed pause through schedule edits and excludes occurrences before the deadline', () => {
+    const pauseUntil = dtstart + 3 * DAY
+    const automation = { ...paused, enabled: true }
+    const schedule = updatedAutomationSchedule(automation, { pauseUntil }, 'runtime', dtstart)
+    const restored = { ...automation, ...schedule }
+
+    expect(schedule.nextRunAt).toBe(pauseUntil)
+    expect(getLatestAutomationOccurrence(restored, 'runtime', pauseUntil - 1)).toBeNull()
+    expect(getLatestAutomationOccurrence(restored, 'runtime', pauseUntil)).toBe(pauseUntil)
+    expect(
+      updatedAutomationSchedule(
+        restored,
+        { rrule: 'FREQ=DAILY;BYHOUR=10;BYMINUTE=0' },
+        'runtime',
+        dtstart
+      ).nextRunAt
+    ).toBe(pauseUntil + 60 * 60 * 1000)
+    expect(
+      updatedAutomationSchedule(restored, { pauseUntil: null }, 'runtime', dtstart).nextRunAt
+    ).toBe(dtstart + DAY)
   })
 
   // Older parsers compare uppercase keywords, so a lowercase rule stored as typed reads as invalid there.

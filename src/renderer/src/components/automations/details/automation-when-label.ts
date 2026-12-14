@@ -1,3 +1,6 @@
+import { isKnownTimeZone } from '../../../../../shared/automations/scheduling/automation-schedule-calendar'
+import { activeAutomationPauseUntil } from '../../../../../shared/automations/scheduling/automation-timed-pause'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { botAutomationWhen } from '../../bots/bot-automation-when'
@@ -38,6 +41,21 @@ export function automationNextRunDisplay(
   t: Translate = translate,
   intlLocale?: string
 ): AutomationNextRunDisplay {
+  const pauseUntil = activeAutomationPauseUntil(automation, now)
+  if (pauseUntil !== undefined) {
+    const date = uiDateTimeFormat(
+      {
+        timeZone: isKnownTimeZone(automation.timezone) ? automation.timezone : undefined,
+        dateStyle: 'medium',
+        timeStyle: 'short'
+      },
+      intlLocale
+    ).format(pauseUntil)
+    return {
+      label: t('automations.timedPause.until', 'Paused until {{date}}', { date }),
+      scheduledAt: pauseUntil
+    }
+  }
   if (!automation.enabled) {
     return {
       label: t('auto.components.automations.enablement.paused', 'Paused'),
@@ -53,4 +71,25 @@ export function automationNextRunDisplay(
     label: formatAutomationNextRun(shownNextRunAt(dueAt, now), now, t, intlLocale),
     scheduledAt: dueAt || null
   }
+}
+
+export function automationDetailStatus(
+  automation: Automation,
+  now: number,
+  needsMigration: boolean,
+  t: Translate,
+  intlLocale: string
+): { active: boolean; statusLabel: string; pauseLabel: string | null } {
+  const pausedUntil = activeAutomationPauseUntil(automation, now)
+  const active = automation.enabled && pausedUntil === undefined
+  const statusLabel = !active
+    ? t('auto.components.automations.enablement.paused', 'Paused')
+    : needsMigration
+      ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
+      : t('auto.components.automations.AutomationDetail.active', 'Active')
+  const pauseLabel =
+    pausedUntil === undefined
+      ? null
+      : automationNextRunDisplay(automation, now, t, intlLocale).label
+  return { active, statusLabel, pauseLabel }
 }

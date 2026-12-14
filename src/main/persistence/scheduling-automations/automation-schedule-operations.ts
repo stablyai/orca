@@ -10,6 +10,10 @@ import {
 import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { automationScheduleSpreadMs } from '../../../shared/automations/scheduling/automation-schedule-spread'
+import {
+  automationOccurrenceSearchStart,
+  supportsAutomationTimedPause
+} from '../../../shared/automations/scheduling/automation-timed-pause'
 
 /**
  * The zone an automation's hours are read in; undefined reads the host's own clock. A desktop
@@ -25,12 +29,33 @@ export function automationScheduleZone(
 
 /** A new automation's first run, read in the zone its hours belong to. */
 export function firstAutomationRunAt(
-  automation: Pick<Automation, 'rrule' | 'dtstart' | 'timezone' | 'timezoneExplicit'>,
+  automation: Pick<
+    Automation,
+    'rrule' | 'dtstart' | 'timezone' | 'timezoneExplicit' | 'pauseUntil'
+  >,
   authority: AutomationStorageAuthority,
   now: number
 ): ReturnType<typeof nextAutomationOccurrenceAfter> {
   const zone = automationScheduleZone(automation, authority)
-  return nextAutomationOccurrenceAfter(automation.rrule, automation.dtstart, now, zone)
+  return nextAutomationOccurrenceAfter(
+    automation.rrule,
+    automation.dtstart,
+    automationOccurrenceSearchStart(now, automation.pauseUntil),
+    zone
+  )
+}
+
+export function assertAutomationPauseDeadline(
+  deadline: number | null | undefined,
+  canPause: boolean,
+  now: number
+): void {
+  if (
+    deadline != null &&
+    (!canPause || !Number.isSafeInteger(deadline) || deadline <= now || deadline > 8.64e15)
+  ) {
+    throw new Error('Choose a future pause time for an enabled, recurring scheduled automation.')
+  }
 }
 
 export function advanceAutomationNextRun(
@@ -48,7 +73,7 @@ export function advanceAutomationNextRun(
   const nextRunAt = nextAutomationOccurrenceAfter(
     current.rrule,
     current.dtstart,
-    now,
+    automationOccurrenceSearchStart(now, current.pauseUntil),
     automationScheduleZone(current, authority)
   )
   const updated = { ...current, nextRunAt, updatedAt: now }
@@ -78,7 +103,7 @@ export function advanceAutomationNextRuns(
     const nextRunAt = nextAutomationOccurrenceAfter(
       entry.rrule,
       entry.dtstart,
-      now,
+      automationOccurrenceSearchStart(now, entry.pauseUntil),
       automationScheduleZone(entry, authority)
     )
     return { ...entry, nextRunAt, updatedAt: now }
@@ -118,12 +143,15 @@ export function getLatestAutomationOccurrence(
   authority: AutomationStorageAuthority,
   now = Date.now()
 ): number | null {
-  return latestAutomationOccurrenceAtOrBefore(
+  const occurrence = latestAutomationOccurrenceAtOrBefore(
     automation.rrule,
     automation.dtstart,
     now,
     automationScheduleZone(automation, authority)
   )
+  return occurrence !== null && occurrence < (automation.pauseUntil ?? -Infinity)
+    ? null
+    : occurrence
 }
 
 /** How long after `occurrence` its scheduled run starts, read in the same zone as its occurrences. */
@@ -145,7 +173,9 @@ export function updatedAutomationSchedule(
   updates: AutomationUpdateInput,
   authority: AutomationStorageAuthority,
   now = Date.now()
-): Pick<Automation, 'rrule' | 'dtstart' | 'timezone' | 'nextRunAt'> {
+): Pick<Automation, 'rrule' | 'dtstart' | 'timezone' | 'nextRunAt'> & {
+  pauseUntil: number | undefined
+} {
   const rrule =
     updates.rrule === undefined ? current.rrule : canonicalAutomationSchedule(updates.rrule)
   const dtstart = updates.dtstart ?? current.dtstart
@@ -156,6 +186,19 @@ export function updatedAutomationSchedule(
     { timezone, timezoneExplicit: updates.timezoneExplicit ?? current.timezoneExplicit },
     authority
   )
+  const canPause =
+    (updates.enabled ?? current.enabled) &&
+    supportsAutomationTimedPause({
+      dtstart,
+      once: updates.once ?? current.once,
+      on: updates.on ?? current.on
+    })
+  assertAutomationPauseDeadline(updates.pauseUntil, canPause, now)
+  const pauseUntil = canPause
+    ? updates.pauseUntil === undefined
+      ? current.pauseUntil
+      : (updates.pauseUntil ?? undefined)
+    : undefined
   // Why resumed: nextRunAt stops advancing while paused, so resuming must not replay a slot it slept through.
   const resumed = updates.enabled === true && current.enabled === false && !current.once
   // Saves always resend the zone, so only one that reads differently counts.
@@ -163,13 +206,20 @@ export function updatedAutomationSchedule(
     updates.rrule !== undefined ||
     updates.dtstart !== undefined ||
     zone !== automationScheduleZone(current, authority) ||
+    pauseUntil !== current.pauseUntil ||
     resumed
   return {
     rrule,
     dtstart,
     timezone,
+    pauseUntil,
     nextRunAt: changed
-      ? nextAutomationOccurrenceAfter(rrule, dtstart, now, zone)
+      ? nextAutomationOccurrenceAfter(
+          rrule,
+          dtstart,
+          automationOccurrenceSearchStart(now, pauseUntil),
+          zone
+        )
       : current.nextRunAt
   }
 }

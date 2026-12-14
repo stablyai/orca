@@ -54,7 +54,11 @@ export function restartCatchUpDecision(input: {
   if (!run || run.status !== 'pending') {
     return 'settled'
   }
-  if (!automation || !automation.enabled) {
+  if (
+    !automation ||
+    !automation.enabled ||
+    (run.trigger === 'scheduled' && run.scheduledFor < (automation.pauseUntil ?? -Infinity))
+  ) {
     return 'strand'
   }
   if (automation.once) {

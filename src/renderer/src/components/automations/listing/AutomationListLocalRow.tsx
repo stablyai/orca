@@ -1,3 +1,4 @@
+import { activeAutomationPauseUntil } from '../../../../../shared/automations/scheduling/automation-timed-pause'
 import { automationCadenceLabel, automationNextRunDisplay } from '../details/automation-when-label'
 import { useBots } from '@/lib/bot-catalog'
 import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
@@ -159,6 +160,8 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
       t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
   const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
+  const active =
+    automation.enabled && activeAutomationPauseUntil(automation, relativeNow) === undefined
   const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale)
   const nextRunTitle = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
@@ -227,9 +230,9 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
       ) : null}
       <MenuItem
         disabled={!allows(row, 'toggle')}
-        icon={automation.enabled ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+        icon={active ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
         label={
-          automation.enabled
+          active
             ? t('auto.components.automations.AutomationsPage.b457436d6a', 'Pause')
             : t('auto.components.automations.AutomationsPage.376631ef2b', 'Resume')
         }
@@ -360,12 +363,8 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem disabled={!allows(row, 'toggle')} onSelect={() => onToggle(row)}>
-                {automation.enabled ? (
-                  <Pause className="size-3.5" />
-                ) : (
-                  <Play className="size-3.5" />
-                )}
-                {automation.enabled
+                {active ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+                {active
                   ? t('auto.components.automations.AutomationsPage.b457436d6a', 'Pause')
                   : t('auto.components.automations.AutomationsPage.376631ef2b', 'Resume')}
               </DropdownMenuItem>

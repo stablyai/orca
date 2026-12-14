@@ -54,6 +54,9 @@ function parseDue(value: unknown): WslHostAutomationDue | null {
             missedRunGraceMinutes: schedule.missedRunGraceMinutes,
             ...('timezone' in schedule && typeof schedule.timezone === 'string'
               ? { timezone: schedule.timezone }
+              : {}),
+            ...('pauseUntil' in schedule && typeof schedule.pauseUntil === 'number'
+              ? { pauseUntil: schedule.pauseUntil }
               : {})
           }
         ]

@@ -1,3 +1,4 @@
+import { activeAutomationPauseUntil } from '../../../../../shared/automations/scheduling/automation-timed-pause'
 import {
   deleteAutomationForTarget,
   updateAutomationForTarget
@@ -17,6 +18,7 @@ import { reviewAutomationSkippedSetup } from './automation-setup-review'
 export function createAutomationManagementActions({
   store,
   local,
+  list,
   destination,
   pageRefresh
 }: AutomationsPageActionContext) {
@@ -39,50 +41,42 @@ export function createAutomationManagementActions({
     invalidateRowHost
   } = destination
 
-  const toggleAutomation = async (row: AutomationListRow): Promise<void> => {
-    const result = await dispatchAutomationUpdate(
-      automationDispatchContext,
-      { rowKey: row.key, automationId: row.automation.id },
-      { enabled: !row.automation.enabled },
-      () =>
-        updateAutomationForTarget(
-          row.automation,
-          { enabled: !row.automation.enabled },
-          automationHostTargetFor(row)
-        )
-    )
-    reportOwnerAction(row.key, result.ok ? null : result.notice)
-    if (result.ok) {
-      invalidateRowHost(row.key, 'definition')
-    }
-    await pageRefresh.refresh()
-  }
-
   const updateAutomationRow = async (
     row: AutomationListRow,
-    updates: AutomationUpdateInput
-  ): Promise<boolean> => {
+    updates: AutomationUpdateInput,
+    action: 'save' | 'toggle' = 'save'
+  ): Promise<string | null> => {
     const result = await dispatchAutomationUpdate(
       automationDispatchContext,
       { rowKey: row.key, automationId: row.automation.id },
       updates,
       () => updateAutomationForTarget(row.automation, updates, automationHostTargetFor(row)),
-      'save'
+      action
     )
     reportOwnerAction(row.key, result.ok ? null : result.notice)
     if (result.ok) {
       invalidateRowHost(row.key, 'definition')
     }
     await pageRefresh.refresh()
-    return result.ok
+    return result.ok ? null : result.notice.message
+  }
+
+  const toggleAutomation = async (row: AutomationListRow): Promise<void> => {
+    const updates = activeAutomationPauseUntil(row.automation, Date.now())
+      ? { pauseUntil: null }
+      : { enabled: !row.automation.enabled }
+    await updateAutomationRow(row, updates, 'toggle')
   }
 
   const reviewSkippedSetup = (row: AutomationListRow, content: SetupTrustMismatch): void => {
-    void reviewAutomationSkippedSetup(row.automation, content, (setupTrustHash) =>
-      updateAutomationRow(row, {
-        setupDecision: 'run',
-        ...(setupTrustHash ? { setupTrustHash } : {})
-      })
+    void reviewAutomationSkippedSetup(
+      row.automation,
+      content,
+      async (setupTrustHash) =>
+        (await updateAutomationRow(row, {
+          setupDecision: 'run',
+          ...(setupTrustHash ? { setupTrustHash } : {})
+        })) === null
     ).catch((error: unknown) => {
       console.error('Failed to approve the automation setup:', error)
     })
@@ -132,8 +126,12 @@ export function createAutomationManagementActions({
     await deleteAutomation(target)
   }
 
+  const selectedRow = list.selectedRow
   return {
     toggleAutomation,
+    pauseAutomationUntil: selectedRow
+      ? (pauseUntil: number) => updateAutomationRow(selectedRow, { pauseUntil })
+      : undefined,
     reviewSkippedSetup,
     deleteAutomation,
     requestDeleteAutomation,

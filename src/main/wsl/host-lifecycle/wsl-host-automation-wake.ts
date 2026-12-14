@@ -12,6 +12,7 @@ import {
   nextAutomationOccurrenceAfter
 } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
 import { MAX_SCHEDULE_SPREAD_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
+import { automationOccurrenceSearchStart } from '../../../shared/automations/scheduling/automation-timed-pause'
 
 export type WslHostAutomationSchedule = {
   rrule: string
@@ -19,6 +20,7 @@ export type WslHostAutomationSchedule = {
   missedRunGraceMinutes: number
   /** Absent in schedules saved before it was learned; those read the desktop's clock. */
   timezone?: string
+  pauseUntil?: number
 }
 
 export type WslHostAutomationDue = {
@@ -66,12 +68,15 @@ export function earliestWslHostAutomationDue(
   if (!soonest) {
     return null
   }
-  const schedules = enabled.map(({ rrule, dtstart, missedRunGraceMinutes, timezone }) => ({
-    rrule,
-    dtstart,
-    missedRunGraceMinutes,
-    timezone
-  }))
+  const schedules = enabled.map(
+    ({ rrule, dtstart, missedRunGraceMinutes, timezone, pauseUntil }) => ({
+      rrule,
+      dtstart,
+      missedRunGraceMinutes,
+      timezone,
+      ...(pauseUntil === undefined ? {} : { pauseUntil })
+    })
+  )
   // The host was ready at its time, so it runs there (maybe still in its spread); wait for the next.
   if (soonest.nextRunAt <= lastSeenReadyAt) {
     return nextWslHostAutomationDue(schedules, lastSeenReadyAt, lastSeenReadyAt)
@@ -97,7 +102,7 @@ export function nextWslHostAutomationDue(
       nextRunAt = nextAutomationOccurrenceAfter(
         schedule.rrule,
         schedule.dtstart,
-        after,
+        automationOccurrenceSearchStart(after, schedule.pauseUntil),
         schedule.timezone
       )
     } catch {
@@ -243,6 +248,7 @@ function hasEligibleMissedRun(entry: WslHostAutomationDue, now: number): boolean
       )
       return (
         latest !== null &&
+        latest >= (schedule.pauseUntil ?? -Infinity) &&
         latest >= entry.nextRunAt &&
         latest > entry.lastSeenReadyAt &&
         now <= graceEnd(latest, schedule.missedRunGraceMinutes)

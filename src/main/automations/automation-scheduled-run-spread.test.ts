@@ -12,6 +12,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import {
   earliestWslHostAutomationDue,
+  nextWslHostAutomationDue,
   WslHostAutomationWake,
   type WslHostAutomationDue
 } from '../wsl/host-lifecycle/wsl-host-automation-wake'
@@ -246,6 +247,15 @@ describe('restart inside the held occurrence own spread', () => {
 })
 
 describe('WSL host wake during a run spread', () => {
+  it('keeps a timed pause when recalculating a sleeping host’s wake', () => {
+    const pauseUntil = HOUR_START + 2 * 3_600_000
+    const due = earliestWslHostAutomationDue([{ ...hourly(pauseUntil), pauseUntil }], HOUR_START)
+    expect(due?.nextRunAt).toBe(pauseUntil)
+    expect(nextWslHostAutomationDue(due?.schedules ?? [], HOUR_START, HOUR_START)?.nextRunAt).toBe(
+      pauseUntil
+    )
+  })
+
   it.each([
     [10, 1],
     [70, 1],

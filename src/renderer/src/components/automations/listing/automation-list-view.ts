@@ -1,3 +1,4 @@
+import { activeAutomationPauseUntil } from '../../../../../shared/automations/scheduling/automation-timed-pause'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
@@ -132,10 +133,12 @@ function matchesLastRunFilter(
 export function buildAutomationListViewItems(
   {
     rows,
-    externalEntries
+    externalEntries,
+    now = Date.now()
   }: {
     rows: readonly AutomationListRow[]
     externalEntries: readonly ExternalAutomationListEntry[]
+    now?: number
   },
   t?: Translate
 ): AutomationListViewItem[] {
@@ -146,7 +149,8 @@ export function buildAutomationListViewItems(
       kind: 'local',
       id: row.key,
       name: row.automation.name,
-      enabled: row.automation.enabled,
+      enabled:
+        row.automation.enabled && activeAutomationPauseUntil(row.automation, now) === undefined,
       lastRunAt: lastRun.at,
       lastRun,
       agentId: row.automation.agentId,
@@ -201,7 +205,11 @@ export function listedAutomationRows(
 export function filterAutomationListRows(
   rows: readonly AutomationListRow[],
   filter: AutomationListFilter,
-  { t, botHost = null }: { t?: Translate; botHost?: AutomationListBotHost | null } = {}
+  {
+    t,
+    botHost = null,
+    now = Date.now()
+  }: { t?: Translate; botHost?: AutomationListBotHost | null; now?: number } = {}
 ): readonly AutomationListRow[] {
   if (!isAutomationListFilterActive(filter)) {
     return rows
@@ -211,7 +219,10 @@ export function filterAutomationListRows(
   return rows.filter(
     (row) =>
       matchesHostFilter(row.catalogRef ? hostStableKey(row.catalogRef) : null, hostKeys) &&
-      matchesStatusFilter(row.automation.enabled, filter.status) &&
+      matchesStatusFilter(
+        row.automation.enabled && activeAutomationPauseUntil(row.automation, now) === undefined,
+        filter.status
+      ) &&
       matchesLastRunFilter(getAutomationRowLastRunSnapshot(row, t), filter.lastRun) &&
       (filter.agentIds.length === 0 ||
         (!runsOnChatAgent(row.automation) && filter.agentIds.includes(row.automation.agentId))) &&

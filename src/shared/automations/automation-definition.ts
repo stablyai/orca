@@ -95,6 +95,8 @@ export type Automation = {
   rrule: string
   dtstart: number
   enabled: boolean
+  /** Scheduled occurrences before this instant are skipped. */
+  pauseUntil?: number
   nextRunAt: number
   lastRunAt?: number
   missedRunPolicy: AutomationMissedRunPolicy
@@ -133,11 +135,15 @@ export type AutomationCreateInput = {
   rrule: string
   dtstart: number
   enabled?: boolean
+  pauseUntil?: number
   missedRunGraceMinutes?: number
   createdBy?: AutomationCreator
 }
 
-export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPatch } & Partial<
+export type AutomationUpdateInput = {
+  launchSetupPatch?: AutomationLaunchSetupPatch
+  pauseUntil?: number | null
+} & Partial<
   Pick<
     Automation,
     | 'name'

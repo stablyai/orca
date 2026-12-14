@@ -43,6 +43,7 @@ function useAutomationSearchRows(
 export function useAutomationListSearch({
   listSearchQuery,
   listFilter,
+  now,
   botHost = null,
   rows: catalogRows,
   externalAutomationEntries: hostExternalEntries,
@@ -56,6 +57,7 @@ export function useAutomationListSearch({
   listSearchQuery: string
   /** Applied before the query; the host counts stay what the host has, so an emptied view names the filter. */
   listFilter: AutomationListFilter
+  now?: number
   /** Where a bot filter's automations are listed; see `automationListBotHost`. */
   botHost?: AutomationListBotHost | null
   rows: readonly AutomationListRow[]
@@ -93,8 +95,8 @@ export function useAutomationListSearch({
   const isListSearchActive = activeListSearchQuery !== null
   const hostRows = useMemo(() => listedAutomationRows(catalogRows), [catalogRows])
   const rows = useMemo(
-    () => filterAutomationListRows(hostRows, listFilter, { botHost }),
-    [botHost, hostRows, listFilter]
+    () => filterAutomationListRows(hostRows, listFilter, { botHost, now }),
+    [botHost, hostRows, listFilter, now]
   )
   const externalAutomationEntries = useMemo(
     () => filterExternalAutomationListEntries(hostExternalEntries, listFilter),

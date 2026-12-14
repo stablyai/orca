@@ -1,5 +1,15 @@
-import React from 'react'
-import { Copy, Link, Loader2, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import React, { useState } from 'react'
+import {
+  Clock,
+  Copy,
+  Link,
+  Loader2,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Play,
+  Trash2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,6 +24,11 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { COMPACT_HEADER_WIDTH_PX } from '../AutomationsPageFrame'
+import { AutomationTimedPauseDialog } from './AutomationTimedPauseDialog'
+import {
+  activeAutomationPauseUntil,
+  supportsAutomationTimedPause
+} from '../../../../../shared/automations/scheduling/automation-timed-pause'
 
 // Copy URL adds ~110 px to the header's actions, so they fold that much sooner.
 export const COPY_URL_COMPACT_HEADER_WIDTH_PX = COMPACT_HEADER_WIDTH_PX + 128
@@ -27,6 +42,8 @@ export function AutomationDetailActions({
   onRunNow,
   onEdit,
   onToggle,
+  onPauseUntil,
+  now,
   onDelete,
   onCopyUrl
 }: {
@@ -38,16 +55,21 @@ export function AutomationDetailActions({
   onRunNow: (automation: Automation) => void
   onEdit: (automation: Automation) => void
   onToggle: (automation: Automation) => void
+  onPauseUntil?: (deadline: number) => Promise<string | null>
+  now?: number
   onDelete: (automation: Automation) => void
   /** Set for an automation a webhook starts. */
   onCopyUrl: (() => void) | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const [showPauseDialog, setShowPauseDialog] = useState(false)
   const unavailable = runNowAvailability?.canRunNow === false
-  const toggleLabel = automation.enabled
+  const deadline = now === undefined ? undefined : activeAutomationPauseUntil(automation, now)
+  const active = automation.enabled && deadline === undefined
+  const toggleLabel = active
     ? t('auto.components.automations.AutomationsPage.b457436d6a', 'Pause')
     : t('auto.components.automations.AutomationsPage.376631ef2b', 'Resume')
-  const ToggleIcon = automation.enabled ? Pause : Play
+  const ToggleIcon = active ? Pause : Play
   const editLabel = t('auto.components.automations.AutomationsPage.f4612e3f78', 'Edit')
   const copyUrlLabel = t('bots.webhooks.copyUrl', 'Copy URL')
   const menuLabel = t(
@@ -147,12 +169,26 @@ export function AutomationDetailActions({
               <DropdownMenuSeparator />
             </>
           ) : null}
+          {onPauseUntil && automation.enabled && supportsAutomationTimedPause(automation) ? (
+            <DropdownMenuItem onSelect={() => setShowPauseDialog(true)}>
+              <Clock className="size-3.5" />
+              {t('automations.timedPause.action', 'Pause until…')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem variant="destructive" onSelect={() => onDelete(automation)}>
             <Trash2 className="size-3.5" />
             {t('auto.components.automations.AutomationDetail.1f6026358e', 'Delete automation')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {showPauseDialog && onPauseUntil ? (
+        <AutomationTimedPauseDialog
+          timezone={automation.timezone}
+          initialDeadline={deadline}
+          onPauseUntil={onPauseUntil}
+          onClose={() => setShowPauseDialog(false)}
+        />
+      ) : null}
     </>
   )
 }
