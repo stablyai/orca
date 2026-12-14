@@ -11,6 +11,8 @@ import {
 } from '../automations/bot-automation-launch'
 import { createAutomationLaunchGate } from '../automations/launch/automation-launch-gate'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies,
@@ -61,7 +63,7 @@ function makeResult(overrides?: {
       bot: { botId: BOT.id, runsIn: 'new', resultsTo: { channel: 'C123' } },
       ...overrides?.automation
     },
-    run: { id: 'run-1', trigger: 'scheduled', ...overrides?.run },
+    run: { id: 'run-1', trigger: 'scheduled', createdAt: 1_700_000_000_000, ...overrides?.run },
     bot: BOT,
     target: {
       runsIn: 'new',
@@ -372,21 +374,24 @@ describe('deliverBotRunResult status table', () => {
     expect(released).toEqual([{ succeeded: false }])
   })
 
-  it('sends Chat results with a run-derived idempotency key', async () => {
+  it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
     const h = harness({
       sendToChat: async (_bot, _home, _text, _from, messageId) => {
         messageIds.push(messageId)
       }
     })
+    const run = { id: 'run-chat-42', createdAt: 1_700_000_000_000 }
     const completion = await deliverBotRunResult(
       h.deps,
       makeResult({
-        run: { id: 'run-chat-42' },
+        run,
         target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true }
       })
     )
     expect(completion.status).toBe('completed')
-    expect(messageIds).toEqual(['run-result:run-chat-42'])
+    const expectedId = automationRunOperationId(run, 'run-result')
+    expect(messageIds).toEqual([expectedId])
+    expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
   })
 })

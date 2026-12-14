@@ -17,12 +17,32 @@ import {
 
 const BOT = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
 
+function testEvent(event: Record<string, unknown>): NonNullable<AutomationRun['event']> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test event carries only the fields read by route resolution.
+  return event as unknown as NonNullable<AutomationRun['event']>
+}
+
+function testAutomation(fields: Partial<Automation>): Automation {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test automation carries only the fields read by bot run delivery.
+  return fields as Automation
+}
+
+function testRun(fields: Partial<AutomationRun>): AutomationRun {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test run carries only the fields read by bot run delivery.
+  return fields as AutomationRun
+}
+
+function testJournal(snapshot: Record<string, unknown>): AgentJournalSnapshot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test snapshot carries only the journal fields read by send-turn attribution.
+  return snapshot as unknown as AgentJournalSnapshot
+}
+
 function makeHost(reads: {
   submission?: { payloadFingerprint: string }
   card?: { fingerprint: string } | null
   linked?: { payloadFingerprint: string }[]
-}) {
-  return {
+}): Parameters<typeof rebuildBotRunSend>[0] {
+  const host = {
     conversation: async () => ({
       journal: {
         reads: {
@@ -34,7 +54,9 @@ function makeHost(reads: {
         }
       }
     })
-  } as unknown as Parameters<typeof rebuildBotRunSend>[0]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rebuildBotRunSend reads only host.conversation().journal reads.
+  return host as unknown as Parameters<typeof rebuildBotRunSend>[0]
 }
 
 describe('rebuildBotRunSend', () => {
@@ -87,10 +109,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
     expect(
       resolveReattachedBotRunDeliveryTarget(
         { bot: { botId: BOT.id, runsIn: 'chat', resultsTo: 'thread' } },
-        {
-          trigger: 'event',
-          event: { source: 'slack', conversation: slackConv } as AutomationRun['event']
-        },
+        { trigger: 'event', event: testEvent({ source: 'slack', conversation: slackConv }) },
         BOT,
         'home-1'
       )
@@ -101,7 +120,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
       ownsConversation: false
     })
 
-    const linkStore = {
+    const rawLinkStore = {
       getRepos: () => [],
       getAllWorktreeMeta: () => ({}),
       getFolderWorkspaces: () => [
@@ -127,18 +146,22 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
           ]
         }
       ]
-    } as unknown as Parameters<typeof resolveReattachedBotRunDeliveryTarget>[4]
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: findConversationChat scans only repos, worktree meta, and folder workspaces.
+    const linkStore = rawLinkStore as unknown as Parameters<
+      typeof resolveReattachedBotRunDeliveryTarget
+    >[4]
 
     expect(
       resolveReattachedBotRunDeliveryTarget(
         { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
         {
           trigger: 'event',
-          event: {
+          event: testEvent({
             source: 'slack',
             conversation: slackConv,
             threadOwner: { conversation: ownerConv }
-          } as AutomationRun['event']
+          })
         },
         BOT,
         's-owner',
@@ -156,7 +179,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
         { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
         {
           trigger: 'event',
-          event: { source: 'linear', subject: 'ENG-42' } as AutomationRun['event']
+          event: testEvent({ source: 'linear', subject: 'ENG-42' })
         },
         BOT,
         's-linear'
@@ -172,7 +195,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
         { bot: { botId: BOT.id, runsIn: 'chat', resultsTo: 'thread' } },
         {
           trigger: 'event',
-          event: { source: 'linear', subject: 'ENG-42' } as AutomationRun['event']
+          event: testEvent({ source: 'linear', subject: 'ENG-42' })
         },
         BOT,
         'home-1'
@@ -186,10 +209,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
     expect(
       resolveReattachedBotRunDeliveryTarget(
         { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
-        {
-          trigger: 'event',
-          event: { source: 'slack', conversation: slackConv } as AutomationRun['event']
-        },
+        { trigger: 'event', event: testEvent({ source: 'slack', conversation: slackConv }) },
         BOT,
         's-adopted',
         linkStore
@@ -199,10 +219,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
     expect(
       resolveReattachedBotRunDeliveryTarget(
         { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
-        {
-          trigger: 'event',
-          event: { source: 'slack', conversation: slackConv } as AutomationRun['event']
-        },
+        { trigger: 'event', event: testEvent({ source: 'slack', conversation: slackConv }) },
         BOT,
         's-unlinked',
         linkStore
@@ -228,20 +245,20 @@ describe('watchAndDeliverBotRun abort handling', () => {
         rejectNext(new Error('stopped'))
       }
     }
-    const automation = {
+    const automation = testAutomation({
       id: 'auto-1',
       name: 'Morning check',
       prompt: 'Check.',
       enabled: true,
       dtstart: 1,
       bot: { botId: BOT.id, runsIn: 'new', resultsTo: { channel: 'C1' } }
-    } as Automation
-    const run = {
+    })
+    const run = testRun({
       id: 'run-1',
       trigger: 'scheduled',
       title: 'Morning check',
       scheduledFor: 100
-    } as AutomationRun
+    })
 
     const promise = watchAndDeliverBotRun({
       turns,
@@ -290,16 +307,16 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       error: null,
       startedAt: 1_000,
       dispatchedAt: 1_000,
-      createdAt: 1_000
+      createdAt: 1_700_000_000_000
     }
-    const automation = {
+    const automation = testAutomation({
       id: 'auto-1',
       name: 'Daily report',
       prompt: 'Summarize today.',
       enabled: true,
       dtstart: 1_000,
       bot: { botId: BOT.id, runsIn: 'new', resultsTo: { linearIssue: 'ENG-7' } }
-    } as Automation
+    })
     const messageId = automationRunOperationId(run, 'run-message')
     let turnState: 'running' | 'completed' = 'running'
     let emitCompletion: (() => void) | undefined
@@ -307,7 +324,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     const released: string[] = []
 
     const snapshot = (): AgentJournalSnapshot =>
-      ({
+      testJournal({
         sessionId: 'chat-restart-1',
         cursor: { epoch: 'e', sequence: 1 },
         submissions: [
@@ -345,7 +362,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
               ]
             : [])
         ]
-      }) as unknown as AgentJournalSnapshot
+      })
 
     const journal = {
       reads: {
@@ -360,7 +377,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       }
     }
 
-    setStructuredAgentSessionHost({
+    const host = {
       deps: {
         store: {
           getConversation: () => ({ currentFence: 1 }),
@@ -380,9 +397,11 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       releaseIdleSession: async (sessionId: string) => {
         released.push(sessionId)
       }
-    } as never)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the host methods used by bot restart observation.
+    setStructuredAgentSessionHost(host as never)
 
-    const runtime = {
+    const rawRuntime = {
       bots: { list: () => [BOT] },
       ensureStructuredAgentSessionHost: async () => {},
       openAgentSessionRecordStore: async () => ({
@@ -404,7 +423,9 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         getAllWorktreeMeta: () => ({}),
         getFolderWorkspaces: () => []
       })
-    } as unknown as OrcaRuntimeService
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements only the runtime methods used by observeRuntimeAutomationChatRun.
+    const runtime = rawRuntime as unknown as OrcaRuntimeService
 
     const pending = observeRuntimeAutomationChatRun(
       runtime,
@@ -449,7 +470,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     // Before recovery sends the kept card: returns 'unsent' so readRunTurn waits while the card is queued.
     expect(
       structuredAgentSessionSendTurn(
-        { submissions: [hostRestartedSubmission], items: [] } as unknown as AgentJournalSnapshot,
+        testJournal({ submissions: [hostRestartedSubmission], items: [] }),
         { clientMessageId: messageId, fingerprint: 'fp-1' }
       )
     ).toEqual({ kind: 'unsent' })
@@ -465,7 +486,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     }
     expect(
       structuredAgentSessionSendTurn(
-        {
+        testJournal({
           submissions: [
             hostRestartedSubmission,
             {
@@ -479,7 +500,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
             }
           ],
           items: [{ itemId: 'turn-2', body: turn }]
-        } as unknown as AgentJournalSnapshot,
+        }),
         { clientMessageId: messageId, fingerprint: 'fp-1' }
       )
     ).toEqual({

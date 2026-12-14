@@ -17,6 +17,7 @@ import type { ConnectorResult } from '../connector-cloud/connector-cloud-request
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
+import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import type { BotRunResults } from '../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
@@ -88,7 +89,7 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
 
 export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
-  run: Pick<AutomationRun, 'id' | 'trigger'>
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>
   bot: Bot
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */
@@ -233,7 +234,7 @@ export async function deliverBotRunResult(
         deps.homeOf(bot, automation.bot),
         COPY.chatResult(automation.name, message),
         resultNote.runSender(result.sessionId, automation.name),
-        `run-result:${result.run.id}`
+        automationRunOperationId(result.run, 'run-result')
       )
       return completed
     } catch (error) {
