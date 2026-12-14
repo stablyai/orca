@@ -88,25 +88,31 @@ export function trackTerminalOutcome(
   settledOutcomeKeys: Set<string>,
   paneKey: string,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
-  handled: Promise<TerminalLimitSwitchOutcome>,
+  run: () => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {
-  const promise: Promise<TerminalLimitSwitchOutcome> = handled
-    .catch((error: unknown) => {
-      console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
-      return { outcome: 'unmoved' as const }
-    })
-    .finally(() => {
-      if (register) {
-        settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, promise)
-      }
-    })
-  if (register) {
-    settledOutcomeKeys.delete(paneKey)
-    outcomeByPane.set(paneKey, {
-      stateStartedAt: row.stateStartedAt,
-      turnEndedAt: terminalRowTurnEndedAt(row),
-      promise
+  let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
+  const entry: TerminalOutcomeEntry = {
+    stateStartedAt: row.stateStartedAt,
+    turnEndedAt: terminalRowTurnEndedAt(row),
+    promise: new Promise<TerminalLimitSwitchOutcome>((resolve) => {
+      bind = resolve
     })
   }
+  if (register) {
+    settledOutcomeKeys.delete(paneKey)
+    outcomeByPane.set(paneKey, entry)
+  }
+  bind(
+    run()
+      .catch((error: unknown) => {
+        console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
+        return { outcome: 'unmoved' as const }
+      })
+      .finally(() => {
+        if (register) {
+          settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, entry.promise)
+        }
+      })
+  )
 }

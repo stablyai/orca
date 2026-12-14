@@ -110,7 +110,7 @@ export class TerminalUsageLimit {
         this.settledOutcomeKeys,
         change.paneKey,
         eligibleRow,
-        this.handle(change.paneKey, eligibleRow, adapter, {}, now, onward),
+        () => this.handle(change.paneKey, eligibleRow, adapter, {}, now, onward),
         true
       )
       return
@@ -143,7 +143,7 @@ export class TerminalUsageLimit {
       this.settledOutcomeKeys,
       change.paneKey,
       eligibleRow,
-      this.handle(change.paneKey, eligibleRow, adapter, limit, now, undefined, isRestored),
+      () => this.handle(change.paneKey, eligibleRow, adapter, limit, now, undefined, isRestored),
       limit !== null
     )
   }

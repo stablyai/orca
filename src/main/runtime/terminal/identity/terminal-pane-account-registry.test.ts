@@ -122,10 +122,12 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
       settled,
       'pane-a',
       replayedRow,
-      Promise.resolve({ outcome: 'unmoved' }),
+      () => {
+        markTerminalOutcomeResolvedAccount(outcomes, 'pane-a', replayedRow.stateStartedAt)
+        return Promise.resolve({ outcome: 'unmoved' })
+      },
       true
     )
-    markTerminalOutcomeResolvedAccount(outcomes, 'pane-a', replayedRow.stateStartedAt)
     // Live overlap with newer wrapper stateStartedAt but same original mainAgent.stateStartedAt is deduped.
     expect(
       isTerminalOutcomeHandled(outcomes.get('pane-a'), {
