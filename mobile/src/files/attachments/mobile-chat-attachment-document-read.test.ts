@@ -26,7 +26,7 @@ function chunkReader(bytes: Uint8Array, snapshot = SNAPSHOT) {
 
 describe('mobileChatAttachmentPreviewKind', () => {
   it.each(['explainer.html', 'report.htm', 'REPORT.HTML'])('routes %s to HTML preview', (name) => {
-    expect(mobileChatAttachmentPreviewKind('/store/u1/' + name)).toBe('html')
+    expect(mobileChatAttachmentPreviewKind(`/store/u1/${name}`)).toBe('html')
   })
 
   it.each([
