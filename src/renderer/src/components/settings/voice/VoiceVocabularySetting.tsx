@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, X } from 'lucide-react'
+import { Plus, Upload, X } from 'lucide-react'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
 import {
   MAX_DICTATION_TERMS,
@@ -21,6 +21,7 @@ import {
   SettingsSubsectionHeader
 } from '../form-controls/SettingsFormControls'
 import { appStoreActions } from '@/store/actions'
+import { DictationImportDialog } from './DictationImportDialog'
 
 type VocabularyScope = 'personal' | 'repo'
 
@@ -40,6 +41,7 @@ export function VoiceVocabularySetting({
   const repo = useAppStore((s) => selectRepoByIdForActiveWorkspace(s, s.activeRepoId))
   const updateRepo = appStoreActions.updateRepo
   const [chosenScope, setScope] = useState<VocabularyScope>('personal')
+  const [importOpen, setImportOpen] = useState(false)
   // A repo write is a round trip (RPC for a remote host); the next edit builds on it, not on the stored list.
   const [pending, setPending] = useState<{
     repoId: string
@@ -134,18 +136,30 @@ export function VoiceVocabularySetting({
           ))}
         </ul>
       ) : null}
-      <VocabularyAddRow
-        full={terms.length >= MAX_DICTATION_TERMS}
-        onAdd={(entry) => {
-          // A term already keys its own spelling, so a bare one needs no second entry.
-          const exists = terms.some(
-            (other) =>
-              other.term === entry.term && (!entry.heardAs || other.heardAs === entry.heardAs)
-          )
-          if (!exists) {
-            saveTerms([...terms, entry])
-          }
-        }}
+      <div className="space-y-2">
+        <VocabularyAddRow
+          full={terms.length >= MAX_DICTATION_TERMS}
+          onAdd={(entry) => {
+            // A term already keys its own spelling, so a bare one needs no second entry.
+            const exists = terms.some(
+              (other) =>
+                other.term === entry.term && (!entry.heardAs || other.heardAs === entry.heardAs)
+            )
+            if (!exists) {
+              saveTerms([...terms, entry])
+            }
+          }}
+        />
+        <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+          <Upload className="size-3.5" />
+          {t('components.settings.voice.vocabulary.importButtonLabel', 'Import list')}
+        </Button>
+      </div>
+      <DictationImportDialog
+        open={importOpen}
+        existing={terms}
+        onOpenChange={setImportOpen}
+        onImport={(incoming) => saveTerms([...terms, ...incoming])}
       />
     </div>
   )

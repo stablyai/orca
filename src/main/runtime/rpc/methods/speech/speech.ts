@@ -46,6 +46,7 @@ export const SPEECH_METHODS = [
         ...(params.dictationHoldToRecord !== undefined
           ? { dictationHoldToRecord: params.dictationHoldToRecord }
           : {}),
+        ...(params.dictationTerms !== undefined ? { dictationTerms: params.dictationTerms } : {}),
         locale: params.locale
       })
   }),

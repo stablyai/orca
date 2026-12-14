@@ -1,4 +1,5 @@
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { stopAfterSilenceSeconds } from '../../../shared/speech/dictation/dictation-silence-stop'
 import type {
   RuntimeSpeechModelSummary,
@@ -139,6 +140,7 @@ export class RuntimeMobileSpeechCatalog {
     modelId?: string
     dictationMode?: 'toggle' | 'hold'
     dictationHoldToRecord?: boolean
+    dictationTerms?: DictationTerm[]
     locale?: string
   }): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
@@ -159,7 +161,8 @@ export class RuntimeMobileSpeechCatalog {
         : // A phone without Auto that picks Hold leaves no hold-to-record behind for a later Toggle.
           params.dictationMode === 'hold'
           ? dictationShortcutModeSettings('hold')
-          : {})
+          : {}),
+      ...(params.dictationTerms !== undefined ? { dictationTerms: params.dictationTerms } : {})
     }
     store.updateSettings?.({ voice: nextVoice }, { notifyListeners: true })
     return this.list({ locale: params.locale })

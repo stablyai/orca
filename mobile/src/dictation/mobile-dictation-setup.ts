@@ -232,6 +232,7 @@ export async function setDictationConfig(
     modelId?: string
     dictationMode?: 'toggle' | 'hold'
     dictationHoldToRecord?: boolean
+    dictationTerms?: MobileSpeechSetup['dictationTerms']
   }
 ): Promise<MobileSpeechSetup> {
   const reply = await dictationConfigWrite.request(client, {

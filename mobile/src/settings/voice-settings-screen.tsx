@@ -27,6 +27,7 @@ import {
 } from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
+import { VoiceSettingsActiveSections } from './VoiceSettingsActiveSections'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
 
 const POLL_INTERVAL_MS = 1500
@@ -167,7 +168,7 @@ export default function VoiceSettingsScreen({
         return
       }
       setError(null)
-      const { enabled, dictationMode, dictationHoldToRecord } = params
+      const { enabled, dictationMode, dictationHoldToRecord, dictationTerms } = params
       setSetup((prev) =>
         prev
           ? {
@@ -176,7 +177,8 @@ export default function VoiceSettingsScreen({
               ...(dictationMode === undefined ? {} : { dictationMode }),
               ...(dictationHoldToRecord === undefined || prev.dictationHoldToRecord === undefined
                 ? {}
-                : { dictationHoldToRecord })
+                : { dictationHoldToRecord }),
+              ...(dictationTerms === undefined ? {} : { dictationTerms })
             }
           : prev
       )
@@ -386,26 +388,17 @@ export default function VoiceSettingsScreen({
           </SettingsSection>
 
           {enabled ? (
-            <SettingsSection
-              footer={footerError ? <SettingsNote error>{footerError}</SettingsNote> : undefined}
-            >
-              <ListRow
-                key="mode"
-                title={t('settings.voiceSettingsScreen.mode', 'Mode')}
-                value={modes.find((option) => option.value === mode)?.label}
-                picker
-                testID="voice-mode"
-                onPress={() => setModePickerOpen(true)}
-              />
-              <ListRow
-                key="model"
-                title={t('settings.voiceSettingsScreen.model', 'Model')}
-                value={selectedModelLabel}
-                picker
-                testID="voice-model-picker"
-                onPress={() => setModelDrawerOpen(true)}
-              />
-            </SettingsSection>
+            <VoiceSettingsActiveSections
+              mode={modes.find((option) => option.value === mode)?.label}
+              model={selectedModelLabel}
+              error={footerError}
+              terms={setup?.dictationTerms ?? []}
+              onMode={() => setModePickerOpen(true)}
+              onModel={() => setModelDrawerOpen(true)}
+              onImport={async (terms) =>
+                configure({ dictationTerms: [...(setup?.dictationTerms ?? []), ...terms] })
+              }
+            />
           ) : footerError ? (
             <SettingsNote error>{footerError}</SettingsNote>
           ) : null}

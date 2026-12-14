@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeMobileSpeechCatalog } from './runtime-mobile-speech-catalog'
@@ -47,5 +49,24 @@ describe('RuntimeMobileSpeechCatalog recommended model', () => {
       'parakeet-tdt-0.6b-v3-int8'
     ])
     expect(await recommendedIds({ speechGpu: 'auto' }, 'ko-KR')).toEqual(['whisper-large-v3-turbo'])
+  })
+})
+
+describe('RuntimeMobileSpeechCatalog configure', () => {
+  it('stores the imported personal dictionary and returns it in setup', async () => {
+    let stored: GlobalSettings = getDefaultSettings('/home/user')
+    const store = partialRuntimeStore({
+      getSettings: () => stored,
+      updateSettings: (updates) => {
+        stored = { ...stored, ...updates }
+        return stored
+      }
+    })
+    const terms = [{ term: 'Whisper Flow', heardAs: 'Wispr Flow' }]
+    const setup = await new RuntimeMobileSpeechCatalog(() => store).configure({
+      dictationTerms: terms
+    })
+    expect(stored.voice?.dictationTerms).toEqual(terms)
+    expect(setup.dictationTerms).toEqual(terms)
   })
 })
