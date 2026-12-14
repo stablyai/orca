@@ -130,6 +130,9 @@ function relayHarness(options?: {
     watchesOpenReady: () => {
       readyOnWatch = true
     },
+    watchReturns: () => {
+      watchCurrent = true
+    },
     dropWatch: () => {
       watchCurrent = false
       watchCallbacks.at(-1)?.onClose?.()
@@ -197,6 +200,24 @@ describe('deferred and slow relayed row reads', () => {
     await h.read('p2')
     await vi.advanceTimersByTimeAsync(FLOOR_MS)
     expect(h.server.methods).toHaveLength(calls)
+  })
+
+  it('signals a late read once its reopened watch is ready by the time the read lands', async () => {
+    const h = relayHarness()
+    await h.read('p1')
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    await vi.advanceTimersByTimeAsync(6_500)
+    h.changed.mockClear()
+
+    h.dropWatch()
+    h.watchReturns()
+    // This read reopens the watch, not yet ready; the one early-read ready notice is already spent.
+    await h.read('p1')
+    h.readyWatch()
+    expect(h.changed).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).toHaveBeenCalledTimes(1)
   })
 
   it('does not announce deferred refreshes while watch is unready or dropped', async () => {

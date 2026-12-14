@@ -5,40 +5,43 @@ export type HeldNotice = { slot: string; read: () => Promise<boolean> }
 export type RowNoticeGate = (environmentId: string, exact: boolean) => HeldNotice | null
 
 /**
- * One watch's notices waiting on a read, per row slot: one per slot however many phones and notices
- * join it. `held` ones (a change was heard) go out even if the read fails; `again` re-queues a change
- * heard while one was held.
+ * A held server's notices waiting on a read, per pairing and row slot: one per slot however many
+ * phones and notices join it. `held` ones (a change was heard) go out even if the read fails; others
+ * only if a watch still vouches for the phone's rows. `again` re-queues a change heard while one was held.
  */
-export type PendingNotices = Map<string, { held: boolean; again: boolean }>
+export class HeldNotices {
+  private readonly pending = new Map<string, { held: boolean; again: boolean }>()
 
-/** `announce` and `again` run only while the watch is still open and current. */
-export function noticeAfterRead(
-  open: { pending: PendingNotices; closed: boolean; watch: { current(): boolean } | null },
-  { slot, read }: HeldNotice,
-  held: boolean,
-  announce: () => void,
-  again: () => void
-): void {
-  const { pending } = open
-  const joined = pending.get(slot)
-  if (joined) {
-    joined.again ||= held && joined.held
-    joined.held ||= held
-    return
-  }
-  const notice = { held, again: false }
-  pending.set(slot, notice)
-  void read().then((published) => {
-    pending.delete(slot)
-    // A closed or replaced watch takes its notices with it; its successor announces its own ready.
-    if (open.closed || open.watch?.current() === false) {
+  after(
+    key: string,
+    read: () => Promise<boolean>,
+    held: boolean,
+    server: { vouched: () => boolean; announce: () => void; again: () => void }
+  ): void {
+    const joined = this.pending.get(key)
+    if (joined) {
+      joined.again ||= held && joined.held
+      joined.held ||= held
       return
     }
-    if (published || notice.held) {
-      announce()
-    }
-    if (notice.again) {
-      again()
-    }
-  })
+    const notice = { held, again: false }
+    this.pending.set(key, notice)
+    void read().then((published) => {
+      // Cleared with the hold: phones that read the server later hold their own.
+      if (this.pending.get(key) !== notice) {
+        return
+      }
+      this.pending.delete(key)
+      if (notice.held || (published && server.vouched())) {
+        server.announce()
+      }
+      if (notice.again) {
+        server.again()
+      }
+    })
+  }
+
+  clear(): void {
+    this.pending.clear()
+  }
 }
