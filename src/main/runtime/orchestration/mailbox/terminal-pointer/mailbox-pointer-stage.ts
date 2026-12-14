@@ -122,6 +122,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
     args.settle(ptyId, flight)
   }
+  flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
@@ -157,7 +158,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
       }
       return
     }
-    const submitEnter = (submitOptions?: { deferred?: boolean }): void =>
+    const earliestEnterAt = performance.now() + enterDelayMs
+    const runSubmit = (submitOptions?: { deferred?: boolean }): void =>
       submitOrchestrationMailboxPointer(
         {
           mailboxOwner: args.deps.mailboxOwner,
@@ -169,6 +171,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
           isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
           canResumeDeferredEnter: args.deps.canResumeDeferredEnter,
+          readTypedInputRevision: args.deps.readTypedInputRevision,
           verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
           writePty: args.deps.writePty,
@@ -188,26 +191,33 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           resumedFromDeferral: submitOptions?.deferred === true
         }
       )
+    const submitEnter = (submitOptions?: { deferred?: boolean }): void => {
+      const remainingMs = Math.ceil(earliestEnterAt - performance.now())
+      if (remainingMs <= 0) {
+        runSubmit(submitOptions)
+        return
+      }
+      flight.submitEnter = submitEnter
+      flight.enterTimer = setTimeout(() => {
+        flight.enterTimer = null
+        flight.submitEnter = null
+        runSubmit(submitOptions)
+      }, remainingMs)
+    }
     flight.submitEnter = submitEnter
     const canResumeDeferred = args.deps.canResumeDeferredEnter
       ? args.deps.canResumeDeferredEnter(ptyId)
       : !args.deps.isPtyAwaitingUserInput(ptyId)
-    const deferredEnter =
-      flight.idleObservedWhileDeferred && canResumeDeferred
-        ? args.state.takeDeferredEnter(ptyId)
-        : null
+    if (flight.idleObservedWhileDeferred && canResumeDeferred) {
+      args.state.takeDeferredEnter(ptyId)
+    }
     if (flight.idleObservedWhileDeferred && !canResumeDeferred) {
       args.deps.armDeliveryRecheck?.(ptyId)
     }
-    if (!deferredEnter && !flight.deferredUntilIdle) {
-      flight.enterTimer = setTimeout(() => {
-        flight.enterTimer = null
-        flight.submitEnter = null
-        submitEnter()
-      }, enterDelayMs)
-    }
     delayedSettle = true
-    deferredEnter?.()
+    if (!flight.deferredUntilIdle) {
+      submitEnter()
+    }
   } finally {
     if (!delayedSettle) {
       args.settle(ptyId, flight)

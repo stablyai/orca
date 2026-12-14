@@ -21,6 +21,7 @@ import {
   omitInactiveFloatingWorkspaceOverrides
 } from '../../shared/settings/floating-workspace-cohort'
 import { resolveKeybindingOverrides } from '../../shared/keybindings/profile-defaults'
+import { maskUnavailableKeybindingOverrides } from '../../shared/keybindings/keybinding-feature-gates'
 
 export type KeybindingServiceOptions = {
   homePath: string
@@ -36,6 +37,15 @@ export type KeybindingServiceOptions = {
   getHiddenActionIds?: () => readonly KeybindingActionId[]
 }
 
+const NO_UNAVAILABLE_ACTIONS: readonly KeybindingActionId[] = []
+
+function sameActionIds(
+  left: readonly KeybindingActionId[],
+  right: readonly KeybindingActionId[]
+): boolean {
+  return left.length === right.length && left.every((actionId, index) => actionId === right[index])
+}
+
 // Process-wide so a replaced service can never publish a generation a renderer already passed.
 let lastPublishedGeneration = 0
 
@@ -47,6 +57,11 @@ export class KeybindingService {
   private readonly getHiddenActionIds: KeybindingServiceOptions['getHiddenActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
+  private dispatchView: {
+    overrides: KeybindingOverrides
+    unavailable: readonly KeybindingActionId[]
+    dispatchable: KeybindingOverrides
+  } | null = null
   private readonly getFloatingWorkspaceShortcutsActive: () => boolean
 
   constructor(options: KeybindingServiceOptions) {
@@ -95,16 +110,14 @@ export class KeybindingService {
   /** Dispatch view: unavailable actions are unbound; the snapshot keeps them for Settings. */
   getOverrides(): KeybindingOverrides {
     const overrides = this.getSnapshot().overrides
-    const masked = (this.getUnavailableActionIds?.() ?? []).filter(
-      (actionId) => (overrides[actionId]?.length ?? 0) > 0
-    )
-    if (masked.length === 0) {
-      return overrides
+    const unavailable = this.getUnavailableActionIds?.() ?? NO_UNAVAILABLE_ACTIONS
+    const cached = this.dispatchView
+    // Why: this runs on every key event; reuse the masked map until the snapshot or the gates change.
+    if (cached?.overrides === overrides && sameActionIds(cached.unavailable, unavailable)) {
+      return cached.dispatchable
     }
-    const dispatchable = { ...overrides }
-    for (const actionId of masked) {
-      dispatchable[actionId] = []
-    }
+    const dispatchable = maskUnavailableKeybindingOverrides(overrides, unavailable)
+    this.dispatchView = { overrides, unavailable: [...unavailable], dispatchable }
     return dispatchable
   }
 

@@ -421,6 +421,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     })
     await vi.advanceTimersByTimeAsync(60_000)
     expect(state.children).toHaveLength(4)
+    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
+      'Orca backend disconnected'
+    )
+    expect(state.children).toHaveLength(4)
 
     const restartPromise = supervisor.restart()
     expect(state.children).toHaveLength(5)
@@ -428,6 +432,9 @@ describe('BackendSupervisor runtime role state machine', () => {
     await expect(restartPromise).resolves.toBeUndefined()
     expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
     await stopSupervisorWithFakeTimers(supervisor)
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
+      'Orca is shutting down.'
+    )
   })
 
   it('escalates SIGKILL and only restarts after confirming death when a killed startup child misses exit', async () => {

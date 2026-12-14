@@ -24,11 +24,12 @@ import {
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
-import { withClaudeArtifactDefault } from './claude-artifact-env'
+import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
+import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import {
   deliverHostMcpServers,
   noteSessionIgnoresHostMcp
@@ -37,7 +38,10 @@ import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-probl
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import {
+  claudeLastLaunchedHome,
+  claudeLaunchResumesTranscript
+} from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
@@ -73,6 +77,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   resolveCommand?: ClaudeEnvDeps['resolveCommand']
   /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
   resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
+  /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
+  artifactTool?: () => boolean
   /** Host attachment store outside the workspace, granted to the agent at launch. */
   attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
@@ -185,9 +191,11 @@ export function claudeStructuredLaunchPart(
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
     const { hasTranscript } = deps
+    const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
+      ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript,
       followDesktopSelection
@@ -216,7 +224,7 @@ export function claudeStructuredLaunchPart(
       (base) =>
         withNativeChatVisualsEnv(
           {
-            ...withClaudeArtifactDefault(base),
+            ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
           },
@@ -251,6 +259,7 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,

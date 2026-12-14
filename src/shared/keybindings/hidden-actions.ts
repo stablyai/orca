@@ -7,10 +7,7 @@ import {
 import { agentTabActionId } from './definitions'
 import type { KeybindingActionId } from './types'
 
-/**
- * Actions whose Settings row is hidden because they cannot fire (disabled agent, board off).
- * Their chords stay stored but must not block another action from recording the same key.
- */
+/** Actions whose Settings row is hidden (disabled agent, board off): their stored chords must not block recording. */
 export function hiddenKeybindingActionIds(
   settings:
     | ({ disabledTuiAgents?: readonly TuiAgent[] } & WorkspaceBoardRolloutSettings)
