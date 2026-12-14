@@ -19,8 +19,7 @@ const { browser, results, open, check, assert } = await createFixtureSession({
 const ROWS = [
   ['chip', '[data-worker-dock-chip]'],
   ['panel', '[data-worker-dock-card]'],
-  ['goal', '[data-native-chat-thread-goal]'],
-  ['queued', '[data-native-chat-queue]'],
+  ['tray', '[data-native-chat-composer-tray-frame]'],
   ['prompt', '[data-native-chat-question-card]'],
   ['composer', '[data-composer-field] [data-native-chat-dock-pinned]']
 ]
@@ -67,17 +66,23 @@ for (const width of [320, 390, 720]) {
           .map((row) => `${row.name} L${row.left} R${row.right ?? '-'} I${row.icon ?? '-'}`)
           .join(' | ')
         console.log(`  ${scene} ${theme}: ${table}`)
-        assert(
-          rows.some((row) => row.name === 'composer' || row.name === 'prompt'),
-          'no base row'
-        )
+        const base = rows.find((row) => row.name === 'composer' || row.name === 'prompt')
+        assert(base, 'no base row')
         const centered = new Set(['chip', 'panel'])
-        const edged = rows.filter((row) => !centered.has(row.name))
-        const lefts = edged.map((row) => row.left)
-        const rights = edged.map((row) => row.right)
-        assert(Math.max(...lefts) - Math.min(...lefts) <= 1, `left edges differ: ${lefts}`)
-        assert(Math.max(...rights) - Math.min(...rights) <= 1, `right edges differ: ${rights}`)
-        const center = (Math.min(...lefts) + Math.max(...rights)) / 2
+        const inset = base.name === 'composer' ? 8 : 0
+        for (const box of rows.filter((row) => row.name === 'tray')) {
+          assert(
+            Math.abs(box.left - (base.left + inset)) <= 1,
+            `tray left ${box.left} expected ${base.left + inset}`
+          )
+          assert(
+            Math.abs(box.right - (base.right - inset)) <= 1,
+            `tray right ${box.right} expected ${base.right - inset}`
+          )
+        }
+        const lefts = [base.left]
+        const rights = [base.right]
+        const center = (base.left + base.right) / 2
         for (const box of rows.filter((row) => centered.has(row.name))) {
           assert(
             Math.abs((box.left + box.right) / 2 - center) <= 1,

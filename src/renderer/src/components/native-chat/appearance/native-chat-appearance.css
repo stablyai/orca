@@ -120,7 +120,7 @@
   }
 }
 
-[data-composer-field] {
+:is([data-composer-field], [data-native-chat-composer-tray-stack]) {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }
 
@@ -145,6 +145,80 @@
   .native-chat-composer-gutter {
     --composer-gutter: calc(var(--spacing) * 4);
   }
+}
+
+/* Crisp 1px dividers between visible tray rows only (ignoring empty slots and mounted live regions). */
+[data-native-chat-composer-tray-frame]
+  > :is([data-composer-tray-row], :has([data-composer-tray-row]))
+  ~ :is([data-composer-tray-row], :has([data-composer-tray-row])) {
+  border-top: 1px solid var(--border);
+}
+
+/* Joined directly to the message box (or a usage-limit card joined to it): inset 8px per side,
+   open bottom tucked cleanly behind the rounded top corners of the card in front. */
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
+    + :is(
+      [data-native-chat-composer-scope],
+      [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
+    ):not(:has(ul[aria-live]:not(:empty)))
+  ) {
+  padding-bottom: 0;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
+    + :is(
+      [data-native-chat-composer-scope],
+      [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
+    ):not(:has(ul[aria-live]:not(:empty)))
+  )
+  [data-native-chat-composer-tray-column] {
+  padding-inline: 0.5rem;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
+    + :is(
+      [data-native-chat-composer-scope],
+      [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
+    ):not(:has(ul[aria-live]:not(:empty)))
+  )
+  [data-native-chat-composer-tray-frame] {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-bottom: 0.5rem;
+  margin-bottom: -0.5rem;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope],
+    [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
+  ):not(:has(ul[aria-live]:not(:empty))),
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + [data-native-chat-dock-contents]:not([hidden]):not(:has(ul[aria-live]:not(:empty)))
+  > [data-native-chat-composer-scope] {
+  position: relative;
+  z-index: 1;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope],
+    [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
+  ):not(:has(ul[aria-live]:not(:empty)))
+  [data-composer-field] {
+  background-color: transparent;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope],
+    [data-native-chat-dock-contents]:not([hidden]):has(> [data-native-chat-composer-scope])
+  ):not(:has(ul[aria-live]:not(:empty)))
+  .native-chat-composer-gutter,
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + [data-native-chat-composer-scope='fixture'] {
+  padding-top: 0;
 }
 
 /* Whatever scrolls in a question card (a long question, its options, or the whole body in a short pane) fades at
