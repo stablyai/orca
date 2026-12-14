@@ -68,7 +68,7 @@ export function useWorkspaceNotificationMutes(args: {
             }
             return
           }
-          // Fall back to read-modify-write only on older hosts without ui.setWorkspaceNotificationMuted.
+          // Fall back to read-modify-write only on older hosts that lack or refuse ui.setWorkspaceNotificationMuted.
           if (
             atomicReply.ok ||
             !isMobileMethodUnavailableError(atomicReply.error.code, atomicReply.error.message)
