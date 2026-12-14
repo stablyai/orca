@@ -3152,7 +3152,7 @@
         "session": {
           "restart": {
             "4bd4a3a9c7": "システムのデフォルト",
-            "9f0b1c2d3e": "Codex account"
+            "9f0b1c2d3e": "Codex アカウント"
           }
         }
       },
@@ -3940,7 +3940,7 @@
         "5c1c973855": "レビュアーを削除",
         "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "timeline": {
-          "someone": "someone",
+          "someone": "誰か",
           "activity": "アクティビティ",
           "noActivity": "まだアクティビティはありません。",
           "pullRequestReference": "PR #{{number}}",
@@ -4850,7 +4850,7 @@
         "42e466b9f1": "正規表現",
         "90c61387d9": "大文字と小文字を区別",
         "e07012f26e": "検索…",
-        "10e039b591": "No results"
+        "10e039b591": "結果なし"
       },
       "UpdateCard": {
         "68b235d264": "再起動してアップデートする",
@@ -7287,7 +7287,7 @@
           "close": "閉じる",
           "progressAria": "スキルを更新しています",
           "errorTitle": "更新が完了しませんでした",
-          "updating": "Updating…",
+          "updating": "更新中…",
           "done": "完了",
           "finishedWithProblems": "一部のスキルに対応が必要です",
           "repair": "以前の更新が中断されました。更新すると修復されます。",
@@ -7947,10 +7947,10 @@
           "homeFolder": "ホームフォルダー"
         },
         "SleepTwinWorkspaceDialog": {
-          "title": "Sleep Workspace",
+          "title": "ワークスペースをスリープ",
           "alsoSleeps": "{{hosts}} 上のコピーもスリープします",
-          "cancel": "Cancel",
-          "confirm": "Sleep"
+          "cancel": "キャンセル",
+          "confirm": "スリープ"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "削除",
@@ -8944,7 +8944,7 @@
           "expand": "画像を拡大"
         },
         "WorktreeDeveloperMenu": {
-          "developer": "Developer",
+          "developer": "開発者",
           "parkTerminal": "ターミナルを退避"
         },
         "SidebarFeedbackImageAttachments": {
@@ -10944,7 +10944,7 @@
           "a21f9e74c0": "SSH 検証",
           "981352fb42": "の検証チャレンジを完了する",
           "456516603b": "応答を入力してください",
-          "c624f64b86": "続く"
+          "c624f64b86": "続行"
         },
         "SshTargetCard": {
           "ec6543cee9": "接続",
@@ -13918,7 +13918,7 @@
           "official": "公式",
           "bundled": "Orca に同梱",
           "local": "ローカルフォルダー",
-          "community": "Community",
+          "community": "コミュニティ",
           "source": "ソース",
           "sourceLabel": "ソース",
           "commit": "固定したコミット",
@@ -17628,7 +17628,7 @@
       },
       "mobile": {
         "MobileHero": {
-          "a8fb43cf1c": "Continue",
+          "a8fb43cf1c": "続行",
           "3f90dbd274": "完了",
           "b622eba64d": "戻る",
           "65b3f2e8bc": "生成中…",
@@ -20674,7 +20674,7 @@
             "f49708c369": "Jira の認証方式",
             "84a810dd0e": "ユーザー名とパスワード",
             "8d1223fa5c": "ユーザー名",
-            "be9eba0a1b": "username",
+            "be9eba0a1b": "ユーザー名",
             "70035652d7": "パスワード",
             "c50abbf340": "Jira アカウントのパスワード",
             "d8737db691": "Jira Server または Data Center のアカウントのユーザー名とパスワードを使用します。",
@@ -25259,8 +25259,8 @@
       "createDescription": "プロジェクトとワークスペース名を選択します。開始する場合は Agent を選択してください。",
       "setupCheckFailed": "セットアップ構成を確認できませんでした。もう一度お試しください。",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "セットアップを実行",
+        "skip": "セットアップをスキップ",
         "description": "このワークスペースを作成する前にセットアップを実行するかどうかを選択します。",
         "cancel": "キャンセル",
         "retry": "再試行",
@@ -25554,7 +25554,7 @@
           "stopAgentInWorkspaceTitle": "「{{name}}」の Agent を停止しますか?",
           "stopRunningCommandTitle": "実行中のコマンドを停止しますか?",
           "agentWorkStops": "現在の作業は停止し、再開されません。",
-          "sleepWorkspaceInstead": "Sleep Workspace",
+          "sleepWorkspaceInstead": "ワークスペースをスリープ",
           "stopAgentSentence": "Agent を停止",
           "stopAndClose": "停止して閉じる"
         }
