@@ -27521,7 +27521,7 @@
       "includeFile": "Inclure {{path}} dans le commit",
       "changedDraft": "Les fichiers ou les branches ont changé. Vérifiez la sélection avant de commiter.",
       "reviewed": "Confirmer la sélection",
-      "selectedCount_one": "1 fichier sélectionné",
+      "selectedCount_one": "{{count}} fichier sélectionné",
       "selectedCount_many": "{{count}} fichiers sélectionnés",
       "selectedCount_other": "{{count}} fichiers sélectionnés",
       "upgradeActions": "Mettez à jour Orca sur l’hôte pour commiter et pousser en toute sécurité.",

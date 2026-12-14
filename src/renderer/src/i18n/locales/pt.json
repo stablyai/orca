@@ -77,7 +77,7 @@
       "includeFile": "Incluir {{path}} no commit",
       "changedDraft": "Os arquivos ou branches mudaram. Revise a seleção antes de fazer commit.",
       "reviewed": "Confirmar seleção",
-      "selectedCount_one": "1 arquivo selecionado",
+      "selectedCount_one": "{{count}} arquivo selecionado",
       "selectedCount_many": "{{count}} arquivos selecionados",
       "selectedCount_other": "{{count}} arquivos selecionados",
       "upgradeActions": "Atualize o Orca no host para fazer commit e push com segurança.",
