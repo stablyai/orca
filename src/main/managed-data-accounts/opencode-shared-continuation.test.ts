@@ -17,6 +17,7 @@ import {
 import { sendUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-send'
 import { usageLimitContinueHostCalls } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-goal-resume'
 import { createAccountSwitchVerdicts } from '../native-chat/agent-session-wire/recovery/structured-agent-session-switch-verdicts'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -284,13 +285,23 @@ describe('shared OpenCode continuation and handover invariants', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(settled).toBeUndefined()
 
-    // 2. Fast-completing matching turn confirms true.
-    turn = { turnId: 't-1', state: 'completed', outcome: 'success', userItemId: 'cont-1' }
+    // 2. Fast-completing matching turn (keyed by agentJournalSubmissionKey) confirms true.
+    turn = {
+      turnId: 't-1',
+      state: 'completed',
+      outcome: 'success',
+      userItemId: agentJournalSubmissionKey('cont-1')
+    }
     notify()
     expect(await p1).toBe(true)
 
     // 3. Fast-failing matching turn resolves false.
-    turn = { turnId: 't-2', state: 'completed', outcome: 'failure', userItemId: 'cont-2' }
+    turn = {
+      turnId: 't-2',
+      state: 'completed',
+      outcome: 'failure',
+      userItemId: agentJournalSubmissionKey('cont-2')
+    }
     expect(await calls.confirmContinuation!('chat-1', 'cont-2')).toBe(false)
 
     // 4. Late confirmContinued after failSwitched is ignored (neither marks moved nor runs onConfirmed).

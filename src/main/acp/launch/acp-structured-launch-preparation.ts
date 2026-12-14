@@ -96,12 +96,14 @@ export async function prepareAcpLaunch<
         'chat',
         next.envToDelete
       ).catch((error: unknown) => (next.kept ? ('keptOnly' as const) : preparationFailure(error)))
+      if (preparedAccount && preparedAccount !== 'keptOnly') {
+        preparedRelease = preparedAccount.release
+      }
       closedBeforeSpawn()
       if (preparedAccount === 'keptOnly') {
         return { ...next, kept: 'only' }
       }
       if (preparedAccount) {
-        preparedRelease = preparedAccount.release
         next = { ...next, preparedAccount, release: joinRelease(next.release, preparedRelease) }
       }
     }
@@ -218,28 +220,35 @@ export async function currentAcpLaunchAccount<
       directRevision !== undefined
         ? { ...launch, preparedDirectLoginRevision: directRevision }
         : launch
-    if (needsPrepare && prepare) {
-      const again = await prepare(
-        next.env,
-        next.antigravityChatAuth,
-        closedBeforeSpawn,
-        'chat',
-        next.envToDelete
-      ).catch(failBeforeSpawn)
-      closedBeforeSpawn()
-      if (again) {
-        next.preparedAccount?.release?.()
-        next = {
-          ...next,
-          preparedAccount: again,
-          release: joinRelease(next.release, again.release)
+    let againRelease: (() => void) | undefined
+    try {
+      if (needsPrepare && prepare) {
+        const again = await prepare(
+          next.env,
+          next.antigravityChatAuth,
+          closedBeforeSpawn,
+          'chat',
+          next.envToDelete
+        ).catch(failBeforeSpawn)
+        againRelease = again?.release
+        closedBeforeSpawn()
+        if (again) {
+          next.preparedAccount?.release?.()
+          next = {
+            ...next,
+            preparedAccount: again,
+            release: joinRelease(next.release, againRelease)
+          }
         }
       }
+      if (needsStoreRefresh) {
+        return await applyAcpSessionStore(next, closedBeforeSpawn, failBeforeSpawn)
+      }
+      return next
+    } catch (error) {
+      againRelease?.()
+      throw error
     }
-    if (needsStoreRefresh) {
-      return await applyAcpSessionStore(next, closedBeforeSpawn, failBeforeSpawn)
-    }
-    return next
   } catch (error) {
     void launch.release?.().catch(() => undefined)
     throw error
