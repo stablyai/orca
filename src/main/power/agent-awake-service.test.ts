@@ -8,7 +8,11 @@ import {
   type AgentAwakeStatus
 } from './agent-awake-status-lease'
 
-function createService(start: () => number, isStarted: () => boolean = () => true) {
+function createService(
+  start: (type: string) => number,
+  isStarted: (id: number) => boolean = () => true,
+  platform: NodeJS.Platform = 'win32'
+) {
   const assertion = { start: vi.fn(() => false), stop: vi.fn(), dispose: vi.fn() }
   const stop = vi.fn()
   const published = vi.fn()
@@ -17,7 +21,7 @@ function createService(start: () => number, isStarted: () => boolean = () => tru
     linuxAssertion: assertion,
     logger: { debug: vi.fn(), warn: vi.fn() },
     macosAssertion: assertion,
-    platform: 'win32',
+    platform,
     powerMonitor: null
   })
   service.subscribe(published)
@@ -29,16 +33,51 @@ describe('AgentAwakeService', () => {
     vi.useRealTimers()
   })
 
-  it('reports inactive until the sleep blocker actually starts', () => {
+  it('holds a single display blocker plus an app blocker only on Windows', () => {
+    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+      let id = 0
+      const start = vi.fn(() => ++id)
+      const { service, stop } = createService(start, undefined, platform)
+      service.setMode('on')
+      service.setStatuses([])
+      const app = platform === 'win32' ? [['prevent-app-suspension']] : []
+      expect(start.mock.calls).toEqual([...app, ['prevent-display-sleep']])
+      service.setMode('off')
+      expect(stop.mock.calls).toEqual(platform === 'win32' ? [[1], [2]] : [[1]])
+      service.dispose()
+    }
+  })
+
+  it('releases both Windows blockers on idle and attempts both on dispose even if one throws', () => {
+    let id = 0
+    const start = vi.fn(() => ++id)
+    const { service, stop } = createService(start)
+    const working = { paneKey: 'pane', receivedAt: Date.now() }
+    service.setMode('auto')
+    service.setWslHostStatuses('host', [working])
+    service.setWslHostStatuses('host', [working])
+    expect(start.mock.calls).toEqual([['prevent-app-suspension'], ['prevent-display-sleep']])
+    service.setWslHostStatuses('host', [])
+    expect(stop.mock.calls).toEqual([[1], [2]])
+    service.setWslHostStatuses('host', [working])
+    stop.mockImplementationOnce(() => {
+      throw new Error('stop failed')
+    })
+    service.dispose()
+    expect(stop.mock.calls).toEqual([[1], [2], [3], [4]])
+  })
+
+  it('rolls back a failed display start and reports inactive until both blockers start', () => {
     let fail = true
-    const { service, published } = createService(() => {
-      if (fail) {
+    const { service, published, stop } = createService((type) => {
+      if (fail && type === 'prevent-display-sleep') {
         throw new Error('blocker unavailable')
       }
-      return 7
+      return type === 'prevent-app-suspension' ? 7 : 8
     })
 
     service.setMode('on')
+    expect(stop.mock.calls).toEqual([[7]])
     expect(service.getStatus()).toEqual({ mode: 'on', active: false })
     expect(published).toHaveBeenLastCalledWith({ mode: 'on', active: false })
 
@@ -50,10 +89,12 @@ describe('AgentAwakeService', () => {
     service.dispose()
   })
 
-  it('does not retry a failed blocker on every agent heartbeat in auto mode', () => {
+  it('drops a partial Windows hold without retrying on every agent heartbeat in auto mode', () => {
     vi.useFakeTimers({ now: 1_000_000 })
-    const start = vi.fn(() => 7)
-    const { service } = createService(start, () => false)
+    let id = 0
+    let displayActive = true
+    const start = vi.fn(() => ++id)
+    const { service, stop } = createService(start, (id) => displayActive || id % 2 === 1)
     const working: AgentAwakeStatus = {
       paneKey: 'pane-1',
       state: 'working',
@@ -63,13 +104,16 @@ describe('AgentAwakeService', () => {
 
     service.setMode('auto')
     service.updateStatus(working.paneKey, working)
-    expect(start).toHaveBeenCalledTimes(1)
+    expect(service.getStatus().active).toBe(true)
+    displayActive = false
+    service.updateStatus(working.paneKey, working)
+    expect(stop.mock.calls).toEqual([[1], [3]])
     expect(service.getStatus()).toEqual({ mode: 'auto', active: false })
 
     for (let i = 0; i < 5; i++) {
       service.observeStatusFreshness(working)
     }
-    expect(start).toHaveBeenCalledTimes(1)
+    expect(start).toHaveBeenCalledTimes(4)
     expect(start).toHaveBeenCalledWith('prevent-app-suspension')
     service.dispose()
   })
@@ -169,7 +213,7 @@ describe('AgentAwakeService', () => {
     expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
     const stopsBeforeDispose = stop.mock.calls.length
     service.dispose()
-    expect(stop.mock.calls.length).toBe(stopsBeforeDispose + 1)
+    expect(stop.mock.calls.length).toBe(stopsBeforeDispose + 2)
     unbind()
   })
 

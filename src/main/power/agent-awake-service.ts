@@ -43,7 +43,7 @@ type AgentAwakeServiceOptions = {
 export class AgentAwakeService {
   private mode: ComputerAwakeMode = 'off'
   private blockedByTeam = false
-  private blockerId: number | null = null
+  private blockerIds: number[] = []
   // Why separate from published active: a failing blocker must not be retried on every hook heartbeat.
   private blockRequested = false
   private readonly statusListeners = new Set<(status: ComputerAwakeStatus) => void>()
@@ -259,19 +259,20 @@ export class AgentAwakeService {
   }
 
   private startBlocker(reason: string, runningStatusCount: number): boolean {
-    if (this.blockerId !== null) {
-      if (this.reconcileBlocker('start-reconcile')) {
-        return true
-      }
+    const active = this.blockerIds.length > 0 && this.reconcileBlocker('start-reconcile')
+    // A failed stop can leave a partial hold to retry without duplicating it.
+    if (active || this.blockerIds.length > 0) {
+      return active
     }
     try {
-      // Windows ignores display-only power requests when RDP is disconnected; prevent-app-suspension holds PowerRequestSystemRequired (#63214).
-      const blockerType =
-        this.platform === 'win32' ? 'prevent-app-suspension' : 'prevent-display-sleep'
-      const id = this.blocker.start(blockerType)
-      this.blockerId = id
+      // Keep the app request for disconnected RDP (#63214) and the display request for Modern Standby (#68750).
+      if (this.platform === 'win32') {
+        this.blockerIds.push(this.blocker.start('prevent-app-suspension'))
+      }
+      this.blockerIds.push(this.blocker.start('prevent-display-sleep'))
       return this.reconcileBlocker('post-start')
     } catch (err) {
+      this.stopBlocker(reason, runningStatusCount)
       this.logger.warn('[agent-awake] failed to start blocker', {
         reason,
         mode: this.mode,
@@ -301,13 +302,16 @@ export class AgentAwakeService {
   }
 
   private stopBlocker(reason: string, runningStatusCount = 0): void {
-    if (this.blockerId === null) {
-      return
+    for (const id of this.blockerIds.splice(0)) {
+      this.stopBlockerId(id, reason, runningStatusCount)
     }
-    const id = this.blockerId
+  }
+
+  private stopBlockerId(id: number, reason: string, runningStatusCount: number): void {
     try {
       this.blocker.stop(id)
     } catch (err) {
+      this.blockerIds.push(id)
       this.logger.warn('[agent-awake] failed to stop blocker', {
         reason,
         mode: this.mode,
@@ -316,27 +320,28 @@ export class AgentAwakeService {
         error: err
       })
     }
-    this.reconcileBlocker('post-stop')
   }
 
   private reconcileBlocker(reason: string): boolean {
-    if (this.blockerId === null) {
-      return false
+    const states = this.blockerIds.map((id) => this.isBlockerStarted(id, reason))
+    if (states.length === (this.platform === 'win32' ? 2 : 1) && states.every(Boolean)) {
+      return true
     }
-    const id = this.blockerId
+    this.blockerIds = this.blockerIds.filter((_, index) => states[index] !== false)
+    this.stopBlocker(reason)
+    return false
+  }
+
+  private isBlockerStarted(id: number, reason: string): boolean | undefined {
     try {
-      const isStarted = this.blocker.isStarted(id)
-      if (!isStarted) {
-        this.blockerId = null
-      }
-      return isStarted
+      return this.blocker.isStarted(id)
     } catch (err) {
       this.logger.warn('[agent-awake] failed to reconcile blocker', {
         reason,
         blockerId: id,
         error: err
       })
-      return true
+      return undefined
     }
   }
 }
