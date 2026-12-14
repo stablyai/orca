@@ -4,6 +4,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-me
 import { AddAccountDropdown } from '../add-account-dropdown'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -71,7 +72,7 @@ export function ManagedDataAccountsSection({
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : String(cause))
+          setError(readIpcErrorDetail(cause) ?? String(cause))
         }
       })
     return () => controller.abort()
@@ -84,7 +85,7 @@ export function ManagedDataAccountsSection({
       const snapshot = await callRuntimeRpc<Snapshot>(target, 'accounts.listData')
       setState(snapshot[provider] ?? null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(readIpcErrorDetail(cause) ?? String(cause))
     } finally {
       setPending(null)
     }
@@ -101,7 +102,7 @@ export function ManagedDataAccountsSection({
         })
       )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(readIpcErrorDetail(cause) ?? String(cause))
     } finally {
       setPending(null)
     }
@@ -168,7 +169,7 @@ export function ManagedDataAccountsSection({
               void window.api.ui
                 .writeClipboardText(command)
                 .then(() => setCopied(true))
-                .catch((cause: unknown) => setError(String(cause)))
+                .catch((cause: unknown) => setError(readIpcErrorDetail(cause) ?? String(cause)))
             }}
           >
             <Copy />
