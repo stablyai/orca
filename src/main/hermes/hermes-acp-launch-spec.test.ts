@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { resolveAcpLaunchCommand } from '../acp/launch/acp-launch-command'
+import { isAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 
 const unused = (): never => {
@@ -38,17 +41,18 @@ describe('Hermes chat account home', () => {
   })
 
   // The Arguments field, through the producer and services a chat start uses.
-  const resolvePath = async (
+  const resolveHome = async (
     args: string,
     home = root,
-    launchEnv: NodeJS.ProcessEnv = { HERMES_HOME: home }
+    launchEnv: NodeJS.ProcessEnv = { HERMES_HOME: home },
+    hermesProfile?: string
   ) => {
     const metadata = structuredAgentRuntimeMetadata('hermes')
     if (!metadata) {
       throw new Error('Hermes has no chat runtime')
     }
-    const resolved = await metadata.resolveAccountHome(
-      { launchEnv, location: null, purpose: 'launch', workspacePath: null },
+    return metadata.resolveAccountHome(
+      { launchEnv, location: null, purpose: 'launch', workspacePath: null, hermesProfile },
       {
         getClaudeConfigDirectory: unused,
         prepareCodexLaunchHome: unused,
@@ -62,6 +66,9 @@ describe('Hermes chat account home', () => {
         hostSettings: () => ({})
       }
     )
+  }
+  const resolvePath = async (...args: Parameters<typeof resolveHome>) => {
+    const resolved = await resolveHome(...args)
     return 'path' in resolved ? resolved.path : null
   }
 
@@ -86,6 +93,26 @@ describe('Hermes chat account home', () => {
     expect(await resolvePath('-p default')).toBe(sticky)
     await rm(join(root, 'active_profile'))
     expect(await resolvePath('-p default', join(root, 'profiles', 'work'))).toBe(root)
+  })
+
+  it('pins an explicit bot profile instead of the host selection, refusing deleted profiles', async () => {
+    const env = { HERMES_HOME: root }
+    expect(await resolvePath('-p default', root, env, 'work')).toBe(join(root, 'profiles', 'work'))
+    const accountHome = await resolveHome('-p work', root, env, 'default')
+    expect(accountHome).toEqual({ variable: 'HERMES_HOME', path: root, hermesProfile: 'default' })
+    expect(isAgentSessionAccountHome(accountHome)).toBe(true)
+    expect(isAgentSessionAccountHome({ ...accountHome, hermesProfile: 42 })).toBe(false)
+    expect(isAgentSessionAccountHome({ ...accountHome, hermesProfile: '../work' })).toBe(false)
+    expect(
+      resolveAcpLaunchCommand(HERMES_LAUNCH_SPEC, env, {
+        accountHome,
+        dataDirectory: null,
+        resolveCommand: () => join(root, 'hermes')
+      }).prefixArgs
+    ).toEqual(['-p', 'default'])
+    await expect(resolvePath('-p work', root, env, 'deleted')).rejects.toThrow(
+      "Hermes profile 'deleted' does not exist on this computer."
+    )
   })
 
   it('finds the Windows install from the host LOCALAPPDATA the settings overlay omits', async () => {

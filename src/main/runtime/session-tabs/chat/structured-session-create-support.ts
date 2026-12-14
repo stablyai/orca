@@ -1,3 +1,7 @@
+import {
+  hermesProfileForBotWorkspace,
+  withoutHostModelSeed
+} from '../../../bots/bot-hermes-profile'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -31,7 +35,6 @@ import {
   isLocalBotHomeDirectory,
   lookupFolderWorkspace
 } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
@@ -110,16 +113,16 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
-      : undefined
-    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
-    const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : isLocalBotHomeDirectory(botHomeFolder)
-        ? botHomeFolder
-        : undefined
+    const { agent, worktree } = input
+    const folderId = folderIdOfSelector(worktree)
+    const folder = folderId ? lookupFolderWorkspace(this.requireStore(), folderId) : undefined
+    const botHomeFolder = folder?.connectionId ? undefined : folder?.folderPath
+    const localBotHome = isLocalBotHomeDirectory(botHomeFolder) ? botHomeFolder : undefined
+    const hostLaunchDirectory = isFloatingWorkspaceSelector(worktree)
+      ? (await this.resolveRuntimeFileTarget(worktree)).worktree.path
+      : localBotHome
+    const fresh = !input.resumeFrom && !input.forkFrom
+    const profile = fresh ? hermesProfileForBotWorkspace(this, agent, worktree) : undefined
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -134,8 +137,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             input.agent,
             input.worktree,
             'launch',
-            hostLaunchDirectory
-          )
+            hostLaunchDirectory,
+            profile
+          ),
+          profile !== undefined
         )
     return !resolved.hostLaunchDirectory && hostLaunchDirectory
       ? { ...resolved, hostLaunchDirectory }
@@ -144,20 +149,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
 
   protected async resolveStructuredAgentSessionIntent(
     input: StructuredAgentSessionCreateIntentInput,
-    resolveAccountHome:
-      | ((
-          context: {
-            launchEnv: NodeJS.ProcessEnv
-            location: {
-              executionHostId: string
-              wslDistro: string | null
-              workspaceId: string
-              workspaceKind: 'folder' | 'git-worktree'
-            }
-          },
-          permissionMode?: string
-        ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
-      | null
+    resolveAccountHome: ReturnType<
+      OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['structuredAgentAccountHomeResolver']
+    >,
+    useProfileDefault = false
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
     const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent, {
       resumesConversation: input.resumeFrom !== undefined
@@ -174,13 +169,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
+    const seed = structuredLaunchSeedOptions(
       {
         ...settings,
         agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
       },
       input.agent
     )
+    const options = useProfileDefault ? withoutHostModelSeed(seed) : seed
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
@@ -204,7 +200,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
+    const selectedAccountHome =
+      !resumeFrom && input.accountHome
+        ? input.accountHome
+        : await resolveAccountHome({ launchEnv, location }, permissionMode)
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport

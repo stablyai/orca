@@ -30,9 +30,12 @@ import {
   type StructuredAgentSessionAdoptionInput
 } from './structured-agent-session-adoption-transcript'
 
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
 export type StructuredAgentSessionCreateIntentInput = {
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
+  accountHome?: AgentSessionAccountHome
   agent: StructuredAgentId
   callerKey?: string
   forkFrom?: { sessionId: string; throughItemId: string }

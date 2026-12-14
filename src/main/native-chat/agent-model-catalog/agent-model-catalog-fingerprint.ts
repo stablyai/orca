@@ -25,7 +25,7 @@ export function agentModelCatalogFingerprint(identity: AgentModelCatalogIdentity
   const account = identity.accountHome
   const parts = account
     ? isLegacyAgentSessionAccountHome(account)
-      ? [account.variable, account.path]
+      ? [account.variable, account.path, ...(account.hermesProfile ? [account.hermesProfile] : [])]
       : [account.kind, account.locator]
     : [identity.accountHomeVariable, identity.accountHomePath]
   return createHash('sha256')

@@ -1,5 +1,6 @@
 /** Durable account binding: existing single-directory records or OpenCode's data context. */
 
+import { HERMES_PROFILE_NAME } from '../../../agent-launch/startup/hermes-profile'
 import type { AgentSessionStoredAgent } from '../records/agent-session-stored-agent'
 import type { AgentSessionRecord } from '../agent-session-record'
 import type { StructuredAgentId } from '../provider-handles/agent-session-provider-handle'
@@ -11,6 +12,8 @@ export type LegacyAgentSessionAccountHome = {
   variable: string
   /** Host-resolved absolute path in the execution host's own path syntax. */
   path: string
+  /** An explicit bot profile also asks Hermes itself to verify the profile at launch. */
+  hermesProfile?: string
 }
 
 export type OpenCodeAccountLocator =
@@ -151,7 +154,12 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
       typeof value.variable === 'string' &&
       ENVIRONMENT_VARIABLE_NAME.test(value.variable) &&
       'path' in value &&
-      isBoundedAccountString(value.path, MAX_PATH_LENGTH)
+      isBoundedAccountString(value.path, MAX_PATH_LENGTH) &&
+      (!('hermesProfile' in value) ||
+        value.hermesProfile === undefined ||
+        (value.variable === 'HERMES_HOME' &&
+          typeof value.hermesProfile === 'string' &&
+          HERMES_PROFILE_NAME.test(value.hermesProfile)))
     )
   }
   if (

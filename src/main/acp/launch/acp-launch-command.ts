@@ -38,6 +38,7 @@ export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
   options: {
+    accountHome?: AgentSessionAccountHome
     commandSettings?: StructuredAgentCommandSettings
     resolveCommand?: typeof resolveCliCommand
     homePath?: string
@@ -61,7 +62,17 @@ export function resolveAcpLaunchCommand(
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
-    return resolve(pathEnv)
+    const invocation = resolve(pathEnv)
+    if (!spec.account.commandPrefix || !options.accountHome) {
+      return invocation
+    }
+    return {
+      ...invocation,
+      prefixArgs: spec.account.commandPrefix(options.accountHome, {
+        ...invocation,
+        explicitCommand: hasExplicitTuiLaunchCommand(settings, spec.agent)
+      })
+    }
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)

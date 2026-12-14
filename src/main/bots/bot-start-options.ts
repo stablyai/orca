@@ -1,4 +1,8 @@
 // The model and options a bot's new conversation starts on.
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../shared/bot-types'
 import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import {
@@ -7,6 +11,9 @@ import {
 } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+
+import { botChatMatchesAgentAndProfile } from './bot-hermes-profile'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
 
@@ -17,13 +24,13 @@ type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
  * explicit default for the agent (Settings > Agents), else the agent's own default. A launch that
  * sets only options keeps them over that default.
  */
-export function botStartOptions(
+function botStartOptions(
   settings: () => LaunchSettings,
   bot: Pick<Bot, 'agent' | 'launch'>,
-  background: boolean
+  useBackgroundDefault: boolean
 ): Record<string, string> {
   const own = botLaunchSeedOptions(bot.launch)
-  if (!background || own?.model) {
+  if (!useBackgroundDefault || own?.model) {
     return own ?? {}
   }
   return {
@@ -32,13 +39,39 @@ export function botStartOptions(
   }
 }
 
+export function botSessionStartOptions(
+  settings: () => LaunchSettings,
+  bot: Bot,
+  { background, profilePinned }: { background: boolean; profilePinned: boolean }
+) {
+  const saved = botStartOptions(settings, bot, background && !profilePinned)
+  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const dropped = Object.keys(saved).filter((key) => !(key in launch))
+  if (dropped.length) {
+    console.warn(
+      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
+    )
+  }
+  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  const options = {
+    ...launch,
+    ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
+  }
+  // The owner's last chat pick must not override background work or an explicit profile.
+  const replaceModel = Boolean(launch.model || background || profilePinned)
+  return {
+    ...(replaceModel ? { optionsMode: 'replace-model-selection' as const } : {}),
+    ...(replaceModel || Object.keys(options).length ? { options } : {})
+  }
+}
+
 export function botEffectiveLaunchOptions(
   settings: LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch'>
+  bot: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>
 ): Record<string, string> {
   return supportedStructuredSeedOptions(
     bot.agent,
-    botStartOptions(() => settings, bot, true)
+    botStartOptions(() => settings, bot, bot.hermesProfile === undefined)
   )
 }
 
@@ -57,16 +90,18 @@ export function botLaunchOptionsMatch(
 
 type ReusableChatStore = {
   isSessionInBackground?: (sessionId: string) => boolean
-  getRecord: (id: string) => { provider: string; options?: Readonly<Record<string, string>> } | null
+  getRecord: (id: string) => Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'options'> | null
 } | null
 
 export function findReusableEmptyBotChat(
   chats: readonly { chatId: string; empty: boolean }[],
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
-  bot: Pick<Bot, 'agent' | 'launch'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>,
   reusable: (chatId: string) => boolean,
-  launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  launchOptions?: (
+    bot: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>
+  ) => Readonly<Record<string, string>>
 ): string | null {
   const expected =
     launchOptions?.(bot) ??
@@ -76,7 +111,8 @@ export function findReusableEmptyBotChat(
       const open = tabbed.has(c.chatId) || store?.isSessionInBackground?.(c.chatId) === true
       const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
-        record?.provider === bot.agent &&
+        record &&
+        botChatMatchesAgentAndProfile(bot, record) &&
         botLaunchOptionsMatch(bot.agent, record.options, expected) &&
         reusable(c.chatId)
       )

@@ -1,6 +1,7 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
@@ -42,7 +43,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botHostTarget, botRefKey, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -213,26 +214,64 @@ export async function createBot(
   return stampBotHost(hostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
-  const { hostId } = target
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
-  const endUpdate = beginBotHostUpdate(hostId)
+const launchUpdates = new Map<string, Promise<void>>()
+
+export async function updateBot(
+  target: BotRef & Partial<Pick<Bot, 'agent'>>,
+  updates: BotUpdateParams['updates']
+): Promise<Bot> {
+  const endUpdate = beginBotHostUpdate(target.hostId)
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
-      botId: target.id,
-      updates
-    })
-    return stampBotHost(hostId, bot)
+    // Profile and agent changes can clear launch picks; save them in the same order as model edits.
+    const changesLaunch =
+      updates.hermesProfile !== undefined ||
+      updates.agent !== undefined ||
+      updates.launch !== undefined
+    return await (changesLaunch
+      ? runKeyedSerializedOperation(launchUpdates, botRefKey(target), () =>
+          saveBotUpdate(target, updates)
+        )
+      : saveBotUpdate(target, updates))
   } finally {
     await endUpdate()
   }
+}
+
+async function saveBotUpdate(
+  target: Parameters<typeof updateBot>[0],
+  updates: BotUpdateParams['updates']
+): Promise<Bot> {
+  const { hostId } = target
+  if (updates.launch !== undefined && updates.agent === undefined && target.agent !== undefined) {
+    const current = readHostBots(hostId).find((bot) => bot.id === target.id)
+    // A confirmed switch may have saved before this pick from the old agent reached the queue.
+    if (current && current.agent !== target.agent) {
+      return current
+    }
+  }
+  const waitForSetup = updates.hermesProfile !== undefined || updates.agent !== undefined
+  const publishUpdate = (patch: BotUpdateParams['updates']): void => {
+    const bots = readHostBots(hostId).map((bot) =>
+      bot.id === target.id ? applyBotUpdates(bot, patch) : bot
+    )
+    publish(bots, undefined, hostId)
+  }
+  if (!waitForSetup) {
+    publishUpdate(updates)
+  }
+  const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    botId: target.id,
+    updates
+  })
+  if (waitForSetup) {
+    // Only publish the saved launch configuration here; other optimistic edits may still be pending.
+    publishUpdate({
+      ...(updates.hermesProfile !== undefined ? { hermesProfile: bot.hermesProfile ?? null } : {}),
+      ...(updates.agent !== undefined ? { agent: bot.agent } : {}),
+      ...(updates.launch !== undefined ? { launch: bot.launch ?? null } : {})
+    })
+  }
+  return stampBotHost(hostId, bot)
 }
 
 /** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */

@@ -1,3 +1,4 @@
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 // A chat whose tools run in a process other chats share gets a token in place of its identity. Tokens
 // live only in memory: this run's, and, for a chat whose agent its daemon start keeps, that start's,
 // which hands it back to a restarted app. Any other token from a closed chat or an earlier run names
@@ -73,14 +74,16 @@ export class SharedToolProcessSession {
     private readonly sealed: Readonly<Record<string, string>>,
     private readonly tools: Readonly<Record<string, string | null>>,
     private readonly publishSessionEnv: PublishSharedToolProcessSessionEnv,
-    private readonly agentVersion: string | undefined
+    private readonly agentVersion: string | undefined,
+    private readonly accountHome?: AgentSessionAccountHome
   ) {}
 
   /** A token for a launch whose tools run in a shared process; null for any other launch. */
   static forLaunch(
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
-    agentVersion?: string
+    agentVersion?: string,
+    accountHome?: AgentSessionAccountHome
   ): SharedToolProcessSession | null {
     if (!spec.sharedToolProcess) {
       return null
@@ -95,7 +98,8 @@ export class SharedToolProcessSession {
       sealed,
       tools,
       spec.sharedToolProcess.publishSessionEnv,
-      agentVersion
+      agentVersion,
+      accountHome
     )
   }
 
@@ -107,7 +111,8 @@ export class SharedToolProcessSession {
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
     chatKey: string,
-    agentVersion?: string
+    agentVersion?: string,
+    accountHome?: AgentSessionAccountHome
   ): SharedToolProcessSession | null {
     const kept = keptCallers.get(chatKey)
     if (!spec.sharedToolProcess || !kept) {
@@ -122,7 +127,8 @@ export class SharedToolProcessSession {
       sealed,
       tools,
       spec.sharedToolProcess.publishSessionEnv,
-      agentVersion
+      agentVersion,
+      accountHome
     )
     session.keptFor = chatKey
     return session
@@ -178,6 +184,7 @@ export class SharedToolProcessSession {
     const mustReach = this.sealed[BOT_TOOLS_TOKEN_ENV] !== undefined
     const published = publish({
       env: this.sealed,
+      accountHome: this.accountHome,
       providerSessionId,
       values: this.tools,
       live: () => !this.ended,

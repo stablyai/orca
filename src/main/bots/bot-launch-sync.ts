@@ -6,6 +6,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
+import { botChatMatchesAgentAndProfile } from './bot-hermes-profile'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
@@ -47,13 +48,18 @@ export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
   expectedAgent: Bot['agent'],
-  previousSetup?: Pick<Bot, 'agent' | 'launch'>
+  previousSetup?: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>
 ): Promise<void> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot || bot.agent !== expectedAgent) {
+      if (
+        !host ||
+        !bot ||
+        bot.agent !== expectedAgent ||
+        bot.hermesProfile !== previousSetup?.hermesProfile
+      ) {
         return
       }
       const settings = runtime.requireStore().getSettings()
@@ -77,7 +83,7 @@ export function syncBotLaunchOptions(
           continue
         }
         const record = store.getRecord(sessionId)
-        const root = record?.provider === bot.agent ? rootOf(sessionId) : null
+        const root = botChatMatchesAgentAndProfile(bot, record) ? rootOf(sessionId) : null
         if (!root || isBotGroupMemberSession(root)) {
           continue
         }

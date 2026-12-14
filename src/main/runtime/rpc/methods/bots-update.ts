@@ -25,6 +25,14 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
+  if (u.hermesProfile !== undefined) {
+    ownerOnly(context, 'Only the owner can change a bot’s Hermes profile.')
+    if (u.hermesProfile !== null) {
+      await context.runtime.resolveStructuredAgentAccountHome('hermes', 'catalog', {
+        hermesProfile: u.hermesProfile
+      })
+    }
+  }
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
@@ -75,9 +83,15 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     )
   }
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: { setup: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    if (current.hermesProfile !== undefined && u.agent !== undefined && u.agent !== 'hermes') {
+      ownerOnly(context, 'Only the owner can change a bot’s Hermes profile.')
+    }
+    if (typeof u.hermesProfile === 'string' && (u.agent ?? current.agent) !== 'hermes') {
+      throw new Error('Only Hermes bots can select a Hermes profile.')
+    }
+    prior.setup = current
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
@@ -92,7 +106,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
           ...(bot.launch ? { launch: bot.launch } : {})
         })
       : bot.launch !== undefined)
-  if (launchChanged && prior.setup) {
+  if (launchChanged && prior.setup && prior.setup.hermesProfile === bot.hermesProfile) {
     await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
   }
   if (params.updates.permissionMode !== undefined) {
