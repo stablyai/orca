@@ -1,10 +1,11 @@
 import { open, stat } from 'node:fs/promises'
 import { stripUnsafeDisplayCharacters } from '../../../shared/text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_PLUGIN_METADATA_BYTES = 4 * 1024 * 1024
 
 export function safePluginLabel(packageName: string): string {
-  const safeLabel = stripUnsafeDisplayCharacters(packageName).slice(0, 80)
+  const safeLabel = sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(packageName), 80)
   return safeLabel || 'plugin'
 }
 
