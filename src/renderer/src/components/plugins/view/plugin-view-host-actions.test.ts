@@ -7,6 +7,8 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { endSharedBotPendingOpen, readSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import {
   openBotHomeFromRequest,
   openFolderWorkspace,
@@ -125,6 +127,7 @@ const OTHER_REMOTE_HOST = 'runtime:other-server'
 
 describe('openWorkspaceOnHost', () => {
   beforeEach(() => {
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
     useAppStore.setState(useAppStore.getInitialState(), true)
     useAppStore.setState({
       activeView: 'terminal',
@@ -158,60 +161,179 @@ describe('openWorkspaceOnHost', () => {
     publishBots([])
   })
 
-  it('activates only the copy belonging to hostId when two hosts share a worktree or folder id', () => {
-    expect(
+  it('activates only the copy belonging to hostId when two hosts share a worktree or folder id', async () => {
+    await expect(
       openWorkspaceOnHost({
         kind: 'open-workspace',
         requestId: 'req-wt',
         workspaceId: WORKTREE_A,
         hostId: REMOTE_HOST
       })
-    ).toEqual({ requestId: 'req-wt', ok: true })
+    ).resolves.toEqual({ requestId: 'req-wt', ok: true })
     expect(useAppStore.getState().activeWorktreeId).toBe(WORKTREE_A)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(REMOTE_HOST)
 
-    expect(
+    await expect(
       openWorkspaceOnHost({
         kind: 'open-workspace',
         requestId: 'req-folder',
         workspaceId: folderWorkspaceKey(FOLDER),
         hostId: REMOTE_HOST
       })
-    ).toEqual({ requestId: 'req-folder', ok: true })
+    ).resolves.toEqual({ requestId: 'req-folder', ok: true })
     expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey(FOLDER))
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(REMOTE_HOST)
   })
 
-  it('distinguishes unknown hosts (host_not_found) from missing workspaces on a known host', () => {
-    expect(
+  it('distinguishes unknown hosts (host_not_found) from missing workspaces on a known host', async () => {
+    await expect(
       openWorkspaceOnHost({
         kind: 'open-workspace',
         requestId: 'req-unknown-host',
         workspaceId: WORKTREE_A,
         hostId: OTHER_REMOTE_HOST
       })
-    ).toMatchObject({ requestId: 'req-unknown-host', ok: false, code: 'host_not_found' })
+    ).resolves.toMatchObject({ requestId: 'req-unknown-host', ok: false, code: 'host_not_found' })
 
-    expect(
+    await expect(
       openWorkspaceOnHost({
         kind: 'open-workspace',
         requestId: 'req-missing-ws',
         workspaceId: 'missing-wt',
         hostId: REMOTE_HOST
       })
-    ).toMatchObject({ requestId: 'req-missing-ws', ok: false, code: 'workspace_not_found' })
+    ).resolves.toMatchObject({
+      requestId: 'req-missing-ws',
+      ok: false,
+      code: 'workspace_not_found'
+    })
   })
 
-  it('never opens a workspace that exists only on another host when hostId names a known one', () => {
-    expect(
+  it('never opens a workspace that exists only on another host when hostId names a known one', async () => {
+    await expect(
       openWorkspaceOnHost({
         kind: 'open-workspace',
         requestId: 'req-local-only',
         workspaceId: WORKTREE_B,
         hostId: 'local'
       })
-    ).toMatchObject({ requestId: 'req-local-only', ok: false, code: 'workspace_not_found' })
+    ).resolves.toMatchObject({
+      requestId: 'req-local-only',
+      ok: false,
+      code: 'workspace_not_found'
+    })
     expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('stops at the deadline while validating a host-scoped workspace open', async () => {
+    let clock = 1_000
+    const confirmRequest = vi.fn(async () => {
+      clock += 50
+      return { active: true as const }
+    })
+    await expect(
+      openWorkspaceOnHost(
+        {
+          kind: 'open-workspace',
+          requestId: 'req-expired',
+          workspaceId: WORKTREE_A,
+          hostId: REMOTE_HOST,
+          timeoutMs: 10
+        },
+        { confirmRequest, now: () => clock }
+      )
+    ).resolves.toMatchObject({ requestId: 'req-expired', ok: false, code: 'action_unavailable' })
+    expect(confirmRequest).toHaveBeenCalledWith('req-expired')
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('does not open a host-scoped workspace after approval is revoked', async () => {
+    await expect(
+      openWorkspaceOnHost(
+        {
+          kind: 'open-workspace',
+          requestId: 'req-revoked',
+          workspaceId: WORKTREE_A,
+          hostId: REMOTE_HOST,
+          timeoutMs: 10_000
+        },
+        { confirmRequest: async () => ({ active: false, reason: 'revoked' }), now: () => 1_000 }
+      )
+    ).resolves.toMatchObject({ requestId: 'req-revoked', ok: false, code: 'action_unavailable' })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('awaits owner routing for a workspace on another window and preserves its host', async () => {
+    const routed = Promise.withResolvers<{ ok: boolean }>()
+    const select = vi.fn(() => routed.promise)
+    vi.stubGlobal('window', { api: { ownership: { select } } })
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: { [workspaceIdentityOf(REMOTE_HOST, WORKTREE_A)]: 'other-window' }
+    })
+    try {
+      let settled = false
+      const pending = openWorkspaceOnHost({
+        kind: 'open-workspace',
+        requestId: 'req-routed',
+        workspaceId: WORKTREE_A,
+        hostId: REMOTE_HOST
+      }).then((reply) => {
+        settled = true
+        return reply
+      })
+      await vi.waitFor(() =>
+        expect(select).toHaveBeenCalledWith(
+          { hostId: REMOTE_HOST, workspaceKey: WORKTREE_A },
+          { focus: true }
+        )
+      )
+      expect(settled).toBe(false)
+      routed.resolve({ ok: true })
+      await expect(pending).resolves.toEqual({ requestId: 'req-routed', ok: true })
+      expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('routes a bot folder owned by another window without reporting it missing', async () => {
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId: REMOTE_HOST, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: FOLDER })],
+      { threadReplies: false, webhooks: undefined },
+      REMOTE_HOST
+    )
+    const select = vi.fn(async () => ({ ok: true }))
+    vi.stubGlobal('window', { api: { ownership: { select } } })
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(REMOTE_HOST, folderWorkspaceKey(FOLDER))]: 'other-window'
+      }
+    })
+    try {
+      await expect(
+        openWorkspaceOnHost({
+          kind: 'open-workspace',
+          requestId: 'req-bot-folder',
+          workspaceId: folderWorkspaceKey(FOLDER),
+          hostId: REMOTE_HOST
+        })
+      ).resolves.toEqual({ requestId: 'req-bot-folder', ok: true })
+      expect(select).toHaveBeenCalledWith(
+        { hostId: REMOTE_HOST, workspaceKey: folderWorkspaceKey(FOLDER) },
+        { focus: true }
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -462,5 +584,130 @@ describe('openBotHomeFromRequest', () => {
       )
     ).resolves.toMatchObject({ requestId: 'req-picked', ok: false })
     expect(useAppStore.getState().activeWorktreeId).toBe(WORKTREE_A)
+  })
+
+  it('resolves the current host listing after pending catalogs read when a new host joins', async () => {
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId: REMOTE_HOST, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    let releaseCatalog!: (answer: unknown) => void
+    botListRpc.answers.set(
+      REMOTE_HOST,
+      new Promise((resolve) => {
+        releaseCatalog = resolve
+      })
+    )
+
+    const pending = openBotHomeFromRequest(
+      { kind: 'open-bot', requestId: 'req-joined', botId: 'bot-1', timeoutMs: 10_000 },
+      { confirmRequest: async () => ({ active: true }), now: () => 1_000 }
+    )
+    await vi.waitFor(() =>
+      expect(botListRpc.calls.some((call) => call.hostId === REMOTE_HOST)).toBe(true)
+    )
+    setBotHostListing({
+      hosts: [
+        { hostId: 'local', state: 'live' },
+        { hostId: REMOTE_HOST, state: 'live' },
+        { hostId: OTHER_REMOTE_HOST, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-other' })],
+      { threadReplies: false, webhooks: undefined },
+      OTHER_REMOTE_HOST
+    )
+    releaseCatalog({ bots: [], threadReplies: false })
+
+    await expect(pending).resolves.toMatchObject({
+      requestId: 'req-joined',
+      ok: false,
+      code: 'ambiguous_bot'
+    })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('revalidates the sole hostless match after the confirmation wait', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    botListRpc.answers.set(REMOTE_HOST, { bots: [], threadReplies: false })
+    botListRpc.answers.set(OTHER_REMOTE_HOST, { bots: [], threadReplies: false })
+    const confirmation = Promise.withResolvers<{ active: true }>()
+    const confirmRequest = vi.fn(() => confirmation.promise)
+    const pending = openBotHomeFromRequest(
+      { kind: 'open-bot', requestId: 'req-confirm', botId: 'bot-1', timeoutMs: 10_000 },
+      { confirmRequest, now: () => 1_000 }
+    )
+    await vi.waitFor(() => expect(confirmRequest).toHaveBeenCalled())
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-other' })],
+      { threadReplies: false, webhooks: undefined },
+      OTHER_REMOTE_HOST
+    )
+    confirmation.resolve({ active: true })
+
+    await expect(pending).resolves.toMatchObject({
+      requestId: 'req-confirm',
+      ok: false,
+      code: 'ambiguous_bot'
+    })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('keeps an explicit hostId selection independent of other hosts joining', async () => {
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({ id: 'bot-home-local', folderPath: '/local/bots/home' })
+      ]
+    })
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    botListRpc.answers.set(REMOTE_HOST, { bots: [], threadReplies: false })
+    botListRpc.answers.set(OTHER_REMOTE_HOST, { bots: [], threadReplies: false })
+    const confirmation = Promise.withResolvers<{ active: true }>()
+    let confirmed = false
+    const confirmRequest = vi.fn(() => {
+      if (!confirmed) {
+        confirmed = true
+        return confirmation.promise
+      }
+      return Promise.resolve({ active: true as const })
+    })
+    const pending = openBotHomeFromRequest(
+      {
+        kind: 'open-bot',
+        requestId: 'req-explicit',
+        botId: 'bot-1',
+        hostId: 'local',
+        timeoutMs: 10_000
+      },
+      { confirmRequest, now: () => 1_000 }
+    )
+    await vi.waitFor(() => expect(confirmRequest).toHaveBeenCalled())
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-other' })],
+      { threadReplies: false, webhooks: undefined },
+      OTHER_REMOTE_HOST
+    )
+    confirmation.resolve({ active: true })
+
+    await expect(pending).resolves.toEqual({ requestId: 'req-explicit', ok: true })
+    expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey('bot-home-local'))
   })
 })

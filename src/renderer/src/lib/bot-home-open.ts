@@ -164,8 +164,15 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     })
   // Why async too: the owner route resolves the chat before it applies `current`, so a passed
   // deadline or a revoked approval must stop `bots.chat.open` here, and stop the routing itself.
-  const routeStillWanted = async (): Promise<boolean> =>
-    options?.current?.() !== false && (options?.beforeEffect ? await options.beforeEffect() : true)
+  const routeStillWanted = async (): Promise<boolean> => {
+    if (options?.current?.() === false) {
+      return false
+    }
+    if (options?.beforeEffect && !(await options.beforeEffect())) {
+      return false
+    }
+    return options?.current?.() !== false
+  }
   if (!isBotHomeTabOwnedLocally(bot)) {
     let superseded = false
     const routed = await routeBotHomeTabToOwner(
@@ -175,7 +182,12 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
           superseded = true
           return null
         }
-        return readChatSessionId()
+        const sessionId = await readChatSessionId()
+        if (!(await routeStillWanted())) {
+          superseded = true
+          return null
+        }
+        return sessionId
       },
       () => !superseded && options?.current?.() !== false,
       { draft: options?.draft }
@@ -259,7 +271,8 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         intent.stop()
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
-            current: callerCurrent
+            current: callerCurrent,
+            ...(options?.beforeEffect ? { beforeEffect: options.beforeEffect } : {})
           }))
         ) {
           return false

@@ -70,7 +70,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       // Every explicit host is resolved by Orca's window, which holds that host's catalog; a
       // selector alone would activate the same id on another host, so `hostId` is never dropped.
       ctx.scope.assertActive()
-      await renderer(ctx.services).openWorkspace(workspaceId, hostId)
+      await renderer(ctx.services).openWorkspace(workspaceId, hostId, ctx.scope)
       return { opened: true as const }
     }
     if (scope?.type === 'folder') {

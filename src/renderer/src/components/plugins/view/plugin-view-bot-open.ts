@@ -72,11 +72,47 @@ export async function openBotHomeFromRequest(
   if (hostId !== undefined && !listedHosts.includes(hostId)) {
     return fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
   }
-  const hosts = hostId === undefined ? listedHosts : [hostId]
+  const currentHosts = (): readonly string[] => (hostId === undefined ? readBotHostIds() : [hostId])
+  const resolveTarget = (
+    hosts: readonly string[]
+  ): { target: string } | { reply: PluginViewReply } => {
+    if (hostId !== undefined) {
+      return { target: hostId }
+    }
+    const unreadable = hosts.filter(
+      (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
+    )
+    if (unreadable.length > 0) {
+      return {
+        reply: fail(
+          requestId,
+          'action_failed',
+          `Orca could not read the bot list on ${unreadable.join(', ')}; pass hostId to pick one host.`
+        )
+      }
+    }
+    const matches = hosts.filter((host) => readHostBots(host).some((bot) => bot.id === botId))
+    if (matches.length > 1) {
+      return {
+        reply: fail(
+          requestId,
+          'ambiguous_bot',
+          `Two hosts have bot ${botId}; pass hostId to pick one.`
+        )
+      }
+    }
+    const target = matches[0]
+    if (!target) {
+      return {
+        reply: fail(requestId, 'bot_not_found', `No bot ${botId} is listed on a connected host.`)
+      }
+    }
+    return { target }
+  }
   if (hostId === undefined) {
     // A listed live host whose list has not landed yet can hide a second host with this id, which
     // would make a lone local match wrong: read those catalogs before deciding.
-    const unread = hosts.filter(
+    const unread = listedHosts.filter(
       (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
     )
     if (unread.length > 0) {
@@ -104,29 +140,21 @@ export async function openBotHomeFromRequest(
         }
       }
     }
-    const unreadable = hosts.filter(
-      (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
-    )
-    if (unreadable.length > 0) {
-      return fail(
-        requestId,
-        'action_failed',
-        `Orca could not read the bot list on ${unreadable.join(', ')}; pass hostId to pick one host.`
-      )
-    }
   }
-  const matches = hosts.filter((host) => readHostBots(host).some((bot) => bot.id === botId))
-  if (matches.length > 1) {
-    return fail(requestId, 'ambiguous_bot', `Two hosts have bot ${botId}; pass hostId to pick one.`)
+  const resolved = resolveTarget(currentHosts())
+  if ('reply' in resolved) {
+    return resolved.reply
   }
-  const target = matches[0] ?? hostId
-  if (!target) {
-    return fail(requestId, 'bot_not_found', `No bot ${botId} is listed on a connected host.`)
-  }
+  let target = resolved.target
   const beforeOpen = await stillActive()
   if (!beforeOpen.active) {
     return inactive(beforeOpen)
   }
+  const revalidated = resolveTarget(currentHosts())
+  if ('reply' in revalidated) {
+    return revalidated.reply
+  }
+  target = revalidated.target
   // Why: a share still connecting has no home yet, and remembering the click would report the
   // hand-off as done while main drops the request id the later listing needs.
   const connecting = (): boolean =>
@@ -140,15 +168,34 @@ export async function openBotHomeFromRequest(
   if (connecting()) {
     return stillConnecting()
   }
+  let revalidationFailure: PluginViewReply | null = null
   // A host whose bots were not read yet is refreshed by the sidebar's own open path.
   const opened = await openBotHomeTabById(
     { hostId: target, id: botId },
     {
       current: () => !expired(),
-      beforeEffect: async () => (await stillActive()).active,
+      beforeEffect: async () => {
+        const active = await stillActive()
+        if (!active.active) {
+          return false
+        }
+        const next = resolveTarget(currentHosts())
+        if ('reply' in next) {
+          revalidationFailure = next.reply
+          return false
+        }
+        if (next.target !== target) {
+          revalidationFailure = fail(requestId, 'bot_not_found', `No bot ${botId} is on ${target}.`)
+          return false
+        }
+        return true
+      },
       deferSharedPlaceholder: false
     }
   )
+  if (revalidationFailure) {
+    return revalidationFailure
+  }
   if (opened) {
     return { requestId, ok: true }
   }

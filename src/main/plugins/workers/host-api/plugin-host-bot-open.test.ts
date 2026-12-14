@@ -188,6 +188,33 @@ describe('host API 1.11 bot.open and workspace.open({ hostId })', () => {
     expect(assertActive).toHaveBeenCalledTimes(4)
   })
 
+  it('forwards the call scope for workspace.open({ hostId }) and stops when its caller cancels', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const seen: { assertActive?: () => void; signal?: AbortSignal }[] = []
+    setPluginHostRendererRequest(async (_body, options) => {
+      seen.push(options ?? {})
+      return { requestId: 'req-ws-scope', ok: true }
+    })
+    const services = makeServices({ renderer: getPluginHostRendererActions() })
+    const assertActive = vi.fn()
+    const result = await executePluginHostCall({
+      pluginId: PLUGIN_ID,
+      method: 'workspace.open',
+      params: { workspaceId: 'wt-remote', hostId: 'runtime:homelab' },
+      surface: 'worker',
+      grantedCapabilities: ['workspace:write'],
+      services,
+      scope: { assertActive, signal: controller.signal },
+      audit: makeAudit()
+    })
+    expect(result).toEqual({ ok: true, value: { opened: true } })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.signal).toBe(controller.signal)
+    seen[0]?.assertActive?.()
+    expect(assertActive).toHaveBeenCalledTimes(4)
+  })
+
   it('reports consent_required, not unavailable, when the plugin is revoked while the window works', async () => {
     let active = true
     setPluginHostRendererRequest(async () => {

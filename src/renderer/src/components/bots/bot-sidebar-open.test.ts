@@ -705,4 +705,54 @@ describe('bot sidebar and workspace open', () => {
       Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
     }
   })
+
+  it('rechecks approval after resolving the chat and skips owner routing when revoked', async () => {
+    const openChat = Promise.withResolvers<{ sessionId: string }>()
+    mocks.rpc.mockImplementation(async (_host, method) => {
+      if (method === 'bots.chat.open') {
+        return openChat.promise
+      }
+      if (method === 'bots.list') {
+        return { bots: [BOT] }
+      }
+      return {}
+    })
+    const select = vi.fn().mockResolvedValue({ ok: true })
+    const openBot = vi.fn().mockResolvedValue({ ok: true })
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      setWindowOwnershipSnapshot(
+        {
+          claims: [],
+          ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+        },
+        { hydrated: true }
+      )
+      let approved = true
+      const beforeEffect = vi.fn(async () => approved)
+      const opening = openBotHomeTab(
+        { ...BOT, chatSessionId: null },
+        { current: () => true, beforeEffect }
+      )
+      await vi.waitFor(() =>
+        expect(mocks.rpc).toHaveBeenCalledWith({ kind: 'local' }, 'bots.chat.open', {
+          botId: BOT.id
+        })
+      )
+      approved = false
+      openChat.resolve({ sessionId: 'home-chat' })
+
+      await expect(opening).resolves.toBe(false)
+      expect(beforeEffect).toHaveBeenCalledTimes(2)
+      expect(openBot).not.toHaveBeenCalled()
+      expect(select).not.toHaveBeenCalled()
+      expect(useAppStore.getState().activeWorktreeId).not.toBe(HOME_KEY)
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
 })

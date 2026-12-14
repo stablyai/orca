@@ -130,10 +130,11 @@ export function requestPluginViewFromRenderer(
       addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onGone)
     )
     try {
-      // Why the deadline travels with an open-bot: the renderer must stop before main times out.
+      // Why the deadline travels with opens: the renderer must stop before main times out.
+      const timedOpen = body.kind === 'open-bot' || body.kind === 'open-workspace'
       webContents.send(
         PLUGIN_VIEW_REQUEST_CHANNEL,
-        body.kind === 'open-bot' && body.timeoutMs === undefined
+        timedOpen && body.timeoutMs === undefined
           ? { ...body, requestId, timeoutMs }
           : { ...body, requestId }
       )

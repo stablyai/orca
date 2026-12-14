@@ -112,6 +112,26 @@ describe('confirmPluginViewRequest', () => {
     await rejected
   })
 
+  it('hands the deadline and cancellation to a host-scoped workspace open', async () => {
+    const contents = new FakeWebContents()
+    const controller = new AbortController()
+    const pending = requestPluginViewFromRenderer(
+      contents.asWebContents(),
+      { kind: 'open-workspace', workspaceId: 'wt-1', hostId: 'local' },
+      10_000,
+      { assertActive: () => {}, signal: controller.signal }
+    )
+    const request = sentRequest(contents)
+    expect(request.kind === 'open-workspace' ? request.timeoutMs : undefined).toBe(10_000)
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    controller.abort()
+    await rejected
+    expect(confirmPluginViewRequest(request.requestId)).toEqual({
+      active: false,
+      reason: 'expired'
+    })
+  })
+
   it('settles at once when the caller cancels the request', async () => {
     const contents = new FakeWebContents()
     const controller = new AbortController()

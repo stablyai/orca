@@ -16,7 +16,7 @@ export type PluginHostRendererActions = {
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
   /** A workspace on a connected server, by the id `workspace.list` gives and its host. */
-  openWorkspace(workspaceId: string, hostId: string): Promise<void>
+  openWorkspace(workspaceId: string, hostId: string, scope?: PluginHostRendererScope): Promise<void>
   /** A bot's Home/chat; `hostId` picks the host when two have the bot's id. */
   openBot(botId: string, hostId?: string, scope?: PluginHostRendererScope): Promise<void>
 }
@@ -96,6 +96,17 @@ async function ask(
   }
 }
 
+function scopeOptions(
+  scope?: PluginHostRendererScope
+): PluginHostRendererRequestOptions | undefined {
+  return scope
+    ? {
+        assertActive: () => scope.assertActive(),
+        ...(scope.signal === undefined ? {} : { signal: scope.signal })
+      }
+    : undefined
+}
+
 export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
@@ -104,17 +115,12 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId }),
-        openWorkspace: (workspaceId, hostId) =>
-          ask({ kind: 'open-workspace', workspaceId, hostId }),
+        openWorkspace: (workspaceId, hostId, scope) =>
+          ask({ kind: 'open-workspace', workspaceId, hostId }, scopeOptions(scope)),
         openBot: (botId, hostId, scope) =>
           ask(
             { kind: 'open-bot', botId, ...(hostId === undefined ? {} : { hostId }) },
-            scope
-              ? {
-                  assertActive: () => scope.assertActive(),
-                  ...(scope.signal === undefined ? {} : { signal: scope.signal })
-                }
-              : undefined
+            scopeOptions(scope)
           )
       }
     : null

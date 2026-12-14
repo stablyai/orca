@@ -11,14 +11,19 @@ export async function openSharedBotChat(
   bot: { hostId: ExecutionHostId },
   worktreeId: string,
   sessionId: string,
-  options?: { current?: () => boolean }
+  options?: { current?: () => boolean; beforeEffect?: () => Promise<boolean> }
 ): Promise<boolean> {
   if (!sharedBotHostOf(bot.hostId)) {
     return false
   }
   const outcome = await openExistingStructuredSession(
     { workspaceId: worktreeId, sessionId },
-    { target: botHostTarget(bot.hostId), present: () => {} }
+    {
+      target: botHostTarget(bot.hostId),
+      present: () => {},
+      ...(options?.current ? { current: options.current } : {}),
+      ...(options?.beforeEffect ? { beforeEffect: options.beforeEffect } : {})
+    }
   )
   return outcome === 'activated' && options?.current?.() !== false
 }

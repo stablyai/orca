@@ -14967,7 +14967,7 @@
             "agentsRead": "Get notified when agent status changes",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
-            "workspaceWrite": "Open your workspaces and files, and run built-in commands",
+            "workspaceWrite": "Open and rename your workspaces, open your bots’ Homes, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands",
             "agentLaunch": "Start agents in your workspaces, including SSH",
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",

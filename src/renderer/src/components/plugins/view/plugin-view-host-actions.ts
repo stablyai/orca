@@ -1,4 +1,5 @@
 import type {
+  PluginViewConfirmResult,
   PluginViewReply,
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
@@ -28,6 +29,11 @@ import {
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
+import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -163,12 +169,74 @@ export function openFolderWorkspace(
   return { requestId, ok: true }
 }
 
+export type WorkspaceOpenRequestOptions = {
+  confirmRequest?: (requestId: string) => Promise<PluginViewConfirmResult>
+  now?: () => number
+}
+
+async function routeWorkspaceSelection(
+  workspaceId: string,
+  hostId: ExecutionHostId
+): Promise<boolean> {
+  const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
+  if (!select) {
+    return false
+  }
+  try {
+    return (await select(workspaceRefForRenderer(workspaceId, hostId), { focus: true })).ok
+  } catch {
+    return false
+  }
+}
+
+async function routeOwnedElsewhere(
+  workspaceId: string,
+  hostId: ExecutionHostId
+): Promise<boolean | null> {
+  if (
+    isCurrentTabWindowWorkspace(workspaceId, hostId) ||
+    isWorkspaceOwnedByThisWindow(workspaceId, hostId)
+  ) {
+    return null
+  }
+  return routeWorkspaceSelection(workspaceId, hostId)
+}
+
 /** `workspace.open` of a workspace on a connected server: Orca's window holds that host's catalog
  *  and activates it as a sidebar click does. */
-export function openWorkspaceOnHost(
-  request: Extract<PluginViewRequest, { kind: 'open-workspace' }>
-): PluginViewReply {
+export async function openWorkspaceOnHost(
+  request: Extract<PluginViewRequest, { kind: 'open-workspace' }>,
+  options?: WorkspaceOpenRequestOptions
+): Promise<PluginViewReply> {
   const { requestId, workspaceId } = request
+  const now = options?.now ?? Date.now
+  const deadlineAt = request.timeoutMs === undefined ? undefined : now() + request.timeoutMs
+  const expired = (): boolean => deadlineAt !== undefined && now() >= deadlineAt
+  const stillActive = async (): Promise<PluginViewConfirmResult> => {
+    if (expired()) {
+      return { active: false, reason: 'expired' }
+    }
+    if (!options?.confirmRequest) {
+      return { active: true }
+    }
+    try {
+      const confirmed = await options.confirmRequest(requestId)
+      if (!confirmed.active) {
+        return { active: false, reason: confirmed.reason ?? 'expired' }
+      }
+    } catch {
+      return { active: false, reason: 'expired' }
+    }
+    return expired() ? { active: false, reason: 'expired' } : { active: true }
+  }
+  const inactive = (result: PluginViewConfirmResult): PluginViewReply =>
+    fail(
+      requestId,
+      'action_unavailable',
+      result.reason === 'revoked'
+        ? `The plugin is no longer enabled, so workspace ${workspaceId} was not opened.`
+        : `The request to open workspace ${workspaceId} expired before the workspace was ready.`
+    )
   const hostId = canonicalExecutionHostId(request.hostId)
   if (!hostId) {
     return fail(requestId, 'host_not_found', `No host is named ${request.hostId}.`)
@@ -179,6 +247,24 @@ export function openWorkspaceOnHost(
     return isKnownWorkspaceHost(state, hostId)
       ? fail(requestId, 'workspace_not_found', `No workspace ${workspaceId} is on ${hostId}.`)
       : fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
+  }
+  const beforeOpen = await stillActive()
+  if (!beforeOpen.active) {
+    return inactive(beforeOpen)
+  }
+  const routed = await routeOwnedElsewhere(workspace.id, workspace.hostId)
+  if (routed !== null) {
+    const afterRoute = await stillActive()
+    if (!afterRoute.active) {
+      return inactive(afterRoute)
+    }
+    return routed
+      ? { requestId, ok: true }
+      : fail(
+          requestId,
+          'action_failed',
+          `Orca could not route workspace ${workspaceId} to its window.`
+        )
   }
   const scope = parseWorkspaceKey(workspace.id)
   if (scope?.type === 'folder') {
@@ -191,15 +277,33 @@ export function openWorkspaceOnHost(
         )
       : null
     if (bot) {
-      return openBotHome(bot)
-        ? { requestId, ok: true }
-        : fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
+      if (openBotHome(bot)) {
+        return { requestId, ok: true }
+      }
+      const botRouted = await routeOwnedElsewhere(workspace.id, workspace.hostId)
+      if (botRouted === true) {
+        return { requestId, ok: true }
+      }
+      return fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
     }
   }
   const outcome = activateAndRevealWorkspaceWithOutcome(workspace.id, {
     executionHostId: workspace.hostId
   })
   if ('refused' in outcome) {
+    if (outcome.refused.reason === 'owned-by-other-window') {
+      const afterOpen = await stillActive()
+      if (!afterOpen.active) {
+        return inactive(afterOpen)
+      }
+      return (await routeWorkspaceSelection(workspace.id, workspace.hostId))
+        ? { requestId, ok: true }
+        : fail(
+            requestId,
+            'action_failed',
+            `Orca could not route workspace ${workspaceId} to its window.`
+          )
+    }
     return outcome.refused.reason === 'path-blocked'
       ? fail(requestId, 'action_failed', `Orca cannot open that workspace's path.`)
       : fail(requestId, 'workspace_not_found', `No workspace ${workspaceId} is on ${hostId}.`)

@@ -242,8 +242,10 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
-      case 'open-workspace':
-        return openWorkspaceOnHost(request)
+      case 'open-workspace': {
+        const confirmRequest = window.api.plugins.confirmViewRequest
+        return await openWorkspaceOnHost(request, confirmRequest ? { confirmRequest } : undefined)
+      }
       case 'open-bot': {
         // Why main: it knows whether it still waits, and whether the plugin kept its approval.
         const confirmRequest = window.api.plugins.confirmViewRequest
