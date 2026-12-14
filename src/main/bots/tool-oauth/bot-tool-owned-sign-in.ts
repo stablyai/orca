@@ -15,6 +15,7 @@ import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-ide
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
 import { BotToolSignInError, discoveryOptions, type BotToolOAuthKey } from './bot-tool-oauth'
+import { syncPrivateAuthTrust } from './bot-tool-oauth-trust'
 import { botToolSignInProgress, connectBotToolSignIn } from './bot-tool-sign-in-flows'
 
 /**
@@ -104,7 +105,14 @@ export async function ownedSignInKey(
   const key = { folder, credentialId: server.credential }
   const reader = await readBotToolCredentialsReader(folder)
   if (reader.oauth(server.credential)) {
-    return key
+    // A record left more permissive than its tool (another Orca, an older save) must not be
+    // handed out as-is: put it back in step first, and fail closed when that cannot land.
+    const inStep = syncPrivateAuthTrust(
+      folder,
+      { credential: server.credential, allowPrivateAuthServer: server.allowPrivateAuthServer },
+      reader
+    )
+    return inStep ? key : null
   }
   const lost = starting ? lostBotToolLogin(reader, server) : null
   if (!lost) {

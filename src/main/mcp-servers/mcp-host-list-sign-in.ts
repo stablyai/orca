@@ -9,6 +9,7 @@ import {
 } from '../bots/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from '../bots/tool-oauth/bot-tool-lost-login'
+import { syncPrivateAuthTrust } from '../bots/tool-oauth/bot-tool-oauth-trust'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -36,7 +37,13 @@ export async function mcpServerSignInKey(
   const key = { folder, credentialId }
   const stored = await readBotToolCredentialsReader(folder)
   if (stored.oauth(credentialId)) {
-    return key
+    // As ownedSignInKey: never hand out a record more permissive than its tool.
+    const inStep = syncPrivateAuthTrust(
+      folder,
+      { credential: credentialId, allowPrivateAuthServer: server.allowPrivateAuthServer },
+      stored
+    )
+    return inStep ? key : null
   }
   const lost = starting ? lostBotToolLogin(stored, server) : null
   if (!lost) {

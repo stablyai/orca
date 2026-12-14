@@ -9,14 +9,17 @@ import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphor
 import {
   botToolCredentialsReader,
   botToolCredentialsTransaction,
-  type BotToolCredentialsReader
+  commitBotToolOAuth,
+  readBotToolOAuth,
+  type BotToolCredentialsReader,
+  type BotToolOAuthEntry
 } from '../bot-tool-credentials'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
 import { botToolAuthOf } from '../bot-tools-path'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
-import { signedOutOAuthRecord } from './bot-tool-oauth-record'
+import { signedOutOAuthRecord, withPrivateAuthTrust } from './bot-tool-oauth-record'
 import { syncPrivateAuthTrust } from './bot-tool-oauth-trust'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
@@ -201,6 +204,77 @@ export function lostBotToolLoginProblems(
 }
 
 /**
+ * `committed` is in step with its tool again after adoption, for a folder another Orca may share:
+ * its saves land outside this transaction and their sync found no entry yet. `recordTrust` only
+ * advances once a sync actually lands, and settled means a fresh tool read agrees with it.
+ * Answers false when the record could not be kept (it is then demoted or removed, never left
+ * more permissive than the tool); throws when even that cleanup cannot land.
+ */
+export async function reconcileAdoptedPrivateAuthTrust(
+  folder: string,
+  credentialId: string,
+  url: string,
+  committed: BotToolOAuthEntry
+): Promise<boolean> {
+  let recordTrust = committed.record.allowPrivateAuthServer === true
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const now = await botToolAuthOf(folder, credentialId)
+    if (!now || now.url !== url || now.allowPrivateAuthServer === recordTrust) {
+      return true
+    }
+    if (
+      syncPrivateAuthTrust(
+        folder,
+        { credential: credentialId, allowPrivateAuthServer: now.allowPrivateAuthServer },
+        botToolCredentialsReader(folder)
+      )
+    ) {
+      recordTrust = now.allowPrivateAuthServer
+    }
+  }
+  const tool = await botToolAuthOf(folder, credentialId)
+  if (!tool || tool.url !== url) {
+    return true
+  }
+  const record = readBotToolOAuth(folder, credentialId)
+  if (!record) {
+    return false
+  }
+  if (record.record.allowPrivateAuthServer !== true) {
+    return true
+  }
+  if (tool.allowPrivateAuthServer) {
+    return true
+  }
+  // Fail-open (record trusts, tool does not): demote the record itself, retries first because
+  // returning a failure alone leaves the next caller facing the same readable record.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const demoted = commitBotToolOAuth(
+      folder,
+      credentialId,
+      (current) =>
+        current ? { ...current, record: withPrivateAuthTrust(current.record, false) } : undefined,
+      { statusOnly: true }
+    )
+    if (demoted !== undefined) {
+      return false
+    }
+  }
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (!readBotToolOAuth(folder, credentialId)) {
+      return false
+    }
+    const removed = commitBotToolOAuth(folder, credentialId, (current) =>
+      current && current.grant === committed.grant ? null : undefined
+    )
+    if (removed !== undefined) {
+      return false
+    }
+  }
+  throw new BotToolSignInError('unavailable')
+}
+
+/**
  * Starts a lost login over as a signed-out Orca sign-in, when its server offers one; throws
  * `BotToolSignInError` when it doesn't. Answers whether it did: not when the entry came back or
  * changed since it was read.
@@ -233,37 +307,24 @@ export async function adoptLostBotToolSignIn(
     if (!currentTool || currentTool.url !== url) {
       return undefined
     }
-    let adoptedTrust = currentTool.allowPrivateAuthServer
     const committed = await commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) =>
-        current ? undefined : { url, grant: 0, record: signedOutOAuthRecord(url, adoptedTrust) },
+        current
+          ? undefined
+          : {
+              url,
+              grant: 0,
+              record: signedOutOAuthRecord(url, currentTool.allowPrivateAuthServer)
+            },
       { replaceUnreadable: lost === 'unreadable' }
     )
     if (!committed) {
       return committed
     }
-    // Another Orca sharing this folder is outside this transaction: it may have saved (and tried
-    // to sync a credential that did not exist yet) while this committed. Put the record back in
-    // step with the tool as it stands now; a save landing after this re-read syncs it itself,
-    // because the entry exists by then.
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const now = await botToolAuthOf(folder, credentialId)
-      if (!now || now.url !== url || now.allowPrivateAuthServer === adoptedTrust) {
-        break
-      }
-      adoptedTrust = now.allowPrivateAuthServer
-      const synced = syncPrivateAuthTrust(
-        folder,
-        { credential: credentialId, allowPrivateAuthServer: adoptedTrust },
-        botToolCredentialsReader(folder)
-      )
-      if (synced) {
-        break
-      }
-    }
-    return committed
+    const settled = await reconcileAdoptedPrivateAuthTrust(folder, credentialId, url, committed)
+    return settled ? committed : undefined
   })
   return Boolean(adopted)
 }
