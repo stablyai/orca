@@ -13,13 +13,19 @@ import {
 
 export async function requestAntigravitySelect(
   client: RpcClient,
-  accountId: string
+  accountId: string,
+  /** The host keeps running agy; older hosts reject the field. */
+  headless = false
 ): Promise<AntigravityAccountState> {
   return selectAntigravityAccount.interpret(
     // Reading agy's login may raise a keychain dialog on the host; desktop waits as long.
     await selectAntigravityAccount.request(
       client,
-      { target: ANTIGRAVITY_HOST_TARGET, accountId },
+      {
+        target: ANTIGRAVITY_HOST_TARGET,
+        accountId,
+        ...(headless && { manualSwitchMode: 'headless' })
+      },
       { timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
     )
   )

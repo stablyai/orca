@@ -28,6 +28,8 @@ import {
   requestAntigravitySelect
 } from './antigravity-account-switch'
 import { triggerError } from '../platform/haptics/haptics'
+import { useRuntimeCapability } from '../transport/connection/use-runtime-capability'
+import { MANUAL_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 
 /** The sections after Claude and Codex: OpenCode and Devin profiles, saved Antigravity accounts, and every other provider's usage. */
 export function ProviderAccountSections({
@@ -68,6 +70,7 @@ export function ProviderAccountSections({
   const streamActiveId = antigravityView?.streamActiveId ?? null
   const missingActiveAccountId = antigravityView?.missingActiveAccountId ?? null
   const lastMissingReloadId = useRef<string | null>(null)
+  const manualSwitch = useRuntimeCapability(client, live, MANUAL_ACCOUNT_SWITCH_RUNTIME_CAPABILITY)
 
   useEffect(() => {
     if (
@@ -115,13 +118,15 @@ export function ProviderAccountSections({
   }
   const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) =>
     void runSwitch(managedDataBusyId(provider, accountId), async (rpc) => {
-      selectDataAccount.interpret(await selectDataAccount.request(rpc, { provider, accountId }))
+      selectDataAccount.interpret(
+        await selectDataAccount.request(rpc, { provider, accountId, manualSwitchMode: 'headless' })
+      )
     })
   const selectAntigravity = (accountId: string) =>
     void runSwitch(
       antigravityBusyId(accountId),
       async (rpc) => {
-        const next = await requestAntigravitySelect(rpc, accountId)
+        const next = await requestAntigravitySelect(rpc, accountId, manualSwitch)
         accountSwitch.replaceAntigravity(next, streamActiveId)
         onToast(antigravitySwitchedMessage(t, next, accountId))
       },
