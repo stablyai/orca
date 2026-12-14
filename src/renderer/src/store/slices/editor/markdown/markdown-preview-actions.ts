@@ -4,7 +4,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
-import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
+import { resolveMarkdownPreviewSourceFileId } from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement
@@ -87,13 +87,7 @@ export function createMarkdownPreviewActions(
             undefined)
       const sourceFileId =
         options?.sourceFileId ??
-        resolveEditorFileIdForOwner(
-          initialState,
-          file.filePath,
-          file.worktreeId,
-          resolvedRuntimeEnvironmentId,
-          ['edit']
-        )
+        resolveMarkdownPreviewSourceFileId(initialState, file, resolvedRuntimeEnvironmentId)
       const id = `markdown-preview::${sourceFileId}`
       // A link open lands where an editor open of the same link would: beside its source, never over it.
       const linkIntent = options?.linkIntent

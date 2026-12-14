@@ -84,11 +84,12 @@ export function openResolvedMarkdownPreviewTarget(
     if (typeof opened === 'string') {
       const openedState = useAppStore.getState()
       finishReveal(
-        findMarkdownPreviewOpenedEditFileId(
-          openedState.openFiles,
-          openedState.activeFileIdByWorktree,
-          { filePath: target.targetAbsolutePath, worktreeId: target.targetWorktreeId }
-        )
+        opened ||
+          findMarkdownPreviewOpenedEditFileId(
+            openedState.openFiles,
+            openedState.activeFileIdByWorktree,
+            { filePath: target.targetAbsolutePath, worktreeId: target.targetWorktreeId }
+          )
       )
     } else {
       void opened.then(finishReveal)
