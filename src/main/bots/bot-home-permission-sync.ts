@@ -13,6 +13,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { resolveCompatiblePermissionMode } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -86,8 +87,12 @@ async function applyBotHomePermission(
       if (!mode) {
         continue
       }
-      // On a mode Orca didn't give it: picked in that chat, so it keeps it.
-      if (entry !== undefined && record.permissionMode !== entry) {
+      // On a mode Orca didn't give it (allowing provider-handoff conversion): picked in that chat, so it keeps it.
+      const expected =
+        entry !== undefined
+          ? (resolveCompatiblePermissionMode(record.provider, undefined, entry) ?? entry)
+          : undefined
+      if (expected !== undefined && record.permissionMode !== expected) {
         changes.entries[sessionId] = 'picked'
         continue
       }
