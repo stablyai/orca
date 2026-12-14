@@ -180,26 +180,14 @@ export class WeixinStateStore {
     return this.state.accounts[ilinkBotId]?.bindings[messageKey] ?? null
   }
 
-  hasConversationBinding(ilinkBotId: string, externalId: string): boolean {
-    const account = this.state.accounts[ilinkBotId]
-    return account
-      ? Object.values(account.bindings).some((binding) => binding.externalId === externalId)
-      : false
-  }
-
-  async dropBindingsForConversation(ilinkBotId: string, externalId: string): Promise<void> {
+  /** Retires one message's context, leaving the same conversation's other messages untouched. */
+  async dropBinding(ilinkBotId: string, messageKey: string): Promise<void> {
     await this.load()
     const account = this.state.accounts[ilinkBotId]
-    if (!account) {
+    if (!account || !(messageKey in account.bindings)) {
       return
     }
-    const kept = Object.entries(account.bindings).filter(
-      ([, binding]) => binding.externalId !== externalId
-    )
-    if (kept.length === Object.keys(account.bindings).length) {
-      return
-    }
-    account.bindings = Object.fromEntries(kept)
+    delete account.bindings[messageKey]
     this.schedulePersist()
   }
 
@@ -211,20 +199,6 @@ export class WeixinStateStore {
       return
     }
     account.bindings = {}
-    this.schedulePersist()
-  }
-
-  async dropBindingsForUser(ilinkBotId: string, userId: string): Promise<void> {
-    await this.load()
-    const account = this.state.accounts[ilinkBotId]
-    if (!account) {
-      return
-    }
-    const kept = Object.entries(account.bindings).filter(([, b]) => b.userId !== userId)
-    if (kept.length === Object.keys(account.bindings).length) {
-      return
-    }
-    account.bindings = Object.fromEntries(kept)
     this.schedulePersist()
   }
 

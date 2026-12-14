@@ -8,6 +8,8 @@ export type FakeWeixinCall = {
   headers: Record<string, string>
   body: Record<string, unknown>
   query: Record<string, string>
+  /** The call this test failed on purpose; it never reached the service's answer. */
+  faulted?: boolean
 }
 
 export type FakeWeixinQrStep = Record<string, unknown>
@@ -73,7 +75,7 @@ export class FakeWeixinServer {
 
   sentMessages(): { toUserId: string; text: string; contextToken: string; clientId: string }[] {
     return this.calls
-      .filter((call) => call.path === '/ilink/bot/sendmessage')
+      .filter((call) => call.path === '/ilink/bot/sendmessage' && !call.faulted)
       .map((call) => {
         const msg = isWeixinRecord(call.body.msg) ? call.body.msg : {}
         const items = Array.isArray(msg.item_list) ? msg.item_list : []
@@ -149,6 +151,9 @@ export class FakeWeixinServer {
     const call = this.record(req, raw)
     const method = methodOf(call.path)
     const fault = this.takeFault(method)
+    if (fault) {
+      call.faulted = true
+    }
     if (fault?.kind === 'http') {
       res.writeHead(fault.status, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'fake http fault' }))
@@ -211,10 +216,11 @@ export class FakeWeixinServer {
       const done = (batch: UpdateBatch) => {
         clearTimeout(timer)
         res.off('close', onClose)
+        // A closed response must not keep a wake-up that would hand a batch to nobody.
+        this.updateWaiters = this.updateWaiters.filter((wake) => wake !== onWake)
         resolve(batch)
       }
       const timer = setTimeout(() => {
-        this.updateWaiters = this.updateWaiters.filter((wake) => wake !== onWake)
         done({ messages: [], cursor: this.lastCursor })
       }, LONG_POLL_HOLD_MS)
       // A client that gives up (its own long-poll timeout) closes the response first.

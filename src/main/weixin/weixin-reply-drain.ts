@@ -11,7 +11,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { parseWeixinConversationExternalId, parseWeixinDeliveryId } from './weixin-addressing'
 import { WeixinApiError } from './weixin-api-types'
 import type { WeixinProtocolClient } from './weixin-protocol-client'
-import type { WeixinStateStore } from './weixin-state-store'
+import type { WeixinReplyBinding, WeixinStateStore } from './weixin-state-store'
 
 const PAGE_ROWS = 50
 /** A context this old is not risked: replying would guess at a conversation that may have moved on. */
@@ -97,6 +97,8 @@ export class WeixinReplyDrain {
 
   /** Reads every page; false when a failure stopped it and the same rows are owed again. */
   async drain(): Promise<boolean> {
+    // An answer split across pages is posted once: later rows of the same answer are only acked.
+    const posted = new Set<string>()
     let after: string | null = null
     for (;;) {
       const page = await this.params.journal.readOwed(
@@ -110,8 +112,12 @@ export class WeixinReplyDrain {
         const key = `${row.conversation.externalId}\0${row.fill?.answerDeliveryId ?? row.deliveryId}`
         groups.set(key, [...(groups.get(key) ?? []), row])
       }
-      for (const group of groups.values()) {
-        if (!(await this.drainAnswer(group))) {
+      for (const [key, group] of groups) {
+        if (posted.has(key)) {
+          await this.ack(group)
+          continue
+        }
+        if (!(await this.drainAnswer(group, key, posted))) {
           return false
         }
       }
@@ -121,35 +127,80 @@ export class WeixinReplyDrain {
     }
   }
 
-  private async drainAnswer(group: JournalConnectorReplyRow[]): Promise<boolean> {
+  private ack(group: JournalConnectorReplyRow[]): Promise<void> {
+    return this.params.journal
+      .sent(group.map((row) => ({ account: row.account, deliveryId: row.deliveryId })))
+      .catch(() => undefined)
+  }
+
+  /**
+   * The context this answer may post with: its own message first, then (only when nothing has been
+   * sent yet) the earliest still-valid message that provably shares this merged answer. Never the
+   * conversation's newest message and never another sign-in's context.
+   */
+  private resolveContext(
+    group: JournalConnectorReplyRow[],
+    answered: { messageKey: string } | null,
+    externalId: string,
+    userId: string
+  ): { messageKey: string; binding: WeixinReplyBinding } | { problem: WeixinReplyProblem } {
+    const { stateStore, ilinkBotId } = this.params
+    const candidates: string[] = []
+    if (answered) {
+      candidates.push(answered.messageKey)
+    }
+    for (const row of group) {
+      const rowMessage = parseWeixinDeliveryId(row.deliveryId)
+      if (rowMessage && rowMessage.ilinkBotId === ilinkBotId) {
+        candidates.push(rowMessage.messageKey)
+      }
+    }
+    let sawExpired = false
+    for (const messageKey of new Set(candidates)) {
+      const binding = stateStore.getReplyBinding(ilinkBotId, messageKey)
+      if (!binding || binding.externalId !== externalId || binding.userId !== userId) {
+        continue
+      }
+      if (this.now() - binding.boundAt > WEIXIN_REPLY_CONTEXT_TTL_MS) {
+        sawExpired = true
+        continue
+      }
+      return { messageKey, binding }
+    }
+    return { problem: sawExpired ? WEIXIN_REPLY_CONTEXT_STALE : WEIXIN_REPLY_CONTEXT_MISSING }
+  }
+
+  private async drainAnswer(
+    group: JournalConnectorReplyRow[],
+    answerKey: string,
+    posted: Set<string>
+  ): Promise<boolean> {
     const first = group[0]!
-    const { journal, stateStore, ilinkBotId } = this.params
-    const ack = () =>
-      journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
+    const { ilinkBotId, stateStore } = this.params
     // A batch answers the earliest message it took; a single answer takes its own message.
     const answered = parseWeixinDeliveryId(first.fill?.answerDeliveryId ?? first.deliveryId)
-    const binding = answered ? stateStore.getReplyBinding(ilinkBotId, answered.messageKey) : null
     const target = parseWeixinConversationExternalId(first.conversation.externalId)
-    const matches =
-      answered !== null &&
-      target !== null &&
-      answered.ilinkBotId === ilinkBotId &&
-      binding !== null &&
-      binding.externalId === first.conversation.externalId &&
-      target.ilinkBotId === ilinkBotId &&
-      target.userId === binding.userId
-    if (!matches || !binding) {
-      // No context for this exact message: never answered out of another message's or the newest.
+    if (!target || target.ilinkBotId !== ilinkBotId) {
       this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_MISSING)
-      await ack().catch(() => undefined)
+      await this.ack(group)
       return true
     }
-    if (this.now() - binding.boundAt > WEIXIN_REPLY_CONTEXT_TTL_MS) {
-      await stateStore.dropBindingsForConversation(ilinkBotId, binding.externalId)
-      this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_STALE)
-      await ack().catch(() => undefined)
+    const resolved = this.resolveContext(
+      group,
+      answered,
+      first.conversation.externalId,
+      target.userId
+    )
+    if ('problem' in resolved) {
+      // Retire only the message whose context cannot answer; its neighbours keep theirs.
+      if (answered) {
+        await stateStore.dropBinding(ilinkBotId, answered.messageKey).catch(() => undefined)
+      }
+      this.params.onProblem?.(resolved.problem)
+      await this.ack(group)
       return true
     }
+    const { messageKey, binding } = resolved
     const fill = first.fill
     const text = fill ? weixinAnswerText(fill, this.params.getBot()?.name ?? 'Orca') : null
     if (text) {
@@ -162,22 +213,27 @@ export class WeixinReplyDrain {
           })
         }
       } catch (error) {
-        if (
-          error instanceof WeixinApiError &&
-          (error.kind === 'unauthorized' || error.kind === 'business')
-        ) {
-          // The token was refused: retire the conversation's contexts, so nothing else is posted.
-          await stateStore.dropBindingsForConversation(ilinkBotId, binding.externalId)
+        if (error instanceof WeixinApiError && error.kind === 'unauthorized') {
+          // The whole sign-in is refused: every context it held is spent.
+          await stateStore.dropBindingsForAccount(ilinkBotId).catch(() => undefined)
           this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_STALE)
-          await ack().catch(() => undefined)
+          await this.ack(group)
+          return true
+        }
+        if (error instanceof WeixinApiError && error.kind === 'business') {
+          // This message's context was refused; the same conversation's newer ones still stand.
+          await stateStore.dropBinding(ilinkBotId, messageKey).catch(() => undefined)
+          this.params.onProblem?.(WEIXIN_REPLY_CONTEXT_STALE)
+          await this.ack(group)
           return true
         }
         // Network or timeout: the rows stay owed and are tried again.
         return false
       }
     }
-    await ack().catch(() => undefined)
+    await this.ack(group)
     if (text) {
+      posted.add(answerKey)
       this.params.onDelivered?.()
     }
     return true

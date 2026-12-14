@@ -107,7 +107,6 @@ export class WeixinRouter {
       return this.ignore(ilinkBotId, 'no_context')
     }
     const externalId = weixinConversationExternalId({ ilinkBotId, userId: senderId })
-    const isNewThread = !this.deps.stateStore.hasConversationBinding(ilinkBotId, externalId)
     await this.deps.stateStore.bindReply(ilinkBotId, {
       externalId,
       messageKey: dedupKey,
@@ -126,7 +125,6 @@ export class WeixinRouter {
       text,
       senderId,
       role: 'owner',
-      isNewThread,
       contextToken
     }
   }

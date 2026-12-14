@@ -87,7 +87,6 @@ describe('WeixinRouter', () => {
     if (decision.kind === 'message') {
       expect(decision.text).toBe('do the thing')
       expect(decision.externalId).toBe('weixin:ilink-1:wxid_owner')
-      expect(decision.isNewThread).toBe(true)
       expect(decision.role).toBe('owner')
       expect(decision.contextToken).toBe('ctx-1')
     }
@@ -147,7 +146,6 @@ describe('WeixinRouter', () => {
     const next = await router.route(confirmed, dm({ message_id: 102, context_token: 'ctx-2' }))
     expect(next.kind).toBe('message')
     if (next.kind === 'message') {
-      expect(next.isNewThread).toBe(false)
       expect(next.messageKey).toBe('m:102')
     }
     // Two messages, two contexts: the newest one never replaces the earlier message's.

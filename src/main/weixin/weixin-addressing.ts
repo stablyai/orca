@@ -56,7 +56,6 @@ export type WeixinRoutedMessage = {
   text: string
   senderId: string
   role: 'owner'
-  isNewThread: boolean
   contextToken: string
 }
 

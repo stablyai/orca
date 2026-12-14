@@ -84,7 +84,8 @@ export class WeixinBridge {
         },
         reply: { account: weixinReplyAccount(account.ilinkBotId) }
       },
-      routed.isNewThread
+      // The seam decides from the linked chat, so a retired context never opens another thread.
+      false
     )
   }
 

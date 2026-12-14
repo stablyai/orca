@@ -287,3 +287,197 @@ describe('WeixinReplyDrain', () => {
     expect(h.problems).toEqual(['reply_context_missing'])
   })
 })
+
+describe('WeixinReplyDrain context invalidation', () => {
+  const dirs: string[] = []
+  const servers: FakeWeixinServer[] = []
+
+  afterEach(async () => {
+    while (servers.length > 0) {
+      await servers.pop()!.close()
+    }
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  async function invalidationHarness(
+    rows: JournalConnectorReplyRow[],
+    bindings: { messageKey: string; contextToken: string; boundAt: number }[],
+    options?: { pageRows?: number }
+  ) {
+    const fake = new FakeWeixinServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    const dir = mkdtempSync(join(tmpdir(), 'weixin-invalidation-'))
+    dirs.push(dir)
+    const store = new WeixinStateStore(join(dir, 'state.json'), { persistDebounceMs: 0 })
+    await store.load()
+    for (const binding of bindings) {
+      await store.bindReply('ilink-1', {
+        externalId: EXTERNAL_ID,
+        messageKey: binding.messageKey,
+        userId: 'wxid_owner',
+        contextToken: binding.contextToken,
+        boundAt: binding.boundAt,
+        messageId: Number(binding.messageKey.slice(2)) || 0
+      })
+    }
+    const owed = [...rows].sort((a, b) => (a.deliveryId < b.deliveryId ? -1 : 1))
+    const acked: string[] = []
+    const problems: string[] = []
+    const page = options?.pageRows ?? 200
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      fillOutcomes: async () => false,
+      readOwed: async (_account, after, limit) =>
+        owed
+          .filter((row) => after === null || row.deliveryId > after)
+          .slice(0, Math.min(limit, page)),
+      sent: async (keys) => {
+        for (const key of keys) {
+          acked.push(key.deliveryId)
+          const index = owed.findIndex((entry) => entry.deliveryId === key.deliveryId)
+          if (index !== -1) {
+            owed.splice(index, 1)
+          }
+        }
+      }
+    }
+    const client = new WeixinProtocolClient({
+      baseUrl,
+      token: 'fake-token',
+      allowLoopbackBase: true
+    })
+    const drain = new WeixinReplyDrain({
+      journal,
+      ilinkBotId: 'ilink-1',
+      client,
+      stateStore: store,
+      getBot: () => null,
+      onProblem: (problem) => problems.push(problem),
+      now: () => NOW
+    })
+    return { drain, fake, store, acked, problems, owed }
+  }
+
+  const messageKeyOf = (messageId: number): string => `m:${messageId}`
+  const deliveryOf = (messageId: number): string =>
+    weixinDeliveryId('ilink-1', messageKeyOf(messageId))
+  const answerRow = (
+    prose: string,
+    messageId: number,
+    answerMessageId = messageId
+  ): JournalConnectorReplyRow => ({
+    account: weixinReplyAccount('ilink-1'),
+    deliveryId: deliveryOf(messageId),
+    conversation: { source: 'weixin', externalId: EXTERNAL_ID },
+    sessionId: 's-1',
+    epoch: 'e-1',
+    messageId: `m-${messageId}`,
+    queued: false,
+    fill: {
+      answerDeliveryId: deliveryOf(answerMessageId),
+      outcome: 'answered',
+      prose,
+      filledAt: NOW
+    }
+  })
+
+  it('retires only the refused message, so the next message still arrives', async () => {
+    const h = await invalidationHarness(
+      [answerRow('Answer to A', 1), answerRow('Answer to B', 2)],
+      [
+        { messageKey: messageKeyOf(1), contextToken: 'ctx-A', boundAt: NOW - 2_000 },
+        { messageKey: messageKeyOf(2), contextToken: 'ctx-B', boundAt: NOW - 1_000 }
+      ]
+    )
+    // A's token is refused by the service; B's is fine.
+    h.fake.failNext('sendmessage', { kind: 'json', ret: 40001, errmsg: 'context expired' })
+    expect(await h.drain.drain()).toBe(true)
+    expect(h.fake.sentMessages().map((sent) => [sent.text, sent.contextToken])).toEqual([
+      ['Answer to B', 'ctx-B']
+    ])
+    expect(h.store.getReplyBinding('ilink-1', messageKeyOf(1))).toBeNull()
+    expect(h.store.getReplyBinding('ilink-1', messageKeyOf(2))?.contextToken).toBe('ctx-B')
+    expect(h.problems).toEqual(['reply_context_stale'])
+  })
+
+  it('retires only the expired message, so a fresh message still arrives', async () => {
+    const h = await invalidationHarness(
+      [answerRow('Answer to A', 1), answerRow('Answer to B', 2)],
+      [
+        {
+          messageKey: messageKeyOf(1),
+          contextToken: 'ctx-old',
+          boundAt: NOW - WEIXIN_REPLY_CONTEXT_TTL_MS - 1
+        },
+        { messageKey: messageKeyOf(2), contextToken: 'ctx-new', boundAt: NOW - 5_000 }
+      ]
+    )
+    expect(await h.drain.drain()).toBe(true)
+    expect(h.fake.sentMessages().map((sent) => [sent.text, sent.contextToken])).toEqual([
+      ['Answer to B', 'ctx-new']
+    ])
+    expect(h.store.getReplyBinding('ilink-1', messageKeyOf(2))?.contextToken).toBe('ctx-new')
+    expect(h.problems).toEqual(['reply_context_stale'])
+  })
+
+  it("answers a batch whose head lost its context from the batch's own earliest valid message", async () => {
+    // Both rows answer the same merged answer (head = m:1), but only m:2 still has a context.
+    const h = await invalidationHarness(
+      [answerRow('One merged answer', 1), answerRow('One merged answer', 2, 1)],
+      [{ messageKey: messageKeyOf(2), contextToken: 'ctx-B', boundAt: NOW - 1_000 }]
+    )
+    expect(await h.drain.drain()).toBe(true)
+    expect(h.fake.sentMessages().map((sent) => [sent.text, sent.contextToken])).toEqual([
+      ['One merged answer', 'ctx-B']
+    ])
+    expect(h.acked.sort()).toEqual([deliveryOf(1), deliveryOf(2)].sort())
+    expect(h.problems).toEqual([])
+  })
+
+  it('never borrows another message: a batch with no usable context is marked undelivered', async () => {
+    const h = await invalidationHarness(
+      [answerRow('One merged answer', 1), answerRow('One merged answer', 2, 1)],
+      // A newer message in the same conversation has a context; it is not part of this answer.
+      [{ messageKey: messageKeyOf(9), contextToken: 'ctx-later', boundAt: NOW - 1_000 }]
+    )
+    expect(await h.drain.drain()).toBe(true)
+    expect(h.fake.sentMessages()).toEqual([])
+    expect(h.problems).toEqual(['reply_context_missing'])
+    expect(h.acked.sort()).toEqual([deliveryOf(1), deliveryOf(2)].sort())
+    expect(h.store.getReplyBinding('ilink-1', messageKeyOf(9))?.contextToken).toBe('ctx-later')
+  })
+
+  it('treats an unauthorized send as account-level and retires every context', async () => {
+    const h = await invalidationHarness(
+      [answerRow('Answer to A', 1)],
+      [
+        { messageKey: messageKeyOf(1), contextToken: 'ctx-A', boundAt: NOW - 2_000 },
+        { messageKey: messageKeyOf(2), contextToken: 'ctx-B', boundAt: NOW - 1_000 }
+      ]
+    )
+    h.fake.failNext('sendmessage', { kind: 'http', status: 401 })
+    expect(await h.drain.drain()).toBe(true)
+    expect(h.problems).toEqual(['reply_context_stale'])
+    expect(h.store.getReplyBinding('ilink-1', messageKeyOf(1))).toBeNull()
+    expect(h.store.getReplyBinding('ilink-1', messageKeyOf(2))).toBeNull()
+  })
+
+  it('posts one answer spanning two pages exactly once', async () => {
+    // 51 rows of the same answer: the first page alone is full, the rest arrives on page two.
+    const rows = Array.from({ length: 51 }, (_, index) =>
+      answerRow('One long answer', index + 1, 1)
+    )
+    const h = await invalidationHarness(
+      rows,
+      [{ messageKey: messageKeyOf(1), contextToken: 'ctx-1', boundAt: NOW - 1_000 }],
+      { pageRows: 50 }
+    )
+    expect(await h.drain.drain()).toBe(true)
+    expect(h.fake.sentMessages().map((sent) => sent.contextToken)).toEqual(['ctx-1'])
+    expect(h.acked).toHaveLength(51)
+    expect(h.owed).toEqual([])
+  })
+})

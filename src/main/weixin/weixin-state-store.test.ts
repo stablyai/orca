@@ -59,7 +59,7 @@ describe('WeixinStateStore', () => {
       messageId: 10
     })
     expect(s.getReplyBinding('ilink-1', 'm:10')?.contextToken).toBe('ctx-1')
-    await s.dropBindingsForUser('ilink-1', 'wxid_owner')
+    await s.dropBinding('ilink-1', 'm:10')
     expect(s.getReplyBinding('ilink-1', 'm:10')).toBeNull()
     await s.bindReply('ilink-1', {
       externalId: 'weixin:ilink-1:wxid_owner',
@@ -140,10 +140,9 @@ describe('WeixinStateStore', () => {
       boundAt: 2,
       messageId: 2
     })
-    expect(s.hasConversationBinding('ilink-1', 'weixin:ilink-1:wxid_owner')).toBe(true)
-    await s.dropBindingsForConversation('ilink-1', 'weixin:ilink-1:wxid_owner')
+    await s.dropBinding('ilink-1', 'm:1')
     expect(s.getReplyBinding('ilink-1', 'm:1')).toBeNull()
-    expect(s.getReplyBinding('ilink-1', 'm:2')).toBeNull()
+    expect(s.getReplyBinding('ilink-1', 'm:2')?.contextToken).toBe('ctx-2')
     await s.bindReply('ilink-1', {
       externalId: 'weixin:ilink-1:wxid_owner',
       messageKey: 'm:3',
