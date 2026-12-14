@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import {
   codexProfileFileName,
+  codexProfileInvalidMessage,
   codexProfileMissingMessage,
   isCodexProfileName
 } from '../../../../shared/agent-launch/startup/codex-profile'
@@ -18,9 +19,7 @@ export async function readCodexProfileThreadConfig(
   profile: string
 ): Promise<Record<string, unknown>> {
   if (!isCodexProfileName(profile)) {
-    throw new Error(
-      `Codex profile "${profile}" is not a valid profile name. Orca did not start Codex.`
-    )
+    throw new Error(codexProfileInvalidMessage(profile))
   }
   const file = join(codexHome, codexProfileFileName(profile))
   await assertCodexProfileFile(profile, file)

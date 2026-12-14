@@ -33,6 +33,10 @@ export function codexProfileMissingMessage(profile: string, file: string): strin
   return `Codex profile "${profile}" was not found: ${file} is not a file. Orca did not start Codex, because Codex would run on its default provider instead. Add the profile file to that Codex home, or start the tab without the profile.`
 }
 
+export function codexProfileInvalidMessage(profile: string): string {
+  return `Codex profile "${profile}" is not a valid profile name. Orca did not start Codex.`
+}
+
 export function codexProfileFileName(name: string): string {
   return `${name}${CODEX_PROFILE_FILE_SUFFIX}`
 }
@@ -48,6 +52,9 @@ export function codexProfilesInArgs(tokens: readonly string[]): string[] {
       index += 1
     } else if (joined) {
       profiles.push(token.slice(joined.length + 1))
+    } else if (/^-p[^-]/.test(token)) {
+      // Codex also reads `-plocal` as `-p local`.
+      profiles.push(token.slice(2))
     }
   }
   return profiles
@@ -79,6 +86,12 @@ export function withCodexProfile(
     return {
       ok: false,
       error: `The Codex command or its arguments already name another profile. Remove it to start with the profile "${profile}".`
+    }
+  }
+  if (named.length > 1) {
+    return {
+      ok: false,
+      error: `The Codex command and its arguments name the profile "${profile}" more than once, and Codex accepts one profile flag. Remove the extra flags.`
     }
   }
   const plainCommandRequired = {

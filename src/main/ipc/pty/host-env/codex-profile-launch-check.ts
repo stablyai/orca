@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   codexProfileFileName,
+  codexProfileInvalidMessage,
   codexProfilesInArgs,
   isCodexProfileName
 } from '../../../../shared/agent-launch/startup/codex-profile'
@@ -32,9 +33,7 @@ export async function assertCodexProfileFileForLaunch(args: {
   const files: string[] = []
   for (const profile of profiles) {
     if (!isCodexProfileName(profile)) {
-      throw new Error(
-        `Codex profile "${profile}" is not a valid profile name. Orca did not start Codex.`
-      )
+      throw new Error(codexProfileInvalidMessage(profile))
     }
     const file = join(home, codexProfileFileName(profile))
     files.push(file)

@@ -76,5 +76,12 @@ it('refuses a command override or arguments that name another profile or end Cod
   // A compound line could hand an already named profile to another program.
   expect(plan('codex --search && echo', '--profile local')).toBeNull()
   expect(plan('codex --profile local ; codex')).toBeNull()
-  expect(plan('codex --profile local', '--profile=local')!.launchCommand).not.toMatch(/'--profile'/)
+  // Codex refuses a second profile flag, even one that names the same profile.
+  expect(plan('codex --profile local', '--profile=local')).toBeNull()
+  expect(plan('codex -p local', '-p local')).toBeNull()
+  expect(plan('codex -plocal', '--profile local')).toBeNull()
+  expect(plan('codex -plocal', '--profile other')).toBeNull()
+  expect(plan('codex', '-pother')).toBeNull()
+  // One flag that names the profile is kept as it is.
+  expect(plan('codex -plocal')!.launchCommand).not.toMatch(/'--profile'/)
 })
