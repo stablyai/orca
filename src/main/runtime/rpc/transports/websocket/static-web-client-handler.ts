@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import { basename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
+import { createGzip } from 'node:zlib'
 import { readBundledWebClientFiles } from '../../../../../shared/web-client/bundled-web-client-manifest'
 
 const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html'])
@@ -18,6 +19,8 @@ const STATIC_WEB_CONTENT_TYPES = new Map([
   ['.webp', 'image/webp'],
   ['.woff2', 'font/woff2']
 ])
+const STATIC_WEB_COMPRESSIBLE = new Set(['.css', '.html', '.js', '.json', '.mjs', '.svg', '.wasm'])
+const STATIC_WEB_COMPRESS_MIN_BYTES = 1024
 
 /** A server without a web client still answers plain HTTP, so callers fail fast instead of hanging. */
 export const answerWithoutWebClient: RequestListener = (_request, response) => {
@@ -89,12 +92,23 @@ async function handleStaticRequest(
     return
   }
 
+  const extension = extname(absolutePath)
+  const useGzip =
+    STATIC_WEB_COMPRESSIBLE.has(extension) &&
+    fileStat.size >= STATIC_WEB_COMPRESS_MIN_BYTES &&
+    acceptsGzip(request)
+
   response.statusCode = 200
   response.setHeader(
     'Content-Type',
-    STATIC_WEB_CONTENT_TYPES.get(extname(absolutePath)) ?? 'application/octet-stream'
+    STATIC_WEB_CONTENT_TYPES.get(extension) ?? 'application/octet-stream'
   )
-  response.setHeader('Content-Length', fileStat.size)
+  response.setHeader('Vary', 'Accept-Encoding')
+  if (useGzip) {
+    response.setHeader('Content-Encoding', 'gzip')
+  } else {
+    response.setHeader('Content-Length', fileStat.size)
+  }
   response.setHeader(
     'Cache-Control',
     pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
@@ -105,28 +119,46 @@ async function handleStaticRequest(
   }
 
   const stream = createReadStream(absolutePath)
+  const gzip = useGzip ? createGzip() : undefined
   const stopReading = (): void => {
     stream.destroy()
+    gzip?.destroy()
   }
   response.once('close', stopReading)
   response.once('error', stopReading)
-  stream.once('close', () => {
+  const body = gzip ?? stream
+  body.once('close', () => {
     response.off('close', stopReading)
     response.off('error', stopReading)
   })
-  stream.on('error', () => {
+  const failResponse = (): void => {
     if (response.destroyed) {
       return
     }
     if (!response.headersSent) {
+      response.removeHeader('Content-Encoding')
       response.setHeader('Content-Length', 0)
       response.setHeader('Cache-Control', 'no-store')
       writeHttpStatus(response, 500)
       return
     }
     response.destroy()
+  }
+  stream.on('error', failResponse)
+  if (gzip) {
+    gzip.on('error', failResponse)
+    stream.pipe(gzip)
+  }
+  body.pipe(response)
+}
+
+// Browsers offer br only on HTTPS and localhost, so gzip is what reaches a phone or laptop over plain HTTP.
+function acceptsGzip(request: IncomingMessage): boolean {
+  const accepted = String(request.headers['accept-encoding'] ?? '').toLowerCase()
+  return accepted.split(',').some((item) => {
+    const [coding, quality] = item.split(';').map((part) => part.trim())
+    return coding === 'gzip' && !/^q=0(\.0*)?$/.test(quality ?? '')
   })
-  stream.pipe(response)
 }
 
 function parseStaticPathname(rawUrl: string | undefined): string | null {
