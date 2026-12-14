@@ -32,20 +32,6 @@ export function trackHandover(
   })
 }
 
-export function reportHandoverSucceeded(
-  outcome: { importedCount: number; failedCount: number },
-  crossProtocol?: { fromVersion: number; toVersion: number }
-): void {
-  trackHandover('handover_succeeded')
-  const plural = outcome.importedCount === 1 ? '' : 's'
-  const failed = outcome.failedCount > 0 ? `, ${outcome.failedCount} failed` : ''
-  console.warn(
-    crossProtocol
-      ? `[daemon] Cross-protocol live handover v${crossProtocol.fromVersion} -> v${crossProtocol.toVersion} completed (${outcome.importedCount} session${plural} migrated${failed})`
-      : `[daemon] Live handover completed (${outcome.importedCount} session${plural} transferred cleanly to updated daemon${failed})`
-  )
-}
-
 export function canHandOverWindowsSource(
   client: Pick<DaemonClient, 'getDaemonIdentity'>,
   platform: NodeJS.Platform = process.platform
