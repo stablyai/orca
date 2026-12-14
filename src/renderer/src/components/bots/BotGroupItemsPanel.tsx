@@ -1,7 +1,6 @@
 import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -31,7 +30,8 @@ import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
-import { botItemWalkNeedsClosedPages, useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemsDefault } from './items/use-bot-items-default'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import type { BotNeedView } from './use-bot-now'
@@ -65,10 +65,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const members = useBotGroupMembers(group, heldKey)
   const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
-  const defaultNeedsYou = useAppStore((s) => s.settings?.botItemsNeedsYouOnly !== false)
-  const [pickedNeedsYou, setNeedsYouOnly] = useState<boolean | null>(() =>
-    botItemWalkNeedsClosedPages(walkKey) ? false : null
-  )
+  const defaultNeedsYou = useBotItemsDefault(walkKey)
+  const [pickedNeedsYou, setNeedsYouOnly] = useState<boolean | null>(null)
   const needsYouOnly = pickedNeedsYou ?? defaultNeedsYou
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')
