@@ -31,10 +31,10 @@ export class ManagedDataAccountService {
     )
     for (const provider of ['opencode', 'devin'] as const) {
       void this.mutate(async () => {
-        if (!(await ocStore.pathExistsAsync(root))) {
+        const state = this.list(provider)
+        if (!state.accounts.length && !(await ocStore.pathExistsAsync(root))) {
           return
         }
-        const state = this.list(provider)
         await this.profileRemoval.retry(provider, new Set(state.accounts.map((a) => a.id)), state)
         await ocState.reconcileSharedOpenCodeStartup(this.ocCallbacks(), provider, state)
       }).catch(() => {
