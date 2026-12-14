@@ -805,7 +805,7 @@
     },
     "diffCard": {
       "copyDiff": "차이점 복사",
-      "diffGap": "표시되지 않는 라인",
+      "diffGap": "표시되지 않는 줄",
       "diffTruncated": "변경 일부 생략"
     },
     "hostStatus": {
@@ -1752,8 +1752,8 @@
       "addFileNote": "파일 메모 추가",
       "pullRequest": "PR",
       "discardChanges": "변경 사항 버리기",
-      "rangeLine": "{{line}}행",
-      "rangeLines": "{{startLine}}–{{line}}행",
+      "rangeLine": "{{line}}번 줄",
+      "rangeLines": "{{startLine}}–{{line}}번 줄",
       "rangePlaceholder": "여기를 어떻게 바꿀까요?",
       "send": "보내기",
       "sendTo": "보낼 대상",
@@ -1802,7 +1802,7 @@
       "deletedLineNumber": "삭제된 {{number}}번 줄",
       "editNoteOnLine": "{{number}}번 줄의 메모 편집",
       "selectLine": "{{number}}번 줄 선택",
-      "fileLine": "{{number}}번째 줄, {{text}}"
+      "fileLine": "{{number}}번 줄, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "드래그하여 순서 변경",
@@ -2644,7 +2644,7 @@
       "loading": "로드 중…",
       "openFolder": "{{name}} 폴더 열기",
       "previewFile": "{{name}} 파일 미리보기",
-      "openAtLine": "{{name}}의 {{line}}행 열기",
+      "openAtLine": "{{name}}의 {{line}}번 줄 열기",
       "retryLoading": "{{path}} 다시 불러오기",
       "ignored": ".gitignore에 의해 무시됨",
       "showMore": "{{rows}}개 더 보기"
@@ -3832,10 +3832,10 @@
       "dismissSetupUpdateNotice": "업데이트 알림 닫기"
     },
     "diffLineRow": {
-      "addNoteLabel": "{{line}}행에 메모 추가",
-      "deleteNoteLabel": "{{line}}행의 메모 삭제",
-      "diffLineLabel": "{{title}} 차이점의 {{line}}행",
-      "lineNumber": "{{line}}행",
+      "addNoteLabel": "{{line}}번 줄에 메모 추가",
+      "deleteNoteLabel": "{{line}}번 줄의 메모 삭제",
+      "diffLineLabel": "{{title}} 차이점의 {{line}}번 줄",
+      "lineNumber": "{{line}}번 줄",
       "notePlaceholder": "리뷰 메모 추가",
       "saveNote": "메모 저장"
     },
