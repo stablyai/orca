@@ -227,22 +227,16 @@ it('handles cross-agent targetSelection, optionsAgent, legacy rejection, approva
 
   const legacy = mountSender({ switchProvider: false })
   expect(await legacy.send('legacy send')).toBe('accepted')
-  expect([
-    sendMessage.mock.calls[0]?.[0]?.targetSelection,
-    sendMessage.mock.calls[0]?.[0]?.optionsAgent
-  ]).toEqual([undefined, undefined])
+  const legacySent = sendMessage.mock.calls[0]?.[0]
+  expect([legacySent?.targetSelection, legacySent?.optionsAgent]).toEqual([undefined, undefined])
   sendMessage.mockClear()
   expect(
-    await legacy.send('queued', undefined, undefined, [], [], {
-      targetSelection: { agent: 'codex' }
-    })
+    await legacy.send('q', undefined, undefined, [], [], { targetSelection: { agent: 'codex' } })
   ).toBe('rejected')
   expect(sendMessage).not.toHaveBeenCalled()
   expect(legacy.onSendError).toHaveBeenCalled()
   expect(
-    await legacy.send('same', undefined, undefined, [], [], {
-      targetSelection: { agent: 'claude' }
-    })
+    await legacy.send('s', undefined, undefined, [], [], { targetSelection: { agent: 'claude' } })
   ).toBe('accepted')
   act(() => renderer?.unmount())
 

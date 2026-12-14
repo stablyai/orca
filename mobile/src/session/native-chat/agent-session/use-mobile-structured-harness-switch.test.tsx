@@ -16,7 +16,12 @@ import { useMobileStructuredHarnessSwitch } from './use-mobile-structured-harnes
 import type { MobileStructuredHarnessSwitch } from './mobile-structured-agent-session-contract'
 import type { MobileStructuredAgentMutate } from './use-mobile-structured-agent-mutation'
 import type { StructuredAgentSessionMutationResult } from './mobile-structured-agent-session-rpc'
-import { closeMobileNativeChatTabDraft } from '../composer/drafts/mobile-native-chat-draft-store'
+import {
+  closeMobileNativeChatTabDraft,
+  returnMobileNativeChatInFlightSend
+} from '../composer/drafts/mobile-native-chat-draft-store'
+import { registerSavedMobileNativeChatInFlightSends } from '../composer/delivery/mobile-native-chat-in-flight-sends'
+import { readMobileNativeChatOfflineSends } from '../composer/delivery/mobile-native-chat-offline-sends'
 import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
@@ -99,8 +104,7 @@ describe('useMobileStructuredHarnessSwitch', () => {
 
   afterEach(() => {
     act(() => renderer?.unmount())
-    renderer = null
-    current = null
+    renderer = current = null
     closeMobileNativeChatTabDraft(DRAFT_SCOPE)
   })
 
@@ -122,21 +126,16 @@ describe('useMobileStructuredHarnessSwitch', () => {
         await current?.switchTo('codex', { model: 'gpt-6.3-astra', effort: 'high' }, 'Astra')
       ).toBe(true)
     )
-    expect(mutateSpy).toHaveBeenCalledWith(
-      'agentSession.setTargetSelection',
-      'agentSession.setTargetSelection',
-      { targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra', effort: 'high' } } }
-    )
+    const m = 'agentSession.setTargetSelection'
+    expect(mutateSpy).toHaveBeenCalledWith(m, m, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra', effort: 'high' } }
+    })
     expect([current?.pendingSwitch, current?.targetSelection]).toEqual([
       { agent: 'codex', model: 'gpt-6.3-astra', modelLabel: 'Astra' },
       { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
     ])
     await act(async () => expect(await current?.cancelSwitch()).toBe(true))
-    expect(mutateSpy).toHaveBeenLastCalledWith(
-      'agentSession.setTargetSelection',
-      'agentSession.setTargetSelection',
-      { targetSelection: null }
-    )
+    expect(mutateSpy).toHaveBeenLastCalledWith(m, m, { targetSelection: null })
     expect(current?.pendingSwitch).toBeNull()
   })
 
@@ -148,21 +147,16 @@ describe('useMobileStructuredHarnessSwitch', () => {
     let pending: Promise<boolean> | undefined
     await act(async () => void (pending = current?.switchTo('codex', { model: 'gpt-6.3-astra' })))
     expect([current?.switching, current?.selectedAgent]).toEqual([true, 'codex'])
-    await act(async () => {
-      resolvePending?.({ status: 'rejected' })
-      await pending
-    })
+    await act(async () => void (resolvePending?.({ status: 'rejected' }), await pending))
     expect([current?.pendingSwitch, current?.selectedAgent]).toEqual([null, 'claude'])
     await act(async () => void (pending = current?.switchTo('codex')))
     await rerender({ sessionKey: 'k2', sessionId: 's2', mutate, stagedTargetSelection: null })
-    await act(async () => {
-      resolvePending?.({
-        status: 'accepted',
-        value: { stagedTargetSelection: { agent: 'codex' } },
-        sameFence: true
-      })
-      await pending
-    })
+    const accepted = {
+      status: 'accepted' as const,
+      value: { stagedTargetSelection: { agent: 'codex' } },
+      sameFence: true
+    }
+    await act(async () => void (resolvePending?.(accepted), await pending))
     expect([current?.pendingSwitch, current?.selectedAgent]).toEqual([null, 'claude'])
   })
 
@@ -250,10 +244,18 @@ describe('useMobileStructuredHarnessSwitch', () => {
         }
       }
     })
-    expect([
-      parsed.get('tab1')?.targetSelection?.permissionMode,
-      parsed.get('tab1')?.inFlight[0]?.targetSelection
-    ]).toEqual(['accept-edits', { agent: 'codex' }])
+    const tab1 = parsed.get('tab1')
+    expect([tab1?.targetSelection?.permissionMode, tab1?.inFlight[0]?.targetSelection]).toEqual([
+      'accept-edits',
+      { agent: 'codex' }
+    ])
+    registerSavedMobileNativeChatInFlightSends(DRAFT_SCOPE, tab1?.inFlight ?? [])
+    returnMobileNativeChatInFlightSend('if-1')
+    expect(readMobileNativeChatOfflineSends(DRAFT_SCOPE)[0]).toMatchObject({
+      text: 'hi',
+      paused: 'failed',
+      targetSelection: { agent: 'codex' }
+    })
   })
 
   it('forwards or omits pickedAgent on agentSession.commands', async () => {
@@ -292,24 +294,22 @@ describe('useMobileStructuredHarnessSwitch', () => {
     let r: ReactTestRenderer | null = null
     await act(async () => void (r = create(wrap())))
     await act(async () => setOpen(true))
-    expect(sendRequest).toHaveBeenCalledWith(
+    expect(sendRequest.mock.calls[0]?.slice(0, 2)).toEqual([
       'agentSession.commands',
-      { sessionId: 's1' },
-      expect.any(Object)
-    )
+      { sessionId: 's1' }
+    ])
     sendRequest.mockClear()
     const picked = { agent: 'codex', permissionMode: 'accept-edits' }
     await act(async () => void r?.update(wrap(picked)))
-    expect(sendRequest).toHaveBeenCalledWith(
+    expect(sendRequest.mock.calls[0]?.slice(0, 2)).toEqual([
       'agentSession.commands',
-      { sessionId: 's1', pickedAgent: picked },
-      expect.any(Object)
-    )
+      { sessionId: 's1', pickedAgent: picked }
+    ])
     act(() => r?.unmount())
   })
 
   it('reports unavailable reasons and keeps storedTabChatTranscriptIdentity agent-invariant', () => {
-    const reason = mobileHarnessSwitchUnavailableReason
+    const r = mobileHarnessSwitchUnavailableReason
     const skew = {
       connected: true,
       enabled: true,
@@ -317,16 +317,16 @@ describe('useMobileStructuredHarnessSwitch', () => {
       clientAppVersion: '1.4.250'
     }
     expect([
-      reason({ connected: false, enabled: true, hostSupport: V1_HOST }),
-      reason({ ...skew, hostAppVersion: '1.4.200' }),
-      reason({ ...skew, hostAppVersion: '1.4.250' })
+      r({ connected: false, enabled: true, hostSupport: V1_HOST }),
+      r({ ...skew, hostAppVersion: '1.4.200' }),
+      r({ ...skew, hostAppVersion: '1.4.250' })
     ]).toEqual(['host-unreachable', 'host-outdated', 'host-unsupported'])
-    const baseTab = { type: 'agent-session' as const, sessionId: 'session-1', agent: 'claude' }
-    expect(storedTabChatTranscriptIdentity('host', 'wt', baseTab)).toBe(
-      storedTabChatTranscriptIdentity('host', 'wt', { ...baseTab, agent: 'codex' })
+    const tab = { type: 'agent-session' as const, sessionId: 's1', agent: 'claude' }
+    expect(storedTabChatTranscriptIdentity('h', 'w', tab)).toBe(
+      storedTabChatTranscriptIdentity('h', 'w', { ...tab, agent: 'codex' })
     )
-    expect(terminalChatTranscriptIdentity('host:wt', 'claude', 'session-1', '/tmp/a')).not.toBe(
-      terminalChatTranscriptIdentity('host:wt', 'codex', 'session-1', '/tmp/a')
+    expect(terminalChatTranscriptIdentity('h:w', 'claude', 's1', '/tmp/a')).not.toBe(
+      terminalChatTranscriptIdentity('h:w', 'codex', 's1', '/tmp/a')
     )
   })
 })

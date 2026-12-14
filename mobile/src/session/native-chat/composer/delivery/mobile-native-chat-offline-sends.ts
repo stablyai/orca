@@ -99,6 +99,29 @@ export function returnMobileNativeChatOfflineSend(
   })
 }
 
+export function returnMobileNativeChatInFlightToOfflineQueue(
+  scope: string,
+  active: boolean,
+  { id, text, skills, images, files, targetSelection }: MobileNativeChatInFlightSend
+): boolean {
+  if (!targetSelection) {
+    return false
+  }
+  if (active) {
+    returnMobileNativeChatOfflineSend(scope, {
+      id,
+      seq: -1,
+      text,
+      skills,
+      skillOrigin: null,
+      images: restoredImages(images),
+      files: restoredFiles(files),
+      targetSelection
+    })
+  }
+  return true
+}
+
 /** What the chat draft row keeps; a message on its way is saved once, as in flight. */
 export function savedMobileNativeChatOfflineSends(
   scope: string,

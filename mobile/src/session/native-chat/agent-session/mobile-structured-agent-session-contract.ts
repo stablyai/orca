@@ -43,17 +43,17 @@ import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
 
-export type MobileStructuredHarnessSwitchPending = {
-  agent: string
-  model?: string
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
-  modelLabel?: string
-}
+type HarnessSwitchOptions = Readonly<Record<string, string>>
 export type MobileStructuredHarnessSwitch = {
   activeAgent: string | null
-  pendingSwitch: MobileStructuredHarnessSwitchPending | null
+  pendingSwitch: {
+    agent: string
+    model?: string
+    effort?: string
+    fastMode?: string
+    serviceTier?: string
+    modelLabel?: string
+  } | null
   queuedSwitchAgent: string | null
   selectedAgent: string | null
   switching: boolean
@@ -61,12 +61,7 @@ export type MobileStructuredHarnessSwitch = {
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
-  switchTo: (
-    a: string,
-    o?: Readonly<Record<string, string>>,
-    m?: string,
-    p?: string
-  ) => Promise<boolean>
+  switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>
 }
 
@@ -127,7 +122,6 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
-    /** In-chat harness switching state and controls. */
     harnessSwitch: MobileStructuredHarnessSwitch
   }
 

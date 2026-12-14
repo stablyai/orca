@@ -26,17 +26,16 @@ type Opt = {
 }
 const setDraftTarget = (key: string, targetSelection: SavedTarget | undefined): boolean => {
   const dest = mobileNativeChatDraftDestination(key)
-  if (!dest.active) {
-    return false
-  }
-  updateMobileNativeChatDraftInputs(dest, (cur) => ({
-    ...cur,
-    targetSelection,
-    targetSelectionTouched: true
-  }))
-  return true
+  return dest.active
+    ? (updateMobileNativeChatDraftInputs(dest, (cur) => ({
+        ...cur,
+        targetSelection,
+        targetSelectionTouched: true
+      })),
+      true)
+    : false
 }
-const toWire = (p: SavedTarget): TargetSelection => ({
+const toWire = (p: TargetSelection): TargetSelection => ({
   agent: p.agent,
   ...(p.options && { options: p.options }),
   ...(p.permissionMode && { permissionMode: p.permissionMode })
@@ -44,13 +43,7 @@ const toWire = (p: SavedTarget): TargetSelection => ({
 const toDraft = (t: TargetSelection, from: string, modelLabel?: string): SavedTarget | undefined =>
   t.agent === from
     ? undefined
-    : {
-        agent: t.agent,
-        pickedFromAgent: from,
-        ...(t.options && { options: t.options }),
-        ...(t.permissionMode && { permissionMode: t.permissionMode }),
-        ...(modelLabel && { modelLabel })
-      }
+    : { ...toWire(t), pickedFromAgent: from, ...(modelLabel && { modelLabel }) }
 const sameModel = (a?: TargetSelection, b?: TargetSelection) =>
   a?.agent === b?.agent && a?.options?.model === b?.options?.model
 
@@ -95,14 +88,17 @@ export function useMobileStructuredHarnessSwitch(
     : undefined
   const hostDraft =
     hostStaged && activeAgent ? toDraft(hostStaged, activeAgent, hostLabel) : undefined
+  const saveHost = (s: string, t?: SavedTarget) => {
+    lastHostRef.current = t
+      ? { scope: s, target: t }
+      : lastHostRef.current?.scope === s
+        ? null
+        : lastHostRef.current
+  }
   useLayoutEffect(() => {
     liveRef.current = live
     if (hostStaged !== undefined) {
-      lastHostRef.current = hostDraft
-        ? { scope: sessionKey, target: hostDraft }
-        : lastHostRef.current?.scope === sessionKey
-          ? null
-          : lastHostRef.current
+      saveHost(sessionKey, hostDraft)
     }
   })
 
@@ -186,26 +182,19 @@ export function useMobileStructuredHarnessSwitch(
       const accDraft = acc
         ? (toDraft(acc, from, sameModel(acc, req) ? modelLabel : undefined) ?? null)
         : null
-      lastHostRef.current = accDraft
-        ? { scope, target: accDraft }
-        : lastHostRef.current?.scope === scope
-          ? null
-          : lastHostRef.current
+      saveHost(scope, accDraft ?? undefined)
       const hostNow = liveRef.current.args.stagedTargetSelection
       const synced =
         hostNow !== undefined &&
         structuredTargetSelectionsEqual(hostNow ?? undefined, acc ?? undefined)
-      setOptimistic(
-        synced
-          ? null
-          : {
-              scopeKey: scope,
-              fromAgent: from,
-              target: accDraft,
-              pending: false,
-              baseline: hostNow ?? null
-            }
-      )
+      const nextOpt = {
+        scopeKey: scope,
+        fromAgent: from,
+        target: accDraft,
+        pending: false,
+        baseline: hostNow ?? null
+      }
+      setOptimistic(synced ? null : nextOpt)
       return true
     },
     []

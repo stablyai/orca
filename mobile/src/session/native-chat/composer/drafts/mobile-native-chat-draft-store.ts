@@ -27,6 +27,7 @@ import {
   dropMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
   restoreMobileNativeChatOfflineSends,
+  returnMobileNativeChatInFlightToOfflineQueue,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
@@ -201,6 +202,9 @@ export function returnMobileNativeChatInFlightSend(id: string): void {
   }
   const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
+  if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
+    return settleMobileNativeChatInFlightSend(id)
+  }
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, send.text, { preserveConversationCommands: send.command })
   )
