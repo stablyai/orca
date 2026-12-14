@@ -82,6 +82,7 @@ export function BrowserTerminalLinkActionsSetting({
     >
       <SettingsGroup title={title} description={description}>
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={plainClickLabel}
           description={plainClickDescription}
           alignTop
@@ -91,6 +92,7 @@ export function BrowserTerminalLinkActionsSetting({
               onChange={(value) => updateSettings({ terminalLinkClickBehavior: value })}
               ariaLabel={plainClickAriaLabel}
               size="sm"
+              wrap
               options={[
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openLinkLabel },
@@ -100,6 +102,7 @@ export function BrowserTerminalLinkActionsSetting({
           }
         />
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={middleClickLabel}
           description={middleClickDescription}
           control={
@@ -108,6 +111,7 @@ export function BrowserTerminalLinkActionsSetting({
               onChange={(value) => updateSettings({ terminalUrlMiddleClickBehavior: value })}
               ariaLabel={middleClickAriaLabel}
               size="sm"
+              wrap
               options={[
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openLinkLabel },

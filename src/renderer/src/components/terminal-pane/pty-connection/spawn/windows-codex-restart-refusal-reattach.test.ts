@@ -3,6 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 type TabEntry = { id: string; generation?: number; ptyId?: string | null }
 const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() => {
   const state: {
+    repos: unknown[]
+    worktreesByRepo: Record<string, unknown[]>
+    detectedWorktreesByRepo: Record<string, unknown[]>
+    folderWorkspaces: unknown[]
+    projectGroups: unknown[]
+    runtimeEnvironments: unknown[]
+    terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
     deleteStateByWorktreeId: Record<string, unknown>
     tabsByWorktree: Record<string, TabEntry[]>
     terminalLayoutsByTabId: Record<
@@ -29,6 +36,13 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     dismissCodexRestartNotices: ReturnType<typeof vi.fn>
     replaceTerminalLayoutPanePtyId: ReturnType<typeof vi.fn>
   } = {
+    repos: [],
+    worktreesByRepo: {},
+    detectedWorktreesByRepo: {},
+    folderWorkspaces: [],
+    projectGroups: [],
+    runtimeEnvironments: [],
+    terminalPaneResumeOutcomesByPaneKey: {},
     deleteStateByWorktreeId: {},
     tabsByWorktree: {},
     terminalLayoutsByTabId: {},

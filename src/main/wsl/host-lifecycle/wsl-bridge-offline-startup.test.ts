@@ -7,6 +7,7 @@ import { configureWslHostsGateFromDisk } from './wsl-host-gate-startup'
 import { adoptWslHostsGate, resolvedWslHostsGate } from './wsl-host-gate'
 import { wslHostsPolicyCacheFileName } from './wsl-hosts-policy-live-update'
 import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
+import { PACKAGED } from './wsl-move-auto-move-install.test-support'
 
 const STABLE = '1.4.400'
 const PRERELEASE = '1.4.400-rc.1'
@@ -33,19 +34,19 @@ describe('the bridge offline gate at launch', () => {
   })
 
   it('defaults off: no cached policy, or one without the field', async () => {
-    await configureWslHostsGateFromDisk(userDataPath, STABLE)
+    await configureWslHostsGateFromDisk(userDataPath, STABLE, PACKAGED)
     expect(wslBridgeOffline()).toBe(false)
     cache({ autoMoveStage2Hardened: true })
-    await configureWslHostsGateFromDisk(userDataPath, STABLE)
+    await configureWslHostsGateFromDisk(userDataPath, STABLE, PACKAGED)
     expect(wslBridgeOffline()).toBe(false)
   })
 
   it('turns on from the cached policy, and a block keeps it on', async () => {
     cache({ bridgeOffline: true })
-    await configureWslHostsGateFromDisk(userDataPath, STABLE)
+    await configureWslHostsGateFromDisk(userDataPath, STABLE, PACKAGED)
     expect(wslBridgeOffline()).toBe(true)
     cache({ wslHosts: 'block', bridgeOffline: true })
-    await configureWslHostsGateFromDisk(userDataPath, STABLE)
+    await configureWslHostsGateFromDisk(userDataPath, STABLE, PACKAGED)
     expect(wslBridgeOffline()).toBe(true)
   })
 
@@ -53,23 +54,23 @@ describe('the bridge offline gate at launch', () => {
     cache({ bridgeOffline: true })
     vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '0')
     vi.stubEnv('ORCA_QA_WSL_BRIDGE_OFFLINE', 'on')
-    await configureWslHostsGateFromDisk(userDataPath, PRERELEASE)
+    await configureWslHostsGateFromDisk(userDataPath, PRERELEASE, PACKAGED)
     expect(wslBridgeOffline()).toBe(false)
   })
 
   it('takes the QA override on a prerelease, either way', async () => {
     vi.stubEnv('ORCA_QA_WSL_BRIDGE_OFFLINE', 'on')
-    await configureWslHostsGateFromDisk(userDataPath, PRERELEASE)
+    await configureWslHostsGateFromDisk(userDataPath, PRERELEASE, PACKAGED)
     expect(wslBridgeOffline()).toBe(true)
     cache({ bridgeOffline: true }, 'next')
     vi.stubEnv('ORCA_QA_WSL_BRIDGE_OFFLINE', 'off')
-    await configureWslHostsGateFromDisk(userDataPath, PRERELEASE)
+    await configureWslHostsGateFromDisk(userDataPath, PRERELEASE, PACKAGED)
     expect(wslBridgeOffline()).toBe(false)
   })
 
   it("hands main's answer to a backend core", async () => {
     cache({ bridgeOffline: true })
-    await configureWslHostsGateFromDisk(userDataPath, STABLE)
+    await configureWslHostsGateFromDisk(userDataPath, STABLE, PACKAGED)
     const gate = resolvedWslHostsGate()
     resetWslBridgeOfflineForTests()
     adoptWslHostsGate(gate)
