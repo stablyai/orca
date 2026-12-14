@@ -12,6 +12,10 @@ import type {
   ClaudeManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { isIdleForAccountSwitch } from '../../../../shared/agent-status/lifecycle/agent-account-switch-idle'
+import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
@@ -36,6 +40,45 @@ export type AskedClaudeMove = {
   askId: string
   /** Exact PTYs counted by this Ask, so answering it never stops sessions added or unheld later. */
   ptyIds: ReadonlySet<string>
+}
+
+/** The window's idle rule on this host's evidence: a hook from this live process says the turn on
+ *  `sessionId` ended cleanly, with no draft, child, dispatch or remote viewer. */
+export function isClaudePaneIdleForSwitch(
+  rows: readonly AgentStatusIpcPayload[],
+  sessionId: string,
+  /** This process's handle, only when main started it and the pane's latest status came from it. */
+  liveHandle: string | undefined,
+  orchestration: AgentStatusIpcPayload['orchestration'],
+  readAttention: () => RuntimeTerminalAttention
+): boolean {
+  const row = rows.find((candidate) => candidate.agentType === 'claude')
+  // Launch placeholders, retained identities, slept or restored rows prove nothing about this process.
+  if (
+    !row ||
+    liveHandle === undefined ||
+    // Title and OSC replays (say after a reattach) restate a row; only Claude's own hook proves its turn ended.
+    row.observation?.origin !== 'hook' ||
+    // A session start reports no finished turn.
+    row.sessionBoundary ||
+    row.providerSessionOnly ||
+    row.restoredUnconfirmed ||
+    row.paneSleep ||
+    row.structuredHost ||
+    row.claudeTaskWakeupPending ||
+    row.executionHost === 'shared' ||
+    normalizeAgentProviderSession(row.providerSession)?.id !== sessionId ||
+    (row.terminalHandle !== undefined && row.terminalHandle !== liveHandle)
+  ) {
+    return false
+  }
+  const { lastInputAt, shownRemotely } = readAttention()
+  return isIdleForAccountSwitch(
+    { ...row, orchestration: row.orchestration ?? orchestration },
+    'claude',
+    lastInputAt,
+    shownRemotely
+  )
 }
 
 export function countClaudeSessionHolders(

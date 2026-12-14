@@ -11,6 +11,7 @@ import {
   getRuntimeTrackedWindowSet,
   type RuntimeTrackedWindowSet
 } from '../runtime-tracked-windows'
+import { accountSwitchWindowNotices } from '../renderer-relays/account-switch-window-relay'
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
@@ -71,8 +72,7 @@ export function ensureProcessRuntimeNotifier(
         ...(ptyId ? { ptyId } : {})
       }),
     sleepingMailChanged: (change) => targets.sendToAllFull('ui:sleepingMailChanged', change),
-    accountSelectedElsewhere: (agent, change) =>
-      targets.sendToAllFull(`${agent}Accounts:selectedElsewhere`, change),
+    ...accountSwitchWindowNotices(targets),
 
     worktreeBaseStatus: (event) =>
       targets.sendToWorktreeOwner(event.worktreeId, 'worktree:baseStatus', event),

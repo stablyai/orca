@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   answeredClaudeMove,
   claudeOwningResumeFolder,
+  isClaudePaneIdleForSwitch,
   type AskedClaudeMove
 } from './claude-host-account-switch'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ClaudeHostFolders } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 
 const hostState: ClaudeHostFolders = {
@@ -170,5 +172,59 @@ describe('claudeOwningResumeFolder', () => {
       kind: 'config-dir',
       configDir: '/opt/Own-Claude'
     })
+  })
+})
+
+describe('isClaudePaneIdleForSwitch', () => {
+  const done: AgentStatusIpcPayload = {
+    state: 'done',
+    prompt: '',
+    agentType: 'claude',
+    paneKey: 'tab:leaf',
+    terminalHandle: 'h1',
+    connectionId: null,
+    receivedAt: 300,
+    stateStartedAt: 300,
+    turnStartedAt: 200,
+    providerSession: { key: 'session_id', id: 's1' },
+    observation: {
+      origin: 'hook',
+      authorityId: 'a',
+      incarnation: 1,
+      revision: 1,
+      observedAt: 300,
+      kind: 'transition'
+    }
+  }
+  const idle = (row: Partial<AgentStatusIpcPayload>, lastInputAt: number | null = null) =>
+    isClaudePaneIdleForSwitch([{ ...done, ...row }], 's1', 'h1', undefined, () => ({
+      shownRemotely: false,
+      lastInputAt
+    }))
+
+  it('moves only a clean turn end of this terminal whose input the turn consumed', () => {
+    expect(idle({}, 100)).toBe(true)
+    // Typed during or after the turn: possibly an unsent draft.
+    expect(idle({}, 250)).toBe(false)
+    expect(idle({ turnStartedAt: undefined }, 100)).toBe(false)
+    // Placeholders and other terminals' rows prove nothing about this process.
+    expect(idle({ providerSessionOnly: true })).toBe(false)
+    expect(idle({ restoredUnconfirmed: true })).toBe(false)
+    expect(idle({ sessionBoundary: true })).toBe(false)
+    expect(idle({ observation: { ...done.observation!, origin: 'title' } })).toBe(false)
+    expect(idle({ terminalHandle: 'h0' })).toBe(false)
+    expect(idle({ providerSession: { key: 'session_id', id: 's0' } })).toBe(false)
+    expect(idle({ state: 'working' })).toBe(false)
+    expect(idle({ interrupted: true })).toBe(false)
+    expect(
+      idle({ orchestration: { taskId: 't1', dispatchId: 'd1', dispatchStatus: 'dispatched' } })
+    ).toBe(false)
+    // Only a hook from the live process counts.
+    expect(
+      isClaudePaneIdleForSwitch([done], 's1', undefined, undefined, () => ({
+        shownRemotely: false,
+        lastInputAt: null
+      }))
+    ).toBe(false)
   })
 })

@@ -61,6 +61,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   peerMailReturned: 'host',
   mcpServersChanged: 'host',
   accountSelectedElsewhere: 'host',
+  claudeHostAskChanged: 'host',
   workspaceCleanupRunFinished: 'host',
   restartOffersChanged: 'host',
   sleepingMailChanged: 'host',

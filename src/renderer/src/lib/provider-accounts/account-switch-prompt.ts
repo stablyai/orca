@@ -3,12 +3,10 @@
 
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isIdleForAccountSwitch } from '../../../../shared/agent-status/lifecycle/agent-account-switch-idle'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { collectHostPtyEvidence } from '../agent-session/hibernation/agent-hibernation-host-evidence'
-import { lastInputBlocksHibernation } from '../agent-session/hibernation/agent-hibernation-input-guard'
 import {
-  hasUnsettledOrUnknownDispatch,
   latestFinite,
   toRuntimePtyId
 } from '../agent-session/hibernation/agent-hibernation-pane-eligibility'
@@ -120,20 +118,11 @@ export function partitionSafeSwitchSessions<
       store.lastTerminalInputAtByPaneKey[paneKey],
       attention?.lastInputAt ?? undefined
     )
-    const hasDraft =
-      entry !== undefined && lastInputAt !== null && lastInputBlocksHibernation(entry, lastInputAt)
     // Match hibernation safety: only auto-restart panes with confirmed clean idle state and no unsent draft.
     const verifiedIdle =
       !holdAll &&
-      entry !== undefined &&
-      entry.agentType === agent &&
-      entry.state === 'done' &&
-      !agentTurnEndedUncleanly(entry) &&
-      !entry.subagents?.length &&
-      !hasUnsettledOrUnknownDispatch(entry) &&
       !missingRemoteAttention &&
-      attention?.shownRemotely !== true &&
-      !hasDraft
+      isIdleForAccountSwitch(entry, agent, lastInputAt, attention?.shownRemotely === true)
     const busy = !verifiedIdle
     if (busy || fresh) {
       held.push(session)

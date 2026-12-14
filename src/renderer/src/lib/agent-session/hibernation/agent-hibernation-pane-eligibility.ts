@@ -7,7 +7,10 @@ import type {
   TerminalTab
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { lastInputBlocksHibernation } from './agent-hibernation-input-guard'
+import {
+  hasUnsettledOrUnknownDispatch,
+  lastInputBlocksHibernation
+} from '../../../../../shared/agent-status/lifecycle/agent-account-switch-idle'
 import { isLiveResumeAnchorForCompletedAgent } from '../../../../../shared/agent-session/lifecycle/resume/live-resume-anchor-record'
 import { agentTurnEndedUncleanly } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentHibernationPlannerSnapshot } from './agent-hibernation-planner-snapshot'
@@ -51,12 +54,6 @@ function getPaneLivePtyId(
   const ptyId = layout?.ptyIdsByLeafId?.[parsed.leafId]
   return ptyId ? { leafId: parsed.leafId, ptyId } : null
 }
-
-// Why: provider done hooks can fire mid-Dispatch; only runtime-confirmed settlement makes sleep safe.
-export const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
-  orchestration
-    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
-    : false
 
 export function getEligiblePane(args: {
   entry: AgentStatusEntry

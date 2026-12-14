@@ -43,6 +43,7 @@ const HOST = [
   'restartOffersChanged',
   'sleepingMailChanged',
   'accountSelectedElsewhere',
+  'claudeHostAskChanged',
   'applyAgentPaneActivity'
 ]
 const NOTICES: Record<string, Census> = {
