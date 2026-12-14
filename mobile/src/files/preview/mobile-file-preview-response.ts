@@ -173,9 +173,18 @@ export function formatPreviewByteLength(
   })
 }
 
+// A malformed or empty image reply may be a file mid-write, so unlike a binary refusal it keeps Retry.
+function invalidImagePreview(): MobileFilePreviewResult {
+  return {
+    status: 'error',
+    message: translate('files.filePreviewResponse.binaryUnavailable', 'Binary preview unavailable'),
+    reconnect: false
+  }
+}
+
 function normalizeImagePreviewResult(result: unknown): MobileFilePreviewResult {
   if (!result || typeof result !== 'object') {
-    return previewError('binary_file')
+    return invalidImagePreview()
   }
   const preview = result as {
     content?: unknown
@@ -191,7 +200,7 @@ function normalizeImagePreviewResult(result: unknown): MobileFilePreviewResult {
     typeof preview.content !== 'string' ||
     preview.content.length === 0
   ) {
-    return previewError('binary_file')
+    return invalidImagePreview()
   }
   return {
     status: 'ready',
