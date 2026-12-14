@@ -51,8 +51,8 @@ async function setUp(
     handle === COORDINATOR ? COORDINATOR_PANE : paneKeyOf(handle)
   )
   await runtime.listTerminals()
-  const title = async (state: 'working' | 'idle') => {
-    runtime.onPtyData(PTY_ID, `\x1b]0;${TITLES[agent][state]}\x07`, 1)
+  const title = async (state: 'working' | 'idle', rawTitle = TITLES[agent][state]) => {
+    runtime.onPtyData(PTY_ID, `\x1b]0;${rawTitle}\x07`, 1)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   await title('working')
@@ -210,6 +210,42 @@ it('wakes on an idle title when a fresh hook still reports working', async () =>
 
     expect(pointers()).toBe(2)
     expect(typed().at(-1)).toBe('\r')
+  } finally {
+    db.close()
+  }
+})
+
+it('does not treat an idle-to-idle title refresh as coming to rest', async () => {
+  const startedAt = Date.now() - 1_000
+  const hookRows = (): AgentStatusIpcPayload[] => [
+    {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: 'codex',
+      state: 'working',
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: startedAt,
+      mainAgent: { state: 'working', stateStartedAt: startedAt }
+    }
+  ]
+  const { db, send, title, pointers } = await setUp('codex', { hookRows })
+  try {
+    await send('First')
+    await send('Second')
+    expect(pointers()).toBe(1)
+
+    await title('idle')
+    expect(pointers()).toBe(2)
+
+    await send('Third')
+    expect(pointers()).toBe(2)
+
+    // This is an input edge, but the worker was already idle. It must not retire
+    // the current turn's take while the hook still reports it as working.
+    await title('idle', 'Codex ready')
+    expect(pointers()).toBe(2)
   } finally {
     db.close()
   }

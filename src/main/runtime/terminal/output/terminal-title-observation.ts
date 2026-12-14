@@ -126,6 +126,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     this.recordAgentPromptLifecycleState(ptyId, agentStatus)
     let ptyRecordChanged = false
     let ptyInputEdge = false
+    let cameToRest = false
     const pty = this.ptysById.get(ptyId)
     if (pty) {
       const prevStatus = pty.lastAgentStatus
@@ -137,6 +138,8 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
         (prevStatus !== agentStatus ||
           !pty.lastAgentStatusObservedLive ||
           (agentStatus === 'idle' && !statusOnly && prevTitle !== recordedTitle))
+      cameToRest =
+        agentStatus === 'idle' && (prevStatus !== agentStatus || !pty.lastAgentStatusObservedLive)
       const observedAt = this.nextTitleObservationSequence()
       const observedAtEpochMs = identityOnlyTitle ? null : Date.now()
       // A fresh title retires a stale-working display clear, so the row shows the agent again.
@@ -221,7 +224,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     if (agentStatus === 'working' || agentStatus === 'permission') {
       this.orchestrationMailboxPointerDelivery.observeAgentWorking(ptyId)
     } else if (agentStatus === 'idle') {
-      this.orchestrationMailboxNotifications.observeAgentIdle(ptyId, ptyInputEdge)
+      this.orchestrationMailboxNotifications.observeAgentIdle(ptyId, cameToRest)
     }
     for (const leaf of this.getLeavesForPty(ptyId)) {
       // Retain live titles for worktree.ps recomputation, including shell titles that clear stale working state (#1437).
