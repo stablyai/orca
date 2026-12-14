@@ -1,4 +1,5 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { sliceTailAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -157,7 +158,10 @@ export async function listPythonEnvironments(
 }
 
 function failureDetail(result: ProcessResult): string {
-  const output = (result.stderr.trim() || result.stdout.trim()).slice(-INSTALL_DETAIL_CHARS)
+  const output = sliceTailAtCodeUnitLimit(
+    result.stderr.trim() || result.stdout.trim(),
+    INSTALL_DETAIL_CHARS
+  )
   if (output) {
     return output
   }
