@@ -70,8 +70,8 @@ export function reduceRouteUnsupported(
   }
   const verdict = gateVerdict(gates)
   if (verdict.kind === 'open') {
-    // Only wall after confirming the host still serves this build; a stale cache rechecks the manifest first.
-    if (session.confirmedHostBuildId === buildId || session.verifiedDownloadBuildId === buildId) {
+    // Only wall when the latest manifest read for this session still matches this build.
+    if (session.confirmedHostBuildId === buildId) {
       return step(session, {
         ...CLEAR_RETRY_FLAGS,
         unsupportedBuildId: buildId,

@@ -607,6 +607,18 @@ describe('shell failure recovery invariants', () => {
     })
     expect(freshWall.effects).toEqual([])
 
+    // If a newer manifest was already observed behind a downloaded build, route-unsupported rechecks instead of walling.
+    const superseded = reduceMobileWebShellSession(freshOld, {
+      type: 'manifest-read',
+      flow: freshOld.flow,
+      manifest: manifest('build-new')
+    })
+    const supersededRecheck = reduceMobileWebShellSession(superseded.session, {
+      type: 'route-unsupported'
+    })
+    expect(supersededRecheck.session.state).toEqual({ kind: 'checking' })
+    expect(supersededRecheck.effects).toEqual([{ kind: 'open-cache' }])
+
     // Offline cached old build settles to offline (not a false update wall), then checks manifest on reconnect.
     const offlineStart = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
       type: 'gates-changed',
