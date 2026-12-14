@@ -53,9 +53,7 @@ import {
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
 
-// Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
-
-const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
+export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
   openCodeBinderSessions: 60_000,
@@ -67,13 +65,12 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
   codexStateDbBackfill: 20_000,
   codexStateDbIndexedThreads: 20_000,
-  // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000,
-  // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
+  browserSiteCookieSource: 20_000,
+  openCodeSharedStore: 10_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
+export const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 30_000,
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,
@@ -84,7 +81,8 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   codexStateDbBackfill: 30_000,
   codexStateDbIndexedThreads: 30_000,
   browserHistory: 30_000,
-  browserSiteCookieSource: 30_000
+  browserSiteCookieSource: 30_000,
+  openCodeSharedStore: 30_000
 }
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
@@ -285,12 +283,11 @@ export class ForeignSqliteReaderClient {
       .then((result) => (result.ok ? result.value : null))
   }
 
-  readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
-    return this.openCodeGoCredential.read(dbPath, (id) => ({
-      id,
-      kind: 'openCodeGoCredential',
-      dbPath
-    }))
+  readOpenCodeGoCredential(dbPath: string, credentialIds?: readonly string[]) {
+    return this.openCodeGoCredential.read(
+      credentialIds ? `${dbPath}\0${credentialIds.join(',')}` : dbPath,
+      (id) => ({ id, kind: 'openCodeGoCredential', dbPath, credentialIds })
+    )
   }
 
   readOpenCodePromptFailure(

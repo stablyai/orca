@@ -7,6 +7,7 @@ import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
+import { runOpenCodeSharedStoreOp } from './readers/opencode-shared-store-ops'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
@@ -34,7 +35,7 @@ export function handleForeignSqliteReaderRequest(
         return {
           id,
           ok: true,
-          value: readOpenCodeGoStoredCredential(request.dbPath)
+          value: readOpenCodeGoStoredCredential(request.dbPath, request.credentialIds)
         }
       case 'codexStateThreadInfo':
         return {
@@ -88,6 +89,15 @@ export function handleForeignSqliteReaderRequest(
           ok: true,
           value: readBrowserHistorySqlite(request.dbPath, request.format)
         }
+      case 'openCodeSharedStore':
+        return runOpenCodeSharedStoreOp(request.payload).then(
+          (rows): ForeignSqliteReaderResponse => ({ id, ok: true, value: { ok: true, rows } }),
+          (err: unknown): ForeignSqliteReaderResponse => ({
+            id,
+            ok: true,
+            value: { ok: false, error: err instanceof Error ? err.message : String(err) }
+          })
+        )
     }
     return unknownKind(id, kind)
   } catch (err) {
