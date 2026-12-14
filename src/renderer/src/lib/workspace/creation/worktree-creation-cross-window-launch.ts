@@ -211,7 +211,8 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const inputStagedPaths = [...inputStagedPathsSet]
   const hasPendingChatInput = Boolean(
     usesPendingNativeChat &&
-    (finalDraft ||
+    (sentHeld ||
+      finalDraft ||
       finalQueuedMessages.length > 0 ||
       pending?.heldChatAttachments?.length ||
       pending?.heldChatSkills?.length ||
@@ -236,7 +237,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const launchDraftPrompt = effectiveRequest.launchDraftPrompt
   const recoverablePrompt = buildRecoverablePrompt(effectiveRequest, pending, finalDraft)
 
-  const dispatched = await dispatchCreatedWorkspaceAgentLaunch({
+  await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
     recoverablePrompt,
@@ -281,7 +282,4 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(isPairedHost ? { isPairedHost: true } : {})
     }
   })
-  if (dispatched.ok && !usesPendingNativeChat && heldStagedPaths.length > 0) {
-    detachNativeChatStagedFiles(sourceScope)
-  }
 }
