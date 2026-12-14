@@ -35,7 +35,7 @@ function bashPrompt(suggestions: PermissionUpdate[]): ClaudePendingPrompt {
 }
 
 describe('claudeSavedPermissionSummary', () => {
-  it('names each rule and the file Claude saves it to', () => {
+  it('names each rule, the file Claude saves it to, and what changes for this session only', () => {
     expect(
       claudeSavedPermissionSummary([
         NPM_TEST_RULE,
@@ -48,7 +48,8 @@ describe('claudeSavedPermissionSummary', () => {
       ])
     ).toBe(
       'Saves allow Bash(npm test:*) to .claude/settings.local.json\n' +
-        'Saves access to /tmp/out to ~/.claude/settings.json'
+        'Saves access to /tmp/out to your Claude user settings\n' +
+        'Also for this session: acceptEdits mode'
     )
   })
 
