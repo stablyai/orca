@@ -8,15 +8,29 @@ import type {
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import { deleteSharedOpenCodeCredentials, pathExistsAsync } from './opencode-shared-store'
+import { runOpenCodeSharedStoreInWorker } from '../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import {
+  deleteSharedOpenCodeCredentials,
+  pathExistsAsync,
+  type OpenCodeSharedStoreRunner
+} from './opencode-shared-store'
 
 export class ManagedDataAccountProfileRemoval {
   constructor(
     private readonly root: string,
     private readonly assertOwned: (path: string) => void,
     private readonly parseState: (contents: string) => ManagedDataAccountsState,
-    private readonly removeDirectory: (directory: string) => void | Promise<void> = removeHostTree
+    private readonly removeDirectory: (directory: string) => void | Promise<void> = removeHostTree,
+    private readonly runSharedStoreOp: OpenCodeSharedStoreRunner = runOpenCodeSharedStoreInWorker
   ) {}
+
+  private deleteCreds(
+    provider: ManagedDataAccountProvider,
+    ids: readonly string[] | undefined,
+    state: ManagedDataAccountsState
+  ) {
+    return deleteSharedOpenCodeCredentials(this.root, provider, ids, state, this.runSharedStoreOp)
+  }
 
   async remove(
     provider: ManagedDataAccountProvider,
@@ -43,11 +57,11 @@ export class ManagedDataAccountProfileRemoval {
         if (!backedUp) {
           throw new Error('Managed account not found.')
         }
-        await deleteSharedOpenCodeCredentials(this.root, provider, backedUp.credentialIds, state)
+        await this.deleteCreds(provider, backedUp.credentialIds, state)
         this.quarantine(directory, pendingDirectory)
         changed()
       } else if (backedUp) {
-        await deleteSharedOpenCodeCredentials(this.root, provider, backedUp.credentialIds, state)
+        await this.deleteCreds(provider, backedUp.credentialIds, state)
       } else if (!existsSync(pendingDirectory)) {
         throw new Error('Managed account not found.')
       }
@@ -73,7 +87,7 @@ export class ManagedDataAccountProfileRemoval {
         this.quarantine(directory, pendingDirectory)
         quarantined = true
       }
-      await deleteSharedOpenCodeCredentials(this.root, provider, target.credentialIds, next)
+      await this.deleteCreds(provider, target.credentialIds, next)
     } catch (error) {
       if (
         quarantined &&
@@ -160,7 +174,7 @@ export class ManagedDataAccountProfileRemoval {
         if (!backedUp) {
           continue
         }
-        await deleteSharedOpenCodeCredentials(this.root, provider, backedUp.credentialIds, state)
+        await this.deleteCreds(provider, backedUp.credentialIds, state)
         const pendingDirectory = join(providerRoot, '.pending-delete', accountId)
         this.quarantine(join(providerRoot, accountId), pendingDirectory)
         this.discardBackup(rollbackPath)
