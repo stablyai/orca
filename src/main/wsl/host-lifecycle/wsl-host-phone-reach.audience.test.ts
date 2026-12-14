@@ -95,4 +95,16 @@ describe('a relayed WSL host refusal', () => {
       'The WSL host Ubuntu is stopped. To start it, click Start or open a new terminal in one of its projects on your computer.'
     )
   })
+
+  it.each(['stopped', 'hidden', 'unavailable'] as const)(
+    'rewords a phone’s %s refusal for a desktop client exactly as one made for it',
+    (reach) => {
+      const reworded = wslHostPhoneRefusal(reach, 'Ubuntu').wordedFor('computer')
+      const direct = wslHostPhoneRefusal(reach, 'Ubuntu', 'computer')
+      expect({ message: reworded.message, code: reworded.code }).toEqual({
+        message: direct.message,
+        code: direct.code
+      })
+    }
+  )
 })

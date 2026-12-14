@@ -1,3 +1,4 @@
+import { RelayedClientRefusal } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import {
   UnreadableRelayedDevicesError,
   unreadableRelayedDevicesMessage,
@@ -80,9 +81,14 @@ export class RuntimeClientHostWatch {
       .catch((error: unknown) => {
         // One sync serves every client: its refusal is worded here for the one that asked.
         const audience = relayedClientAudience(phone)
-        throw error instanceof UnreadableRelayedDevicesError && audience !== 'phone'
-          ? new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage(audience))
-          : error
+        if (audience === 'phone') {
+          throw error
+        }
+        if (error instanceof UnreadableRelayedDevicesError) {
+          throw new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage(audience))
+        }
+        // The host refused the sync's own reads (stopped since the link's prepare, say).
+        throw error instanceof RelayedClientRefusal ? error.wordedFor(audience) : error
       })
     // Sync can outlive phone departure or server retirement; never open a stale link.
     if (synced.kind === 'ready' && !isCurrent()) {

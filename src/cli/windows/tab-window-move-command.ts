@@ -123,6 +123,8 @@ function moveFailureMessage(code: ClaimRefusalCode): string {
       return "That window does not show this tab's workspace. Pick one from `orca window list`."
     case 'item_not_found':
       return 'That tab is no longer open.'
+    case 'host_outdated':
+      return "Update Orca on this workspace's server to move its tabs between windows."
     case 'group_unsupported':
     case 'workspace_archived':
     case 'folder_project_unsupported':
