@@ -40,7 +40,11 @@ import {
 } from '../../../../../shared/bots/bot-item-reply-target'
 import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemSentAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
-import { botItemCommentDraftScope, botItemReplyTargetDrafts } from './bot-item-comment-draft'
+import {
+  botItemCommentDraftScope,
+  botItemReplyTargetDrafts,
+  useBotItemCommentBoxEmpty
+} from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
 import { useBotItemReopenedLine } from './bot-item-other-drafts'
 import type {
@@ -48,10 +52,6 @@ import type {
   BotItemQuickReplyActions,
   StepsOverride
 } from './bot-item-question-steps-types'
-import {
-  readNativeChatComposerDraft,
-  subscribeToNativeChatComposerDraft
-} from '../../native-chat/drafts/native-chat-composer-draft-store'
 
 const NO_ASK: BotItemQuestionShape = { body: '', decisions: [] }
 
@@ -71,7 +71,9 @@ export function useBotItemQuestionSteps(
   sendComment: BotItemQuestionStepsSend,
   pending: readonly BotItemPendingComment[],
   /** The item's Activity is read: until then a question may be there unseen. */
-  eventsRead = false
+  eventsRead = false,
+  /** False where the view has no comment box of its own (the pinned question). */
+  hasBox = true
 ) {
   // An answer sent closes the item where it floats (the Activity popover).
   const send = useBotItemAnswerSend(sendComment)
@@ -90,15 +92,7 @@ export function useBotItemQuestionSteps(
   const skipping = pending.find(
     (entry) => entry.intent?.askId === askId && !entry.failed && entry.skipped?.length
   )?.skipped
-  const subscribeBox = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(boxScope, listener),
-    [boxScope]
-  )
-  // Words or an attachment alike start a draft.
-  const boxEmpty = useSyncExternalStore(subscribeBox, () => {
-    const box = readNativeChatComposerDraft(boxScope)
-    return box.text.trim() === '' && box.images.length === 0
-  })
+  const boxEmpty = useBotItemCommentBoxEmpty(boxScope)
   // Open to a pick: no comment answered it (a plain comment read by order gives way to a pick), and
   // no send of it is on its way.
   const lines = shape.decisions.flatMap((_, index) =>
@@ -129,7 +123,8 @@ export function useBotItemQuestionSteps(
     open,
     boxEmpty,
     botItemWaitsOnNoQuestion(item, asked, eventsRead),
-    waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : []
+    waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : [],
+    hasBox
   )
   // Stored picks: a line a comment answered by name loses its pick; one on its way keeps it, to
   // recover if the host refuses it.

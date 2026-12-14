@@ -75,6 +75,14 @@ export function putBackBotItemReplyTarget(store: BotItemReplyTargetStore, scope:
   store.write(key, serializeKept({ bound: 'none', wasEmpty: false, hidden }))
 }
 
+/** Words a view with no comment box just put in the item's draft: they keep what that view bound, for
+ *  the box opened next, which would read a draft that changed meanwhile as answering no question. */
+export function startBotItemReplyDraft(store: BotItemReplyTargetStore, scope: string): void {
+  const key = botItemReplyTargetKey(scope)
+  const { bound, hidden } = parseKept(store.read(key)) ?? { bound: null, hidden: null }
+  store.write(key, serializeKept({ bound: bound ?? 'none', wasEmpty: false, hidden }))
+}
+
 /** The item is read (with its Activity) and waits on no question, so the box's kept lines are gone. */
 export function botItemWaitsOnNoQuestion(
   item: BotItem | null,
@@ -198,7 +206,9 @@ export function createBotItemReplyTargetHook(
     /** The item is read and waits on no question. */
     noQuestion = false,
     /** Lines a draft started on keeps naming, though the box can't name them anew. */
-    kept: readonly BotItemWaitingLine[] = []
+    kept: readonly BotItemWaitingLine[] = [],
+    /** False for a view with no comment box: it writes the target only when asked to. */
+    hasBox = true
   ): BotItemReplyTarget {
     const key = botItemReplyTargetKey(scope)
     const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [key])
@@ -212,7 +222,7 @@ export function createBotItemReplyTargetHook(
     useLayoutEffect(() => {
       seen.current = { key, empty: boxEmpty }
       // Only over what this render read: another box's newer write re-renders this one instead.
-      if (settled !== text && store.read(key) === text) {
+      if (hasBox && settled !== text && store.read(key) === text) {
         store.write(key, settled)
       }
     })
@@ -225,8 +235,13 @@ export function createBotItemReplyTargetHook(
           null)
     // Read fresh, so a second change in the same event keeps the first.
     const update = (change: (kept: Kept) => Partial<Kept>): void => {
+      const stored = parseKept(store.read(key))
       // Unpruned: a line this event just bound (its pick just cleared) is not in this render's `open`.
-      const fresh = settleKept(parseKept(store.read(key)), boxEmpty, true, boxEmpty, asked, false)
+      // With no box, this render watched no draft start or end: one the store or this render knows of
+      // stays started.
+      const fresh = hasBox
+        ? settleKept(stored, boxEmpty, true, boxEmpty, asked, false)
+        : { bound: null, hidden: null, ...stored, wasEmpty: boxEmpty && (stored?.wasEmpty ?? true) }
       store.write(key, serializeKept({ ...fresh, ...change(fresh) }))
     }
     const line = lineOf(current)
