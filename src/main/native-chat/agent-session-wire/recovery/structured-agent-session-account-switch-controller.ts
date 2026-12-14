@@ -266,17 +266,17 @@ export function createAccountSwitchController(
     ...verdicts,
     releaseSwitched: (...args: Parameters<typeof verdicts.releaseSwitched>) => {
       pruneNotes((k) => k !== args[0])
-      verdicts.releaseSwitched(...args)
+      return verdicts.releaseSwitched(...args)
     },
     releaseSwitchedExcept: (...args: Parameters<typeof verdicts.releaseSwitchedExcept>) => {
       const [id, cut] = args
       if (cut === null && [...deferredNotes.keys()].some((k) => k.startsWith(`${id}\0`))) {
-        return
+        return Promise.resolve()
       }
       if (cut === null) {
         pruneNotes((k) => k !== id)
       }
-      verdicts.releaseSwitchedExcept(id, cut)
+      return verdicts.releaseSwitchedExcept(id, cut)
     },
     retain: (shown: ReadonlySet<string>) => {
       pruneNotes((id) => shown.has(id))
