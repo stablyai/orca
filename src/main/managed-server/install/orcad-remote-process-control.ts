@@ -57,9 +57,10 @@ export function stopOrcadCommand(
     ...(options.justLaunched
       ? []
       : [
-          `runtime_answer=$(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS; ` +
+          `runtime_answer=$(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS BUN_BE_BUN; ` +
             `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, options.nodePath)}; ` +
-            `BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null) || { echo UNKNOWN; exit 0; };`,
+            `if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then "$orcad_runtime" --orca-internal-child read-readiness-pid ${readiness} 2>/dev/null; ` +
+            `else BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; fi) || { echo UNKNOWN; exit 0; };`,
           '[ "$pid" = "${runtime_answer%%:*}" ] || { echo UNKNOWN; exit 0; };',
           'stop_mode=${runtime_answer#*:};'
         ]),

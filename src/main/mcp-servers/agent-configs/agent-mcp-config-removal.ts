@@ -3,6 +3,7 @@
 // published only while the file still holds what the edit was made from, with a rolling `.bak`.
 import { isDeepStrictEqual } from 'node:util'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
+import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import {
   agentMcpConfigServersIn,
@@ -75,8 +76,7 @@ function removalFrom(
   differing: RemovalOptions['differing']
 ): string | null {
   const path = sources[0]!.path
-  const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : ''
-  const body = raw.slice(bom.length)
+  const { bom, text: body } = splitByteOrderMark(raw)
   const current = agentMcpConfigServersIn(sources[0]!, raw)
   if (!current) {
     throw new AgentMcpConfigEditError('unparseable', path)

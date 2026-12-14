@@ -9,7 +9,6 @@ import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/co
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 import {
   PROMOTED_STRUCTURED_KEYS,
-  readPromotedSettingValues,
   readPromotedSettingValuesFromContent
 } from '../toml/config-toml-promoted-setting-values'
 import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
@@ -105,6 +104,8 @@ export type CodexSettingsPromotionPlan = {
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
   confirmNativeSource?: string
+  /** Raw runtime config observed when this promotion plan was computed (null when absent). */
+  observedRuntimeConfig?: string | null
 }
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
@@ -177,9 +178,10 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
+    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
     return hostSource
-      ? { ...emptyPromotionPlan(), nativeSource: 'path' in hostSource.writeTarget }
-      : { ...emptyPromotionPlan(), nativeSource: true, confirmNativeSource: systemTomlPath }
+      ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
+      : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
   if (baselineObservation.kind === 'indeterminate') {
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
@@ -210,7 +212,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     systemConfig = systemObservation.kind === 'present' ? systemObservation.value : null
     collectPromotionChanges({
       baseline,
-      runtimeValues: readPromotedSettingValues(runtimeTomlPath),
+      runtimeValues: readPromotedSettingValuesFromContent(runtimeTomlObservation.value),
       systemValues: readPromotedSettingValuesFromContent(systemConfig ?? ''),
       updates,
       conflicts,
@@ -231,7 +233,13 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
           baseline?.registrations ?? new Map()
         ).length === 0))
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
-  const pending = { conflicts, runtimeValuesToPreserve, mirroredMcpServers, mirroredMcpServerRoot }
+  const pending = {
+    conflicts,
+    runtimeValuesToPreserve,
+    mirroredMcpServers,
+    mirroredMcpServerRoot,
+    observedRuntimeConfig: runtimeTomlObservation.value
+  }
   if (clean && knownNative) {
     return { ...pending, nativeSource: true, confirmNativeSource: systemTomlPath }
   }
@@ -284,12 +292,23 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     return plan
   }
   // Promotion never rotated the user's config.toml.bak; keep it that way.
-  // Defense in depth: never publish over \\wsl$, even if ~/.codex became a link into a distro
-  // after the check above; the retry then finds the link and pauses the sync.
+  // Defense in depth: abort publish if ~/.codex retargeted or runtime changed since this pass read it.
+  const isWriteTargetCurrent = (): boolean => {
+    const current = resolveHostSource()
+    const sameTarget =
+      !current.guest &&
+      'path' in current.writeTarget &&
+      current.writeTarget.path === writeTarget.path
+    const currentRuntime = sameTarget ? observeAgentStateFile(runtimeTomlPath) : null
+    return (
+      currentRuntime?.kind === 'present' && currentRuntime.value === runtimeTomlObservation.value
+    )
+  }
   if (
     !writeTomlConfigAtomically(writeTarget.path, nextContent, computedFrom, {
       backup: false,
-      refuseWslTarget: true
+      refuseWslTarget: true,
+      isCurrent: isWriteTargetCurrent
     })
   ) {
     return null

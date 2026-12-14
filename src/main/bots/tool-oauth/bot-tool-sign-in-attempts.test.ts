@@ -79,3 +79,18 @@ it('a routed start signed out while it answers fails instead of waiting forever'
   expect(view).toMatchObject({ state: 'failed', code: 'no-tool' })
   expect(cancelBotToolSignInAttempt('device', view.flowId)).toMatchObject({ state: 'failed' })
 })
+
+it('uses callerLoopbackPort for paste-mode redirectUri when provided', async () => {
+  const view = await startBotToolSignInAttempt('device', key, 'paste', {
+    callerLoopbackPort: 45_123
+  })
+  expect(view).toMatchObject({
+    state: 'waiting',
+    redirectUri: 'http://127.0.0.1:45123/callback'
+  })
+  expect(begin).toHaveBeenCalledWith(
+    key,
+    expect.objectContaining({ redirectUri: 'http://127.0.0.1:45123/callback' })
+  )
+  cancelBotToolSignInAttempt('device', view.flowId)
+})

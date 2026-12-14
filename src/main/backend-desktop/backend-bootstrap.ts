@@ -10,6 +10,7 @@ import {
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
 export let capturedBootstrap: BackendBootstrap | undefined
 
@@ -55,7 +56,13 @@ export function sendBackendBootstrap(
     child.postMessage(
       {
         type: 'bootstrap',
-        config: capturedBootstrap && { ...capturedBootstrap, ...req, desktopOwner: owner }
+        config: capturedBootstrap && {
+          ...capturedBootstrap,
+          ...req,
+          desktopOwner: owner,
+          // Resolved by now: main awaits the gate before it starts any backend.
+          ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
+        }
       },
       [port]
     )

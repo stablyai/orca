@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
 import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
@@ -73,9 +74,9 @@ export function startShallowFileWatcher(
     )
   }
 
-  const checkRootExists = (): boolean => {
+  const checkRootExists = async (): Promise<boolean> => {
     try {
-      if (statSync(rootPath).isDirectory()) {
+      if ((await stat(rootPath)).isDirectory()) {
         return true
       }
       reportError(new Error(WATCHER_ROOT_DELETED))
@@ -91,17 +92,31 @@ export function startShallowFileWatcher(
     }
   }
 
-  const sweepTimer = setInterval(() => {
-    if (!disposed && checkRootExists()) {
-      refreshAll(false)
+  // Overlapping timers share one stat, and a full rebind always wins.
+  let pendingSweep: 'missing' | 'all' | undefined
+  const sweep = async (kind: 'missing' | 'all'): Promise<void> => {
+    if (disposed) {
+      return
     }
-  }, REBIND_SWEEP_INTERVAL_MS)
+    if (pendingSweep) {
+      if (kind === 'all') {
+        pendingSweep = 'all'
+      }
+      return
+    }
+    pendingSweep = kind
+    try {
+      if ((await checkRootExists()) && !disposed) {
+        refreshAll(pendingSweep === 'missing')
+      }
+    } finally {
+      pendingSweep = undefined
+    }
+  }
+
+  const sweepTimer = setInterval(() => void sweep('all'), REBIND_SWEEP_INTERVAL_MS)
   sweepTimer.unref?.()
-  const missingFileTimer = setInterval(() => {
-    if (!disposed && checkRootExists()) {
-      refreshAll(true)
-    }
-  }, MISSING_FILE_SWEEP_INTERVAL_MS)
+  const missingFileTimer = setInterval(() => void sweep('missing'), MISSING_FILE_SWEEP_INTERVAL_MS)
   missingFileTimer.unref?.()
 
   return {

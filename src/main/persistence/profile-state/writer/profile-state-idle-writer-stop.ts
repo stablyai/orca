@@ -47,6 +47,14 @@ export class ProfileStateIdleWriterStop {
     clearTimeout(this.timer)
     this.timer = undefined
   }
+
+  close(
+    writer: ProfileStateWriteWorkerClient,
+    canStop: () => boolean,
+    onClosed: (revision: number) => void
+  ): Promise<void> | undefined {
+    return closeIdleProfileStateWriter(writer, canStop, onClosed)
+  }
 }
 
 export function closeIdleProfileStateWriter(
@@ -64,8 +72,8 @@ export function closeIdleProfileStateWriter(
   } catch {
     return undefined
   }
-  return writer
-    .close({ refreshLegacyDocuments: true })
-    .then(() => onClosed(revision))
-    .catch(() => {})
+  return writer.close({ compactOnClose: false }).then(
+    () => onClosed(revision),
+    () => onClosed(revision)
+  )
 }

@@ -3,6 +3,10 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { notifyEditorExternalFileChange } from '../autosave/editor-autosave'
@@ -20,6 +24,16 @@ const readFile = vi.hoisted(() =>
   }))
 )
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 vi.mock('@/lib/workspace/ownership/connection-context', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getConnectionIdForFile: () => undefined,
@@ -50,14 +64,16 @@ const OPENED = 'one\ntwo\n'
 const EXTERNAL = 'one\ntwo\nfrom another editor\n'
 const MINE = 'one\ntwo edited\n'
 
-const openTab = (worktreeId: string): string =>
-  useAppStore.getState().openFile({
+const openTab = async (worktreeId: string): Promise<string> => {
+  const id = await useAppStore.getState().openFile({
     filePath: PATH,
     relativePath: 'a.txt',
     worktreeId,
     language: 'plaintext',
     mode: 'edit'
   })
+  return id ?? ''
+}
 
 const stored = (id: string): OpenFile => {
   const found = useAppStore.getState().openFiles.find((file) => file.id === id)
@@ -91,6 +107,7 @@ function mountPanel(activeId: string) {
 describe('Keep My Edits on a dirty model', () => {
   let panel: ReturnType<typeof mountPanel>
   let a: string
+  let main: TabsDrawnFromMain
 
   const type = (id: string, text: string): void => {
     act(() => panel.result.current.onChange(stored(id), text))
@@ -147,11 +164,15 @@ describe('Keep My Edits on a dirty model', () => {
         ]
       }
     })
-    a = openTab('wt-1')
+    main = await drawTabsFromMain(useAppStore)
+    a = await openTab('wt-1')
     panel = mountPanel(a)
     await waitFor(() => expect(stored(a).lastKnownDiskSignature).toBeDefined())
   })
-  afterEach(() => cleanup())
+  afterEach(() => {
+    cleanup()
+    main.close()
+  })
 
   it('stays dirty after undoing back to the opened text, and goes clean at the disk text', async () => {
     type(a, MINE)
@@ -168,7 +189,7 @@ describe('Keep My Edits on a dirty model', () => {
   })
 
   it('moves the loaded text of every view of the shared model', async () => {
-    const b = openTab('wt-2')
+    const b = await openTab('wt-2')
     panel.rerender({ activeFileId: b })
     await waitFor(() => expect(panel.result.current.fileContents[b]?.content).toBe(OPENED))
     panel.rerender({ activeFileId: a })
@@ -238,8 +259,10 @@ describe('Keep My Edits on a dirty model', () => {
   })
 
   it('ignores a reload that started before the edits and finishes after Keep', async () => {
+    readFile.mockClear()
     const release = holdNextRead()
     act(() => reloadFromWatcher())
+    await waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
     type(a, MINE)
     await changeOnDiskAndKeep(a)
     disk.set(PATH, OPENED)

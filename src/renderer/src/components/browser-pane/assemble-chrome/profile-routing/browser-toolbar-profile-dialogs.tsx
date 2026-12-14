@@ -36,6 +36,10 @@ export function BrowserToolbarProfileDialogs({
   onCancelNewProfile
 }: BrowserToolbarProfileDialogsProps): React.JSX.Element {
   const t = useTranslate()
+  const profileNameLabel = t(
+    'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
+    'Profile name'
+  )
   return (
     <>
       <Dialog
@@ -59,7 +63,7 @@ export function BrowserToolbarProfileDialogs({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => onPendingSwitchChange(false)}>
+            <Button variant="ghost" size="sm" onClick={() => onPendingSwitchChange(false)}>
               {t('auto.components.browser.pane.BrowserToolbarMenu.429ef481f9', 'Cancel')}
             </Button>
             <Button size="sm" onClick={onConfirmSwitch}>
@@ -86,18 +90,16 @@ export function BrowserToolbarProfileDialogs({
             }}
           >
             <Input
+              aria-label={profileNameLabel}
               value={newProfileName}
               onChange={(e) => onNewProfileNameChange(e.target.value)}
-              placeholder={t(
-                'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
-                'Profile name'
-              )}
+              placeholder={profileNameLabel}
               autoFocus
               maxLength={50}
               className="mb-3"
             />
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={onCancelNewProfile}>
+              <Button type="button" variant="ghost" size="sm" onClick={onCancelNewProfile}>
                 {t('auto.components.browser.pane.BrowserToolbarMenu.429ef481f9', 'Cancel')}
               </Button>
               <Button

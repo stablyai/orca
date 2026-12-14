@@ -28,7 +28,7 @@ export function nativeChatActivityEdges(message: NativeChatMessage): NativeChatA
       ? BOTH_EDGES
       : { top: note.entries.some((entry) => entry.event === 'status'), bottom: false }
   }
-  return drawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
+  return nativeChatMessageDrawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
 }
 
 /** Cards drawn as one line; the other kinds are boxed cards. */
@@ -39,7 +39,7 @@ const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
   'toolAdded'
 ])
 
-function drawsOneLineRow(message: NativeChatMessage): boolean {
+export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): boolean {
   if (
     message.automationSaved ||
     message.automationRunNotStarted ||

@@ -1,5 +1,3 @@
-// Type-only, so the cycle back through workspace-cleanup-filter-model erases at build.
-import type { WorkspaceCleanupBrowseState } from './workspace-cleanup-browse-state'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
@@ -30,6 +28,8 @@ export type WorkspaceCleanupMergeEvidence = {
     number: number
     provider: Exclude<HostedReviewProvider, 'unsupported'>
     containsHead: boolean
+    /** Exact commit OID verified against the merged review when `containsHead` is true. */
+    headOid?: string
   }
   /** Closed (unmerged) review for the branch; used for dedicated bot cleanup when HEAD is pushed. */
   closedReview?: {
@@ -82,8 +82,6 @@ export type WorkspaceCleanupDismissal = {
 
 export type WorkspaceCleanupUIState = {
   dismissals: Record<string, WorkspaceCleanupDismissal>
-  // Optional for older hosts that publish dismissals only.
-  browse?: WorkspaceCleanupBrowseState
 }
 
 export type WorkspaceCleanupCandidate = {
@@ -196,8 +194,9 @@ export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceClean
   new Set(['dirty-files', 'unpushed-commits', 'unknown-base'])
 
 // Active deletion uses sidebar-style focus handoff; live agents require stop confirmation at deletion, so neither blocks bulk selection (STA-4686).
+// Bot-held rows stay individually removable, but bulk "Select all" never sweeps active, shared, or unverified bot workspaces.
 export const WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS: ReadonlySet<WorkspaceCleanupBlocker> =
-  new Set(['dismissed'])
+  new Set(['dismissed', 'bot-work-active', 'bot-workspace-shared', 'bot-storage-unverified'])
 
 export function canQueueWorkspaceCleanupCandidate(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers'>
@@ -220,7 +219,9 @@ export function needsWorkspaceCleanupRemovalApproval(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
 ): boolean {
   return (
-    shouldForceWorkspaceCleanupRemoval(candidate) || candidate.blockers.includes('ignored-files')
+    shouldForceWorkspaceCleanupRemoval(candidate) ||
+    candidate.blockers.includes('ignored-files') ||
+    candidate.blockers.includes('dirty-editor-buffer')
   )
 }
 

@@ -7,8 +7,12 @@
 export type WslWorktreeRepairBlockedRecord = {
   /** The worktree folder as the Git that wrote the record names it. */
   path: string
-  /** `other-repo`: the folder's `.git` points at another repository's record. */
-  reason: 'missing' | 'out-of-reach' | 'other-repo'
+  /**
+   * `missing`: nothing is at the path. `unreadable`: the folder or its `.git` couldn't be read
+   * (permissions, a drive error), so it may still exist. `other-repo`: the folder's `.git` points
+   * at another repository's record.
+   */
+  reason: 'missing' | 'unreadable' | 'out-of-reach' | 'other-repo'
 }
 
 export type WslWorktreeRepairResult =
@@ -41,6 +45,8 @@ export type WslMoveWorktreeRepairRequest = { distro: string; repoId: string }
 export type WslDriveProjectWorktreeRepairRequest = {
   projectId: string
   repoId: string
+  /** `windows` is allowed without WSL hosts, as its conversion is; defaults to `windows-git`. */
+  target?: 'windows-git' | 'windows'
 }
 
 /** Git 2.31 added `worktree repair`'s backlink inference, which a link from the other side needs. */

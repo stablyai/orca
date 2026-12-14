@@ -5,6 +5,7 @@ import type { DiffContent, FileContent } from '../../loading/editor-panel-conten
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
 import { isDirtyModelAwaitingRestamp } from '../../save/queue/editor-save-disk-precondition'
+import { appStoreActions } from '@/store/actions'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
 export function useEditorContentChangeHandler({
@@ -14,9 +15,9 @@ export function useEditorContentChangeHandler({
   fileContents: Record<string, FileContent>
   diffContents: Record<string, DiffContent>
 }): (file: OpenFile | null, content: string) => void {
-  const markFileDirty = useAppStore((s) => s.markFileDirty)
-  const setEditorDraft = useAppStore((s) => s.setEditorDraft)
-  const clearEditorDraft = useAppStore((s) => s.clearEditorDraft)
+  const markFileDirty = appStoreActions.markFileDirty
+  const setEditorDraft = appStoreActions.setEditorDraft
+  const clearEditorDraft = appStoreActions.clearEditorDraft
   const fileContentsRef = useRef(fileContents)
   const diffContentsRef = useRef(diffContents)
   useLayoutEffect(() => {

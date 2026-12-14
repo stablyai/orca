@@ -13,9 +13,15 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import type { PendingSessionSelection } from './pending-session-selection'
+import {
+  launchedSelection,
+  pendingSelectionHandle,
+  type PendingSessionSelection
+} from './pending-session-selection'
 import { useMobileSessionCloseActions } from './use-mobile-session-close-actions'
 import { useMobileSessionTabApplication } from './use-mobile-session-tab-application'
+import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TerminalRecord } from '../../terminal/session/inventory/mobile-terminal-records'
 
 let renderer: ReactTestRenderer | null = null
 
@@ -28,10 +34,14 @@ function terminalTab(id: string, handle: string, isActive: boolean): MobileSessi
   return { type: 'terminal', id, title: 'Terminal', terminal: handle, isActive }
 }
 
-function snapshot(version: number, tabs: MobileSessionTab[]): SessionTabsResult {
+function snapshot(
+  version: number,
+  tabs: MobileSessionTab[],
+  publicationEpoch = 'host-epoch'
+): SessionTabsResult {
   return mountFixture<SessionTabsResult>({
     worktree: 'wt-1',
-    publicationEpoch: 'host-epoch',
+    publicationEpoch,
     snapshotVersion: version,
     tabs
   })
@@ -50,6 +60,9 @@ function mountSession(pendingSelection: PendingSessionSelection | null) {
   })
   const state: { activeHandle: string | null } = { activeHandle: null }
   const pendingSelectionRef: { current: PendingSessionSelection | null } = { current: null }
+  const activeHandleRef: { current: string | null } = { current: null }
+  const sessionTabsRef: { current: MobileSessionTab[] } = { current: [] }
+  const terminalsRef: { current: TerminalRecord[] } = { current: [] }
   let model!: ReturnType<typeof useMobileSessionCloseActions> &
     ReturnType<typeof useMobileSessionTabApplication>
   function Harness() {
@@ -72,9 +85,9 @@ function mountSession(pendingSelection: PendingSessionSelection | null) {
       },
       setCreating: () => {},
       setSplitTerminalHandles: () => {},
-      sessionTabsRef: { current: [] },
-      terminalsRef: { current: [] },
-      activeHandleRef: { current: null },
+      sessionTabsRef,
+      terminalsRef,
+      activeHandleRef,
       activeSessionTabIdRef: { current: null },
       pendingSelectionRef,
       appliedSnapshotMarkerRef: { current: { epoch: null, version: 0 } },
@@ -113,7 +126,15 @@ function mountSession(pendingSelection: PendingSessionSelection | null) {
     model.applySessionTabs(snapshot(1, [terminalTab('tab-1', 'pty-1', true)]))
   })
   pendingSelectionRef.current = pendingSelection
-  return { model, state, reply: (response: RpcResponse) => replyToClose(response) }
+  return {
+    model,
+    state,
+    pendingSelectionRef,
+    activeHandleRef,
+    sessionTabsRef,
+    terminalsRef,
+    reply: (response: RpcResponse) => replyToClose(response)
+  }
 }
 
 // The host can publish the empty strip before it answers the close (#48612).
@@ -167,14 +188,17 @@ it('clears the rebound handle after the last terminal closes', async () => {
   expect(state.activeHandle).toBeNull()
 })
 
-it('preserves another active terminal when the rebound tab closes', async () => {
-  const { model, state, reply } = mountSession(null)
+it('preserves a created terminal when the rebound tab closes', async () => {
+  const { model, state, pendingSelectionRef, activeHandleRef, reply } = mountSession(null)
   const closing = model.handleCloseSessionTab(terminalTab('tab-1', 'pty-1', true))
 
   act(() => {
     model.applySessionTabs(snapshot(2, [terminalTab('tab-1', 'pty-2', true)]))
-    model.applySessionTabs(snapshot(3, [terminalTab('tab-2', 'pty-3', true)]))
-    model.applySessionTabs(snapshot(4, []))
+  })
+  activeHandleRef.current = state.activeHandle = 'pty-3'
+  pendingSelectionRef.current = { kind: 'terminal', handle: 'pty-3', tabId: 'tab-2' }
+  act(() => {
+    model.applySessionTabs(snapshot(3, []))
   })
   await act(async () => {
     reply({ id: '1', ok: true, result: { closed: true } })
@@ -203,6 +227,84 @@ it('clears a handle rebound before closing from a stale tab snapshot', async () 
   })
 
   expect(state.activeHandle).toBeNull()
+})
+
+it('shows the empty session when the last terminal exits on the host', () => {
+  const { model, state } = mountSession(null)
+
+  act(() => {
+    model.applySessionTabs(snapshot(2, []))
+  })
+
+  expect(state.activeHandle).toBeNull()
+})
+
+// Older hosts without placeholder settling deliver unpublished frames; they cannot prove the terminal exited (#11637).
+it.each<PendingSessionSelection | null>([
+  null,
+  { kind: 'terminal', handle: 'pty-1', tabId: 'tab-1' }
+])('keeps the terminal when an unpublished placeholder strip is empty (pick %o)', (pick) => {
+  const { model, state, pendingSelectionRef } = mountSession(pick)
+
+  act(() => {
+    model.applySessionTabs(snapshot(2, [], UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH))
+  })
+
+  expect(state.activeHandle).toBe('pty-1')
+  expect(pendingSelectionHandle(pendingSelectionRef.current)).toBe(pendingSelectionHandle(pick))
+})
+
+it('shows the empty session when a terminal the phone just picked exits on the host', () => {
+  const { model, state } = mountSession({ kind: 'terminal', handle: 'pty-1', tabId: 'tab-1' })
+
+  act(() => {
+    model.applySessionTabs(snapshot(2, []))
+  })
+
+  expect(state.activeHandle).toBeNull()
+})
+
+it('keeps a created terminal when an empty snapshot beats its tab', () => {
+  const { model, state, pendingSelectionRef, activeHandleRef } = mountSession(null)
+  act(() => {
+    model.applySessionTabs(snapshot(2, []))
+  })
+
+  activeHandleRef.current = state.activeHandle = 'pty-2'
+  pendingSelectionRef.current = { kind: 'terminal', handle: 'pty-2', tabId: 'tab-2' }
+  act(() => {
+    model.applySessionTabs(snapshot(3, []))
+  })
+
+  expect(state.activeHandle).toBe('pty-2')
+})
+
+it('keeps a created terminal when an empty snapshot beats its placed tab', () => {
+  const session = mountSession(null)
+  act(() => {
+    session.model.applySessionTabs(snapshot(2, []))
+  })
+
+  // Grouped-placement creates place the tab and terminal record before the host lists them.
+  session.sessionTabsRef.current = [terminalTab('tab-2', 'pty-2', true)]
+  session.terminalsRef.current = [{ handle: 'pty-2', title: 'Terminal', isActive: true }]
+  session.activeHandleRef.current = session.state.activeHandle = 'pty-2'
+  session.pendingSelectionRef.current = { kind: 'terminal', handle: 'pty-2', tabId: 'tab-2' }
+  act(() => {
+    session.model.applySessionTabs(snapshot(3, []))
+  })
+
+  expect(session.state.activeHandle).toBe('pty-2')
+})
+
+it('keeps the terminal while a launch waits for its tab', () => {
+  const { model, state } = mountSession(launchedSelection('launch-1', {}, null))
+
+  act(() => {
+    model.applySessionTabs(snapshot(2, []))
+  })
+
+  expect(state.activeHandle).toBe('pty-1')
 })
 
 function mountChatRenameSession(options: {

@@ -1,27 +1,70 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import type * as BotHomeOpenModule from '@/lib/bot-home-open'
+import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
-const mocks = vi.hoisted(() => ({
-  rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
-  error: vi.fn(),
-  revealHome: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const openBotWorkspacePromises: Promise<boolean>[] = []
+  return {
+    rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
+    error: vi.fn(),
+    revealHome: vi.fn(),
+    openSharedBotChat: vi.fn(),
+    openBotWorkspacePromises
+  }
+})
+
+vi.mock('@/lib/bot-home-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotHomeOpenModule>()
+  return {
+    ...actual,
+    openBotWorkspace: (...args: Parameters<typeof actual.openBotWorkspace>) => {
+      const opening = actual.openBotWorkspace(...args)
+      mocks.openBotWorkspacePromises.push(opening)
+      return opening
+    }
+  }
+})
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (host: unknown, method: string, params?: unknown) =>
-    mocks.rpc(host, method, params)
+    mocks.rpc(host, method, params),
+  callRuntimeRpcResponse: async (host: unknown, method: string, params?: unknown) => ({
+    id: 'rpc-1',
+    ok: true as const,
+    result: await mocks.rpc(host, method, params)
+  })
 }))
+vi.mock('@/lib/agent-session/open/shared-bot-chat-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof SharedBotChatOpenModule>()
+  return {
+    ...actual,
+    openSharedBotChat: (...args: Parameters<typeof actual.openSharedBotChat>) => {
+      mocks.openSharedBotChat(...args)
+      return actual.openSharedBotChat(...args)
+    }
+  }
+})
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('./BotHoverNeedsYou', () => ({ revealBotHome: mocks.revealHome }))
 
 import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
-import { openBotHomeTab } from '@/lib/bot-catalog'
+import { activeTabOf } from './bot-palette-open-focus'
+import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { registerNativeChatComposerReclaim } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 
 const HOME_ID = 'bot-home-1'
 const HOME_KEY = `folder:${HOME_ID}`
+const OTHER_HOME_ID = 'bot-home-2'
+const OTHER_HOME_KEY = `folder:${OTHER_HOME_ID}`
 
 const BOT: Bot = {
   id: 'bot-1',
@@ -40,6 +83,15 @@ const BOT: Bot = {
   linear: null,
   github: null,
   chatSessionId: 'home-chat'
+}
+
+const OTHER_BOT: Bot = {
+  ...BOT,
+  id: 'bot-2',
+  name: 'Beta',
+  folder: 'beta',
+  folderWorkspaceId: OTHER_HOME_ID,
+  chatSessionId: 'beta-home-chat'
 }
 
 function seedHomeWorkspace(): void {
@@ -66,12 +118,187 @@ beforeEach(() => {
   mocks.rpc.mockReset()
   mocks.error.mockReset()
   mocks.revealHome.mockReset()
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  mocks.openSharedBotChat.mockReset()
+  mocks.openBotWorkspacePromises.length = 0
+  clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
   seedHomeWorkspace()
 })
 
-describe('bot sidebar Home open', () => {
-  it('selects the Home chat over a stale thread tab and waits before revealing Home panel', async () => {
+afterEach(() => {
+  endSharedBotPendingOpen()
+  clearRuntimeCompatibilityCache()
+})
+
+describe('bot sidebar and workspace open', () => {
+  it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
+    mocks.rpc.mockImplementation(async () => ({}))
+    useAppStore.setState({
+      folderWorkspaces: [
+        ...useAppStore.getState().folderWorkspaces,
+        makeFolderWorkspace({
+          id: OTHER_HOME_ID,
+          name: 'Beta',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/beta'
+        })
+      ],
+      activeWorktreeId: HOME_KEY,
+      activeView: 'terminal'
+    })
+    const homeTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      label: 'Home',
+      activate: false
+    })
+    const threadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'slack-thread',
+      label: 'Slack thread',
+      activate: true
+    })
+    const betaTab = useAppStore.getState().createUnifiedTab(OTHER_HOME_KEY, 'agent-session', {
+      entityId: 'beta-home-chat',
+      label: 'Beta Home',
+      activate: true
+    })
+
+    const homeReclaim = vi.fn()
+    const threadReclaim = vi.fn()
+    const unregisterHome = registerNativeChatComposerReclaim(homeTab.id, homeReclaim, null)
+    const unregisterThread = registerNativeChatComposerReclaim(threadTab.id, threadReclaim, null)
+    try {
+      const priorThreadIntent = watchChatOpenIntent('local\0folder:bot-home-1\0old-thread')
+      const onBetaOpened = vi.fn()
+      openBotFromSidebar(OTHER_BOT, onBetaOpened)
+      expect(priorThreadIntent.moved()).toBe(true)
+      expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+      expect(useAppStore.getState().getActiveTab(OTHER_HOME_KEY)?.id).toBe(betaTab.id)
+      await vi.waitFor(() => expect(onBetaOpened).toHaveBeenCalledOnce())
+
+      const onAlphaOpened = vi.fn()
+      openBotFromSidebar(BOT, onAlphaOpened)
+      expect(useAppStore.getState().activeWorktreeId).toBe(HOME_KEY)
+      expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
+      expect(threadReclaim).toHaveBeenCalledOnce()
+      expect(homeReclaim).not.toHaveBeenCalled()
+      await vi.waitFor(() => expect(onAlphaOpened).toHaveBeenCalledOnce())
+      expect(mocks.rpc).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'bots.chat.open',
+        expect.anything()
+      )
+    } finally {
+      unregisterHome()
+      unregisterThread()
+    }
+  })
+
+  it('targets the restored non-Home chat tab in Cmd+J even without or alongside terminal tabs', async () => {
+    useAppStore.setState({
+      folderWorkspaces: [
+        ...useAppStore.getState().folderWorkspaces,
+        makeFolderWorkspace({
+          id: OTHER_HOME_ID,
+          name: 'Beta',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/beta'
+        })
+      ],
+      activeWorktreeId: OTHER_HOME_KEY,
+      activeView: 'terminal'
+    })
+    useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      label: 'Home',
+      activate: false
+    })
+    const threadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'slack-thread',
+      label: 'Slack thread',
+      activate: true
+    })
+
+    await expect(openBotWorkspace(BOT)).resolves.toBe(true)
+    expect(activeTabOf(HOME_KEY)).toBe(threadTab.id)
+
+    // Even when the bot workspace also has a remembered terminal tab id, Cmd+J must target the active unified chat tab.
+    useAppStore.setState((state) => ({
+      activeTabIdByWorktree: {
+        ...state.activeTabIdByWorktree,
+        [HOME_KEY]: 'terminal-entity-1'
+      }
+    }))
+    expect(activeTabOf(HOME_KEY)).toBe(threadTab.id)
+  })
+
+  it('falls back to Home when the previously active non-Home chat no longer exists', async () => {
+    mocks.rpc.mockImplementation(async () => ({}))
+    useAppStore.setState({
+      folderWorkspaces: [
+        ...useAppStore.getState().folderWorkspaces,
+        makeFolderWorkspace({
+          id: OTHER_HOME_ID,
+          name: 'Beta',
+          projectGroupId: 'bots',
+          folderPath: '/tmp/beta'
+        })
+      ],
+      activeWorktreeId: OTHER_HOME_KEY,
+      activeView: 'terminal'
+    })
+    const homeTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      label: 'Home',
+      activate: false
+    })
+    const goneThreadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'gone-thread',
+      label: 'Gone thread',
+      activate: true
+    })
+    // Simulate the chat tab disappearing while away, leaving a stale activeTabId in the group.
+    useAppStore.setState((state) => ({
+      unifiedTabsByWorktree: {
+        ...state.unifiedTabsByWorktree,
+        [HOME_KEY]: (state.unifiedTabsByWorktree[HOME_KEY] ?? []).filter(
+          (tab) => tab.id !== goneThreadTab.id
+        )
+      }
+    }))
+
+    await expect(openBotWorkspace(BOT)).resolves.toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(HOME_KEY)
+    expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(homeTab.id)
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'bots.chat.open',
+      expect.anything()
+    )
+  })
+
+  it('reveals the Home panel while keeping the bot’s open non-Home chat', async () => {
+    useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+    useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      label: 'Home',
+      activate: false
+    })
+    const threadTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'slack-thread',
+      label: 'Slack thread',
+      activate: true
+    })
+
+    const onOpened = vi.fn()
+    openBotHomePanelFromSidebar(BOT, onOpened)
+    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+
+    expect(mocks.revealHome).toHaveBeenCalledOnce()
+    expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
+  })
+
+  it('explicit Home open selects Home over a thread tab and sends caller-only local activation', async () => {
     const openChat = Promise.withResolvers<{ sessionId: string }>()
     mocks.rpc.mockImplementation(async (_host, method) => {
       if (method === 'bots.chat.open') {
@@ -96,22 +323,17 @@ describe('bot sidebar Home open', () => {
     })
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
 
-    const onOpened = vi.fn()
-    openBotHomePanelFromSidebar(BOT, onOpened)
-
-    await flushMicrotasks()
-    expect(onOpened).not.toHaveBeenCalled()
-    expect(mocks.revealHome).not.toHaveBeenCalled()
+    const opening = openBotHomeTab(BOT)
+    expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(homeTab.id)
 
     openChat.resolve({ sessionId: 'home-chat' })
-    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+    await expect(opening).resolves.toBe(true)
 
-    expect(mocks.revealHome).toHaveBeenCalledOnce()
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(homeTab.id)
     expect(mocks.rpc).toHaveBeenCalledWith({ kind: 'local' }, 'session.tabs.activate', {
       worktree: `id:${HOME_KEY}`,
       tabId: 'agent-session:home-chat',
-      navigation: 'clients'
+      navigation: 'caller'
     })
   })
 
@@ -263,8 +485,7 @@ describe('bot sidebar Home open', () => {
       activate: true
     })
 
-    const onOpened = vi.fn()
-    openBotHomePanelFromSidebar(newBot, onOpened)
+    const opening = openBotHomeTab(newBot)
 
     await vi.waitFor(() =>
       expect(mocks.rpc).toHaveBeenCalledWith({ kind: 'local' }, 'session.tabs.activate', {
@@ -280,12 +501,11 @@ describe('bot sidebar Home open', () => {
     })
 
     hostActivate.resolve({})
-    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
-    expect(mocks.revealHome).toHaveBeenCalledOnce()
+    await expect(opening).resolves.toBe(true)
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.entityId).toBe('created-home-chat')
   })
 
-  it('switches to the bot workspace and cached Home tab immediately while bots.chat.open is slow, and yields to a newer tab pick', async () => {
+  it('switches to the bot workspace and cached Home tab immediately on explicit Home open, and yields to a newer tab pick', async () => {
     const openChat = Promise.withResolvers<{ sessionId: string }>()
     mocks.rpc.mockImplementation(async (_host, method) => {
       if (method === 'bots.chat.open') {
@@ -321,20 +541,168 @@ describe('bot sidebar Home open', () => {
       activate: true
     })
 
-    const onOpened = vi.fn()
-    openBotFromSidebar(BOT, onOpened)
+    const opening = openBotHomeTab(BOT)
 
     // Page and known Home tab switch synchronously without waiting on bots.chat.open.
     expect(useAppStore.getState().activeWorktreeId).toBe(HOME_KEY)
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(homeTab.id)
-    expect(onOpened).not.toHaveBeenCalled()
 
     // Picking another tab while bots.chat.open is still pending must not be overwritten.
     useAppStore.getState().activateTab(threadTab.id, { worktreeId: HOME_KEY })
     openChat.resolve({ sessionId: 'home-chat' })
-    await flushMicrotasks()
+    await expect(opening).resolves.toBe(false)
 
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
-    expect(onOpened).not.toHaveBeenCalled()
+  })
+
+  it('reopens the owning window’s last chat instead of jumping to a popped-out Home tab window', async () => {
+    const select = vi.fn().mockResolvedValue(true)
+    const openBot = vi.fn().mockResolvedValue(true)
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      useAppStore.setState({
+        folderWorkspaces: [
+          ...useAppStore.getState().folderWorkspaces,
+          makeFolderWorkspace({
+            id: OTHER_HOME_ID,
+            name: 'Beta',
+            projectGroupId: 'bots',
+            folderPath: '/tmp/beta'
+          })
+        ],
+        activeWorktreeId: OTHER_HOME_KEY,
+        activeView: 'terminal'
+      })
+      const homeTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+        entityId: 'home-chat',
+        label: 'Home',
+        activate: true
+      })
+      const threadTab = useAppStore.getState().createUnifiedTabInSplit(
+        HOME_KEY,
+        'agent-session',
+        { sourceGroupId: homeTab.groupId, splitDirection: 'right' },
+        {
+          entityId: 'slack-thread',
+          label: 'Slack thread',
+          activate: true
+        }
+      )
+      expect(threadTab).not.toBeNull()
+      // Leave activeGroupId pointing at the popped-out Home group to ensure local tab selection still wins.
+      useAppStore.getState().focusGroup(HOME_KEY, homeTab.groupId)
+      setWindowOwnershipSnapshot(
+        {
+          claims: [
+            {
+              windowKey: 'tab-win-1',
+              windowNumber: 2,
+              claims: [
+                {
+                  kind: 'group',
+                  hostId: 'local',
+                  workspaceKey: HOME_KEY,
+                  groupId: homeTab.groupId
+                }
+              ]
+            }
+          ],
+          ownerByWorkspace: {},
+          splitByWorkspace: {
+            [workspaceIdentityOf('local', HOME_KEY)]: [
+              {
+                windowKey: 'tab-win-1',
+                tabIds: [homeTab.id],
+                agentSessionIds: ['home-chat']
+              }
+            ]
+          }
+        },
+        { hydrated: true }
+      )
+
+      const onOpened = vi.fn()
+      openBotFromSidebar(BOT, onOpened)
+      await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+
+      expect(useAppStore.getState().activeWorktreeId).toBe(HOME_KEY)
+      expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab!.id)
+      expect(openBot).not.toHaveBeenCalled()
+      expect(select).not.toHaveBeenCalled()
+      expect(mocks.rpc).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'bots.chat.open',
+        expect.anything()
+      )
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
+
+  it('routes collapsed avatar and Cmd+J bot workspace opens to a popped-out bot window without forcing Home', async () => {
+    const select = vi.fn().mockResolvedValue(true)
+    const openBot = vi.fn().mockResolvedValue(true)
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      useAppStore.setState({
+        folderWorkspaces: [
+          ...useAppStore.getState().folderWorkspaces,
+          makeFolderWorkspace({
+            id: OTHER_HOME_ID,
+            name: 'Beta',
+            projectGroupId: 'bots',
+            folderPath: '/tmp/beta'
+          })
+        ],
+        activeWorktreeId: OTHER_HOME_KEY,
+        activeView: 'terminal'
+      })
+      setWindowOwnershipSnapshot(
+        {
+          claims: [
+            {
+              windowKey: 'bot-win-1',
+              windowNumber: 2,
+              claims: [
+                {
+                  kind: 'bot',
+                  hostId: 'local',
+                  homeWorkspaceKey: HOME_KEY,
+                  botId: BOT.id
+                }
+              ]
+            }
+          ],
+          ownerByWorkspace: {
+            [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1'
+          }
+        },
+        { hydrated: true }
+      )
+
+      await expect(openBotWorkspace(BOT)).resolves.toBe(true)
+
+      expect(select).toHaveBeenCalledExactlyOnceWith(
+        { hostId: 'local', workspaceKey: HOME_KEY },
+        { focus: true }
+      )
+      expect(openBot).not.toHaveBeenCalled()
+      expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+      expect(mocks.rpc).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'bots.chat.open',
+        expect.anything()
+      )
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
   })
 })
