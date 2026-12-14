@@ -5340,6 +5340,7 @@
       "allow": "Allow",
       "deny": "Deny",
       "allowForSession": "Allow for this session",
+      "alwaysAllow": "Always allow",
       "stop": "Stop",
       "yes": "Yes",
       "no": "No",

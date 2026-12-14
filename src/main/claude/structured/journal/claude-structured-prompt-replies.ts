@@ -16,9 +16,16 @@ import {
   type ClaudePromptReply
 } from '../permissions/claude-prompt-registry'
 import { decodeQuestionOptionId } from '../../../../shared/agent-session/requests/prompts/question-option-id'
+import { claudeSavedPermissionSummary } from '../permissions/claude-saved-permissions'
 
 /** Keep `cancel` for older cards; it now means dismissal. */
-export const CLAUDE_APPROVAL_DECISIONS = ['allow', 'allowForSession', 'deny', 'cancel'] as const
+export const CLAUDE_APPROVAL_DECISIONS = [
+  'allow',
+  'allowForSession',
+  'allowAlways',
+  'deny',
+  'cancel'
+] as const
 export type ClaudeApprovalDecision = (typeof CLAUDE_APPROVAL_DECISIONS)[number]
 
 function isClaudeMcpElicitationItemId(sessionId: string, itemId: string): boolean {
@@ -124,6 +131,18 @@ function approvalResponse(
     throw new Error(`${optionId} is not a Claude approval decision`)
   }
   const decision = optionId
+  if (decision === 'allowAlways') {
+    // Only offered when Claude suggested a rule it can save; Claude writes it to that file itself.
+    if (prompt.subject?.kind === 'plan' || !claudeSavedPermissionSummary(prompt.suggestions)) {
+      throw new Error(`Claude prompt ${prompt.promptKey} has no rule to save`)
+    }
+    return {
+      behavior: 'allow',
+      updatedInput: prompt.input,
+      updatedPermissions: prompt.suggestions,
+      toolUseID: prompt.toolUseId
+    }
+  }
   if (decision === 'allow' || decision === 'allowForSession') {
     return {
       behavior: 'allow',

@@ -24024,6 +24024,7 @@
           "deniedUnnamed": "<tool>{{tool}}</tool> aracına izin verilmedi"
         },
         "allowForSession": "Bu oturum için izin ver",
+        "alwaysAllow": "Her zaman izin ver",
         "stop": "Durdur",
         "yes": "Evet",
         "no": "Hayır",
