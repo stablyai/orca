@@ -45,4 +45,9 @@ it("a failed root's error rides the pane's Idle once when another root ends last
   expect(state.takeTurnError('c')).toEqual(quota)
   // Once its own Idle carried it, a later clean root's Idle never repeats it.
   expect(state.takeTurnError('d')).toBeUndefined()
+  // A pane Idle that carried one failure retires every other pending one too.
+  state.turnErrorBySessionID.set('e', { sent: false, fields: quota })
+  state.turnErrorBySessionID.set('f', { sent: false, fields: quota })
+  expect(state.takeTurnError('f')).toEqual(quota)
+  expect(state.takeTurnError('g')).toBeUndefined()
 })
