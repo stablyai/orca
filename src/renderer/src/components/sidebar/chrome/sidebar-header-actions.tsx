@@ -7,6 +7,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import {
+  openProjectWindowCreateComposer,
+  openWorkspaceWindowCreateComposer
+} from '@/lib/workspace/creation/project-window-create-target'
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
@@ -55,9 +59,13 @@ function AddProjectButton({
 }
 
 function NewWorkspaceButton({
-  preserveWorkspaceBoardOpen
+  preserveWorkspaceBoardOpen,
+  projectScoped = false,
+  windowScoped = false
 }: {
   preserveWorkspaceBoardOpen: boolean
+  projectScoped?: boolean
+  windowScoped?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((s) => s.keybindings)
@@ -66,8 +74,14 @@ function NewWorkspaceButton({
   const label = t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
 
   const handleCreateWorkspace = useCallback(() => {
+    if (projectScoped && openProjectWindowCreateComposer('sidebar')) {
+      return
+    }
+    if (windowScoped && openWorkspaceWindowCreateComposer('sidebar')) {
+      return
+    }
     openWorkspaceCreationComposerWithTourHandoff()
-  }, [])
+  }, [projectScoped, windowScoped])
 
   return (
     <Tooltip>
@@ -98,6 +112,8 @@ export function SidebarHeaderActions({
   agentsViewActive = false,
   inboxShowing = false,
   activityOptionsTarget,
+  projectScoped = false,
+  windowScoped = false,
   activityBell
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
@@ -105,9 +121,12 @@ export function SidebarHeaderActions({
   /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  projectScoped?: boolean
+  windowScoped?: boolean
   /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
   activityBell?: React.ReactNode
 }): React.JSX.Element {
+  const hideAddProject = projectScoped || windowScoped
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
@@ -153,7 +172,7 @@ export function SidebarHeaderActions({
       {inboxShowing ? null : (
         <>
           {/* The activity view lists agents, not projects. */}
-          {agentsViewActive ? null : (
+          {hideAddProject || agentsViewActive ? null : (
             <div
               className={cn(
                 'flex shrink-0 items-center',
@@ -168,7 +187,11 @@ export function SidebarHeaderActions({
             </div>
           )}
           {activityBell}
-          <NewWorkspaceButton preserveWorkspaceBoardOpen />
+          <NewWorkspaceButton
+            preserveWorkspaceBoardOpen
+            projectScoped={projectScoped}
+            windowScoped={windowScoped}
+          />
         </>
       )}
     </div>

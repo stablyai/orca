@@ -28,27 +28,50 @@ function sessionKey(environmentId: string, worktreeId: string): string {
   return `${environmentId}\u0000${worktreeId}`
 }
 
+// A null entry means the surface exists but has no ready mirrored handle.
+type TerminalSurfaceIndex = Map<
+  string,
+  Map<string | null, RuntimeMobileSessionTerminalClientTab | null>
+>
+
+function indexTerminalSurfacesByHostTab(
+  snapshot: RuntimeMobileSessionTabsResult
+): TerminalSurfaceIndex {
+  const surfacesByHostTab: TerminalSurfaceIndex = new Map()
+  const add = (hostTabId: string, tab: RuntimeMobileSessionTerminalClientTab): void => {
+    let byLeaf = surfacesByHostTab.get(hostTabId)
+    if (!byLeaf) {
+      byLeaf = new Map()
+      surfacesByHostTab.set(hostTabId, byLeaf)
+    }
+    const ready = tab.parentTabId === hostTabId && tab.status === 'ready' ? tab : null
+    // Subscribers without a leaf prefer the first active ready surface, then the first ready one.
+    for (const key of [null, tab.leafId]) {
+      const current = byLeaf.get(key)
+      if (current === undefined || (ready && (!current || (ready.isActive && !current.isActive)))) {
+        byLeaf.set(key, ready)
+      }
+    }
+  }
+  for (const tab of snapshot.tabs) {
+    if (tab.type !== 'terminal') {
+      continue
+    }
+    add(tab.id, tab)
+    if (tab.parentTabId && tab.parentTabId !== tab.id) {
+      add(tab.parentTabId, tab)
+    }
+  }
+  return surfacesByHostTab
+}
+
 function resolveSubscriberUpdate(
-  snapshot: RuntimeMobileSessionTabsResult,
+  surfacesByHostTab: TerminalSurfaceIndex,
   subscriber: TerminalHandleSubscriber
 ): WebSessionTerminalHandleUpdate {
-  const surfaces = snapshot.tabs.filter(
-    (tab): tab is RuntimeMobileSessionTerminalClientTab =>
-      tab.type === 'terminal' &&
-      (tab.parentTabId === subscriber.hostTabId || tab.id === subscriber.hostTabId) &&
-      (!subscriber.leafId || tab.leafId === subscriber.leafId)
-  )
-  if (surfaces.length === 0) {
-    return { surfacePresent: false, terminalHandle: null }
-  }
-  const mirroredSurfaces = surfaces.filter(
-    (surface) => surface.parentTabId === subscriber.hostTabId
-  )
-  const readySurface =
-    mirroredSurfaces.find((surface) => surface.status === 'ready' && surface.isActive) ??
-    mirroredSurfaces.find((surface) => surface.status === 'ready')
+  const readySurface = surfacesByHostTab.get(subscriber.hostTabId)?.get(subscriber.leafId || null)
   return {
-    surfacePresent: true,
+    surfacePresent: readySurface !== undefined,
     terminalHandle: readySurface?.terminal ?? null,
     ...(readySurface?.incarnationId ? { incarnationId: readySurface.incarnationId } : {})
   }
@@ -105,9 +128,13 @@ export function queueAcceptedWebSessionTerminalSnapshot(
     }
     pendingSnapshotBySession.delete(key)
     const currentSubscribers = subscribersBySession.get(key)
+    if (!currentSubscribers) {
+      return
+    }
+    const surfacesByHostTab = indexTerminalSurfacesByHostTab(pendingSnapshot.snapshot)
     for (const subscriber of pendingSnapshot.eligibleSubscribers) {
-      if (currentSubscribers?.has(subscriber)) {
-        subscriber.listener(resolveSubscriberUpdate(pendingSnapshot.snapshot, subscriber))
+      if (currentSubscribers.has(subscriber)) {
+        subscriber.listener(resolveSubscriberUpdate(surfacesByHostTab, subscriber))
       }
     }
   })

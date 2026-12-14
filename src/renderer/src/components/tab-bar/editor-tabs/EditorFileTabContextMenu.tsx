@@ -139,7 +139,7 @@ export function EditorFileTabContextMenu({
         }}
       />
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
+      <ContextMenuItem onSelect={onClose}>
         <X className="size-3.5" />
         {t('auto.components.tab.bar.EditorFileTabContextMenu.1ba8492c5b', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
