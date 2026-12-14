@@ -54,23 +54,17 @@ import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
 ): StructuredMobileSession {
-  const { client, connected, sessionId, enabled, onSendError, hostSupport, onCommandsChanged } =
-    args
+  const { agent, client, pairedHostClient: paired, connected, sessionId, enabled } = args
+  const { sourceIdentity = '', onSendError, hostSupport, onCommandsChanged } = args
   const queueCapable = hostSupport?.queuedMessages === true
-  const queueFollowUps = useQueueFollowUps(
-    client,
-    connected && enabled,
-    sessionId,
-    args.pairedHostClient,
-    enabled
-  )
-  const sessionKey = structuredChatTranscriptIdentity(args.sourceIdentity ?? '', sessionId)
+  const queueFollowUps = useQueueFollowUps(client, connected && enabled, sessionId, paired, enabled)
+  const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, sessionId)
   const statusFeedEnabled = enabled && connected && hostSupport?.statusFeed === true
   const { effectiveAgent, stagedTargetSelection, hostStopping } =
     useMobileStructuredSessionHostContext({
       ...args,
       enabled: statusFeedEnabled,
-      fallbackAgent: args.agent
+      fallbackAgent: agent
     })
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
@@ -80,8 +74,7 @@ export function useMobileStructuredAgentSession(
   const agentName = effectiveAgent
     ? (tuiAgentDisplayName(effectiveAgent) ?? effectiveAgent)
     : undefined
-  const mutate = useMobileStructuredAgentMutate({ ...common, ...(agentName ? { agentName } : {}) })
-
+  const mutate = useMobileStructuredAgentMutate({ ...common, ...(agentName && { agentName }) })
   const turnId = runningStructuredAgentSessionTurnId(state)
   const options = useMobileStructuredAgentOptions({
     ...common,
@@ -136,6 +129,13 @@ export function useMobileStructuredAgentSession(
     connected,
     mutate
   })
+  const harnessSwitchBase = useMobileStructuredHarnessSwitch({
+    ...args,
+    sessionKey,
+    activeAgent: effectiveAgent,
+    stagedTargetSelection,
+    mutate
+  })
   const stopPress = useMobileStructuredStopPress(sessionKey)
   const { canStop, sendsOut } = useMobileStructuredStopOffer({
     sessionKey,
@@ -152,7 +152,8 @@ export function useMobileStructuredAgentSession(
     stopPressed: stopPress.pressed,
     queueCapable,
     queueFollowUps: queueFollowUps || options.steering === 'queue',
-    queueSendsNext
+    queueSendsNext,
+    switchesAgent: Boolean(harnessSwitchBase.pickedTargetSelection)
   })
   const goal = useMobileStructuredThreadGoal(args, state, {
     sessionKey,
@@ -164,13 +165,6 @@ export function useMobileStructuredAgentSession(
     commands: useMobileStructuredCommandController(options)
   })
   const mcp = useMobileStructuredMcpPanel(args, sessionKey, goal.commands)
-  const harnessSwitchBase = useMobileStructuredHarnessSwitch({
-    ...common,
-    draftScopeKey: args.composerScopeKey,
-    activeAgent: effectiveAgent,
-    stagedTargetSelection,
-    mutate
-  })
   const sendWithOutcomeUngated = useMobileStructuredSendWithOutcome({
     ...common,
     ...sends,
@@ -186,15 +180,10 @@ export function useMobileStructuredAgentSession(
     sessionCommands: args.sessionCommands,
     queueSendsNext,
     sendSelection: options.sendSelection,
-    targetSelection: harnessSwitchBase.targetSelection
+    targetSelection: harnessSwitchBase.targetSelection,
+    preserveHostStagedTarget:
+      hostSupport?.stagedTargetSelection === true && harnessSwitchBase.targetSelection === undefined
   })
-  const commandRefusalCauses = useMemo(
-    () => ({
-      working: turnId !== null || queueSendsNext,
-      prompt: approvalPrompt !== null || questionPrompt !== null
-    }),
-    [approvalPrompt, questionPrompt, queueSendsNext, turnId]
-  )
   const rewindState = useMobileStructuredAgentRewind({
     ...args,
     state,
@@ -216,10 +205,7 @@ export function useMobileStructuredAgentSession(
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
     composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
-  const usageLimit = useMobileNativeChatUsageLimit(args, state, {
-    busy: isWorking || queueSendsNext || sendsOut.sending(),
-    send: rewindState.sendWithOutcome
-  })
+  const busy = isWorking || queueSendsNext
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
     ...queuedMessageControlHostFlags(hostSupport),
@@ -230,7 +216,7 @@ export function useMobileStructuredAgentSession(
     journalItems: state.items,
     transcriptShown: messages.length > 0,
     queueCurrent: state.status !== 'loading' && savedAt === null,
-    batchWorking: isWorking || queueSendsNext || sendsOut.sending(),
+    batchWorking: busy || sendsOut.sending(),
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
@@ -241,13 +227,6 @@ export function useMobileStructuredAgentSession(
     enabled: enabled && connected,
     mutate
   })
-  const harnessSwitch = useMemo(
-    () => ({
-      ...harnessSwitchBase,
-      queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
-    }),
-    [harnessSwitchBase, queued.cards]
-  )
   const requestCancel = useMobileStructuredRequestCancel(common)
 
   return {
@@ -262,7 +241,6 @@ export function useMobileStructuredAgentSession(
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
       status: state.status,
-      // A stored copy can't answer "is this ask still open?" until a live frame confirms it.
       transcriptLoading: state.status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state),
       clearing,
@@ -272,7 +250,7 @@ export function useMobileStructuredAgentSession(
       loadEarlier: sessionState.loadEarlier,
       savedAt
     },
-    isWorking: isWorking || queueSendsNext,
+    isWorking: busy,
     canStop,
     sendFollowUp: turnIndicator.sendFollowUp ?? null,
     turnId,
@@ -289,18 +267,33 @@ export function useMobileStructuredAgentSession(
     question: projectStructuredQuestion(questionPrompt),
     ...promptResponses,
     queued,
-    commandRefusalCauses,
+    commandRefusalCauses: useMemo(
+      () => ({
+        working: turnId !== null || queueSendsNext,
+        prompt: approvalPrompt !== null || questionPrompt !== null
+      }),
+      [approvalPrompt, questionPrompt, queueSendsNext, turnId]
+    ),
     backgroundTasks,
     interruptedContinue: useMobileStructuredInterruptedContinue(
       { client, sessionId, sessionKey, hostSupport, ...state },
-      isWorking || queueSendsNext
+      busy
     ),
     threadGoal: goal.threadGoal,
     mcpPanel: mcp.mcpPanel,
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
-    usageLimit,
+    usageLimit: useMobileNativeChatUsageLimit(args, state, {
+      busy: busy || sendsOut.sending(),
+      send: rewindState.sendWithOutcome
+    }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
     promptSuggestion: sessionState.promptSuggestion,
-    harnessSwitch
+    harnessSwitch: useMemo(
+      () => ({
+        ...harnessSwitchBase,
+        queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
+      }),
+      [harnessSwitchBase, queued.cards]
+    )
   }
 }

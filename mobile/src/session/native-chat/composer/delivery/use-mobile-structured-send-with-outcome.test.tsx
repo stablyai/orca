@@ -232,4 +232,28 @@ it('stamps optionsAgent and active targetSelection on v2 hosts, and omits both o
   ).toBe('rejected')
   expect(sendMessage).not.toHaveBeenCalled()
   expect(legacy.onSendError).toHaveBeenCalledWith("This host doesn't support switching agents.")
+  // Same-agent explicit target is allowed on a non-v2 host.
+  expect(
+    await legacy.send('same agent', undefined, undefined, [], [], {
+      targetSelection: { agent: 'claude' }
+    })
+  ).toBe('accepted')
+  act(() => renderer?.unmount())
+
+  // Cross-agent /plan does not mutate the outgoing agent's interactionMode.
+  sendMessage.mockClear()
+  const switching = mountSender({
+    switchProvider: true,
+    queueCapable: true,
+    targetSelection: { agent: 'codex' }
+  })
+  expect(await switching.send('/plan design this')).toBe('accepted')
+  expect(switching.setOption).not.toHaveBeenCalled()
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: '/plan design this',
+      targetSelection: { agent: 'codex' },
+      delivery: 'queue-if-active'
+    })
+  )
 })

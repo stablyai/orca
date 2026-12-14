@@ -1,7 +1,7 @@
 import { parseAgentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -16,6 +16,7 @@ import { structuredAgentSessionGoalObjective } from '../../../../../../src/share
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { structuredAgentSessionSendSwitchesAgent } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-delivery'
 import { resolveMobileStructuredSendControl } from './mobile-structured-send-queue-rule'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type {
@@ -80,6 +81,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
   sendOptions?: () => Readonly<Record<string, string>> | undefined
   targetSelection?: StructuredAgentSessionTargetSelection
+  preserveHostStagedTarget?: boolean
   hostSupport?: Pick<
     StructuredAgentSessionHostSupport,
     'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
@@ -93,6 +95,10 @@ export function useMobileStructuredSendWithOutcome(args: {
   intent?: MobileNativeChatSendIntent
 ) => Promise<MobileNativeChatSendOutcome> {
   const hostUpdate = useHostUpdateToast().message
+  const argsRef = useRef(args)
+  useLayoutEffect(() => {
+    argsRef.current = args
+  })
   return useCallback(
     async (
       text: string,
@@ -102,12 +108,12 @@ export function useMobileStructuredSendWithOutcome(args: {
       pickedSkills?: readonly AgentJournalSkillRef[],
       intent?: MobileNativeChatSendIntent
     ): Promise<MobileNativeChatSendOutcome> => {
+      const a = argsRef.current
       const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
-        args
-      const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } =
-        args
-      const { queueCapable, queueFollowUps, queueSendsNext, sendOptions, sendSelection } = args
-      const { sessionId, stateRef, stopping, targetSelection, hostSupport } = args
+        a
+      const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } = a
+      const { queueCapable, queueFollowUps, queueSendsNext, sendOptions, sendSelection } = a
+      const { sessionId, stateRef, stopping, targetSelection, hostSupport } = a
       const takesSkills = hostSupport?.sendSkills === true
       const fenceless = hostSupport?.sendsWithoutFence === true
       const switchCapable = hostSupport?.switchProvider === true
@@ -117,7 +123,11 @@ export function useMobileStructuredSendWithOutcome(args: {
         return 'rejected'
       }
       const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
-      if (explicitTarget && !switchCapable) {
+      if (
+        !switchCapable &&
+        explicitTarget &&
+        structuredAgentSessionSendSwitchesAgent(explicitTarget.agent, agent ?? undefined)
+      ) {
         onSendError(
           translate(
             'chat.sendError.switchProviderUnsupported',
@@ -126,6 +136,12 @@ export function useMobileStructuredSendWithOutcome(args: {
         )
         return 'rejected'
       }
+      const willSwitchAgent =
+        switchCapable &&
+        structuredAgentSessionSendSwitchesAgent(
+          (explicitTarget ?? targetSelection)?.agent,
+          agent ?? undefined
+        )
       const timeoutMs = timeoutForDeadline(deadline)
       if (timeoutMs === null || (attachments === undefined && (images?.length ?? 0) > 0)) {
         onSendError(sendCopy.messageNotSentText())
@@ -153,7 +169,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const messageText = objective === null ? text : `/goal ${objective}`
       const parsedInteraction =
-        objective === null && !intent?.message && currentFence !== null
+        objective === null && !intent?.message && !willSwitchAgent && currentFence !== null
           ? parseAgentSessionInteractionCommand(agent ?? '', messageText)
           : null
       const pickedModeSkill =
@@ -195,7 +211,11 @@ export function useMobileStructuredSendWithOutcome(args: {
         })
       // A command needs the chat's fence; without one (its host away) the words go as a message.
       const commandOutcome =
-        pickedModeSkill || intent?.message || currentFence === null || interactionModePrefix
+        pickedModeSkill ||
+        intent?.message ||
+        willSwitchAgent ||
+        currentFence === null ||
+        interactionModePrefix
           ? null
           : await dispatchCommand(messageText, hasAttachments, currentFence)
       if (commandOutcome !== null) {
@@ -236,6 +256,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const sendControl = resolveMobileStructuredSendControl({
         agent,
         switchCapable,
+        preserveHostStagedTarget: a.preserveHostStagedTarget,
         queueCapable,
         queueFollowUps,
         state: stateRef.current,
@@ -283,6 +304,6 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       return outcome
     },
-    [args, hostUpdate]
+    [hostUpdate]
   )
 }

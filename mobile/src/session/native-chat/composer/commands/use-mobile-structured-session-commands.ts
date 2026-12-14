@@ -54,35 +54,25 @@ const sessionCommandsRead = bindDeferredRpcOperation(
   })
 )
 
-const pickedAgentRpcParam = (pickedAgent: PickedAgentParam | undefined) =>
-  pickedAgent
+const pickedAgentRpcParam = (p?: PickedAgentParam) =>
+  p
     ? {
-        agent: pickedAgent.agent,
-        ...(isAgentChatPermissionChoice(pickedAgent.permissionMode)
-          ? { permissionMode: pickedAgent.permissionMode }
-          : {})
+        agent: p.agent,
+        ...(isAgentChatPermissionChoice(p.permissionMode) && { permissionMode: p.permissionMode })
       }
     : undefined
 
+// A chat's last reported commands, so a reopened composer's `/` menu has them at once.
 const sessionCommandsQuery = defineHostQuery({
   family: 'agentSession.commands',
   fetch: async (
     client,
     _target,
-    input: { sessionId: string; pickedAgent?: string | null; pickedPermissionMode?: string | null },
+    { sessionId }: { sessionId: string },
     previous: readonly AgentSessionSlashCommand[] | null | undefined
   ) => {
-    const picked = input.pickedAgent
-      ? pickedAgentRpcParam({
-          agent: input.pickedAgent,
-          permissionMode: input.pickedPermissionMode ?? undefined
-        })
-      : undefined
     const read = sessionCommandsRead.interpret(
-      await sessionCommandsRead.request(client, {
-        sessionId: input.sessionId,
-        ...(picked ? { pickedAgent: picked } : {})
-      })
+      await sessionCommandsRead.request(client, { sessionId })
     )
     return read.accepted && read.value.commands ? read.value.commands : (previous ?? null)
   },
@@ -115,26 +105,22 @@ export function useMobileStructuredSessionCommands(args: {
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const reads = !!hostId && !!sessionId && enabled && !commandsOnRequest
   const queryClient = useQueryClient()
-  const queryParams = useMemo(
-    () => ({
-      sessionId: sessionId ?? '',
-      ...(rpcPickedAgent ? { pickedAgent: rpcPickedAgent.agent } : {}),
-      ...(rpcPickedAgent?.permissionMode
-        ? { pickedPermissionMode: rpcPickedAgent.permissionMode }
-        : {})
-    }),
-    [rpcPickedAgent, sessionId]
-  )
   const { data: published } = useHostQuery(
     sessionCommandsQuery,
     { hostId: hostId ?? '', client },
     { exec },
-    queryParams,
+    { sessionId: sessionId ?? '' },
     { enabled: reads }
   )
   const commandsKey = useMemo(
-    () => hostQueryKey(hostId ?? '', sessionCommandsQuery.family, { exec }, queryParams),
-    [exec, hostId, queryParams]
+    () =>
+      hostQueryKey(
+        hostId ?? '',
+        sessionCommandsQuery.family,
+        { exec },
+        { sessionId: sessionId ?? '' }
+      ),
+    [exec, hostId, sessionId]
   )
 
   useEffect(() => {

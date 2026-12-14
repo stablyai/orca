@@ -32,6 +32,7 @@ export type MobileNativeChatInFlightSend = {
 export type MobileNativeChatSavedTargetSelection = {
   agent: string
   options?: Readonly<Record<string, string>>
+  permissionMode?: string
   modelLabel?: string
   pickedFromAgent: string
 }
@@ -114,41 +115,35 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
   }
 }
 
-function parseTargetSelection(value: unknown): StructuredAgentSessionTargetSelection | undefined {
-  return isStructuredAgentSessionTargetSelection(value)
+const parseTarget = (value: unknown): StructuredAgentSessionTargetSelection | undefined =>
+  isStructuredAgentSessionTargetSelection(value)
     ? {
         agent: value.agent,
-        ...(value.options ? { options: { ...value.options } } : {}),
-        ...(value.permissionMode ? { permissionMode: value.permissionMode } : {})
+        ...(value.options && { options: { ...value.options } }),
+        ...(value.permissionMode && { permissionMode: value.permissionMode })
       }
     : undefined
-}
 
-function parseSavedTargetSelection(
-  value: unknown
-): MobileNativeChatSavedTargetSelection | undefined {
-  const target =
-    isRecord(value) && typeof value.pickedFromAgent === 'string' && value.pickedFromAgent
-      ? parseTargetSelection(value)
-      : undefined
-  if (!target || !isRecord(value) || typeof value.pickedFromAgent !== 'string') {
+const parseSavedTarget = (value: unknown): MobileNativeChatSavedTargetSelection | undefined => {
+  if (!isRecord(value) || typeof value.pickedFromAgent !== 'string' || !value.pickedFromAgent) {
     return undefined
   }
-  return {
-    agent: target.agent,
-    ...(target.options ? { options: target.options } : {}),
-    ...(typeof value.modelLabel === 'string' && value.modelLabel
-      ? { modelLabel: value.modelLabel }
-      : {}),
-    pickedFromAgent: value.pickedFromAgent
-  }
+  const target = parseTarget(value)
+  return target
+    ? {
+        ...target,
+        ...(typeof value.modelLabel === 'string' &&
+          value.modelLabel && { modelLabel: value.modelLabel }),
+        pickedFromAgent: value.pickedFromAgent
+      }
+    : undefined
 }
 
 function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueuedSend | null {
   if (typeof send.text !== 'string') {
     return null
   }
-  const targetSelection = parseTargetSelection(send.targetSelection)
+  const targetSelection = parseTarget(send.targetSelection)
   return {
     text: send.text,
     ...(send.alternate === true ? { alternate: true } : {}),
@@ -171,7 +166,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     if (!isRecord(draft) || typeof draft.text !== 'string') {
       continue
     }
-    const targetSelection = parseSavedTargetSelection(draft.targetSelection)
+    const targetSelection = parseSavedTarget(draft.targetSelection)
     const parsed: MobileNativeChatSavedDraft = {
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),

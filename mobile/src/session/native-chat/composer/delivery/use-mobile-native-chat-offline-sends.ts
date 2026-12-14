@@ -10,7 +10,6 @@ import {
   returnMobileNativeChatDraftAttachments,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
-import { readMobileNativeChatDraftTargetSelection } from '../drafts/mobile-native-chat-draft-target'
 import {
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
@@ -132,15 +131,17 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       // A send that carries its own inputs leaves the composer alone; else the composer's chips go with it.
       const own = intent?.queued
-      const { images, files } = own ?? readMobileNativeChatDraftInputs(scope)
-      const draftTarget = own ? undefined : readMobileNativeChatDraftTargetSelection(scope)
+      const draftInputs = own ? undefined : readMobileNativeChatDraftInputs(scope)
+      const { images, files } = own ?? draftInputs!
+      const draftTarget = draftInputs?.targetSelection
       const targetSelection = own
         ? own.targetSelection
         : (intent?.targetSelection ??
           readTargetSelection?.() ??
           (draftTarget && {
             agent: draftTarget.agent,
-            ...(draftTarget.options && { options: draftTarget.options })
+            ...(draftTarget.options && { options: draftTarget.options }),
+            ...(draftTarget.permissionMode && { permissionMode: draftTarget.permissionMode })
           }))
       queueMobileNativeChatOfflineSend(scope, {
         text,

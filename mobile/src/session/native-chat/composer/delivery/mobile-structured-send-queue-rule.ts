@@ -37,6 +37,7 @@ export function mobileStructuredSendQueues(
 export function resolveMobileStructuredSendControl(args: {
   agent: string | null
   switchCapable: boolean
+  preserveHostStagedTarget?: boolean
   queueCapable: boolean
   queueFollowUps: boolean
   state: Pick<StructuredAgentSessionState, 'items' | 'currentRequests' | 'queuedMessages'>
@@ -47,16 +48,12 @@ export function resolveMobileStructuredSendControl(args: {
   explicitTarget?: StructuredAgentSessionTargetSelection
   stagedTarget?: StructuredAgentSessionTargetSelection
   captureSelection: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
-}): Pick<
-  StructuredAgentSessionSendControl,
-  'delivery' | 'options' | 'selection' | 'optionsAgent' | 'targetSelection'
-> {
+}) {
   const validAgent = args.agent && isStructuredAgentId(args.agent) ? args.agent : undefined
+  const fallback = args.preserveHostStagedTarget || !validAgent ? undefined : { agent: validAgent }
   const targetSelection = args.switchCapable
     ? (args.explicitTarget ??
-      (args.isOrdinaryComposerSend
-        ? (args.stagedTarget ?? (validAgent ? { agent: validAgent } : undefined))
-        : undefined))
+      (args.isOrdinaryComposerSend ? (args.stagedTarget ?? fallback) : undefined))
     : undefined
   const switches = structuredAgentSessionSendSwitchesAgent(
     targetSelection?.agent,
@@ -78,6 +75,6 @@ export function resolveMobileStructuredSendControl(args: {
       currentAgent: args.agent ?? ''
     }),
     ...(switches ? {} : args.captureSelection()),
-    ...(args.switchCapable && !switches && validAgent ? { optionsAgent: validAgent } : {})
+    ...(args.switchCapable && !switches && validAgent && { optionsAgent: validAgent })
   }
 }

@@ -132,14 +132,14 @@ export type MobileHarnessSwitchUnavailableReason =
   | 'host-outdated'
   | 'host-unsupported'
 
-export function mobileHarnessSwitchUnavailableReason(args: {
+export const mobileHarnessSwitchUnavailableReason = (args: {
   connected: boolean
   enabled: boolean
   hostSupport: StructuredAgentSessionHostSupport | null
   hostAppVersion?: string | null
   clientAppVersion?: string | null
-}): MobileHarnessSwitchUnavailableReason | null {
-  return !isAgentSessionProviderSwitchReleased() || !args.enabled
+}): MobileHarnessSwitchUnavailableReason | null =>
+  !isAgentSessionProviderSwitchReleased() || !args.enabled
     ? null
     : !args.connected || args.hostSupport === null
       ? 'host-unreachable'
@@ -148,19 +148,14 @@ export function mobileHarnessSwitchUnavailableReason(args: {
         : isRemoteServerOlderThanClientVersion(args.hostAppVersion, args.clientAppVersion)
           ? 'host-outdated'
           : 'host-unsupported'
-}
 
-export function queuedMessageControlHostFlags(
-  hostSupport: StructuredAgentSessionHostSupport | null
-) {
-  return {
-    batchCapable: hostSupport?.queueBatch === true,
-    imagesCapable: hostSupport?.queuedMessageImageEdit === true,
-    skillsCapable: hostSupport?.queuedMessageSkillsEdit === true,
-    reorderCapable: hostSupport?.queuedMessageReorder === true,
-    editCapable: hostSupport ? hostSupport.queuedMessageEdit === true : null
-  }
-}
+export const queuedMessageControlHostFlags = (hs: StructuredAgentSessionHostSupport | null) => ({
+  batchCapable: hs?.queueBatch === true,
+  imagesCapable: hs?.queuedMessageImageEdit === true,
+  skillsCapable: hs?.queuedMessageSkillsEdit === true,
+  reorderCapable: hs?.queuedMessageReorder === true,
+  editCapable: hs ? hs.queuedMessageEdit === true : null
+})
 
 export function structuredAgentSessionHostSupport(
   capabilities: readonly string[]

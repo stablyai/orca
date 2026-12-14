@@ -1,23 +1,22 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionTargetSelectionResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredTargetSelectionsEqual } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection as TargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedAgentSwitch,
   type QueuedMessageCard
 } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import {
-  readMobileNativeChatDraftTargetSelection,
-  setMobileNativeChatDraftTargetSelection,
-  subscribeToMobileNativeChatDraftTargets
-} from '../composer/drafts/mobile-native-chat-draft-target'
-import type { MobileNativeChatSavedTargetSelection } from '../composer/drafts/mobile-native-chat-saved-drafts'
-import {
-  mobileHarnessSwitchUnavailableReason,
-  type StructuredAgentSessionHostSupport
-} from './mobile-structured-agent-session-host-support'
+  mobileNativeChatDraftDestination,
+  readMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs,
+  useMobileNativeChatDraftInputs
+} from '../composer/drafts/mobile-native-chat-draft-inputs'
+import type { MobileNativeChatSavedTargetSelection as SavedTarget } from '../composer/drafts/mobile-native-chat-saved-drafts'
+import { mobileHarnessSwitchUnavailableReason } from './mobile-structured-agent-session-host-support'
 import type {
+  MobileStructuredAgentSessionArgs,
   MobileStructuredHarnessSwitch,
   MobileStructuredHarnessSwitchPending
 } from './mobile-structured-agent-session-contract'
@@ -25,104 +24,105 @@ import type { MobileStructuredAgentMutate } from './use-mobile-structured-agent-
 
 export type { MobileStructuredHarnessSwitch, MobileStructuredHarnessSwitchPending }
 
-type SavedTarget = MobileNativeChatSavedTargetSelection
-type OptimisticState = {
+type Opt = {
   scopeKey: string
   fromAgent: string
   target: SavedTarget | null
   pending: boolean
-  settledHostBaseline?: StructuredAgentSessionTargetSelection | null
+  baseline?: TargetSelection | null
 }
-type LabelState = { scopeKey: string; agent: string; model?: string; label: string }
-
-const NO_SUB = (): (() => void) => () => {}
-const toWire = (p: SavedTarget): StructuredAgentSessionTargetSelection => ({
+const setDraftTarget = (key: string, targetSelection: SavedTarget | undefined): boolean => {
+  const dest = mobileNativeChatDraftDestination(key)
+  return dest.active
+    ? (updateMobileNativeChatDraftInputs(dest, (cur) => ({ ...cur, targetSelection })), true)
+    : false
+}
+const toWire = (p: SavedTarget): TargetSelection => ({
   agent: p.agent,
-  ...(p.options && { options: p.options })
+  ...(p.options && { options: p.options }),
+  ...(p.permissionMode && { permissionMode: p.permissionMode })
 })
-const labelFor = (scopeKey: string, d: SavedTarget | null | undefined): LabelState | null =>
-  d?.modelLabel ? { scopeKey, agent: d.agent, model: d.options?.model, label: d.modelLabel } : null
-const buildDraft = (
-  agent: string,
-  activeAgent: string,
-  options?: Readonly<Record<string, string>>,
-  modelLabel?: string
-): SavedTarget | undefined =>
-  agent === activeAgent
+const toDraft = (t: TargetSelection, from: string, modelLabel?: string): SavedTarget | undefined =>
+  t.agent === from
     ? undefined
     : {
-        agent,
-        pickedFromAgent: activeAgent,
-        ...(options && { options }),
+        agent: t.agent,
+        pickedFromAgent: from,
+        ...(t.options && { options: t.options }),
+        ...(t.permissionMode && { permissionMode: t.permissionMode }),
         ...(modelLabel && { modelLabel })
       }
-const pendingSummary = (p: SavedTarget): MobileStructuredHarnessSwitchPending => ({
-  agent: p.agent,
-  ...(p.options?.model && { model: p.options.model }),
-  ...(p.options?.effort && { effort: p.options.effort }),
-  ...(p.options?.fastMode && { fastMode: p.options.fastMode }),
-  ...(p.options?.serviceTier && { serviceTier: p.options.serviceTier }),
-  ...(p.modelLabel && { modelLabel: p.modelLabel })
-})
+const sameModel = (a?: TargetSelection, b?: TargetSelection) =>
+  a?.agent === b?.agent && a?.options?.model === b?.options?.model
 
-export function useMobileStructuredHarnessSwitch(args: {
-  sessionKey: string
-  sessionId: string | null
-  draftScopeKey?: string | null
-  activeAgent: string | null
-  enabled: boolean
-  connected: boolean
-  hostSupport: StructuredAgentSessionHostSupport | null
-  hostAppVersion?: string | null
-  clientAppVersion?: string | null
-  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
-  queuedCards?: readonly QueuedMessageCard[]
-  mutate: MobileStructuredAgentMutate
-}): MobileStructuredHarnessSwitch {
-  const { sessionKey, sessionId, activeAgent, enabled, connected, hostSupport, mutate } = args
+export function useMobileStructuredHarnessSwitch(
+  args: Pick<
+    MobileStructuredAgentSessionArgs,
+    | 'sessionId'
+    | 'composerScopeKey'
+    | 'enabled'
+    | 'connected'
+    | 'hostSupport'
+    | 'hostAppVersion'
+    | 'clientAppVersion'
+  > & {
+    sessionKey: string
+    activeAgent: string | null
+    stagedTargetSelection: TargetSelection | null | undefined
+    queuedCards?: readonly QueuedMessageCard[]
+    mutate: MobileStructuredAgentMutate
+  }
+): MobileStructuredHarnessSwitch {
+  const { sessionKey, sessionId, activeAgent, enabled, connected, hostSupport } = args
   const { stagedTargetSelection: hostStaged, queuedCards } = args
   const released = isAgentSessionProviderSwitchReleased()
   const switchProvider = released && enabled && connected && hostSupport?.switchProvider === true
-  const stagedTargetSupported = switchProvider && hostSupport?.stagedTargetSelection === true
+  const stagedSupported = switchProvider && hostSupport?.stagedTargetSelection === true
   const unavailableReason = mobileHarnessSwitchUnavailableReason(args)
-  const draftKey = args.draftScopeKey ?? (sessionId ? `structured-target:${sessionKey}` : null)
+  const draftKey = args.composerScopeKey ?? (sessionId ? `structured-target:${sessionKey}` : null)
   const watchesDraft = released && enabled && draftKey !== null
-  const subscribeDraft = useCallback(
-    (l: () => void) => (watchesDraft ? subscribeToMobileNativeChatDraftTargets(l) : NO_SUB()),
-    [watchesDraft]
-  )
-  const picked = useSyncExternalStore(
-    subscribeDraft,
-    () =>
-      watchesDraft && draftKey ? readMobileNativeChatDraftTargetSelection(draftKey) : undefined,
-    () => undefined
-  )
-  const [optimistic, setOptimistic] = useState<OptimisticState | null>(null)
-  const [stagedLabel, setStagedLabel] = useState<LabelState | null>(null)
+  const picked = useMobileNativeChatDraftInputs(watchesDraft ? draftKey : null, 'targetSelection')
+  const [optimistic, setOptimistic] = useState<Opt | null>(null)
   const seqRef = useRef(0)
-  const scopeRef = useRef(sessionKey)
-  const hostStagedRef = useRef(hostStaged)
+  const lastHostRef = useRef<{ scope: string; target: SavedTarget } | null>(null)
+  const live = { args, draftKey, switchProvider, stagedSupported, unavailableReason }
+  const liveRef = useRef(live)
+  const saveHost = (scope: string, target: SavedTarget | undefined) => {
+    lastHostRef.current = target
+      ? { scope, target }
+      : lastHostRef.current?.scope === scope
+        ? null
+        : lastHostRef.current
+  }
+  useLayoutEffect(() => {
+    liveRef.current = live
+    if (hostStaged !== undefined) {
+      const prev = lastHostRef.current
+      const lbl =
+        prev?.scope === sessionKey && sameModel(prev.target, hostStaged ?? undefined)
+          ? prev.target.modelLabel
+          : undefined
+      saveHost(
+        sessionKey,
+        hostStaged && activeAgent ? toDraft(hostStaged, activeAgent, lbl) : undefined
+      )
+    }
+  })
 
   useEffect(() => {
-    scopeRef.current = sessionKey
     seqRef.current += 1
+    return () => void (seqRef.current += 1)
   }, [sessionKey])
-  useEffect(() => {
-    hostStagedRef.current = hostStaged
-  }, [hostStaged])
 
-  const optimisticValid =
+  const optValid =
     optimistic?.scopeKey === sessionKey &&
     optimistic.fromAgent === activeAgent &&
     (optimistic.pending ||
-      structuredTargetSelectionsEqual(
-        hostStaged ?? undefined,
-        optimistic.settledHostBaseline ?? undefined
-      ))
-  if (optimistic !== null && !optimisticValid) {
+      structuredTargetSelectionsEqual(hostStaged ?? undefined, optimistic.baseline ?? undefined))
+  if (optimistic !== null && !optValid) {
     setOptimistic(null)
   }
-  const activeOptimistic = optimisticValid ? optimistic : null
+  const activeOpt = optValid ? optimistic : null
 
   useEffect(() => {
     if (!watchesDraft || !draftKey || !picked) {
@@ -131,124 +131,148 @@ export function useMobileStructuredHarnessSwitch(args: {
     const stale =
       activeAgent !== null &&
       (picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent)
-    const hostAuth = stagedTargetSupported && hostStaged !== undefined && !activeOptimistic
-    if ((stale || hostAuth) && readMobileNativeChatDraftTargetSelection(draftKey) === picked) {
-      setMobileNativeChatDraftTargetSelection(draftKey, undefined)
+    if (
+      (stale || (stagedSupported && hostStaged !== undefined && !activeOpt)) &&
+      readMobileNativeChatDraftInputs(draftKey).targetSelection === picked
+    ) {
+      setDraftTarget(draftKey, undefined)
     }
-  }, [
-    activeAgent,
-    activeOptimistic,
-    draftKey,
-    hostStaged,
-    picked,
-    stagedTargetSupported,
-    watchesDraft
-  ])
+  }, [activeAgent, activeOpt, draftKey, hostStaged, picked, stagedSupported, watchesDraft])
 
   const switchTo = useCallback(
     async (
-      targetAgent: string,
+      agent: string,
       options?: Readonly<Record<string, string>>,
-      modelLabel?: string
+      modelLabel?: string,
+      permissionMode?: string
     ): Promise<boolean> => {
-      if (!activeAgent || !sessionId || !switchProvider) {
-        return targetAgent === activeAgent && unavailableReason !== null
+      const cur = liveRef.current
+      const { activeAgent: from, sessionId: sid, sessionKey: scope, mutate } = cur.args
+      if (!from || !sid || !cur.switchProvider) {
+        return agent === from && cur.unavailableReason !== null
       }
-      const nextDraft = buildDraft(targetAgent, activeAgent, options, modelLabel)
-      if (!stagedTargetSupported) {
-        return draftKey ? setMobileNativeChatDraftTargetSelection(draftKey, nextDraft) : false
+      const req: TargetSelection = {
+        agent,
+        ...(options && { options }),
+        ...(permissionMode && { permissionMode })
+      }
+      const next = toDraft(req, from, modelLabel)
+      if (!cur.stagedSupported) {
+        return cur.draftKey ? setDraftTarget(cur.draftKey, next) : false
       }
       const seq = ++seqRef.current
-      const callScope = sessionKey
-      const prevLabel = stagedLabel
-      setOptimistic({
-        scopeKey: callScope,
-        fromAgent: activeAgent,
-        target: nextDraft ?? null,
-        pending: true
-      })
-      setStagedLabel(labelFor(callScope, nextDraft))
-      const result = await mutate<AgentSessionTargetSelectionResult>(
+      setOptimistic({ scopeKey: scope, fromAgent: from, target: next ?? null, pending: true })
+      const res = await mutate<AgentSessionTargetSelectionResult>(
         'agentSession.setTargetSelection',
         'agentSession.setTargetSelection',
-        { targetSelection: nextDraft ? toWire(nextDraft) : null },
-        () => seqRef.current === seq && scopeRef.current === callScope
+        { targetSelection: next ? toWire(next) : null },
+        () => seqRef.current === seq && liveRef.current.args.sessionKey === scope
       )
-      if (seqRef.current !== seq || scopeRef.current !== callScope) {
-        return result.status === 'accepted'
+      if (seqRef.current !== seq || liveRef.current.args.sessionKey !== scope) {
+        return res.status === 'accepted'
       }
-      if (result.status !== 'accepted') {
+      if (res.status !== 'accepted') {
         setOptimistic(null)
-        setStagedLabel(prevLabel)
         return false
       }
-      const accepted = result.value?.stagedTargetSelection ?? null
-      const keepLabel =
-        modelLabel && accepted?.agent === targetAgent && accepted.options?.model === options?.model
-          ? modelLabel
-          : undefined
-      const acceptedDraft = accepted
-        ? (buildDraft(accepted.agent, activeAgent, accepted.options, keepLabel) ?? null)
+      const acc = res.value?.stagedTargetSelection ?? null
+      const accDraft = acc
+        ? (toDraft(acc, from, sameModel(acc, req) ? modelLabel : undefined) ?? null)
         : null
-      setStagedLabel(labelFor(callScope, acceptedDraft))
-      const hostNow = hostStagedRef.current
-      const settled =
-        hostNow !== undefined &&
-        structuredTargetSelectionsEqual(hostNow ?? undefined, accepted ?? undefined)
+      saveHost(scope, accDraft ?? undefined)
+      const hostNow = liveRef.current.args.stagedTargetSelection
       setOptimistic(
-        settled
+        hostNow !== undefined &&
+          structuredTargetSelectionsEqual(hostNow ?? undefined, acc ?? undefined)
           ? null
           : {
-              scopeKey: callScope,
-              fromAgent: activeAgent,
-              target: acceptedDraft,
+              scopeKey: scope,
+              fromAgent: from,
+              target: accDraft,
               pending: false,
-              settledHostBaseline: hostNow ?? null
+              baseline: hostNow ?? null
             }
       )
       return true
     },
-    [args, draftKey, stagedLabel, stagedTargetSupported, switchProvider, unavailableReason]
+    []
   )
 
   const cancelSwitch = useCallback(
-    async () => (activeAgent ? switchTo(activeAgent) : false),
-    [activeAgent, switchTo]
+    async () =>
+      liveRef.current.args.activeAgent ? switchTo(liveRef.current.args.activeAgent) : false,
+    [switchTo]
   )
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
-  const hostLabel =
-    hostStaged &&
-    stagedLabel?.scopeKey === sessionKey &&
-    stagedLabel.agent === hostStaged.agent &&
-    stagedLabel.model === hostStaged.options?.model
-      ? stagedLabel.label
-      : undefined
-  const current: SavedTarget | undefined =
-    !switchProvider || !activeAgent
+
+  return useMemo(() => {
+    const savedHost =
+      lastHostRef.current?.scope === sessionKey ? lastHostRef.current.target : undefined
+    const validDraft =
+      activeAgent && picked?.agent !== activeAgent && picked?.pickedFromAgent === activeAgent
+        ? picked
+        : undefined
+    const hostDraft =
+      hostStaged && activeAgent
+        ? toDraft(
+            hostStaged,
+            activeAgent,
+            sameModel(savedHost, hostStaged) ? savedHost?.modelLabel : undefined
+          )
+        : undefined
+    const cur = !activeAgent
       ? undefined
-      : activeOptimistic
-        ? (activeOptimistic.target ?? undefined)
-        : stagedTargetSupported && hostStaged !== undefined
-          ? hostStaged
-            ? buildDraft(hostStaged.agent, activeAgent, hostStaged.options, hostLabel)
-            : undefined
-          : picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
-            ? picked
-            : undefined
-  return {
+      : switchProvider
+        ? activeOpt
+          ? (activeOpt.target ?? undefined)
+          : stagedSupported && hostStaged !== undefined
+            ? hostDraft
+            : validDraft
+        : released && enabled && !connected
+          ? (savedHost ?? validDraft)
+          : undefined
+    const hostKnown = !stagedSupported || hostStaged !== undefined || activeOpt !== null
+    const o = cur?.options
+    return {
+      activeAgent,
+      pendingSwitch: cur
+        ? {
+            agent: cur.agent,
+            ...(o?.model && { model: o.model }),
+            ...(o?.effort && { effort: o.effort }),
+            ...(o?.fastMode && { fastMode: o.fastMode }),
+            ...(o?.serviceTier && { serviceTier: o.serviceTier }),
+            ...(cur.modelLabel && { modelLabel: cur.modelLabel })
+          }
+        : null,
+      queuedSwitchAgent,
+      selectedAgent: cur?.agent ?? activeAgent,
+      switching: switchProvider && activeOpt?.pending === true,
+      ...(switchProvider &&
+        activeAgent &&
+        hostKnown && { targetSelection: cur ? toWire(cur) : { agent: activeAgent } }),
+      ...(cur && {
+        pickedTargetSelection: toWire(cur),
+        ...(cur.modelLabel && { targetModelLabel: cur.modelLabel })
+      }),
+      unavailableReason: switchProvider && activeAgent ? null : unavailableReason,
+      switchTo,
+      cancelSwitch
+    }
+  }, [
     activeAgent,
-    pendingSwitch: current ? pendingSummary(current) : null,
+    activeOpt,
+    cancelSwitch,
+    connected,
+    enabled,
+    hostStaged,
+    picked,
     queuedSwitchAgent,
-    selectedAgent: current?.agent ?? activeAgent,
-    switching: switchProvider && activeOptimistic?.pending === true,
-    ...(switchProvider &&
-      activeAgent && { targetSelection: current ? toWire(current) : { agent: activeAgent } }),
-    ...(current && {
-      pickedTargetSelection: toWire(current),
-      ...(current.modelLabel && { targetModelLabel: current.modelLabel })
-    }),
-    unavailableReason: switchProvider && activeAgent ? null : unavailableReason,
+    released,
+    sessionKey,
+    stagedSupported,
+    switchProvider,
     switchTo,
-    cancelSwitch
-  }
+    unavailableReason
+  ])
 }

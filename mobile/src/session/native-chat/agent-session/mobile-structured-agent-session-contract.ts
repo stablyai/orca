@@ -62,7 +62,12 @@ export type MobileStructuredHarnessSwitch = {
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
-  switchTo: (a: string, o?: Readonly<Record<string, string>>, m?: string) => Promise<boolean>
+  switchTo: (
+    a: string,
+    o?: Readonly<Record<string, string>>,
+    m?: string,
+    p?: string
+  ) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>
 }
 
@@ -142,6 +147,8 @@ export type MobileStructuredAgentSessionArgs = {
   connected: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   agent: string | null
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   onCommandsChanged?: () => void

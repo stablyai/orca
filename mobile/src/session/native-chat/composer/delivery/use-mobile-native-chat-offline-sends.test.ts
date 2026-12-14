@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
-import { readMobileNativeChatOfflineSends } from './mobile-native-chat-offline-sends'
+import {
+  readMobileNativeChatOfflineSends,
+  savedMobileNativeChatOfflineSends
+} from './mobile-native-chat-offline-sends'
 import {
   useMobileNativeChatOfflineQueue,
   type MobileNativeChatOfflineQueue
@@ -207,6 +210,10 @@ describe('useMobileNativeChatOfflineQueue', () => {
       await queue?.send('run on codex')
     })
     expect(readMobileNativeChatOfflineSends(SCOPE)[0]?.targetSelection).toEqual({
+      agent: 'codex',
+      options: { model: 'gpt-6.3-astra' }
+    })
+    expect(savedMobileNativeChatOfflineSends(SCOPE, [])[0]?.targetSelection).toEqual({
       agent: 'codex',
       options: { model: 'gpt-6.3-astra' }
     })

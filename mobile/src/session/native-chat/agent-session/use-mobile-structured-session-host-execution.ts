@@ -47,9 +47,8 @@ export function useMobileStructuredSessionLaunchDirectory(
   return useHostSummaryValue(args, (summary) => summary?.launchDirectory)
 }
 
-export function useMobileStructuredSessionHostAgent(args: HostExecutionArgs): string | null {
-  return useHostSummaryValue(args, (summary) => summary?.agent ?? null)
-}
+export const useMobileStructuredSessionHostAgent = (args: HostExecutionArgs): string | null =>
+  useHostSummaryValue(args, (s) => s?.agent ?? null)
 
 export function useMobileStructuredSessionStagedTargetSelection(
   args: HostExecutionArgs
@@ -66,12 +65,10 @@ export function useMobileStructuredSessionStagedTargetSelection(
   )
 }
 
-export function useMobileStructuredSessionHostContext(
+export const useMobileStructuredSessionHostContext = (
   args: HostExecutionArgs & { fallbackAgent: string | null }
-) {
-  return {
-    effectiveAgent: useMobileStructuredSessionHostAgent(args) ?? args.fallbackAgent,
-    stagedTargetSelection: useMobileStructuredSessionStagedTargetSelection(args),
-    hostStopping: useMobileStructuredSessionHostStopping(args)
-  }
-}
+) => ({
+  effectiveAgent: useMobileStructuredSessionHostAgent(args) ?? args.fallbackAgent,
+  stagedTargetSelection: useMobileStructuredSessionStagedTargetSelection(args),
+  hostStopping: useMobileStructuredSessionHostStopping(args)
+})
