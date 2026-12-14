@@ -62,3 +62,41 @@ it('drops the projects of the WSL hosts a removed paired machine relayed, and on
   store.getState().setRuntimeEnvironments(machines)
   expect(isHostCatalogIdentityCurrent(store.getState(), readOut(REMOVED_HOST))).toBe(true)
 })
+
+it('takes a removed machine and its WSL hosts out of the sidebar host filter', () => {
+  const store = createTestStore()
+  const machines = [
+    publicRuntimeEnvironment({ id: 'desk-pc' }),
+    publicRuntimeEnvironment({ id: 'laptop' })
+  ]
+  store.getState().setRuntimeEnvironments(machines)
+  store
+    .getState()
+    .setVisibleWorkspaceHostIds([
+      'runtime:desk-pc',
+      toRuntimeExecutionHostId(REMOVED_HOST),
+      toRuntimeExecutionHostId(KEPT_HOST),
+      'local'
+    ])
+
+  store.getState().setRuntimeEnvironments(machines.filter((machine) => machine.id === 'laptop'))
+
+  expect(store.getState().visibleWorkspaceHostIds).toEqual([
+    toRuntimeExecutionHostId(KEPT_HOST),
+    'local'
+  ])
+})
+
+it('falls back to All hosts when the filter held only the removed machine’s hosts', () => {
+  const store = createTestStore()
+  const machines = [publicRuntimeEnvironment({ id: 'desk-pc' })]
+  store.getState().setRuntimeEnvironments(machines)
+  store.getState().setWorkspaceHostScope(toRuntimeExecutionHostId(REMOVED_HOST))
+  expect(store.getState().visibleWorkspaceHostIds).toEqual([toRuntimeExecutionHostId(REMOVED_HOST)])
+
+  store.getState().setRuntimeEnvironments([])
+
+  // Not an empty view: a machine paired again under a new id shows its hosts.
+  expect(store.getState().visibleWorkspaceHostIds).toBeNull()
+  expect(store.getState().workspaceHostScope).toBe('all')
+})

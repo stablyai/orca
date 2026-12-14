@@ -47,6 +47,7 @@ import {
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
+import { hostFilterWithoutRetiredHosts } from './retired-visible-workspace-hosts'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -174,6 +175,10 @@ export const createRuntimeStatusSlice: (
       get().purgeStaleRuntimeHostState?.(retiredEnvironmentIds)
       get().forgetAgentCliUpdateHosts?.(retiredEnvironmentIds)
       get().clearHostWorkspaceStatuses?.(retiredEnvironmentIds)
+      const hostFilter = hostFilterWithoutRetiredHosts(get(), new Set(retiredEnvironmentIds))
+      if (hostFilter) {
+        set(hostFilter)
+      }
       retiredEnvironmentIds.forEach(dismissRuntimeDisconnectedToast)
     }
     reconcileWebSessionCloseReplaysWithCatalog(pairedTerminalTabCloseIntentStoreOf(get), {
