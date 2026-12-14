@@ -44,6 +44,11 @@ import {
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import {
+  QUOTE_CONTAINER_COLUMN_PROPERTY,
+  readQuoteContainerColumn,
+  remarkNativeChatQuoteContainerColumn
+} from './native-chat-blockquote-container-column'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
@@ -263,8 +268,19 @@ function createNativeChatImageExtension(
     ...base,
     ...(documentVariant
       ? {
-          remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
-          sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] }
+          remarkPlugins: [
+            ...base.remarkPlugins,
+            remarkNativeChatListItemNumbers,
+            remarkNativeChatQuoteContainerColumn
+          ],
+          sanitizeAttributes: {
+            ...base.sanitizeAttributes,
+            li: ['value'],
+            blockquote: [
+              ...(base.sanitizeAttributes.blockquote ?? []),
+              QUOTE_CONTAINER_COLUMN_PROPERTY
+            ]
+          }
         }
       : {}),
     components: {
@@ -274,6 +290,9 @@ function createNativeChatImageExtension(
             blockquote: (props) => (
               <NativeChatBlockquote
                 position={props.node?.position}
+                containerColumn={readQuoteContainerColumn(
+                  props.node?.properties[QUOTE_CONTAINER_COLUMN_PROPERTY]
+                )}
                 callout={readGitHubCalloutKind(props.node?.properties.dataCallout) !== null}
               >
                 <DocumentBlockquote {...props} />
