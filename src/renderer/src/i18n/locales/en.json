@@ -25497,7 +25497,12 @@
       "modeLatestStatus": "Latest status (recommended)",
       "modeFullTranscript": "Full transcript",
       "modeFullCost": "Slower, and uses more of your plan or API credits.",
-      "startSessionSentence": "Start session"
+      "startSessionSentence": "Start session",
+      "originalDirectory": "Original directory",
+      "destination": "Destination",
+      "searchWorkspaces": "Search workspaces…",
+      "noWorkspaces": "No matching workspaces.",
+      "workspaceUnavailable": "This workspace is unavailable. Choose another destination."
     },
     "status": {
       "bar": {

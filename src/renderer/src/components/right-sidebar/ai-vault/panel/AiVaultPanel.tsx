@@ -392,6 +392,7 @@ export default function AiVaultPanel({
         <AgentSessionContinuationDialog
           open
           request={launchActions.continuationRequest}
+          destinations={launchActions.continuationDestinations}
           onOpenChange={launchActions.handleContinuationDialogOpenChange}
           onStarted={onSessionOpened}
         />

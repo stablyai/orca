@@ -3,7 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
@@ -26,6 +26,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
+import { aiVaultHandoffDestinations, type AiVaultHandoff } from './ai-vault-handoff-destinations'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -45,7 +46,6 @@ import type {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
-import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
@@ -59,9 +59,15 @@ export function useAiVaultSessionLaunchActions({
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
 }) {
   // An open dialog whose request is null is still saving the conversation on its host.
-  const [continuation, setContinuation] = useState<{
-    request: AgentSessionContinuationRequest | null
-  } | null>(null)
+  const [continuation, setContinuation] = useState<AiVaultHandoff | null>(null)
+  const continuationDestinations = useMemo(
+    () =>
+      continuation &&
+      aiVaultHandoffDestinations(targetState, continuation, (destination) =>
+        setContinuation({ ...continuation, destination })
+      ),
+    [continuation, targetState]
+  )
   // Only the latest Hand Off may fill or close the dialog.
   const continuationAttempt = useRef<object | null>(null)
 
@@ -249,16 +255,16 @@ export function useAiVaultSessionLaunchActions({
       const attempt = {}
       continuationAttempt.current = attempt
       if (!isAiVaultDatabaseSession(session)) {
-        setContinuation({ request: prepareAiVaultSessionContinuation(target) })
+        setContinuation({ session, request: prepareAiVaultSessionContinuation(target) })
         return
       }
-      setContinuation({ request: null })
+      setContinuation({ session, request: null })
       void loadDatabaseAiVaultSessionContinuation(target).then((request) => {
         if (continuationAttempt.current !== attempt) {
           return
         }
         if (request) {
-          setContinuation({ request })
+          setContinuation({ session, request })
           return
         }
         setContinuation(null)
@@ -284,6 +290,7 @@ export function useAiVaultSessionLaunchActions({
     handleContinueInNewSession,
     continuationOpen: continuation !== null,
     continuationRequest: continuation?.request ?? null,
+    continuationDestinations: continuationDestinations ?? undefined,
     handleContinuationDialogOpenChange
   }
 }
