@@ -36,15 +36,22 @@ function TranscriptChips({
   const t = useTranslate()
   const sessions = useNativeChatWorkspaceTranscripts(home)
   const attach = async (session: AiVaultSession): Promise<void> => {
+    const title = chipTitle(session)
+    const load = buildNativeChatTranscriptAttachment(session).catch(() => null)
+    // Its pill goes in now, so a send while the transcript is prepared waits for it.
+    if (composerRef.current?.attachPendingText?.(title, load)) {
+      await load
+      return
+    }
     // Building can wait on the agent's host, so the result goes only to the draft it was picked for.
     const draft = composerRef.current?.draftScopeKey
-    const text = await buildNativeChatTranscriptAttachment(session)
+    const text = await load
     const composer = composerRef.current
     const attached =
       text !== null &&
       composer !== null &&
       composer.draftScopeKey === draft &&
-      (composer.attachText?.(text, chipTitle(session)) ?? false)
+      (composer.attachText?.(text, title) ?? false)
     if (!attached) {
       toast.error(
         t(

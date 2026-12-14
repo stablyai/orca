@@ -10,7 +10,10 @@ import type { BotChatHome } from '../../bots/bot-workspace'
 import { deriveAiVaultWorkspaceScopePaths } from '../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
 import { filterAiVaultSessions } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
-import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../../shared/execution-host/execution-host'
+import {
+  ALL_EXECUTION_HOSTS_SCOPE,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   AI_VAULT_AGENTS,
   type AiVaultSession
@@ -27,17 +30,20 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
     (state) =>
       selectAiVaultPanelWorkspace(state, { worktreeId, executionHostId: chatHost }).worktree
   )
-  // The host of that workspace (an SSH worktree's own host), not of the first row sharing its id.
-  const workspaceHost = useAppStore((state) =>
-    getAiVaultResumeWorkspaceExecutionHostId(
-      {
-        folderWorkspaces: selectFolderWorkspaces(state),
-        projectGroups: state.projectGroups,
-        repos: state.repos,
-        findWorktree: () => worktree ?? undefined
-      },
-      worktreeId
-    )
+  // The host of that workspace (an SSH worktree's own host), not of the first row sharing its id. The row
+  // was looked up on the chat's host, so it answers first; for a folder the record lookup is by id alone.
+  const workspaceHost = useAppStore(
+    (state) =>
+      normalizeExecutionHostId(worktree?.hostId) ??
+      getAiVaultResumeWorkspaceExecutionHostId(
+        {
+          folderWorkspaces: selectFolderWorkspaces(state),
+          projectGroups: state.projectGroups,
+          repos: state.repos,
+          findWorktree: () => worktree ?? undefined
+        },
+        worktreeId
+      )
   )
   const allWorktrees = useAllWorktrees()
   const scopePaths = useMemo(
@@ -45,7 +51,7 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
     [worktree, allWorktrees]
   )
   // An unknown host widens to all hosts, as the sidebar does, rather than claiming none ran here.
-  const { sessions } = useAiVaultSessionRefresh(
+  const { sessions, scopePending } = useAiVaultSessionRefresh(
     scopePaths,
     workspaceHost ?? ALL_EXECUTION_HOSTS_SCOPE,
     DEFAULT_AI_VAULT_SESSION_LIMIT,
@@ -53,7 +59,8 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
   )
   return useMemo(
     () =>
-      scopePaths.length === 0
+      // With no host to filter by, a list kept from another workspace waits for this one's scan.
+      scopePaths.length === 0 || (workspaceHost === null && scopePending)
         ? []
         : filterAiVaultSessions(sessions, {
             query: '',
@@ -69,6 +76,6 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
               // A list kept from the previous host while this one's scan runs must not offer its chats.
               (workspaceHost === null || session.executionHostId === workspaceHost)
           ),
-    [scopePaths, sessions, workspaceHost]
+    [scopePaths, scopePending, sessions, workspaceHost]
   )
 }

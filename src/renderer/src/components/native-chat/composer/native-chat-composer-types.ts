@@ -123,6 +123,9 @@ export type NativeChatComposerHandle = {
   /** Attaches text as a file pill named `title`, e.g. an earlier chat's transcript; where files can't
    *  be attached it lands as typed text. */
   attachText?: (text: string, title: string) => boolean
+  /** Like `attachText` for text still being prepared: its pill goes in now and a send waits for it.
+   *  False when this composer can't hold one, so the caller attaches the text once it is ready. */
+  attachPendingText?: (title: string, load: Promise<string | null>) => boolean
   /** The draft this composer shows now, so text prepared for one chat never lands in another's. */
   draftScopeKey?: string
   /** Whether the input is there and enabled, so text given to it lands. */

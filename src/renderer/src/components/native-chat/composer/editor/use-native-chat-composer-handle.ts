@@ -5,7 +5,10 @@ import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer
 import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { UseNativeChatComposerPasteArgs } from '../../paste/native-chat-composer-paste-options'
 import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
-import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
+import {
+  useNativeChatPastedTextFile,
+  useNativeChatPendingTextFile
+} from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
@@ -72,6 +75,12 @@ export function useNativeChatComposerHandle(
     setNotice: args.setNotice,
     longPasteThreshold: args.longPasteThreshold
   })
+  const attachPendingText = useNativeChatPendingTextFile({
+    scopeKey: args.attachmentScopeKey ?? '',
+    scopeEditor: args.attachmentScopeKey ? args.pastedTextEditor : null,
+    resolveAttachmentOwner: args.resolveAttachmentOwner,
+    setNotice: args.setNotice
+  })
   const {
     handlePaste: handlePasteEvent,
     pasteFromClipboard,
@@ -105,6 +114,7 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       insertPastedText: insertPastedTextOrFile,
       attachText: (text, title) => insertPastedTextOrFile(text, { title }),
+      attachPendingText,
       draftScopeKey: args.attachmentScopeKey,
       acceptsText,
       appendText,
@@ -120,6 +130,7 @@ export function useNativeChatComposerHandle(
       args.resend,
       insertTypedText,
       insertPastedTextOrFile,
+      attachPendingText,
       args.attachmentScopeKey,
       acceptsText,
       appendText,

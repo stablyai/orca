@@ -58,7 +58,7 @@ function nativeChatDraftTooLarge(scopeKey: string, text: string): boolean {
 /** A `title` saves the text as a file named after it whatever its length, e.g. an attached chat transcript. */
 export type NativeChatTextFileOptions = { title?: string }
 
-export function useNativeChatPastedTextFile(args: {
+type NativeChatTextFileArgs = {
   scopeKey: string
   /** Null: not a structured chat. Else the editor while it shows this scope. */
   scopeEditor: (() => NativeChatComposerInput | null) | null
@@ -66,7 +66,69 @@ export function useNativeChatPastedTextFile(args: {
   insertTypedText: (text: string) => boolean
   setNotice: (notice: string | null, errorText?: string) => void
   longPasteThreshold?: number
-}): (text: string, options?: NativeChatTextFileOptions) => boolean {
+}
+
+/** Saves text staged under `id` as a file and settles its pill; a failure leaves the pill unsaved. */
+function saveNativeChatTextFile({
+  id,
+  text,
+  title,
+  owner,
+  target,
+  resolveAttachmentOwner,
+  setNotice
+}: {
+  id: string
+  text: string
+  title: string | undefined
+  owner: NativeChatAttachmentOwner
+  target: ReturnType<typeof cachedNativeChatPasteUploadTarget>
+  resolveAttachmentOwner: () => NativeChatAttachmentOwner
+  setNotice: (notice: string | null) => void
+}): void {
+  const fail = (notice: string) => {
+    if (settleNativeChatPastedText(id)) {
+      setNotice(notice)
+    }
+  }
+  void window.api.ui
+    .savePastedTextAsFile({
+      text,
+      ...(title ? { title } : {}),
+      ...(target
+        ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
+        : {})
+    })
+    .then(
+      (path) => {
+        const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
+        if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
+          const retained = settleNativeChatPastedText(id, path)
+          if (owner.kind === 'local' && owner.stagingScope) {
+            if (retained && destinationScope) {
+              stageNativeChatDraftFile(destinationScope, path)
+            } else {
+              releaseBrowserAttachmentFiles([path])
+            }
+          }
+        } else {
+          releaseBrowserAttachmentFiles([path])
+          fail(nativeChatAttachmentOwnerChangedNotice())
+        }
+      },
+      (error) =>
+        fail(
+          nativeChatAttachFailedNotice(
+            [nativeChatPastedTextLabel()],
+            extractIpcErrorMessage(error, '')
+          )
+        )
+    )
+}
+
+export function useNativeChatPastedTextFile(
+  args: NativeChatTextFileArgs
+): (text: string, options?: NativeChatTextFileOptions) => boolean {
   const {
     scopeKey,
     scopeEditor,
@@ -118,46 +180,64 @@ export function useNativeChatPastedTextFile(args: {
       nativeChatPastedTextOperations.set(id, { scopeKey, text })
       input.stagePastedText(nativeChatPastedTextToken(id))
       landed(true)
-      const fail = (notice: string) => {
-        if (settleNativeChatPastedText(id)) {
-          setNotice(notice)
-        }
-      }
-      void window.api.ui
-        .savePastedTextAsFile({
-          text,
-          ...(title ? { title } : {}),
-          ...(target
-            ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
-            : {})
-        })
-        .then(
-          (path) => {
-            const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
-            if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
-              const retained = settleNativeChatPastedText(id, path)
-              if (owner.kind === 'local' && owner.stagingScope) {
-                if (retained && destinationScope) {
-                  stageNativeChatDraftFile(destinationScope, path)
-                } else {
-                  releaseBrowserAttachmentFiles([path])
-                }
-              }
-            } else {
-              releaseBrowserAttachmentFiles([path])
-              fail(nativeChatAttachmentOwnerChangedNotice())
-            }
-          },
-          (error) =>
-            fail(
-              nativeChatAttachFailedNotice(
-                [nativeChatPastedTextLabel()],
-                extractIpcErrorMessage(error, '')
-              )
-            )
-        )
+      saveNativeChatTextFile({ id, text, title, owner, target, resolveAttachmentOwner, setNotice })
       return true
     },
     [insertTypedText, longPasteThreshold, resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]
+  )
+}
+
+/** Attaches text that is still being prepared as a file named `title`. Its pill goes in at once, so
+ *  a send waits for it as for a paste being saved. False when this composer can't hold one. */
+export function useNativeChatPendingTextFile(
+  args: Pick<
+    NativeChatTextFileArgs,
+    'scopeKey' | 'scopeEditor' | 'resolveAttachmentOwner' | 'setNotice'
+  >
+): (title: string, load: Promise<string | null>) => boolean {
+  const { scopeKey, scopeEditor, resolveAttachmentOwner, setNotice } = args
+  return useCallback(
+    (title: string, load: Promise<string | null>): boolean => {
+      const input = scopeEditor?.()
+      if (!input?.stagePastedText || input.disabled) {
+        return false
+      }
+      const owner = resolveAttachmentOwner()
+      const target =
+        owner.kind === 'runtime-session' ? cachedNativeChatPasteUploadTarget(owner) : null
+      if (owner.kind !== 'local' && target === null) {
+        return false
+      }
+      input.focus()
+      const id = createUuidV4()
+      nativeChatPastedTextOperations.set(id, { scopeKey, text: '' })
+      input.stagePastedText(nativeChatPastedTextToken(id))
+      void load.then((loaded) => {
+        const operation = nativeChatPastedTextOperations.get(id)
+        if (!operation) {
+          return
+        }
+        if (loaded === null) {
+          if (settleNativeChatPastedText(id)) {
+            setNotice(nativeChatAttachFailedNotice([title], ''))
+          }
+          return
+        }
+        const { text, removed } = stripHiddenPromptCharacters(loaded)
+        operation.text = text
+        reportNativeChatHiddenCharacters(scopeKey, removed)
+        saveNativeChatTextFile({
+          id,
+          text,
+          title,
+          owner,
+          target,
+          resolveAttachmentOwner,
+          setNotice
+        })
+      })
+      return true
+    },
+    [resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]
   )
 }
