@@ -69,7 +69,7 @@ export function GoogleHostChoiceDialog({
   const start = (then?: () => Promise<void>): void => {
     onOpenChange(false)
     void startGoogleSetupInChat(bot, 'add-connector')
-      .then(then)
+      .then((run) => (run?.answers.path ? undefined : then?.()))
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   // A team's file skips making the app: the chat's setup carries on from it, as its own Import does.
