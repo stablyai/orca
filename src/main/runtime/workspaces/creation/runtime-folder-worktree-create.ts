@@ -200,6 +200,7 @@ export async function createRuntimeFolderWorktree(args: {
       startupFollowup: args.startupFollowup,
       startupLaunchRuntime: args.startupLaunchRuntime,
       createdWithAgent: args.createdWithAgent,
+      startupClaudeAccountId: args.startupClaudeAccountId,
       promisedAgentChat: args.promisedAgentChat,
       draftPaste: args.draftPaste,
       terminals: deps.terminals
