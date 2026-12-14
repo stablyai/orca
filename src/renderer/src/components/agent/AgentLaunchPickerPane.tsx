@@ -146,7 +146,11 @@ export function AgentLaunchPickerPane(
       frame={props.frame}
       searchSlot={props.searchSlot}
       effortSlot={props.effortSlot}
-      effortDefault={props.effortDefault}
+      effortDefault={
+        props.effortDefault === 'settling' && entry.agent !== (props.keptAgent ?? props.agent)
+          ? false
+          : props.effortDefault
+      }
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
       search={{
         entries: searchEntries,

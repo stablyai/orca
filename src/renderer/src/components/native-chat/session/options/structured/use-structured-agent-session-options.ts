@@ -32,6 +32,8 @@ import {
   holdStructuredAgentSessionLaunchOption
 } from '@/lib/agent-session/launch/structured-agent-session-launch-options'
 
+const notSettling = (): boolean => false
+
 export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOptionsArgs) {
   const { agent, fence, launch, providerVisible, sessionId, transportEnabled, turnId } = args
   const environmentId = args.target.kind === 'environment' ? args.target.environmentId : null
@@ -184,6 +186,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
+  const optionOverlay = controller.overlay()
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
@@ -191,11 +194,23 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       checkCliUpdate,
       ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
+      isOptionSettling:
+        Object.keys(optionOverlay).length > 0
+          ? (id: string) => Object.hasOwn(optionOverlay, id)
+          : notSettling,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
+    [
+      setOption,
+      optionSnapshot,
+      optionOverlay,
+      demandModelCatalog,
+      checkCliUpdate,
+      writer,
+      surfaceCliUpdate
+    ]
   )
 
   const steerInterrupts =

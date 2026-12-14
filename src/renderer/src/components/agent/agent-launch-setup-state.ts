@@ -30,6 +30,7 @@ import {
   type AgentPickerEntry,
   type AgentPickerModel
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { LaunchEffortDefaultMode } from './agent-launch-setup-default-effort'
 import {
   agentLaunchSetupCatalogState,
   agentLaunchSetupOptionRows
@@ -72,7 +73,7 @@ export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   disabled?: boolean,
-  effortDefault?: boolean
+  effortDefault?: LaunchEffortDefaultMode
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)

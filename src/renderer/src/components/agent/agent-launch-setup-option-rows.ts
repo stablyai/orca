@@ -9,7 +9,10 @@ import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
-import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+import {
+  withLaunchEffortDefault,
+  type LaunchEffortDefaultMode
+} from './agent-launch-setup-default-effort'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -39,7 +42,7 @@ type AgentLaunchSetupOptionRowsInput = {
   defaultsPending: boolean | undefined
   disabled: boolean | undefined
   argumentsKnown: boolean
-  effortDefault?: boolean
+  effortDefault?: LaunchEffortDefaultMode
 }
 
 function argumentsOwnedRow(
@@ -195,7 +198,7 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
-  return withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
+  return withLaunchEffortDefault(rows, entry, draft, t, effortDefault ?? true)
 }
 
 export function agentLaunchSetupCatalogState(
