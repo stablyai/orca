@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import {
+  beginEditorPathMove,
+  settleEditorPathMove
+} from '@/components/editor/file-ownership/editor-path-move-inflight'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { handOffRenamedNotebookKernels } from './ipynb-kernel-rename'
@@ -18,27 +22,35 @@ import {
 } from './ipynb-kernel-session'
 import { getSession, notebookBinding, setEnvironment } from './ipynb-kernel-store'
 
-const { startKernel, execute, createVenv, shutdownKernel, frameHandlers, storeListeners } =
-  vi.hoisted(() => {
-    const storeListeners: ((state: AppState, previous: AppState) => void)[] = []
-    const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
-    const api = {
-      startKernel: vi.fn(),
-      execute: vi.fn(),
-      interrupt: vi.fn(),
-      shutdownKernel: vi.fn(),
-      createVenv: vi.fn(),
-      onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
-        frameHandlers.push(handler)
-        return () => {}
-      }
+const {
+  startKernel,
+  execute,
+  createVenv,
+  shutdownKernel,
+  frameHandlers,
+  storeListeners,
+  getState
+} = vi.hoisted(() => {
+  const storeListeners: ((state: AppState, previous: AppState) => void)[] = []
+  const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+  const api = {
+    startKernel: vi.fn(),
+    execute: vi.fn(),
+    interrupt: vi.fn(),
+    shutdownKernel: vi.fn(),
+    createVenv: vi.fn(),
+    onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+      frameHandlers.push(handler)
+      return () => {}
     }
-    Object.assign(window, { api: { notebook: api } })
-    return { ...api, frameHandlers, storeListeners }
-  })
+  }
+  Object.assign(window, { api: { notebook: api } })
+  return { ...api, frameHandlers, storeListeners, getState: vi.fn<() => AppState>() }
+})
 
 vi.mock('@/store/index', () => ({
   useAppStore: {
+    getState,
     subscribe: (listener: (state: AppState, previous: AppState) => void) => {
       storeListeners.push(listener)
       return () => {}
@@ -50,6 +62,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 afterEach(() => {
   vi.useRealTimers()
+  getState.mockReset()
 })
 
 it('ignores the reply of a kernel start superseded by a newer interpreter pick', async () => {
@@ -163,6 +176,7 @@ function renameOpenNotebook(beforePath: string, afterPath: string): void {
       newLanguage: 'notebook'
     }
   ])
+  getState.mockReturnValue(renamed)
   for (const listener of storeListeners) {
     listener(renamed, before)
   }
@@ -255,6 +269,59 @@ it.each(['cancelled', 'failed', 'missing-notebook'] as const)(
     } else {
       expect(getSession(afterPath).status).toBe('off')
       expect(getSession(afterPath).queue).toEqual([])
+      expect(startKernel).toHaveBeenCalledTimes(1)
+    }
+  }
+)
+
+it.each(['accepted', 'rejected', 'closed'] as const)(
+  'waits for the editor move before deciding whether to retry a missing notebook (%s)',
+  async (outcome) => {
+    const beforePath = `/project/move-${outcome}.ipynb`
+    const afterPath = `/project/moved-${outcome}.ipynb`
+    const before = snapshot(beforePath)
+    const { promise: reply, resolve: finishStart } = Promise.withResolvers<KernelStartResult>()
+    startKernel.mockReset()
+    startKernel.mockReturnValueOnce(reply).mockResolvedValueOnce({ status: 'ready' })
+    getState.mockReturnValue(before)
+    trustNotebook(beforePath)
+    setEnvironment(beforePath, { path: '/envs/analysis/bin/python', name: 'analysis' })
+    const starting = runCells(beforePath, [{ key: 'cell', code: 'print(42)' }], null)
+
+    beginEditorPathMove({
+      operationId: beforePath,
+      worktreeId: 'project',
+      runtimeEnvironmentId: null,
+      sourcePaths: [beforePath]
+    })
+    try {
+      finishStart({ status: 'missing-notebook', filePath: beforePath, detail: 'File was moved' })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(getSession(beforePath).status).toBe('starting')
+      expect(getSession(beforePath).queue.map(({ key }) => key)).toEqual(['cell'])
+
+      if (outcome === 'accepted') {
+        renameOpenNotebook(beforePath, afterPath)
+      } else if (outcome === 'closed') {
+        const closed = snapshot()
+        getState.mockReturnValue(closed)
+        for (const listener of storeListeners) {
+          listener(closed, before)
+        }
+      }
+    } finally {
+      settleEditorPathMove(beforePath)
+    }
+
+    await starting
+    if (outcome === 'accepted') {
+      expect(getSession(afterPath).status).toBe('ready')
+      expect(getSession(afterPath).runs.cell.finishedAt).toBeNull()
+      expect(startKernel).toHaveBeenCalledTimes(2)
+      expect(startKernel).toHaveBeenLastCalledWith(expect.objectContaining({ filePath: afterPath }))
+    } else {
+      expect(getSession(beforePath).status).toBe('off')
+      expect(getSession(beforePath).queue).toEqual([])
       expect(startKernel).toHaveBeenCalledTimes(1)
     }
   }

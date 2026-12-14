@@ -1,3 +1,4 @@
+import { waitForEditorPathMoves } from '@/components/editor/file-ownership/editor-path-move-inflight'
 import { dirname } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -21,6 +22,16 @@ function isLocalNotebook(state: AppState, file: OpenFile): boolean {
     !file.mirroredFromRuntimeSession &&
     resolveNotebookExecutionHost(state, file.worktreeId) === 'local'
   )
+}
+
+export function pendingNotebookPathMove(filePath: string): Promise<unknown> | undefined {
+  const state = useAppStore.getState()
+  const worktreeIds = new Set(
+    state.openFiles
+      .filter((file) => file.filePath === filePath && isLocalNotebook(state, file))
+      .map((file) => file.worktreeId)
+  )
+  return waitForEditorPathMoves(worktreeIds, null, filePath)
 }
 
 export function observeNotebookKernels(

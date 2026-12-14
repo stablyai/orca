@@ -8,7 +8,7 @@ import type {
   MissingNotebookPath,
   PythonEnvironment
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { observeNotebookKernels } from './ipynb-kernel-lifetime'
+import { observeNotebookKernels, pendingNotebookPathMove } from './ipynb-kernel-lifetime'
 import { applyNotebookFrame, fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
   getSession,
@@ -119,12 +119,17 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
   // Set starting before awaiting discovery so concurrent runs queue instead of launching duplicate kernels.
   updateSession(filePath, () => ({ status: 'starting' }))
   let result = await requestStart(binding, rootPath, startToken)
-  // A rename can take away the path while main is still opening it.
-  if (
-    result?.status === 'missing-notebook' &&
-    result.filePath !== binding.filePath &&
-    isCurrentStart(binding, startToken)
-  ) {
+  while (result?.status === 'missing-notebook' && isCurrentStart(binding, startToken)) {
+    if (result.filePath === binding.filePath) {
+      // The disk rename can finish before the editor accepts the new path.
+      const move = pendingNotebookPathMove(result.filePath)
+      if (move) {
+        await move
+      }
+    }
+    if (result.filePath === binding.filePath || !isCurrentStart(binding, startToken)) {
+      break
+    }
     result = await requestStart(binding, rootPath, startToken)
   }
   if (!isCurrentStart(binding, startToken)) {
