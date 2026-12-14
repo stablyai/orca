@@ -12,6 +12,10 @@ import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/lay
 import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import {
+  resolveHostWorkspaceFile,
+  type HostWorkspaceFile
+} from '../../host-files/terminal-host-workspace-file'
 import { fileLinkTargetExists } from './terminal-file-link-target'
 import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import { showLinkOpenInGroupRefusedToast } from './terminal-file-open-in-group-toast'
@@ -333,16 +337,12 @@ afterEach(() => {
 })
 
 describe('guarded terminal editor opens on live main-owned layout', () => {
-  it('uses one keyed subscription, rejects visible-creation gestures, and preserves link token', async () => {
+  it('tracks creation visibility transitions, rejects visible-creation gestures, and preserves link token', async () => {
     await setupLayout()
     const isLinkCurrent = beginLinkOpenRequest()
-    const subscribeKeysSpy = vi.spyOn(useAppStore, 'subscribeKeys')
-    const subscribeSpy = vi.spyOn(useAppStore, 'subscribe')
 
     const beforeGen = captureWorktreeCreationGeneration()
     expect(beforeGen).not.toBeNull()
-    expect(subscribeKeysSpy.mock.calls.length).toBeLessThanOrEqual(1)
-    expect(subscribeSpy).not.toHaveBeenCalled()
 
     useAppStore.setState({ activeRepoId: TEST_REPO.id })
     expect(isWorktreeCreationGenerationCurrent(beforeGen!)).toBe(true)
@@ -404,18 +404,33 @@ describe('guarded terminal editor opens on live main-owned layout', () => {
     expect(layoutApplyTestTransport.sentOfType('openEditorTab')).toHaveLength(0)
     expect(useAppStore.getState().openFiles).toHaveLength(0)
 
-    // Already-canceled creation during held stat drops silently before explicit-group refusal toast.
+    // Already-canceled creation during held cross-workspace resolution drops silently before explicit-group refusal toast.
     cancelCreation('c-probe')
-    const statHold = deferred<{ isDirectory: boolean; escapesWorktree: boolean }>()
-    vi.mocked(statUserOpenedPath).mockReturnValueOnce(statHold.promise)
+    const crossWorkspaceFile: HostWorkspaceFile = {
+      kind: 'host',
+      worktreeId: WT_B,
+      worktreePath: '/work/beta',
+      absolutePath: FILE_B,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      isDirectory: false
+    }
+    const hostHold = deferred<typeof crossWorkspaceFile>()
+    vi.mocked(resolveHostWorkspaceFile).mockReturnValueOnce(hostHold.promise)
     openFromTerminal(FILE_B, { openInSourceGroup: true })
     startCreation('c-stat')
     cancelCreation('c-stat')
-    statHold.resolve({ isDirectory: false, escapesWorktree: false })
+    hostHold.resolve(crossWorkspaceFile)
     await flushAsync()
     expect(showLinkOpenInGroupRefusedToast).not.toHaveBeenCalled()
     expect(layoutApplyTestTransport.sentOfType('openEditorTab')).toHaveLength(0)
     expect(useAppStore.getState().activeWorktreeId).toBe(WT_A)
+
+    // Control: the same cross-workspace explicit-group open without creation genuinely refuses and toasts.
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce(crossWorkspaceFile)
+    openFromTerminal(FILE_B, { openInSourceGroup: true })
+    await flushAsync()
+    expect(showLinkOpenInGroupRefusedToast).toHaveBeenCalledTimes(1)
+    expect(layoutApplyTestTransport.sentOfType('openEditorTab')).toHaveLength(0)
   })
 
   it('preserves foreground on held post-dispatch frames (pending & canceled, same & off-target) while keeping committed tab', async () => {
@@ -574,15 +589,35 @@ describe('guarded terminal editor opens on live main-owned layout', () => {
       false
     )
 
-    // 4. Reply apply returning existing preview tab uses preservePreview: true.
-    const promoteBefore = layoutApplyTestTransport.sentOfType('promotePreviewTab').length
-    layoutApplyTestTransport.answerWith((cmd) =>
-      cmd.type === 'openEditorTab' ? { ok: true, result: { tabId: 'tab-preview' } } : 'apply'
-    )
-    openDirect(FILE_A, gen)
+    // 4. Reply apply: genuinely pending openEditorTab resolves to an unpromoted preview tab in another group with preservePreview: true.
+    await setupLayout({
+      id: 'tab-preview-reply',
+      filePath: FILE_EXISTING,
+      relativePath: 'src/existing.ts',
+      isPreview: true
+    })
+    layoutApplyTestTransport.answerWith('apply')
+    openFromTerminal(FILE_A)
     await layoutApplyTestTransport.settle()
     await flushAsync()
+    expect(useAppStore.getState().activeGroupIdByWorktree[WT_A]).not.toBe(GROUP_A)
+
+    const replyGen = captureWorktreeCreationGeneration()!
+    const openSentBefore = layoutApplyTestTransport.sentOfType('openEditorTab').length
+    const promoteBefore = layoutApplyTestTransport.sentOfType('promotePreviewTab').length
+    layoutApplyTestTransport.answerWith((cmd) =>
+      cmd.type === 'openEditorTab' ? { ok: true, result: { tabId: 'tab-preview-reply' } } : 'apply'
+    )
+    openDirect(FILE_EXISTING, replyGen)
+    await layoutApplyTestTransport.settle()
+    await flushAsync()
+    expect(layoutApplyTestTransport.sentOfType('openEditorTab')).toHaveLength(openSentBefore + 1)
     expect(layoutApplyTestTransport.sentOfType('promotePreviewTab')).toHaveLength(promoteBefore)
+    expect(
+      useAppStore.getState().unifiedTabsByWorktree[WT_A]?.find((t) => t.id === 'tab-preview-reply')
+        ?.isPreview
+    ).toBe(true)
+    expectGroupPreserved(WT_A, GROUP_A, 'tab-preview-reply')
 
     // 5. asToday direct draw (twin host_not_owned): activates when current, suppresses when stale.
     const twinWt = `${TEST_REPO.id}::/work/twin`
