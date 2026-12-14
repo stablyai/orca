@@ -1,8 +1,6 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   codexProfileFileName,
-  codexProfileMissingMessage,
   codexProfilesInArgs,
   isCodexProfileName
 } from '../../../../shared/agent-launch/startup/codex-profile'
@@ -13,6 +11,7 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
 } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { assertCodexProfileFile } from '../../../codex/structured/launch/codex-profile-thread-config'
 
 /** Codex runs a missing `--profile` on its default provider, so a launch naming one must find it.
  *  Returns the env that makes a setup wrapper check the file again when setup ends. */
@@ -39,14 +38,8 @@ export async function assertCodexProfileFileForLaunch(args: {
     }
     const file = join(home, codexProfileFileName(profile))
     files.push(file)
-    // stat follows links, so a profile Orca linked into a managed home counts only while its source exists.
-    const isFile = await stat(file).then(
-      (entry) => entry.isFile(),
-      () => false
-    )
-    if (!isFile) {
-      throw new Error(codexProfileMissingMessage(profile, file))
-    }
+    // A profile Orca linked into a managed home counts only while its source exists.
+    await assertCodexProfileFile(profile, file)
   }
   // Setup can run for hours before the agent line, so the wrapper checks again just before it.
   // Codex refuses a second `--profile`, so a launch it accepts names one file at most.

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import {
@@ -23,8 +23,9 @@ export async function readCodexProfileThreadConfig(
     )
   }
   const file = join(codexHome, codexProfileFileName(profile))
-  const text = await readFile(file, 'utf8').catch(() => {
-    throw new Error(codexProfileMissingMessage(profile, file))
+  await assertCodexProfileFile(profile, file)
+  const text = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    throw new Error(codexProfileUnreadableMessage(profile, file, error))
   })
   try {
     return parseToml(text)
@@ -33,4 +34,26 @@ export async function readCodexProfileThreadConfig(
       `Codex profile "${profile}" could not be read: ${file} is not valid TOML (${error instanceof Error ? error.message : String(error)}). Orca did not start Codex.`
     )
   }
+}
+
+/** Refuses a profile path that is not a regular file. It checks with stat, so a FIFO is never opened
+ *  and a read cannot wait for a writer. stat follows links, so a linked profile needs its source. */
+export async function assertCodexProfileFile(profile: string, file: string): Promise<void> {
+  const entry = await stat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      return null
+    }
+    throw new Error(codexProfileUnreadableMessage(profile, file, error))
+  })
+  if (!entry?.isFile()) {
+    throw new Error(codexProfileMissingMessage(profile, file))
+  }
+}
+
+function codexProfileUnreadableMessage(
+  profile: string,
+  file: string,
+  error: NodeJS.ErrnoException
+): string {
+  return `Codex profile "${profile}" could not be read: ${file} (${error.code ?? error.message}). Orca did not start Codex.`
 }

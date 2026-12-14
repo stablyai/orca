@@ -197,6 +197,7 @@ export async function copyCodexConversation(
           unit: 'codex-turn' as const,
           ids: sourceTurns.slice(0, prefix.length).map((turn) => turn.id)
         }
+        const overrides = await codexForkThreadOverrides(home, record.options, metadata)
         rpc.signal?.throwIfAborted()
         signal.throwIfAborted()
         dispatched = true
@@ -208,7 +209,7 @@ export async function copyCodexConversation(
             cwd,
             // A copy is a user thread too, so its Full Access turns show a server's form.
             threadSource: 'user',
-            ...(await codexForkThreadOverrides(home, record.options, metadata))
+            ...overrides
           })
         )
         const thread = asRecord(fork?.thread)
