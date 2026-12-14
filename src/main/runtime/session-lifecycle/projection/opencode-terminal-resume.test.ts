@@ -99,9 +99,11 @@ describe('OpenCode shared terminal and worker resume', () => {
         paneOfPty: (p) => ({ paneKey: p ? (paneByPty.get(p.ptyId) ?? null) : null }),
         getAgentStatusRowsForPane: (k) => rowsByPane.get(k) ?? [],
         snapshotAgyHostPtys: () => [pShared, pAlias, pLegacy, pNoSession],
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal foreground probe fixture.
         ptyController: () =>
-          (hasController ? { getForegroundProcess: async () => foreground } : null) as never
+          hasController
+            ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal foreground probe fixture.
+              ({ getForegroundProcess: async () => foreground } as never)
+            : null
       },
       () => ({
         list: state,
