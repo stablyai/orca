@@ -41,13 +41,16 @@ export function SplitPaneLanding({
   worktreeId,
   groupId,
   autoFocus,
-  onClosePane
+  onClosePane,
+  header
 }: {
   worktreeId: string
   groupId: string
   autoFocus: boolean
   /** Absent when this is the workspace's only pane. */
   onClosePane: (() => void) | undefined
+  /** Context shown above the card, e.g. that this workspace's tabs are in other windows. */
+  header?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -221,10 +224,11 @@ export function SplitPaneLanding({
         <div
           className={
             onClosePane
-              ? 'flex min-h-full w-full flex-col items-center justify-center px-4 pt-4 pb-10'
-              : 'flex min-h-full w-full flex-col items-center justify-center px-4 py-10'
+              ? 'flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 pt-4 pb-10'
+              : 'flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 py-10'
           }
         >
+          {header}
           <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
             <Command
               density="card"
