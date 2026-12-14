@@ -104,6 +104,7 @@ export function tagAgentStatusSnapshotForSender(
 /** Route backend `runtime-ipc.host` agentStatus channels into main's window/title/awake/breadcrumb targets. */
 export function routeAgentStatusHostSend(channel: string, args: unknown[]): boolean {
   if (channel === 'agentStatus:set') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend publisher sends typed AgentStatusWindowPush; shape is checked below.
     const push = args[0] as AgentStatusWindowPush | undefined
     if (!push || typeof push !== 'object' || !('kind' in push)) {
       return true
@@ -143,6 +144,7 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
     return true
   }
   if (channel === 'agentStatus:clear') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend publisher sends typed clear payloads; fields are checked below.
     const clear = args[0] as AgentStatusClearIpcPayload | undefined
     if (clear && typeof clear === 'object') {
       if ('paneKey' in clear && typeof clear.paneKey === 'string') {
@@ -159,6 +161,7 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
     return true
   }
   if (channel === 'agentStatus:awakeLease') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend publisher sends typed awake-lease messages over the trusted runtime port.
     const lease = args[0] as AgentAwakeLeaseHostMessage | undefined
     if (lease?.op === 'update') {
       state.agentAwakeService?.updateStatus(lease.paneKey, lease.status)
@@ -235,6 +238,7 @@ export function createBackendCoreIpcForwarder(
         maybeBroadcastWslRetry(result, args[0])
       }
       if (channel === 'agentStatus:getSnapshot' && Array.isArray(result)) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Array.isArray guards it and the getSnapshot handler returns AgentStatusIpcPayload[].
         return tagAgentStatusSnapshotForSender(result as AgentStatusIpcPayload[], event.sender)
       }
       return result

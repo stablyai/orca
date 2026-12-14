@@ -136,6 +136,7 @@ describe('backend agentStatus IPC & hook intake routing', () => {
     const setAgentListPublication = vi.fn()
     const ingestSyntheticTitleFrame = vi.fn()
     let cleanupSenderCb: ((id: number) => void) | undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub implements only the members agentStatus handlers call.
     const runtime = {
       getAgentStatusTerminalHandleForPaneKey: () => undefined,
       getAgentStatusOrchestrationContextForPaneKey: () => undefined,
@@ -194,9 +195,12 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       registrar: coreIpcHost.registrar,
       userDataPath: tempDir,
       runtime,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers under test never read the store beyond getFolderWorkspaces.
       store: { getFolderWorkspaces: () => [] } as unknown as Store,
       services: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentStatus handlers do not touch these services.
         stats: { getSummary: () => ({}) } as unknown as StatsCollector,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stats collector is unused by agentStatus handlers.
         automations: {} as never,
         getAdditionalCodexHomePaths: () => []
       },
@@ -217,6 +221,7 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       win.sender.send.mock.calls.filter(([c]) => c === 'agentStatus:set').map(([, p]) => p)
     const getSnapshot = ipcHandles.get('agentStatus:getSnapshot')!
     const liveKeys = async (ev: unknown) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getSnapshot returns AgentStatusIpcPayload rows.
       ((await getSnapshot(ev)) as { paneKey: string; providerSessionOnly?: boolean }[])
         .filter((r) => !r.providerSessionOnly)
         .map((r) => r.paneKey)
@@ -237,12 +242,14 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       observeOnly: true
     })
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getSnapshot returns AgentStatusIpcPayload rows.
     const snap = (await getSnapshot(mainWin.event)) as {
       paneKey: string
       receivedAt: number
       stateStartedAt: number
     }[]
     expect(snap[0]).not.toHaveProperty('observeOnly')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getSnapshot returns AgentStatusIpcPayload rows.
     expect(((await getSnapshot(popoutWin.event)) as Record<string, unknown>[])[0]).toMatchObject({
       paneKey: PANE_1,
       observeOnly: true

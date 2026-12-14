@@ -242,6 +242,7 @@ export function createBackendCoreIpcHost(options?: {
       if (!listeners?.length) {
         return
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: notify listeners only read event.sender, which the synthetic event provides.
       const event = createEvent(
         senders.getExistingOrEphemeral(params.senderId)
       ) as unknown as Parameters<AgentStatusNotifyListener>[0]

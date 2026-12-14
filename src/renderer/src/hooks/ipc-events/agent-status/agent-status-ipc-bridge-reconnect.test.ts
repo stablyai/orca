@@ -39,6 +39,7 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
         'folder:wf': [makeTab({ id: 'tab-wsl', worktreeId: 'folder:wf' })]
       }
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test installs only the window.api members the bridge reads.
     ;(globalThis as unknown as { window: Record<string, unknown> }).window = {
       api: {
         agentStatus: {
