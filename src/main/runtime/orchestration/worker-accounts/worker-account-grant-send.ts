@@ -11,6 +11,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { workerAccountCandidates } from './worker-account-candidates'
 import { pickWorkerAccount } from './worker-account-pick'
 import { recordWorkerAccountHandout } from './worker-account-handouts'
+import { rememberWorkerAccountsSnapshot } from './worker-account-room'
 import { hostMayUseCoordinatorAccounts, hostMaySwitchGatewayAccounts } from './worker-account-trust'
 import {
   getCredentialGateway,
@@ -34,6 +35,9 @@ const GRANT_PUT_TIMEOUT_MS = 15_000
 
 export type SendGrant = (params: AccountGrantPutParamsValue, timeoutMs: number) => Promise<unknown>
 
+/** Why a start without --account runs on its host's own login instead of the selected account. */
+export type OwnLoginReason = (why: string) => void
+
 /** Give a paired worker a scoped gateway grant or leave it on its own account. */
 export async function grantWorkerAccountOnServer(args: {
   runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot'>
@@ -44,6 +48,7 @@ export async function grantWorkerAccountOnServer(args: {
   serverTakesGrants: boolean
   gateway?: GatewayIssuer
   send: SendGrant
+  onOwnLogin?: OwnLoginReason
 }): Promise<WorkerAccountGrantRefValue | undefined> {
   const { account } = args.params
   const agent = workerAccountAgentOf(args.params.agent)
@@ -59,6 +64,11 @@ export async function grantWorkerAccountOnServer(args: {
   if (account !== undefined) {
     throw refusal(`${args.serverName} needs a compatible credential gateway to use --account.`)
   }
+  args.onOwnLogin?.(
+    args.gateway
+      ? `${args.serverName} takes no account grants (an older Orca)`
+      : "this computer's credential gateway is not running"
+  )
   return undefined
 }
 
@@ -72,27 +82,37 @@ export async function grantGatewayLaunch(args: {
   hostMayUseGateway: boolean
   gateway: GatewayIssuer
   send: SendGrant
+  onOwnLogin?: OwnLoginReason
 }): Promise<WorkerAccountGrantRefValue | undefined> {
   if (!args.hostMayUseGateway) {
     if (args.params.account !== undefined) {
       throw refusal(`${args.serverName} may not run agents on this computer's accounts.`)
     }
+    args.onOwnLogin?.(`${args.serverName}'s trust does not let it use this computer's accounts`)
     return undefined
   }
+  const choice = args.params.account ?? WORKER_ACCOUNT_SELECTED
   const pick = pickWorkerAccount(
-    args.params.account ?? WORKER_ACCOUNT_SELECTED,
-    workerAccountCandidates(await args.runtime.getAccountsSnapshot(), args.agent, () => false)
+    choice,
+    workerAccountCandidates(
+      rememberWorkerAccountsSnapshot(await args.runtime.getAccountsSnapshot()),
+      args.agent,
+      () => false
+    )
   )
   if (pick.kind === 'refused') {
     throw refusal(pick.reason)
   }
   // System default is this coordinator's own CLI login, which the credential gateway can use as well.
   const accountId = pick.kind === 'account' ? pick.accountId : null
-  const issued = await args.gateway(args.agent, accountId, args.grantId)
+  const issued = await args.gateway(args.agent, accountId, args.grantId, {
+    followsSelected: choice === WORKER_ACCOUNT_SELECTED
+  })
   if ('refused' in issued) {
     if (args.params.account !== undefined) {
       throw refusal(`${args.serverName} cannot use this computer's accounts: ${issued.refused}`)
     }
+    args.onOwnLogin?.(`the credential gateway refused it: ${issued.refused}`)
     return undefined
   }
   const { token, gatewayUrl, revoke } = issued
@@ -117,7 +137,8 @@ export async function grantGatewayLaunch(args: {
 export type GatewayIssuer = (
   agent: WorkerAccountAgent,
   accountId: string | null,
-  grantId: string
+  grantId: string,
+  options?: { followsSelected?: boolean }
 ) => Promise<{ token: string; gatewayUrl: string; revoke: () => void } | { refused: string }>
 
 /** The account id a gateway grant names for the coordinator's own CLI login. */
@@ -145,6 +166,8 @@ export async function grantRemoteOwnedWorkerAccount(
   account: undefined
   accountGrant?: WorkerAccountGrantRefValue
   review?: WorkerReviewPolicyValue
+  /** For the receipt: the account the worker runs on, or why it runs on its host's own login. */
+  accountNote?: string
 }> {
   const gitScope = await gatewayGitScopeFor(runtime, server.environmentId, params, caller)
   const serverTakesGrants = await serverSupports(
@@ -164,6 +187,7 @@ export async function grantRemoteOwnedWorkerAccount(
   if (!fleetOn && params.account !== undefined) {
     refuseWhenWorkerFleetOff(runtime, '--account')
   }
+  let ownLogin: string | undefined = fleetOn ? undefined : 'Fleet is off on this computer'
   const accountGrant = !fleetOn
     ? undefined
     : await grantWorkerAccountOnServer({
@@ -182,7 +206,10 @@ export async function grantRemoteOwnedWorkerAccount(
           hostMaySwitchGatewayAccounts(server.environmentId, server.peerFingerprint)
         ),
         serverTakesGrants,
-        send
+        send,
+        onOwnLogin: (why) => {
+          ownLogin = why
+        }
       })
   if (accountGrant) {
     recordWorkerAccountHandout(runtime.getOrchestrationDb(), {
@@ -193,11 +220,31 @@ export async function grantRemoteOwnedWorkerAccount(
     })
   }
   const policy = review ? await review({ gitScope, serverTakesGrants, send }) : null
+  const agent = workerAccountAgentOf(params.agent)
+  const accountNote = accountGrant
+    ? receiptAccountNote(accountGrant, params.account)
+    : agent && ownLogin
+      ? `Runs on ${server.name}'s own ${agent} login, not this computer's selected account: ${ownLogin}.`
+      : undefined
   return {
     account: undefined,
     ...(accountGrant ? { accountGrant } : {}),
-    ...(policy ? { review: policy } : {})
+    ...(policy ? { review: policy } : {}),
+    ...(accountNote ? { accountNote } : {})
   }
+}
+
+function receiptAccountNote(
+  grant: WorkerAccountGrantRefValue,
+  request: string | undefined
+): string {
+  const account =
+    grant.accountId === GATEWAY_SYSTEM_ACCOUNT
+      ? "this computer's System default login"
+      : `this computer's ${grant.agent} account ${grant.accountId}`
+  return (request ?? WORKER_ACCOUNT_SELECTED) === WORKER_ACCOUNT_SELECTED
+    ? `Runs on ${account} through the credential gateway, and follows your selected account when you switch.`
+    : `Runs on ${account} through the credential gateway, and stays on it when you switch.`
 }
 
 /** The review policy and grants for a start (worker-review-grants), handed in by the start so this
@@ -219,7 +266,7 @@ export function gatewayIssuer(
   if (!gateway) {
     return undefined
   }
-  return async (agent, accountId, grantId) => {
+  return async (agent, accountId, grantId, options) => {
     // The host's own gateway address, with its client certificate made current first.
     const address = await gatewayHostAddress(environmentId, peerFingerprint)
     if ('refused' in address) {
@@ -234,7 +281,8 @@ export function gatewayIssuer(
       peerFingerprint,
       git: gitScope,
       // Only an owner-tier host's launch may move to another account on a usage limit.
-      mayUseAccounts: ownerTier ? 'any' : accountId === null ? [] : [accountId]
+      mayUseAccounts: ownerTier ? 'any' : accountId === null ? [] : [accountId],
+      followsSelected: options?.followsSelected === true
     })
     return { token, gatewayUrl: address.gatewayUrl, revoke: () => gateway.tokens.revoke(token) }
   }

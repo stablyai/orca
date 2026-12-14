@@ -15,6 +15,7 @@ import {
   fleetHostUseAsWorker,
   fleetPoolSuspendIdle,
   fleetProjectLimitSet,
+  fleetWorkerContinueOn,
   fleetWorkerMove,
   fleetWorkerMoveCancel
 } from './fleet-operations'
@@ -146,6 +147,17 @@ export function useMobileFleetActions(
           await fleetWorkerMoveCancel.request(c, { dispatch: worker.dispatchId })
         )
       ),
+    continueOn: (worker: FleetHostWorker, account: string) =>
+      run(async (c) => {
+        const { state } = fleetWorkerContinueOn.interpret(
+          await fleetWorkerContinueOn.request(c, { dispatch: worker.dispatchId, account })
+        )
+        if (state !== 'switched') {
+          showToast(
+            t('fleet.worker.continueOnNot', 'The worker did not move: {{state}}', { state })
+          )
+        }
+      }),
     suspendIdle: (pool: FleetPool) =>
       run(async (c) =>
         fleetPoolSuspendIdle.interpret(

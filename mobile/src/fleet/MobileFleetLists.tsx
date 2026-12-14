@@ -20,6 +20,7 @@ import {
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   fleetUsageLine,
+  fleetWorkerAccountText,
   fleetWorkerStateText
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
 import { queuedMoveText } from '../../../src/shared/orchestration/fleet-dashboard/fleet-queued-move'
@@ -110,11 +111,13 @@ export function MobileFleetHosts({
                 <ListRow
                   key={worker.dispatchId}
                   title={worker.title ?? t('bots.chats.untitledWorker', 'Worker')}
-                  subtitle={
-                    worker.queuedMove
-                      ? `${fleetWorkerStateText(t, worker)} · ${queuedMoveText(t, worker.queuedMove)}`
-                      : fleetWorkerStateText(t, worker)
-                  }
+                  subtitle={[
+                    fleetWorkerStateText(t, worker),
+                    worker.queuedMove ? queuedMoveText(t, worker.queuedMove) : null,
+                    worker.account ? fleetWorkerAccountText(t, worker.account) : null
+                  ]
+                    .filter((part): part is string => part !== null)
+                    .join(' · ')}
                   navigates
                   onPress={() => actions.setSheet({ kind: 'worker', host, worker })}
                 />

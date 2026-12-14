@@ -10333,7 +10333,7 @@
       "coordinatorLogins": "Logins from coordinator",
       "coordinatorLoginsHelp": "This coordinator lends its Claude and Codex logins to every agent it starts there. Full access.",
       "systemLogin": "Worker system login",
-      "systemLoginHelp": "Agents use the Claude or Codex login signed in on that host itself; this coordinator hands it no logins.",
+      "systemLoginHelp": "Agents run on this coordinator’s selected Claude or Codex account through its credential gateway and follow your switches; the login never leaves this coordinator. Without the gateway they use the login signed in on that host.",
       "notApproved": "Not approved yet",
       "notApprovedHelp": "Not approved yet: choose how agents sign in. It takes no work until then.",
       "signInTitle": "How agents sign in on {{name}}",
@@ -10378,7 +10378,8 @@
     },
     "worker": {
       "minutes": "{{n}} min",
-      "hours": "{{n}} h"
+      "hours": "{{n}} h",
+      "continueOnNot": "The worker did not move: {{state}}"
     },
     "runsOn": {
       "here": "This computer",

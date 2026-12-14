@@ -7,6 +7,7 @@ import {
   workerAccountCandidates
 } from '../runtime/orchestration/worker-accounts/worker-account-candidates'
 import { pickWorkerAccount } from '../runtime/orchestration/worker-accounts/worker-account-pick'
+import { rememberWorkerAccountsSnapshot } from '../runtime/orchestration/worker-accounts/worker-account-room'
 import {
   hostIsPresentAs,
   hostMayUseGatewayNow,
@@ -39,6 +40,7 @@ import {
   type CredentialGatewayLaunch
 } from './credential-gateway-launch-tokens'
 import type { CredentialGatewayAgent } from './credential-gateway-routes'
+import { followGatewaySelection } from './credential-gateway-selection-follow'
 import {
   startCredentialGatewayServer,
   type CredentialGatewayServer,
@@ -137,7 +139,7 @@ async function nextGatewayAccount(
     return undefined
   }
   noteAccountExhausted(launch.accountId, resetsAt)
-  const snapshot = await runtime.getAccountsSnapshot()
+  const snapshot = rememberWorkerAccountsSnapshot(await runtime.getAccountsSnapshot())
   const allowed = launch.mayUseAccounts
   const candidates = workerAccountCandidates(snapshot, launch.agent, () => false).filter(
     (candidate) => allowed === 'any' || allowed.includes(candidate.accountId)
@@ -258,7 +260,11 @@ export async function startCredentialGatewayFromEnvironment(
   }
   active = { servers, url: servers[0].url, tokens, accounting }
   console.info('[credential-gateway] listening', servers.map((server) => server.url).join(', '))
+  const stopFollowing = followGatewaySelection(runtime, tokens, (line) =>
+    console.info('[credential-gateway]', line)
+  )
   return async () => {
+    stopFollowing()
     active = null
     await Promise.all(servers.map((server) => server.close()))
   }

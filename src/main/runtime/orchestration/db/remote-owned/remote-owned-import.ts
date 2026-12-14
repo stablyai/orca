@@ -30,6 +30,7 @@ import {
   teammateRelayMailbox
 } from '../../federation/remote-owned/teammate-mail-relay'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
+import { usageLimitContinueOnLine } from '../../worker-accounts/worker-account-room'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -213,12 +214,14 @@ function importWorkerMail(
     mail.message.payload,
     link.server_name ?? link.environment_id
   )
+  const continueOn = usageLimitContinueOnLine(mail.message.payload)
+  const body = [signIn, presented.body, continueOn].filter(Boolean).join('\n')
   db.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
     subject: mail.message.subject,
-    body: signIn ? `${signIn}\n${presented.body}` : presented.body,
+    body,
     type: mail.message.type,
     priority: mail.message.priority,
     threadId: mail.message.threadId ?? undefined,

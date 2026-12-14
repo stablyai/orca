@@ -35,6 +35,8 @@ const StoredLaunch = lazyZodSchema(() =>
       .nullable()
       .default(null),
     mayUseAccounts: z.union([z.literal('any'), z.array(z.string())]),
+    followsSelected: z.boolean().optional(),
+    limitedUntil: z.number().nullable().optional(),
     issuedAt: z.number()
   })
 )

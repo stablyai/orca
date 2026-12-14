@@ -17,6 +17,8 @@ type LaunchChoice = {
 export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   /** What placement did to find room (woke or made a pool member). */
   placementNote?: string
+  /** A start on another host: the coordinator account it runs on, or why it runs on the host's own login. */
+  accountNote?: string
   /** Why a selector placed it there, and why not each other matching host. */
   placement?: PlacementExplanation
   runId?: string

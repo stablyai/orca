@@ -175,6 +175,12 @@ async function gateway(
         continue
       }
     }
+    // The Fleet page offers another account for a worker its own account has stopped.
+    if (answer.status === 429) {
+      deps.tokens.noteLimited(token, usageLimitResetAt(answer.headers))
+    } else if (answer.status < 400) {
+      deps.tokens.noteLimited(token, undefined)
+    }
     deps.log?.(`${where} -> ${answer.status}`)
     const streaming = String(answer.headers['content-type'] ?? '').includes('event-stream')
     const tap = new CredentialGatewayUsageTap(streaming)

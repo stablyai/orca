@@ -80,6 +80,11 @@ export const FleetWorkerMoveCancelParams = lazyZodSchema(() =>
   z.object({ dispatch: z.string().min(1).max(256) })
 )
 
+/** "Continue on <account>": a worker stopped at its usage limit resumes on another saved account. */
+export const FleetWorkerContinueOnParams = lazyZodSchema(() =>
+  z.object({ dispatch: z.string().min(1).max(256), account: z.string().min(1).max(256) })
+)
+
 export const FleetPoolSuspendIdleParams = lazyZodSchema(() =>
   z.object({ pool: z.string().min(1).max(64) })
 )

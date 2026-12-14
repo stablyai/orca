@@ -281,7 +281,7 @@ export function fleetTrustChoice(
         label: t('fleet.trustDialog.systemLogin', 'Worker system login'),
         help: t(
           'fleet.trustDialog.systemLoginHelp',
-          'Agents use the Claude or Codex login signed in on that host itself; this coordinator hands it no logins.'
+          'Agents run on this coordinator’s selected Claude or Codex account through its credential gateway and follow your switches; the login never leaves this coordinator. Without the gateway they use the login signed in on that host.'
         )
       }
     case 'none':

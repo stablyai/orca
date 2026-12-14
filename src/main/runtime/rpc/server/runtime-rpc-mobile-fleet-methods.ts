@@ -21,6 +21,7 @@ const MOBILE_FLEET_RPC_METHODS = [
   'orchestration.fleetHostAway',
   'orchestration.fleetWorkerMove',
   'orchestration.fleetWorkerMoveCancel',
+  'orchestration.fleetWorkerContinueOn',
   'orchestration.fleetPoolSuspendIdle',
   // Remote host vs fleet worker: a person turns a host into a worker; anyone may stop it.
   'orchestration.fleetHostUseAsWorker',

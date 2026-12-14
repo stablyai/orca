@@ -20,6 +20,7 @@ function fixtureActions(outcome: FleetHostRemoveOutcome): FleetActions {
     askMove: noop,
     move: async () => true,
     cancelMove: noop,
+    continueOn: noop,
     listTransfers: async () => [],
     askSuspendIdle: noop,
     askPoolBudget: noop,

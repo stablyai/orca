@@ -35550,7 +35550,15 @@
     },
     "worker": {
       "minutes": "{{n}} min",
-      "hours": "{{n}} h"
+      "hours": "{{n}} h",
+      "accountOrdinal": "Account {{n}}",
+      "accountSystem": "System default",
+      "accountLimited": "{{account}} at its usage limit",
+      "accountOld": "still on {{account}}, not your selected account",
+      "accountFollows": "on {{account}} (follows your selection)",
+      "accountKept": "on {{account}}",
+      "continueOn": "Continue on {{account}}",
+      "continueOnNot": "The worker did not move: {{state}}"
     },
     "job": {
       "seeding": "job cloning {{repo}}",
@@ -35926,7 +35934,7 @@
       "lendConfirm": "Logins from coordinator gives {{name}} full access, this coordinator’s logins included. Choose it only for a machine you control.",
       "systemLogin": "Worker system login",
       "coordinatorLogins": "Logins from coordinator",
-      "systemLoginHelp": "Agents use the Claude or Codex login signed in on that host itself; this coordinator hands it no logins.",
+      "systemLoginHelp": "Agents run on this coordinator’s selected Claude or Codex account through its credential gateway and follow your switches; the login never leaves this coordinator. Without the gateway they use the login signed in on that host.",
       "signInTitle": "How agents sign in on {{name}}"
     },
     "transfer": {

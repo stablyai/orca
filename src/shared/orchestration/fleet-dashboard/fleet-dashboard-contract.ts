@@ -97,6 +97,29 @@ export type FleetQueuedMove = {
 /** What a ready worker does now, read from its session's or pane's status. */
 export type FleetWorkerActivity = 'working' | 'waiting' | 'idle' | 'stopped'
 
+/** A saved account as the Fleet page names it: never its email. */
+export type FleetWorkerAccountName = {
+  /** Null: the coordinator's System default login. */
+  accountId: string | null
+  /** The name the owner gave it; null when unnamed. */
+  name: string | null
+  /** Its place among the saved accounts (1-based), shown when it has no name. */
+  ordinal: number | null
+}
+
+/** The coordinator account a worker on another host runs on through the credential gateway. */
+export type FleetWorkerAccount = FleetWorkerAccountName & {
+  agent: 'claude' | 'codex'
+  /** It moves with the coordinator's selected account; false: kept on this one. */
+  followsSelected: boolean
+  /** Not the coordinator's selected account now, e.g. a kept worker after a switch. */
+  offSelected: boolean
+  /** Its last model call hit a usage limit: until then (epoch ms), null when no reset is known. */
+  limitedUntil?: number | null
+  /** While limited: another saved account with room, which "Continue on" moves it to. */
+  continueOn?: FleetWorkerAccountName | null
+}
+
 /** A worker as a host row lists it. */
 export type FleetHostWorker = {
   dispatchId: string
@@ -109,6 +132,9 @@ export type FleetHostWorker = {
   /** Set for this coordinator's own ready workers; null when their status cannot be read, absent
    *  from older coordinators and for work on other hosts. */
   activity?: FleetWorkerActivity | null
+  /** Set for a worker that runs on one of this coordinator's accounts; absent when it runs on its
+   *  host's own login, and from older coordinators. */
+  account?: FleetWorkerAccount
 }
 
 /** A command job as a host row lists it (no worktree path). */

@@ -26,3 +26,56 @@ export const placedWorkers = defineFixture({
     />
   )
 })
+
+const accounts = { agent: 'claude' as const, followsSelected: true, offSelected: false }
+
+// After a switch to "Team B": one worker followed it, a pinned one stays on the old account, and one
+// stopped at its limit offers to continue on the account that has room.
+export const workerAccounts = defineFixture({
+  width: 720,
+  render: () => (
+    <FleetHostWorkers
+      host={fixtureFleetHost('w2', 'build-vm-2', 3, {
+        workers: [
+          {
+            ...worker,
+            dispatchId: 'ctx_fixture_c',
+            title: 'Port the importer',
+            account: { ...accounts, accountId: 'b', name: 'Team B', ordinal: 2 }
+          },
+          {
+            ...worker,
+            dispatchId: 'ctx_fixture_d',
+            title: 'Fix the flaky upload test',
+            account: {
+              ...accounts,
+              accountId: 'a',
+              name: null,
+              ordinal: 1,
+              followsSelected: false,
+              offSelected: true
+            }
+          },
+          {
+            ...worker,
+            dispatchId: 'ctx_fixture_e',
+            title: 'Draft the migration guide',
+            account: {
+              ...accounts,
+              accountId: 'a',
+              name: null,
+              ordinal: 1,
+              followsSelected: false,
+              offSelected: true,
+              limitedUntil: null,
+              continueOn: { accountId: 'b', name: 'Team B', ordinal: 2 }
+            }
+          }
+        ]
+      })}
+      actions={actions}
+      nowMs={Date.parse(FIXTURE_AT) + 40 * 60_000}
+      expansionKey="fixture:w2"
+    />
+  )
+})

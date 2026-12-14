@@ -34,11 +34,15 @@ export async function prepareWorkerClaudeHome(home: string): Promise<void> {
     await seedConfigFile(await claudeGlobalConfigFile(context, home), (config) =>
       withStartupNoticesAnswered(mergeClaudeProfileState(config, shared), deviceId)
     )
+    const store = resolveClaudeDefaultHome(homedir(), readUserClaudeConfigDir(process.env))
     // Claude 2.1.x moves the legacy bypass acceptance here; seeding it skips that migration.
-    await seedConfigFile(join(home, 'settings.json'), (config) => ({
-      ...config,
-      skipDangerousModePermissionPrompt: true
-    }))
+    await seedConfigFile(join(home, 'settings.json'), (config) =>
+      withToolResultReads(
+        { ...config, skipDangerousModePermissionPrompt: true },
+        [home, store],
+        process.platform
+      )
+    )
   } catch {
     console.warn(
       '[orchestration] could not seed a worker Claude home; Claude may show first-run screens'
@@ -73,6 +77,42 @@ async function seedConfigFile(
     },
     { createMissing: true }
   )
+}
+
+/** A Claude permission rule's absolute path: `//` then POSIX separators (`C:\\x` reads `//c/x`). */
+function claudeRulePath(path: string, platform: NodeJS.Platform): string {
+  if (platform !== 'win32') {
+    return `/${path}`
+  }
+  const posix = path.replace(/\\/g, '/')
+  const drive = /^([A-Za-z]):\//.exec(posix)
+  return drive ? `//${drive[1].toLowerCase()}${posix.slice(2)}` : `/${posix}`
+}
+
+/**
+ * Claude saves a large tool output under its config folder's `projects/<project>/<session>/tool-results/`
+ * and reads it back. In a lent account's home that folder is outside the worker's directories and
+ * next to the login, so the read stops on a permission prompt nobody answers. Only those
+ * tool-results folders are allowed (in the home and in the host store `projects` links to), never
+ * the rest of the home.
+ */
+export function withToolResultReads(
+  config: Record<string, unknown>,
+  homes: readonly string[],
+  platform: NodeJS.Platform
+): Record<string, unknown> {
+  const permissions =
+    typeof config.permissions === 'object' && config.permissions !== null
+      ? Object.fromEntries(Object.entries(config.permissions))
+      : {}
+  const allow: unknown[] = Array.isArray(permissions.allow) ? permissions.allow : []
+  const rules = homes.map(
+    (home) => `Read(${claudeRulePath(join(home, 'projects'), platform)}/**/tool-results/**)`
+  )
+  const missing = [...new Set(rules)].filter((rule) => !allow.includes(rule))
+  return missing.length === 0
+    ? config
+    : { ...config, permissions: { ...permissions, allow: [...allow, ...missing] } }
 }
 
 /**

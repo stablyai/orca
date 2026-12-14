@@ -24,6 +24,9 @@ import { listFleetHostWorkers } from './fleet-host-workers'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
 import { cachedPoolHeadroom } from './fleet-pool-headroom'
 import { fleetJobView } from './fleet-job-view'
+import { withFleetWorkerAccounts } from './fleet-worker-accounts'
+import { getCredentialGateway } from '../../../credential-gateway/credential-gateway-runtime'
+import { rememberWorkerAccountsSnapshot } from '../worker-accounts/worker-account-room'
 
 export const FLEET_SNAPSHOT_EVENTS = 50
 
@@ -82,17 +85,23 @@ async function readHosts(runtime: OrcaRuntimeService): Promise<FleetHost[]> {
   }
   // What an agent start with no sizing of its own would ask for now.
   const nextStart = startNeeds({}, (kind) => observedRamMib(db, kind)).needs
+  // Workers on other hosts run on this computer's accounts only through its credential gateway.
+  const accounts = getCredentialGateway()
+    ? await runtime
+        .getAccountsSnapshot()
+        .then(rememberWorkerAccountsSnapshot)
+        .catch(() => null)
+    : null
   return withHostFits(db, listed, {}).map(
     ({ probeError: _probeError, logins: _logins, fit, ...host }) => ({
       ...host,
       ...(fit ? { room: { ...hostRoom(fit), full: hostFullReason(host, fit, nextStart) } } : {}),
       lease: leaseView(leases.get(host.environmentId)),
       // Activity is read from this computer's own statuses, so only its own workers carry it.
-      workers: listFleetHostWorkers(
-        db,
-        host.environmentId,
-        host.environmentId === COORDINATOR_HOST_ID ? runtime : undefined
-      ),
+      workers:
+        host.environmentId === COORDINATOR_HOST_ID
+          ? listFleetHostWorkers(db, host.environmentId, runtime)
+          : withFleetWorkerAccounts(db, accounts, listFleetHostWorkers(db, host.environmentId)),
       jobs: jobs.get(host.environmentId) ?? [],
       drain: drains.get(host.environmentId) ?? null
     })

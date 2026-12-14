@@ -8,7 +8,11 @@ import type {
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { FleetTranslate } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { queuedMoveText } from '../../../../shared/orchestration/fleet-dashboard/fleet-queued-move'
-import { fleetWorkerStateText } from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
+import {
+  fleetContinueOnLabel,
+  fleetWorkerAccountText,
+  fleetWorkerStateText
+} from '../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
 import type { FleetActions } from './use-fleet-actions'
 import { FleetWorkerTransfers } from './FleetWorkerTransfers'
 import { FleetDisclosure } from './FleetDisclosure'
@@ -79,11 +83,15 @@ export function FleetHostWorkers({
           expansionKey={`${expansionKey}:placed`}
           title={t('fleet.agents.placed', 'Placed workers ({{n}})', { n: host.workers.length })}
           flush
-          forceOpen={Boolean(host.drain) || host.workers.some((w) => w.queuedMove?.warning)}
+          forceOpen={
+            Boolean(host.drain) ||
+            host.workers.some((w) => w.queuedMove?.warning || w.account?.continueOn)
+          }
         >
           <ul className="space-y-1">
             {host.workers.map((worker) => {
               const step = drain.get(worker.dispatchId)
+              const continueOn = worker.account?.continueOn
               return (
                 <li key={worker.dispatchId} className="text-xs">
                   <div className="flex items-center gap-2">
@@ -98,6 +106,27 @@ export function FleetHostWorkers({
                         {step?.reason ? ` (${step.reason})` : ''}
                       </span>
                     </span>
+                    {worker.account ? (
+                      <Badge
+                        variant={
+                          worker.account.offSelected || worker.account.limitedUntil !== undefined
+                            ? 'warning'
+                            : 'secondary'
+                        }
+                        className="shrink-0"
+                      >
+                        {fleetWorkerAccountText(t, worker.account)}
+                      </Badge>
+                    ) : null}
+                    {continueOn?.accountId ? (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => actions.continueOn(worker, continueOn.accountId ?? '')}
+                      >
+                        {fleetContinueOnLabel(t, continueOn)}
+                      </Button>
+                    ) : null}
                     {worker.queuedMove ? (
                       <Badge variant="secondary" className="shrink-0">
                         {queuedMoveText(t, worker.queuedMove)}

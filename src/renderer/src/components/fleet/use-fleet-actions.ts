@@ -59,6 +59,8 @@ export type FleetActions = {
   /** Moves now when the worker rests, else queues it for the turn's end (toasted); true when it went through. */
   move: (dispatchId: string, to: string) => Promise<boolean>
   cancelMove: (worker: FleetHostWorker) => void
+  /** Resumes a worker stopped at its usage limit on another saved account (one retry there). */
+  continueOn: (worker: FleetHostWorker, accountId: string) => void
   /** The commits and files shared from or to a worker (share, send-files). */
   listTransfers: (dispatchId: string) => Promise<WorkerTransfer[]>
   askSuspendIdle: (pool: FleetPool) => void
@@ -79,6 +81,15 @@ function failureText(error: unknown): string {
     return String(error.message)
   }
   return String(error)
+}
+
+function fleetContinueOnState(result: unknown): string {
+  return typeof result === 'object' &&
+    result !== null &&
+    'state' in result &&
+    typeof result.state === 'string'
+    ? result.state
+    : 'failed'
 }
 
 /** Owner actions on the fleet; the coordinator refuses them from anyone but a person. */
@@ -167,6 +178,27 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
       move,
       cancelMove: (worker) =>
         void run('orchestration.fleetWorkerMoveCancel', { dispatch: worker.dispatchId }),
+      continueOn: (worker, accountId) =>
+        void callRuntimeRpc(target, 'orchestration.fleetWorkerContinueOn', {
+          dispatch: worker.dispatchId,
+          account: accountId
+        })
+          .then((result) => {
+            const state = fleetContinueOnState(result)
+            if (state !== 'switched') {
+              toast.warning(
+                t('fleet.worker.continueOnNot', 'The worker did not move: {{state}}', { state })
+              )
+            }
+          })
+          .catch((error: unknown) =>
+            toast.error(
+              t('fleet.action.failed', 'The coordinator refused: {{reason}}', {
+                reason: failureText(error)
+              })
+            )
+          )
+          .finally(reload),
       listTransfers: async (dispatchId) => {
         const result = await callRuntimeRpc(target, 'orchestration.workerTransferList', {
           dispatch: dispatchId

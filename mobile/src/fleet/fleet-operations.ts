@@ -90,6 +90,16 @@ export const fleetWorkerMoveCancel = bindDeferredRpcOperation(
   })
 )
 
+export const fleetWorkerContinueOn = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.fleet-worker-continue-on',
+    method: 'orchestration.fleetWorkerContinueOn',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('fleet-continue-on', z.object({ state: z.string() }).passthrough())
+  })
+)
+
 export const fleetPoolSuspendIdle = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.fleet-pool-suspend-idle',

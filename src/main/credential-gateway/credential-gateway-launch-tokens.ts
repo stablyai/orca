@@ -42,6 +42,11 @@ export type CredentialGatewayLaunch = {
   source: string | null
   /** The accounts a usage limit may move it to: any (an owner-tier host), or only these. */
   mayUseAccounts: 'any' | readonly string[]
+  /** Started on the coordinator's selected account (`--account selected` or no --account): it moves
+   *  when that selection changes. Absent on launches issued before this, which stay where they are. */
+  followsSelected?: boolean
+  /** Its last model call hit a usage limit, until then (epoch ms; null: no reset known). */
+  limitedUntil?: number | null
   issuedAt: number
 }
 
@@ -97,7 +102,10 @@ export class CredentialGatewayLaunchTokens {
   }
 
   issue(
-    launch: Omit<CredentialGatewayLaunch, 'issuedAt' | 'source' | 'branch' | 'git' | 'taskId'> & {
+    launch: Omit<
+      CredentialGatewayLaunch,
+      'issuedAt' | 'source' | 'branch' | 'git' | 'taskId' | 'limitedUntil'
+    > & {
       git?: CredentialGatewayGitScope | null
     },
     now: number = Date.now()
@@ -219,6 +227,46 @@ export class CredentialGatewayLaunchTokens {
     }
     this.put(key, { ...launch, accountId: toAccountId })
     return true
+  }
+
+  /**
+   * The coordinator's selection for `agent` is now `accountId`: every launch that follows it moves
+   * there at its next model call. One kept to its own account (not owner tier) keeps only the new one.
+   */
+  followSelection(agent: CredentialGatewayAgent, accountId: string | null): number {
+    let moved = 0
+    for (const [key, launch] of this.launches) {
+      if (launch.followsSelected && launch.agent === agent && launch.accountId !== accountId) {
+        const { limitedUntil: _limited, ...rest } = launch
+        this.put(key, {
+          ...rest,
+          accountId,
+          mayUseAccounts:
+            launch.mayUseAccounts === 'any' ? 'any' : accountId === null ? [] : [accountId]
+        })
+        moved += 1
+      }
+    }
+    return moved
+  }
+
+  /** A usage limit the launch's account answered with (or its end, with undefined); kept across restarts. */
+  noteLimited(token: string, until: number | null | undefined): void {
+    const key = digest(token).toString('hex')
+    const launch = this.launches.get(key)
+    if (!launch || launch.limitedUntil === until) {
+      return
+    }
+    const { limitedUntil: _limited, ...rest } = launch
+    this.put(key, until === undefined ? rest : { ...rest, limitedUntil: until })
+  }
+
+  /** The live launches of these grants, newest first. */
+  launchesOfGrants(grantIds: readonly string[]): CredentialGatewayLaunch[] {
+    const wanted = new Set(grantIds)
+    return [...this.launches.values()]
+      .filter((launch) => launch.grantId !== null && wanted.has(launch.grantId))
+      .sort((a, b) => b.issuedAt - a.issuedAt)
   }
 
   revokeDispatch(dispatchId: string): number {

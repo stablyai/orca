@@ -31,6 +31,7 @@ import type { FleetUsageHost } from './use-mobile-fleet-host-memory'
 import type { FleetReclaimHost } from './use-mobile-fleet-reclaim'
 import { fleetHostLowDisk } from './MobileFleetLowDisk'
 import { removeHostActions } from './MobileRemoveHostSheet'
+import { continueOnActions } from './mobile-fleet-continue-on'
 
 const MIB_PER_GIB = 1024
 
@@ -266,6 +267,7 @@ export function MobileFleetSheets({
                   closeBeforePress: true,
                   onPress: () => setSheet({ kind: 'move', host: sheet.host, worker: sheet.worker })
                 },
+                ...continueOnActions(t, sheet.worker, actions),
                 ...(sheet.worker.queuedMove && !sheet.worker.queuedMove.startedAt
                   ? [
                       {

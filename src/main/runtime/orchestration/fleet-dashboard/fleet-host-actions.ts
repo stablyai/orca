@@ -18,6 +18,7 @@ import {
   moveOrQueue,
   startQueuedMoveRunner
 } from './queued-moves/queued-move-queue'
+import { continueWorkerOnAccount } from '../worker-accounts/worker-account-continue'
 import { fleetHostId, requireFleetOwner, type FleetActionContext } from './fleet-owner-gate'
 
 const FLEET_MOVE_CALLER = 'orca:fleet-dashboard'
@@ -71,6 +72,17 @@ export function cancelFleetWorkerMove(
 ): ReturnType<typeof cancelQueuedMove> {
   requireFleetOwner(ctx, 'Cancelling a queued move')
   return cancelQueuedMove(ctx.runtime, params.dispatch)
+}
+
+/** The owner resumes a worker its account's usage limit stopped on another saved account. */
+export async function continueFleetWorkerOn(
+  ctx: WorkerMoveCaller & FleetActionContext,
+  params: { dispatch: string; account: string }
+): Promise<{ state: string }> {
+  requireFleetOwner(ctx, 'Continuing a worker on another account')
+  const result = await continueWorkerOnAccount(ctx.runtime, params)
+  noteFleetChanged()
+  return result
 }
 
 /** A move goes only where placement would send work: never to a draining host or one that is

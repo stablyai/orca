@@ -66,6 +66,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     } else if (typeof result.result.placementNote === 'string') {
       process.stderr.write(`${result.result.placementNote}\n`)
     }
+    if (typeof result.result.accountNote === 'string' && !json) {
+      process.stderr.write(`${result.result.accountNote}\n`)
+    }
     const keepOpenState =
       (flags.has('keep-open') ||
         (result.result.keepOpenByDefault ?? startsInNewWorkspace(flags))) &&
