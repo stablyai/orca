@@ -1,4 +1,5 @@
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
@@ -143,7 +144,7 @@ export async function resolveOrcadMachineHome(
       host
     )
     if (!validateRemoteHome(loginHome, host)) {
-      throw new Error(`Remote home is not a valid path: ${loginHome.slice(0, 100)}`)
+      throw new Error(`Remote home is not a valid path: ${sliceAtCodeUnitLimit(loginHome, 100)}`)
     }
     return {
       loginHome,
