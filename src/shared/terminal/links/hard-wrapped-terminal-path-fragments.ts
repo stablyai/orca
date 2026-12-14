@@ -27,7 +27,10 @@ export function isHardWrappedPathContinuation(text: string): boolean {
 
 export function canStartHardWrappedPath(text: string): boolean {
   if (!isHardWrappedPathFragment(text)) {
-    return /(?:^|[\s•*>-])(?:\/|\.{1,2}\/|[A-Za-z0-9._-]+\/)[A-Za-z0-9._~@%+=:,/\\-]*$/.test(text)
+    // Why: a Windows path in prose starts at a drive (`- C:\Users`) or `.\`, not only at `/`.
+    return /(?:^|[\s•*>-])(?:\/|\.{1,2}[/\\]|[A-Za-z]:[/\\]|[A-Za-z0-9._-]+\/)[A-Za-z0-9._~@%+=:,/\\-]*$/.test(
+      text
+    )
   }
 
   return /(?:\/|\\)/.test(text)

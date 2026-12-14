@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { Terminal } from '@xterm/headless'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { extractTerminalFileLinkReadings, extractTerminalFileLinks } from './terminal-links'
 
 describe('terminal drive-letter path roots', () => {
@@ -31,5 +33,20 @@ describe('terminal drive-letter path roots', () => {
   it('does not read a colon path list entry as a word-glued drive', () => {
     const { guesses } = extractTerminalFileLinkReadings('PATH=/usr/bin:/bin')
     expect(guesses.map((link) => link.pathText)).not.toContain('n:/bin')
+  })
+
+  it('links the whole drive path an agent hard-wrapped in a list item', async () => {
+    const rows = ['- C:\\Users\\dev\\AppData\\Local', '  \\Temp\\shots\\1-home.png', '- next item']
+    const terminal = new Terminal({ cols: 30, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 6, y: 1 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({
+      pathText: 'C:\\Users\\dev\\AppData\\Local\\Temp\\shots\\1-home.png'
+    })
+    terminal.dispose()
   })
 })
