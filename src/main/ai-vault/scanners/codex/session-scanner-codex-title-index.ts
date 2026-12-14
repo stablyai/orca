@@ -16,18 +16,18 @@ const CODEX_SESSION_INDEX_TITLE_CACHE_MAX = 64
 
 type CodexSessionIndexTitleCacheEntry = {
   signature: string
-  titles: Map<string, string>
   read?: CodexIndexRead
 }
 
-const titleLookupScope = new AsyncLocalStorage<Map<string, Promise<Map<string, string>>>>()
+type IndexResult = CodexIndexRead | null | undefined
+const titleLookupScope = new AsyncLocalStorage<Map<string, Promise<IndexResult>>>()
 
 export function withCodexSessionIndexTitles<T>(read: () => Promise<T>): Promise<T> {
   return titleLookupScope.run(new Map(), read)
 }
 
 const codexSessionIndexTitleCache = new Map<string, Promise<CodexSessionIndexTitleCacheEntry>>()
-const inFlightTitleReads = new InFlightPromiseDedupe<Map<string, string>>(
+const inFlightTitleReads = new InFlightPromiseDedupe<IndexResult>(
   0,
   CODEX_SESSION_INDEX_TITLE_CACHE_MAX
 )
@@ -56,7 +56,19 @@ export function codexHomeFromSessionFilePath(sessionFilePath: string): string | 
   return null
 }
 
-export function readCodexSessionIndexTitles(codexHome: string): Promise<Map<string, string>> {
+export async function readCodexSessionIndexTitles(codexHome: string): Promise<Map<string, string>> {
+  return (await readIndex(codexHome))?.titles ?? new Map()
+}
+
+export async function readCodexChatName(
+  codexHome: string,
+  threadId: string
+): Promise<string | null | undefined> {
+  const index = await readIndex(codexHome)
+  return index === undefined ? undefined : (index?.chatNames.get(threadId) ?? null)
+}
+
+function readIndex(codexHome: string): Promise<IndexResult> {
   const scope = titleLookupScope.getStore()
   const existing = scope?.get(codexHome)
   if (existing) {
@@ -67,15 +79,15 @@ export function readCodexSessionIndexTitles(codexHome: string): Promise<Map<stri
   return pending
 }
 
-async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<Map<string, string>> {
+async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<IndexResult> {
   const indexPath = join(codexHome, CODEX_SESSION_INDEX_FILE)
   let signature: string
   let indexStat: Stats
   try {
     indexStat = await wslGatedStat(indexPath, 'scan')
     signature = `${indexStat.dev}:${indexStat.ino}:${indexStat.size}:${indexStat.mtimeMs}:${indexStat.ctimeMs}`
-  } catch {
-    return new Map()
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? null : undefined
   }
 
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
@@ -94,7 +106,7 @@ async function loadCodexSessionIndexTitles(
   indexPath: string,
   signature: string,
   indexStat: Stats
-): Promise<Map<string, string>> {
+): Promise<IndexResult> {
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
   if (cachedTitles) {
     return cachedTitles
@@ -102,23 +114,23 @@ async function loadCodexSessionIndexTitles(
 
   const previous = await codexSessionIndexTitleCache.get(codexHome)
   const pending = readCodexIndexUpdate(indexPath, indexStat, previous?.read).then(
-    (read) => ({ signature, titles: read.titles, read }),
+    (read) => ({ signature, read }),
     () => {
       // Failed reads must retry even if the file signature stays unchanged.
       if (codexSessionIndexTitleCache.get(codexHome) === pending) {
         codexSessionIndexTitleCache.delete(codexHome)
       }
-      return { signature, titles: new Map<string, string>() }
+      return { signature, read: undefined }
     }
   )
   storeCodexSessionIndexTitleCacheEntry(codexHome, pending)
-  return (await pending).titles
+  return (await pending).read
 }
 
 async function readCachedCodexSessionIndexTitles(
   codexHome: string,
   signature: string
-): Promise<Map<string, string> | undefined> {
+): Promise<IndexResult> {
   const cached = codexSessionIndexTitleCache.get(codexHome)
   if (!cached) {
     return undefined
@@ -132,7 +144,7 @@ async function readCachedCodexSessionIndexTitles(
     codexSessionIndexTitleCache.delete(codexHome)
     codexSessionIndexTitleCache.set(codexHome, cached)
   }
-  return entry.titles
+  return entry.read
 }
 
 function storeCodexSessionIndexTitleCacheEntry(

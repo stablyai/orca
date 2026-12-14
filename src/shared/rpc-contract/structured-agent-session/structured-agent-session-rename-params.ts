@@ -4,6 +4,17 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { z } from 'zod'
 import { OptionsParams } from './structured-agent-session-params'
 
+export const SyncCodexTitleParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    choice: z
+      .strictObject({
+        token: z.string().regex(/^[0-9a-f]{64}$/),
+        keep: z.enum(['local', 'external'])
+      })
+      .optional()
+  }).strict()
+)
+
 // Why `legacyAlias`: a window uploading a tab rename it saved before names lived on the host must
 // not overwrite a rename the user has made since. The host trims and bounds `name` itself.
 // Why `expectedName`/`expectedNameSource`: a lost-reply retry applies only while the chat still

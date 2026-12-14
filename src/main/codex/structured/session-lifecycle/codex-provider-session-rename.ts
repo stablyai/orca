@@ -7,6 +7,7 @@ import {
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
@@ -86,10 +87,17 @@ export async function renameCodexProviderSession(input: {
   providerSessionId: string
   name: string
   invocation?: CodexProviderInvocationDeps
-}): Promise<void> {
-  const { session, providerSessionId, name } = input
+}): Promise<true | void> {
+  const { session, providerSessionId, name, record, invocation } = input
   const live = session && !session.ended && !session.connection.closed ? session : null
-  if (live?.threadId === providerSessionId) {
+  if (
+    live?.threadId === providerSessionId &&
+    live.codexHome &&
+    normalizeRuntimePathForComparison(live.codexHome) ===
+      normalizeRuntimePathForComparison(
+        requireLegacyAgentSessionAccountHome(record.accountHome).path
+      )
+  ) {
     // Ephemeral threads reject metadata updates in Codex and never appear in its history.
     if (live.ephemeral) {
       return
@@ -99,9 +107,8 @@ export async function renameCodexProviderSession(input: {
       providerSessionId,
       name
     )
-    return
+    return true
   }
-  const { record, invocation } = input
   if (
     record.provider !== 'codex' ||
     !supportsCodexStructuredLocation(record.location) ||
@@ -115,6 +122,7 @@ export async function renameCodexProviderSession(input: {
   await runCodexProviderAppServer(record, invocation, { timeoutMs: RENAME_TIMEOUT_MS }, (rpc) =>
     setThreadName(rpc.request, providerSessionId, name)
   )
+  return true
 }
 
 /** Runs one short-lived app-server for a chat at rest, launched as the chat is (configured

@@ -344,12 +344,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
-   *  through the live child holding that conversation, otherwise at rest. Best effort. */
+   *  through the live child holding that conversation, otherwise at rest. Codex returns true
+   *  after the matching thread acknowledges the write. */
   renameProviderSession?(input: {
     record: AgentSessionRecord
     providerSessionId: string
     name: string
-  }): Promise<void>
+  }): Promise<true | void>
   /** Capture native invocation inputs at the committed explicit occurrence. */
   nameProviderConversation?(input: {
     record: AgentSessionRecord
