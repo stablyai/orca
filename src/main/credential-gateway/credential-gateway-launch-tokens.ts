@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { CredentialGatewayAgent } from './credential-gateway-routes'
 
 export type CredentialGatewayGitScope = {
@@ -123,22 +123,22 @@ export class CredentialGatewayLaunchTokens {
     return token
   }
 
-  /** The launch a presented token belongs to; null for anything else, compared in constant time. */
+  /** The launch a presented token belongs to; null for anything else. Keyed by SHA-256, so the
+   *  lookup reveals nothing about stored tokens. */
   resolve(token: string | null, now: number = Date.now()): CredentialGatewayLaunch | null {
     if (!token?.startsWith(TOKEN_PREFIX) && !token?.startsWith(LEGACY_TOKEN_PREFIX)) {
       return null
     }
-    const presented = digest(token)
-    for (const [key, launch] of this.launches) {
-      if (timingSafeEqual(Buffer.from(key, 'hex'), presented)) {
-        if (now - launch.issuedAt > CREDENTIAL_GATEWAY_TOKEN_MAX_AGE_MS) {
-          this.drop(key)
-          return null
-        }
-        return launch
-      }
+    const key = digest(token).toString('hex')
+    const launch = this.launches.get(key)
+    if (!launch) {
+      return null
     }
-    return null
+    if (now - launch.issuedAt > CREDENTIAL_GATEWAY_TOKEN_MAX_AGE_MS) {
+      this.drop(key)
+      return null
+    }
+    return launch
   }
 
   /** Drops the one token, e.g. when the grant carrying it could not be delivered. */
