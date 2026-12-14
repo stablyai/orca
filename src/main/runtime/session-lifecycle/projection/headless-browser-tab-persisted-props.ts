@@ -1,6 +1,8 @@
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
 
 const EMPTY_PERSISTED_TAB_PROPS: ReadonlyMap<string, Pick<Tab, 'color' | 'isPinned'>> = new Map()
 
@@ -20,6 +22,24 @@ type ServerBrowserTabBridge = {
   ): { loading?: boolean; canGoBack?: boolean; canGoForward?: boolean } | null | undefined
   getRemoteTabFaviconUrl(pageId: string): string | null | undefined
   getPageRowFields(pageId: string): Partial<RuntimeMobileSessionBrowserTab> | null | undefined
+}
+
+/** orcad's out-of-process engine pages, listed like bridge pages so client projection keeps their rows. */
+export function listEngineBrowserTabs(worktreeId: string): Omit<BrowserTabInfo, 'index'>[] {
+  return runtimeBrowserEngineSessionTabs(worktreeId).flatMap((tab) =>
+    tab.browserPageId
+      ? [
+          {
+            browserPageId: tab.browserPageId,
+            url: tab.url,
+            title: tab.title,
+            active: tab.isActive,
+            worktreeId,
+            profileId: tab.browserProfileId ?? null
+          }
+        ]
+      : []
+  )
 }
 
 export function projectHeadlessEngineBrowserTabs(

@@ -5,6 +5,7 @@ import { recordChangeReaches } from '@/store/record-transitions/keyed-record-cha
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedWslHostsSnapshot } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
+  forgetRelayedWslMachines,
   refreshRelayedWslHostsFresh,
   setRelayedWslHostStatusStore
 } from './relayed-wsl-host-catalog'
@@ -48,7 +49,21 @@ export function installRelayedWslHostStatuses(): () => void {
   const stopStale = window.api?.runtimeEnvironments?.onRelayedWslHostListStale?.(
     (machineId) => void refreshRelayedWslHostsFresh(machineId)
   )
+  // A removed paired machine takes its WSL hosts with it: no section of theirs waits on it.
+  const stopRemovals = useAppStore.subscribe((state, previous) => {
+    if (state.runtimeEnvironments === previous.runtimeEnvironments) {
+      return
+    }
+    const paired = new Set(state.runtimeEnvironments.map((environment) => environment.id))
+    const removed = previous.runtimeEnvironments
+      .map((environment) => environment.id)
+      .filter((id) => !paired.has(id))
+    if (removed.length > 0) {
+      forgetRelayedWslMachines(removed)
+    }
+  })
   return () => {
+    stopRemovals()
     stopStale?.()
     stopContact()
     stopProbes()

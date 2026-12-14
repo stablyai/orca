@@ -61,7 +61,12 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+      // Only non-agent background work holds auto-continue when moving away from a spent account.
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      return structuredAgentSessionChildHasOpenWork(
+        { ...work, childWorkOpen: openNonAgent },
+        await work.currentWork()
+      )
     },
     ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
