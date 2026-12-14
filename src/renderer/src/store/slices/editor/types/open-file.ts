@@ -1,4 +1,3 @@
-import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -15,6 +14,7 @@ import type {
   CommitCompareSnapshot,
   ConflictReviewState,
   DiffSource,
+  TurnDiffPatch,
   OpenCheckRunDetailsState,
   OpenConflictMetadata
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
@@ -54,7 +54,7 @@ export type OpenFile = {
   markdownPreviewSourceFileId?: string
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
-  turnPatches?: { order: number; patch: NativeChatEditFile }[]
+  turnPatches?: TurnDiffPatch[]
   diffSource?: DiffSource
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot

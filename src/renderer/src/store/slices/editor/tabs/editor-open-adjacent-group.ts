@@ -12,6 +12,7 @@ type AdjacentEditorOpenInput = {
   groups: readonly TabGroup[]
   tabs: readonly Tab[]
   sourceGroupId: string
+  rightOnly?: boolean
   /** File identity already resolved by the open path; never re-derived from paths here. */
   fileId: string
   contentType: EditorTabContentType

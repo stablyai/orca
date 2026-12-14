@@ -4,10 +4,7 @@ import { pickAdjacentEditorOpenGroupId } from './editor-open-adjacent-group'
 import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
 import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
-import {
-  pickAdjacentLinkOpenGroupId,
-  resolveLinkOpenSidePlacement
-} from '@/lib/links/placement/adjacent-link-open-group'
+import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
 import type { AppState } from '../../../types'
 import type {
   Tab,
@@ -156,19 +153,8 @@ export function resolveEditorLinkOpenPlacement(
   if (!layout || !source || (source.executionHostId ?? null) !== intent.hostId) {
     return { kind: 'default' }
   }
-  if (intent.rightOnly) {
-    const sourceGroupId = source.groupId
-    const right = pickAdjacentLinkOpenGroupId({
-      layout,
-      groups: state.groupsByWorktree?.[worktreeId] ?? [],
-      sourceGroupId,
-      rightOnly: true
-    })
-    return right
-      ? { kind: 'group', groupId: right }
-      : { kind: 'split', split: { sourceGroupId, splitDirection: 'right', activate: false } }
-  }
   const groupId = pickAdjacentEditorOpenGroupId({
+    rightOnly: intent.rightOnly,
     layout,
     groups: state.groupsByWorktree?.[worktreeId] ?? [],
     tabs,
@@ -176,6 +162,12 @@ export function resolveEditorLinkOpenPlacement(
     fileId,
     contentType: editorTabContentTypeForMode(mode)
   })
+  if (intent.rightOnly && !groupId) {
+    return {
+      kind: 'split',
+      split: { sourceGroupId: source.groupId, splitDirection: 'right', activate: false }
+    }
+  }
   if (
     groupId === source.groupId &&
     !tabs.some(
