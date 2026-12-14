@@ -23,6 +23,12 @@ import {
 } from '../../../host-catalog/removed-runtime-host-rows'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { pruneRemovedRuntimeHostMetadata } from './removed-runtime-host-metadata'
+import {
+  dropEmptyRowsOfRetiredRepos,
+  pruneRemovedRuntimeHostCaches,
+  retiredRepoIdsOf,
+  withDetectedRows
+} from './removed-runtime-host-caches'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
 import { retireRemovedHostStamps } from './worktree-purge-state'
 import { purgeRemovedRuntimeTargets } from './removed-runtime-host-surface-purge'
@@ -201,8 +207,12 @@ export function createPurgeStaleRuntimeHostState(
             repoIdsWithoutSurvivingOwners
           )
 
-          const worktreesChanged = worktreeDrop.rowsByRepo !== s.worktreesByRepo
-          const detectedChanged = detectedDrop.rowsByRepo !== detectedRows
+          // A repo that left `repos` with no owner left keeps no empty row list behind.
+          const retired = retiredRepoIdsOf(s.repos, repoIdsWithoutSurvivingOwners)
+          const worktreeRows = dropEmptyRowsOfRetiredRepos(worktreeDrop.rowsByRepo, retired)
+          const detectedWorktreeRows = dropEmptyRowsOfRetiredRepos(detectedDrop.rowsByRepo, retired)
+          const worktreesChanged = worktreeRows !== s.worktreesByRepo
+          const detectedChanged = detectedWorktreeRows !== detectedRows
 
           const removedRows = [...worktreeDrop.removedRows, ...detectedDrop.removedRows]
           for (const row of removedRows) {
@@ -249,7 +259,9 @@ export function createPurgeStaleRuntimeHostState(
             { ...s, ...purgeState },
             removed
           )
+          const hostCachePatch = pruneRemovedRuntimeHostCaches(s, removed)
           if (
+            !hostCachePatch &&
             !reposChanged &&
             !setupsChanged &&
             !groupsChanged &&
@@ -263,14 +275,8 @@ export function createPurgeStaleRuntimeHostState(
           }
 
           const detectedWorktreesByRepo = detectedChanged
-            ? Object.fromEntries(
-                Object.entries(s.detectedWorktreesByRepo).map(([repoId, result]) => [
-                  repoId,
-                  { ...result, worktrees: detectedDrop.rowsByRepo[repoId] }
-                ])
-              )
+            ? withDetectedRows(s.detectedWorktreesByRepo, detectedWorktreeRows)
             : s.detectedWorktreesByRepo
-
           return {
             ...purgeState,
             ...retireRemovedHostStamps(
@@ -279,10 +285,11 @@ export function createPurgeStaleRuntimeHostState(
               folderWorkspaces
             ),
             ...hostMetadataPatch,
+            ...hostCachePatch,
             ...(reposChanged ? { repos: survivingRepos } : {}),
             ...(setupsChanged ? { projectHostSetups: survivingSetups } : {}),
             ...(groupsChanged ? { projectGroups, folderWorkspaces } : {}),
-            ...(worktreesChanged ? { worktreesByRepo: worktreeDrop.rowsByRepo } : {}),
+            ...(worktreesChanged ? { worktreesByRepo: worktreeRows } : {}),
             ...(detectedChanged ? { detectedWorktreesByRepo } : {}),
             ...(restoredSessionOwnersChanged
               ? { restoredRuntimeHostIdByWorkspaceSessionKey: survivingRestoredSessionOwners }
