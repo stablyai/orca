@@ -57,22 +57,20 @@ describe('claude-sideload-policy', () => {
 
   it('isolates remote-settings.json per configDir', async () => {
     const root = await makeTempDir()
-    const emptyManaged = join(root, 'empty-managed')
-    const workDir = join(root, 'work-claude')
-    const personalDir = join(root, 'personal-claude')
-    await mkdir(workDir, { recursive: true })
-    await mkdir(personalDir, { recursive: true })
-    await writeFile(
-      join(workDir, 'remote-settings.json'),
-      JSON.stringify({ settings: { disableSideloadFlags: true } })
-    )
-    await writeFile(
-      join(personalDir, 'remote-settings.json'),
-      JSON.stringify({ disableSideloadFlags: false })
-    )
-
+    const [workDir, personalDir] = [join(root, 'work-claude'), join(root, 'personal-claude')]
+    await Promise.all([
+      mkdir(workDir, { recursive: true }),
+      mkdir(personalDir, { recursive: true })
+    ])
+    await Promise.all([
+      writeFile(
+        join(workDir, 'remote-settings.json'),
+        '{"settings":{"disableSideloadFlags":true}}'
+      ),
+      writeFile(join(personalDir, 'remote-settings.json'), '{"disableSideloadFlags":false}')
+    ])
     const reader = createClaudeSideloadPolicyReader({ platform: 'linux' })
-    const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: emptyManaged }
+    const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: join(root, 'empty-managed') }
     expect(await reader.isRefused({ configDir: workDir, env })).toBe(true)
     expect(await reader.isRefused({ configDir: personalDir, env })).toBe(false)
   })
@@ -140,11 +138,9 @@ describe('claude-sideload-policy', () => {
     const root = await makeTempDir()
     const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: join(root, 'none') }
     const configDir = join(root, 'cfg')
-    const hasRuntimeRefusal = vi.fn((dir: string) => dir === configDir)
-
     const reader = createClaudeSideloadPolicyReader({
       platform: 'linux',
-      hasRuntimeRefusal
+      hasRuntimeRefusal: (dir) => dir === configDir
     })
     expect(await reader.isRefused({ configDir, env })).toBe(true)
     expect(await reader.isRefused({ configDir: join(root, 'other'), env })).toBe(false)
@@ -210,32 +206,29 @@ describe('claude-sideload-policy', () => {
 
   it('caches parsed JSON files by stat mtime+size and invalidates on edit', async () => {
     const root = await makeTempDir()
-    const managedDir = join(root, 'managed')
-    const configDir = join(root, 'cfg')
-    await mkdir(managedDir, { recursive: true })
-    await mkdir(configDir, { recursive: true })
+    const [managedDir, configDir] = [join(root, 'managed'), join(root, 'cfg')]
+    await Promise.all([
+      mkdir(managedDir, { recursive: true }),
+      mkdir(configDir, { recursive: true })
+    ])
     const managedFile = join(managedDir, 'managed-settings.json')
     await writeFile(managedFile, '{"disableSideloadFlags":false}')
-
     let readCount = 0
     const { readFile } = await import('node:fs/promises')
     const reader = createClaudeSideloadPolicyReader({
       platform: 'linux',
-      readTextFile: async (filePath) => {
-        if (filePath === managedFile) {
+      readTextFile: (p) => {
+        if (p === managedFile) {
           readCount++
         }
-        return readFile(filePath, 'utf8')
+        return readFile(p, 'utf8')
       }
     })
     const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir }
-
     for (let i = 0; i < 20; i++) {
       expect(await reader.isRefused({ configDir, env })).toBe(false)
     }
     expect(readCount).toBe(1)
-
-    // Edit file (different size/mtime) -> fresh parse returns true.
     await writeFile(managedFile, '{"disableSideloadFlags": true, "v": 2}')
     expect(await reader.isRefused({ configDir, env })).toBe(true)
     expect(readCount).toBe(2)
@@ -290,24 +283,23 @@ describe('claude-sideload-policy', () => {
     const managedDir = join(root, 'managed')
     await mkdir(managedDir, { recursive: true })
     await writeFile(join(managedDir, 'managed-settings.json'), '{"disableSideloadFlags":true}')
-
-    const reader = createClaudeSideloadPolicyReader({
+    const noReg = () => ({ HK: { CU: 1, LM: 2 }, getRegistryKey: () => null })
+    const envReader = createClaudeSideloadPolicyReader({
       platform: 'win32',
-      loadWindowsRegistry: () => ({ HK: { CU: 1, LM: 2 }, getRegistryKey: () => null })
+      loadWindowsRegistry: noReg
     })
     expect(
-      await reader.isRefused({
+      await envReader.isRefused({
         configDir: join(root, 'cfg'),
         env: { Claude_Code_Managed_Settings_Path: managedDir }
       })
     ).toBe(true)
-
     const regReader = createClaudeSideloadPolicyReader({
       platform: 'win32',
       loadWindowsRegistry: () => ({
         HK: { CU: 1, LM: 2 },
-        getRegistryKey: (rootKey) =>
-          rootKey === 2 ? { settings: { value: '{"disableSideloadFlags":true}' } } : null
+        getRegistryKey: (k) =>
+          k === 2 ? { settings: { value: '{"disableSideloadFlags":true}' } } : null
       })
     })
     expect(
@@ -318,7 +310,7 @@ describe('claude-sideload-policy', () => {
     ).toBe(true)
   })
 
-  it('short-circuits to true when managed-settings.json blocks even if remote-settings.json stalls', async () => {
+  it('short-circuits to true on managed or platform refusal even when remote-settings.json stalls', async () => {
     const root = await makeTempDir()
     const managedDir = join(root, 'managed')
     const configDir = join(root, 'cfg')
@@ -331,14 +323,38 @@ describe('claude-sideload-policy', () => {
       writeFile(join(configDir, 'remote-settings.json'), '{}')
     ])
     const { readFile } = await import('node:fs/promises')
-    const reader = createClaudeSideloadPolicyReader({
-      platform: 'linux',
-      lookupDeadlineMs: 80,
-      readTextFile: (p) =>
-        p.endsWith('remote-settings.json') ? new Promise<string>(() => {}) : readFile(p, 'utf8')
-    })
-    expect(
-      await reader.isRefused({ configDir, env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir } })
-    ).toBe(true)
+    const releasers: (() => void)[] = []
+    const stalledRemote = (p: string) =>
+      p.endsWith('remote-settings.json')
+        ? new Promise<string>((r) => releasers.push(() => r('{}')))
+        : readFile(p, 'utf8')
+    try {
+      const managedReader = createClaudeSideloadPolicyReader({
+        platform: 'linux',
+        lookupDeadlineMs: 1_000,
+        readTextFile: stalledRemote
+      })
+      expect(
+        await managedReader.isRefused({
+          configDir,
+          env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir }
+        })
+      ).toBe(true)
+
+      const macReader = createClaudeSideloadPolicyReader({
+        platform: 'darwin',
+        lookupDeadlineMs: 1_000,
+        readTextFile: stalledRemote,
+        readMacOsManagedPreferences: async () => true
+      })
+      expect(
+        await macReader.isRefused({
+          configDir,
+          env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: join(root, 'none') }
+        })
+      ).toBe(true)
+    } finally {
+      releasers.forEach((release) => release())
+    }
   })
 })

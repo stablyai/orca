@@ -283,6 +283,9 @@ export function createClaudeSideloadPolicyReader(
     if (!query.machineOnly && hasRuntimeRefusal(configDir)) {
       return true
     }
+    if (platform === 'win32' && readWindowsRegistryPolicy(loadRegistry)) {
+      return true
+    }
 
     const managedFile = claudeManagedSettingsFile(env, platform)
     const managedDropInDir = join(claudeManagedSettingsDir(env, platform), 'managed-settings.d')
@@ -292,17 +295,10 @@ export function createClaudeSideloadPolicyReader(
         readJsonPolicyFile(join(configDir, 'remote-settings.json')).then((v) => v === true)
       )
     }
-    if (await anyTrue(checks)) {
-      return true
-    }
-
     if (platform === 'darwin') {
-      return readMacOsMemoized()
+      checks.push(readMacOsMemoized())
     }
-    if (platform === 'win32') {
-      return readWindowsRegistryPolicy(loadRegistry)
-    }
-    return false
+    return anyTrue(checks)
   }
 
   return {
