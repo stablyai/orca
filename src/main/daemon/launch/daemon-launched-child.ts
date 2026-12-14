@@ -5,8 +5,10 @@ import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-en
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   spawnDaemonChildProcess,
+  usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
@@ -103,6 +105,7 @@ async function launchDaemonChildAttempt(
   useDurableScope: boolean
 ): Promise<LaunchedDaemonChild> {
   const { pidPath, launchNonce } = options
+  const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -204,6 +207,7 @@ async function launchDaemonChildAttempt(
         child.disconnect()
         child.unref()
         watchLaunchedDaemonExit(child, readyIdentity.pid)
+        healthProbe.markReady(readyIdentity.pid)
         resolve()
       }
     }

@@ -32,6 +32,8 @@ export function ProviderIdentityCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const providerName = getProviderDisplayName(p.provider)
+  // A billing source has no meters to flip between used and left, and no reading time.
+  const billingSource = Boolean(p.usageMetadata?.chatBilledMethod)
   return (
     <div className="w-full space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -40,7 +42,7 @@ export function ProviderIdentityCard({
           {providerName}
         </div>
         <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span>
+          <span hidden={billingSource}>
             {isRefreshing
               ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
               : p.updatedAt
@@ -65,7 +67,7 @@ export function ProviderIdentityCard({
             <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={accountLabel}>
               {accountLabel}
             </div>
-            {usageSignInHint ? null : <UsageDisplayToggle asMenuItem={inMenu} />}
+            {usageSignInHint || billingSource ? null : <UsageDisplayToggle asMenuItem={inMenu} />}
           </div>
           {statusContent ?? (
             <ProviderPanel

@@ -20,6 +20,7 @@ import {
   writeWslMoveCutover
 } from './cutover-recovery/wsl-move-cutover-journal'
 import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
+import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
 import {
   readSleptScrollback,
@@ -125,7 +126,7 @@ async function runMove(
   if (prepared.blockers.length > 0) {
     return refusal('wsl_move_terminals_blocked', { blockers: prepared.blockers })
   }
-  if (signal.aborted) {
+  if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')
   }
   const { host, scope } = prepared
@@ -184,10 +185,8 @@ async function runMove(
     const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
       (error: unknown) => putBack(deps, host, migrationId, describe(error))
     )
-    // The projects the preview showed that this start left say why in the result.
-    return result.outcome === 'moved' && prepared.droppedForDrives
-      ? { ...result, droppedForMappedDrives: prepared.droppedForDrives }
-      : result
+    // The projects this start left say why in the result: an automatic move has no dialog.
+    return withWslMoveLeftOnSource(result, prepared)
   } finally {
     slept.dispose()
   }

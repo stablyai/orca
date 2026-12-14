@@ -48,6 +48,8 @@ export type StructuredMailboxPointerHost = {
   observeMail?: (attempt: JournalMailAttempt) => Promise<JournalMailObservation>
   /** Have the chat's queue look again: a card it passed over may be decidable now. */
   wakeQueue: (sessionId: string, mailboxHandle?: string) => void | Promise<void>
+  /** The card still waits its turn in the chat's queue: not handed over, returned or held. */
+  waitingCard?: (sessionId: string, operationId: string) => Promise<boolean>
   /** Delete a waiting card and report its actual withdrawal or handoff outcome. */
   withdraw: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
