@@ -76,7 +76,7 @@ describe('v47-v48 bot dispatch migrations', () => {
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(55)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(56)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
@@ -153,6 +153,7 @@ describe('v47-v48 bot dispatch migrations', () => {
     const path = dbPath()
     new OrchestrationDb(path).close()
     const raw = new Database(path)
+    raw.exec('DROP INDEX IF EXISTS idx_bot_conversation_acts_for_list_holder')
     raw.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN list_holder')
     raw
       .prepare('INSERT INTO bot_conversation_acts_for (session_id, acts_for) VALUES (?, ?)')

@@ -20,6 +20,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
 import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
@@ -254,7 +255,7 @@ export async function agyUsesApiKey(homePath: string): Promise<boolean> {
     return false
   }
   try {
-    const settings: unknown = JSON.parse(text)
+    const settings: unknown = parseJsonWithoutByteOrderMark(text)
     return typeof settings === 'object' && settings !== null && 'modelProvider' in settings
       ? Boolean(settings.modelProvider)
       : false
@@ -292,7 +293,7 @@ export async function agySignsInWithPersonalGoogle(homePath: string): Promise<bo
     await opened.handle.close().catch(() => undefined)
   }
   try {
-    const settings: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))
+    const settings: unknown = parseJsonWithoutByteOrderMark(text)
     if (typeof settings !== 'object' || settings === null) {
       return false
     }

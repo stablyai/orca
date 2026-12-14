@@ -9,12 +9,13 @@ import {
   hasGitHubBackedProject,
   type PreflightIssue
 } from './landing-preflight-issues'
+import { appStoreActions } from '@/store/actions'
 
 export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[] } {
   const repos = useAppStore((s) => s.repos)
   const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const invalidatePreflightStatus = useAppStore((s) => s.invalidatePreflightStatus)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const invalidatePreflightStatus = appStoreActions.invalidatePreflightStatus
   const activeRuntimeState = useAppStoreWithHostStatuses((s, statuses) => {
     const environmentId = s.settings?.activeRuntimeEnvironmentId?.trim()
     if (!environmentId) {
@@ -57,8 +58,8 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
           return
         }
         lastActiveRefreshAt = now
-        // Focus is a user act on the focused workspace, the only one preflight checks.
-        void refreshPreflightStatus({ force: true, wakeWslDistro: true })
+        // Focus is not a start: a stopped WSL distro refuses this and is re-checked once it runs (E9).
+        void refreshPreflightStatus({ force: true })
       }
     }
     document.addEventListener('visibilitychange', handleWindowActive)

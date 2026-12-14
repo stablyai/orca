@@ -22,6 +22,7 @@ import {
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
+import { NativeChatGitHubPeekChecksStatus } from './NativeChatGitHubPeekChecksStatus'
 import {
   githubLinkPreviewKey,
   loadGitHubLinkPreview,
@@ -261,19 +262,24 @@ function GitHubPeekContent({
     <div className="flex flex-col gap-1.5">
       {/* Known from the URL, so the card has a header before the lookup answers. Rows wrap rather
           than clip in a window too narrow for the card's usual width. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-        <GitHubIcon className="size-3.5 shrink-0" aria-hidden />
-        {/* Cut to fit, whole on hover. */}
-        <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
-          {link.slug.owner}/{link.slug.repo}
-        </span>
-        <span className="shrink-0 font-mono">#{link.number}</span>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-1.5">
+          <GitHubIcon className="size-3.5 shrink-0" aria-hidden />
+          {/* Cut to fit, whole on hover. */}
+          <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
+            {link.slug.owner}/{link.slug.repo}
+          </span>
+          <span className="shrink-0 font-mono">#{link.number}</span>
+        </div>
         {state.status === 'ready' ? (
-          <WorkItemStateBadge
-            item={state.value}
-            closedIssue="neutral"
-            className="ml-auto h-4.5 px-1.5 text-2xs"
-          />
+          <div className="flex max-w-full flex-wrap items-center gap-1.5">
+            <NativeChatGitHubPeekChecksStatus item={state.value} />
+            <WorkItemStateBadge
+              item={state.value}
+              closedIssue="neutral"
+              className="h-4.5 px-1.5 text-2xs"
+            />
+          </div>
         ) : null}
       </div>
       {state.status === 'ready' ? (

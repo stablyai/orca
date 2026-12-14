@@ -6,7 +6,12 @@ import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catal
 import { suggestCreatureNameForPaths } from '../../../../../../../../shared/worktree/naming/worktree-name-suggestion'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
-import { resolveUnattendedSetupDecision } from '../../../../../../../workspace-hooks/effective-hook-config'
+import {
+  formatUnattendedSetupSkipWarning,
+  readUnattendedSetupTrustContext,
+  resolveUnattendedSetupLaunch
+} from '../../../../../../../workspace-hooks/effective-hook-config'
+import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { WorkspaceKey } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -154,10 +159,15 @@ export async function createWorkerWorktree(args: {
   terminalHandle: string | undefined
   terminalCreation?: RuntimeTerminalCreate
   setupReceipt: WorkerSetupReceipt
+  warning?: string
 }> {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
   const repo = await runtime.showRepo(target.repoSelector)
-  const setupDecision = resolveUnattendedSetupDecision(repo, params.setup)
+  const setupLaunch = resolveUnattendedSetupLaunch(
+    repo,
+    params.setup,
+    readUnattendedSetupTrustContext(runtime)
+  )
   let terminalCreation: RuntimeTerminalCreate | undefined
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
@@ -179,7 +189,10 @@ export async function createWorkerWorktree(args: {
     comment: params.comment,
     // setupDecision runs setup without the legacy runHooks activation side effect.
     runHooks: false,
-    setupDecision,
+    setupDecision: setupLaunch.decision,
+    ...(setupLaunch.approvedSetupHashes?.length
+      ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
+      : {}),
     awaitTerminalProvisioning: true,
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
@@ -233,14 +246,24 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
+  const effectiveDecision = created.setupTrustMismatch ? 'skip' : setupLaunch.decision
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
-    effective: setupDecision,
+    effective: effectiveDecision,
     source: params.setup ? 'explicit_request' : 'orchestration_default',
     hookFound: created.setupReceipt?.hookFound ?? false,
     startupPolicy: created.setupReceipt?.startupPolicy ?? 'start-immediately',
     state: created.setupReceipt?.state ?? 'not_configured'
   }
+  const warning = joinWorkerStartWarnings(
+    created.warning,
+    formatUnattendedSetupSkipWarning({
+      hookFound: setupReceipt.hookFound,
+      state: setupReceipt.state,
+      setupTrustMismatch: Boolean(created.setupTrustMismatch),
+      skippedUnapprovedSharedHooks: setupLaunch.skippedUnapprovedSharedHooks
+    })
+  )
   if (args.withAgentTerminal && !terminalHandle) {
     throw new Error(created.warning ?? 'Agent-first worktree creation returned no terminal.')
   }
@@ -275,7 +298,7 @@ export async function createWorkerWorktree(args: {
   )
   effects.push({
     kind: 'setup',
-    action: setupDecision,
+    action: effectiveDecision,
     requested: setupReceipt.requested,
     effective: setupReceipt.effective,
     source: setupReceipt.source,
@@ -288,6 +311,7 @@ export async function createWorkerWorktree(args: {
     worktree: created.worktree as Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>,
     terminalHandle,
     terminalCreation,
-    setupReceipt
+    setupReceipt,
+    ...(warning ? { warning } : {})
   }
 }

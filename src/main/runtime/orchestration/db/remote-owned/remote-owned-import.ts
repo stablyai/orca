@@ -15,6 +15,7 @@ import {
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import {
   abandonRemoteDispatchStop,
+  getRemoteDispatch,
   isRemoteDispatchTerminal,
   recordRemoteDispatchReport,
   recordRemoteDispatchState
@@ -61,7 +62,8 @@ export function importRemoteOwnedItem(
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
+  let crewChanged = false
+  const imported = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
@@ -92,10 +94,21 @@ export function importRemoteOwnedItem(
       )
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
-    return parsed.kind === 'worker_mail'
-      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-      : importWorkerState(db, link, parsed.value)
+    if (parsed.kind === 'worker_mail') {
+      crewChanged = Boolean(
+        parsed.value.dispatchId &&
+        parsed.value.taskId &&
+        !getRemoteDispatch(db, parsed.value.dispatchId)
+      )
+      return importWorkerMail(db, link, parsed.value, options.deletedChat)
+    }
+    crewChanged = !parsed.value.progress
+    return importWorkerState(db, link, parsed.value)
   })
+  if (crewChanged) {
+    db.crewChanges.notify()
+  }
+  return imported
 }
 
 type ParsedItem =

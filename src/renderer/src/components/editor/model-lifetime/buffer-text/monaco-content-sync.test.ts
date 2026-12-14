@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { syncContentUpdate } from './monaco-content-sync'
+import { syncContentOnMount, syncContentUpdate } from './monaco-content-sync'
 import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 
 const models: monaco.editor.ITextModel[] = []
@@ -93,4 +93,78 @@ it('keeps auto-indented whitespace that typing left pending a trim', () => {
   syncContentUpdate(editorInstance, '    a\n    \nb\nc\nD')
 
   expect(model.getValue()).toBe('    a\n    \nb\nc\nD')
+})
+
+it.each([
+  { name: 'LF over CRLF', model: 'one\r\ntwo\r\n', disk: 'one\nTWO\n', eol: '\n' },
+  { name: 'CRLF over LF', model: 'one\ntwo\n', disk: 'one\r\nTWO\r\n', eol: '\r\n' },
+  {
+    name: 'mostly CRLF, first break LF, over CRLF',
+    model: 'one\r\ntwo\r\nthree\r\n',
+    disk: 'one\nTWO\r\nthree\r\nfour\r\n',
+    eol: '\r\n'
+  },
+  {
+    name: 'one line, first break LF, mostly CRLF',
+    model: 'one',
+    disk: 'a\nb\r\nc\r\n',
+    eol: '\r\n'
+  },
+  { name: 'lone CRs count toward CRLF', model: 'one\ntwo\n', disk: 'a\rb\rc\n', eol: '\r\n' },
+  { name: 'half CRLF stays LF', model: 'one\r\ntwo\r\n', disk: 'a\r\nb\n', eol: '\n' }
+])('disk text gives the model the ending a fresh load would: $name', ({ model, disk, eol }) => {
+  const { model: textModel, editorInstance } = createEditor(model)
+  const freshLoad = monaco.editor.createModel(disk, 'plaintext')
+  models.push(freshLoad)
+
+  syncContentUpdate(editorInstance, disk, 'undoable', { diskText: true })
+
+  expect([textModel.getEOL(), freshLoad.getEOL()]).toEqual([eol, eol])
+})
+
+it('undoes a disk ending switch as its own step before earlier edits', () => {
+  const { model, editorInstance } = createEditor('one\r\ntwo\r\n')
+  model.pushEditOperations([], [{ range: new monaco.Range(3, 1, 3, 1), text: 'x' }], () => null)
+
+  syncContentUpdate(editorInstance, 'one\nTWO\nx', 'undoable', { diskText: true })
+  expect(model.getValue()).toBe('one\nTWO\nx')
+  model.undo()
+  expect(model.getValue()).toBe('one\ntwo\nx')
+  model.undo()
+  expect(model.getValue()).toBe('one\r\ntwo\r\nx')
+  model.undo()
+
+  expect(model.getValue()).toBe('one\r\ntwo\r\n')
+})
+
+it.each([
+  { name: 'CRLF to LF', before: 'one\r\ntwo\r\nthree\r\nfour\r\nfive\r\n', eol: '\n' },
+  { name: 'LF to CRLF', before: 'one\ntwo\nthree\nfour\nfive\n', eol: '\r\n' }
+])('redoes an undone disk ending switch to the reloaded text: $name', ({ before, eol }) => {
+  const after = ['one', 'TWO', 'three', 'four', 'FIVE', 'six', ''].join(eol)
+  const reloads = [
+    (ed: monaco.editor.IStandaloneCodeEditor) =>
+      syncContentUpdate(ed, after, 'undoable', { diskText: true }),
+    (ed: monaco.editor.IStandaloneCodeEditor) =>
+      syncContentOnMount(ed, after, 'undoable', undefined, { diskText: true })
+  ]
+  for (const reload of reloads) {
+    const { model, editorInstance } = createEditor(before)
+    reload(editorInstance)
+    model.undo()
+    model.undo()
+    expect(model.getValue()).toBe(before)
+    model.redo()
+    model.redo()
+
+    expect(model.getValue()).toBe(after)
+  }
+})
+
+it('takes the disk ending when a retained model remounts', () => {
+  const { model, editorInstance } = createEditor('one\r\ntwo\r\n')
+
+  syncContentOnMount(editorInstance, 'one\ntwo\n', 'undoable', undefined, { diskText: true })
+
+  expect(model.getValue()).toBe('one\ntwo\n')
 })

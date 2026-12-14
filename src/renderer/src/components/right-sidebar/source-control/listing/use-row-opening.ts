@@ -8,6 +8,7 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
@@ -93,8 +94,11 @@ export function useSourceControlRowOpening({
     return keys
   }, [visibleSelectionEntries, visibleBranchRowKeys])
   const activeOpenRowKeys = useMemo(
-    () => buildActiveOpenRowKeys(activeOpenFileSignature, activeOpenAvailableRowKeys),
-    [activeOpenAvailableRowKeys, activeOpenFileSignature]
+    () =>
+      buildActiveOpenRowKeys(activeOpenFileSignature, activeOpenAvailableRowKeys, () =>
+        worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+      ),
+    [activeOpenAvailableRowKeys, activeOpenFileSignature, activeWorktreeId, worktreePath]
   )
 
   const handleOpenDiff = useCallback(

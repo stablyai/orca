@@ -43,6 +43,8 @@ export type EditorExternalWatchBatchPathIndex = {
   hasFolderCreates: boolean
   changes: readonly IndexedExternalWatchChange[]
   deletedOpenEditors: readonly DeletedOpenEditor[]
+  /** Tabs whose own path was deleted while this batch created it in another letter case. */
+  caseOnlyRenamedEditors: readonly OpenFile[]
   /** Tabs whose own path had no delete but an ancestor folder's did. */
   openEditorsBelowDeletedFolders: readonly DeletedOpenEditor[]
   hasCombinedDiffConsumer: boolean
@@ -91,7 +93,7 @@ class IndexedOpenFileLookup {
   readonly indexedOpenFiles = new Map<string, IndexedOpenFile>()
   readonly hasCombinedDiffConsumer: boolean
 
-  private readonly directKey: (filePath: string) => string
+  readonly directKey: (filePath: string) => string
 
   constructor(
     openFiles: OpenFile[],
@@ -238,9 +240,29 @@ export function indexEditorExternalWatchBatchPaths(
     pathBelowFolderIn(folderCreateLookup, identityOf(file), rootPrefix) !== undefined
   const deletedOpenEditors: DeletedOpenEditor[] = []
   const openEditorsBelowDeletedFolders: DeletedOpenEditor[] = []
+  const caseOnlyRenamedEditors: OpenFile[] = []
+  const { directKey } = initialOpenFileLookup
+  let createsByLowerCasePath: Map<string, string> | undefined
   if (hasDeletes) {
     for (const { file, identity } of initialOpenFileLookup.indexedOpenFiles.values()) {
       const deletedPath = deleteLookup.get(identity!)
+      if (deletedPath && createOrUpdatePaths.size > 0) {
+        createsByLowerCasePath ??= new Map(
+          Array.from(createOrUpdatePaths, ([path, created]) => [path.toLowerCase(), created])
+        )
+        const createdPath = createsByLowerCasePath.get(
+          deletedPath.identity.normalizedPath.toLowerCase()
+        )
+        if (createdPath !== undefined) {
+          // Why: direct keys keep NFC/NFD apart; only the disk knows whether the volume folds case.
+          const createdKey = directKey(createdPath)
+          const tabKey = directKey(file.filePath)
+          if (createdKey !== tabKey && createdKey.toLowerCase() === tabKey.toLowerCase()) {
+            caseOnlyRenamedEditors.push(file)
+            continue
+          }
+        }
+      }
       if (deletedPath) {
         deletedOpenEditors.push({ file, normalizedDeletePath: deletedPath.identity.normalizedPath })
         continue
@@ -257,6 +279,7 @@ export function indexEditorExternalWatchBatchPaths(
     hasFolderCreates,
     changes: [...changesByRelativePath.values()],
     deletedOpenEditors,
+    caseOnlyRenamedEditors,
     openEditorsBelowDeletedFolders,
     hasCombinedDiffConsumer: initialOpenFileLookup.hasCombinedDiffConsumer,
     matchesCreateOrUpdate,

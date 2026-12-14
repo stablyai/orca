@@ -5,15 +5,11 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
 import * as hostListLoads from './host-list-load-sharing'
-import { joinHostCatalogCredentials } from './host-catalog-credential-join'
-import {
-  readHostDeviceToken,
-  writeHostDeviceToken
-} from '../host-credentials/host-device-token-store'
+import { loadHostListSnapshotData } from './host-list-snapshot-loader'
+import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
 import {
   deleteHostDeviceKey,
-  evictHostDeviceKeyCache,
-  readHostDeviceKey
+  evictHostDeviceKeyCache
 } from '../host-credentials/host-device-key-store'
 import {
   cancelPendingHostCredentialCleanup,
@@ -22,22 +18,16 @@ import {
   scheduleHostCredentialCleanup
 } from '../host-credentials/host-credential-cleanup'
 import {
-  loadMobileRelayHostRoutingState,
   removeMobileRelayHostRouting,
   removeMobileRelayHostRoutings,
   saveMobileRelayHostRouting
 } from './mobile-relay-host-overlay-store'
-import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-relay-orphan-cleanup'
 import {
   getHostCredentialWriteRevision,
   markHostCredentialWrite
 } from '../host-credentials/host-credential-write-revision'
 import { createUnpairedHostCredentialDeletion } from '../pairing/unpaired-host-credential-deletion'
-import {
-  loadStoredHostProfiles,
-  readStoredHostProfilesForMutation,
-  toStoredHostProfile
-} from './host-metadata-store'
+import { readStoredHostProfilesForMutation, toStoredHostProfile } from './host-metadata-store'
 import {
   enqueueHostListMutation,
   hostListMutationsSettled,
@@ -64,36 +54,14 @@ export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.
   await hostListMutationsSettled()
-  return hostListLoads.shareHostListLoad(doLoadHostListSnapshot)
-}
-
-async function doLoadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
-  const storedHosts = await loadStoredHostProfiles()
-  if (!storedHosts) {
-    return { catalog: [], profiles: [] }
-  }
-  const overlayState = await loadMobileRelayHostRoutingState(
-    new Set(storedHosts.map(({ id }) => id))
+  return hostListLoads.shareHostListLoad(() =>
+    loadHostListSnapshotData({
+      tokenCache,
+      getRevision: hostListLoads.getHostListLoadRevision,
+      deleteUnpairedHostCredentials,
+      removeOrphanOverlayIfUnpaired
+    })
   )
-  const orphanWriteRevisions = new Map(
-    overlayState.orphanHostIds.map((hostId) => [hostId, getHostCredentialWriteRevision(hostId)])
-  )
-  await scheduleOrphanedMobileRelayCleanup({
-    hostIds: overlayState.orphanHostIds,
-    deleteCredential: (hostId) =>
-      deleteUnpairedHostCredentials(hostId, orphanWriteRevisions.get(hostId) ?? 0),
-    removeOverlay: removeOrphanOverlayIfUnpaired
-  })
-  const joined = await joinHostCatalogCredentials({
-    storedHosts,
-    relays: overlayState.relays,
-    tokenCache,
-    readToken: readHostDeviceToken,
-    getRevision: hostListLoads.getHostListLoadRevision
-  })
-  // Warm active device-key cache in parallel so immediate socket opens can sign synchronously.
-  await Promise.all(joined.profiles.map(({ id }) => readHostDeviceKey(id).catch(() => null)))
-  return joined
 }
 
 export async function resolvePairingHostIdentity(

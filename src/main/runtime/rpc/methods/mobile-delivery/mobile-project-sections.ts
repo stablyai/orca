@@ -1,10 +1,10 @@
 import { defineMethod } from '../../core'
 import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { readMobileProjectSections } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
+import { readMobileProjectSectionsWithWindow } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { requireSwitchedOn } from '../../../construction/require-sidebar-inputs-enabled'
 import {
-  readOwnSidebarProjectCatalog,
+  readCachedSidebarProjectCatalog,
   readSidebarProjectCatalog
 } from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
 
@@ -15,7 +15,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
     share: 'not-shared',
     params: null,
     // Switch point: for a page that predates the feed's projectCatalog domain, main's own catalog.
-    handler: (_params, { runtime }) => {
+    handler: async (_params, { runtime, mobileRelayHosts }) => {
       if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
         return {
           catalog: readSidebarProjectCatalog(
@@ -24,13 +24,40 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
           )
         }
       }
-      const snapshot = readMobileProjectSections()
-      if (snapshot.catalog !== null) {
-        return snapshot
+      const isLiveSnapshot = (snapshot: ReturnType<typeof readMobileProjectSectionsWithWindow>) =>
+        snapshot.catalog !== null &&
+        runtime.isAuthoritativeWindowLive?.(snapshot.windowId) !== false
+      const snapshot = readMobileProjectSectionsWithWindow()
+      // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
+      if (isLiveSnapshot(snapshot)) {
+        mobileRelayHosts?.pauseProjectCatalogs?.()
+        return { catalog: snapshot.catalog }
       }
-      // Before a renderer publishes a snapshot (always on headless orca serve), serve this host's own store.
+      // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
       const store = runtime.peekStore()
-      return store ? { catalog: readOwnSidebarProjectCatalog(store) } : snapshot
+      if (!store) {
+        return { catalog: snapshot.catalog }
+      }
+      const servers = await (mobileRelayHosts
+        ?.projectCatalogs(() => {
+          if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
+            runtime.notifyReposChangedForRemoteClients?.()
+          }
+        })
+        .catch(() => []) ?? Promise.resolve([]))
+      // If the renderer published while server catalogs were in flight, prefer its authoritative snapshot.
+      const latest = readMobileProjectSectionsWithWindow()
+      if (isLiveSnapshot(latest)) {
+        mobileRelayHosts?.pauseProjectCatalogs?.()
+        return { catalog: latest.catalog }
+      }
+      if (servers.length === 0 && latest.catalog !== null) {
+        // Retain the last renderer catalog if paired servers are offline or warming while windowless.
+        return { catalog: latest.catalog }
+      }
+      return {
+        catalog: readCachedSidebarProjectCatalog(store, servers)
+      }
     }
   })
 ]

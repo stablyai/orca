@@ -60,6 +60,7 @@ export type CreateNativeChatPtySessionOptionsArgs = {
   canSwitchOmpModel?: boolean
   dispatchCommand: NativeChatSessionOptionDispatchCommand
   onAgentPicker?: () => void
+  demandModelCatalog?: () => void
   persistSelection?: PersistSelection
   onDraftValuesChanged?: (values: Record<string, SessionOptionValue>) => void
 }
@@ -85,7 +86,8 @@ export function createNativeChatPtySessionOptions(
     record = createNativeChatSessionOptionRecord(args.agent)
   }
 
-  const activeModels = (): CatalogModel[] => withTrackedNativeChatModel(catalog, models, record)
+  const activeModels = (): readonly CatalogModel[] =>
+    withTrackedNativeChatModel(catalog, models, record)
   let snapshot = buildNativeChatSessionOptionSnapshot({
     catalog,
     models: activeModels(),
@@ -161,9 +163,24 @@ export function createNativeChatPtySessionOptions(
     setTrackedValue
   })
 
+  const pendingOptions = new Map<string, number>()
+
   return {
+    ...(args.demandModelCatalog ? { demandModelCatalog: args.demandModelCatalog } : {}),
     getSnapshot: () => snapshot,
-    setOption: appliers.setOption,
+    setOption: async (id, value) => {
+      pendingOptions.set(id, (pendingOptions.get(id) ?? 0) + 1)
+      try {
+        return await appliers.setOption(id, value)
+      } finally {
+        const next = (pendingOptions.get(id) ?? 1) - 1
+        if (next <= 0) {
+          pendingOptions.delete(id)
+        } else {
+          pendingOptions.set(id, next)
+        }
+      }
+    },
     invokeAction: appliers.invokeAction,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -186,7 +203,10 @@ export function createNativeChatPtySessionOptions(
     },
     reportSessionOptions: (values, forNewModel) => {
       const targetModel = typeof values.model === 'string' ? values.model : record.model?.value
-      const reported = { ...carriedValues(record, values, forNewModel), ...values }
+      const reported = {
+        ...carriedValues(record, values, forNewModel, pendingOptions),
+        ...values
+      }
       const offered = offeredValues(activeModels(), targetModel, reported)
       const changed = applyNativeChatReportedSessionOptions(record, offered)
       if (adoptOfferedValuesWithoutModel(record, activeModels(), offered.model) || changed) {
@@ -208,15 +228,19 @@ export function createNativeChatPtySessionOptions(
 function carriedValues(
   record: NativeChatSessionOptionRecord,
   values: Record<string, SessionOptionValue>,
-  forNewModel: Record<string, SessionOptionValue> | undefined
+  forNewModel: Record<string, SessionOptionValue> | undefined,
+  pendingOptions: ReadonlyMap<string, number>
 ): Record<string, SessionOptionValue> {
-  if (!forNewModel || typeof values.model !== 'string') {
+  const targetModel = typeof values.model === 'string' ? values.model : record.model?.value
+  if (!forNewModel || typeof targetModel !== 'string' || !targetModel) {
     return {}
   }
-  const switches = values.model !== record.model?.value
-  const tracked = record.valuesByModel[values.model]
+  const switches = typeof values.model === 'string' && values.model !== record.model?.value
+  const tracked = record.valuesByModel[targetModel]
   return Object.fromEntries(
-    Object.entries(forNewModel).filter(([id]) => switches || !isUserChoice(tracked?.[id]?.source))
+    Object.entries(forNewModel).filter(
+      ([id]) => switches || (!pendingOptions.has(id) && !isUserChoice(tracked?.[id]?.source))
+    )
   )
 }
 

@@ -106,3 +106,14 @@ export function nativeChatVisualsSection(
     ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
   ].join('\n')
 }
+
+/** Standing instructions for a shared tool process whose per-session env sets ORCA_CHAT_SCRATCH_DIR. */
+export function nativeChatSharedToolVisualsSection(
+  skill: NativeChatVisualsSkillLocation,
+  scratchFolder: string
+): string {
+  return [
+    nativeChatVisualsSection(skill),
+    `Save inline visual HTML files directly in this chat's scratch folder: \`${scratchFolder}\` (also set in tool shells as \`${NATIVE_CHAT_SCRATCH_DIR_ENV}\`).`
+  ].join('\n')
+}

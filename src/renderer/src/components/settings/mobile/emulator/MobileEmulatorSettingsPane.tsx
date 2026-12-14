@@ -20,6 +20,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
 
 type SimulatorDeviceRow = {
   name: string
@@ -152,7 +153,7 @@ export function MobileEmulatorSettingsPane({
 
   const devices = availability?.devices ?? []
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SearchableSetting
           title={t(
@@ -225,7 +226,8 @@ export function MobileEmulatorSettingsPane({
                 availability={availability}
                 configuredPath={settings.androidSdkPath ?? null}
                 onSetAndroidSdkPath={async (path) => {
-                  await updateSettings({ androidSdkPath: path })
+                  // Rejects so the Locate/Clear toast reports a failed save instead of passing silently.
+                  await appStoreActions.updateSettingsOrThrow({ androidSdkPath: path })
                   await refreshAvailability()
                 }}
               />

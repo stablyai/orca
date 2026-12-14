@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import type { GitlabGithubStatusActionsModel } from './use-mobile-tasks-gitlab-github-status-actions'
@@ -81,7 +82,13 @@ export function useMobileTasksHostedMetadataActions<
         )
         const result = githubPullRequestUpdate.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to update GitHub pull request')
+          throw new Error(
+            result.error ??
+              translate(
+                'tasks.itemActions.updateGitHubPullRequestFailed',
+                'Failed to update GitHub pull request'
+              )
+          )
         }
         refreshList()
         if (!isCurrent()) {
@@ -121,7 +128,14 @@ export function useMobileTasksHostedMetadataActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to update GitHub pull request')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.updateGitHubPullRequestFailed',
+                'Failed to update GitHub pull request'
+              )
+        )
       } finally {
         finish()
       }
@@ -183,7 +197,10 @@ export function useMobileTasksHostedMetadataActions<
                 )
               )
         if (updated.ok === false) {
-          throw new Error(updated.error ?? 'Failed to update GitLab item')
+          throw new Error(
+            updated.error ??
+              translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
+          )
         }
         const nextLabels = [
           ...new Set([
@@ -256,7 +273,11 @@ export function useMobileTasksHostedMetadataActions<
         refreshList()
       } catch (err) {
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
+        )
       } finally {
         finish()
       }

@@ -79,8 +79,9 @@ export type ConversationEvent =
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
     })
-  // Whether orchestration workers the chat started still run, told on each change.
-  | (ConversationPane & { kind: 'workers'; running: boolean; open: number; active: number })
+  // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
+  | (ConversationPane &
+      NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })
   // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
   | ActivityEvent
 

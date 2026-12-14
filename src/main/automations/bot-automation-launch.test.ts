@@ -302,20 +302,20 @@ describe('a teammate’s automation results land in their Home', () => {
   })
 })
 
-describe('wait deadline and 30-day expiry prompts', () => {
+describe('wait deadline and 7-day expiry prompts', () => {
   const createdAt = Date.UTC(2026, 10, 1, 0, 0, 0)
   const triggerOn = [
     { id: 'ci', source: 'github' as const, event: 'ci_finished' as const, subject: 'org/repo#1' }
   ]
 
-  it('distinguishes a 30-day expiry from an explicit --by deadline', async () => {
+  it('distinguishes a 7-day expiry from an explicit --by deadline', async () => {
     const expiryAt = createdAt + WAIT_EXPIRY_MS
     const expired = await launch(TARGET('chat'), {
       automation: { createdAt, once: {}, on: triggerOn },
       run: { trigger: 'scheduled', scheduledFor: expiryAt }
     })
     expect(expired.text).toBe(
-      `Check the build.\n\n[Orca: nothing you were waiting for came within 30 days (expired ${new Date(expiryAt).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+      `Check the build.\n\n[Orca: nothing you were waiting for came within 7 days (expired ${new Date(expiryAt).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
     )
     expect(expired.run?.automationRun?.wait).toEqual({ kind: 'deadline', at: expiryAt })
 

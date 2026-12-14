@@ -32,8 +32,11 @@ export function recordJournalConnectorReplies(
     return
   }
   const insert = db.prepare(`INSERT INTO journal_connector_replies
-    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule)
-    VALUES(?,?,?,?,?,?,?,?,'trailing') ON CONFLICT(account,delivery_id) DO NOTHING`)
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id)
+    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+  const directed = new Map(
+    stamp.directedSlack?.map(({ deliveryId, messageRef }) => [deliveryId, messageRef ?? ''])
+  )
   for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
     insert.run(
       stamp.account,
@@ -43,7 +46,9 @@ export function recordJournalConnectorReplies(
       target.sessionId,
       target.epoch,
       messageId,
-      Number(queued)
+      Number(queued),
+      directed.get(deliveryId) ?? null,
+      directed.has(deliveryId) ? messageId : null
     )
   }
 }
@@ -98,6 +103,13 @@ export function repointJournalConnectorClaim(
     target.sessionId,
     cardId
   )
+  // Indexed lookups for both the card's own row and any earlier handed-over card id.
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
 }
 
 /** The first fill wins (O7): a row already filled keeps its outcome, and a row in another state than
@@ -108,7 +120,8 @@ export function fillJournalConnectorReplies(
   now: number
 ): number {
   const fillWhere = (expect: string) =>
-    db.prepare(`UPDATE journal_connector_replies SET outcome=?,answer_delivery_id=?,
+    db.prepare(`UPDATE journal_connector_replies
+    SET outcome=CASE WHEN ?=1 AND COALESCE(acknowledgements,0)=0 THEN 'no_answer' ELSE ? END,answer_delivery_id=?,
     turn_item_id=?,prose=?,failure_json=?,links_json=?,took_ms=?,turn_started_at=?,
     tools_ran=COALESCE(?,tools_ran),filled_at=? WHERE account=? AND delivery_id=? AND outcome IS NULL AND ${expect}`)
   const open = fillWhere(EXPECT_OPEN)
@@ -125,6 +138,7 @@ export function fillJournalConnectorReplies(
           : [owed, [expect.cutTurnId]]
     filled += Number(
       fill.run(
+        row.acknowledged ? 1 : 0,
         row.outcome,
         row.answerDeliveryId,
         row.turnItemId ?? null,
@@ -168,14 +182,14 @@ export function cutJournalConnectorReplies(
  *  before are never held again. */
 export function holdJournalConnectorRepliesForRetry(
   db: Database.Database,
-  { keys, claims, cut }: JournalConnectorReplyRetryRows
+  { keys, claims, cut, toolsRan }: JournalConnectorReplyRetryRows
 ): number {
-  const set = `cut_turn_id=?,cut_kind=?,empty_retried=1`
+  const set = `cut_turn_id=?,cut_kind=?,tools_ran=?,empty_retried=1`
   const open = db.prepare(`UPDATE journal_connector_replies SET ${set}
     WHERE account=? AND delivery_id=? AND outcome IS NULL AND empty_retried IS NULL AND ${EXPECT_OPEN}`)
   const claimed = db.prepare(`UPDATE journal_connector_replies SET ${set},claim_message_id=NULL
     WHERE claim_message_id=? AND outcome IS NULL AND empty_retried IS NULL`)
-  const marks = [cut.turnId, cut.kind] as const
+  const marks = [cut.turnId, cut.kind, toolsRan ? 1 : null] as const
   let held = 0
   for (const key of keys) {
     held += Number(open.run(...marks, key.account, key.deliveryId).changes)

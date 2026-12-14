@@ -1,15 +1,7 @@
 import * as z from 'zod'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { normalizedExecutionHostIdSchema as hostId } from '../../../src/shared/execution-host/execution-host-id-schema'
 import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
 
-const hostId = z.string().transform((value, ctx) => {
-  const parsed = normalizeExecutionHostId(value)
-  if (parsed) {
-    return parsed
-  }
-  ctx.addIssue({ code: 'custom', message: 'Invalid execution host' })
-  return z.NEVER
-})
 export const ownerSelectorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('self') }),
   z.object({
@@ -35,6 +27,8 @@ export const automationSchema = z.looseObject({
   rrule: z.string(),
   dtstart: z.number(),
   nextRunAt: z.number(),
+  once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
+  createdAt: salvagedOptional('createdAt', z.number()),
   baseBranch: z.string().nullable(),
   reuseSession: z.boolean(),
   precheck: z.object({ command: z.string(), timeoutSeconds: z.number() }).nullable(),

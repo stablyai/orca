@@ -1,24 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type HostInstance
-} from 'react-native'
-import {
-  CircleCheck,
-  CircleDashed,
-  CircleMinus,
-  CircleX,
-  FileDiff,
-  LoaderCircle,
-  MessageCircle,
-  MoreHorizontal,
-  RotateCw,
-  type LucideIcon
-} from 'lucide-react-native'
+import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
+import { FileDiff, MoreHorizontal, RotateCw } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -33,11 +15,16 @@ import { prStateBadge } from './checks/pr-checks-presentation'
 import { statusColor } from '../status/pr-sidebar-status-color'
 import { PrStateIcon } from '../status/PrStateIcon'
 import { PrTabEmptyState } from './overview/PrTabEmptyState'
-import { PrChangesValue, PrDescription, prChangesSummary } from './overview/PrTabOverviewCards'
+import {
+  PrChangesValue,
+  PrDescription,
+  PrGateIcon,
+  prChangesSummary
+} from './overview/PrTabOverviewCards'
 import { PrTabBottomAction } from './actions/PrTabBottomAction'
 import { MobilePrTabSheets } from './MobilePrTabSheets'
 import { PrTabScreenView } from './PrTabScreenView'
-import { buildPrGateRows, type PrGateRow, type PrGateTone } from './overview/pr-tab-gates'
+import { buildPrGateRows, type PrGateRow } from './overview/pr-tab-gates'
 import {
   useMobilePrTab,
   type MobilePrCreateSettled,
@@ -52,6 +39,7 @@ import { useBackClaim } from '../../../navigation/use-back-claim'
 import { prTabStylesSheet } from './pr-tab-styles'
 import { mobilePrSidebarStylesSheet } from './mobile-pr-sidebar-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
 
 type BranchCompare = { commitsAhead?: number; baseRef: string } | null
 
@@ -85,10 +73,22 @@ export function MobilePrTabBody({
   const { state, actions } = tab
   const branch = prSidebarRenderBranch(state)
 
+  const blockedFallback =
+    tab.provider === 'gitlab'
+      ? t(
+          'components.prSidebar.notPermittedGitLab',
+          'Not permitted — your GitLab account is not connected.'
+        )
+      : t(
+          'components.prSidebar.notPermitted',
+          'Not permitted — your GitHub account is not connected.'
+        )
   if (branch === 'loading') {
-    return (
-      <MobileStateView loading title={t('components.prSidebar.loading', 'Loading pull request…')} />
-    )
+    const title =
+      tab.provider === 'gitlab'
+        ? t('components.prSidebar.loadingMr', 'Loading merge request…')
+        : t('components.prSidebar.loading', 'Loading pull request…')
+    return <MobileStateView loading title={title} />
   }
   if (branch === 'error') {
     return (
@@ -98,16 +98,12 @@ export function MobilePrTabBody({
       />
     )
   }
+  if (branch === 'hidden') {
+    return null
+  }
   if (branch === 'blocked' || actions.blocked) {
-    // Permanent R9 block has no retry styling; mutation-time blocked actions reach this state too.
-    const message =
-      actions.blocked ??
-      (state.kind === 'blocked'
-        ? state.message
-        : t(
-            'components.prSidebar.notPermitted',
-            'Not permitted — your GitHub account is not connected.'
-          ))
+    // Permanent R9 block: render directly so the user sees why without a misleading Retry button.
+    const message = actions.blocked ?? (state.kind === 'blocked' ? state.message : blockedFallback)
     return (
       <View style={styles.stateArea}>
         <Text style={styles.blockedText}>{message}</Text>
@@ -119,13 +115,19 @@ export function MobilePrTabBody({
     (state.kind === 'ready' || state.kind === 'none') && state.refreshFailed === true ? (
       <View style={sidebarStyles.refreshFailedRow}>
         <Text style={sidebarStyles.refreshFailedText}>
-          {t('session.prActionsEngine.refreshFailed', 'Failed to refresh pull request.')}
+          {tab.provider === 'gitlab'
+            ? t('session.prActionsEngine.refreshFailedMr', 'Failed to refresh merge request.')
+            : t('session.prActionsEngine.refreshFailed', 'Failed to refresh pull request.')}
         </Text>
         <Pressable
           style={sidebarStyles.retryButton}
           onPress={onRetry}
           accessibilityRole="button"
-          accessibilityLabel={t('components.prSidebar.retryLoading', 'Retry loading pull request')}
+          accessibilityLabel={
+            tab.provider === 'gitlab'
+              ? t('components.prSidebar.retryLoadingMr', 'Retry loading merge request')
+              : t('components.prSidebar.retryLoading', 'Retry loading pull request')
+          }
         >
           <RotateCw size={14} color={colors.textPrimary} strokeWidth={2.2} />
           <Text style={sidebarStyles.retryText}>{t('common.retry', 'Retry')}</Text>
@@ -187,15 +189,18 @@ function PrTabSections({
     () =>
       buildPrGateRows(
         {
+          provider: data.provider ?? 'github',
           pr,
           details: data.details,
           checks: data.checks,
           checksError: data.checksError,
+          gitlabApprovalState: data.gitlabApprovalState,
+          gitlabReviewers: data.gitlabReviewers,
           botAuthorOverrides: tab.botAuthorOverrides
         },
         t
       ),
-    [data.checks, data.checksError, data.details, pr, tab.botAuthorOverrides, t]
+    [data, pr, tab.botAuthorOverrides, t]
   )
   const openGate = (row: PrGateRow): (() => void) | undefined => {
     switch (row.target) {
@@ -220,7 +225,7 @@ function PrTabSections({
               key={row.key}
               title={row.title}
               subtitle={row.subtitle ?? undefined}
-              leading={<GateIcon row={row} />}
+              leading={<PrGateIcon row={row} />}
               navigates={row.target === 'checks' || row.target === 'comments'}
               picker={row.target === 'reviewers'}
               onPress={onPress}
@@ -275,7 +280,9 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
           <PrStateIcon state={pr.state} size={12} color={badgeColor} strokeWidth={2.2} />
           <Text style={[styles.badgeText, { color: badgeColor }]}>{badge.label}</Text>
         </View>
-        <Text style={styles.number}>#{pr.number}</Text>
+        <Text style={styles.number}>
+          {formatReviewNumber(data.provider ?? 'github', pr.number)}
+        </Text>
         {meta ? (
           <Text style={styles.meta} numberOfLines={1}>
             {meta}
@@ -291,35 +298,6 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
       ) : null}
     </View>
   )
-}
-
-const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
-  passed: CircleCheck,
-  blocking: CircleX,
-  waiting: CircleDashed,
-  idle: CircleMinus
-}
-
-function GateIcon({ row }: { row: PrGateRow }) {
-  const colors = useMobileColors()
-  if (row.tone === 'loading') {
-    return <ActivityIndicator size="small" color={colors.textSecondary} />
-  }
-  const Icon =
-    row.tone === 'waiting' && row.key === 'threads'
-      ? MessageCircle
-      : row.tone === 'waiting' && row.key === 'checks'
-        ? LoaderCircle
-        : GATE_ICON[row.tone]
-  const color =
-    row.tone === 'passed'
-      ? colors.statusGreen
-      : row.tone === 'blocking'
-        ? colors.statusRed
-        : row.tone === 'waiting'
-          ? colors.statusAmber
-          : colors.textMuted
-  return <Icon size={20} color={color} strokeWidth={2} />
 }
 
 type SidebarProps = Omit<Parameters<typeof useMobilePrTab>[0], 'onOpenScreen'> & {
@@ -390,7 +368,11 @@ export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarP
               icon={MoreHorizontal}
               onPress={() => setMenuOpen(true)}
               active={menuOpen}
-              accessibilityLabel={t('pullRequest.tab.moreActions', 'More pull request actions')}
+              accessibilityLabel={
+                tab.provider === 'gitlab'
+                  ? t('pullRequest.tab.moreActionsMr', 'More merge request actions')
+                  : t('pullRequest.tab.moreActions', 'More pull request actions')
+              }
             />
             <PullDownMenu
               visible={menuOpen}

@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
 type ProjectMembersSectionProps = {
@@ -246,7 +247,16 @@ export function ProjectMembersSection({
     <SearchableSetting
       title={sectionTitle}
       description={sectionDescription}
-      keywords={['project', 'multi-repo', 'members', 'repositories', 'folders']}
+      keywords={searchKeywords(
+        [
+          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
+          { key: 'settings.project.search.members', fallback: 'members' },
+          { key: 'settings.project.search.repositories', fallback: 'repositories' },
+          { key: 'settings.project.search.folders', fallback: 'folders' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <div className="space-y-3">

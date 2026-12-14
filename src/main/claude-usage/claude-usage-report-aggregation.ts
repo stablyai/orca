@@ -7,10 +7,34 @@ import type {
   ClaudeUsageScope,
   ClaudeUsageSummary
 } from '../../shared/agent-usage/analytics/claude-usage-types'
-import type { ClaudeUsagePersistedState } from './types'
+import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
+
+/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
+export function priceClaudeDailyRows(
+  rows: readonly ClaudeUsageDailyAggregate[],
+  visit?: (row: ClaudeUsageDailyAggregate) => void
+): {
+  estimatedCostUsd: number | null
+  hasUnpricedModels: boolean
+} {
+  let estimatedCostUsd = 0
+  let hasAnyBillableCost = false
+  let hasUnpricedModels = false
+  for (const row of rows) {
+    visit?.(row)
+    const cost = estimateCostUsd(row.model, row)
+    if (cost !== null) {
+      hasAnyBillableCost = true
+      estimatedCostUsd += cost
+    } else if (row.model !== null) {
+      hasUnpricedModels = true
+    }
+  }
+  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+}
 
 export function buildSummary(
   state: ClaudeUsagePersistedState,
@@ -28,11 +52,8 @@ export function buildSummary(
   let zeroCacheReadTurns = 0
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
-  let hasUnpricedModels = false
 
-  for (const row of filteredDaily) {
+  const price = priceClaudeDailyRows(filteredDaily, (row) => {
     inputTokens += row.inputTokens
     outputTokens += row.outputTokens
     cacheReadTokens += row.cacheReadTokens
@@ -45,14 +66,7 @@ export function buildSummary(
       row.projectLabel,
       (byProject.get(row.projectLabel) ?? 0) + row.inputTokens + row.outputTokens
     )
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    } else if (row.model !== null) {
-      hasUnpricedModels = true
-    }
-  }
+  })
 
   const topModel = highestUsageKey(byModel)
   const topProject = highestUsageKey(byProject)
@@ -69,8 +83,7 @@ export function buildSummary(
     cacheWriteTokens,
     cacheReuseRate:
       inputTokens + cacheReadTokens > 0 ? cacheReadTokens / (inputTokens + cacheReadTokens) : null,
-    estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null,
-    hasUnpricedModels,
+    ...price,
     topModel,
     topProject,
     // Scope the empty state to the selected filters, not all persisted usage.

@@ -13,6 +13,7 @@ import { projectMatchesRepo } from '../../../../../shared/project/project-repo-m
 import { getIndexedRepoMap, getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { defaultScopeHost } from '../selection/default-creation-host'
 import { getLocalProjectRuntimeWorkspace } from '../wsl/local-project-runtime-workspace'
+import { getMultiRepoFolder, getMultiRepoFolderRuntime } from './local-folder-runtime-context'
 import { getActiveWorkspaceOwnerTarget } from '../../../lib/workspace/ownership/resolved-worktree-execution-host'
 import { getEnvironmentRuntimeContextKey } from '../observations/provider-runtime-context'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
@@ -62,7 +63,7 @@ export function getLocalProjectExecutionRuntimeContext(
     !worktree &&
     parseWorkspaceKey(worktreeId ?? state.activeWorktreeId ?? '')?.type === 'folder'
   ) {
-    return undefined
+    return getMultiRepoFolderRuntime(state, worktreeId, appPlatform, wslContext)
   }
   const repo = resolvedTarget?.repo ?? getLocalRuntimeRepoForWorktree(state, worktree)
   if (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(worktree)) {
@@ -261,10 +262,9 @@ function getLocalPreflightWslDistro(
   const activeWorktree = getLocalProjectRuntimeWorkspace(state, worktreeId)
   const repo = getLocalRuntimeRepoForWorktree(state, activeWorktree)
   if (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(activeWorktree)) {
-    return null
+    return getWslDistroFromPath(getMultiRepoFolder(state, worktreeId)?.folderPath)
   }
-  const activePath = activeWorktree?.path ?? repo.path
-  return getWslDistroFromPath(activePath)
+  return getWslDistroFromPath(activeWorktree?.path ?? repo.path)
 }
 
 function getLocalRuntimeRepoForWorktree(

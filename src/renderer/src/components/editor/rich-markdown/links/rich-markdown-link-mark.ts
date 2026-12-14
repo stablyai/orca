@@ -39,17 +39,6 @@ export const RichMarkdownLink = Link.extend({
       shouldAutoLink: (url) => findProseUrlEnd(url) === -1 && parent.shouldAutoLink(url)
     }
   },
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      // Why: the flag has to survive HTML clipboard transfer, or a pasted link around an image links the text after it.
-      wrapsImage: {
-        default: false,
-        parseHTML: (element) => element.getAttribute('data-wraps-image') === 'true',
-        renderHTML: (attributes) => (attributes.wrapsImage ? { 'data-wraps-image': 'true' } : {})
-      }
-    }
-  },
   parseMarkdown: parseLinkMarkdown,
   addPasteRules() {
     const rules = this.parent?.() ?? []

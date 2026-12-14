@@ -1,7 +1,76 @@
+import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 const EMPTY_PERSISTED_TAB_PROPS: ReadonlyMap<string, Pick<Tab, 'color' | 'isPinned'>> = new Map()
+
+type ServerBrowserTabSummary = {
+  browserPageId: string
+  title?: string | null
+  url?: string | null
+  profileId?: string | null
+  loadError?: RuntimeMobileSessionBrowserTab['loadError'] | null
+  certificateFailure?: RuntimeMobileSessionBrowserTab['certificateFailure'] | null
+  active?: boolean
+}
+
+type ServerBrowserTabBridge = {
+  getPageNavigationState(
+    pageId: string
+  ): { loading?: boolean; canGoBack?: boolean; canGoForward?: boolean } | null | undefined
+  getRemoteTabFaviconUrl(pageId: string): string | null | undefined
+  getPageRowFields(pageId: string): Partial<RuntimeMobileSessionBrowserTab> | null | undefined
+}
+
+export function projectHeadlessEngineBrowserTabs(
+  tabs: readonly RuntimeMobileSessionBrowserTab[],
+  rendererPageIds: ReadonlySet<string>,
+  readSession: () => WorkspaceSessionState | null | undefined,
+  worktreeId: string
+): RuntimeMobileSessionBrowserTab[] {
+  const filtered = tabs.filter(
+    (tab) => !tab.browserPageId || !rendererPageIds.has(tab.browserPageId)
+  )
+  if (filtered.length === 0) {
+    return []
+  }
+  const propsById = indexPersistedBrowserTabProps(
+    readSession(),
+    worktreeId,
+    filtered.flatMap((tab) => (tab.browserPageId ? [{ browserPageId: tab.browserPageId }] : []))
+  )
+  return filtered.map((tab) => {
+    const persisted = tab.browserPageId ? propsById.get(tab.browserPageId) : null
+    return persisted ? { ...tab, ...persisted, isPinned: persisted.isPinned === true } : tab
+  })
+}
+
+export function projectHeadlessServerBrowserTab(
+  tab: ServerBrowserTabSummary,
+  bridge: ServerBrowserTabBridge | null | undefined,
+  persistedProps: Pick<Tab, 'color' | 'isPinned'> | null
+): RuntimeMobileSessionBrowserTab {
+  const navigation = bridge?.getPageNavigationState(tab.browserPageId)
+  return {
+    type: 'browser',
+    // Offscreen pages lack separate workspace identity; use page id like the server browserWorkspaceId fallback.
+    id: tab.browserPageId,
+    title: tab.title || tab.url || 'Browser',
+    browserWorkspaceId: tab.browserPageId,
+    browserPageId: tab.browserPageId,
+    browserProfileId: tab.profileId ?? undefined,
+    url: tab.url || 'about:blank',
+    loading: navigation?.loading ?? false,
+    canGoBack: navigation?.canGoBack ?? false,
+    canGoForward: navigation?.canGoForward ?? false,
+    faviconUrl: bridge?.getRemoteTabFaviconUrl(tab.browserPageId) ?? null,
+    loadError: tab.loadError ?? undefined,
+    certificateFailure: tab.certificateFailure ?? undefined,
+    ...bridge?.getPageRowFields(tab.browserPageId),
+    ...(persistedProps && { ...persistedProps, isPinned: persistedProps.isPinned === true }),
+    isActive: tab.active === true
+  }
+}
 
 /** Index persisted browser tab color/pin props once per projection so listing N headless tabs stays O(N). */
 export function indexPersistedBrowserTabProps(

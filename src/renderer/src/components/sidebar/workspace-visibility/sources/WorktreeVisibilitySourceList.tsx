@@ -93,7 +93,11 @@ export default function WorktreeVisibilitySourceList({
                 </span>
                 <span
                   data-source-path=""
-                  className="block truncate font-mono text-[11px] text-muted-foreground"
+                  className={
+                    source.kind === 'other'
+                      ? 'block wrap-anywhere text-[11px] text-muted-foreground'
+                      : 'block truncate font-mono text-[11px] text-muted-foreground'
+                  }
                 >
                   {getWorktreeVisibilitySourcePath(source, t)}
                 </span>

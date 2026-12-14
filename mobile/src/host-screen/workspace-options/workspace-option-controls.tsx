@@ -10,6 +10,10 @@ import type {
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -53,7 +57,7 @@ function checklistValue(
   t: Translate
 ): string {
   const count = checkedLabels.length
-  const summary = summarizeChecklist(checkedLabels, total, allLabel)
+  const summary = summarizeChecklist(checkedLabels, total, allLabel, t)
   return count === 0 && count < total
     ? t('hostScreen.workspaceOptionControls.none', 'None')
     : count > 1 && count < total
@@ -129,10 +133,10 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings, state } = controller
   const [query, setQuery] = useState('')
-  const needle = query.trim().toLowerCase()
+  const needle = toComposedSearchQuery(query.trim())
   const selected = state.view.filters.filterRepoIds
   const repos = controller.sectionsResult.uniqueRepos.filter(
-    (repo) => !needle || repo.name.toLowerCase().includes(needle)
+    (repo) => !needle.lower || includesComposedSearchText(repo.name.toLowerCase(), needle)
   )
   return (
     <>
@@ -172,18 +176,18 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
 }
 
 function choicePage<Id extends string>(
-  choices: (t: Translate, controller: HostScreenController) => readonly WorkspaceViewChoice<Id>[],
+  choices: (t: Translate) => readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
   onSelect: (controller: HostScreenController) => (id: Id) => void
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
   return {
     kind: 'page',
-    value: ({ controller }, t) => choiceLabel(choices(t, controller), selected(controller)),
+    value: ({ controller }, t) => choiceLabel(choices(t), selected(controller)),
     Page: function ChoicePage({ controller }) {
       const t = useMobileTranslation()
       return (
         <ChoiceRows
-          choices={choices(t, controller)}
+          choices={choices(t)}
           selected={selected(controller)}
           onSelect={onSelect(controller)}
         />
@@ -299,14 +303,7 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
   groupBy: choicePage(
-    (t, controller) =>
-      groupByChoices(t).filter(
-        ({ id }) =>
-          // An older desktop's strict ui.set refuses the Host flag.
-          id !== 'host' ||
-          controller.state.view.groupByHostSupported === true ||
-          controller.state.view.groupBy === 'host'
-      ),
+    groupByChoices,
     (controller) => controller.state.view.groupBy,
     (controller) => controller.settings.handleGroupChange
   ),

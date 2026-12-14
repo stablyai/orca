@@ -1,62 +1,56 @@
 import Image from '@tiptap/extension-image'
-import type { JSONContent, MarkdownParseHelpers, MarkdownToken } from '@tiptap/core'
+import type { Editor, JSONContent, MarkdownParseHelpers, MarkdownToken } from '@tiptap/core'
+import { formatMarkdownDestination } from './rich-markdown-link-destination'
 
-type LinkAttrs = { href: string; title: string | null }
+const isLinkedImage = (node: JSONContent): boolean =>
+  node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
 
-const NEEDS_ANGLE_FORM = /^$|[\s()<>]/
-const BACKSLASH_BEFORE_PUNCTUATION = /\\(?=[!-/:-@[-`{-~]|$)/g
-
-// @tiptap/markdown puts a parsed mark on text nodes only, so an image inside a link lost its link.
-function markLinkedImages(content: JSONContent[], attrs: LinkAttrs): JSONContent[] {
-  return content.map((node) =>
-    node.type === 'image'
-      ? {
-          ...node,
-          marks: [...(node.marks ?? []), { type: 'link', attrs: { ...attrs, wrapsImage: true } }]
-        }
-      : node
-  )
-}
-
-export const parseLinkMarkdown = (
+// @tiptap/markdown applies a parsed mark to text nodes only, so an image inside a link lost its target.
+export function parseLinkMarkdown(
   token: MarkdownToken,
   helpers: MarkdownParseHelpers
-): ReturnType<MarkdownParseHelpers['applyMark']> => {
-  const attrs = { href: String(token.href), title: token.title || null }
-  const inline = helpers.parseInline(token.tokens ?? [])
-  return helpers.applyMark('link', markLinkedImages(inline, attrs), attrs)
+): ReturnType<MarkdownParseHelpers['applyMark']> {
+  const attrs = { href: token.href, title: token.title || null }
+  const content = helpers
+    .parseInline(token.tokens ?? [])
+    .map((node) =>
+      node.type === 'image'
+        ? { ...node, marks: [...(node.marks ?? []), { type: 'link', attrs }] }
+        : node
+    )
+  return helpers.applyMark('link', content, attrs)
 }
 
-// CommonMark reads a backslash as an escape only before punctuation or at the end, so `C:\docs` stays as is.
-function escapeBackslashes(text: string): string {
-  return text.replace(BACKSLASH_BEFORE_PUNCTUATION, '\\\\')
-}
-
-function formatDestination(href: string): string {
-  const escaped = escapeBackslashes(href)
-  return NEEDS_ANGLE_FORM.test(href) ? `<${escaped.replace(/[<>]/g, '\\$&')}>` : escaped
-}
-
-function formatTitle(title: string): string {
-  return `"${escapeBackslashes(title).replace(/"/g, '\\"')}"`
-}
-
-const baseRenderMarkdown = Image.config.renderMarkdown
-
-// The serializer opens link marks only from text nodes, so a linked image has to wrap itself.
-// Its link mark differs from the text link (wrapsImage), so the serializer closes a text link before the image and never reopens it after.
 export const RichMarkdownImage = Image.extend({
   renderMarkdown(node, helpers, ctx) {
-    const image = baseRenderMarkdown?.(node, helpers, ctx) ?? ''
-    const link = node.marks?.find((mark) => mark.type === 'link')
-    const href = link?.attrs?.href
-    if (typeof href !== 'string') {
+    const image = Image.config.renderMarkdown?.(node, helpers, ctx) ?? ''
+    const link = node.marks?.find((mark) => mark.type === 'link')?.attrs
+    if (!link) {
       return image
     }
-    const title = link?.attrs?.title
-    const destination = formatDestination(href)
-    return title
-      ? `[${image}](${destination} ${formatTitle(String(title))})`
-      : `[${image}](${destination})`
+    const title = link.title ? ` "${String(link.title).replace(/["\\]/g, '\\$&')}"` : ''
+    return `[${image}](${formatMarkdownDestination(link.href ?? '')}${title})`
   }
 })
+
+/** A linked image writes its own link, so the serializer must not reopen the text link around it. */
+export function separateLinkedImages(editor: Editor): void {
+  const manager = editor.markdown!
+  const renderNodes = manager.renderNodes.bind(manager)
+  manager.renderNodes = (nodes, ...args) =>
+    renderNodes(
+      Array.isArray(nodes) && nodes.some(isLinkedImage)
+        ? nodes.map((node) =>
+            isLinkedImage(node)
+              ? {
+                  ...node,
+                  marks: node.marks?.map((mark) =>
+                    mark.type === 'link' ? { ...mark, attrs: { ...mark.attrs, image: true } } : mark
+                  )
+                }
+              : node
+          )
+        : nodes,
+      ...args
+    )
+}

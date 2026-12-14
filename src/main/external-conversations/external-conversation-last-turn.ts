@@ -26,20 +26,23 @@ export function recordLastTurn(
  * A message a chat took, as its host admitted it: the turn it opens is its conversation's when the
  * message is a delivery or mail finishing its ask, else Orca's (typed, other mail, an automation). One
  * joining a running turn only ever makes it the conversation's. Recovery sends are not triggers.
+ * Returns whether this session is linked.
  */
 export function recordAdmittedTurn(
   deps: LastTurnDeps,
   { sessionId, workspaceId, body, joinsRunningTurn }: AdmittedMessage
-): void {
+): boolean {
   const workspace = { worktreeId: workspaceId, sshHostId: null }
   const link = readLinks(deps.store, workspace).find((entry) => entry.sessionId === sessionId)
-  const owned =
-    link &&
-    conversationOwnsTurn(link, {
-      delivered: () => body.origin === 'connector',
-      reported: () => opensConversationReport(body, link)
-    })
-  if (link && (owned || !joinsRunningTurn)) {
+  if (!link) {
+    return false
+  }
+  const owned = conversationOwnsTurn(link, {
+    delivered: () => body.origin === 'connector',
+    reported: () => opensConversationReport(body, link)
+  })
+  if (owned || !joinsRunningTurn) {
     recordLastTurn(deps, link, owned ? 'conversation' : 'orca', workspace)
   }
+  return true
 }

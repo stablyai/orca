@@ -2,8 +2,8 @@ import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
 import { mainStartsPane } from './spawn/main-starts-pane'
@@ -100,6 +100,25 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     : session.shellOverride
   return {
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
+    // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
+    ...(isWebTerminalSurfaceTabId(session.deps.tabId)
+      ? {
+          resumeHintForUserOpen: () => {
+            const state = useAppStore.getState()
+            return mirroredPaneResumeHint(
+              session.getSleepingRecordForPane(state),
+              {
+                paneKey: session.cacheKey,
+                tabId: session.deps.tabId,
+                worktreeId: session.deps.worktreeId,
+                connectionId: session.worktreeConnectionId,
+                executionHostId: session.executionHostId
+              },
+              state.paneForegroundAgentByPaneKey
+            )
+          }
+        }
+      : {}),
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
@@ -115,14 +134,12 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
             !paneMayShowOldTerminal(session, phase === 'bind'),
-          ...(ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
-                keepTypeAheadThroughWake: () =>
-                  useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
-                  'sleeping'
-              }
-            : {})
+          // The server marked this pane slept/resuming: the terminal its wake binds is its own, not a replacement.
+          keepTypeAheadThroughWake: () => {
+            const status =
+              useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+            return status === 'sleeping' || status === 'resuming'
+          }
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.

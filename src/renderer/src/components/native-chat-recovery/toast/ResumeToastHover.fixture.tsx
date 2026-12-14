@@ -41,7 +41,7 @@ const run: ResumeRun = {
 const offer: NativeChatRestartOffer = { candidates: [], failed: [failed], listedAt: NOW }
 
 let nextHost = 0
-/** "Couldn't resume 1 of 25", over a server store whose reads are pinned and whose actions do nothing. */
+/** "Resume failed: 1/25", over a server store whose reads are pinned and whose actions do nothing. */
 function stubStore(): NativeChatRestartStore {
   const store = createNativeChatRestartStore({
     kind: 'environment',

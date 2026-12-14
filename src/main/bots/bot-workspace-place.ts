@@ -92,7 +92,7 @@ export function botOwnerOf(
   const isLiveStamp = (
     candidate: WorkspaceBotOwner | undefined
   ): candidate is WorkspaceBotOwner => {
-    if (!candidate) {
+    if (!candidate || candidate.released) {
       return false
     }
     if (ownInstallationId && candidate.installationId !== ownInstallationId) {

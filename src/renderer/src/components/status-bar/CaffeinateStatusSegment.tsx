@@ -27,6 +27,7 @@ import {
   type ComputerAwakeStatus
 } from '../../../../shared/app-lifecycle/computer-awake-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { appStoreActions } from '@/store/actions'
 
 const INACTIVE_STATUS: ComputerAwakeStatus = {
   mode: 'off',
@@ -66,12 +67,13 @@ function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = t
 export function CaffeinateStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const configuredMode = normalizeComputerAwakeMode(
-    settings?.computerAwakeMode,
-    settings?.keepComputerAwakeWhileAgentsRun
+  const configuredMode = useAppStore((state) =>
+    normalizeComputerAwakeMode(
+      state.settings?.computerAwakeMode,
+      state.settings?.keepComputerAwakeWhileAgentsRun
+    )
   )
+  const updateSettings = appStoreActions.updateSettings
   const [serviceStatus, setServiceStatus] = useState<ComputerAwakeStatus>(INACTIVE_STATUS)
 
   useEffect(() => {

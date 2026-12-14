@@ -1,4 +1,5 @@
 import type { VirtualItem } from '@tanstack/react-virtual'
+import type { ScrollGeometry } from '../scroll/native-chat-autoscroll'
 import type { NativeChatAlignEdge } from './use-native-chat-viewport-align'
 
 /** What the transcript's virtual window gives its rows, scroll owner and Find. */
@@ -22,6 +23,8 @@ export type NativeChatTranscriptWindow = {
   markProgrammaticScroll: (offset: number) => void
   /** True when this scroll event is the echo of a registered application write. */
   consumeProgrammaticScroll: (event: Event) => boolean
+  /** Latest geometry written by the virtualizer's scroll adapter before its scroll event arrives. */
+  takePendingApplicationGeometry: () => ScrollGeometry | null
   /** Rebase a pending end reconcile while the reader takes over this frame. */
   reconcileReaderScroll: (isTakingOver: boolean) => void
   /** Put the reader back on a message after Find folds or unfolds the transcript. */
