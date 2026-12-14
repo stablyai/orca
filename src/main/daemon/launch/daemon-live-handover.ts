@@ -308,7 +308,13 @@ export async function tryCrossProtocolDaemonHandover(params: {
     return true
   } catch (error) {
     await abortExportedHandover(legacyClient, exportedBundlePath, keepExportedBundle)
-    trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
+    const detail = classifyHandoverFailureDetail(error, stage)
+    // Pre-claim private_host_active from older targets lacking canImportHandover (or a TOCTOU race) is an expected decline.
+    if (stage === 'import' && !keepExportedBundle && detail === 'private_host_active') {
+      logKeepingRunningDaemon(describeHandoverDeclineReason('private_host_active'))
+      return false
+    }
+    trackHandover('fallback_node', detail)
     console.warn(
       `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} skipped:`,
       error
