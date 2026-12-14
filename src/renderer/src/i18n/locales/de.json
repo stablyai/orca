@@ -3547,6 +3547,7 @@
       },
       "preloadApi": {
         "attachFileAgain": "Hänge die Datei erneut an.",
+        "attachmentOverLimit": "„{{fileName}}“ überschreitet das Limit von {{maxMb}} MB für Chat-Anhänge",
         "cliManagedOnServer": "Die CLI-Registrierung wird auf dem Orca-Server verwaltet, nicht im Webbrowser."
       }
     },
@@ -23492,6 +23493,7 @@
         "codeLanguageNone": "Keine Sprache gefunden",
         "codeLanguagePlain": "Klartext",
         "codeLanguagePick": "Sprache des Codeblocks",
+        "retryUpload": "Upload erneut versuchen",
         "uploadFailed": "Upload fehlgeschlagen",
         "uploadingLabel": "Wird hochgeladen",
         "waitingForUpload": "Warten auf den Abschluss des Uploads…",

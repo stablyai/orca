@@ -2512,6 +2512,7 @@
       },
       "preloadApi": {
         "attachFileAgain": "请重新附加该文件。",
+        "attachmentOverLimit": "“{{fileName}}”超过了 {{maxMb}} MB 的聊天附件上限",
         "cliManagedOnServer": "CLI 注册由 Orca 服务器管理，而非在网页浏览器中进行。"
       }
     },
@@ -22236,6 +22237,7 @@
         "codeLanguageNone": "未找到语言",
         "codeLanguagePlain": "纯文本",
         "codeLanguagePick": "代码块语言",
+        "retryUpload": "重试上传",
         "uploadFailed": "上传失败",
         "uploadingLabel": "正在上传",
         "waitingForUpload": "正在等待上传完成…",

@@ -192,7 +192,7 @@ function NativeChatImageThumbnail({
   const uploadProgress = uploadProgressPercent(uploadState)
   const hostOfflineRowShown = useContext(NativeChatComposerHostOfflineContext)
   const uploadFailed =
-    uploadState?.status === 'failed' && !(uploadState.unreachable && hostOfflineRowShown)
+    uploadState?.status === 'failed' && !(uploadState.unreachable && hostOfflineRowShown === true)
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
     hostEnvironmentId &&
@@ -266,14 +266,20 @@ function NativeChatImageThumbnail({
             isPending
               ? pendingLabel
               : uploadFailed
-                ? t('components.native-chat.composer.imageNotUploaded', '{{name}}, not uploaded', {
-                    name: label
-                  })
+                ? hostOfflineRowShown === null
+                  ? `${label}: ${uploadState.reason}`
+                  : `${label}, not uploaded`
                 : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
             t
           )}
           aria-busy={isPending}
-          title={uploadProgress !== undefined ? `${label} (${uploadProgress}%)` : label}
+          title={
+            uploadFailed && hostOfflineRowShown === null
+              ? uploadState.reason
+              : uploadProgress !== undefined
+                ? `${label} (${uploadProgress}%)`
+                : label
+          }
           data-native-chat-copy-image-src={copySrc}
           onClick={() => setIsOpen(true)}
           className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}

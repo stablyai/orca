@@ -3561,6 +3561,7 @@
       },
       "preloadApi": {
         "attachFileAgain": "Attach the file again.",
+        "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
         "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
       }
     },
@@ -23512,6 +23513,7 @@
         "codeLanguageNone": "No language found",
         "codeLanguagePlain": "Plain text",
         "codeLanguagePick": "Code block language",
+        "retryUpload": "Retry upload",
         "uploadFailed": "Upload failed",
         "uploadStalled": "Upload stalled — check your connection and retry",
         "uploadingLabel": "Uploading",
@@ -23521,8 +23523,7 @@
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
         "sendingPreviousMessage": "Sending your previous message…",
-        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
-        "imageNotUploaded": "{{name}}, not uploaded"
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

@@ -2566,6 +2566,7 @@
       },
       "preloadApi": {
         "attachFileAgain": "Vuelve a adjuntar el archivo.",
+        "attachmentOverLimit": "'{{fileName}}' supera el límite de {{maxMb}} MB para archivos adjuntos del chat",
         "cliManagedOnServer": "El registro de la CLI se gestiona en el servidor de Orca, no en el navegador web."
       }
     },
@@ -22588,6 +22589,7 @@
         "codeLanguageNone": "No se encontró ningún lenguaje",
         "codeLanguagePlain": "Texto sin formato",
         "codeLanguagePick": "Lenguaje del bloque de código",
+        "retryUpload": "Reintentar subida",
         "uploadFailed": "Error de subida",
         "uploadingLabel": "Subiendo",
         "waitingForUpload": "Esperando a que termine la subida…",

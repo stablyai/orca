@@ -3547,6 +3547,7 @@
       },
       "preloadApi": {
         "attachFileAgain": "Dosyayı yeniden ekleyin.",
+        "attachmentOverLimit": "'{{fileName}}' dosyası {{maxMb}} MB sohbet eki sınırını aşıyor",
         "cliManagedOnServer": "CLI kaydı web tarayıcısında değil, Orca sunucusunda yönetilir."
       }
     },
@@ -23495,6 +23496,7 @@
         "codeLanguageNone": "Dil bulunamadı",
         "codeLanguagePlain": "Düz metin",
         "codeLanguagePick": "Kod bloğu dili",
+        "retryUpload": "Yüklemeyi yeniden dene",
         "uploadFailed": "Yüklenemedi",
         "uploadingLabel": "Yükleniyor",
         "waitingForUpload": "Yüklemenin bitmesi bekleniyor…",

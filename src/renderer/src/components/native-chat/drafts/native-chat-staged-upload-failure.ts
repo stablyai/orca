@@ -13,9 +13,10 @@ import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
 import type { StructuredAgentSessionUploadFailureReason } from '../session/structured/delivery/structured-agent-session-pending-sends'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
-type RefusalBase = { kind?: AgentSessionAttachmentRefusalKind; byteLength?: number }
-export type StagedUploadRefusal = RefusalBase & {
+export type StagedUploadRefusal = {
   retryable: false
+  kind?: AgentSessionAttachmentRefusalKind
+  byteLength?: number
   sourcePath?: string
   environmentId?: string
   fileCount?: number
@@ -41,6 +42,16 @@ const tag = <T>(m: WeakMap<object, T>, msg: string, v: T) => {
 }
 const read = <T>(m: WeakMap<object, T>, c: unknown) =>
   typeof c === 'object' && c ? m.get(c) : undefined
+const sameTarget = (
+  st: NativeChatStagedUploadState | undefined,
+  scope: string,
+  o: Owner
+): st is FailedStagedUploadState =>
+  st?.status === 'failed' &&
+  st.scope === scope &&
+  st.owner.environmentId === o.environmentId &&
+  st.owner.pairingRevision === o.pairingRevision &&
+  st.owner.sessionId === o.sessionId
 
 export const loadNativeChatStagedUploadHostWait = async () => {
   hostWait ??= await import('./native-chat-staged-upload-host-wait').catch(() => null)
@@ -51,17 +62,20 @@ export const unreachableUploadError = (msg: string, envId: string) =>
   tag(unreachableHosts, msg, envId)
 export const readStagedUploadRefusal = (c: unknown) => read(refusals, c)
 export const readStagedUploadUnreachableHost = (c: unknown) => read(unreachableHosts, c)
+export const sanitizeUploadIpcError = (err: unknown) =>
+  new Error(extractIpcErrorMessage(err, 'Upload failed.'))
 
 export function uploadFailureReasonFromError(
   err: unknown
 ): StructuredAgentSessionUploadFailureReason | undefined {
   const reason = err instanceof Error ? err.message : String(err ?? '')
   const r = read(refusals, err)
-  if (r) {
-    return { ...r, reason }
-  }
-  const env = read(unreachableHosts, err)
-  return env ? { reason, retryable: true, unreachable: true, environmentId: env } : undefined
+  const env = r ? undefined : read(unreachableHosts, err)
+  return r
+    ? { ...r, reason }
+    : env
+      ? { reason, retryable: true, unreachable: true, environmentId: env }
+      : undefined
 }
 
 export function failedState(
@@ -103,30 +117,21 @@ export function findPermanentBlocker(
   owner: Owner,
   paths: readonly string[]
 ): Error | undefined {
-  for (const p of paths) {
-    const st = states.get(p)
-    if (
-      st?.status === 'failed' &&
-      st.retryable === false &&
-      st.scope === scope &&
-      st.owner.environmentId === owner.environmentId &&
-      st.owner.pairingRevision === owner.pairingRevision &&
-      st.owner.sessionId === owner.sessionId
-    ) {
-      return hostAnsweredUploadError(st.reason, {
+  const p = paths.find((x) => {
+    const st = states.get(x)
+    return sameTarget(st, scope, owner) && st.retryable === false
+  })
+  const st = p ? states.get(p) : undefined
+  return p && st?.status === 'failed'
+    ? hostAnsweredUploadError(st.reason, {
         kind: st.refusalKind,
         byteLength: st.byteLength,
         sourcePath: p,
         environmentId: owner.environmentId,
         fileCount: paths.length
       })
-    }
-  }
-  return undefined
+    : undefined
 }
-
-export const sanitizeUploadIpcError = (err: unknown) =>
-  new Error(extractIpcErrorMessage(err, 'Upload failed.'))
 
 export function uploadResultFailureError(
   res: AgentSessionAttachmentPathUploadResult,
@@ -187,11 +192,13 @@ export function enrichPrepareFailure(
     return err
   }
   const permanent = findPermanentBlocker(states, scope, owner, paths)
-  if (permanent) {
-    return permanent
+  if (permanent || read(unreachableHosts, err)) {
+    return permanent ?? err
   }
-  const st = !read(unreachableHosts, err)
-    ? paths.map((p) => states.get(p)).find((s) => s?.status === 'failed' && s.unreachable)
-    : undefined
-  return st?.status === 'failed' ? unreachableUploadError(st.reason, owner.environmentId) : err
+  const st = paths
+    .map((p) => states.get(p))
+    .find(
+      (s): s is FailedStagedUploadState => sameTarget(s, scope, owner) && Boolean(s.unreachable)
+    )
+  return st ? unreachableUploadError(st.reason, owner.environmentId) : err
 }

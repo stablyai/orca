@@ -3394,13 +3394,6 @@
     "unhide": "Show All",
     "zoom": "Zoom"
   },
-  "nativeChat": {
-    "attachments": {
-      "upload": {
-        "overLimit": "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit"
-      }
-    }
-  },
   "newWorkspace": {
     "memberBaseBranches": {
       "selected_one": "{{count}} of {{total}}",

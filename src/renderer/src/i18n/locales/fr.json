@@ -3189,6 +3189,7 @@
       },
       "preloadApi": {
         "attachFileAgain": "Joignez le fichier à nouveau.",
+        "attachmentOverLimit": "« {{fileName}} » dépasse la limite de {{maxMb}} Mo pour les pièces jointes du chat",
         "cliManagedOnServer": "L'enregistrement de la CLI est géré sur le serveur Orca, pas dans le navigateur web."
       }
     },
@@ -23211,6 +23212,7 @@
         "codeLanguageNone": "Aucun langage trouvé",
         "codeLanguagePlain": "Texte brut",
         "codeLanguagePick": "Langage du bloc de code",
+        "retryUpload": "Réessayer le téléversement",
         "uploadFailed": "Échec du téléversement",
         "uploadingLabel": "Téléversement",
         "waitingForUpload": "En attente de la fin du téléversement…",

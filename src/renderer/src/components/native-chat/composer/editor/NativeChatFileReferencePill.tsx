@@ -62,7 +62,7 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
   const uploadState = useNativeChatStagedUploadState(path || undefined)
   const uploadProgress = uploadProgressPercent(uploadState)
-  const hostOfflineRowShown = useContext(NativeChatComposerHostOfflineContext)
+  const hostOfflineRowShown = useContext(NativeChatComposerHostOfflineContext) === true
   const uploadFailed =
     uploadState?.status === 'failed' && !(uploadState.unreachable && hostOfflineRowShown)
   // A video in the message box opens as any file does; notes on its frames are made from a link in

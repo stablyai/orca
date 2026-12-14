@@ -1,7 +1,6 @@
 // The execution host owns chat attachments; paired clients upload bytes, local pastes write in place, and agents receive only host paths.
 
 import type { ImportSkipReason } from '../file-import/filesystem-import-result'
-import { englishTranslate, type CopyTranslate } from '../i18n/english-translate'
 
 /** Host userData store name; clients recognize stored paths without a round trip. */
 export const AGENT_SESSION_ATTACHMENTS_DIR_NAME = 'agent-session-attachments'
@@ -20,21 +19,6 @@ export function formatByteCeiling(bytes: number): string {
   const rounded = Math.ceil(value * 10) / 10
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${units[unit]}`
 }
-
-export const uploadOverLimitMessage = (
-  sourcePath: string,
-  byteLength: number,
-  translate: CopyTranslate = englishTranslate
-): string =>
-  translate(
-    'nativeChat.attachments.upload.overLimit',
-    "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit",
-    {
-      fileName: sourcePath.split(/[\\/]/).findLast((part) => part.length > 0) ?? sourcePath,
-      fileSize: formatByteCeiling(byteLength),
-      limit: formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
-    }
-  )
 
 export type AgentSessionAttachmentRefusalKind =
   | 'over-limit'

@@ -5,20 +5,13 @@ import {
   agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
   base64DecodedByteLength,
-  uploadOverLimitMessage,
+  formatByteCeiling,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadProgressEvent,
   type AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
-import {
-  AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
-  AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
-  attachmentUploadTimeoutMs,
-  createAttachmentBatchSlotGate,
-  createAttachmentChunkPipeline,
-  type AttachmentBatchSlotGate
-} from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
+import * as Pipeline from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { mapWithConcurrencyUntilFailure } from '../../../../../shared/concurrency/map-with-concurrency'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { agentInlineImageMimeType } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
@@ -88,12 +81,27 @@ async function callPinned<TResult>(
 
 type AttachmentAppend = { offset: number; contentBase64: string }
 
+const webOverLimitReason = (fileName: string, byteLength: number): string => {
+  const limit = formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+  return byteLength > 0
+    ? translate(
+        'nativeChat.attachments.upload.overLimit',
+        "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit",
+        { fileName, fileSize: formatByteCeiling(byteLength), limit }
+      )
+    : translate(
+        'auto.web.preloadApi.attachmentOverLimit',
+        "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+        { fileName, maxMb: AGENT_SESSION_ATTACHMENT_MAX_BYTES / 1048576 }
+      )
+}
+
 /** Abort only on the original server to release its slot; re-pair refusal leaves cleanup to idle expiry. */
 async function uploadWebAgentSessionAttachment(
   target: AgentSessionAttachmentUploadTarget,
   file: { name: string; byteLength: number },
   appends: AsyncIterable<AttachmentAppend> | Iterable<AttachmentAppend>,
-  slotGate?: AttachmentBatchSlotGate,
+  slotGate?: Pipeline.AttachmentBatchSlotGate,
   controls?: { signal?: AbortSignal; onProgress?: (sentBytes: number) => void }
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   const signal = controls?.signal
@@ -103,11 +111,13 @@ async function uploadWebAgentSessionAttachment(
     throw cancelled()
   }
   if (file.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-    throw new Error(uploadOverLimitMessage(file.name, file.byteLength, translate))
+    throw new Error(webOverLimitReason(file.name, file.byteLength))
   }
   const concurrentBatch = Boolean(slotGate)
-  const windowSize = target.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
-  const appendTimeoutMs = attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
+  const windowSize = target.pipelinedChunks
+    ? Pipeline.AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW
+    : 1
+  const appendTimeoutMs = Pipeline.attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
     windowSize,
     concurrentBatch
   })
@@ -129,7 +139,7 @@ async function uploadWebAgentSessionAttachment(
   }
   const { uploadId } = await (slotGate ? slotGate.acquire(startUpload, signal) : startUpload())
   let sentBytes = 0
-  const pipeline = createAttachmentChunkPipeline(
+  const pipeline = Pipeline.createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, chunkSignal) => {
       await callPinned(
         target,
@@ -205,7 +215,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
 ): Promise<AgentSessionAttachmentPathUploadResult> {
   const { paths, requestId, ...target } = args
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  const slotGate = paths.length > 1 ? createAttachmentBatchSlotGate() : undefined
+  const slotGate = paths.length > 1 ? Pipeline.createAttachmentBatchSlotGate() : undefined
   const controller = requestId ? new AbortController() : undefined
   if (requestId && controller) {
     activeWebUploads.set(requestId, controller)
@@ -213,7 +223,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
   try {
     const record = await mapWithConcurrencyUntilFailure(
       paths,
-      AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
+      Pipeline.AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
       async (sourcePath, sourceIndex): Promise<() => void> => {
         const file = readBrowserAttachmentFile(sourcePath)
         if (!file) {
@@ -226,16 +236,17 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
               refusalKind: 'missing'
             })
         }
+        const overLimit = (byteLength: number) => () =>
+          result.failed.push({
+            sourcePath,
+            reason: webOverLimitReason(file.name, byteLength),
+            sourceIndex,
+            retryable: false,
+            refusalKind: 'over-limit',
+            byteLength
+          })
         if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-          return () =>
-            result.failed.push({
-              sourcePath,
-              reason: uploadOverLimitMessage(file.name, file.size, translate),
-              sourceIndex,
-              retryable: false,
-              refusalKind: 'over-limit',
-              byteLength: file.size
-            })
+          return overLimit(file.size)
         }
         try {
           const environment = resolveEnvironment(target.environmentId)
@@ -250,15 +261,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
               ? new Blob([await file.arrayBuffer()], { type: imageMimeType })
               : null
           if (imageSnapshot && imageSnapshot.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-            return () =>
-              result.failed.push({
-                sourcePath,
-                reason: uploadOverLimitMessage(file.name, imageSnapshot.size, translate),
-                sourceIndex,
-                retryable: false,
-                refusalKind: 'over-limit',
-                byteLength: imageSnapshot.size
-              })
+            return overLimit(imageSnapshot.size)
           }
           const uploadBlob = imageSnapshot ?? file
           const stored = await uploadWebAgentSessionAttachment(

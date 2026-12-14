@@ -28,7 +28,7 @@ import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-compositio
 import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-composer-app-menu-selection'
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
-import { useUploadNotices } from '../attachments/uploads/native-chat-upload-refusal-copy'
+import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type * as C from './native-chat-composer-types'
 
 type ComposerHandle = C.NativeChatComposerHandle
@@ -157,7 +157,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
     const { imageAttachments, attachResolvedPaths, clearImageAttachments } = attachments
-    const up = useUploadNotices(draftScopeKey, draft, attachments, mentions.notices, textareaRef)
+    const up = useUp(draftScopeKey, draft, attachments, mentions, textareaRef, structuredTransport)
 
     const fileDrops = useNativeChatFileDrops({
       paneKey,

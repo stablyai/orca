@@ -122,9 +122,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       setNotice(nativeChatAttachmentUnreadableNotice())
       return
     }
-    if (unreadable.length > 0) {
-      setNotice(nativeChatAttachFailedNotice(unreadable.map((path) => basename(path))))
-    }
     const prepared = pending.splice(0)
     const retainedPaths = new Set<string>()
     readable.forEach(({ path }) => claimedPaths.add(path))
@@ -165,6 +162,10 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             }
             if (owner.kind === 'runtime-session') {
               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
+            }
+            if (unreadable.length > 0) {
+              const failedNames = unreadable.map((path) => basename(path))
+              queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
             }
             return attached
           },
