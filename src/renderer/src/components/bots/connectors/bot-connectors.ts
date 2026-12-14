@@ -16,6 +16,7 @@ import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
+import { useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { imessageState } from '@/lib/bot-imessage-state'
@@ -126,6 +127,7 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
+  const dingtalk = useBotDingTalk(hostId)
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
@@ -133,8 +135,7 @@ export function useBotConnectorAvailable(
     discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
     telegram: localConnectorAvailable(telegram),
     lark: localConnectorAvailable(lark),
-    // Offered once the host can set DingTalk up.
-    dingtalk: false
+    dingtalk: localConnectorAvailable(dingtalk)
   }
   return (connector) =>
     connector.available &&

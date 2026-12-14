@@ -1,3 +1,5 @@
+import { dingTalkHostFor } from '../dingtalk/dingtalk-host-install'
+
 type ReplyDrainer = { repliesFilled(): void } | null | undefined
 
 export type ReplyDrainers = {
@@ -13,6 +15,7 @@ export function wakeReplyDrainers(runtime: ReplyDrainers): void {
     runtime.getConnectorCloud?.(),
     runtime.telegramHost,
     runtime.larkHost,
-    runtime.imessageHost
+    runtime.imessageHost,
+    dingTalkHostFor(runtime)?.service
   ].forEach((drainer) => drainer?.repliesFilled())
 }
