@@ -168,6 +168,7 @@ export function adoptCodexThreadProviderInWorker(request: {
   codexHomePath: string
   sqliteHomeEnv: string | null
   threadId: string
+  rolloutPath: string | null
 }): Promise<boolean> {
   return sharedClient.adoptCodexThreadProvider(request)
 }

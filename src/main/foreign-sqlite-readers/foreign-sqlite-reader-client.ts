@@ -252,6 +252,7 @@ export class ForeignSqliteReaderClient {
     codexHomePath: string
     sqliteHomeEnv: string | null
     threadId: string
+    rolloutPath: string | null
   }): Promise<boolean> {
     return this.codexThreadProviderAdopt.read(JSON.stringify(request), (id) => ({
       id,

@@ -34,7 +34,8 @@ export async function adoptMovedCodexThread(args: {
   await adoptCodexThreadProviderInWorker({
     codexHomePath: home,
     sqliteHomeEnv: process.env.CODEX_SQLITE_HOME ?? null,
-    threadId: args.session.providerSession.id
+    threadId: args.session.providerSession.id,
+    rolloutPath: args.session.providerSession.transcriptPath ?? null
   }).catch((error: unknown) =>
     console.warn('[orchestration] could not set a moved Codex thread to this host provider', error)
   )
