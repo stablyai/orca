@@ -6,6 +6,7 @@ import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { endSharedBotPendingOpen, readSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import {
   openBotHomeFromRequest,
   openFolderWorkspace,
@@ -241,6 +242,7 @@ describe('openBotHomeFromRequest', () => {
   afterEach(() => {
     setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
     publishBots([])
+    endSharedBotPendingOpen()
   })
 
   it('refuses ambiguous bot ids across hosts without hostId, and opens the named host when given', async () => {
@@ -400,5 +402,65 @@ describe('openBotHomeFromRequest', () => {
       )
     ).resolves.toEqual({ requestId: 'req-open', ok: true })
     expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey('bot-home-local'))
+  })
+
+  it('fails a shared bot still connecting instead of scheduling its deferred open', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'accepted-share-share-1' })],
+      { threadReplies: false, webhooks: undefined },
+      REMOTE_HOST
+    )
+
+    await expect(
+      openBotHomeFromRequest({
+        kind: 'open-bot',
+        requestId: 'req-share',
+        botId: 'bot-1',
+        hostId: REMOTE_HOST
+      })
+    ).resolves.toMatchObject({
+      requestId: 'req-share',
+      ok: false,
+      code: 'action_unavailable'
+    })
+    expect(readSharedBotPendingOpen()).toBeNull()
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    expect(botListRpc.calls.map((call) => call.method)).not.toContain('bots.chat.open')
+  })
+
+  it('keeps the workspace the user picked while the confirmation was pending', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    let confirmations = 0
+    const confirmRequest = vi.fn(async () => {
+      confirmations += 1
+      // The user goes elsewhere while the confirmation guarding the Home is in flight.
+      if (confirmations === 4) {
+        useAppStore.setState({
+          activeWorktreeId: WORKTREE_A,
+          folderWorkspaces: [
+            makeFolderWorkspace({ id: 'bot-home-local', folderPath: '/local/bots/home' })
+          ]
+        })
+      }
+      return { active: true }
+    })
+
+    await expect(
+      openBotHomeFromRequest(
+        {
+          kind: 'open-bot',
+          requestId: 'req-picked',
+          botId: 'bot-1',
+          hostId: 'local',
+          timeoutMs: 10_000
+        },
+        { confirmRequest, now: () => 1_000 }
+      )
+    ).resolves.toMatchObject({ requestId: 'req-picked', ok: false })
+    expect(useAppStore.getState().activeWorktreeId).toBe(WORKTREE_A)
   })
 })

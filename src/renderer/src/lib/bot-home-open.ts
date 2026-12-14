@@ -146,6 +146,9 @@ export async function openBotWorkspace(
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
+    if (options?.deferSharedPlaceholder === false) {
+      return false
+    }
     return rememberSharedBotOpen(bot, (listed, current) =>
       openBotHomeTab(listed, { ...options, current })
     )
@@ -219,8 +222,15 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   const stillWanted = (sessionId?: string | null): boolean =>
     callerCurrent() && !intent.moved() && pickFence.stillWanted(sessionId)
   // Why async too: a caller may need to recheck something `current` cannot, like a plugin approval.
-  const effectStillWanted = async (sessionId?: string | null): Promise<boolean> =>
-    stillWanted(sessionId) && (options?.beforeEffect ? await options.beforeEffect() : true)
+  const effectStillWanted = async (sessionId?: string | null): Promise<boolean> => {
+    if (!stillWanted(sessionId)) {
+      return false
+    }
+    if (options?.beforeEffect && !(await options.beforeEffect())) {
+      return false
+    }
+    return stillWanted(sessionId)
+  }
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
@@ -302,6 +312,9 @@ export async function openBotHomeTabById(
       return false
     }
     if (options?.beforeEffect && !(await options.beforeEffect())) {
+      return false
+    }
+    if (options?.current?.() === false) {
       return false
     }
   }

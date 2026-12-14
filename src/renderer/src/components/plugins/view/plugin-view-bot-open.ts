@@ -11,6 +11,7 @@ import {
   readHostBots
 } from '@/lib/bot-catalog-snapshot'
 import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 
 /** A plugin worker's `bot.open`, run in this window. */
 
@@ -126,16 +127,34 @@ export async function openBotHomeFromRequest(
   if (!beforeOpen.active) {
     return inactive(beforeOpen)
   }
+  // Why: a share still connecting has no home yet, and remembering the click would report the
+  // hand-off as done while main drops the request id the later listing needs.
+  const connecting = (): boolean =>
+    readHostBots(target).some((bot) => bot.id === botId && isSharedBotPlaceholder(bot))
+  const stillConnecting = (): PluginViewReply =>
+    fail(
+      requestId,
+      'action_unavailable',
+      'This shared bot is still connecting; try again once its host lists it.'
+    )
+  if (connecting()) {
+    return stillConnecting()
+  }
   // A host whose bots were not read yet is refreshed by the sidebar's own open path.
   const opened = await openBotHomeTabById(
     { hostId: target, id: botId },
     {
       current: () => !expired(),
-      beforeEffect: async () => (await stillActive()).active
+      beforeEffect: async () => (await stillActive()).active,
+      deferSharedPlaceholder: false
     }
   )
   if (opened) {
     return { requestId, ok: true }
+  }
+  // A refresh inside the open may have just found the share's placeholder row.
+  if (connecting()) {
+    return stillConnecting()
   }
   const afterOpen = await stillActive()
   return afterOpen.active

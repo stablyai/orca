@@ -19,11 +19,14 @@ import {
 
 /** How an agent's Home opens: `draft` for its composer; `current` false once the open is no longer
  *  wanted, as when the user went elsewhere while a remembered click was handing off. `beforeEffect`
- *  rechecks what `current` cannot, such as a plugin's approval, before each side effect. */
+ *  rechecks what `current` cannot, such as a plugin's approval, before each side effect.
+ *  `deferSharedPlaceholder: false` refuses a share still connecting instead of remembering the
+ *  click, so a caller whose request main is holding never reports a hand-off that has not opened. */
 export type BotHomeOpenOptions = {
   draft?: string
   current?: () => boolean
   beforeEffect?: () => Promise<boolean>
+  deferSharedPlaceholder?: boolean
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 
