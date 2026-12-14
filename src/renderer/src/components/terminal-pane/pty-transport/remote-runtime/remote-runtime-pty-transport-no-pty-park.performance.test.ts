@@ -34,9 +34,9 @@ const { runtimeCall, subscriptionSendBinary, emitSnapshot, resetRemoteRuntimeTra
   })
 
 // The host owning the one web pane under test. Mocked data only.
-const newHost = () => ({
+const newHost = (surface: 'ready' | 'pending' = 'ready') => ({
   pty: true,
-  surface: 'ready' as 'ready' | 'pending',
+  surface,
   handle: 'terminal-1',
   incarnationId: 'inc-1',
   userActivationWakes: false,
