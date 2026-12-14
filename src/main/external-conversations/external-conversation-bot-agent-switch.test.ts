@@ -337,7 +337,6 @@ describe('connector thread agent switch on next inbound message', () => {
     // Still running on Claude; the inbound message waits rather than steering into Claude.
     expect(h.rig.dispatch.mock.calls).toHaveLength(1)
     expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(h.link().agent).toBe('claude')
 
     await appendAssistantReply(h.rig, 'Finished Claude turn cleanly.', 'turn-1')
     await h.rig.settleAccepted(running, 'turn-1')
@@ -354,34 +353,6 @@ describe('connector thread agent switch on next inbound message', () => {
 
     await h.rig.settleAccepted(codexCall[0].clientMessageId, 'turn-2')
     expect(h.rig.dispatch.mock.calls).toHaveLength(2)
-  })
-
-  it('cancels a queued switch when the bot is switched back before the busy turn ends', async () => {
-    const h = await createHarness({ initialAgent: 'claude' })
-    const running = await h.rig.workingSend()
-    expect(h.rig.dispatch.mock.calls).toHaveLength(1)
-
-    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
-    expect(
-      await h.seam.send(h.host, SLACK_THREAD, 'delivery-queued-switch-back', {
-        text: 'Queued while briefly on Codex'
-      })
-    ).toEqual({ outcome: 'accepted' })
-    expect(h.rig.dispatch.mock.calls).toHaveLength(1)
-    expect(h.link().agent).toBe('claude')
-
-    // Bot switches back to Claude before the running Claude turn finishes.
-    h.setBot({ agent: 'claude', launch: undefined })
-    await h.rig.settleAccepted(running, 'turn-1')
-
-    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(2))
-    const secondCall = h.rig.dispatch.mock.calls[1]!
-    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeUndefined()
-    expect(secondCall[0].executionOptions?.model).toBeUndefined()
-    expect(dispatchedText(secondCall)).toContain('Queued while briefly on Codex')
-    expect(await listDividers(h.rig)).toHaveLength(0)
-    expect(h.link().agent).toBe('claude')
   })
 
   it('handles two concurrent inbound messages with one switch, one divider, and no duplicates', async () => {

@@ -30,8 +30,6 @@ export type JournalAutomaticSelection = {
   cardPicksApply?: true
   /** Switching is released: the chat's agent, and once asked, whether it owes work. */
   picks?: JournalQueuePicks
-  /** Per-card live target re-check at claim time; null cancels a stale queued switch. */
-  queuedTargetOverrides?: Readonly<Record<string, StructuredAgentSessionTargetSelection | null>>
 }
 
 /** The queued card a host guard passed; a guarded claim takes only this card. */

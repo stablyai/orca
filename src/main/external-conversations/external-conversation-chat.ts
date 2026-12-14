@@ -9,8 +9,8 @@ import {
 export type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
-import type { QueuedTargetRecord } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
   findLinkForSession,
@@ -29,6 +29,11 @@ import { refused, type Delivery } from './external-conversation-types'
 /** The pane key a chat's status row is published under: its conversation's. */
 export { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 
+export type ConversationSwitchRecord = Pick<
+  AgentSessionRecord,
+  'provider' | 'providerSwitchedAtFence' | 'stagedTargetSelection'
+>
+
 /** What the seam reads of the native-chat host. */
 export type ConversationChat = StructuredAgentTurnHost &
   Pick<
@@ -44,7 +49,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     deps: {
       store: {
         getConversation(sessionId: string): { currentFence: number } | null
-        getRecord?(sessionId: string): QueuedTargetRecord | null
+        getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
     }
   }

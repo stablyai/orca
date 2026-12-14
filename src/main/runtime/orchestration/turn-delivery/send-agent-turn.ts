@@ -15,7 +15,6 @@ import {
   type StructuredAgentSessionTargetSelection
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { QueuedTargetPolicy } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import {
   dispatchPreambleSendOptions,
   type DispatchPreambleSendOptions
@@ -41,7 +40,6 @@ export type StructuredSessionTurn = {
   expectedEpoch?: string
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
-  queuedTarget?: QueuedTargetPolicy
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
@@ -172,8 +170,7 @@ async function sendStructuredSessionTurn(
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
-      ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
-      ...(turn.queuedTarget ? { queuedTarget: turn.queuedTarget } : {})
+      ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )
   if (!result.ok) {

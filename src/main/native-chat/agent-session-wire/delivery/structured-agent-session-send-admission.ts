@@ -18,7 +18,6 @@ import type {
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { QueuedTargetPolicy } from './structured-agent-session-queued-wiring'
 import {
   type AgentSessionTurnContext,
   type TurnOutcome,
@@ -56,8 +55,6 @@ export type StructuredSendAdmissionParams = {
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
-  /** Re-checks a queued host target at claim time and marks link.agent once claimed. */
-  queuedTarget?: QueuedTargetPolicy
 }
 
 export type StructuredSendHostParams = Pick<
@@ -66,7 +63,6 @@ export type StructuredSendHostParams = Pick<
   | 'expectedEpoch'
   | 'admitting'
   | 'failedTurnContinuationOfTurnItemId'
-  | 'queuedTarget'
 >
 
 type SendContext = Pick<
@@ -247,9 +243,6 @@ export async function admitStructuredAgentSessionSend(
     }
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
-    }
-    if ('queued' in result.value && params.queuedTarget) {
-      context.watchQueuedTarget?.(ctx.sessionId, result.value.queued.messageId, params.queuedTarget)
     }
     return { ok: true as const, value: result.value }
   } catch (error) {

@@ -4,15 +4,25 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { QueuedTargetPolicy } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
+import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
-import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
+import {
+  chatPaneKey,
+  watchChatNews,
+  type ConversationChatHost,
+  type ConversationSwitchRecord
+} from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+
+export type BotThreadSwitch = {
+  resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
+  mark: (agent: string) => void
+}
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -20,7 +30,7 @@ export type LinkableChat = {
   sessionId: string
   agent: NativeChatAgent
   bot?: ExternalConversationBot
-  botSwitch?: QueuedTargetPolicy
+  botSwitch?: BotThreadSwitch
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {

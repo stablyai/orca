@@ -6,8 +6,8 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import type { QueuedTargetPolicy } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import type { BotThreadSwitch } from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
@@ -35,7 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
-    botSwitch?: QueuedTargetPolicy
+    botSwitch?: BotThreadSwitch
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -100,8 +100,8 @@ export async function deliverToChat(
           outcome.kind === 'sent' ? outcome.submission : null
         )
       }
-      if (outcome.kind === 'sent' && switchedAgent) {
-        delivery.botSwitch?.mark?.(switchedAgent)
+      if (dispatched !== 'unknown' && switchedAgent) {
+        delivery.botSwitch?.mark(switchedAgent)
       }
       return dispatched === 'unknown'
         ? { outcome: 'unknown', reason: 'writer_failed' }
@@ -190,7 +190,6 @@ async function sendConnectorTurn(
       expectedRuntimeFence: fence,
       delivery: 'now',
       ...(targetSelection ? { targetSelection } : {}),
-      ...(targetSelection && delivery.botSwitch ? { queuedTarget: delivery.botSwitch } : {}),
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {
