@@ -179,11 +179,13 @@ export async function resolveSymbolDefinitions(
     return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
   }
 
-  let sameFile = cursorOnImportLine ? null : await lookupSameFile()
+  // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
+  // PHP scans first anyway: its `use` resolver reads the parsed import text, which excludes commented-out imports.
+  let sameFile = cursorOnImportLine && grammar.family !== 'php' ? null : await lookupSameFile()
   if (request.signal?.aborted) {
     return []
   }
-  const sameFileResult = sameFile && pickSameFileResult(sameFile)
+  const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
     resolutionCache.set(cacheKey, sameFileResult)
     return sameFileResult
@@ -214,8 +216,8 @@ export async function resolveSymbolDefinitions(
     }
   }
 
-  if (!sameFile) {
-    sameFile = await lookupSameFile()
+  if (!sameFile || cursorOnImportLine) {
+    sameFile ??= await lookupSameFile()
     if (request.signal?.aborted) {
       return []
     }
