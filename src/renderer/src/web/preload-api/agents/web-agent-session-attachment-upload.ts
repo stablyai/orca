@@ -11,7 +11,14 @@ import {
   type AgentSessionAttachmentUploadProgressEvent,
   type AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
-import * as Pipeline from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
+import {
+  AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
+  attachmentUploadTimeoutMs,
+  createAttachmentBatchSlotGate,
+  createAttachmentChunkPipeline,
+  type AttachmentBatchSlotGate
+} from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { mapWithConcurrencyUntilFailure } from '../../../../../shared/concurrency/map-with-concurrency'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { agentInlineImageMimeType } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
@@ -32,14 +39,10 @@ export function onWebAgentSessionAttachmentUploadProgress(
   listener: (event: AgentSessionAttachmentUploadProgressEvent) => void
 ): () => void {
   webProgressListeners.add(listener)
-  return () => {
-    webProgressListeners.delete(listener)
-  }
+  return () => void webProgressListeners.delete(listener)
 }
 
-export async function abortWebAgentSessionAttachmentUpload(args: {
-  requestId: string
-}): Promise<void> {
+export async function abortWebAgentSessionAttachmentUpload(args: { requestId: string }) {
   activeWebUploads.get(args.requestId)?.abort(new Error('Upload cancelled.'))
 }
 
@@ -81,27 +84,25 @@ async function callPinned<TResult>(
 
 type AttachmentAppend = { offset: number; contentBase64: string }
 
-const webOverLimitReason = (fileName: string, byteLength: number): string => {
-  const limit = formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
-  return byteLength > 0
+const overLimitReason = (fileName: string, byteLength: number): string =>
+  byteLength > 0
     ? translate(
         'nativeChat.attachments.upload.overLimit',
         "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit",
-        { fileName, fileSize: formatByteCeiling(byteLength), limit }
+        { fileName, fileSize: formatByteCeiling(byteLength), limit: `${MAX_MEGABYTES} MB` }
       )
     : translate(
         'auto.web.preloadApi.attachmentOverLimit',
         "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
-        { fileName, maxMb: AGENT_SESSION_ATTACHMENT_MAX_BYTES / 1048576 }
+        { fileName, maxMb: MAX_MEGABYTES }
       )
-}
 
 /** Abort only on the original server to release its slot; re-pair refusal leaves cleanup to idle expiry. */
 async function uploadWebAgentSessionAttachment(
   target: AgentSessionAttachmentUploadTarget,
   file: { name: string; byteLength: number },
   appends: AsyncIterable<AttachmentAppend> | Iterable<AttachmentAppend>,
-  slotGate?: Pipeline.AttachmentBatchSlotGate,
+  slotGate?: AttachmentBatchSlotGate,
   controls?: { signal?: AbortSignal; onProgress?: (sentBytes: number) => void }
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   const signal = controls?.signal
@@ -111,13 +112,11 @@ async function uploadWebAgentSessionAttachment(
     throw cancelled()
   }
   if (file.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-    throw new Error(webOverLimitReason(file.name, file.byteLength))
+    throw new Error(overLimitReason(file.name, file.byteLength))
   }
   const concurrentBatch = Boolean(slotGate)
-  const windowSize = target.pipelinedChunks
-    ? Pipeline.AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW
-    : 1
-  const appendTimeoutMs = Pipeline.attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
+  const windowSize = target.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
+  const appendTimeoutMs = attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
     windowSize,
     concurrentBatch
   })
@@ -139,7 +138,7 @@ async function uploadWebAgentSessionAttachment(
   }
   const { uploadId } = await (slotGate ? slotGate.acquire(startUpload, signal) : startUpload())
   let sentBytes = 0
-  const pipeline = Pipeline.createAttachmentChunkPipeline(
+  const pipeline = createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, chunkSignal) => {
       await callPinned(
         target,
@@ -209,13 +208,15 @@ async function* browserFileAppends(file: Blob): AsyncGenerator<AttachmentAppend>
   } while (offset < file.size)
 }
 
+const MAX_MEGABYTES = AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)
+
 /** Upload picked/dropped file tokens concurrently while preserving input order, matching desktop path uploads. */
 export async function uploadBrowserFilesToWebAgentSessionAttachments(
   args: AgentSessionAttachmentUploadTarget & { paths: readonly string[]; requestId?: string }
 ): Promise<AgentSessionAttachmentPathUploadResult> {
   const { paths, requestId, ...target } = args
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  const slotGate = paths.length > 1 ? Pipeline.createAttachmentBatchSlotGate() : undefined
+  const slotGate = paths.length > 1 ? createAttachmentBatchSlotGate() : undefined
   const controller = requestId ? new AbortController() : undefined
   if (requestId && controller) {
     activeWebUploads.set(requestId, controller)
@@ -223,7 +224,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
   try {
     const record = await mapWithConcurrencyUntilFailure(
       paths,
-      Pipeline.AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
+      AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
       async (sourcePath, sourceIndex): Promise<() => void> => {
         const file = readBrowserAttachmentFile(sourcePath)
         if (!file) {
@@ -239,7 +240,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
         const overLimit = (byteLength: number) => () =>
           result.failed.push({
             sourcePath,
-            reason: webOverLimitReason(file.name, byteLength),
+            reason: overLimitReason(file.name, byteLength),
             sourceIndex,
             retryable: false,
             refusalKind: 'over-limit',

@@ -17,11 +17,7 @@ import { basename } from '@/lib/path'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
 import { NativeChatUploadProgressRing } from '../../files/NativeChatUploadProgressRing'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
-import {
-  uploadProgressPercent,
-  useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
-import { NativeChatComposerHostOfflineContext } from '../../attachments/uploads/native-chat-upload-refusal-copy'
+import { useComposerUploadState } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
   explainNativeChatVideoNotesUnavailable,
   isNativeChatVideoPath
@@ -60,11 +56,11 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   )
   const unsaved = state === 'unsaved'
   const pasted = unsaved || Boolean(pasteId) || isNativeChatPastedTextPath(path)
-  const uploadState = useNativeChatStagedUploadState(path || undefined)
-  const uploadProgress = uploadProgressPercent(uploadState)
-  const hostOfflineRowShown = useContext(NativeChatComposerHostOfflineContext) === true
-  const uploadFailed =
-    uploadState?.status === 'failed' && !(uploadState.unreachable && hostOfflineRowShown)
+  const {
+    state: uploadState,
+    progress: uploadProgress,
+    failed: uploadFailed
+  } = useComposerUploadState(path || undefined)
   // A video in the message box opens as any file does; notes on its frames are made from a link in
   // a reply, and a click says so (with nothing else to open, the click says only that).
   const video = !pasted && isNativeChatVideoPath(path)

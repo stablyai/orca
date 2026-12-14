@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -15,11 +15,8 @@ import {
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
-import {
-  uploadProgressPercent,
-  useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
-import { NativeChatComposerHostOfflineContext } from '../uploads/native-chat-upload-refusal-copy'
+import { retryNativeChatStagedUpload } from '../../drafts/native-chat-staged-uploads'
+import { useComposerUploadState } from '../uploads/native-chat-upload-refusal-copy'
 import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
@@ -188,11 +185,13 @@ function NativeChatImageThumbnail({
     })
   }, [isNearViewport])
   const isPending = attachment.pending === true
-  const uploadState = useNativeChatStagedUploadState(attachment.path || undefined)
-  const uploadProgress = uploadProgressPercent(uploadState)
-  const hostOfflineRowShown = useContext(NativeChatComposerHostOfflineContext)
-  const uploadFailed =
-    uploadState?.status === 'failed' && !(uploadState.unreachable && hostOfflineRowShown === true)
+  const {
+    ctx: uploadCtx,
+    state: uploadState,
+    progress: uploadProgress,
+    failed: uploadFailed,
+    failedState: uploadFailedState
+  } = useComposerUploadState(attachment.path || undefined)
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
     hostEnvironmentId &&
@@ -265,23 +264,27 @@ function NativeChatImageThumbnail({
             number,
             isPending
               ? pendingLabel
-              : uploadFailed
-                ? hostOfflineRowShown === null
-                  ? `${label}: ${uploadState.reason}`
+              : uploadFailedState
+                ? uploadCtx === null
+                  ? `${label}: ${uploadFailedState.reason}`
                   : `${label}, not uploaded`
                 : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
             t
           )}
           aria-busy={isPending}
           title={
-            uploadFailed && hostOfflineRowShown === null
-              ? uploadState.reason
+            uploadFailedState && uploadCtx === null
+              ? uploadFailedState.reason
               : uploadProgress !== undefined
                 ? `${label} (${uploadProgress}%)`
                 : label
           }
           data-native-chat-copy-image-src={copySrc}
-          onClick={() => setIsOpen(true)}
+          onClick={() =>
+            uploadFailedState && uploadCtx === null && uploadFailedState.retryable !== false
+              ? retryNativeChatStagedUpload(attachment.path)
+              : setIsOpen(true)
+          }
           className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {thumbnailSrc ? (

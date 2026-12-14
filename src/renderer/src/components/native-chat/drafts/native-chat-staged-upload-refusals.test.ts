@@ -41,7 +41,8 @@ import { takeStructuredAgentSessionSendSlot } from '../session/structured/delive
 import {
   buildComposerUploadNotices,
   nativeChatUploadCardMeta,
-  nativeChatUploadDeliveryNoticeText
+  nativeChatUploadDeliveryNoticeText,
+  scopedUploadState
 } from '../attachments/uploads/native-chat-upload-refusal-copy'
 
 const OWNER = {
@@ -260,9 +261,20 @@ describe('staged upload refusals and retry guards', () => {
     })
     expect(suppressed).toHaveLength(0)
 
-    // Unreachable error preserves environmentId.
+    // Unreachable error preserves environmentId, and scopedUploadState isolates cross-chat failures.
     const unreachErr = unreachableUploadError("Can't reach demo-server", 'env-1')
     expect(unreachErr.message).toBe("Can't reach demo-server")
-    expect(prepareStagedInputUploads).toBeTypeOf('function')
+    const chatAFail = {
+      status: 'failed' as const,
+      reason: 'over limit',
+      scope: 'chat-a',
+      owner: OWNER,
+      retryable: false as const
+    }
+    expect(scopedUploadState(chatAFail, { scope: 'chat-a' })).toBe(chatAFail)
+    expect(scopedUploadState(chatAFail, { scope: 'chat-b' })).toBeUndefined()
+    expect(scopedUploadState(chatAFail, { envId: OWNER.environmentId })).toBe(chatAFail)
+    expect(scopedUploadState(chatAFail, { envId: null })).toBeUndefined()
+    expect(scopedUploadState(chatAFail, { envId: 'env-other' })).toBeUndefined()
   })
 })

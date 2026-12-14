@@ -6,7 +6,10 @@ import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
-import { nativeChatUploadCardMeta } from '../../attachments/uploads/native-chat-upload-refusal-copy'
+import {
+  nativeChatUploadCardMeta,
+  scopedUploadState
+} from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatAttachmentDisplay,
@@ -116,7 +119,9 @@ function AttachmentButton({
   const fileOpen = useNativeChatFileOpen()
   const onLinkClick = useNativeChatLinkClick()
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
-  const uploadState = useNativeChatStagedUploadState(path)
+  const envId =
+    runtimeContext?.target.kind === 'environment' ? runtimeContext.target.environmentId : null
+  const uploadState = scopedUploadState(useNativeChatStagedUploadState(path), { envId })
   const uploadProgress = uploadProgressPercent(uploadState)
   const name = chatTextAttachmentName(
     path,

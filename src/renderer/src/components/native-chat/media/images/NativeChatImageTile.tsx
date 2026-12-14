@@ -22,6 +22,7 @@ import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
+import { scopedUploadState } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */
@@ -108,7 +109,9 @@ function NativeChatImageTileContent({
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
-  const uploadState = useNativeChatStagedUploadState(block.path)
+  const envId =
+    runtimeContext?.target.kind === 'environment' ? runtimeContext.target.environmentId : null
+  const uploadState = scopedUploadState(useNativeChatStagedUploadState(block.path), { envId })
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
   const effectiveContext =

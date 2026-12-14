@@ -9,15 +9,15 @@ import { NativeChatComposerHostOfflineContext } from './attachments/uploads/nati
 /** What a composer's `@` list and its bot pills read: the room's members and the chat chooser. */
 export function NativeChatComposerRoomProvider({
   mentions,
-  hostOffline = false,
+  uploadCtx = null,
   children
 }: {
   mentions: Pick<ReturnType<typeof useNativeChatComposerMentions>, 'roomContext' | 'chooser'>
-  hostOffline?: boolean
+  uploadCtx?: { hostOffline: boolean; scope?: string } | null
   children: ReactNode
 }): React.JSX.Element {
   return (
-    <NativeChatComposerHostOfflineContext value={hostOffline}>
+    <NativeChatComposerHostOfflineContext value={uploadCtx}>
       <NativeChatRoomContext.Provider value={mentions.roomContext}>
         <NativeChatBotChatChooserContext.Provider value={mentions.chooser}>
           {children}
