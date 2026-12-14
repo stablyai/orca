@@ -54,7 +54,7 @@ export type StructuredSendAdmissionParams = {
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
-  /** Refuses fresh admission if the send would queue or the public cursor moved past this position. */
+  /** Refuses fresh admission if the send would queue, switch providers, or see the public cursor move past this position. */
   immediateAtCursor?: AgentJournalCursor
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void

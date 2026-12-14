@@ -158,7 +158,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
       const fence = options.fence ?? record.lease.runtimeFence
       const sessionId = options.sessionId ?? SESSION
       const choice = { db, host, dispatchId: context.id, sessionId, operationId, fence, params }
-      const { text } = await chooseSessionDispatchPreamble(choice)
+      const { text, fallback } = await chooseSessionDispatchPreamble(choice)
       sequence += 1
       submissions.push({
         clientMessageId: operationId,
@@ -175,7 +175,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
       db.db
         .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
         .run(context.id)
-      return { text, form: form(text), params, choice }
+      return { text, fallback, form: form(text), params, choice }
     }
     /** The same Dispatch's send delivered again, as the same operation unless one is given. */
     async function again(
@@ -551,5 +551,26 @@ describe('follow-up dispatch preamble (#45461)', () => {
       chat.setCommittedSequence(chat.sequence() + 1)
     })
     expect((await chat.dispatch('second task')).form).toBe('full')
+  })
+
+  it('keeps the full fallback text without retention when replaceReceipt cannot read the record', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const chat = setup()
+    await chat.dispatch('first task')
+    const second = await chat.dispatch('second task')
+    expect(second.form).toBe('short')
+    expect(second.fallback).toBeDefined()
+
+    chat.failRecord(true)
+    expect(() => second.fallback!.replaceReceipt()).not.toThrow()
+    chat.failRecord(false)
+
+    // Replaying the retried send keeps the exact full fallback text.
+    const replayed = await chat.again(second)
+    expect(replayed.form).toBe('full')
+    expect(replayed.text).toBe(second.fallback!.fullText)
+    // Because replaceReceipt could not read the record, no holds marker was saved: next follow-up sends full.
+    expect((await chat.dispatch('third task')).form).toBe('full')
+    expect((await chat.dispatch('fourth task')).form).toBe('short')
   })
 })

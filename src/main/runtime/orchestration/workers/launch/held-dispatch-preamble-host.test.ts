@@ -621,3 +621,139 @@ it('queues the full preamble if another turn starts between short selection and 
   const firstBlock = card?.body.blocks[0]
   expect(firstBlock?.type === 'text' ? firstBlock.text.split('\n')[0] : '').toBe(FULL)
 })
+
+it('falls back to the full preamble when an idle chat has a staged switch to another provider', async () => {
+  const SESSION_ID = testOrcaSessionId('be6f7081-92a3-4bcd-8ef0-123456789012')
+  const chat = await createQueuedMessageTestRig({
+    sessionId: SESSION_ID,
+    agent: 'claude',
+    hostDeps: { isProviderSwitchReleased: () => true }
+  })
+  rig = chat
+  await chat.store.setSessionTabVisibility(SESSION_ID, true)
+  const orchestration = new OrchestrationDb(':memory:')
+  db = orchestration
+  const run = orchestration.createRun({
+    objective: 'provider switch fallback',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const assignee = formatOrcaSessionAddress(SESSION_ID)
+
+  // First task lands in full on Claude and finishes cleanly.
+  const task1 = orchestration.createTask({ runId: run.id, spec: 'first task' })
+  const d1 = orchestration.createDispatchContext({
+    taskId: task1.id,
+    assigneeHandle: assignee,
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  let op1 = ''
+  await sendStructuredWorkerPreamble({
+    host: chat.host,
+    sessionId: SESSION_ID,
+    dispatchId: d1.id,
+    preamble: (operationId, fence) => {
+      op1 = operationId
+      return chooseSessionDispatchPreamble({
+        db: orchestration,
+        host: chat.host,
+        dispatchId: d1.id,
+        sessionId: SESSION_ID,
+        operationId,
+        fence,
+        params: {
+          taskId: task1.id,
+          dispatchId: d1.id,
+          taskSpec: 'first task',
+          coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+          workerHandle: assignee
+        }
+      })
+    },
+    from: { kind: 'agent', senders: [], orchestration: null },
+    budgetMs: 250
+  })
+  await chat.settleAccepted(op1, op1)
+  chat.providerEvents().appendItem(
+    {
+      provider: 'claude',
+      sessionId:
+        activeProviderContext(chat.store.getRecord(SESSION_ID)!).head?.handle.nativeId ?? THREAD,
+      uuid: `turn-${op1}`
+    },
+    {
+      kind: 'turn',
+      turnId: `turn-${op1}`,
+      state: 'completed',
+      outcome: 'success',
+      startedAt: HOST_TEST_NOW,
+      completedAt: HOST_TEST_NOW + 1,
+      userItemId: agentJournalSubmissionKey(op1)
+    },
+    { turnScope: { kind: 'thread' } }
+  )
+  chat.providerEvents().publish()
+  await chat.providerEvents().written?.()
+  orchestration.db
+    .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+    .run(d1.id)
+
+  // Stage a switch to Codex on the idle Claude chat before the follow-up is sent.
+  await chat.store.updateRecord(SESSION_ID, {
+    kind: 'staged-target-selection',
+    targetSelection: { agent: 'codex' },
+    now: HOST_TEST_NOW + 2
+  })
+
+  const task2 = orchestration.createTask({ runId: run.id, spec: 'second task' })
+  const d2 = orchestration.createDispatchContext({
+    taskId: task2.id,
+    assigneeHandle: assignee,
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  orchestration.db
+    .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
+    .run(d1.id, d2.id)
+
+  let op2 = ''
+  await sendStructuredWorkerPreamble({
+    host: chat.host,
+    sessionId: SESSION_ID,
+    dispatchId: d2.id,
+    preamble: async (operationId, fence) => {
+      op2 = operationId
+      const chosen = await chooseSessionDispatchPreamble({
+        db: orchestration,
+        host: chat.host,
+        dispatchId: d2.id,
+        sessionId: SESSION_ID,
+        operationId,
+        fence,
+        params: {
+          taskId: task2.id,
+          dispatchId: d2.id,
+          taskSpec: 'second task',
+          coordinatorHandle: 'orca_session_id:99999999-2222-4333-8444-555555555555',
+          workerHandle: assignee
+        }
+      })
+      expect(chosen.text.split('\n')[0]).toBe(SHORT)
+      expect(chosen.fallback).toBeDefined()
+      return chosen
+    },
+    from: { kind: 'agent', senders: [], orchestration: null },
+    budgetMs: 250
+  })
+
+  const submitted = await chat.submission(op2)
+  expect(submitted?.targetSelection?.agent).toBe('codex')
+  const history = await chat.host.history({ sessionId: SESSION_ID, direction: 'tail' })
+  expect(history.ok).toBe(true)
+  const item = history.ok
+    ? history.page.items.find((entry) => entry.itemId === agentJournalSubmissionKey(op2))
+    : undefined
+  const block = item?.body.kind === 'message' ? item.body.blocks[0] : undefined
+  expect(block?.type === 'text' ? block.text.split('\n')[0] : '').toBe(FULL)
+})

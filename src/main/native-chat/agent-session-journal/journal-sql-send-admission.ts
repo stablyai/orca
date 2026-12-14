@@ -206,7 +206,14 @@ export function applyJournalSqlSendAdmission(
   ) {
     return superseded()
   }
-  if (sendAdmissionImmediateCursorMoved(operation.immediateAtCursor, queue, publicCursor)) {
+  const targetSel = input.targetSelection
+  const switches =
+    targetSel !== undefined &&
+    eligibility.record !== null &&
+    targetSel.agent !== eligibility.record.provider
+  if (
+    sendAdmissionImmediateCursorMoved(operation.immediateAtCursor, queue || switches, publicCursor)
+  ) {
     return superseded()
   }
   if (queue) {
@@ -268,11 +275,6 @@ export function applyJournalSqlSendAdmission(
     return empty({ kind: 'immediate' })
   }
   const settled = settleCarried()
-  const targetSel = input.targetSelection
-  const switches =
-    targetSel !== undefined &&
-    eligibility.record !== null &&
-    targetSel.agent !== eligibility.record.provider
   const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
   const submissionInput = targetOpts
     ? { ...input, options: targetOpts }

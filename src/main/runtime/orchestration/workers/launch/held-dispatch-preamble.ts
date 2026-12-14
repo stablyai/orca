@@ -222,13 +222,22 @@ export async function chooseSessionDispatchPreamble(args: {
         cursor: matched.cursor,
         fullText,
         replaceReceipt: () => {
-          const current = host.deps.store.getRecord(sessionId)
-          const holds =
-            current &&
-            AGENTS_WITH_RECORDED_COMPACTION.has(current.provider) &&
-            current.lease.runtimeFence === fence
-              ? { context: agentSessionInstructionsContext(current), operationId, rules }
-              : undefined
+          let holds: HeldPreamble | undefined
+          try {
+            const current = host.deps.store.getRecord(sessionId)
+            if (
+              current &&
+              AGENTS_WITH_RECORDED_COMPACTION.has(current.provider) &&
+              current.lease.runtimeFence === fence
+            ) {
+              holds = { context: agentSessionInstructionsContext(current), operationId, rules }
+            }
+          } catch (error) {
+            console.warn(
+              '[orchestration] sending the full worker preamble without retention:',
+              error
+            )
+          }
           keepReceipt(db, dispatchId, {
             sessionId,
             operationId,
