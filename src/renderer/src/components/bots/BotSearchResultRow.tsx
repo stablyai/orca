@@ -35,6 +35,7 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 
 export type BotSearchEntry =
@@ -43,33 +44,39 @@ export type BotSearchEntry =
 
 export type BotSearchResultMenuActions = {
   onRename: (entryId: string) => void
-  onShareBot?: (bot: Bot) => void
+  onShareBot?: (botKey: string) => void
   onManageGroupMembers: (group: BotGroup) => void
 }
 
 /** Owns search result menu callbacks and the Share dialog so it survives search dismissal. */
 export function useBotSearchMenuActions({
+  bots,
   onRenameEntry,
   onManageGroupMembers
 }: {
+  bots: readonly Bot[]
   onRenameEntry: (entryId: string) => void
   onManageGroupMembers: (group: BotGroup) => void
 }): { menuActions: BotSearchResultMenuActions; shareDialog: React.JSX.Element | null } {
-  const [sharingBot, setSharingBot] = useState<Bot | null>(null)
+  const [sharingBotKey, setSharingBotKey] = useState<string | null>(null)
   const sharingOffered = useTeamSharingOffered()
-  if (!sharingOffered && sharingBot !== null) {
-    setSharingBot(null)
+  const sharingBot =
+    sharingOffered && sharingBotKey !== null
+      ? (bots.find((bot) => botSidebarEntryKey(bot) === sharingBotKey) ?? null)
+      : null
+  if (sharingBotKey !== null && sharingBot === null) {
+    setSharingBotKey(null)
   }
   const menuActions = useMemo<BotSearchResultMenuActions>(
     () => ({
       onRename: onRenameEntry,
-      onShareBot: sharingOffered ? setSharingBot : undefined,
+      onShareBot: sharingOffered ? setSharingBotKey : undefined,
       onManageGroupMembers
     }),
     [onRenameEntry, sharingOffered, onManageGroupMembers]
   )
   const shareDialog = sharingBot ? (
-    <BotTeamShareDialogHost bot={sharingBot} onClose={() => setSharingBot(null)} />
+    <BotTeamShareDialogHost bot={sharingBot} onClose={() => setSharingBotKey(null)} />
   ) : null
   return { menuActions, shareDialog }
 }
@@ -220,7 +227,11 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             home={entry.home}
             windowKey={menuWindowKey}
             onRename={() => menuActions.onRename(entry.id)}
-            onShare={menuActions.onShareBot ? () => menuActions.onShareBot?.(entry.bot) : undefined}
+            onShare={
+              menuActions.onShareBot
+                ? () => menuActions.onShareBot?.(botSidebarEntryKey(entry.bot))
+                : undefined
+            }
           />
         ) : (
           <BotGroupContextMenuBody

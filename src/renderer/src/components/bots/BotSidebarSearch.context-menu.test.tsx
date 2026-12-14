@@ -17,7 +17,9 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { SidebarBotsSection } from './SidebarBotsSection'
 
 vi.mock('./team-share/BotTeamShareDialogHost', () => ({
-  BotTeamShareDialogHost: ({ bot }: { bot: Bot }) => <div role="dialog">{bot.id}</div>
+  BotTeamShareDialogHost: ({ bot }: { bot: Bot }) => (
+    <div role="dialog">{`${bot.id}:${(bot.shares ?? []).map((share) => share.shareId).join(',')}`}</div>
+  )
 }))
 
 const rpcCalls: string[] = []
@@ -66,6 +68,7 @@ const groupOf = (id: string, name: string, memberIds: string[]): BotGroup => ({
 })
 
 let uninstallShared = (): void => {}
+let emitSharedCatalog: ((payload: { hosts: []; sharing: boolean }) => void) | null = null
 const confirmSpy = vi.fn(async () => false)
 
 function setupSidebar(bots: Bot[], groups: BotGroup[] = [], sharing = false): Promise<void> {
@@ -98,9 +101,18 @@ function setupSidebar(bots: Bot[], groups: BotGroup[] = [], sharing = false): Pr
   })
   publishBots(bots)
   publishBotGroups(groups)
+  emitSharedCatalog = null
   Reflect.set(window, 'api', {
     ui: { writeClipboardText: (text: string) => clipboardWrites.push(text) },
-    sharedBotHosts: { list: async () => ({ hosts: [], sharing }), onChanged: () => () => {} },
+    sharedBotHosts: {
+      list: async () => ({ hosts: [], sharing }),
+      onChanged: (listener: (payload: { hosts: []; sharing: boolean }) => void) => {
+        emitSharedCatalog = listener
+        return () => {
+          emitSharedCatalog = null
+        }
+      }
+    },
     runtime: {
       call: async () => ({ ok: true, result: {} }),
       subscribe: async () => ({ unsubscribe: () => {} })
@@ -187,7 +199,46 @@ describe('Bots sidebar search mode right-click context menu', () => {
 
     fireEvent.contextMenu(row)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Share…' }))
-    expect(screen.getByRole('dialog').textContent).toBe('vp-marketing')
+    expect(screen.getByRole('dialog').textContent).toBe('vp-marketing:')
+  })
+
+  it('keeps the Share dialog synced with live bot.shares and closes when deleted or sharing turns off', async () => {
+    const share = {
+      kind: 'account' as const,
+      shareId: 'share-1',
+      accountId: 'acct-maya',
+      name: 'Maya',
+      email: 'maya@example.com',
+      addedAt: 1,
+      acceptedAt: 2
+    }
+    const vpBot: Bot = { ...botOf('vp-marketing', 'VP of Marketing'), shares: [share] }
+    const docsBot = botOf('docs', 'Docs Writer', 1)
+    await setupSidebar([vpBot, docsBot], [], true)
+
+    renderAndSearch('vp')
+    fireEvent.contextMenu(searchRow('local/vp-marketing'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share…' }))
+    expect(screen.getByRole('dialog').textContent).toBe('vp-marketing:share-1')
+
+    // Removing a share updates the live Bot passed to BotTeamShareDialogHost.
+    act(() => publishBots([{ ...vpBot, shares: [] }, docsBot]))
+    expect(screen.getByRole('dialog').textContent).toBe('vp-marketing:')
+
+    // Deleting the bot closes the dialog and clears the key so re-adding does not reopen it.
+    act(() => publishBots([docsBot]))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => publishBots([vpBot, docsBot]))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Turning off team sharing closes the dialog and does not reopen when re-enabled.
+    fireEvent.contextMenu(searchRow('local/vp-marketing'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share…' }))
+    expect(screen.getByRole('dialog').textContent).toBe('vp-marketing:share-1')
+    act(() => emitSharedCatalog?.({ hosts: [], sharing: false }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => emitSharedCatalog?.({ hosts: [], sharing: true }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('closes search and opens inline rename on the bot row when Rename is selected', async () => {
