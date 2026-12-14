@@ -11,7 +11,10 @@ import {
 } from '../../../../../shared/file-links/file-uri-path'
 import type { LinkHandlerDeps } from './files/terminal-link-handlers'
 import { classifyTerminalOscLinkTarget } from '../../../../../shared/terminal/links/terminal-osc-link-target'
-import { isTerminalOwnedLinkGesture } from './gestures/terminal-link-activation'
+import {
+  isTerminalLinkDirectActivation,
+  isTerminalOwnedLinkGesture
+} from './gestures/terminal-link-activation'
 import { handleTerminalHttpLink } from './http/terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
@@ -102,6 +105,15 @@ export function handleOscLink(
       })
     )
   }
+  if (target?.kind === 'external-app') {
+    const open = window.api.shell.openExternalAppLink
+    // Why direct only: another app opens on the modifier click, never on a plain or middle click.
+    if (!open || !isTerminalLinkDirectActivation(event)) {
+      return false
+    }
+    void open(target.url)
+    return finish(true)
+  }
   const file =
     target?.kind === 'file-url'
       ? {
@@ -142,6 +154,14 @@ export function handleOscLink(
       deps.linkActionContext,
       rawText
     )
+  )
+}
+
+/** True when a modifier click on this OSC link asks to open another app, so its hover hint says so. */
+export function opensExternalApp(rawText: string): boolean {
+  return (
+    classifyTerminalOscLinkTarget(rawText, { windowsPathsFirst: false, allowUncHost: false })
+      ?.kind === 'external-app' && window.api.shell.openExternalAppLink !== undefined
   )
 }
 

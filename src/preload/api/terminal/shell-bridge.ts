@@ -35,6 +35,9 @@ export const shellApi = {
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),
 
+  openExternalAppLink: (url: string): Promise<void> =>
+    ipcRenderer.invoke('shell:openExternalAppLink', url),
+
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,

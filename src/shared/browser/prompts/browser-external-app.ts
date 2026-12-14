@@ -10,6 +10,8 @@ export type BrowserExternalAppPrompt = {
   rememberSite: string | null
   /** Set for a streamed server page: the viewer opens the link on its own computer. */
   url?: string
+  /** Set for a terminal hyperlink: its full target, shown because the link text can differ. */
+  terminalLink?: string
 }
 
 /** `always` also lets the site open this scheme without asking next time. */

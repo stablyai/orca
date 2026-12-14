@@ -99,6 +99,32 @@ export async function openStreamedBrowserExternalAppLink(rawUrl: unknown): Promi
   return url !== null && (await launchExternalApp(url.href)) !== 'failed'
 }
 
+/** A terminal hyperlink the user clicked: the app window asks every time, and no answer is remembered. */
+export function requestTerminalExternalAppLaunch(
+  appWindow: Electron.WebContents,
+  rawUrl: unknown
+): void {
+  const url = typeof rawUrl === 'string' ? toBrowserExternalAppUrl(rawUrl) : null
+  if (!url) {
+    return
+  }
+  openBrowserPagePrompt({
+    kind: 'external-app',
+    requester: appWindow,
+    // No browser page is asking, so the window shows the prompt at once.
+    target: { browserPageId: '', renderer: appWindow, standaloneWindow: true },
+    details: () => ({
+      appName: externalAppName(url.href),
+      scheme: url.protocol.slice(0, -1),
+      origin: null,
+      rememberSite: null,
+      terminalLink: url.href
+    }),
+    parseAnswer: (value) => (value === true ? value : undefined),
+    settle: (answer) => (answer ? launchExternalApp(url.href) : undefined)
+  })
+}
+
 // As in Chrome, remember only sites a network attacker can't impersonate.
 function isRememberableSite(site: string): boolean {
   if (site === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN) {

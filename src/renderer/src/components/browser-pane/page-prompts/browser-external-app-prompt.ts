@@ -5,7 +5,18 @@ import { browserSitePermissionSiteName } from './browser-site-permission-copy'
 import { translate } from '@/i18n/i18n'
 
 // Unnamed frames are credited to the tab's site, which `rememberSite` names.
-function externalAppDescription(origin: string | null, rememberSite: string | null): string {
+function externalAppDescription(
+  origin: string | null,
+  rememberSite: string | null,
+  terminalLink: string | undefined
+): string {
+  if (terminalLink) {
+    return translate(
+      'auto.components.browserPane.externalApp.terminalLinkDescription',
+      'A terminal link wants to open another application:\n{{url}}',
+      { url: terminalLink }
+    )
+  }
   if (origin) {
     return translate(
       'auto.components.browserPane.externalApp.description',
@@ -47,7 +58,7 @@ function externalAppAlwaysAllowLabel(rememberSite: string, scheme: string): stri
 }
 
 export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
-  ask: async (confirm, { appName, scheme, origin, rememberSite }, signal) => {
+  ask: async (confirm, { appName, scheme, origin, rememberSite, terminalLink }, signal) => {
     let always = false
     const open = await confirm({
       signal,
@@ -62,8 +73,9 @@ export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
               scheme
             }
           ),
-      description: externalAppDescription(origin, rememberSite),
-      descriptionClassName: '[overflow-wrap:anywhere]',
+      description: externalAppDescription(origin, rememberSite, terminalLink),
+      // Why it scrolls: a terminal link can be any length; show all of it and keep the buttons on screen.
+      descriptionClassName: '[overflow-wrap:anywhere] max-h-40 overflow-y-auto scrollbar-sleek',
       confirmLabel: appName
         ? translate('auto.components.browserPane.externalApp.confirm', 'Open {{app}}', {
             app: appName
