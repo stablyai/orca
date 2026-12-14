@@ -146,6 +146,67 @@ describe('shared OpenCode continuation and handover invariants', () => {
     ).toThrow(/Select a saved OpenCode account/)
   })
 
+  it('charges a shared OpenCode failure to the login active when the request ran (A launch -> B active -> fails -> B marked, moves to C once)', async () => {
+    const { service, state, adapter } = seedSharedHarness([
+      { id: A, label: 'Account A', integrations: ['openai'], credentialIds: ['cred-a'] },
+      { id: B, label: 'Account B', integrations: ['openai'], credentialIds: ['cred-b'] },
+      { id: C, label: 'Account C', integrations: ['openai'], credentialIds: ['cred-c'] }
+    ])
+    // Ensure adapter is watching transitions while host is on A, then host moves to B at NOW.
+    adapter.stateKey(NOW)
+    await service.select('opencode', B)
+    expect(service.list('opencode').activeAccountId).toBe(B)
+
+    // Session originally launched on A fails at NOW + 5000 while B is active in the shared store.
+    state.now = NOW + 5_000
+    const cutOnB: AutomaticAccountSwitchCut = {
+      ...sharedCut('chat-launched-on-a', A, 'openai/gpt-5'),
+      cut: {
+        turnItemId: 'turn-on-b',
+        turnEndedAt: NOW + 4_500,
+        resetsAt: NOW + 3_600_000,
+        chain: 0
+      }
+    }
+    const moved = await adapter.switch({
+      provider: 'opencode',
+      hostId: 'local',
+      cuts: [cutOnB],
+      isCurrent: () => true,
+      commitAtCut: async (_cut, run) => run()
+    })
+
+    // B is marked cooling (NOT A), host moves B -> C once, and the same session continues on C.
+    expect(service.list('opencode').activeAccountId).toBe(C)
+    expect(state.settings.accountCooldowns?.opencode?.[B]).toBe(NOW + 3_600_000)
+    expect(state.settings.accountCooldowns?.opencode?.[A]).toBeUndefined()
+    expect(moved && 'movedTo' in moved ? moved.movedFrom : undefined).toBe('Account B')
+    expect(moved && 'movedTo' in moved ? moved.movedTo : undefined).toBe('Account C')
+    expect(moved && 'handled' in moved ? moved.handled : undefined).toEqual([cutOnB])
+
+    // A second failure from the same B window joins C without double-hopping back to A.
+    const siblingOnB: AutomaticAccountSwitchCut = {
+      ...sharedCut('chat-sibling-on-b', A, 'openai/gpt-5'),
+      cut: {
+        turnItemId: 'turn-sibling-b',
+        turnEndedAt: NOW + 4_500,
+        resetsAt: NOW + 3_600_000,
+        chain: 0
+      }
+    }
+    const joined = await adapter.switch({
+      provider: 'opencode',
+      hostId: 'local',
+      cuts: [siblingOnB],
+      isCurrent: () => true,
+      commitAtCut: async (_cut, run) => run()
+    })
+    expect(service.list('opencode').activeAccountId).toBe(C)
+    expect(joined && 'movedTo' in joined ? joined.movedFrom : undefined).toBe('Account B')
+    expect(joined && 'movedTo' in joined ? joined.movedTo : undefined).toBe('Account C')
+    expect(joined && 'handled' in joined ? joined.handled : undefined).toEqual([siblingOnB])
+  })
+
   it('does not continue chats when continuation-after-limit is explicitly turned off', async () => {
     const { service, state, adapter } = seedSharedHarness([
       { id: A, label: 'Account A', integrations: ['openai'], credentialIds: ['cred-a'] },

@@ -20,7 +20,7 @@ import {
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings
 } from '../providers/accounts/automatic-switch-reason'
-import { isSharedOpenCodeAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import * as ocRuntime from './opencode-account-runtime'
 import * as marks from './profile-sign-in-marks'
 import type { AccountSwitchStatePatch } from '../providers/accounts/automatic-account-switch'
 import type { ManagedDataAccountService } from './service'
@@ -53,11 +53,16 @@ export function createManagedDataSwitchAdapter(
   // The service reports every profile change, so the sweep's stamp needs no disk read.
   let revision = 0
   let watched: ReturnType<ManagedDataSwitchDeps['service']> | undefined
+  const sharedHistory =
+    provider === 'opencode'
+      ? ocRuntime.createSharedOpenCodeAccountHistory(deps.service, deps.now)
+      : null
   const profileRevision = () => {
     const service = deps.service()
     if (service !== watched) {
       watched = service
       revision += 1
+      sharedHistory?.sync()
       service.onChanged(() => {
         revision += 1
         if (onward && !moving && service.list(provider).activeAccountId !== onward.to) {
@@ -97,19 +102,13 @@ export function createManagedDataSwitchAdapter(
       )
       const labelOf = (id: string) => state.accounts.find((a) => a.id === id)?.label ?? id
       const active = state.accounts.find((a) => a.id === state.activeAccountId)
-      const onActive: AutomaticAccountSwitchCut[] = []
-      const stays: AutomaticAccountSwitchCut[] = []
-      const profiles = new Map<AutomaticAccountSwitchCut, string>()
-      for (const cut of pending) {
-        const profile =
-          cut.subject || (provider === 'opencode' && isSharedOpenCodeAccountHome(cut.home))
-            ? state.accounts.find((a) => a.id === cut.launchedAccountId)?.id
-            : profileOf(cut.home)
-        if (profile && active) {
-          profiles.set(cut, profile)
-          ;(profile === active.id ? onActive : stays).push(cut)
-        }
-      }
+      const { onActive, stays, profiles } = ocRuntime.partitionManagedDataCuts(
+        sharedHistory,
+        pending,
+        state.accounts,
+        active,
+        profileOf
+      )
       const staysOn = (list: readonly AutomaticAccountSwitchCut[], to: string) =>
         list.map((cut) => ({
           cut,
