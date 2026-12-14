@@ -973,10 +973,22 @@ final class Provider {
         let listed = windowInventory(app: app, appElement: appElement).windows.filter { $0.candidate.layer == 0 }
         // Why: without Screen Recording, CoreGraphics leaves out other apps' window titles; accessibility still reads them.
         var accessibilityTitles: [CGWindowID: String] = [:]
-        if listed.contains(where: { $0.candidate.title == nil }) {
-            for window in copyArray(appElement, kAXWindowsAttribute as String) ?? [] {
-                if let id = windowNumber(window), let title = stringAttribute(window, kAXTitleAttribute as String) {
-                    accessibilityTitles[id] = title
+        let untitled = listed.filter { $0.candidate.title == nil }
+        if !untitled.isEmpty {
+            // Why: a hung app costs each read the messaging timeout while the request lock is held, so one such read ends the scan.
+            let deadline = CFAbsoluteTimeGetCurrent() + Double(AccessibilityMessaging.timeoutSeconds) * 0.9
+            // Why: an other-Space window's element comes from the inventory; the app's window list leaves it out.
+            for window in untitled where CFAbsoluteTimeGetCurrent() < deadline {
+                if let element = window.element, let title = stringAttribute(element, kAXTitleAttribute as String) {
+                    accessibilityTitles[window.candidate.windowId] = title
+                }
+            }
+            let missing = Set(untitled.map(\.candidate.windowId)).subtracting(accessibilityTitles.keys)
+            if !missing.isEmpty, CFAbsoluteTimeGetCurrent() < deadline {
+                for window in copyArray(appElement, kAXWindowsAttribute as String) ?? [] where CFAbsoluteTimeGetCurrent() < deadline {
+                    if let id = windowNumber(window), missing.contains(id), let title = stringAttribute(window, kAXTitleAttribute as String) {
+                        accessibilityTitles[id] = title
+                    }
                 }
             }
         }
@@ -984,11 +996,7 @@ final class Provider {
             .enumerated()
             .map { index, window -> [String: Any] in
                 let candidate = window.candidate
-                // Why: an other-Space window's element comes from the inventory; the app's window list leaves it out.
-                let title: String = candidate.title
-                    ?? window.element.flatMap { stringAttribute($0, kAXTitleAttribute as String) }
-                    ?? accessibilityTitles[candidate.windowId]
-                    ?? ""
+                let title: String = candidate.title ?? accessibilityTitles[candidate.windowId] ?? ""
                 return [
                     "index": index,
                     "app": [
