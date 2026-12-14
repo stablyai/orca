@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import {
   getPreferredSite,
   resolveJiraIssueUrl
@@ -20,7 +21,9 @@ const PENDING_TOAST_DELAY_MS = 300
  *  `beginLinkOpenRequest`; otherwise this starts a link-open request. A click that a newer request
  *  replaced opens nothing, neither in Tasks nor through `fallback`, and drops its loading toast.
  *  Every entry point that calls `beginLinkOpenRequest` replaces it. A click that goes straight to a
- *  browser through `openAppHttpLink` does not, because that function starts no request. */
+ *  browser through `openAppHttpLink` does not, because that function starts no request. Only the main
+ *  window opens Tasks with an issue: `openTaskPage` in another window sends the main window to its
+ *  Tasks list and drops the issue, so a click in another window always takes `fallback`. */
 export async function openJiraIssueLinkInTasks(
   url: string,
   fallback: () => void,
@@ -33,6 +36,9 @@ export async function openJiraIssueLinkInTasks(
 }
 
 async function openInTasks(url: string, isCurrentRequest: () => boolean): Promise<boolean> {
+  if (!isMainWindow()) {
+    return false
+  }
   const parsed = parseJiraIssueUrl(url)
   if (!parsed) {
     return false

@@ -16,7 +16,6 @@ import {
 import type { LinkOpenIntent, LinkSourceState } from '../../links/placement/link-open-intent'
 import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import { reselectWorkspaceKeepingHost } from '../../workspace/ownership/active-workspace-host'
 import { captureBrowserLinkReveal } from './browser-link-reveal'
 import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
@@ -29,6 +28,7 @@ import {
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
+import { tryOpenJiraIssueLinkInTasks } from './http-link-jira-routing'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -172,14 +172,7 @@ function executeHttpLink(
   if (opts.linkContext?.isCurrentRequest?.() === false) {
     return 'none'
   }
-  // A held modifier or an explicit browser action picked its destination; every other Jira issue link tries Tasks first.
-  if (!opts.modifierHeld && !opts.explicitBrowser && parseJiraIssueUrl(url)) {
-    const fallback = (): void => {
-      executeHttpLink(url, { ...opts, explicitBrowser: true }, remoteRuntimeActive)
-    }
-    void import('@/lib/work-items/jira/open-jira-issue-link').then((m) =>
-      m.openJiraIssueLinkInTasks(url, fallback, opts.linkContext?.isCurrentRequest)
-    )
+  if (tryOpenJiraIssueLinkInTasks(url, opts, (o) => executeHttpLink(url, o, remoteRuntimeActive))) {
     return 'none'
   }
   const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner } = opts
