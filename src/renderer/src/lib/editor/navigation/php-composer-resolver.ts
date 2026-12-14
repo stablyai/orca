@@ -196,7 +196,8 @@ export async function findPhpLocalSymbolImport(
     return candidates.length > 0 ? { candidates, importedName: shortName } : null
   }
 
-  for (const match of importText.matchAll(PHP_GROUP_USE_PATTERN)) {
+  const cleanImportText = stripPhpComments(importText)
+  for (const match of cleanImportText.matchAll(PHP_GROUP_USE_PATTERN)) {
     const prefix = match[1]
     for (const rawItem of match[2].split(',')) {
       const item = rawItem.trim()
@@ -214,7 +215,7 @@ export async function findPhpLocalSymbolImport(
     }
   }
 
-  for (const match of importText.matchAll(PHP_USE_STMT_PATTERN)) {
+  for (const match of cleanImportText.matchAll(PHP_USE_STMT_PATTERN)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim().replace(/^\\+/, '')
       const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)
