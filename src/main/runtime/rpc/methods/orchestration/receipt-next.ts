@@ -85,8 +85,10 @@ export function withWorkerStartNext(
 }
 
 /** A headless automation coordinator has no pane for Orca to wake, so it waits on its Run inbox. */
-export function automationAwaitReports(address: string): string {
-  return `Orca cannot wake ${address}; wait for worker reports with \`orchestration check --terminal ${address} --wait\`.`
+/** Names the Run, since an implicit check reads the address's newest bound Run. */
+export function automationAwaitReports(address: string, runId?: string): string {
+  const run = runId ? ` --run ${runId}` : ''
+  return `Orca cannot wake ${address}; wait for worker reports with \`orchestration check --terminal ${address}${run} --wait\`.`
 }
 
 export async function withRunCheckNext(
@@ -103,7 +105,9 @@ export async function withRunCheckNext(
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
     ? {
         ...empty.data,
-        next: automationCaller ? automationAwaitReports(automationCaller) : AWAIT_WORKER_REPORTS
+        next: automationCaller
+          ? automationAwaitReports(automationCaller, empty.data.runId)
+          : AWAIT_WORKER_REPORTS
       }
     : result
 }
