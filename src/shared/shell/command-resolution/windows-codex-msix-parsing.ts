@@ -21,16 +21,32 @@ export const joinPackageSubpath = (root: string, ...segments: string[]): string 
     ? win32.join(root, ...segments)
     : join(root, ...segments)
 
-export function createBoundedAsyncCache<T>(isValid: (value: T) => Promise<boolean> | boolean) {
+export function createBoundedAsyncCache<T>() {
   const entries = new Map<string, { at: number; value: T }>()
   const inFlight = new Map<string, PromiseSettlementWaiters<T>>()
+  const writeEntry = (key: string, value: T, at: number): void => {
+    if (!entries.has(key) && entries.size >= CACHE_LIMIT) {
+      entries.delete(entries.keys().next().value!)
+    }
+    entries.set(key, { at, value })
+  }
   return {
     peekLastKnown: (key: string): T | undefined => entries.get(key)?.value,
-    async getOrLoad(key: string, load: () => Promise<T>, signal?: AbortSignal, now = Date.now) {
+    peekFresh: (key: string): T | undefined => {
+      const hit = entries.get(key)
+      return hit && Date.now() - hit.at < CACHE_TTL_MS ? hit.value : undefined
+    },
+    remember: (key: string, value: T): void => {
+      writeEntry(key, value, Date.now())
+    },
+    async getOrLoad(key: string, load: () => Promise<T>, signal?: AbortSignal) {
       const abort = () =>
         signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+      if (signal?.aborted) {
+        throw abort()
+      }
       const hit = entries.get(key)
-      if (hit && now() - hit.at < CACHE_TTL_MS && (await isValid(hit.value))) {
+      if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
         return hit.value
       }
       let waiters = inFlight.get(key)
@@ -38,10 +54,7 @@ export function createBoundedAsyncCache<T>(isValid: (value: T) => Promise<boolea
         const created = new PromiseSettlementWaiters(
           load()
             .then((value) => {
-              if (!entries.has(key) && entries.size >= CACHE_LIMIT) {
-                entries.delete(entries.keys().next().value!)
-              }
-              entries.set(key, { at: now(), value })
+              writeEntry(key, value, Date.now())
               return value
             })
             .finally(() => {
