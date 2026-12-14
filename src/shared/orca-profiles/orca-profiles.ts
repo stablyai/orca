@@ -53,6 +53,8 @@ export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type OrcaProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
+  /** Configured Orca Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
+  signInOrigin?: string
   state: OrcaProfileAuthState
   persistence: OrcaCloudSessionPersistence
   cloud?: OrcaProfileCloudSummary

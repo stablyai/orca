@@ -414,8 +414,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Worker', 'run', 'helper']
     },
     go: {
-      code: `package p\ntype Server struct{}\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
-      expectedNames: ['Server', 'Start', 'New']
+      code: `package p\ntype Server struct{}\ntype Handler interface{}\ntype List[T any] struct{ items []T }\ntype ID int64\ntype Wrapped (struct{})\ntype Noted (/* doc */ struct{})\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
+      expectedNames: ['Server', 'Handler', 'List', 'ID', 'Wrapped', 'Noted', 'Start', 'New']
     },
     rust: {
       code: `pub struct Engine {}\nimpl Engine { pub fn start(&self) {} }\npub trait Runner { fn run(&self) {} }\npub fn init() {}\n`,
@@ -468,6 +468,16 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+
+    const goKinds = new Map(
+      (await findAllDefinitionsInText('go', SAMPLES.go.code)).map((s) => [s.name, s.kind])
+    )
+    expect(goKinds.get('Server')).toBe('struct')
+    expect(goKinds.get('Handler')).toBe('interface')
+    expect(goKinds.get('List')).toBe('struct')
+    expect(goKinds.get('ID')).toBe('type')
+    expect(goKinds.get('Wrapped')).toBe('struct')
+    expect(goKinds.get('Noted')).toBe('struct')
 
     const rustSymbols = await findAllDefinitionsInText('rust', SAMPLES.rust.code)
     expect(rustSymbols.find((s) => s.name === 'start')?.kind).toBe('method')

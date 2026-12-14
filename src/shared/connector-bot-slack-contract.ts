@@ -198,8 +198,29 @@ export function slackErrorParts(
   return { code, detail: sanitizeSlackRefusalDetail(source.detail ?? detail) }
 }
 
-/** A failed cloud call: its code, else the desktop's; `message` is kept only as slack_refused's
- *  detail, Slack's own reason. */
+// Codes whose own desktop/mobile copy already explains the failure, so any server message is ignored.
+const FIXED_COPY_SLACK_ERRORS: ReadonlySet<string> = new Set([
+  'invalid_request',
+  'grant_expired',
+  'rate_limited',
+  'slack_unavailable',
+  'unknown_bot',
+  'wrong_workspace',
+  'handoff_expired',
+  'not_installed',
+  'signed_out',
+  'account_changed',
+  'cloud_unreachable',
+  'cloud_error'
+])
+
+/** Whether a Slack failure carries a sanitized cloud or Slack reason in `detail`. */
+export function slackFailureCarriesDetail(code: string): boolean {
+  return code.length > 0 && !FIXED_COPY_SLACK_ERRORS.has(code)
+}
+
+/** A failed cloud call: its code, else the desktop's; `message` is kept for slack_refused and
+ *  unmapped cloud refusals such as other_host. */
 export function slackCloudFailure(failure: {
   status: number | null
   error: string | null
@@ -210,7 +231,9 @@ export function slackCloudFailure(failure: {
     (failure.status === null
       ? BOT_SLACK_DESKTOP_ERRORS.unreachable
       : BOT_SLACK_DESKTOP_ERRORS.failed)
-  const detail = error === 'slack_refused' ? sanitizeSlackRefusalDetail(failure.message) : undefined
+  const detail = slackFailureCarriesDetail(error)
+    ? sanitizeSlackRefusalDetail(failure.message)
+    : undefined
   return detail ? { ok: false, error, detail } : { ok: false, error }
 }
 

@@ -1,17 +1,12 @@
 import React from 'react'
-import { RefreshCw } from 'lucide-react'
-import {
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { UsageOptionsMenu } from './UsageOptionsMenu'
-import { UsageMachineIcon } from './UsageMachineIcon'
+import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
+import { UsageMachineSwitcher } from './UsageMachineSwitcher'
 import type { UsageMachineView } from './use-usage-host-options'
 
-/** Which hosts the usage popover lists: every paired host, or the focused workspace's (or the machine picked in Usage options). */
+/** Which hosts the usage popover lists: every paired host, or the focused workspace's (or the machine picked in the header). */
 export type UsageHostView = 'all' | 'focused'
 
 /** The usage popover's title row and host picker, shared by its views. */
@@ -33,30 +28,31 @@ export function UsagePopoverHeader({
   actionsAvailable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const showMachineSwitcher =
+    machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
   return (
     <>
       <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
-        <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-          <span className="text-[13px] font-semibold text-foreground">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
+          <span className="shrink-0 text-[13px] font-semibold text-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
-          <span className="truncate text-[11px]">
-            {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
-          </span>
-          {machine ? <UsageMachineIcon machine={machine} /> : null}
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault()
-              onRefresh()
-            }}
-            disabled={!actionsAvailable}
-            aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0"
-          >
-            <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
-          </DropdownMenuItem>
+          {showMachineSwitcher && machine ? (
+            <UsageMachineSwitcher machine={machine} />
+          ) : (
+            <span className="truncate text-[11px]">
+              · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
+            </span>
+          )}
         </div>
-        <UsageOptionsMenu machine={machine} />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <UsageHeaderRefreshButton
+            disabled={!actionsAvailable}
+            isRefreshing={isRefreshing}
+            onRefresh={onRefresh}
+          />
+          <UsageOptionsMenu />
+        </div>
       </div>
       {hostView && onHostViewChange ? (
         <div className="flex px-3.5 pb-2.5">
@@ -75,7 +71,7 @@ export function UsagePopoverHeader({
                 label: t('usage.hostView.focused', 'Focused host'),
                 tooltip: t(
                   'usage.hostView.focusedTooltip',
-                  'The host the focused workspace runs on, or the machine picked in Usage options'
+                  'The host the focused workspace runs on, or the machine picked above'
                 )
               }
             ]}

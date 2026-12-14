@@ -605,10 +605,29 @@ describe('Co-worker review regression invariants', () => {
     )
     expect(csKinds.get('_name')).toBe('property')
 
-    const cppSrc = ['class W {', '  void draw();', '  int count;', '};', ''].join('\n')
-    const cppKinds = new Map(
-      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => [s.name, s.kind])
-    )
+    const cppSrc = [
+      'class W {',
+      '  void draw();',
+      '  W();',
+      '  int count;',
+      '  static const char* name;',
+      '  int& ref;',
+      '  char** argv;',
+      '  int* items[4];',
+      '  int grid[2][3];',
+      '};',
+      'struct Point { int x, y; };',
+      ''
+    ].join('\n')
+    const cppSymbols = await findAllDefinitionsInText('cpp', cppSrc)
+    const cppKinds = new Map(cppSymbols.map((s) => [s.name, s.kind]))
     expect(cppKinds.get('draw')).toBe('function')
+    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual([
+      'class',
+      'function'
+    ])
+    for (const field of ['count', 'name', 'ref', 'argv', 'items', 'grid', 'x', 'y']) {
+      expect(cppKinds.get(field)).toBe('property')
+    }
   })
 })
