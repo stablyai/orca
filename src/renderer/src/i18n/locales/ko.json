@@ -26623,7 +26623,6 @@
       "showHostWindow": "{{host}} (창 표시)",
       "moveHostBackToMain": "{{host}} (기본 창으로 되돌리기)",
       "floatingTerminal": "플로팅 터미널",
-      "destinationsFailed": "창 작업을 불러올 수 없습니다.",
       "busy": "워크스페이스가 이미 창 간에 이동 중입니다.",
       "archived": "보관된 워크스페이스는 새 창에서 열 수 없습니다.",
       "notFound": "워크스페이스를 더 이상 사용할 수 없습니다.",

@@ -1,20 +1,26 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import React, { useEffect, useId, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceWindowClaim
+} from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
-  fetchWindowMoveDestinations,
-  getImmediateSingleWindowMoveDestinations
+  getWindowMoveDestinations,
+  ownerWindowKeyOfProject
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
@@ -55,7 +61,6 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     suppressOpeningPointerEvent,
     worktree
   } = model
-  const t = useTranslate()
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
   const [openedWorkspaceClaim, setOpenedWorkspaceClaim] = useState<WorkspaceWindowClaim | null>(
@@ -64,7 +69,6 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   const [windowDestinations, setWindowDestinations] = useState<WindowMoveDestinationsResult | null>(
     null
   )
-  const openRequestIdRef = useRef(0)
   // Match by event (capture and portal opens order the report differently); outlives close for focus return.
   const [openEvent, setOpenEvent] = useState<Event | null>(null)
   const [reportedRow, reportAgentRow] = useState<AgentRowMenuTarget | null>(null)
@@ -79,15 +83,8 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
 
-  useEffect(() => {
-    if (!menuOpen) {
-      openRequestIdRef.current += 1
-    }
-  }, [menuOpen])
-
   function handleMenuOpenChange(open: boolean): void {
     if (!open) {
-      openRequestIdRef.current += 1
       setWindowDestinations(null)
     }
     setMenuOpenState(open)
@@ -107,9 +104,6 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     const bounds = event.currentTarget.getBoundingClientRect()
     setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
 
-    const requestId = openRequestIdRef.current + 1
-    openRequestIdRef.current = requestId
-
     if (nextWorktrees.length > 1 || worktree.isArchived) {
       setOpenedWorkspaceClaim(null)
       setWindowDestinations(null)
@@ -128,32 +122,20 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       workspaceKey: worktree.id,
       ...(worktree.instanceId ? { instanceId: worktree.instanceId } : {})
     }
+    const isBotHome =
+      parseWorkspaceKey(worktree.id)?.type === 'folder' &&
+      readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktree.id)
+    const projectOwnerKey = repo ? ownerWindowKeyOfProject(hostId, repo.id) : MAIN_WINDOW_KEY
+    const enclosingProjectWindow =
+      repo && projectOwnerKey !== MAIN_WINDOW_KEY
+        ? { windowKey: projectOwnerKey, label: repo.displayName }
+        : null
+
     setOpenedWorkspaceClaim(workspaceClaim)
-
-    const immediate = getImmediateSingleWindowMoveDestinations(workspaceClaim)
-    setWindowDestinations(immediate)
+    setWindowDestinations(
+      getWindowMoveDestinations(workspaceClaim, { isBotHome, enclosingProjectWindow })
+    )
     setMenuOpenState(true)
-    if (immediate !== null) {
-      return
-    }
-
-    void fetchWindowMoveDestinations(workspaceClaim)
-      .then((result) => {
-        if (openRequestIdRef.current !== requestId) {
-          return
-        }
-        setWindowDestinations(result)
-      })
-      .catch((error: unknown) => {
-        if (openRequestIdRef.current !== requestId) {
-          return
-        }
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('sidebar.windowMenu.destinationsFailed', 'Could not load window actions.')
-        )
-      })
   }
 
   return (

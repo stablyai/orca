@@ -26623,7 +26623,6 @@
       "showHostWindow": "{{host}}（显示窗口）",
       "moveHostBackToMain": "{{host}}（移回主窗口）",
       "floatingTerminal": "浮动终端",
-      "destinationsFailed": "无法加载窗口操作。",
       "busy": "工作区正在窗口间移动。",
       "archived": "已归档的工作区无法在新窗口中打开。",
       "notFound": "工作区已不可用。",

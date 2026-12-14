@@ -25,9 +25,8 @@ import type { WindowMoveDestinationsResult } from '../../../../../../shared/wind
 import {
   claimWindowItem,
   currentWindowKey,
-  fetchWindowMoveDestinations,
   focusWindowByKey,
-  getImmediateSingleWindowMoveDestinations,
+  getWindowMoveDestinations,
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 
@@ -38,40 +37,22 @@ export type ResolvedProjectWindowEntry = {
   readonly resolved: WindowMoveDestinationsResult
 }
 
-export function getImmediateProjectHeaderWindowEntries(
+export function getProjectHeaderWindowEntries(
   repo: Repo,
   hostRepos?: ReadonlyMap<string, Repo>
-): readonly ResolvedProjectWindowEntry[] | null {
+): readonly ResolvedProjectWindowEntry[] {
   const candidates: readonly Repo[] =
     hostRepos && hostRepos.size > 1 ? [...hostRepos.values()] : [repo]
   const entries: ResolvedProjectWindowEntry[] = []
   for (const hostRepo of candidates) {
     const hostId = getRepoExecutionHostId(hostRepo)
     const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-    const resolved = getImmediateSingleWindowMoveDestinations(claim)
-    if (!resolved) {
-      return null
+    const resolved = getWindowMoveDestinations(claim)
+    if (resolved) {
+      entries.push({ hostId, repoId: hostRepo.id, claim, resolved })
     }
-    entries.push({ hostId, repoId: hostRepo.id, claim, resolved })
   }
   return entries
-}
-
-export async function fetchProjectHeaderWindowEntries(
-  repo: Repo,
-  hostRepos?: ReadonlyMap<string, Repo>
-): Promise<readonly ResolvedProjectWindowEntry[]> {
-  const candidates: readonly Repo[] =
-    hostRepos && hostRepos.size > 1 ? [...hostRepos.values()] : [repo]
-  const rawEntries = await Promise.all(
-    candidates.map(async (hostRepo) => {
-      const hostId = getRepoExecutionHostId(hostRepo)
-      const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-      const resolved = await fetchWindowMoveDestinations(claim)
-      return resolved ? { hostId, repoId: hostRepo.id, claim, resolved } : null
-    })
-  )
-  return rawEntries.filter((entry): entry is ResolvedProjectWindowEntry => entry !== null)
 }
 
 function useHostLabelResolver(): (hostId: ExecutionHostId) => string {

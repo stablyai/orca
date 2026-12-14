@@ -39,10 +39,11 @@ import {
   workspaceRefForRenderer
 } from './window-ownership-snapshot-queries'
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
+import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
 import {
-  attachWindowOwnershipClientSync,
-  resolveImmediateSingleWindowMoveDestinations
-} from './window-ownership-rpc'
+  resolveWindowMoveDestinationsFromSnapshot,
+  type ResolveWindowMoveDestinationsOptions
+} from './window-move-destinations-from-snapshot'
 
 export {
   canHidePoppedOut,
@@ -63,7 +64,6 @@ export {
 export {
   claimWindowItem,
   claimWindowItems,
-  fetchWindowMoveDestinations,
   focusWindowByKey,
   releaseWindowItem,
   releaseWindowItems
@@ -201,12 +201,15 @@ export function hasWindowOwnershipSnapshotHydrated(): boolean {
   return ownershipSnapshotHydrated
 }
 
-export const getImmediateSingleWindowMoveDestinations = (
-  item: WindowClaim
+export const getWindowMoveDestinations = (
+  item: WindowClaim,
+  options?: Pick<ResolveWindowMoveDestinationsOptions, 'isBotHome' | 'enclosingProjectWindow'>
 ): WindowMoveDestinationsResult | null =>
-  resolveImmediateSingleWindowMoveDestinations(item, currentSnapshot, {
+  resolveWindowMoveDestinationsFromSnapshot(item, currentSnapshot, {
+    hasDesktopWindowRpc:
+      typeof window !== 'undefined' && typeof window.api?.runtime?.call === 'function',
     hydrated: ownershipSnapshotHydrated,
-    isMainWindow: isMainWindow()
+    ...options
   })
 
 export function setWindowOwnershipSnapshot(

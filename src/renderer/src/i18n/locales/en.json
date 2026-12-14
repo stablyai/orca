@@ -335,7 +335,6 @@
       "showHostWindow": "{{host}} (Show Window)",
       "moveHostBackToMain": "{{host}} (Move Back to Main)",
       "floatingTerminal": "Floating Terminal",
-      "destinationsFailed": "Could not load window actions.",
       "busy": "Workspace is already moving between windows.",
       "archived": "Archived workspaces cannot be opened in a new window.",
       "notFound": "Workspace is no longer available.",

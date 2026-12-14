@@ -26623,7 +26623,6 @@
       "showHostWindow": "{{host}}（ウィンドウを表示）",
       "moveHostBackToMain": "{{host}}（メインに戻す）",
       "floatingTerminal": "フローティングターミナル",
-      "destinationsFailed": "ウィンドウ操作を読み込めませんでした。",
       "busy": "ワークスペースはすでにウィンドウ間で移動中です。",
       "archived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません。",
       "notFound": "ワークスペースは利用できなくなりました。",

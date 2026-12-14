@@ -340,7 +340,6 @@
       "showHostWindow": "{{host}} (Pencereyi Göster)",
       "moveHostBackToMain": "{{host}} (Ana Pencereye Geri Taşı)",
       "floatingTerminal": "Yüzen Terminal",
-      "destinationsFailed": "Pencere işlemleri yüklenemedi.",
       "busy": "Çalışma alanı zaten pencereler arasında taşınıyor.",
       "archived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz.",
       "notFound": "Çalışma alanı artık kullanılabilir değil.",
