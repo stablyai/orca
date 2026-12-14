@@ -17,13 +17,14 @@ it('escapes Windows device names even when spaces precede the extension', () => 
 
 const linuxLimit = downloadFilenameLimit('linux')
 
-it('numbers a .tar.gz download before its whole extension, as Chrome does', () => {
+it('numbers a .tar.gz or .user.js download before its whole extension, as Chrome does', () => {
   const candidate = (name: string, suffix: number): string =>
     buildBrowserDownloadCollisionCandidate(name, suffix, linuxLimit)
   expect(candidate('archive.tar.gz', 1)).toBe('archive (1).tar.gz')
   expect(candidate('logs.tar.XZ', 2)).toBe('logs (2).tar.XZ')
   expect(candidate('release.v1.2.zip', 1)).toBe('release.v1.2 (1).zip')
   expect(candidate('notes.backup.gz', 1)).toBe('notes.backup (1).gz')
+  expect(candidate('dark-reader.USER.js', 1)).toBe('dark-reader (1).USER.js')
 })
 
 it('keeps numbered copies of a 255-byte download name within 255 bytes', () => {
