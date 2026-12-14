@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -6,6 +7,8 @@ import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY
 } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { OrcaHookTrustDrawer } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import {
   closeMobileNativeChatTabDraft,
@@ -14,9 +17,19 @@ import {
 import { mobileNativeChatScopeKey } from '../../session/native-chat/conversation/mobile-native-chat-scope-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
+import { routeTaskRepoCalls } from '../repositories/task-repo-host-routing'
+import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { useMobileTasksClientSettingsActions } from '../screen-state/use-mobile-tasks-client-settings-actions'
+import { renderMobileTasksOrcaYamlTrustDrawer } from './mobile-tasks-workspace-trust-drawers'
 import { useMobileTasksWorkspaceCreateActions } from './use-mobile-tasks-workspace-create-actions'
 
-vi.mock('react-native', () => ({}))
+vi.mock('react-native', () => ({
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
+  Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
+}))
+vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({ BottomDrawer: () => null }))
+vi.mock('react-native-safe-area-context', () => ({}))
 vi.mock('../../platform/haptics/haptics', () => ({
   triggerError: () => {},
   triggerSuccess: () => {}
@@ -91,6 +104,7 @@ function mountCreateActions(overrides: {
   executionHostId?: `runtime:${string}`
   onPush: (href: string) => void
   onError?: (message: string) => void
+  onTrustPrompt?: CreateModel['setOrcaYamlTrustPrompt']
 }) {
   const noop = () => {}
   const repo = {
@@ -102,11 +116,13 @@ function mountCreateActions(overrides: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of WorkspaceSshStateModel read by useMobileTasksWorkspaceCreateActions.
   const model = {
     client: overrides.client,
+    clientRef: { current: null },
     hostCapabilities: overrides.hostCapabilities,
     hostId: HOST_ID,
     repos: [repo],
     tasksSupported: true,
     taskStateHydrated: true,
+    taskUiReady: true,
     runtimeTaskSettings: { defaultTuiAgent: 'pi', disabledTuiAgents: [] },
     trustedOrcaHooks: {},
     workspaceDetectedAgentIds: new Set(['pi']),
@@ -121,22 +137,98 @@ function mountCreateActions(overrides: {
     setActionItem: noop,
     setCreatingKey: noop,
     setError: overrides.onError ?? noop,
-    setOrcaYamlTrustPrompt: noop,
+    setOrcaYamlTrustPrompt: overrides.onTrustPrompt ?? noop,
     setRuntimeTaskSettings: noop,
     setSetupPrompt: noop,
     setWorkspaceAgent: noop,
     setWorkspaceAgentOverridden: noop,
-    setWorkspaceCreateDraft: noop
+    setWorkspaceCreateDraft: noop,
+    setTrustedOrcaHooks: noop
   } as unknown as CreateModel
   function Harness() {
-    actions = useMobileTasksWorkspaceCreateActions(model)
+    actions = useMobileTasksWorkspaceCreateActions({
+      ...model,
+      ...useMobileTasksClientSettingsActions(model)
+    })
     return null
   }
+  const queryClient = new QueryClient()
   act(() => {
-    root = create(<Harness />)
+    root = create(
+      <QueryClientProvider client={queryClient}>
+        <Harness />
+      </QueryClientProvider>
+    )
   })
   return actions
 }
+
+it('runs reviewed Tasks setup on the created workspace host and saves trust on the desktop', async () => {
+  const calls: { method: string; executionHost: unknown; params: unknown }[] = []
+  const client: RpcClient = {
+    ...createFakeRpcClient(),
+    sendRequest: async (method, params, options) => {
+      calls.push({ method, executionHost: options?.envelope?.executionHost, params })
+      switch (method) {
+        case 'settings.get':
+        case 'repo.hooks':
+        case 'ui.set':
+          return { id: method, ok: true, result: {} }
+        case 'status.get':
+          return {
+            id: method,
+            ok: true,
+            result: { capabilities: [WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY] }
+          }
+        case 'worktree.create':
+          return {
+            id: method,
+            ok: true,
+            result: {
+              worktree: { id: 'wt-server' },
+              setupTrustMismatch: { contentHash: 'changed-hash', scriptContent: 'echo setup' }
+            }
+          }
+        case 'worktree.runApprovedSetup':
+          return { id: method, ok: true, result: { status: 'started' } }
+        default:
+          throw new Error(`Unexpected RPC method: ${method}`)
+      }
+    }
+  }
+  let orcaYamlTrustPrompt: CreateModel['orcaYamlTrustPrompt'] = null
+  const actions = mountCreateActions({
+    client: routeTaskRepoCalls(client, () => [{ id: 'repo-1', executionHostId: 'runtime:srv-1' }]),
+    hostCapabilities: [],
+    executionHostId: 'runtime:srv-1',
+    onPush: () => {},
+    onTrustPrompt: (prompt) => {
+      orcaYamlTrustPrompt = typeof prompt === 'function' ? prompt(orcaYamlTrustPrompt) : prompt
+    }
+  })
+
+  await actions.createWorkspace(taskItem, undefined, undefined, 'blank')
+  calls.length = 0
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the harness supplies every field read by this drawer.
+  const model = { ...actions, orcaYamlTrustPrompt } as unknown as ConnectionPresentationModel
+  const drawer = renderMobileTasksOrcaYamlTrustDrawer(model)
+  const { onAlwaysTrust }: React.ComponentProps<typeof OrcaHookTrustDrawer> = drawer.props
+  await act(async () => onAlwaysTrust())
+
+  expect(calls).toMatchObject([
+    {
+      method: 'ui.set',
+      executionHost: undefined,
+      params: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: expect.any(Number) } } } }
+    },
+    { method: 'status.get', executionHost: 'runtime:srv-1' },
+    {
+      method: 'worktree.runApprovedSetup',
+      executionHost: 'runtime:srv-1',
+      params: { worktree: 'id:wt-server', approvedSetupHash: 'changed-hash' }
+    }
+  ])
+})
 
 describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
   it('routes Tasks workspace creation through agent.launchReplay for Pi and seeds the structured chat draft', async () => {
