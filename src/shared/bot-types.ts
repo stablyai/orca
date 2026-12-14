@@ -5,6 +5,7 @@ import {
   type BotAgent,
   type BotDiscordLink,
   type BotLarkLink,
+  type BotWeComLink,
   type BotLinearLink,
   type BotMember,
   type BotSlackLink,
@@ -28,6 +29,7 @@ export {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotWeComBotSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -49,7 +51,9 @@ export {
   type BotLinearLink,
   type BotDiscordLink,
   type BotTelegramLink,
-  type BotLarkLink
+  type BotLarkLink,
+  type BotWeComBot,
+  type BotWeComLink
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -96,6 +100,11 @@ export function botDiscordServers(bot: Pick<Bot, 'discordServers'>): BotDiscordL
 /** Connected local Telegram bots, in saved order. */
 export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink[] {
   return bot.telegramBots ?? []
+}
+
+/** Connected WeCom AI bots, in saved order. */
+export function botWeComBots(bot: Pick<Bot, 'wecomBots'>): BotWeComLink[] {
+  return bot.wecomBots ?? []
 }
 
 /** Connected local Feishu/Lark apps, in saved order. */
