@@ -1,4 +1,11 @@
 import { resolveActiveTabOwnerWorktreeId } from '../ownership/active-tab-owner-worktree'
+import {
+  clearCreatedTabSelectionsForWorktree,
+  expectCreatedTabSelection,
+  hasPendingCreatedTabSelection,
+  pendingCreatedTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { focusedTabSelectionKey } from '../../slices/tabs/focused-tab-selection-key'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
@@ -75,6 +82,20 @@ export function createTerminalTabNavigationActions(
           : { activeTabId, activeTabIdByWorktree }
       })
       const state = get()
+
+      if (tabOwnerWorktreeId !== null) {
+        clearCreatedTabSelectionsForWorktree(tabOwnerWorktreeId, tabId)
+      } else {
+        const pending = pendingCreatedTab(tabId)
+        if (pending && !hasPendingCreatedTabSelection(pending.tabId)) {
+          expectCreatedTabSelection({
+            worktreeId: pending.worktreeId,
+            tabId: pending.tabId,
+            selection: focusedTabSelectionKey(state, pending.worktreeId)
+          })
+        }
+      }
+
       const ownerUnifiedTabs =
         tabOwnerWorktreeId !== null &&
         Object.hasOwn(state.unifiedTabsByWorktree, tabOwnerWorktreeId)
@@ -98,6 +119,8 @@ export function createTerminalTabNavigationActions(
     getTerminalTabOwnerWorktreeId: (tabId) =>
       getTerminalTabOwnerWorktreeId(get().tabsByWorktree, tabId),
     setActiveTabForWorktree: (worktreeId, tabId) => {
+      clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
+
       set((s) => ({
         activeTabIdByWorktree: {
           ...s.activeTabIdByWorktree,
