@@ -3,6 +3,7 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 
@@ -12,7 +13,8 @@ export async function readUnstagedRenameSources(
   options: GitRuntimeOptions
 ): Promise<Map<string, string>> {
   // No pathspec: Git pairs a rename only when it sees both sides.
-  const { stdout } = await gitExecFileAsync(
+  const parser = new StatusPorcelainParser()
+  await gitStreamStdout(
     [
       '-c',
       'core.quotePath=false',
@@ -21,10 +23,15 @@ export async function readUnstagedRenameSources(
       '--untracked-files=no',
       '--ignore-submodules=all'
     ],
-    gitOptionsForWorktree(worktreePath, options)
+    {
+      ...gitOptionsForWorktree(worktreePath, options),
+      // Every change in the repository is listed, so the output has no useful size limit.
+      maxBuffer: Number.POSITIVE_INFINITY,
+      onStdout: (chunk) => {
+        parser.update(chunk, 0)
+      }
+    }
   )
-  const parser = new StatusPorcelainParser()
-  parser.update(stdout, 0)
   parser.finish()
   const sources = new Map<string, string>()
   for (const entry of parser.entries) {

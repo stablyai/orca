@@ -82,6 +82,20 @@ describe('unstaged rename rows against a real repository', () => {
     })
   })
 
+  it('undoes the move when the status of other changes exceeds 10 MiB', async () => {
+    const blob = git('rev-parse', 'HEAD:a.txt').trim()
+    const folder = 'd'.repeat(200)
+    const deleted = Array.from(
+      { length: 22_000 },
+      (_, index) => `100644 ${blob}\t${folder}/${'f'.repeat(200)}${index}\n`
+    )
+    execFileSync('git', ['update-index', '--index-info'], { cwd: repo, input: deleted.join('') })
+    addIntentToAddRename()
+    git('config', 'status.renameLimit', '1')
+    await discardChanges(repo, 'b.txt')
+    expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe(CONTENT)
+  }, 30_000)
+
   it('keeps the unstaged row of a staged rename to its own path', async () => {
     git('mv', 'a.txt', 'b.txt')
     write('b.txt', `${CONTENT}six\n`)

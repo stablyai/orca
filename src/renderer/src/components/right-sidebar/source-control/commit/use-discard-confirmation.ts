@@ -71,6 +71,8 @@ export function useSourceControlDiscardConfirmation({
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null
         })
+        // The index may have changed before the failure.
+        await refreshActiveGitStatusAfterMutation()
         return
       }
       dismissSourceControlEntryFailureToast(activeWorktreeId)
