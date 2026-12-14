@@ -9,6 +9,7 @@ import type {
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type UseTerminalConfigImportReturn = {
   format: TerminalConfigImportFormat
@@ -64,9 +65,7 @@ export function useTerminalConfigImport(
       }
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
+        readIpcErrorDetail(err) ?? t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
       if (isCurrent()) {
         setPreview({ found: false, diff: {}, unsupportedKeys: [], error: message })
       }

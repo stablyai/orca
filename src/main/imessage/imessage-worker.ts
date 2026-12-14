@@ -45,8 +45,12 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           throw new Error('IMESSAGE_CONNECTION_CHANGED')
         }
         try {
-          retryRead(() => connect(state, path, current.target, now(), current.connection))
+          const target = { ...current.target, destinations: command.destinations }
+          retryRead(() => connect(state, path, target, now(), current.connection))
         } catch (error) {
+          if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
+            throw error
+          }
           return { outcome: readProblem(error) ?? 'database' }
         }
       } else if (command.setup) {
@@ -102,6 +106,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
     }
+    if (command.kind === 'scan' || command.kind === 'reply') {
+      current.target = { ...current.target, destinations: command.destinations }
+    }
     switch (command.kind) {
       case 'positions': {
         const row = state
@@ -118,11 +125,12 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
         return { positions: { baseline: row.baseline, cursor: row.cursor, pending: row.pending } }
       }
-      case 'pause':
-        state
-          .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
-          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation)
-        return {}
+      case 'pause': {
+        const { changes } = state
+          .prepare('UPDATE checkpoint SET paused=? WHERE generation=? AND paused<>?')
+          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation, DELIVERY_UNKNOWN)
+        return changes ? {} : { outcome: 'unknown' }
+      }
       case 'scan': {
         try {
           retryRead(() => readSelfChat(current, now(), command.signature))
@@ -137,7 +145,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
       }
       case 'ack':
-        state.prepare('DELETE FROM pending WHERE key=?').run(command.key)
+        state
+          .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')
+          .run(JSON.stringify(command.keys))
         return {}
       case 'reply':
         return {

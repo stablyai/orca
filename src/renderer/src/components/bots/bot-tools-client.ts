@@ -16,6 +16,10 @@ import type {
   BotToolSignInProgress
 } from '../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  createKeyedOwnedLoopbacks,
+  openAgentMcpRemoteLoopback
+} from '@/runtime/mcp-servers/remote-oauth-loopback'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
@@ -28,6 +32,7 @@ import {
   connecting,
   failures,
   hostAttempts,
+  newestStart,
   outcomes,
   resetBotToolSignInState,
   started,
@@ -116,7 +121,9 @@ export async function connectBotTool(
   destination?: ConnectorBrowser
 ): Promise<string | null> {
   const key = startedKey(bot, name)
+  cliLoopbacks.cancel(key)
   begin(key)
+  const start = newestStart.get(key)
   // The web client has no Orca browser and signs in by pasting; a desktop opens a server bot's
   // page in that server's own session, or in the regular browser with paste.
   if (owned && isPairedWebClientWindow()) {
@@ -146,17 +153,52 @@ export async function connectBotTool(
       }
       throw error
     })
-    .finally(() => connecting.delete(key))
-  if (!('authorizationUrl' in answer)) {
+    .finally(() => {
+      if (newestStart.get(key) === start) {
+        connecting.delete(key)
+      }
+    })
+  if (newestStart.get(key) !== start || !('authorizationUrl' in answer)) {
     return null
   }
   if (answer.authorizationUrl) {
-    const target = destination ?? connectorBrowserChoices('loopback', { hostId: bot.hostId })[0]
+    const pairedFallback = !isPairedWebClientWindow()
+    const target =
+      destination ?? connectorBrowserChoices('loopback', { hostId: bot.hostId, pairedFallback })[0]
+    let loopback: Awaited<ReturnType<typeof openAgentMcpRemoteLoopback>> = null
+    const clear = (): void => {
+      cliLoopbacks.cancelHandle(key, loopback)
+      changed()
+    }
+    if (bot.hostId !== LOCAL_EXECUTION_HOST_ID && target === 'regular' && pairedFallback) {
+      loopback = await openAgentMcpRemoteLoopback(
+        answer.authorizationUrl,
+        SIGN_IN_WATCH_MS,
+        (address) =>
+          finishBotToolSignIn(bot, name, address).then(
+            () => ({ ok: true }),
+            (err) => (clear(), { ok: false, line: botToolErrorMessage(err) })
+          ),
+        clear
+      )
+      if (newestStart.get(key) !== start) {
+        loopback?.cancel()
+        return null
+      }
+      if (loopback) {
+        cliLoopbacks.set(key, loopback)
+        changed()
+      }
+    }
     void openConnectorPageIn(target, bot, answer.authorizationUrl, new AbortController().signal, {
       onOpenedInOrca: (page) => {
         if (page) {
           requestAnimationFrame(() => focusOpenedBrowserLink(page))
         }
+      }
+    }).then((opened) => {
+      if (!opened && loopback) {
+        clear()
       }
     })
   }
@@ -191,6 +233,11 @@ function readSignInStatus(bot: BotRef, name: string): Promise<SignInStatus> {
 
 type Watch = { users: number; timer: ReturnType<typeof setTimeout> | null }
 const watches = new Map<string, Watch>()
+const cliLoopbacks = createKeyedOwnedLoopbacks()
+
+/** Whether a remote agent-CLI sign-in currently has a desktop loopback catcher armed. */
+export const useBotToolCliLoopbackRelayed = (bot: BotRef, name: string): boolean =>
+  useSyncExternalStore(subscribe, () => cliLoopbacks.has(startedKey(bot, name)))
 
 // One loop per sign-in, however many rows and cards show it, asking the host how it went (read from
 // memory there, so no server starts); it stops when the sign-in ends or the last of them goes away.
@@ -212,6 +259,7 @@ function watchSignIn(bot: BotRef, name: string): () => void {
         return
       }
       watches.delete(key)
+      cliLoopbacks.cancel(key)
       started.delete(key)
       outcomes.set(key, status)
       if (progress?.state === 'failed') {
@@ -275,6 +323,7 @@ export function resetBotToolSignInsForTest(): void {
     }
   }
   watches.clear()
+  cliLoopbacks.clear()
   resetBotToolSignInState()
   resetBotToolHostName()
 }
