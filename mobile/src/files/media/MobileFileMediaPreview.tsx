@@ -109,17 +109,15 @@ function MediaDownload({
     chunk0: Uint8Array
   } | null>(null)
   const forceFullDownload = fullDownloadKey === mediaKey
-  // A finished download is kept through a dropped link; an unfinished one starts again with it.
-  const loadConnected = useHeldWhile(
-    connected,
-    'uri' in state || 'stream' in state || 'hostOutdated' in state
-  )
+  // A finished download is kept through a dropped link; an unfinished one (or a stream) starts again.
+  const downloaded = 'uri' in state
+  const loadConnected = useHeldWhile(connected, downloaded)
   useEffect(() => {
     const controller = new AbortController()
     let sink: MobileMediaSink | null = null
     let activeStream: MobileProgressiveMediaStream | null = null
     setState({ bytes: 0, total: 0 })
-    if (client) {
+    if (client && loadConnected) {
       void (async () => {
         try {
           const buildTarget = () => {
@@ -285,7 +283,7 @@ function MediaDownload({
       sink?.dispose()
     }
   }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt, loadConnected])
-  if (!client) {
+  if (!client || (!connected && !downloaded)) {
     return (
       <View style={styles.state}>
         <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>

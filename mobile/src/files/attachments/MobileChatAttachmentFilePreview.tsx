@@ -116,8 +116,8 @@ function MobileChatAttachmentFilePreview({
   } | null>(null)
   const forceFullDownload = fullDownloadPath === path
   const [state, setState] = useState<State>({ status: 'loading', bytes: 0, total: 0 })
-  // Each connection gets a new reader; a loaded attachment keeps its bytes instead of reading again.
-  const read = useHeldWhile(liveRead, state.status === 'ready')
+  // Each connection gets a new reader; a downloaded attachment keeps its bytes, a stream restarts.
+  const read = useHeldWhile(liveRead, state.status === 'ready' && state.uri !== undefined)
   useEffect(() => {
     if (!viewable) {
       return
