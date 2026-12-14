@@ -25,7 +25,9 @@ Open **Connectors → Add → Feishu / Lark**, choose your region and how much g
 
 **Only when mentioned** is the right choice for most orgs: nothing is asked of an admin, and `@mention` in a group starts a thread that Orca answers. It gives up one thing — an unmentioned follow-up inside a group thread. **That is enforced by Feishu, not by Orca:** without `im:message.group_msg` the platform only pushes group messages that `@mention` the app, so the bot never sees the follow-up at all and Orca has nothing to route. Granting group read is the only way back to unmentioned follow-ups, and the mode picker is where that grant is chosen — there is no separate toggle.
 
-The mode is picked during setup and stored with the app. Changing it later means removing the connector and setting it up again with **Every group message**; a later grant of `im:message.group_msg` does not switch a mention-only app into group-read, and Orca never reports the unrequested scope as missing or pending.
+The mode is picked during setup and stored with the app. To change it, remove the connector and set it up again with the mode you want. Granting `im:message.group_msg` in the Feishu console does not change the stored mode: while an app stays in **Only when mentioned**, Orca answers group messages only when they `@mention` it — but the grant still lets Feishu push unmentioned group traffic to the app, so revoke the scope if the org must not receive it at all.
+
+**Downgrade caveat:** an Orca build from before this choice existed keeps working against the app, but it does not understand the stored mode. If that build saves connector data — adding, updating or removing any Feishu / Lark app rewrites the whole file — it drops both the mode and the pending-publication marker. After you upgrade again the app is treated as the legacy default, **Every group message**: Orca may then call the group-read scope missing or pending and offer an admin approval link for access you never asked for, and once an admin grants it, unmentioned follow-ups in a thread route again. To reset it, upgrade first, then remove and re-add every affected connector with **Only when mentioned** — the rewrite drops the saved mode for every app in that host's connector store, not just the one that was edited. Do not leave an older Orca build running against an app that must stay mention-only.
 
 #### Feishu (中国大陆): QR scan
 
@@ -80,11 +82,15 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 1. 在 Orca 中打开 **Connectors → Add → Feishu / Lark**。
 2. 选择 **Feishu (中国大陆)**，再选择机器人能读取多少群消息：
-   - **Only when mentioned**（新建应用默认）：不申请 `im:message.group_msg`，只接收私聊与群内 `@机器人` 消息（在已有话题里 `@` 也会续接该话题）。无需管理员审批；**代价**是话题里不带 `@` 的追问收不到。注意这是**飞书平台的限制，不是 Orca 的开关**：没有 `im:message.group_msg` 权限，飞书根本不会把未 `@` 机器人的群消息推给应用，所以机器人收不到、Orca 也无从路由；要恢复未 `@` 追问，唯一办法是授予群消息读取权限。
-   - **Every group message**：额外申请 `im:message.group_msg`（敏感权限），话题内不带 `@` 的追问也能继续。企业可能要求管理员审批；面板会显示 **Pending admin approval** 与审批链接。
+   - 「仅在被 @ 时」（Only when mentioned，新建应用默认）：不申请 `im:message.group_msg`，只接收私聊与群内 `@机器人` 消息（在已有话题里 `@` 也会续接该话题）。无需管理员审批；**代价**是话题里不带 `@` 的追问收不到。注意这是**飞书平台的限制，不是 Orca 的开关**：没有 `im:message.group_msg` 权限，飞书根本不会把未 `@` 机器人的群消息推给应用，所以机器人收不到、Orca 也无从路由；要恢复未 `@` 追问，唯一办法是授予群消息读取权限。
+   - 「所有群消息」（Every group message）：额外申请 `im:message.group_msg`（敏感权限），话题内不带 `@` 的追问也能继续。企业可能要求管理员审批；面板会显示 **等待管理员审批** 与审批链接。
 3. 点击 **Show QR code**，使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
-   - 仅 **Every group message** 模式会带上群消息权限申请，若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
+   - 仅「所有群消息」模式会带上群消息权限申请，若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON（内容随所选模式变化）、将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
+
+**授予权限不等于切换模式：** 在飞书后台补授 `im:message.group_msg` 不会改变应用已保存的模式。应用仍是「仅在被 @ 时」时，Orca 只在被 `@` 时回答；但该权限已让飞书开始把未 `@` 的群消息推给应用，如果组织不允许接收这些消息，请撤回该权限，而不是只在 Orca 里换模式。
+
+**降级注意：** 本功能之前的 Orca 版本仍能读取并使用该应用，但不认识保存的模式。若旧版在此时保存连接器数据（新增、更新或移除任一飞书 / Lark 应用都会整份重写），模式与「等待应用版本发布」标记会一并丢失；升级回来后应用按旧版默认的「所有群消息」处理，Orca 可能把群消息读取权限报成缺失或待审批并给出管理员审批链接，权限一旦获批，话题内未 `@` 的追问又会被路由。重设方法：先升级，再逐个移除受影响的连接器并重新以「仅在被 @ 时」连接——旧版触发的整份重写会清掉该主机连接器存储里**所有**应用保存的模式，不只是被编辑的那个。需要保持仅 `@` 的应用，不要让旧版 Orca 继续运行。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
 
