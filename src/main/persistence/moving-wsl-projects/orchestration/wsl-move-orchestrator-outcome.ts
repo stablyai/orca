@@ -27,7 +27,8 @@ type Blockers = Extract<WslMoveOrchestratorState, { kind: 'deferred' }>['blocker
 /** What one preview or move result asks of the orchestrator. */
 export type WslMoveOutcome =
   | { next: 'start' }
-  | { next: 'idle' }
+  /** `settled`: the host said nothing is new, so `skipped` is all that stays (none when absent). */
+  | ({ next: 'idle'; settled?: true } & WslMoveOutcomeSkipped)
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
@@ -45,6 +46,12 @@ function refusalOutcome(
 ): WslMoveOutcome {
   switch (code) {
     case 'wsl_move_nothing_new':
+      // What it left, so Orca's own move can tell the user once why nothing moves.
+      return {
+        next: 'idle',
+        settled: true,
+        ...skippedOf('refused' in preview ? preview.refused : undefined)
+      }
     case 'wsl_move_unavailable':
       return { next: 'idle' }
     // Retried on the next trigger; an undo that releases parks the distro as declined.
