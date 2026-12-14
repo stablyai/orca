@@ -1,5 +1,5 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, LoaderCircle, Unlink } from 'lucide-react'
 import { BitbucketIcon } from '../../icons/BitbucketIcon'
 import type {
@@ -44,16 +44,15 @@ export function BitbucketIntegrationCard({
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const card = usePreflightCardStatuses('bitbucket', pickedPreflight)
+  const target = card.host?.target ?? null
   if (hostScope?.target.kind === 'environment') {
     return <PickedBitbucketIntegrationCard card={card} hostScope={hostScope} />
   }
-  const target = card.host?.target ?? null
   const hostKey = !target
     ? 'pending'
     : target.kind === 'environment'
       ? `environment:${target.environmentId}`
       : 'local'
-  // Why keyed: switching hosts drops the other host's status and any half-typed secret.
   return <StoreBitbucketIntegrationCard key={hostKey} card={card} hostScope={hostScope} />
 }
 
@@ -139,11 +138,8 @@ function StoreBitbucketIntegrationCard({
       target={target}
       connection={connection}
       connectionLoadError={connectionLoadError}
-      disconnect={async () => {
-        if (target) {
-          await bitbucketDisconnect(target)
-        }
-      }}
+      unreachableNote={card.unreachableNote}
+      disconnect={() => (target ? bitbucketDisconnect(target) : Promise.resolve())}
       reloadConnection={loadConnection}
     />
   )
@@ -177,7 +173,6 @@ function BitbucketHostIntegrationCard({
   reloadConnection: () => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const remoteHost = target?.kind === 'environment'
   const accountScope = usePreflightHostScope(
     card.host,
     { kind: 'local' },
@@ -225,6 +220,16 @@ function BitbucketHostIntegrationCard({
     refresh()
   }
 
+  const reloadAfterWriteRef = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    reloadAfterWriteRef.current = () => {
+      if (!connect) {
+        void reloadConnection()
+      }
+      refreshAfterWrite()
+    }
+  })
+
   const handleDisconnect = async (): Promise<void> => {
     if (!target) {
       return
@@ -247,11 +252,7 @@ function BitbucketHostIntegrationCard({
     } finally {
       if (mountedRef.current) {
         setDisconnecting(false)
-        if (connect) {
-          refreshAfterWrite()
-        } else {
-          reloadCardState()
-        }
+        reloadAfterWriteRef.current()
       }
     }
   }
@@ -369,7 +370,7 @@ function BitbucketHostIntegrationCard({
               envManaged={envManaged}
               status={status}
               storedCredential={storedCredential}
-              remoteHost={remoteHost}
+              remoteHost={target?.kind === 'environment'}
             />
           ) : null}
           <div className="flex items-center gap-2">
@@ -406,7 +407,7 @@ function BitbucketHostIntegrationCard({
           environmentManaged={envManaged}
           target={target}
           connect={connect}
-          onConnected={connect ? refreshAfterWrite : reloadCardState}
+          onConnected={() => reloadAfterWriteRef.current()}
         />
       ) : null}
     </IntegrationCardShell>

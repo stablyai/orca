@@ -208,13 +208,16 @@ export function useHostIntegrationConnection<
 
   // Read once per host shown; afterwards only Re-check reads again.
   const opened = useRef<string | null>(null)
+  const activeKey = useRef<string | null>(null)
   useLayoutEffect(() => {
+    activeKey.current = available ? hostKey : null
     const leaving = new AbortController()
     left.current = leaving
     outNow.current = 0
     setOut(0)
     // Leaving the host (or the page) drops every answer still on its way: no update, no re-read.
     return () => {
+      activeKey.current = null
       visit.current += 1
       leaving.abort()
       // A remount of the same host (React re-running effects) must read again: its first read is dropped.
@@ -281,8 +284,8 @@ export function useHostIntegrationConnection<
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
     rechecking: out > 0,
     recheck: (options) => {
-      // A completed write needs a new answer even if a read started before it committed.
-      if (!available || (outNow.current > 0 && !options?.supersedePending)) {
+      const busy = outNow.current > 0 && !options?.supersedePending
+      if (!available || activeKey.current !== hostKey || busy) {
         return
       }
       writes.retry()
