@@ -12,6 +12,7 @@ export type FakeLarkAppConfig = {
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
+  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
 
@@ -153,6 +154,13 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    const msgType = str(data.msg_type)
+    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
+    if (errIdx !== -1) {
+      const err = app.sendErrors!.splice(errIdx, 1)[0]!
+      sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+      return
+    }
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',

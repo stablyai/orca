@@ -21,12 +21,10 @@ import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-ro
 import type { LarkStateStore } from './lark-state-store'
 import {
   activateTurnStatusCard,
-  claimAnsweredTurnStatusCard,
+  bindStatusCardDrainerCallbacks,
   patchLiveStatusCard,
-  recallAnsweredTurnCards,
   releaseTurnSlot,
-  settleTurnEndStatusCard,
-  sweepOrphanLarkStatusCards
+  settleTurnEndStatusCard
 } from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-reply-drainer'
@@ -70,12 +68,7 @@ export class LarkBridge {
       getBotNameForApp: deps.getBotNameForApp,
       replyJournal: deps.replyJournal,
       replyInThreadDisabled: this.replyInThreadDisabled,
-      claimStatusCard: (client, externalId, deliveryIds) =>
-        claimAnsweredTurnStatusCard(this.turns, client, externalId, deliveryIds, deps.stateStore),
-      recallStatusCard: (client, externalId, deliveryIds) =>
-        recallAnsweredTurnCards(this.turns, client, externalId, deliveryIds, deps.stateStore),
-      sweepOrphanStatusCards: (journal, client, appId) =>
-        sweepOrphanLarkStatusCards(this.turns, deps.stateStore, journal, client, appId),
+      ...bindStatusCardDrainerCallbacks(this.turns, deps.stateStore),
       retryBaseMs: deps.outboxRetryBaseMs
     })
   }

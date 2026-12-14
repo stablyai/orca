@@ -28,6 +28,8 @@ export type LarkPendingStatusCard = {
   messageId: string
   deliveryIds: string[]
   createdAt: number
+  patchedAnswerDeliveryId?: string
+  patchConfirmed?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -65,7 +67,9 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     externalId: z.string(),
     messageId: z.string(),
     deliveryIds: z.array(z.string()),
-    createdAt: z.number()
+    createdAt: z.number(),
+    patchedAnswerDeliveryId: z.string().optional(),
+    patchConfirmed: z.boolean().optional()
   })
 )
 

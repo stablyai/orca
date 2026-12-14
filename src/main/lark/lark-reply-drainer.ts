@@ -14,7 +14,7 @@ import { buildNoteCard, type LarkCard2 } from './lark-cards'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import { updateOrRecallStatusCard } from './lark-status-cards'
+import { updateOrRecallStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
 
 export { larkReplyAccount } from './lark-message-text'
 
@@ -35,8 +35,9 @@ export type LarkReplyDrainerDeps = {
   claimStatusCard?: (
     client: LarkRestClient,
     externalId: string,
-    deliveryIds: readonly string[]
-  ) => Promise<string | undefined>
+    deliveryIds: readonly string[],
+    answerDeliveryId: string
+  ) => Promise<ClaimedLarkStatusCard | undefined>
   /** Recalls the live status card of the turn that answers these delivery ids when no reply card is sent. */
   recallStatusCard: (
     client: LarkRestClient,
@@ -198,12 +199,21 @@ export class LarkReplyDrainer {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return
     }
-    const statusMessageId = this.deps.claimStatusCard
-      ? await this.deps.claimStatusCard(client, externalId, deliveryIds)
+    const claimed = this.deps.claimStatusCard
+      ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
-    const updateStatusCard = statusMessageId
-      ? (card: LarkCard2) =>
-          updateOrRecallStatusCard(client, this.deps.stateStore, appId, statusMessageId, card)
+    const updateStatusCard = claimed
+      ? claimed.alreadyPatched
+        ? async () => true
+        : (card: LarkCard2) =>
+            updateOrRecallStatusCard(
+              client,
+              this.deps.stateStore,
+              appId,
+              claimed.messageId,
+              card,
+              answerDeliveryId
+            )
       : undefined
     if (outcome === 'no_answer') {
       await deliverLarkCard(client, target, buildNoteCard(markdown), {
