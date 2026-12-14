@@ -13,6 +13,7 @@ import { WindowsFirewallNotice } from './WindowsFirewallNotice'
 import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { i18n, translate } from '@/i18n/i18n'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 /** Why: one full sentence per device kind so translators own word order and punctuation. */
@@ -126,6 +127,8 @@ export function MobileHeroPairingStep({
   const [networkDisclosureOpen, setNetworkDisclosureOpen] = useState(false)
   // Show custom addresses directly; their pinned row cannot be collapsed by a disclosure trigger.
   const networkDisclosurePinned = selectedAddressIsCustom
+  // A browser client has no interface list; the server it is paired to picks the address.
+  const showNetworkRow = !isPairedWebClientWindow()
   const emptyQrMessage =
     !pairLoading && pairQrDataUrl == null
       ? emptyPairingQrMessage(
@@ -280,7 +283,7 @@ export function MobileHeroPairingStep({
         ) : null}
       </div>
       <div className="mp-pairing-controls">
-        {usingRelay && !networkDisclosurePinned ? (
+        {!showNetworkRow ? null : usingRelay && !networkDisclosurePinned ? (
           // Relay stays primary; this disclosure configures its optional nearby LAN/Tailscale endpoint.
           <Collapsible
             open={networkDisclosureOpen}

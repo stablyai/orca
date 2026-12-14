@@ -239,6 +239,8 @@ export async function leavingChat(
     bStays?: boolean
     /** The daemon start the run is placed under. */
     runDaemon?: AgentSessionRunDaemon
+    /** Process identity for the shared server (defaults to the rig's synthetic pid). */
+    acquiredProcess?: { pid: number; processStartTimeMs: number | null }
     beforeBLeaves?: () => void
   } = {}
 ) {
@@ -270,7 +272,9 @@ export async function leavingChat(
   // The record is the host's, made outside the route: its attach must not look for kept agents.
   const route = providerRelayRoute()
   installProviderRelayRoute(null)
-  const rig = await createQueuedMessageTestRig()
+  const rig = await createQueuedMessageTestRig(
+    options.acquiredProcess ? { acquiredProcess: options.acquiredProcess } : {}
+  )
   installProviderRelayRoute(route)
   // Chat B has no record here; its own part's end is proven and none of these tests' business.
   const partsEnded: Promise<void>[] = []

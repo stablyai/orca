@@ -37,10 +37,8 @@ import {
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
 import { settleWslMoveOwedHostAborts } from '../cutover-recovery/wsl-move-owed-host-aborts'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
-import {
-  assessWslMoveTerminals,
-  type WslMoveGateBlocker
-} from '../quiescence/wsl-move-terminal-gate'
+import type { WslMoveGateBlocker } from '../quiescence/wsl-move-terminal-gate'
+import { assessWslMoveScopeTerminals } from '../quiescence/wsl-move-scope-gate'
 
 export const WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX = 'wsl_move_manifest_too_large:'
 // Thrown by manifest parsing past the absolute cap, before the journal's own budget can explain.
@@ -319,7 +317,7 @@ export async function prepareWslMove(
     workspaceIds: exported.workspaceIds,
     workspaceKeys: new Set(exported.workspaceKeys)
   }
-  const gate = assessWslMoveTerminals(await deps.gateInputs(scope))
+  const gate = await assessWslMoveScopeTerminals(deps, scope, exported)
   return {
     host,
     plan,

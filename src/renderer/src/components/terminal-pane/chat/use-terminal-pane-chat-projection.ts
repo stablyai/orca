@@ -6,7 +6,7 @@ import {
 } from '../../native-chat/pane/routing/native-chat-leaf-routing'
 import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
 import type { TerminalPaneMobileController } from '../controller/use-terminal-pane-mobile-actions'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {

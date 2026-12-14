@@ -42,6 +42,15 @@ type WorkspaceCleanupEnrichmentProjection = {
 
 export const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
 const RECENT_VISIBLE_CONTEXT_MS = 24 * 60 * 60 * 1000
+const LOCAL_ENRICHMENT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'dismissed',
+  'live-agent',
+  'active-workspace',
+  'dirty-editor-buffer',
+  'running-terminal',
+  'terminal-liveness-unknown',
+  'recent-visible-context'
+])
 
 export async function enrichWorkspaceCleanupCandidates(
   candidates: readonly WorkspaceCleanupCandidate[],
@@ -200,7 +209,7 @@ async function enrichWorkspaceCleanupCandidate(
     projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
       ?.finishedAgentCount ?? null
   const blockers: WorkspaceCleanupBlocker[] = candidate.blockers.filter(
-    (blocker) => blocker !== 'dismissed' && blocker !== 'live-agent'
+    (blocker) => !LOCAL_ENRICHMENT_BLOCKERS.has(blocker)
   )
   const preserveCleanupInspection = shouldPreserveCleanupInspection(candidate, state)
 

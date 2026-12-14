@@ -13,6 +13,7 @@ import {
   getTaskFolderMemberDiff,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
@@ -103,7 +104,7 @@ export function TaskFolderRepoCard({
         }
         setDiffByPath((prev) => ({
           ...prev,
-          [filePath]: error instanceof Error ? error.message : String(error)
+          [filePath]: readIpcErrorDetail(error) ?? String(error)
         }))
         setLoadingDiffPath(null)
       }
@@ -170,7 +171,7 @@ export function TaskFolderRepoCard({
       {isExpanded ? (
         <div className="pb-1.5">
           {repo.error ? (
-            <p className="px-3 py-1 text-2xs text-destructive">{repo.error}</p>
+            <p className="px-3 py-1 text-2xs text-destructive wrap-anywhere">{repo.error}</p>
           ) : repo.changes.length === 0 ? (
             <p className="px-3 py-1 text-2xs text-muted-foreground">
               {t('sourceControl.multiRepo.clean', 'Working tree clean')}

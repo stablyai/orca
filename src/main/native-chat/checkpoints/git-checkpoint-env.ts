@@ -1,4 +1,6 @@
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { PATHSPEC_MODE_RESET_GIT_ENV } from '../../git/command-runner/git-environment/git-process-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
@@ -25,18 +27,12 @@ export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = {
   GIT_COMMITTER_EMAIL: 'orca@users.noreply.github.com'
 }
 
-const CHECKPOINT_PATHSPEC_ENV: NodeJS.ProcessEnv = {
-  GIT_LITERAL_PATHSPECS: '0',
-  GIT_GLOB_PATHSPECS: '0',
-  GIT_NOGLOB_PATHSPECS: '0',
-  GIT_ICASE_PATHSPECS: '0'
-}
-
 export type CheckpointGitTarget = {
   cwd: string
   wslDistro?: string | null
   signal?: AbortSignal
   timeoutMs?: number
+  admissionTier?: GitAdmissionTier
 }
 
 export type CheckpointGitResult = {
@@ -89,7 +85,7 @@ export async function runCheckpointGit(
       ...(options.terminationBarrier
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
         : {}),
-      admissionTier: 'interactive'
+      admissionTier: target.admissionTier ?? 'interactive'
     })
     return { exitCode: 0, stdout: result.stdout, stderr: result.stderr }
   } catch (error) {
@@ -132,5 +128,5 @@ export function gitConfigEnv(
 }
 
 export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  return { ...process.env, ...CHECKPOINT_PATHSPEC_ENV, ...overrides }
+  return { ...process.env, ...PATHSPEC_MODE_RESET_GIT_ENV, ...overrides }
 }

@@ -41,7 +41,8 @@ export type JournalSqlWorkerWriteResult = {
 export async function openJournalSqlWorkerDatabase(
   filename: string,
   stateDirectory: string,
-  measureWriteVolume?: boolean
+  measureWriteVolume?: boolean,
+  initialized = false
 ): Promise<{
   db: Database.Database
   readOnly: boolean
@@ -55,7 +56,7 @@ export async function openJournalSqlWorkerDatabase(
     filename === journalDomainDatabasePath(stateDirectory)
       ? observeJournalLegacyCustody(sourcePath)
       : undefined
-  if (beforeInitialization) {
+  if (beforeInitialization && !initialized) {
     await initializeJournalDomainDatabase(stateDirectory)
   }
   const opened = openJournalDomainDatabase(filename, measureWriteVolume)

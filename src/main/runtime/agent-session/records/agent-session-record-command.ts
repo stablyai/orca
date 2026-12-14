@@ -10,7 +10,10 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  withEndedPooledRunPart,
+  withRelayedRunRootExited
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   launchedAgentSessionAccount,
@@ -50,9 +53,8 @@ import {
   type AgentSessionUserNameWrite
 } from './agent-session-record-conversation-name'
 import {
-  clearAgentSessionProviderHandoff,
-  commitAgentSessionProviderSwitch,
-  type AgentSessionProviderSwitchCommit
+  applyAgentSessionProviderSwitchCommand,
+  type AgentSessionProviderSwitchCommand
 } from './agent-session-record-provider-switch'
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
@@ -118,8 +120,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
-  | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
-  | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
+  | AgentSessionProviderSwitchCommand
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
@@ -263,31 +264,29 @@ export function applyAgentSessionRecordCommand(
       next = withEndedPooledRunPart(record, command.workload)
       break
     case 'commit-provider-switch':
-      next = commitAgentSessionProviderSwitch(record, command.commit)
-      break
     case 'clear-provider-handoff':
-      next =
-        command.expectedSwitchFence === undefined ||
-        command.expectedSwitchFence === (record.providerSwitchedAtFence ?? null)
-          ? clearAgentSessionProviderHandoff(record, command.now)
-          : record
+    case 'staged-target-selection':
+      next = applyAgentSessionProviderSwitchCommand(record, command)
       break
     case 'exit-observed':
       next =
         record.lease.claimStatus === 'released' &&
         record.lease.deathEvidence?.kind === 'kill-delivered' &&
         record.lease.deathEvidence.ownerFence === command.fence
-          ? {
-              ...record,
-              lease: {
-                ...record.lease,
-                deathEvidence: {
-                  ...record.lease.deathEvidence,
-                  kind: 'exit-observed',
-                  observedAt: command.observedAt
+          ? withRelayedRunRootExited(
+              {
+                ...record,
+                lease: {
+                  ...record.lease,
+                  deathEvidence: {
+                    ...record.lease.deathEvidence,
+                    kind: 'exit-observed',
+                    observedAt: command.observedAt
+                  }
                 }
-              }
-            }
+              },
+              command.fence
+            )
           : record
   }
   return { record: next, result: next }

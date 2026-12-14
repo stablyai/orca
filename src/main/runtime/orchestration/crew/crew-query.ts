@@ -58,6 +58,26 @@ const assignmentJoins = `JOIN tasks t ON t.id = d.task_id JOIN runs r ON r.id = 
   LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
   LEFT JOIN worker_terminal_resources resource ON resource.owner_dispatch_id = d.id`
 
+const REMOTE_DISPATCH_ACTIVE = `rd.status IN ('pending', 'dispatched')
+  AND rd.task_settled_here = 0
+  AND (rd.worker_state IS NULL OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
+  AND COALESCE(rl.state, 'open') = 'open'`
+const remoteAssignmentColumns = `+rd.rowid AS ordinal, rd.dispatch_id AS id, rd.run_id, rd.task_id,
+  NULL AS assignee_handle, NULL AS assignee_pane_key, NULL AS assignee_orca_session_id,
+  rd.creator_handle, rd.creator_pane_key, rd.creator_orca_session_id, NULL AS creator_dispatch_id,
+  CASE WHEN ${REMOTE_DISPATCH_ACTIVE} THEN rd.status
+    WHEN rd.status IN ('pending', 'dispatched') THEN 'failed' ELSE rd.status END AS status,
+  CASE WHEN ${REMOTE_DISPATCH_ACTIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
+  COALESCE(t.spec, '') AS spec, t.task_title, t.display_name, COALESCE(t.status, rd.status) AS task_status,
+  r.coordinator_handle, r.coordinator_pane_key,
+  ${currentRunCoordinatorOrcaSessionIdSql('r')} AS coordinator_session,
+  NULL AS assignee_process, NULL AS stage, rd.agent,
+  COALESCE(rl.server_name, rd.environment_id) AS host_label,
+  NULL AS resource_incarnation, NULL AS resource_host_scope`
+const remoteAssignmentJoins = `JOIN runs r ON r.id = rd.run_id
+  LEFT JOIN tasks t ON t.id = rd.task_id
+  LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id`
+
 export function readCrewAssignments(db: OrchestrationDb, now: number): CrewAssignmentRow[] {
   const cutoff = new Date(now - AGENT_STATUS_STALE_AFTER_MS).toISOString()
   const sessionIds = db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
@@ -75,9 +95,12 @@ export function readCrewAssignments(db: OrchestrationDb, now: number): CrewAssig
     UNION ALL
     SELECT ${assignmentColumns} FROM dispatch_contexts d ${assignmentJoins}
     WHERE d.id IN (SELECT value FROM json_each(?))
+    UNION ALL
+    SELECT ${remoteAssignmentColumns} FROM remote_dispatches rd ${remoteAssignmentJoins}
+    WHERE (${REMOTE_DISPATCH_ACTIVE}) OR julianday(rd.updated_at) >= julianday(?)
     ORDER BY ordinal DESC
   `)
-      .all(cutoff, JSON.stringify(sessionIds))
+      .all(cutoff, JSON.stringify(sessionIds), cutoff)
   )
 }
 
@@ -85,12 +108,17 @@ export function readCrewAssignmentIds(db: OrchestrationDb, ids: string[]): CrewA
   if (!ids.length) {
     return []
   }
+  const encoded = JSON.stringify(ids)
   return CrewAssignment.array().parse(
     db.db
       .prepare(`SELECT ${assignmentColumns}
     FROM dispatch_contexts d ${assignmentJoins}
-    WHERE d.id IN (SELECT value FROM json_each(?))`)
-      .all(JSON.stringify(ids))
+    WHERE d.id IN (SELECT value FROM json_each(?))
+    UNION ALL
+    SELECT ${remoteAssignmentColumns}
+    FROM remote_dispatches rd ${remoteAssignmentJoins}
+    WHERE rd.dispatch_id IN (SELECT value FROM json_each(?))`)
+      .all(encoded, encoded)
   )
 }
 
@@ -160,6 +188,8 @@ export function readCrewApprovals(
   db: OrchestrationDb,
   aliases: string[]
 ): { approval: WorkerApprovalPayload; at: string; askedAt: string }[] {
+  const approvalEnded = `(d.status IS NOT NULL AND d.status NOT IN ('pending', 'dispatched'))
+    OR (rd.dispatch_id IS NOT NULL AND NOT (${REMOTE_DISPATCH_ACTIVE}))`
   const rows = z
     .object({
       id: z.string(),
@@ -182,13 +212,15 @@ export function readCrewApprovals(
             MIN(sequence) AS asked_sequence
           FROM reports GROUP BY approval_id)
         SELECT reports.id, reports.payload, reports.created_at, newest.asked_at, newest.asked_sequence,
-          d.status IS NOT NULL AND d.status NOT IN ('pending', 'dispatched') AS ended,
-          COALESCE(d.completed_at, reports.created_at) AS ended_at
+          ${approvalEnded} AS ended,
+          COALESCE(d.completed_at, rd.updated_at, reports.created_at) AS ended_at
         FROM reports JOIN newest ON newest.sequence = reports.sequence
         LEFT JOIN dispatch_contexts d ON d.id = json_extract(reports.payload, '$.approval.worker.dispatchId')
+        LEFT JOIN remote_dispatches rd ON rd.dispatch_id = json_extract(reports.payload, '$.approval.worker.dispatchId')
+        LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id
         -- The bound never hides one still waiting on an answer.
         ORDER BY (json_extract(reports.payload, '$.approval.state') = 'open'
-            AND (d.status IS NULL OR d.status IN ('pending', 'dispatched'))) DESC,
+            AND NOT (${approvalEnded})) DESC,
           reports.sequence DESC
         LIMIT ${CREW_APPROVAL_ROWS}`)
         .all(JSON.stringify(aliases))

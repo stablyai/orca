@@ -44,34 +44,27 @@ export type TitleDerivedPaneForeground = Pick<
   'agent' | 'agentEvidence' | 'shellForeground'
 >
 
-// Why: Codex clears its title on exit (OSC 0 with no text) and the tab then shows its default title.
-function titleRetiresProcessRead(args: { title: string; defaultTitle?: string }): boolean {
-  return args.title.trim().length === 0 || titleShowsNoAgent(args.title, args.defaultTitle)
-}
-
-/** The agent a live process read names for this pane; launch records and shell/default exit titles give none. */
+/** Live process identity; shell evidence retires it, but blank/default tab titles do not. */
 export function processReadAgent(
   foreground: TitleDerivedPaneForeground | undefined,
-  title: string,
-  defaultTitle?: string
+  title: string
 ): AgentType | null {
-  // Launch records lack run IDs; exit titles must override stale process reads after reattach.
   return foreground?.agentEvidence !== 'process-read' ||
-    titleRetiresProcessRead({ title, defaultTitle })
+    foreground.shellForeground ||
+    titleShowsNoAgent(title)
     ? null
     : foreground.agent
 }
 
-/** Prefer live process evidence, then title identity, then an active launch fallback; shell/default exit titles retire process evidence. */
+/** Prefer live process identity, then title identity, then an active launch fallback. */
 export function resolveTitleDerivedPaneAgent(args: {
   title: string
-  defaultTitle?: string
   titleShowsActivity: boolean
   titleAgentType: AgentType | null
   launchAgentType: AgentType | null
   foreground: TitleDerivedPaneForeground | undefined
 }): AgentType | null {
-  const processAgent = processReadAgent(args.foreground, args.title, args.defaultTitle)
+  const processAgent = processReadAgent(args.foreground, args.title)
   // Why: OMP's nested pi process must not take an OMP-launched pane from its owner.
   const ownedProcessAgent = processAgent
     ? (resolveCompatibleAgentTypeForOwner(processAgent, args.launchAgentType) ?? processAgent)
