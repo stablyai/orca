@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type * as RelayedCalls from '../relayed-wsl/relayed-wsl-host-calls'
 
 type Sent = {
   method: string
@@ -32,6 +33,11 @@ vi.mock('../connectivity/runtime-environment-manual-disconnect', async (actual) 
   ...(await actual<object>()),
   isRuntimeEnvironmentManuallyDisconnected: (id: string) => disconnected.has(id)
 }))
+// Recorded, then run for real: what the routing asks of the relay.
+vi.mock('../relayed-wsl/relayed-wsl-host-calls', async (actual) => {
+  const real = await actual<typeof RelayedCalls>()
+  return { ...real, relayedWslHostCall: vi.fn(real.relayedWslHostCall) }
+})
 vi.mock('../relayed-wsl/relayed-wsl-host-connection', () => ({
   relayedWslHostConnection: () => ({
     request: async (
@@ -75,6 +81,7 @@ vi.mock('../status/runtime-environment-status-probe', () => ({
 }))
 
 const { callRuntimeEnvironment } = await import('./runtime-environment-transport-routing')
+const { relayedWslHostCall } = await import('../relayed-wsl/relayed-wsl-host-calls')
 
 const relayedId = toRelayedWslHostEnvironmentId({
   pairedEnvironmentId: 'windows',
@@ -98,6 +105,7 @@ beforeEach(() => {
   disconnected.clear()
   sent.length = 0
   direct.length = 0
+  vi.mocked(relayedWslHostCall).mockClear()
   snapshots.set('windows', {
     verification: 'verified',
     status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
@@ -136,6 +144,16 @@ describe('callRuntimeEnvironment for a relayed WSL host', () => {
     await call(options)
     expect(sent).toHaveLength(1)
     expect(sent[0].send.idlePassive === true).toBe(idlePassive)
+  })
+
+  it.each<[string, Options, boolean]>([
+    ['a person’s call', { wake: true }, true],
+    ['a preparation marked wake', { preparation: { wake: true } }, true],
+    ['an untagged call', undefined, false],
+    ['background with wake', { background: true, wake: true }, false]
+  ])('tells the relay to wake for %s: %s', async (_case, options, wake) => {
+    await call(options)
+    expect(vi.mocked(relayedWslHostCall).mock.calls[0][1].wake === true).toBe(wake)
   })
 
   it('passes the signal, the reply budget and the dispatch callback through', async () => {
