@@ -130,6 +130,8 @@ describe('Codex desktop-app terminal-spawn perf contract (STA-27748 / STA-27812)
   it.skipIf(process.platform === 'win32')(
     'gates buildPtyHostEnv discovery strictly to non-WSL Codex launches and preserves PATH precedence',
     async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(50_000)
       vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
       const home = makeTempDir()
       const userDataPath = join(home, 'user-data')
