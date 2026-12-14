@@ -5,7 +5,6 @@ import { NativeChatComposer } from '../../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
-import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
@@ -20,14 +19,12 @@ export function NativeChatStructuredDockFooter({
   botServerDown,
   hostOutage,
   install,
-  agentLabel,
   setupFailedInCard,
   composerStopControls,
   steerHead,
   transport,
   notices,
-  messages,
-  queued
+  messages
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   paneKey: string
@@ -38,33 +35,20 @@ export function NativeChatStructuredDockFooter({
   install: Parameters<typeof NativeChatInstallSlot>[0]['install'] & {
     unavailableHint?: string
   }
-  agentLabel: string
   setupFailedInCard: boolean
   composerStopControls: Partial<ComposerProps>
   steerHead: ComposerProps['steerHead']
-  transport: NonNullable<ComposerProps['structuredTransport']>
+  transport: ComposerProps['structuredTransport']
   notices: ComposerProps['notices']
   messages: NonNullable<ComposerProps['recallSource']>['messages']
-  queued: Omit<Parameters<typeof NativeChatQueuedMessageList>[0], 'agentName' | 'editAttachTo'>
 }): React.JSX.Element {
   return (
     <>
-      <NativeChatQueuedMessageList
-        {...queued}
-        agentName={agentLabel}
-        editAttachTo={{ terminalTabId: pane.tabId, agent: pane.agent, transport }}
-      />
       <NativeChatDockStandaloneJoinedCardSlot />
       {botServerDown && hostOutage ? (
         <BotServerOutageCard key={hostOutage.environmentId} outage={hostOutage} />
       ) : null}
-      {composerShown && (
-        <NativeChatInstallSlot
-          install={install}
-          agentLabel={agentLabel}
-          inCard={setupFailedInCard}
-        />
-      )}
+      {composerShown && <NativeChatInstallSlot install={install} inCard={setupFailedInCard} />}
       {composerShown ? (
         <NativeChatComposer
           ref={composerRef}

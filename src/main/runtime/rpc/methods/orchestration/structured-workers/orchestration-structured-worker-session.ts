@@ -14,10 +14,7 @@ import {
   agentSessionFailureDetailText,
   quotedProviderDetail
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -278,20 +275,8 @@ export async function sendStructuredWorkerPreamble(args: {
   const operationId = mintAgentSessionOperationId(Date.now())
   // Read before the preamble is chosen, so the choice is checked against the fence this send carries.
   const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [
-      {
-        type: 'text',
-        text:
-          typeof args.preamble === 'string'
-            ? args.preamble
-            : await args.preamble(operationId, fence)
-      }
-    ],
-    from: args.from
-  }
+  const text =
+    typeof args.preamble === 'string' ? args.preamble : await args.preamble(operationId, fence)
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host: args.host,
@@ -299,7 +284,7 @@ export async function sendStructuredWorkerPreamble(args: {
     callerKey: structuredPointerCallerKey(args.dispatchId),
     ...(args.budgetMs === undefined ? {} : { budgetMs: args.budgetMs }),
     turn: {
-      body,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }], from: args.from },
       delivery: 'now',
       operationId,
       expectedRuntimeFence: fence
@@ -320,8 +305,9 @@ export function preambleDispatchState(
     return submission.dispatchState
   }
   if (submission?.dispatchState === 'rejected') {
+    const fact = readAgentSessionFailureFact(submission.rejection)
     // Name the failure detail unless the reason already quotes it.
-    const detail = agentSessionFailureDetailText(readAgentSessionFailureFact(submission.rejection))
+    const detail = agentSessionFailureDetailText(fact)
     const quoted = detail ? quotedProviderDetail(detail) : ''
     const detailClause =
       quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
@@ -330,7 +316,14 @@ export function preambleDispatchState(
       'dispatch_preamble_undelivered',
       `The dispatch preamble was not delivered${
         submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.${detailClause}`
+      }: ${reasonClause(submission.reason)}.${detailClause}`,
+      fact
+        ? {
+            failureKind: fact.kind,
+            ...(fact.agentUpdate ? { agentUpdate: fact.agentUpdate } : {}),
+            ...(detail ? { failureDetail: detail } : {})
+          }
+        : undefined
     )
   }
   // Only accepted proves delivery; adapter/transport unknown requires an outcome_unknown receipt that tells the coordinator to inspect.

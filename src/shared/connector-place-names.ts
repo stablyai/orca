@@ -75,3 +75,7 @@ export function legacyResultPlaceOf(kind: 'channel' | 'linearIssue', raw: string
 export function isRefOf(source: string, value: string): boolean {
   return value.startsWith(`${source}:`)
 }
+
+// A whole workspace as a place (linear:<org>:workspace), which only a cloud listing `places` reads.
+const WORKSPACE_REF = /^[a-z]+:[^:\s]+:workspace$/
+export const isConnectorWorkspaceRef = (value: string): boolean => WORKSPACE_REF.test(value.trim())

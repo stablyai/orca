@@ -4,16 +4,15 @@ import { useBotChatPersona } from '../../bots/bot-chat-persona'
 import { NativeChatEmptyState } from './NativeChatEmptyState'
 import { NativeChatInstallHero } from './NativeChatInstallHero'
 import type { NativeChatInstallSlotState } from './NativeChatInstallSlot'
-import { useNativeChatTabOwnerWorktreeId } from '../pane/ownership/use-native-chat-tab-owner'
+import type { BotChatHome } from '../../bots/bot-workspace'
 
 export function NativeChatEmptyPane(props: {
   slot: NativeChatInstallSlotState
   agent: AgentType
-  tabId: string
+  home: BotChatHome | null
 }): React.JSX.Element {
-  const { slot, agent } = props
-  // A chat in a bot's home greets as the bot.
-  const persona = useBotChatPersona(useNativeChatTabOwnerWorktreeId(props.tabId))
+  const { slot, agent, home } = props
+  const persona = useBotChatPersona(home)
   return slot.kind === 'install' ? (
     <NativeChatInstallHero slot={slot} agentLabel={structuredAgentLabel(agent)} />
   ) : (

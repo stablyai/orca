@@ -2,6 +2,7 @@ import {
   collectCompactWorkspaceWords,
   foldWorkspaceNameWhitespaceToHyphen
 } from './workspace-name-text-scanner'
+import { foldLatinAccents } from '../../text/latin-accent-folding'
 import { escapeRegex } from '../../text/regex-escaping'
 import type { JiraIssueKeyCasing } from '../../ui-chrome/ui-chrome-types'
 import { JIRA_ISSUE_KEY_PATTERN } from '../../jira/jira-issue-url'
@@ -22,7 +23,7 @@ function stripDanglingDisplayApostrophes(input: string): string {
 }
 
 export function slugifyForWorkspaceName(input: string): string {
-  const normalized = removeIntraWordApostrophes(input)
+  const normalized = removeIntraWordApostrophes(foldLatinAccents(input))
     .trim()
     .toLowerCase()
     .replace(/[\\/]+/g, '-')
@@ -38,9 +39,16 @@ export function slugifyForWorkspaceName(input: string): string {
   )
 }
 
-export function getLinkedWorkItemSuggestedName(item: { title: string }): string {
-  const seed = getLinkedWorkItemTitleSubject(item) || item.title.trim()
-  return slugifyForWorkspaceName(seed)
+type LinkedWorkItemTitle = {
+  title: string
+  number?: number
+  type?: WorkspaceIntentWorkItem['type']
+}
+
+export function getLinkedWorkItemSuggestedName(item: LinkedWorkItemTitle): string {
+  const subject = getLinkedWorkItemTitleSubject(item)
+  const seed = slugifyForWorkspaceName(subject)
+  return !seed && subject !== item.title ? slugifyForWorkspaceName(item.title) : seed
 }
 
 export type WorkspaceIntentWorkItem = {
@@ -78,14 +86,23 @@ export function applyJiraIssueKeyCasing(
     : seedName
 }
 
-function getLinkedWorkItemTitleSubject(item: { title: string }): string {
-  return item.title
+const WORK_ITEM_REFERENCE_KEYWORDS = '(?:issue|pr|pull request|mr|merge request)'
+const LEADING_WORK_ITEM_REFERENCE = new RegExp(
+  `^${WORK_ITEM_REFERENCE_KEYWORDS}\\s*[#!]?\\d+\\s*[:-]\\s*`,
+  'i'
+)
+
+function getLinkedWorkItemTitleSubject(item: LinkedWorkItemTitle): string {
+  const title = item.title
     .trim()
-    .replace(/^(?:issue|pr|pull request|mr|merge request)\s*[#!]?\d+\s*[:-]\s*/i, '')
+    .replace(LEADING_WORK_ITEM_REFERENCE, '')
     .replace(/^#\d+\s*[:-]\s*/, '')
-    .replace(/\([#!]?\d+\)/g, '')
-    .replace(/\b#\d+\b/g, '')
-    .trim()
+  // GitLab merge requests use !N, so #N can refer to a separate issue.
+  const ownReference = item.number && item.type !== 'mr' ? `#${item.number}` : null
+  const subject = title.replace(/\([#!]?\d+\)|(?<!\S)#\d+(?!\S)/g, (reference) =>
+    reference.startsWith('(') || reference === ownReference ? '' : reference
+  )
+  return subject === title ? title : subject.replace(/\s+/g, ' ').trim()
 }
 
 // Hyphenated generated seeds such as issue-123-fix-title do not express a new fix request.
@@ -157,21 +174,36 @@ function compactWords(input: string, maxWords = 4): string {
 
 function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): string {
   const identifier = item.linearIdentifier ?? item.jiraIdentifier
-  let withoutPrefix = title
-    .trim()
-    .replace(/^(?:issue|pr|pull request|mr|merge request)\s*[#!]?\d+\s*[:-]\s*/i, '')
-    .replace(/\([#!]?\d+\)/g, '')
-    .replace(/^[^:]{1,32}:\s*/, '')
-    .trim()
+  let subject =
+    title
+      .trim()
+      .replace(LEADING_WORK_ITEM_REFERENCE, '')
+      .replace(/\([#!]?\d+\)/g, '')
+      .replace(/^[^:]{1,32}:\s*/, '')
+      .trim() || title
   if (item.number > 0) {
-    withoutPrefix = withoutPrefix.replace(new RegExp(`\\b[#!]?${item.number}\\b`, 'g'), '').trim()
+    // Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
+    const ownNumber = `${item.number}(?!\\w|[.,]\\d)`
+    const ownReference = new RegExp(
+      [
+        `^${ownNumber}\\s*[:-]\\s+`,
+        `(?<![\\w-])${WORK_ITEM_REFERENCE_KEYWORDS}[\\s-]*[#!]?${ownNumber}[\\s.:,-]*`,
+        `\\[[#!]?${ownNumber}\\]`,
+        `(?:[#!]|(?<![\\w-])gh-)${ownNumber}`
+      ].join('|'),
+      'gi'
+    )
+    subject = subject.replace(ownReference, '').trim()
   }
   if (identifier) {
-    withoutPrefix = withoutPrefix
-      .replace(new RegExp(`^${escapeRegex(identifier)}\\s*[:-]?\\s*`, 'i'), '')
+    subject = subject
+      .replace(
+        new RegExp(`(?<![\\w-])${escapeRegex(identifier)}(?![\\w-])\\s*[:-]?\\s*`, 'gi'),
+        ' '
+      )
       .trim()
   }
-  return compactWords(withoutPrefix || title, 3)
+  return compactWords(subject, 3)
 }
 
 function workItemIdentity(item: WorkspaceIntentWorkItem): string {

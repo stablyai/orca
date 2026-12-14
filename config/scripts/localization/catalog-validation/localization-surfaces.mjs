@@ -9,6 +9,42 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const REPORTED_SKILL_COPY = path.join(
+  'src',
+  'shared',
+  'native-chat',
+  'input',
+  'composer',
+  'native-chat-reported-skill.ts'
+)
+const NATIVE_CHAT_SHARED_FORMATTERS = [
+  path.join('src', 'shared', 'bots', 'bot-memory-updated-note.ts'),
+  path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
+  path.join(
+    'src',
+    'shared',
+    'native-chat',
+    'transcript',
+    'subagents',
+    'native-chat-subagent-entry-detail.ts'
+  ),
+  path.join(
+    'src',
+    'shared',
+    'agent-session',
+    'options',
+    'catalog-providers',
+    'agent-session-option-catalog-claude-codex.ts'
+  ),
+  path.join(
+    'src',
+    'shared',
+    'agent-session',
+    'options',
+    'catalog-providers',
+    'agent-session-option-catalog-grok.ts'
+  )
+]
 
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
@@ -44,10 +80,29 @@ export const LOCALIZATION_SURFACES = {
         'agent-session-usage-account-label.ts'
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      REPORTED_SKILL_COPY,
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'bot-chat',
+        'native-chat-bot-update-line.ts'
+      ),
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      ...NATIVE_CHAT_SHARED_FORMATTERS,
+      path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
+      path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
+      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts')
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
+    // Keys built at runtime whose every call passes the source's own English (pinned equal to
+    // en.json by bot-template-text.test.ts); omit from boot JSON.
+    sourceDefaultedKeys: [
+      /^bots\.templates\.(?!category\.)[^.]+\./,
+      /^bots\.templateSkills\.lines\./
+    ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
     fillsPluralForms: true,
     syncCatalogCommand: 'pnpm run sync:localization-catalog',
@@ -91,8 +146,18 @@ export const LOCALIZATION_SURFACES = {
         'agent-session-usage-account-label.ts'
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      REPORTED_SKILL_COPY,
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'bot-chat',
+        'native-chat-bot-update-line.ts'
+      ),
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English, which

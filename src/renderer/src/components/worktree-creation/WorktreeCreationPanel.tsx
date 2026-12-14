@@ -39,7 +39,8 @@ export default function WorktreeCreationPanel({
   const checkoutProgress = getVisibleCheckoutProgress(entry)
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={title}
         isError={isError}
@@ -84,13 +85,16 @@ export default function WorktreeCreationPanel({
                 'Couldn’t create worktree'
               )}
             </span>
-            <span className="text-muted-foreground">
+            <span className="wrap-anywhere text-muted-foreground">
               {entry.error ??
                 t(
                   'auto.components.worktree.creation.WorktreeCreationPanel.767951265d',
                   'Something went wrong while creating the worktree.'
                 )}
             </span>
+            {entry.errorHelp ? (
+              <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
             <button
               type="button"
               onClick={() => retryBackgroundWorktreeCreation(creationId)}

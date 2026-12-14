@@ -129,7 +129,8 @@ function isOwnedVersionFolder(extensionId: string, path: string): boolean {
  */
 export async function commitStagedWebStoreExtension(
   staged: StagedWebStoreExtension,
-  enableInProfileId: string | null
+  enableInProfileId: string | null,
+  options?: { notifyListChanged?: boolean }
 ): Promise<InstalledBrowserExtension> {
   const store = getBrowserExtensionInstallStore()
   const { extensionId } = staged
@@ -227,6 +228,8 @@ export async function commitStagedWebStoreExtension(
   if (!previous) {
     recordBrowserExtensionInstalled('web_store')
   }
-  notifyBrowserExtensionListChanged()
+  if (options?.notifyListChanged !== false) {
+    notifyBrowserExtensionListChanged()
+  }
   return record
 }

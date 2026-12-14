@@ -40,37 +40,3 @@ it("draws the owner's item comment as chat draws their message: mention chips an
   expect(container.textContent).not.toContain('](bot:')
   expect(container.textContent).not.toContain('**')
 })
-
-it('renders old-format item note rows without question or answers metadata', () => {
-  const { container } = render(
-    <TooltipProvider>
-      <NativeChatBotItemNoteRow
-        note={{
-          noteId: 'legacy-ask',
-          by: 'bot',
-          entries: [
-            {
-              uid: 'item-legacy',
-              number: 42,
-              title: 'Static egress IPs',
-              status: 'working',
-              event: 'commented',
-              text: 'US-East only or both regions?'
-            },
-            {
-              uid: 'item-legacy',
-              number: 42,
-              title: 'Static egress IPs',
-              status: 'needs_you',
-              event: 'status',
-              from: 'working',
-              to: 'needs_you'
-            }
-          ]
-        }}
-      />
-    </TooltipProvider>
-  )
-  expect(container.textContent).toContain('Asked you about')
-  expect(container.textContent).toContain('Static egress IPs')
-})

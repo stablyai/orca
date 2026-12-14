@@ -50,11 +50,11 @@ export function uniqueNormalizedCmdJPaletteKeywords(values: readonly string[]): 
   return [...new Set(values.map(normalizeCmdJPaletteQuery).filter(Boolean))]
 }
 
-// Keep Unicode words so localized queries cannot silently bypass coverage requirements.
+// Keep whole Unicode words, vowel signs included (किताब), so localized queries cannot bypass coverage.
+const CMD_J_PALETTE_WORD_RE = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu
+
 export function tokenizeCmdJPaletteQuery(value: string): string[] {
-  return normalizeCmdJPaletteQuery(value)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
+  return normalizeCmdJPaletteQuery(value).match(CMD_J_PALETTE_WORD_RE) ?? []
 }
 
 // Reverse containment serves unsegmented Han/Kana/Hangul; Latin substring coincidences such as database/base must not score.
@@ -63,6 +63,31 @@ const UNSEGMENTED_SCRIPT_TOKEN_RE =
 
 function isUnsegmentedScriptToken(token: string): boolean {
   return UNSEGMENTED_SCRIPT_TOKEN_RE.test(token)
+}
+
+export function isCmdJPaletteSingleCharacterQuery(normalizedQuery: string): boolean {
+  return normalizedQuery.length < 2
+}
+
+// One Han/Kana/Hangul character carries about as much as two Latin letters; one Latin letter matches nearly every row.
+export function isCmdJPaletteQueryLongEnough(normalizedQuery: string): boolean {
+  return (
+    !isCmdJPaletteSingleCharacterQuery(normalizedQuery) || isUnsegmentedScriptToken(normalizedQuery)
+  )
+}
+
+// One character also sits inside nearly every row (设 in 设置, the particle の), so it only counts at the start of a
+// title, and as weak evidence that never takes the lead from a workspace.
+export function keepCmdJPaletteTitleStartCandidates<T extends { title: string }>(
+  normalizedQuery: string,
+  candidates: readonly T[]
+): readonly T[] {
+  if (!isCmdJPaletteSingleCharacterQuery(normalizedQuery)) {
+    return candidates
+  }
+  return candidates.filter((candidate) =>
+    normalizeCmdJPaletteQuery(candidate.title).startsWith(normalizedQuery)
+  )
 }
 
 // Ignore unmatched navigation filler such as “open” when measuring intent coverage.

@@ -15,7 +15,7 @@ import {
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { resolveJiraTarget } from '../jira/jira-target'
 
 type ReferenceInput = { key: string } | { item: WorkspaceAttachment }
@@ -118,13 +118,7 @@ export function getCreateReferenceInputs(
   if (legacy) {
     throw new RuntimeClientError('invalid_argument', `Cannot combine --reference with --${legacy}.`)
   }
-  const urls = getRepeatedStringFlag(flags, 'reference')
-  if (urls.length === 0) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      '--reference requires a full issue or review URL, or a Jira issue key.'
-    )
-  }
+  const urls = getPresentNonBlankRepeatedStringFlag(flags, 'reference')
   getOptionalStringFlag(flags, 'reference-site')
   return parseReferenceInputs(urls)
 }

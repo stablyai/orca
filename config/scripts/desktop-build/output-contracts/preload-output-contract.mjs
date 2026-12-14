@@ -54,7 +54,7 @@ export async function verifyPreloadSource(source) {
     clearTimeout,
     setInterval,
     clearInterval,
-    window: {},
+    window: { addEventListener: () => {} },
     document: { addEventListener: () => {} }
   }
   runInNewContext(source, sandbox, {

@@ -30,6 +30,7 @@ import { summarizeMcpWorkspaces } from './mcp-server-workspace-choice'
 import {
   mcpAgentNames,
   mcpAgentsSummary,
+  mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
@@ -61,7 +62,8 @@ export function McpServersPane({
 }: {
   target: RuntimeClientTarget
   hostName: string
-  onOpenServer: (id: string, title: string) => void
+  /** `enterKey`: opened from the row's Enter key action, to land on Headers. */
+  onOpenServer: (id: string, title: string, intent?: { enterKey: true }) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -71,7 +73,7 @@ export function McpServersPane({
   const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
     useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target)
+  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
@@ -122,6 +124,11 @@ export function McpServersPane({
         onSignIn={
           mcpServerNeedsSignIn(server)
             ? () => setSigningIn({ id: server.id, name: server.name, detail: server.detail })
+            : undefined
+        }
+        onEnterKey={
+          mcpServerKeyMissing(server) && !server.plugin
+            ? () => onOpenServer(server.id, title, { enterKey: true })
             : undefined
         }
       />
