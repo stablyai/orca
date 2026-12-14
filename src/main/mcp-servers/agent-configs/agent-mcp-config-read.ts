@@ -7,6 +7,7 @@ import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntry,
   agentMcpConfigEntryDisabled,
+  agentMcpConfigEntryDefinesServer,
   agentMcpServerMergeKey,
   isOrcaOwnedAgentMcpServer,
   type AgentMcpConfigEntry
@@ -41,6 +42,8 @@ export type AgentMcpConfigName = {
   projectPath?: string
   /** Switched off by a file-wide list (an entry's own flag shows on its server). */
   disabled: boolean
+  /** Whether the entry names a server; false only for a Codex table that overrides fields of one. */
+  defined: boolean
 }
 
 /** An Orca-owned bridge entry found in an agent's file, even with user-added flags or tool filters. */
@@ -205,6 +208,10 @@ export async function readAgentProjectMcpServerNames(
       const blocks = agentMcpServerBlocks(location, parsed, () => false)
       return blocks.flatMap((block) =>
         Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).flatMap(([name, raw]) => {
+          // A Codex table that names no server doesn't supply it from here.
+          if (!agentMcpConfigEntryDefinesServer(raw, block.dialect)) {
+            return []
+          }
           const entry = agentMcpConfigEntry(name, raw, block.dialect)
           return entry && isOrcaOwnedAgentMcpServer(entry.server) ? [] : [name]
         })
@@ -270,7 +277,8 @@ export async function readAgentMcpServerNames(
             // Parsed config is plain data, so its own flags are read in place.
             disabled:
               (block.disabledNames?.has(name) ?? false) ||
-              (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
+              (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect)),
+            defined: agentMcpConfigEntryDefinesServer(raw, block.dialect)
           }))
         ),
         bridges: blocks.flatMap((block) =>
