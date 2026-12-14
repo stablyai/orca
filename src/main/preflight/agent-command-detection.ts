@@ -38,16 +38,13 @@ export async function detectAgentCommandsOnHost(
   const effectiveEnv = localEnv ?? process.env
   const cwd = options.cwd ?? homedir()
   const shims = await import('../../shared/shell/command-resolution/version-manager-shims.js')
-  const pathDirs = (shims.readEnvValue(effectiveEnv, 'PATH', isWin) ?? '')
-    .split(isWin ? ';' : ':')
-    .flatMap((d) => [d, d.trim()])
+  const rawPath = shims.readEnvValue(effectiveEnv, 'PATH', isWin) ?? ''
+  const pathDirs = rawPath.split(isWin ? ';' : ':').flatMap((d) => [d, d.trim()])
   let onPathCommands = new Set<string>()
   const blockedOnPath = new Set<string>()
   const isExplicitPath = (c: string) => (isWin ? hasPathSeparatorToken(c) : c.includes('/'))
-  if (
-    shims.hasVersionManagerShimDirectory(pathDirs, { env: effectiveEnv }) ||
-    commands.some(isExplicitPath)
-  ) {
+  const hasShimDir = shims.hasVersionManagerShimDirectory(pathDirs, { env: effectiveEnv })
+  if (hasShimDir || commands.some(isExplicitPath)) {
     const firstHits = new Map<string, { dirIndex: number; candidate: string }>()
     const bareTokens = commands.filter((c) => !isExplicitPath(c))
     await Promise.all([
