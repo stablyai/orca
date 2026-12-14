@@ -106,6 +106,8 @@ async function readIgnoredFilesInTheWay(
           `--diff-filter=${filter}`,
           '--no-renames',
           '--no-ext-diff',
+          // Why: diff.ignoreSubmodules=all would hide an incoming submodule that replaces an ignored file.
+          '--ignore-submodules=none',
           ...range,
           '--'
         ])
