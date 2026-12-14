@@ -16,7 +16,8 @@ const MAX_PI_PACKAGE_WALK_DEPTH = 32
 export class PiPackageScanIncompleteError extends Error {}
 
 type Listing = { realPath: string; hasSkillFile: boolean; childDirs: string[] }
-type Walk = { listings: Map<string, Promise<Listing>>; signal?: AbortSignal }
+// `strict` (delete protection) rejects on any read failure but absence, so links cannot hide unseen.
+type Walk = { listings: Map<string, Promise<Listing>>; signal?: AbortSignal; strict?: boolean }
 
 const hasGlobMeta = (pattern: string): boolean => /[*?[\]]/.test(pattern)
 const isOverridePattern = (pattern: string): boolean => /^[!+-]/.test(pattern)
@@ -35,7 +36,7 @@ function listDir(walk: Walk, dirPath: string): Promise<Listing> {
     }
     listing = Promise.all([
       realpath(dirPath).catch(() => dirPath),
-      inspectPiSkillDir(dirPath, walk.signal)
+      inspectPiSkillDir(dirPath, walk.signal, walk.strict)
     ]).then(([realPath, inspected]) => ({ realPath, ...inspected }))
     walk.listings.set(dirPath, listing)
   }
@@ -278,7 +279,7 @@ export async function selectPiPackageSkillRoots(args: {
   signal?: AbortSignal
 }): Promise<string[]> {
   const { packageRoot, manifest, filter, delta } = args
-  const walk: Walk = { listings: new Map(), signal: args.signal }
+  const walk: Walk = { listings: new Map(), signal: args.signal, strict: args.protect }
   const conventionDir = join(packageRoot, 'skills')
   const declared = manifest.skills?.length ? manifest.skills : undefined
   if (args.protect) {
@@ -287,14 +288,6 @@ export async function selectPiPackageSkillRoots(args: {
     const skillDirs = await Promise.all(roots.map((root) => collectSkillDirs(walk, root)))
     return [...new Set([...roots, ...skillDirs.flat()])]
   }
-  const plainManifest = !declared || declared.every((e) => !isOverridePattern(e) && !hasGlobMeta(e))
-  if (filter === undefined && !delta?.length && plainManifest) {
-    if (!manifest.hasResourceFields) {
-      return [conventionDir]
-    }
-    return declared ? manifestEntryRoots(walk, packageRoot, declared) : []
-  }
-
   // Pi falls back to the conventional folder per resource type once settings filter the package.
   const filterableDirs = async (): Promise<string[]> =>
     declared

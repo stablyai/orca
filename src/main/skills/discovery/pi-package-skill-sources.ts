@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import { stripUnsafeDisplayCharacters } from '../../../shared/text/display-text-safety'
 import { stablePathId } from './skill-discovery-classification'
@@ -147,7 +147,12 @@ export async function discoverPiPackageSkillSources(args: {
       if (protect && (!bounded.ok || bounded.value.unreadable)) {
         throw new Error(`Unreadable Pi settings: ${target.path}`)
       }
-      return bounded.ok ? bounded.value.settings : null
+      if (!bounded.ok) {
+        // A hung settings read hides every package it lists, so the picker shows them as unknown.
+        args.unavailableOut?.push(makePiPackageRoot(dirname(target.path), 'settings'))
+        return null
+      }
+      return bounded.value.settings
     })
   )
 

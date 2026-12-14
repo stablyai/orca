@@ -124,6 +124,14 @@ function parseGitHostAndPath(source: string): { host: string; repoPath: string }
     }
     host = raw.slice(0, slashIndex)
     repoPath = raw.slice(slashIndex + 1)
+    // Pi reads a dotless first segment as GitHub's `user/repo` shorthand, never as a host.
+    if (!host.includes('.') && host !== 'localhost') {
+      if (raw.split(/[@#]/)[0].split('/').length !== 2) {
+        return null
+      }
+      host = 'github.com'
+      repoPath = raw
+    }
   } else {
     return null
   }
@@ -242,10 +250,22 @@ export function resolvePiPackageRoot(args: {
   }
 }
 
+const isAbsent = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+
 export async function inspectPiSkillDir(
   dirPath: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Reject on any failure but absence instead of reading it as an empty folder. */
+  strict = false
 ): Promise<{ hasSkillFile: boolean; childDirs: string[] }> {
+  const statOrSkip = (pathValue: string) =>
+    stat(pathValue).catch((error: unknown) => {
+      if (strict && !isAbsent(error)) {
+        throw error
+      }
+      return null
+    })
   try {
     signal?.throwIfAborted()
     const entries = await readdir(dirPath, { withFileTypes: true })
@@ -253,10 +273,7 @@ export async function inspectPiSkillDir(
     const hasSkillFile = skillEntry
       ? skillEntry.isFile() ||
         (skillEntry.isSymbolicLink() &&
-          (await stat(join(dirPath, skillEntry.name)).then(
-            (s) => s.isFile(),
-            () => false
-          )))
+          (await statOrSkip(join(dirPath, skillEntry.name)))?.isFile() === true)
       : false
     const dirCandidates = entries.filter((e) => e.name !== 'SKILL.md')
     const childDirs = (
@@ -267,19 +284,18 @@ export async function inspectPiSkillDir(
             return fullPath
           }
           if (e.isSymbolicLink()) {
-            const isDir = await stat(fullPath).then(
-              (s) => s.isDirectory(),
-              () => false
-            )
-            return isDir ? fullPath : null
+            return (await statOrSkip(fullPath))?.isDirectory() ? fullPath : null
           }
           return null
         })
       )
     ).filter((p): p is string => p !== null)
     return { hasSkillFile, childDirs }
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted()
+    if (strict && !isAbsent(error)) {
+      throw error
+    }
     return { hasSkillFile: false, childDirs: [] }
   }
 }

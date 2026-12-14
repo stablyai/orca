@@ -14,6 +14,7 @@ import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { discoverClaudePluginSkillSources } from '../discovery/claude-plugin-skill-sources'
 import { discoverClaudePluginSkillSourcesInWsl } from '../discovery/claude-plugin-skill-sources-wsl'
 import { discoverPiPackageSkillSources } from '../discovery/pi-package-skill-sources'
+import { isOnStoppedWslDistro } from '../discovery/skill-discovery-stopped-wsl-roots'
 import {
   buildSkillDiscoverySources,
   type SkillScanRoot
@@ -46,9 +47,12 @@ async function discoverDeletePiPackageRoots(
       .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
       .map((repo) => repo.path)
   ].filter((path) => path !== cwd)
+  // Reading a stopped distro's settings would start it; its packages may still own home skills.
+  const stopped = await Promise.all(otherCwds.map((path) => isOnStoppedWslDistro(path)))
+  const readableCwds = otherCwds.filter((_, index) => !stopped[index])
   const scopes = [
     cwd ? { cwd } : {},
-    ...otherCwds.map((path) => ({ cwd: path, skipUserSettings: true }))
+    ...readableCwds.map((path) => ({ cwd: path, skipUserSettings: true }))
   ]
   const unavailable: SkillScanRoot[] = []
   let failed = false
@@ -67,7 +71,11 @@ async function discoverDeletePiPackageRoots(
   )
   return {
     roots: [...new Map(groups.flat().map((root) => [root.path, root])).values()],
-    unverified: unavailable.map((root) => root.path),
+    unverified: [
+      ...unavailable.map((root) => root.path),
+      ...(stopped.includes(true) ? [home] : []),
+      ...otherCwds.filter((_, index) => stopped[index])
+    ],
     failed
   }
 }

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -42,6 +42,9 @@ describe('resolvePiPackageRoot', () => {
       packageRoot: resolve(base.piAgentDir, 'npm', 'node_modules', '@scope', 'pkg'),
       labelName: '@scope/pkg'
     })
+    expect(
+      resolvePiPackageRoot({ ...base, scope: 'user', source: 'git:org/repo@v1' })?.packageRoot
+    ).toBe(resolve(base.piAgentDir, 'git', 'github.com', 'org', 'repo'))
   })
 })
 
@@ -162,6 +165,8 @@ describe('discoverPiPackageSkillSources', () => {
     expect(matchesPiSkillPattern(dir('skills/group/deep'), ['skills/*/SKILL.md'])).toBe(false)
     expect(matchesPiSkillPattern(dir('skills/top'), ['skills/*/SKILL.*'])).toBe(true)
     expect(matchesPiSkillPattern(dir('skills/Foo'), ['skills/foo'])).toBe(false)
+    expect(matchesPiSkillPattern(dir('skills/test'), ['skills/{lint,test}'])).toBe(true)
+    expect(matchesPiSkillGlob('['.repeat(200_000), '[')).toBe(false)
 
     const root = await createTempDir()
     const home = join(root, 'home')
@@ -321,7 +326,11 @@ describe('discoverPiPackageSkillSources', () => {
 
     const sources = await discoverPiPackageSkillSources({ homeDir: home, cwd, env: {} })
     expect(sources.map((s) => s.path).sort()).toEqual(
-      [join(npm, 'object', 'skills'), join(npm, 'base', 'skills', 'foo')].sort()
+      [
+        join(npm, 'object', 'skills', 'bar'),
+        join(npm, 'object', 'skills', 'foo'),
+        join(npm, 'base', 'skills', 'foo')
+      ].sort()
     )
   })
 
@@ -404,7 +413,11 @@ describe('discoverPiPackageSkillSources', () => {
     await writeFile(join(broken, 'package.json'), '{ "pi": ')
     const linkedSkill = join(root, 'agents-skills', 'foo')
     await writeSkills(join(root, 'agents-skills'), ['foo'])
-    await symlink(linkedSkill, join(userCopy, 'skills', 'link'), 'dir')
+    await symlink(
+      linkedSkill,
+      join(userCopy, 'skills', 'link'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
     await writeFile(
       join(home, '.pi', 'agent', 'settings.json'),
       JSON.stringify({ packages: ['npm:tool', 'npm:delta'] })
@@ -443,5 +456,23 @@ describe('discoverPiPackageSkillSources', () => {
     await expect(
       discoverPiPackageSkillSources({ homeDir: home, cwd, env: {}, forDeleteProtection: true })
     ).rejects.toThrow()
+
+    // An unlistable folder may hide links, so delete cannot read it as empty.
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      await writeFile(
+        join(home, '.pi', 'agent', 'settings.json'),
+        JSON.stringify({ packages: ['npm:tool'] })
+      )
+      const locked = join(userCopy, 'skills', 'locked')
+      await mkdir(locked)
+      await chmod(locked, 0o000)
+      try {
+        await expect(
+          discoverPiPackageSkillSources({ homeDir: home, cwd, env: {}, forDeleteProtection: true })
+        ).rejects.toThrow()
+      } finally {
+        await chmod(locked, 0o755)
+      }
+    }
   })
 })

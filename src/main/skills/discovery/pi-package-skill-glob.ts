@@ -8,8 +8,33 @@ export function normalizePiSkillPattern(pattern: string): string {
   return pattern.trim().replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, '')
 }
 
-function tokenizeGlobSegment(segment: string): GlobSegmentToken[] {
+// Settings strings are untrusted and matching runs synchronously, so parsing work stays bounded.
+const MAX_PI_GLOB_SEGMENT_LENGTH = 1_024
+const MAX_PI_BRACE_EXPANSIONS = 64
+const tokenCache = new Map<string, GlobSegmentToken[] | null>()
+
+function tokenizeGlobSegment(segment: string): GlobSegmentToken[] | null {
+  let cached = tokenCache.get(segment)
+  if (cached === undefined) {
+    cached = segment.length > MAX_PI_GLOB_SEGMENT_LENGTH ? null : tokenize(segment)
+    if (tokenCache.size >= 512) {
+      tokenCache.clear()
+    }
+    tokenCache.set(segment, cached)
+  }
+  return cached
+}
+
+function tokenize(segment: string): GlobSegmentToken[] {
   const tokens: GlobSegmentToken[] = []
+  // One right-to-left pass, so unmatched brackets never rescan the suffix.
+  const nextClose: number[] = Array.from({ length: segment.length })
+  for (let k = segment.length - 1, close = -1; k >= 0; k--) {
+    nextClose[k] = close
+    if (segment[k] === ']') {
+      close = k
+    }
+  }
   let i = 0
   while (i < segment.length) {
     const ch = segment[i]
@@ -26,7 +51,7 @@ function tokenizeGlobSegment(segment: string): GlobSegmentToken[] {
       continue
     }
     if (ch === '[') {
-      const closeIndex = segment.indexOf(']', i + 1)
+      const closeIndex = nextClose[i]
       if (closeIndex > i + 1) {
         const body = segment.slice(i + 1, closeIndex)
         const negated = body.startsWith('!') || body.startsWith('^')
@@ -80,6 +105,9 @@ function matchGlobToken(token: GlobSegmentToken, ch: string): boolean {
 
 export function matchGlobSegment(pattern: string, target: string): boolean {
   const tokens = tokenizeGlobSegment(pattern)
+  if (!tokens) {
+    return false
+  }
   let pi = 0
   let ti = 0
   let starPi = -1
@@ -145,10 +173,46 @@ export function matchesPiSkillPattern(
   const { rel, absolute, name } = skillDir
   const skillFile = rel ? `${rel}/SKILL.md` : 'SKILL.md'
   const candidates = [skillFile, 'SKILL.md', `${absolute}/SKILL.md`, rel, name, absolute]
-  return patterns.some((pattern) => {
-    const clean = normalizePiSkillPattern(pattern)
-    return (
-      Boolean(clean) && candidates.some((target) => target && matchesPiSkillGlob(clean, target))
+  return patterns.some((pattern) =>
+    expandBraces(normalizePiSkillPattern(pattern)).some(
+      (clean) =>
+        Boolean(clean) && candidates.some((target) => target && matchesPiSkillGlob(clean, target))
     )
-  })
+  )
+}
+
+/** minimatch's `{a,b}` alternatives; a group without a top-level comma stays literal. */
+export function expandBraces(pattern: string): string[] {
+  const results: string[] = []
+  const expand = (value: string): void => {
+    if (results.length >= MAX_PI_BRACE_EXPANSIONS) {
+      return
+    }
+    for (let open = value.indexOf('{'); open !== -1; open = value.indexOf('{', open + 1)) {
+      const alternatives: string[] = []
+      let depth = 0
+      let start = open + 1
+      for (let i = open + 1; i < value.length; i++) {
+        const ch = value[i]
+        if (ch === '{') {
+          depth++
+        } else if (ch === ',' && depth === 0) {
+          alternatives.push(value.slice(start, i))
+          start = i + 1
+        } else if (ch === '}' && depth-- === 0) {
+          if (alternatives.length > 0) {
+            alternatives.push(value.slice(start, i))
+            for (const alternative of alternatives) {
+              expand(value.slice(0, open) + alternative + value.slice(i + 1))
+            }
+            return
+          }
+          break
+        }
+      }
+    }
+    results.push(value)
+  }
+  expand(pattern)
+  return results
 }
