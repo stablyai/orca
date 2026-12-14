@@ -2,6 +2,10 @@ import type {
   DashboardCard,
   DashboardCardReview
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import {
+  includesComposedSearchText,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type DashboardReviewFilter = DashboardCardReview['state'] | 'none'
 
@@ -48,12 +52,12 @@ function cardSearchText(card: DashboardCard): string {
 
 export function matchesDashboardCard(
   card: DashboardCard,
-  normalizedQuery: string,
+  query: ComposedSearchQuery,
   filters: DashboardFilters
 ): boolean {
   const reviewState = card.review?.state ?? (card.hasReview ? null : 'none')
   return (
-    (normalizedQuery.length === 0 || cardSearchText(card).includes(normalizedQuery)) &&
+    (query.lower.length === 0 || includesComposedSearchText(cardSearchText(card), query)) &&
     (filters.projects.length === 0 || filters.projects.includes(card.repoId)) &&
     (filters.workspaceStatuses.length === 0 ||
       (card.workspaceStatusId !== undefined &&

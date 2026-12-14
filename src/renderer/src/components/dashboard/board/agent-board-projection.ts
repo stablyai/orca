@@ -2,6 +2,7 @@ import type {
   DashboardBucket,
   DashboardCard
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { toComposedSearchQuery } from '../../../../../shared/quick-open/quick-open-path-search'
 import { dashboardCardChangesSince } from '../snapshot/dashboard-card-changes'
 import { matchesDashboardCard, type DashboardFilters } from './agent-board-filtering'
 
@@ -25,11 +26,12 @@ export function createDashboardBoardProjection() {
   let timestampIndex = -1
   return (cards: DashboardCard[], showIdle: boolean, search: string, filters: DashboardFilters) => {
     const query = search.trim().toLowerCase()
+    const composedQuery = toComposedSearchQuery(query)
     const before = previous
     const changed = before ? dashboardCardChangesSince(cards, before.cards) : null
     const visible = (card: DashboardCard) => showIdle || card.bucket !== 'idle'
     const matches = (card: DashboardCard) =>
-      visible(card) && matchesDashboardCard(card, query, filters)
+      visible(card) && matchesDashboardCard(card, composedQuery, filters)
     // Keep a known timestamp across local changes until its own card loses it.
     if (
       !changed ||
