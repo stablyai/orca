@@ -27,7 +27,7 @@ vi.mock('./use-bot-host-label', () => ({
   useBotHostLabel: () => 'Remote Mac'
 }))
 
-const hostOutage = vi.hoisted(() => ({ current: null as unknown }))
+const hostOutage = vi.hoisted((): { current: unknown } => ({ current: null }))
 vi.mock('../native-chat/host-access/use-native-chat-host-outage', () => ({
   useNativeChatHostOutage: () => hostOutage.current
 }))

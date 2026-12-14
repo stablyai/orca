@@ -59,9 +59,9 @@ vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
   resolveNativeChatRuntimeSessionAttachmentOwner: () => OWNER
 }))
 
-const host = vi.hoisted(() => ({
-  state: 'connected' as string,
-  regained: new Map<string, Set<() => void>>()
+const host = vi.hoisted((): { state: string; regained: Map<string, Set<() => void>> } => ({
+  state: 'connected',
+  regained: new Map()
 }))
 
 vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
