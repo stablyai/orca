@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../src/shared/agent-session/agent-session-wire'
+import { structuredTargetSelectionsEqual } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
@@ -53,16 +54,18 @@ export const useMobileStructuredSessionHostAgent = (args: HostExecutionArgs): st
 export function useMobileStructuredSessionStagedTargetSelection(
   args: HostExecutionArgs
 ): StructuredAgentSessionTargetSelection | null | undefined {
-  const encoded = useHostSummaryValue(args, (s) =>
-    s === undefined ? undefined : JSON.stringify(s.stagedTargetSelection ?? null)
-  )
-  return useMemo(
-    () =>
-      encoded === undefined
-        ? undefined
-        : (JSON.parse(encoded) as StructuredAgentSessionTargetSelection | null),
-    [encoded]
-  )
+  const cached = useRef<StructuredAgentSessionTargetSelection | null | undefined>(undefined)
+  return useHostSummaryValue(args, (s) => {
+    const next = s === undefined ? undefined : (s.stagedTargetSelection ?? null)
+    const prev = cached.current
+    if (
+      prev === next ||
+      (prev != null && next != null && structuredTargetSelectionsEqual(prev, next))
+    ) {
+      return prev
+    }
+    return (cached.current = next)
+  })
 }
 
 export const useMobileStructuredSessionHostContext = (

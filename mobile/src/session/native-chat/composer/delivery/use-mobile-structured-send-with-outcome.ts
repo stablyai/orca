@@ -130,8 +130,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       ) {
         onSendError(
           translate(
-            'chat.sendError.switchProviderUnsupported',
-            "This host doesn't support switching agents."
+            'session.writeNotice.unsupported',
+            'This needs a newer Orca on the computer running this chat. Update Orca there, then try again.'
           )
         )
         return 'rejected'

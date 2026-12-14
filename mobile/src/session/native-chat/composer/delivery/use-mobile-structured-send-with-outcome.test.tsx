@@ -19,7 +19,9 @@ import { structuredAgentSessionOptionSnapshot } from '../../../../../../src/shar
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredSendWithOutcome } from './use-mobile-structured-send-with-outcome'
 
-const sendMessage = vi.hoisted(() => vi.fn(async () => 'accepted' as const))
+const sendMessage = vi.hoisted(() =>
+  vi.fn(async (_args?: Record<string, unknown>) => 'accepted' as const)
+)
 vi.mock('../../agent-session/mobile-structured-agent-session-send', () => ({
   sendMobileStructuredAgentSessionMessage: sendMessage
 }))
@@ -199,7 +201,7 @@ it('sends targetSelection and forces queue-if-active while omitting stale option
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
     })
   )
-  const sentArg = (sendMessage.mock.calls as unknown as [Record<string, unknown>][])[0]?.[0]
+  const sentArg = sendMessage.mock.calls[0]?.[0]
   expect(sentArg?.selection).toBeUndefined()
   expect(sentArg?.options).toBeUndefined()
   expect(sentArg?.optionsAgent).toBeUndefined()
@@ -219,7 +221,7 @@ it('stamps optionsAgent and active targetSelection on v2 hosts, and omits both o
 
   const legacy = mountSender({ switchProvider: false })
   expect(await legacy.send('legacy send')).toBe('accepted')
-  const legacyArg = (sendMessage.mock.calls as unknown as [Record<string, unknown>][])[0]?.[0]
+  const legacyArg = sendMessage.mock.calls[0]?.[0]
   expect(legacyArg?.targetSelection).toBeUndefined()
   expect(legacyArg?.optionsAgent).toBeUndefined()
 
@@ -231,7 +233,9 @@ it('stamps optionsAgent and active targetSelection on v2 hosts, and omits both o
     })
   ).toBe('rejected')
   expect(sendMessage).not.toHaveBeenCalled()
-  expect(legacy.onSendError).toHaveBeenCalledWith("This host doesn't support switching agents.")
+  expect(legacy.onSendError).toHaveBeenCalledWith(
+    'This needs a newer Orca on the computer running this chat. Update Orca there, then try again.'
+  )
   // Same-agent explicit target is allowed on a non-v2 host.
   expect(
     await legacy.send('same agent', undefined, undefined, [], [], {
