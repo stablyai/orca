@@ -9,6 +9,7 @@ import {
   NATIVE_CHAT_VOICE_TRANSCRIPT_PRESENTATIONS,
   nativeChatVoiceTranscriptSpeaker
 } from '../../../../shared/native-chat/native-chat-voice-transcript'
+import type { StructuredSendObservationHost } from '../../agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { StructuredAgentSessionHost } from '../../agent-session-wire/host/structured-agent-session-host'
 import type { GeminiLiveContextEntry } from './gemini-live-protocol'
 
@@ -77,6 +78,20 @@ export function compactGeminiLiveHistory(
   return selected
 }
 
+export type GeminiLiveDelegationHost = StructuredSendObservationHost &
+  Pick<
+    StructuredAgentSessionHost,
+    | 'send'
+    | 'waitForSendSettlement'
+    | 'cancel'
+    | 'subscribeTurnCompletions'
+    | 'observeConversationPublications'
+  > & {
+    deps: {
+      store: Pick<StructuredAgentSessionHost['deps']['store'], 'getConversation'>
+    }
+  }
+
 export type GeminiLiveContextHost = Pick<
   StructuredAgentSessionHost,
   'history' | 'captureAgentStartDestination' | 'appendAgentStart'
@@ -87,7 +102,7 @@ export async function readGeminiLiveSessionContext(
   sessionId: string
 ): Promise<GeminiLiveContextEntry[]> {
   try {
-    const page = await host.history({
+    const { page } = await host.history({
       sessionId,
       direction: 'tail',
       limit: MAX_JOURNAL_PAGE_ITEMS

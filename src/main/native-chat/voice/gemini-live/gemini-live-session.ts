@@ -40,7 +40,7 @@ export type GeminiLiveSocketLike = {
 
 export type GeminiLiveHost = GeminiLiveContextHost &
   GeminiLiveDelegationHost & {
-    sessionAgent: (sessionId: string) => string | undefined
+    sessionAgent: (sessionId: string) => string | null
   }
 
 export type GeminiLiveSessionDeps = {
@@ -113,8 +113,8 @@ export class ActiveGeminiLiveCall {
     let socket: GeminiLiveSocketLike
     try {
       socket = this.deps.createSocket(GEMINI_LIVE_WS_URL, { 'x-goog-api-key': apiKey })
-    } catch (error) {
-      this.emitError(error instanceof Error ? error.message : 'Failed to open Gemini Live socket.')
+    } catch {
+      this.emitError('Failed to open Gemini Live socket.')
       this.finish('error')
       return
     }
@@ -130,9 +130,9 @@ export class ActiveGeminiLiveCall {
       }
     })
     socket.on('message', (raw) => this.handleMessage(raw))
-    socket.on('error', (error) => {
+    socket.on('error', () => {
       if (!this.ended) {
-        this.emitError(error.message || 'Gemini Live connection error.')
+        this.emitError('Gemini Live connection error.')
         this.finish('error')
       }
     })
@@ -222,9 +222,9 @@ export class ActiveGeminiLiveCall {
       case 'go-away':
         this.emitError('Gemini Live session reached its time limit.')
         this.finish('transport-closed')
-        return
+        break
       case 'ignored':
-        return
+        break
     }
   }
 

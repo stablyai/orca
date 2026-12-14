@@ -35,15 +35,14 @@ class FakeGeminiSocket extends EventEmitter implements GeminiLiveSocketLike {
 }
 
 async function flush(): Promise<void> {
-  for (let i = 0; i < 8; i += 1) {
-    await Promise.resolve()
-  }
+  await new Promise<void>((resolve) => setImmediate(resolve))
 }
 
 function createFakeHost(sessionId = 'session-1') {
   let turnItems: AgentJournalRenderItem[] = []
   let submissions: Record<string, unknown>[] = []
-  let pendingPrompt: { itemId: string; kind: 'approval' | 'question' } | null = null
+  let pendingPrompt: { turnItemId: string; itemId: string; kind: 'approval' | 'question' } | null =
+    null
   const completionListeners = new Set<(event: unknown) => void>()
   const persistedNotes: unknown[] = []
   const sendCalls: { clientMessageId: string; text: string }[] = []
@@ -56,36 +55,62 @@ function createFakeHost(sessionId = 'session-1') {
           id === sessionId ? { sessionId, currentFence: 3, provider: 'claude' } : null
       }
     },
-    sessionAgent: (id: string) => (id === sessionId ? 'claude' : undefined),
-    history: async () => ({ items: [] }),
+    sessionAgent: (id: string) => (id === sessionId ? 'claude' : null),
+    history: async () => ({
+      ok: true,
+      page: {
+        items: [
+          {
+            body: {
+              kind: 'message',
+              role: 'user',
+              blocks: [{ type: 'text', text: 'Previous root request' }]
+            }
+          },
+          {
+            agentId: 'helper',
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'text', text: 'Private helper reply' }]
+            }
+          }
+        ]
+      }
+    }),
     captureAgentStartDestination: async () => ({ sessionId, epoch: 'epoch-1', contextId: null }),
     appendAgentStart: async (_dest: unknown, entry: unknown) => {
       persistedNotes.push(entry)
       return true
     },
-    send: vi.fn(async (_caller: unknown, params: { envelope: { clientOperationId: string }; body: { blocks: { text: string }[] } }) => {
-      const id = params.envelope.clientOperationId
-      const text = params.body.blocks[0]?.text ?? ''
-      sendCalls.push({ clientMessageId: id, text })
-      const fingerprint = agentSessionSendBodyFingerprint(sessionId, params.body as never)
-      submissions = [
-        ...submissions,
-        {
-          clientMessageId: id,
-          dispatchState: 'accepted',
-          payloadFingerprint: fingerprint
-        }
-      ]
-      turnItems = [
-        ...turnItems,
-        {
-          itemId: agentJournalSubmissionKey(id),
-          sequence: turnItems.length + 1,
-          body: params.body
-        } as unknown as AgentJournalRenderItem
-      ]
-      return { ok: true, value: { clientMessageId: id, commandFingerprint: 'fp-cmd' } }
-    }),
+    send: vi.fn(
+      async (
+        _caller: unknown,
+        params: { envelope: { clientOperationId: string }; body: { blocks: { text: string }[] } }
+      ) => {
+        const id = params.envelope.clientOperationId
+        const text = params.body.blocks[0]?.text ?? ''
+        sendCalls.push({ clientMessageId: id, text })
+        const fingerprint = agentSessionSendBodyFingerprint(sessionId, params.body as never)
+        submissions = [
+          ...submissions,
+          {
+            clientMessageId: id,
+            dispatchState: 'accepted',
+            payloadFingerprint: fingerprint
+          }
+        ]
+        turnItems = [
+          ...turnItems,
+          {
+            itemId: agentJournalSubmissionKey(id),
+            sequence: turnItems.length + 1,
+            body: params.body
+          } as unknown as AgentJournalRenderItem
+        ]
+        return { ok: true, value: { clientMessageId: id, commandFingerprint: 'fp-cmd' } }
+      }
+    ),
     waitForSendSettlement: vi.fn(async () => null),
     cancel: vi.fn(async (_caller: unknown, params: { turnId?: string }) => {
       cancelCalls.push({ turnId: params.turnId })
@@ -97,27 +122,26 @@ function createFakeHost(sessionId = 'session-1') {
     },
     observeConversationPublications: () => () => {},
     currentWork: () => ({
-      activeTurn: null,
-      pendingPrompts: pendingPrompt ? [pendingPrompt] : []
+      actionablePrompts: () =>
+        pendingPrompt
+          ? [
+              {
+                itemId: pendingPrompt.itemId,
+                turnScope: { kind: 'turn', turnItemId: pendingPrompt.turnItemId },
+                body: { kind: pendingPrompt.kind, resolution: { state: 'pending' } }
+              }
+            ]
+          : []
     }),
     journalReads: async () => ({
-      queuedMessages: async () => [],
+      queue: async () => ({ kind: 'get', card: null }),
       operationWindow: async () => ({
         snapshot: {
           cursor: { epoch: 'epoch-1', sequence: turnItems.length },
           items: turnItems,
           submissions
         }
-      }),
-      pendingPrompts: async () =>
-        pendingPrompt
-          ? [
-              {
-                itemId: pendingPrompt.itemId,
-                body: { kind: pendingPrompt.kind, resolution: { status: 'pending' } }
-              }
-            ]
-          : []
+      })
     })
   } as unknown as GeminiLiveHost
 
@@ -130,7 +154,7 @@ function createFakeHost(sessionId = 'session-1') {
     assistantText?: string
     prompt?: { itemId: string; kind: 'approval' | 'question' } | null
   }) => {
-    pendingPrompt = opts.prompt ?? null
+    pendingPrompt = opts.prompt ? { ...opts.prompt, turnItemId: opts.turnItemId } : null
     const base = turnItems.filter(
       (item) => item.itemId !== opts.turnItemId && item.itemId !== `${opts.turnItemId}:reply`
     )
@@ -162,7 +186,12 @@ function createFakeHost(sessionId = 'session-1') {
     for (const emit of completionListeners) {
       emit({
         type: 'completion',
-        completion: { sessionId, turnId: opts.turnId, outcome: opts.outcome ?? 'success', completedAt: 1 }
+        completion: {
+          sessionId,
+          turnId: opts.turnId,
+          outcome: opts.outcome ?? 'success',
+          completedAt: 1
+        }
       })
     }
   }
@@ -233,9 +262,12 @@ describe('GeminiLiveVoiceRegistry', () => {
     await flush()
     expect(events).toContainEqual({ type: 'ready', voice: 'Puck' })
 
+    expect(JSON.stringify(socket.sent)).toContain('Previous root request')
+    expect(JSON.stringify(socket.sent)).not.toContain('Private helper reply')
+
     // Unknown tool is refused immediately; no shell access is granted.
     socket.receive({
-      toolCall: { functionCalls: [{ id: 'bad-1', name: 'run_shell', args: { cmd: 'rm -rf' } }] }
+      toolCall: { functionCalls: [{ id: 'bad-1', name: 'run_shell', args: { cmd: 'example' } }] }
     })
     await flush()
     expect(sendCalls).toHaveLength(0)
@@ -262,6 +294,7 @@ describe('GeminiLiveVoiceRegistry', () => {
     })
     await flush()
     expect(sendCalls).toHaveLength(1)
+    expect(JSON.stringify(socket.sent)).not.toContain('del-1')
     const delegatedMessageId = sendCalls[0].clientMessageId
 
     // Approval required stays in UI; no toolResponse yet.
@@ -326,7 +359,11 @@ describe('GeminiLiveVoiceRegistry', () => {
     socket.receive({
       toolCall: {
         functionCalls: [
-          { id: 'del-cancel', name: DELEGATE_TO_CHAT_AGENT_TOOL_NAME, args: { instruction: 'Refactor' } }
+          {
+            id: 'del-cancel',
+            name: DELEGATE_TO_CHAT_AGENT_TOOL_NAME,
+            args: { instruction: 'Refactor' }
+          }
         ]
       }
     })

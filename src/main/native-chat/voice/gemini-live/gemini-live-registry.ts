@@ -71,7 +71,7 @@ export class GeminiLiveVoiceRegistry {
   }
 
   stopAll(): void {
-    for (const call of [...this.active.values()]) {
+    for (const call of this.active.values()) {
       call.stop('requested')
     }
   }

@@ -3,16 +3,17 @@
 
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionGeminiLiveDelegationStatus } from '../../../../shared/agent-session/gemini-live-voice'
 import { sendAgentTurn } from '../../../runtime/orchestration/turn-delivery/send-agent-turn'
 import {
   observeStructuredSend,
-  structuredSendEvidenceChanged,
-  type StructuredSendObservationHost
+  structuredSendEvidenceChanged
 } from '../../agent-session-wire/delivery/structured-agent-session-send-observation'
-import type { StructuredAgentSessionHost } from '../../agent-session-wire/host/structured-agent-session-host'
 import {
   inspectDelegatedTurn,
   type GeminiLiveDelegationOutcome
@@ -23,19 +24,8 @@ export type { GeminiLiveDelegationOutcome }
 const DELEGATION_TIMEOUT_MS = 10 * 60_000
 const POLL_DEBOUNCE_MS = 120
 
-export type GeminiLiveDelegationHost = StructuredSendObservationHost &
-  Pick<
-    StructuredAgentSessionHost,
-    | 'send'
-    | 'waitForSendSettlement'
-    | 'cancel'
-    | 'subscribeTurnCompletions'
-    | 'observeConversationPublications'
-  > & {
-    deps: {
-      store: Pick<StructuredAgentSessionHost['deps']['store'], 'getConversation'>
-    }
-  }
+import type { GeminiLiveDelegationHost } from './gemini-live-context'
+export type { GeminiLiveDelegationHost }
 
 type ActiveDelegation = {
   toolCallId: string
@@ -73,12 +63,9 @@ export class GeminiLiveDelegationManager {
     if (!cleanInstruction) {
       return { status: 'refused', summary: 'Delegation instruction was empty.' }
     }
-    // Idempotency guard: never dispatch the same toolCallId twice across retries or reconnects.
+    // Ignore replays. A second response to the same ID could settle a still-running call.
     if (this.seenToolCallIds.has(toolCallId)) {
-      return {
-        status: 'refused',
-        summary: 'This delegation request was already submitted and will not be duplicated.'
-      }
+      return null
     }
     this.seenToolCallIds.add(toolCallId)
     const record = this.host.deps.store.getConversation(this.sessionId)
@@ -121,11 +108,11 @@ export class GeminiLiveDelegationManager {
         return null
       }
       if (outcome.kind === 'refused') {
-        const summary = outcome.refusal.message || 'The chat agent refused the delegated request.'
+        const summary = 'The chat agent refused the delegated request.'
         this.onStatus(toolCallId, 'failed', summary)
         return { status: 'refused', summary }
       }
-      const result = await this.waitForExactTurn(entry, operationId, fingerprint)
+      const result = await this.waitForExactTurn(entry, outcome.clientMessageId, fingerprint)
       if (this.disposed || entry.cancelled || !result) {
         return null
       }
@@ -137,11 +124,11 @@ export class GeminiLiveDelegationManager {
             : 'failed'
       this.onStatus(toolCallId, nextStatus, result.summary)
       return result
-    } catch (error) {
+    } catch {
       if (this.disposed || entry.cancelled) {
         return null
       }
-      const summary = error instanceof Error ? error.message : 'Delegation failed unexpectedly.'
+      const summary = 'Delegation failed. See the chat for details.'
       this.onStatus(toolCallId, 'failed', summary)
       return { status: 'failed', summary }
     } finally {
@@ -161,7 +148,7 @@ export class GeminiLiveDelegationManager {
   }
 
   cancelAllActive(): void {
-    for (const toolCallId of [...this.active.keys()]) {
+    for (const toolCallId of this.active.keys()) {
       this.cancel(toolCallId)
     }
   }
@@ -193,6 +180,11 @@ export class GeminiLiveDelegationManager {
           envelope: {
             sessionId: this.sessionId,
             clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method: 'agentSession.cancel',
+              sessionId: this.sessionId,
+              fields: { turnId }
+            }),
             expectedRuntimeFence: record.currentFence
           },
           turnId
@@ -276,7 +268,10 @@ export class GeminiLiveDelegationManager {
         }
         epoch ??= observed.journal.cursor.epoch
         if (observed.journal.cursor.epoch !== epoch) {
-          return { status: 'unavailable', summary: 'The chat context changed before the task finished.' }
+          return {
+            status: 'unavailable',
+            summary: 'The chat context changed before the task finished.'
+          }
         }
         const inspected = await inspectDelegatedTurn(observed, clientMessageId, fingerprint)
         if (inspected.kind === 'done') {
@@ -291,7 +286,10 @@ export class GeminiLiveDelegationManager {
           )
         }
         if (ended) {
-          return { status: 'unavailable', summary: 'The chat host stopped before the task finished.' }
+          return {
+            status: 'unavailable',
+            summary: 'The chat host stopped before the task finished.'
+          }
         }
         if (changes === before) {
           await new Promise<void>((resolve) => {
