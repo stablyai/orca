@@ -9,7 +9,7 @@ let root = ''
 let work = ''
 let remote = ''
 const git = (cwd: string, args: string[]): string =>
-  execFileSync('git', ['-c', 'commit.gpgSign=false', ...args], {
+  execFileSync('git', ['-c', 'commit.gpgSign=false', '-c', 'core.autocrlf=false', ...args], {
     cwd,
     stdio: 'pipe',
     encoding: 'utf8'
@@ -28,6 +28,7 @@ beforeEach(async () => {
   git(root, ['init', '-q', 'work'])
   git(work, ['config', 'user.name', 'Orca Test'])
   git(work, ['config', 'user.email', 'orca@example.invalid'])
+  git(work, ['config', 'core.autocrlf', 'false'])
   git(work, ['remote', 'add', 'origin', remote])
   await commitFile(work, 'file.txt', 'init\n', 'init')
   git(work, ['branch', '-M', 'topic'])
