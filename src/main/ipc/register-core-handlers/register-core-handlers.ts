@@ -7,6 +7,7 @@ import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregist
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
+import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -48,6 +49,7 @@ import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
 import { registerOrcaProfileHandlers } from '../profiles/orca-profiles'
 import { registerLazyCodexAccountHandlers } from '../accounts/lazy-codex-accounts-handlers'
 import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
+import { tagAgentStatusSnapshotForSender } from '../../startup/main-window/main-window-agent-status'
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
 import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
@@ -118,7 +120,10 @@ export async function registerCoreHandlers(
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
-    registerAgentHookHandlers(runtime, { getPtyIdForPaneKey })
+    registerAgentHookHandlers(ipcMain, runtime, {
+      getPtyIdForPaneKey,
+      tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
+    })
     registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
       runtime.moveRunningClaudePanes(change, held)
     )

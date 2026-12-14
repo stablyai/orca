@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { registerAgentStatusIpcBridge } from './agent-status-ipc-bridge'
+
+const STALE = makePaneKey('tab-r', '11111111-1111-4111-8111-111111111111')
+const KEPT = makePaneKey('tab-r', '22222222-2222-4222-8222-222222222222')
+const INFLIGHT = makePaneKey('tab-r', '33333333-3333-4333-8333-333333333333')
+const REMOTE = makePaneKey('tab-ssh', '44444444-4444-4444-8444-444444444444')
+const STRUCTURED = 'chat:session-1'
+
+describe('agent-status-ipc-bridge backend reconnect recovery', () => {
+  const initial = useAppStore.getInitialState()
+  const unsubs: (() => void)[] = []
+  afterEach(() => {
+    unsubs.splice(0).forEach((u) => u())
+    useAppStore.setState(initial)
+  })
+
+  it('rearms snapshot pull on new backend incarnation and prunes only missing local rows', async () => {
+    let onSetCb: ((data: AgentStatusIpcPayload) => void) | null = null
+    let onReadyCb: ((inc: string) => void) | null = null
+    const getSnapshot = vi.fn<() => Promise<AgentStatusIpcPayload[]>>(async () => [])
+    useAppStore.setState({
+      ...initial,
+      workspaceSessionReady: true,
+      folderWorkspaces: [makeFolderWorkspace({ id: 'rf', connectionId: 'ssh:host-1' })],
+      tabsByWorktree: {
+        'wt-r': [makeTab({ id: 'tab-r', worktreeId: 'wt-r' })],
+        'folder:rf': [makeTab({ id: 'tab-ssh', worktreeId: 'folder:rf' })]
+      }
+    })
+    ;(globalThis as unknown as { window: Record<string, unknown> }).window = {
+      api: {
+        agentStatus: {
+          onSet: (cb: (data: AgentStatusIpcPayload) => void) => ((onSetCb = cb), () => {}),
+          onClear: () => () => {},
+          getSnapshot,
+          getMigrationUnsupportedSnapshot: async () => [],
+          onBackendReady: (cb: (inc: string) => void) => ((onReadyCb = cb), () => {})
+        }
+      }
+    }
+    const bridge = registerAgentStatusIpcBridge(unsubs)
+    try {
+      await Promise.resolve()
+      expect(getSnapshot).toHaveBeenCalledTimes(1)
+      const now = Date.now()
+      const s = useAppStore.getState()
+      const timing = { updatedAt: now, stateStartedAt: now }
+      const base = { state: 'working' as const, agentType: 'claude' as const, prompt: '' }
+      for (const [k, wt, tab, conn, structured] of [
+        [STALE, 'wt-r', 'tab-r', null],
+        [KEPT, 'wt-r', 'tab-r', null],
+        [REMOTE, 'folder:rf', 'tab-ssh', 'ssh:host-1'],
+        [STRUCTURED, 'wt-r', undefined, null, true]
+      ] as const) {
+        s.setAgentStatus(
+          k,
+          base,
+          undefined,
+          timing,
+          { worktreeId: wt, tabId: tab, connectionId: conn },
+          structured ? { structuredHostOwned: true } : undefined
+        )
+      }
+
+      const deferred = Promise.withResolvers<AgentStatusIpcPayload[]>()
+      getSnapshot.mockImplementationOnce(() => deferred.promise)
+      onReadyCb!('inc-2')
+      expect(getSnapshot).toHaveBeenCalledTimes(2)
+      const baseRow = {
+        tabId: 'tab-r',
+        worktreeId: 'wt-r',
+        connectionId: null,
+        ...base,
+        receivedAt: now,
+        stateStartedAt: now
+      }
+      onSetCb!({ ...baseRow, paneKey: INFLIGHT, receivedAt: now + 100 })
+      deferred.resolve([{ ...baseRow, paneKey: KEPT, state: 'done' }])
+      await Promise.resolve()
+      await Promise.resolve()
+
+      const rows = useAppStore.getState().agentStatusByPaneKey
+      expect([
+        rows.has(STALE),
+        rows.get(KEPT)?.state,
+        rows.has(INFLIGHT),
+        rows.has(REMOTE),
+        rows.has(STRUCTURED)
+      ]).toEqual([false, 'done', true, true, true])
+      onReadyCb!('inc-2')
+      expect(getSnapshot).toHaveBeenCalledTimes(2)
+      onReadyCb!('inc-3')
+      expect(getSnapshot).toHaveBeenCalledTimes(3)
+    } finally {
+      bridge.disposeAsyncState()
+      bridge.unsubscribeStore()
+    }
+  })
+})

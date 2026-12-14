@@ -272,15 +272,17 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('minimize', notifyMainWindowHidden)
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
-  installMainWindowAgentStatusListeners({
-    onRecordAgentState: (agentType, status) =>
-      recordCoalescedCrashBreadcrumb({
-        name: 'agent_state_changed',
-        data: { agentType, state: status },
-        coalesceKey: `agent:${agentType}:${status}`,
-        minIntervalMs: AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS
-      })
-  })
+  if (!backendOwned) {
+    installMainWindowAgentStatusListeners({
+      onRecordAgentState: (agentType, status) =>
+        recordCoalescedCrashBreadcrumb({
+          name: 'agent_state_changed',
+          data: { agentType, state: status },
+          coalesceKey: `agent:${agentType}:${status}`,
+          minIntervalMs: AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS
+        })
+    })
+  }
   logStartupMilestone('load-start')
   loadMainWindow(window, options.loadObserver)
   hostInitialization.resolve()

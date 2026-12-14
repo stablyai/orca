@@ -11,6 +11,7 @@ import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -19,6 +20,7 @@ import {
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
+  BackendRuntimeCoreIpcNotifyParamsSchema,
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
@@ -38,7 +40,10 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import {
+  installBackendAgentStatusPublisher,
+  registerBackendCoreIpcHandlers
+} from './backend-core-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -113,6 +118,18 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
+      agentHookEnv: config.isPackaged ? 'production' : 'development',
+      ...(config.agentHookEndpointNamespace
+        ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
+        : {}),
+      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerPublisherCleanup) => {
+        installBackendAgentStatusPublisher({
+          runtime,
+          agentHookServer,
+          hostSend,
+          registerCleanup: registerPublisherCleanup
+        })
+      },
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -190,6 +207,11 @@ export async function startDesktopBackendRuntimeHost(args: {
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         return coreIpcHost.invoke(invoke, signal)
+      }
+      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
+        const notify = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)
+        coreIpcHost.notify(notify)
+        return null
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)

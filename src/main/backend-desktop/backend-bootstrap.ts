@@ -15,7 +15,7 @@ import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 export let capturedBootstrap: BackendBootstrap | undefined
 
 /** Capture at the same pre-name-change phase as the former usage path initializers. */
-export function captureBackendBootstrap(): void {
+export function captureBackendBootstrap(options?: { agentHookEndpointNamespace?: string }): void {
   const role: BackendSupervisorRole = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage'
   const { services, requiredCapabilities } = backendBootstrapRequirements(role)
   capturedBootstrap = {
@@ -25,7 +25,10 @@ export function captureBackendBootstrap(): void {
     build: app.getVersion(),
     paths: { userData: app.getPath('userData') },
     appPath: app.getAppPath(),
-    isPackaged: app.isPackaged
+    isPackaged: app.isPackaged,
+    ...(options?.agentHookEndpointNamespace
+      ? { agentHookEndpointNamespace: options.agentHookEndpointNamespace }
+      : {})
   }
 }
 

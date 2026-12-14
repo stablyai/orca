@@ -2,22 +2,39 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
+import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
 import {
   configureAiVaultSessionSources,
   folderWorkspacePathsFromList
 } from '../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
-import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
+import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import {
+  buildAgentStatusWindowPush,
+  type AgentAwakeLeaseHostMessage
+} from '../agent-hooks/window/agent-status-window-push'
+import {
+  ownerWindowHearsMigrationNotice,
+  ownerWindowShowsAgentPane
+} from '../agent-hooks/window/owner-window-agent-status'
+import {
+  registerAgentHookHandlers,
+  type AgentHookIpcRegistrar
+} from '../ipc/agent-hooks/agent-hooks'
+import { getPtyIdForPaneKey } from '../ipc/pty/pane/key-state'
 import type { Store } from '../persistence/loading-store/store'
+import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 import type { BackendExposedCoreServices } from './core-runtime'
+import type { BackendServiceCleanup } from './service-composition'
 
 const channelsByPrefix = (prefix: string) =>
   BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((c) => c.startsWith(prefix))
 
 export type RegisterBackendCoreIpcOptions = {
-  registrar: IpcHandleRegistrar
+  registrar: AgentHookIpcRegistrar
   userDataPath: string
   runtime: OrcaRuntimeService
   store: Store
@@ -31,7 +48,65 @@ export type RegisterBackendCoreIpcOptions = {
   hostTrash: (path: string) => Promise<void>
 }
 
-/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault) in the desktop backend. */
+/** Installs desktop status/clear/migration/awake-lease push bridges on backend's `agentHookServer`. */
+export function installBackendAgentStatusPublisher(opts: {
+  runtime: OrcaRuntimeService
+  agentHookServer: AgentHookServer
+  hostSend: RegisterBackendCoreIpcOptions['hostSend']
+  registerCleanup: (cleanup: BackendServiceCleanup) => void
+}): void {
+  const { runtime, agentHookServer, hostSend, registerCleanup } = opts
+  agentHookServer.setListener((row) => {
+    const push = buildAgentStatusWindowPush(row, runtime)
+    if (push) {
+      hostSend(null, 'agentStatus:set', [push])
+    }
+  })
+  agentHookServer.setPaneStatusClearListener((clear) => {
+    if ('paneKey' in clear && !ownerWindowShowsAgentPane(runtime, clear)) {
+      return
+    }
+    hostSend(null, 'agentStatus:clear', [clear])
+  })
+  setMigrationUnsupportedPtyListener((event) => {
+    const allowed =
+      event.type === 'set'
+        ? ownerWindowHearsMigrationNotice(runtime, event.entry)
+        : ownerWindowShowsAgentPane(runtime, { ptyId: event.ptyId })
+    if (!allowed) {
+      return
+    }
+    hostSend(
+      null,
+      event.type === 'set'
+        ? 'agentStatus:migrationUnsupported'
+        : 'agentStatus:migrationUnsupportedClear',
+      [event.type === 'set' ? event.entry : { ptyId: event.ptyId }]
+    )
+  })
+  const unsubscribeAwake = bindAgentAwakeToHookStatus(agentHookServer, {
+    updateStatus: (paneKey, status) =>
+      hostSend(null, 'agentStatus:awakeLease', [
+        {
+          op: 'update',
+          paneKey,
+          ...(status !== undefined && { status })
+        } satisfies AgentAwakeLeaseHostMessage
+      ]),
+    observeStatusFreshness: (status) =>
+      hostSend(null, 'agentStatus:awakeLease', [
+        { op: 'freshness', status } satisfies AgentAwakeLeaseHostMessage
+      ])
+  })
+  registerCleanup(() => {
+    unsubscribeAwake()
+    agentHookServer.setListener(null)
+    agentHookServer.setPaneStatusClearListener(null)
+    setMigrationUnsupportedPtyListener(null)
+  })
+}
+
+/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
 export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptions): void {
   const {
     registrar,
@@ -44,6 +119,11 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     hostTrash
   } = opts
   registrar.handle('stats:summary', () => services.stats.getSummary())
+  registerAgentHookHandlers(registrar, runtime, { getPtyIdForPaneKey })
+  registrar.removeAllListeners?.('agentStatus:listVerdicts')
+  registrar.on('agentStatus:listVerdicts', (_event, update: AgentListVerdictUpdate | null) => {
+    runtime.applyAgentListUpdate(update)
+  })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('automations:'), async (ipc) => {
     const { registerAutomationHandlers } = await import('../ipc/automations')
     registerAutomationHandlers(store, services.automations, ipc)
