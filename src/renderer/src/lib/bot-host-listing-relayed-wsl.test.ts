@@ -18,7 +18,8 @@ import {
   installBotHostListing,
   type BotHostListingInput
 } from './bot-host-listing'
-import { readBotHostState, setBotHostListing } from './bot-catalog-snapshot'
+import { readBotHostState, setBotHostListing, type BotHostListing } from './bot-catalog-snapshot'
+import { listRelayedWslBotHosts } from './bot-host-listing-relayed'
 
 const MACHINE = 'win-desktop'
 const RELAYED = toRelayedWslHostEnvironmentId({
@@ -289,6 +290,33 @@ describe('a relayed WSL host this client also pairs directly', () => {
     const listed = result.hosts.map((entry) => entry.hostId)
     expect(listed).toContain(toRuntimeExecutionHostId(DIRECT))
     expect(listed).not.toContain(HOST)
+  })
+
+  it('keeps an idle relayed host listed, for its Wake, while the direct link is live', () => {
+    const both = new Map([...statuses(null), [DIRECT, withIdentity(DIRECT, INSTALLATION)]])
+    const asleep = view({ installationId: INSTALLATION, runtimeId: 'rt-wsl', idle: true })
+    expect(listing(asleep, both, false, [machine, direct]).state).toBe('offline')
+  })
+
+  it('never restores a folded host’s kept bots as an offline row of its own', () => {
+    const both = new Map([
+      ...statuses([BOTS_MOBILE_RUNTIME_CAPABILITY]),
+      [DIRECT, withIdentity(DIRECT, INSTALLATION)]
+    ])
+    const hosts: BotHostListing['hosts'][number][] = []
+    listRelayedWslBotHosts(
+      {
+        runtimeEnvironmentCatalogHydrated: true,
+        runtimeEnvironments: [machine, direct],
+        runtimeStatusByEnvironmentId: both,
+        relayedWslHosts: [view({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })]
+      },
+      new Set([MACHINE, DIRECT]),
+      { state: () => 'live', keptHostIds: [HOST] },
+      hosts,
+      []
+    )
+    expect(hosts.map((entry) => entry.hostId)).not.toContain(HOST)
   })
 
   it('lists the relayed host’s agents live while only the relay reaches it', () => {

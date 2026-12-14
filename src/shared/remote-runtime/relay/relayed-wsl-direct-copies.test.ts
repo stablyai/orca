@@ -4,14 +4,23 @@
 // row, so anything opened through the relay keeps routing there.
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
-import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import {
   indexExecutionHostsById,
   pickerExecutionHosts
 } from '../../execution-host/managed-orcad-execution-host'
 import { runtimeEnvironmentStatusFromSnapshot } from '../host-status/runtime-host-status'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
-import { relayedWslDirectCopies } from './relayed-wsl-direct-copies'
+import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-host-registry-entry'
+import {
+  executionHostRouteId,
+  foldRelayedWslDirectCopies,
+  relayedWslDirectCopies
+} from './relayed-wsl-direct-copies'
 import { toRelayedWslHostEnvironmentId } from './relayed-wsl-host-id'
 import { relayedWslHostsFrom } from './relayed-wsl-host-rows'
 import { setRelayedWslHosts } from './relayed-wsl-hosts'
@@ -108,6 +117,34 @@ describe('relayedWslDirectCopies', () => {
     )
   })
 
+  it('never folds a relayed host asleep, stopped or unrelayable, so its row keeps its Wake', () => {
+    for (const out of [
+      view({ idle: true }),
+      view({ stopped: true }),
+      view({ relay: 'unavailable' }),
+      view({ needsUpdate: true })
+    ]) {
+      expect(relayedWslDirectCopies([out], environments, statuses()).size).toBe(0)
+    }
+  })
+
+  it('never takes the relaying machine for the copy, even when it reports the same store', () => {
+    const machineOnly = new Map([[WINDOWS, verified(WINDOWS, INSTALLATION, 'rt-wsl')]])
+    expect(relayedWslDirectCopies([view()], [environments[0]!], machineOnly).size).toBe(0)
+  })
+
+  it('folds neither of two relayed hosts that match one direct pairing (a cloned distro)', () => {
+    const clone = view({
+      environmentId: toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: WINDOWS,
+        hostEnvironmentId: 'wsl:Ubuntu-clone'
+      }),
+      distro: 'Ubuntu-clone',
+      runtimeId: undefined
+    })
+    expect(relayedWslDirectCopies([view(), clone], environments, statuses()).size).toBe(0)
+  })
+
   it('folds nothing when two direct pairings could be the copy', () => {
     const twice = [...environments, { id: 'env-wsl-again', name: 'again' }]
     const both = new Map([
@@ -138,6 +175,27 @@ describe('a relayed WSL host this client also pairs directly', () => {
     expect(listed).toMatchObject({ installationId: INSTALLATION, runtimeId: 'rt-wsl' })
   })
 
+  it('keeps the host, without an identity, when the list names an ill-formed one', () => {
+    const [listed] = relayedWslHostsFrom(
+      { id: WINDOWS, name: 'Windows PC' },
+      {
+        hosts: [
+          {
+            hostId: 'runtime:wsl:Ubuntu',
+            label: 'Ubuntu',
+            relay: 'ready',
+            installationId: '',
+            runtimeId: 'x'.repeat(300),
+            wsl: { distro: 'Ubuntu' }
+          }
+        ]
+      }
+    )
+    expect(listed?.environmentId).toBe(RELAYED)
+    expect(listed).not.toHaveProperty('installationId')
+    expect(listed).not.toHaveProperty('runtimeId')
+  })
+
   it('is one host row, the direct pairing’s, and its relayed id still resolves to that row', () => {
     setRelayedWslHosts([view()])
     const registry = buildExecutionHostRegistry({
@@ -153,7 +211,45 @@ describe('a relayed WSL host this client also pairs directly', () => {
     expect(shown).not.toContain(relayedId)
     // Projects opened through the relay keep their host id; it resolves to the direct row.
     expect(registry.find((host) => host.id === relayedId)?.mergedIntoHostId).toBe(directId)
+    expect(registry.find((host) => host.id === directId)?.aliasHostIds).toContain(relayedId)
     expect(indexExecutionHostsById(registry).get(relayedId)?.id).toBe(directId)
+  })
+
+  it('keeps its own id as the route a saved default takes', () => {
+    setRelayedWslHosts([view()])
+    const registry = buildExecutionHostRegistry({
+      repos: [],
+      settings: null,
+      runtimeEnvironments: environments,
+      runtimeStatusByEnvironmentId: statuses()
+    })
+    const relayedId = toRuntimeExecutionHostId(RELAYED)
+    expect(executionHostRouteId(indexExecutionHostsById(registry), relayedId)).toBe(relayedId)
+  })
+
+  it('folds into the SSH host row its direct pairing is folded into', () => {
+    const sshId = toSshExecutionHostId('wsl-box')
+    const directId = toRuntimeExecutionHostId(DIRECT)
+    const relayedId = toRuntimeExecutionHostId(RELAYED)
+    const entry = (id: ExecutionHostId, extra: Partial<ExecutionHostRegistryEntry> = {}) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fold reads only id and the merge fields.
+      ({
+        id,
+        kind: 'runtime',
+        label: id,
+        health: 'available',
+        ...extra
+      }) as ExecutionHostRegistryEntry
+    const hosts = new Map<ExecutionHostId, ExecutionHostRegistryEntry>([
+      [sshId, entry(sshId, { kind: 'ssh', aliasHostIds: [directId] })],
+      [directId, entry(directId, { mergedIntoHostId: sshId })],
+      [relayedId, entry(relayedId)]
+    ])
+    foldRelayedWslDirectCopies(hosts, new Map([[RELAYED, DIRECT]]))
+    expect(hosts.get(relayedId)?.mergedIntoHostId).toBe(sshId)
+    expect(hosts.get(sshId)?.aliasHostIds).toEqual([directId, relayedId])
+    // A saved SSH id still follows its server's row; only relayed WSL ids keep their route.
+    expect(executionHostRouteId(indexExecutionHostsById([...hosts.values()]), directId)).toBe(sshId)
   })
 
   it('stays its own row when no direct pairing is the same server', () => {

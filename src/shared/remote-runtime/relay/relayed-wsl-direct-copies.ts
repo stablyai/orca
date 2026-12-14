@@ -4,14 +4,20 @@
 // Matched on what both routes already report (no read of its own, E9): the server's store
 // identity (installationId) and, when both name one, the process serving it (runtimeId), which
 // keeps two copies of one store apart. Never on a name.
-import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import type {
   ExecutionHostRegistryEntry,
   RuntimeStatusByEnvironmentId
 } from '../../execution-host/execution-host-registry-entry'
 import { runtimeHostConnectionStateForEntry } from '../host-status/runtime-host-connection-state'
 import { lastVerifiedRuntimeStatus } from '../host-status/runtime-host-status'
+import { parseRelayedWslHostEnvironmentId } from './relayed-wsl-host-id'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
+import { isFollowableRelayedWslHost } from './relayed-wsl-hosts'
 
 type DirectIdentity = { environmentId: string; installationId: string; runtimeId?: string }
 
@@ -43,7 +49,10 @@ function directIdentities(
 }
 
 /** Relayed WSL host environment id → the directly paired environment that is the same server.
- *  Only a relayed host matching exactly one direct pairing folds: one matching two could be either. */
+ *  One to one only: a relayed host matching two direct pairings could be either, and a direct
+ *  pairing matched by two relayed hosts (a cloned distro) can't stand for both. A relayed host
+ *  asleep, stopped or unrelayable never folds: its row keeps the Wake or the reason it's out,
+ *  which the direct pairing can't offer. */
 export function relayedWslDirectCopies(
   views: readonly RelayedWslHostView[],
   environments: readonly { id: string }[],
@@ -54,23 +63,49 @@ export function relayedWslDirectCopies(
   if (directs.length === 0) {
     return copies
   }
+  const claims = new Map<string, number>()
   for (const view of views) {
-    if (!view.installationId) {
+    if (!view.installationId || !isFollowableRelayedWslHost(view)) {
       continue
     }
     const matches = directs.filter(
       (direct) =>
+        // The machine relaying it is never its direct copy, even if it reports the same store.
         direct.environmentId !== view.pairedEnvironmentId &&
         direct.installationId === view.installationId &&
         (direct.runtimeId === undefined ||
           view.runtimeId === undefined ||
           direct.runtimeId === view.runtimeId)
     )
-    if (matches.length === 1 && matches[0]) {
-      copies.set(view.environmentId, matches[0].environmentId)
+    const [match] = matches
+    if (matches.length === 1 && match) {
+      copies.set(view.environmentId, match.environmentId)
+      claims.set(match.environmentId, (claims.get(match.environmentId) ?? 0) + 1)
+    }
+  }
+  for (const [relayed, direct] of copies) {
+    if ((claims.get(direct) ?? 0) > 1) {
+      copies.delete(relayed)
     }
   }
   return copies
+}
+
+/** The id a saved choice routes by. A relayed WSL host folded into its direct pairing keeps its
+ *  own id: projects set up through the relay are set up under it, so following the fold would
+ *  miss them (and fall through to another host). Other merged ids resolve to the row shown. */
+export function executionHostRouteId(
+  hostsById: ReadonlyMap<ExecutionHostId, { id: ExecutionHostId }>,
+  hostId: ExecutionHostId
+): ExecutionHostId {
+  return isRelayedWslExecutionHostId(hostId) ? hostId : (hostsById.get(hostId)?.id ?? hostId)
+}
+
+export function isRelayedWslExecutionHostId(hostId: ExecutionHostId): boolean {
+  const parsed = parseExecutionHostId(hostId)
+  return (
+    parsed?.kind === 'runtime' && parseRelayedWslHostEnvironmentId(parsed.environmentId) !== null
+  )
 }
 
 /** Folds each relayed copy into the row standing for its direct pairing, as an SSH host and its
