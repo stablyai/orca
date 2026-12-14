@@ -368,6 +368,12 @@ describe('buildWindowsRunnerScript', () => {
     ])
   })
 
+  it('omits the per-line errorlevel check for a precheck so the last line decides', () => {
+    expect(buildWindowsRunnerScript('cmd /c exit 3\nexit 0', false)).toBe(
+      `${HEADER}call cmd /c exit 3\r\ncall exit 0\r\n`
+    )
+  })
+
   it('reads a non-ASCII script as UTF-8 and restores the caller code page', () => {
     expect(buildWindowsRunnerScript('cd "C:\\Users\\J\u00f6rg"')).toBe(
       '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +

@@ -1,9 +1,13 @@
 import { EventEmitter } from 'node:events'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
-  type BackendRuntimeCoreIpcInvokeParams
+  BACKEND_CORE_IPC_NOTIFY_CHANNELS,
+  type BackendRuntimeCoreIpcInvokeParams,
+  type BackendRuntimeCoreIpcNotifyParams
 } from '../../shared/backend/backend-runtime-contract'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
+import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
 
 type CoreIpcInvokeEvent = Parameters<IpcHandleListener>[0]
 type SyntheticSender = CoreIpcInvokeEvent['sender']
@@ -140,10 +144,12 @@ export function registerLazyBackendIpcGroup(
 }
 
 const ALLOWED_CORE_IPC_CHANNELS = new Set<string>(BACKEND_CORE_IPC_INVOKE_CHANNELS)
+const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
 
 export type BackendCoreIpcHost = {
-  readonly registrar: IpcHandleRegistrar
+  readonly registrar: AgentHookIpcRegistrar
   invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
+  notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
   hasLiveSender(senderId: number): boolean
   syntheticSenderCount(): number
@@ -155,6 +161,7 @@ export function createBackendCoreIpcHost(options?: {
   sendToRenderer?: (senderId: number, channel: string, args: unknown[]) => void
 }): BackendCoreIpcHost {
   const handlers = new Map<string, IpcHandleListener>()
+  const onListeners = new Map<string, AgentStatusNotifyListener[]>()
   const senders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
@@ -168,6 +175,17 @@ export function createBackendCoreIpcHost(options?: {
         if (!disposed) {
           handlers.set(channel, listener)
         }
+      },
+      removeHandler: (channel) => {
+        handlers.delete(channel)
+      },
+      on: (channel, listener) => {
+        if (!disposed) {
+          onListeners.set(channel, [...(onListeners.get(channel) ?? []), listener])
+        }
+      },
+      removeAllListeners: (channel) => {
+        onListeners.delete(channel)
       }
     },
     async invoke(params, signal): Promise<unknown> {
@@ -216,6 +234,20 @@ export function createBackendCoreIpcHost(options?: {
         }
       }
     },
+    notify(params): void {
+      const listeners =
+        disposed || !ALLOWED_CORE_IPC_NOTIFY_CHANNELS.has(params.channel)
+          ? undefined
+          : onListeners.get(params.channel)
+      if (!listeners?.length) {
+        return
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: notify listeners only read event.sender, which the synthetic event provides.
+      const event = createEvent(
+        senders.getExistingOrEphemeral(params.senderId)
+      ) as unknown as Parameters<AgentStatusNotifyListener>[0]
+      listeners.slice().forEach((listener) => listener(event, ...params.args))
+    },
     cleanupSender: (senderId: number): void => senders.cleanup(senderId),
     hasLiveSender: (senderId: number): boolean => senders.has(senderId),
     syntheticSenderCount: (): number => senders.count(),
@@ -228,6 +260,7 @@ export function createBackendCoreIpcHost(options?: {
       activeCancellations.clear()
       senders.dispose()
       handlers.clear()
+      onListeners.clear()
     }
   }
 }

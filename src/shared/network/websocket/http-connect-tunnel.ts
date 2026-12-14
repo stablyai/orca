@@ -25,6 +25,7 @@ export type HttpConnectTunnelParams = {
   targetHost: string
   targetPort: number
   options: ConnectRequestOptions
+  proxyCa?: TlsConnectionOptions['ca']
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -117,7 +118,11 @@ export function openHttpConnectTunnel(
   }
   const proxyRequest =
     proxyUrl.protocol === 'https:'
-      ? httpsRequest({ ...requestOptions, servername: isIP(proxyHost) ? '' : proxyHost })
+      ? httpsRequest({
+          ...requestOptions,
+          servername: isIP(proxyHost) ? '' : proxyHost,
+          ...(params.proxyCa !== undefined ? { ca: params.proxyCa } : {})
+        })
       : httpRequest(requestOptions)
 
   let settled = false

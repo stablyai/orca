@@ -44,7 +44,7 @@ function fakeClient(opts: { failChat?: string } = {}) {
     deleteMessage: vi.fn(async (id: string) => {
       deleted.push(id)
     }),
-    patchCardMessage: vi.fn(async () => {}),
+    patchCardMessage: vi.fn(async (_messageId: string, _card: unknown) => {}),
     uploadFile: vi.fn(async () => ({ fileKey: 'fk' }))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the bridge only calls the client methods defined here
@@ -108,6 +108,7 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
   const store = new LarkStateStore(':memory:')
   const owed: JournalConnectorReplyRow[] = []
   const { journal, sent } = memoryJournal(owed)
+  let nowMs = 1_700_000_000_000
   const bridge = new LarkBridge({
     seam: () => seam,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these tests never read the host
@@ -116,9 +117,11 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     getClient: () => client,
     listConnectedAppIds: () => [APP],
     getBotNameForApp: () => 'Scout',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls registerPendingPrompt here
-    getRouter: () => ({ registerPendingPrompt: () => {} }) as unknown as LarkRouter,
-    replyJournal: () => journal
+    getRouter: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls registerPendingPrompt and takePendingPrompts here
+      ({ registerPendingPrompt: () => {}, takePendingPrompts: () => [] }) as unknown as LarkRouter,
+    replyJournal: () => journal,
+    now: () => nowMs
   })
   const bot = makeTestBot({ id: 'bot-1', name: 'Scout' })
   const routed = (messageId: string): LarkRoutedMessage =>
@@ -153,11 +156,36 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       } as never)
     }
   }
+  const emitActivity = (text: string) => {
+    for (const listener of listeners) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation and text
+      listener({
+        kind: 'activity',
+        conversation: { source: 'lark', externalId },
+        text
+      } as never)
+    }
+  }
+  const advanceNow = (ms: number) => {
+    nowMs += ms
+  }
   const close = () => {
     bridge.stopWatching()
     store.close()
   }
-  return { bridge, routed, owed, sent, deleted, endTurn, close, store, raw }
+  return {
+    bridge,
+    routed,
+    owed,
+    sent,
+    deleted,
+    endTurn,
+    emitActivity,
+    advanceNow,
+    close,
+    store,
+    raw
+  }
 }
 
 describe('LarkBridge status card recall', () => {
@@ -178,29 +206,38 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it("recalls a running turn's own card when its answer drains before the turn ends", async () => {
-    const { bridge, routed, owed, deleted, close } = setup({ outcome: 'accepted' })
+  it("updates a running turn's own card in place when its answer drains before the turn ends", async () => {
+    const { bridge, routed, owed, deleted, raw, close } = setup({ outcome: 'accepted' })
     await bridge.dispatchInbound(routed('om_msg_0001')) // status card om_card_1
 
     owed.push(answeredRow(1, 'oc_dm'))
     await bridge.drainReplies(APP)
 
-    expect(deleted).toEqual(['om_card_1'])
+    expect(deleted).toEqual([])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
+    expect(raw.patchCardMessage).toHaveBeenCalledWith(
+      'om_card_1',
+      expect.objectContaining({ schema: '2.0' })
+    )
+    expect(raw.sendMessage).toHaveBeenCalledTimes(1)
     close()
   })
 
-  it('keeps a failed recall pending after the answer is sent until a later sweep succeeds', async () => {
+  it('keeps a failed fallback recall pending after the answer is sent until a later sweep succeeds', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { bridge, routed, owed, sent, deleted, store, raw, close } = setup({
       outcome: 'accepted'
     })
     await bridge.dispatchInbound(routed('om_msg_0001'))
     owed.push(answeredRow(1, 'oc_dm'))
+    const patchFail = vi.spyOn(raw, 'patchCardMessage').mockRejectedValue(new Error('patch failed'))
     const unavailable = vi.spyOn(raw, 'deleteMessage').mockRejectedValue(new Error('offline'))
     await bridge.drainReplies(APP)
 
     expect(sent.has('om_msg_0001')).toBe(true)
     expect(store.listPendingStatusCards(APP).map((card) => card.messageId)).toEqual(['om_card_1'])
 
+    patchFail.mockRestore()
     unavailable.mockRestore()
     await bridge.drainReplies(APP)
     expect(deleted).toEqual(['om_card_1'])
@@ -208,8 +245,11 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it("recalls the running turn's card when a message merged into it is answered", async () => {
-    const { bridge, routed, owed, deleted, close } = setup({ outcome: 'accepted', inTurn: true })
+  it("updates the running turn's card in place when a message merged into it is answered", async () => {
+    const { bridge, routed, owed, deleted, raw, close } = setup({
+      outcome: 'accepted',
+      inTurn: true
+    })
     await bridge.dispatchInbound(routed('om_msg_0001')) // turn 1, status card om_card_1
     await bridge.dispatchInbound(routed('om_msg_0002')) // merged into turn 1; om_card_2 moves to it
     expect(deleted).toEqual(['om_card_1'])
@@ -217,7 +257,12 @@ describe('LarkBridge status card recall', () => {
     owed.push(answeredRow(2, 'oc_dm'))
     await bridge.drainReplies(APP)
 
-    expect(deleted).toEqual(['om_card_1', 'om_card_2'])
+    expect(deleted).toEqual(['om_card_1'])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
+    expect(raw.patchCardMessage).toHaveBeenCalledWith(
+      'om_card_2',
+      expect.objectContaining({ schema: '2.0' })
+    )
     close()
   })
 
@@ -246,8 +291,8 @@ describe('LarkBridge status card recall', () => {
     expect(turn.statusMessageId).toBe('om_card_b')
   })
 
-  it('closes a status card only once when drainReplies and turn-ended race concurrently', async () => {
-    const { bridge, routed, owed, deleted, endTurn, close } = setup({ outcome: 'accepted' })
+  it('updates a status card in place once without recall when drainReplies and turn-ended race concurrently', async () => {
+    const { bridge, routed, owed, deleted, raw, endTurn, close } = setup({ outcome: 'accepted' })
     await bridge.dispatchInbound(routed('om_msg_0001'))
     owed.push(answeredRow(1, 'oc_dm'))
 
@@ -256,7 +301,90 @@ describe('LarkBridge status card recall', () => {
     endTurn()
     await draining
 
-    expect(deleted).toEqual(['om_card_1'])
+    expect(deleted).toEqual([])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
+    expect(raw.patchCardMessage).toHaveBeenCalledWith(
+      'om_card_1',
+      expect.objectContaining({ schema: '2.0' })
+    )
+    close()
+  })
+
+  it('waits for an in-flight activity patch before applying the final answer patch', async () => {
+    const { bridge, routed, owed, emitActivity, advanceNow, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    const patchOrder: string[] = []
+    const activityGate = Promise.withResolvers<void>()
+    let firstPatch = true
+    vi.spyOn(raw, 'patchCardMessage').mockImplementation(async (_id, card) => {
+      const content = JSON.stringify(card)
+      if (firstPatch) {
+        firstPatch = false
+        patchOrder.push('activity:start')
+        await activityGate.promise
+        patchOrder.push('activity:end')
+        return
+      }
+      patchOrder.push(content.includes('answer 1') ? 'answer' : 'other')
+    })
+
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    advanceNow(10_000)
+    emitActivity('Running tests…')
+    await vi.waitFor(() => expect(patchOrder).toEqual(['activity:start']))
+
+    owed.push(answeredRow(1, 'oc_dm'))
+    const drainPromise = bridge.drainReplies(APP)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(patchOrder).toEqual(['activity:start'])
+    activityGate.resolve()
+    await drainPromise
+
+    expect(patchOrder).toEqual(['activity:start', 'activity:end', 'answer'])
+    close()
+  })
+
+  it('does not let a concurrent inbound message recall a status card whose final update is in flight', async () => {
+    const { bridge, routed, owed, deleted, emitActivity, advanceNow, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    const activityGate = Promise.withResolvers<void>()
+    let firstPatch = true
+    vi.spyOn(raw, 'patchCardMessage').mockImplementation(async () => {
+      if (firstPatch) {
+        firstPatch = false
+        await activityGate.promise
+      }
+    })
+
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    advanceNow(10_000)
+    emitActivity('Reading files…')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    // Answer 1 claims om_card_1 and waits on the in-flight activity PATCH before writing patchedAnswerDeliveryId.
+    owed.push(answeredRow(1, 'oc_dm'))
+    const drainPromise = bridge.drainReplies(APP)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    // Inbound 2 arrives while Answer 1 holds final-update ownership of om_card_1: must not recall om_card_1.
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+
+    activityGate.resolve()
+    await drainPromise
+
+    expect(deleted).toEqual([])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+    expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
+      'om_card_1',
+      expect.objectContaining({
+        body: expect.objectContaining({
+          elements: expect.arrayContaining([expect.objectContaining({ content: 'answer 1' })])
+        })
+      })
+    )
     close()
   })
 })

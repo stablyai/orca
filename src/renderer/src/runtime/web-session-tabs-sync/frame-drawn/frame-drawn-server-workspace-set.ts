@@ -3,6 +3,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { clearPendingFrameDrawnFollowsForEnvironment } from './frame-drawn-follow-intent'
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
@@ -19,6 +20,7 @@ export function setFrameDrawnServerWorkspaces(
 ): void {
   if (worktreeIds.size === 0) {
     frameDrawnWorktreeIdsByEnvironment.delete(environmentId)
+    clearPendingFrameDrawnFollowsForEnvironment(environmentId)
     return
   }
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))

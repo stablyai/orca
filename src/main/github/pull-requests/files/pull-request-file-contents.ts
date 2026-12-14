@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import {
@@ -18,6 +19,7 @@ import { resolveGitHubRepoExecution } from '../../repositories/github-api-reposi
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { isMaxBufferOverflowError } from '../../../git/command-runner/process-capture/max-buffer-overflow'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
+import { assertRateLimitBudget } from '../../client/lookup/pr-lookup-rate-limit'
 
 const GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES = 8 * 1024 * 1024
 const IMMUTABLE_SHA_RE = /^[0-9a-f]{40}$/i
@@ -25,6 +27,7 @@ const IMMUTABLE_SHA_RE = /^[0-9a-f]{40}$/i
 type PRFileRefContent = { content: string; isBinary: boolean; tooLarge?: boolean }
 
 const prFileContentInFlight = new InFlightPromiseDedupe<PRFileRefContent>(60_000)
+const mergeBaseByCommits = new BoundedMap<string, Promise<string>>({ maxEntries: 128 })
 
 function encodeGitHubContentPath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -89,6 +92,56 @@ async function fetchContentAtRef(args: {
   return prFileContentInFlight.run(key, load)
 }
 
+type PRCommitRange = {
+  repoPath: string
+  connectionId?: string | null
+  localGitOptions?: LocalGitExecOptions
+  ownerRepo: GitHubApiRepository
+  baseSha: string
+  headSha: string
+}
+
+async function fetchMergeBase(args: PRCommitRange): Promise<string> {
+  const { ownerRepo } = args
+  const ghOptions = {
+    ...ghRepoExecOptions(githubRepoContext(args.repoPath, args.connectionId, args.localGitOptions)),
+    ...githubHostExecOptions(ownerRepo)
+  }
+  await assertRateLimitBudget('core', ownerRepo, ghOptions)
+  noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      // GitHub lists changed files only on page one; the merge base is on every page.
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/compare/${encodeURIComponent(args.baseSha)}...${encodeURIComponent(args.headSha)}?per_page=1&page=2`,
+      '--jq',
+      '.merge_base_commit.sha'
+    ],
+    ghOptions
+  )
+  const mergeBase = stdout.trim()
+  if (!IMMUTABLE_SHA_RE.test(mergeBase)) {
+    throw new Error('GitHub did not return the commit this pull request started from.')
+  }
+  return mergeBase
+}
+
+/** The PR's `baseSha` is the base branch tip; diffing from it shows newer base commits as reverted. */
+function resolveMergeBase(args: PRCommitRange): Promise<string> {
+  const { host, owner, repo } = args.ownerRepo
+  const key = JSON.stringify([host, owner, repo, args.baseSha, args.headSha])
+  const known = mergeBaseByCommits.get(key)
+  if (known) {
+    return known
+  }
+  const request = fetchMergeBase(args).catch((error) => {
+    mergeBaseByCommits.delete(key)
+    throw error
+  })
+  mergeBaseByCommits.set(key, request)
+  return request
+}
+
 export async function getPRFileContents(args: {
   repoPath: string
   connectionId?: string | null
@@ -128,14 +181,16 @@ export async function getPRFileContents(args: {
         const originalPath = args.oldPath ?? args.path
         const [original, modified] = await Promise.all([
           needsOriginal
-            ? fetchContentAtRef({
-                repoPath: args.repoPath,
-                connectionId: args.connectionId,
-                localGitOptions: args.localGitOptions,
-                ownerRepo,
-                path: originalPath,
-                ref: args.baseSha
-              })
+            ? resolveMergeBase({ ...args, ownerRepo }).then((ref) =>
+                fetchContentAtRef({
+                  repoPath: args.repoPath,
+                  connectionId: args.connectionId,
+                  localGitOptions: args.localGitOptions,
+                  ownerRepo,
+                  path: originalPath,
+                  ref
+                })
+              )
             : Promise.resolve<{ content: string; isBinary: boolean; tooLarge?: boolean }>({
                 content: '',
                 isBinary: false
