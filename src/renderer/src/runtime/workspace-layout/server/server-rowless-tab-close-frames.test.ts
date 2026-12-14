@@ -198,4 +198,28 @@ describe('closing a rowless tab on a frame-drawn server workspace', () => {
     expect(mocks.sessionCloses).toEqual([UNSTAGED])
     expect(mocks.localApplies).toEqual([])
   })
+
+  it.each([
+    ['a whole-commit diff', COMMIT],
+    ['a Git Graph tab', GRAPH]
+  ])(
+    'retires %s once the server answers its bulk close: a reopen record, its content released',
+    async (_name, rowless) => {
+      const { store } = await drawn()
+      const reopenIds = () =>
+        (store.getState().recentlyClosedEditorTabsByWorktree[WT] ?? []).map((e) => e.reopenId)
+      const openFileIds = () => store.getState().openFiles.map((file) => file.id)
+      expect(openFileIds()).toContain(rowless)
+      mocks.server!.answer = 'pending'
+      store.getState().closeUnifiedTabs([rowless, UNSTAGED])
+      await settle()
+      // Still waiting on the server: the tab is drawn, so nothing of it is retired yet.
+      expect(reopenIds()).not.toContain(rowless)
+      expect(openFileIds()).toContain(rowless)
+      mocks.server!.release()
+      await vi.waitFor(() => expect(reopenIds()).toContain(rowless))
+      expect(openFileIds()).not.toContain(rowless)
+      expect(reopenIds()).toContain(UNSTAGED)
+    }
+  )
 })
