@@ -70,22 +70,16 @@ export function handleTerminalFileLink(
   actionContext?: TerminalLinkActionContext | null,
   actionDestination?: string
 ): boolean {
-  const guardedDeps = { ...deps, guardWorktreeCreation: true }
+  const guarded = { ...deps, guardWorktreeCreation: true }
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
     openDetectedFilePath(filePath, line, column, {
-      ...guardedDeps,
+      ...guarded,
       openWithSystemDefault: Boolean(event?.shiftKey)
     })
     return true
   }
-  const actions = buildFileLinkActions(
-    filePath,
-    line,
-    column,
-    guardedDeps,
-    actionContext?.sourceOwner
-  )
+  const actions = buildFileLinkActions(filePath, line, column, guarded, actionContext?.sourceOwner)
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,

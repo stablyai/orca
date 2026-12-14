@@ -30,7 +30,7 @@ import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-o
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
-import { activateAndOpenLinkedFileInEditor } from './terminal-file-link-editor-open'
+import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
@@ -39,6 +39,7 @@ import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
   captureTerminalEditorCreationGeneration,
+  prepareTerminalEditorOpen,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   statConfinedFile,
@@ -53,8 +54,8 @@ export function openDetectedFilePath(
 ): void {
   const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
-  const capturedCreationGeneration = captureTerminalEditorCreationGeneration(deps)
-  if (capturedCreationGeneration === null) {
+  const creationGen = captureTerminalEditorCreationGeneration(deps)
+  if (creationGen === null) {
     return
   }
   let { worktreeId, worktreePath } = deps
@@ -275,11 +276,7 @@ export function openDetectedFilePath(
       return
     }
 
-    const {
-      worktreeId: targetWorktreeId,
-      executionHostId: targetExecutionHostId,
-      relativePath
-    } = resolveLinkedFileEditorTarget({
+    const target = resolveLinkedFileEditorTarget({
       filePath: mappedFilePath,
       worktreeId,
       worktreePath,
@@ -290,31 +287,43 @@ export function openDetectedFilePath(
       escapesWorktree: statResult.escapesWorktree
     })
 
-    activateAndOpenLinkedFileInEditor({
-      file: {
+    const scopeKept =
+      !explicitGroupRequest ||
+      isExplicitEditorScopeKept(linkIntent, target.worktreeId, target.executionHostId, clientLocal)
+    const prepared = prepareTerminalEditorOpen(
+      target,
+      creationGen,
+      isCurrentRequest,
+      scopeKept,
+      refuseExplicitNonEditorRoute
+    )
+    if (!prepared) {
+      return
+    }
+
+    const opened = openLinkedFileInEditor(
+      {
         filePath: mappedFilePath,
-        relativePath,
-        worktreeId: targetWorktreeId || '',
+        relativePath: target.relativePath,
+        worktreeId: target.worktreeId || '',
         runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
-        ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
+        ...(clientLocal && target.worktreeId === worktreeId ? { readOnly: true } : {}),
         ...hostGrant,
         // Retain SSH owner or restored absolute remote paths become indistinguishable from client-local external files.
-        ...(relativePath === filePath &&
+        ...(target.relativePath === filePath &&
         fileContext.target.kind === 'local' &&
         fileContext.connectionId
           ? { externalSshTargetId: fileContext.connectionId }
           : {})
       },
-      targetWorktreeId,
-      targetExecutionHostId,
-      clientLocal,
-      explicitGroupRequest,
       linkIntent,
-      position: { line, column },
-      capturedCreationGeneration,
+      { line, column },
       isCurrentRequest,
-      refuseExplicitNonEditorRoute
-    })
+      prepared.canSelect
+    )
+    if (opened === null) {
+      refuseExplicitNonEditorRoute()
+    }
   })()
 }

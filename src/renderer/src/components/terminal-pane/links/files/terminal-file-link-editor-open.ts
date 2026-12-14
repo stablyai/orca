@@ -1,10 +1,5 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { useAppStore } from '@/store/index'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import {
-  isWorktreeCreationGenerationCurrent,
-  rebaseWorktreeCreationGenerationAfterActivation
-} from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
@@ -52,7 +47,9 @@ export function openLinkedFileInEditor(
 ): EditorOpenResult | null {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
-  const isRevealCurrent = (): boolean => isCurrentRequest() && (canSelectOnSettle?.() ?? true)
+  const isRevealCurrent = canSelectOnSettle
+    ? () => isCurrentRequest() && canSelectOnSettle()
+    : isCurrentRequest
   // Why on shown: a layout-owner build draws a new view only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
     if (!shown || !isRevealCurrent()) {
@@ -93,73 +90,4 @@ export function openLinkedFileInEditor(
       reveal,
       canSelectOnSettle
     )
-}
-
-/** Guards creation staleness before refusal toast, workspace activation, and editor open. */
-export function activateAndOpenLinkedFileInEditor(args: {
-  file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>
-  targetWorktreeId: string
-  targetExecutionHostId: ExecutionHostId
-  clientLocal: boolean
-  explicitGroupRequest: boolean
-  linkIntent: EditorOpenLinkIntent | null
-  position: { line: number | null; column: number | null }
-  capturedCreationGeneration: number | undefined
-  isCurrentRequest: () => boolean
-  refuseExplicitNonEditorRoute: () => boolean
-}): void {
-  const { capturedCreationGeneration, isCurrentRequest, targetWorktreeId } = args
-  const isCreationCurrent = (gen: number | undefined): boolean =>
-    gen === undefined || isWorktreeCreationGenerationCurrent(gen)
-  if (!isCurrentRequest() || !isCreationCurrent(capturedCreationGeneration)) {
-    return
-  }
-  if (
-    args.explicitGroupRequest &&
-    !isExplicitEditorScopeKept(
-      args.linkIntent,
-      targetWorktreeId,
-      args.targetExecutionHostId,
-      args.clientLocal
-    )
-  ) {
-    // Why: refuse before activating the destination or touching editor state.
-    args.refuseExplicitNonEditorRoute()
-    return
-  }
-  let settlementGeneration = capturedCreationGeneration
-  if (targetWorktreeId) {
-    activateAndRevealWorkspace(targetWorktreeId, {
-      providesInitialSurface: true,
-      executionHostId: args.targetExecutionHostId
-    })
-    if (capturedCreationGeneration !== undefined) {
-      const rebased = rebaseWorktreeCreationGenerationAfterActivation(
-        capturedCreationGeneration,
-        targetWorktreeId,
-        isCurrentRequest
-      )
-      if (rebased === null) {
-        return
-      }
-      settlementGeneration = rebased
-    }
-  }
-  if (!isCurrentRequest() || !isCreationCurrent(settlementGeneration)) {
-    return
-  }
-  const canSelectOnSettle =
-    settlementGeneration !== undefined
-      ? () => isWorktreeCreationGenerationCurrent(settlementGeneration)
-      : undefined
-  const opened = openLinkedFileInEditor(
-    args.file,
-    args.linkIntent,
-    args.position,
-    isCurrentRequest,
-    canSelectOnSettle
-  )
-  if (opened === null) {
-    args.refuseExplicitNonEditorRoute()
-  }
 }

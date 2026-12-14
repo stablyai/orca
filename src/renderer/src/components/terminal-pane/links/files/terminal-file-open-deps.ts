@@ -1,6 +1,12 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { captureWorktreeCreationGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  captureWorktreeCreationGeneration,
+  isWorktreeCreationGenerationCurrent,
+  rebaseWorktreeCreationGenerationAfterActivation
+} from '@/lib/workspace/creation/worktree-creation-ownership-generation'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -120,16 +126,7 @@ export async function statConfinedFile(
 
 /** Undefined for unguarded/non-editor routes; null rejects captures made while creation is visible. */
 export function captureTerminalEditorCreationGeneration(
-  deps: Pick<
-    TerminalFileOpenDeps,
-    | 'openWithSystemDefault'
-    | 'downloadOnly'
-    | 'explicitDestination'
-    | 'browserDestination'
-    | 'openInSourceGroupSurface'
-    | 'guardWorktreeCreation'
-    | 'terminalCreationGeneration'
-  >
+  deps: TerminalFileOpenDeps
 ): number | null | undefined {
   if (
     deps.openWithSystemDefault === true ||
@@ -142,4 +139,47 @@ export function captureTerminalEditorCreationGeneration(
     return undefined
   }
   return deps.terminalCreationGeneration ?? captureWorktreeCreationGeneration()
+}
+
+const UNGUARDED_EDITOR_OPEN: { canSelect?: () => boolean } = {}
+
+/** Guards staleness before refusal toast/activation and rebases self-activated creating targets. */
+export function prepareTerminalEditorOpen(
+  target: { worktreeId: string; executionHostId: ExecutionHostId },
+  generation: number | undefined,
+  isCurrentRequest: () => boolean,
+  scopeKept: boolean,
+  refuseScope: () => boolean
+): { canSelect?: () => boolean } | null {
+  if (
+    !isCurrentRequest() ||
+    (generation !== undefined && !isWorktreeCreationGenerationCurrent(generation))
+  ) {
+    return null
+  }
+  if (!scopeKept) {
+    refuseScope()
+    return null
+  }
+  let settlementGen = generation
+  if (target.worktreeId) {
+    activateAndRevealWorkspace(target.worktreeId, {
+      providesInitialSurface: true,
+      executionHostId: target.executionHostId
+    })
+    if (generation !== undefined) {
+      const rebased = rebaseWorktreeCreationGenerationAfterActivation(
+        generation,
+        target.worktreeId,
+        isCurrentRequest
+      )
+      if (rebased === null) {
+        return null
+      }
+      settlementGen = rebased
+    }
+  }
+  return settlementGen !== undefined
+    ? { canSelect: () => isWorktreeCreationGenerationCurrent(settlementGen) }
+    : UNGUARDED_EDITOR_OPEN
 }
