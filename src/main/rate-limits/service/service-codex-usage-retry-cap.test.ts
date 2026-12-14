@@ -97,6 +97,29 @@ it('answers a held login without queueing behind a busy home lock', async () => 
   chatSpawn.resolve()
 })
 
+it('releases the home lock on cancellation while command lookup is still pending', async () => {
+  const codexHomePath = newHome()
+  const controller = new AbortController()
+  const started = Promise.withResolvers<void>()
+  const lookup = Promise.withResolvers<null>()
+  const reading = fetchCodexRateLimits({
+    codexHomePath,
+    signal: controller.signal,
+    resolveHostCommand: () => {
+      started.resolve()
+      return lookup.promise
+    }
+  })
+  await started.promise
+  const next = withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHomePath), async () => {
+    lookup.resolve(null)
+  })
+  controller.abort()
+
+  await next
+  expect((await reading).error).toBe('Rate-limit fetch aborted')
+})
+
 it('keeps polling through transport failures and recovers when the network returns', async () => {
   const home = newHome()
   const service = new RateLimitService()

@@ -4,7 +4,7 @@ import type { StructuredAgentCommand } from '../../../native-chat/agent-launch/s
 
 export type CodexHostCommandResolver = (
   signal?: AbortSignal
-) => Promise<StructuredAgentCommand | null>
+) => Promise<(StructuredAgentCommand & { env: Record<string, string> }) | null>
 
 export type CodexProbeOptions = {
   codexHomePath?: string | null

@@ -1,5 +1,7 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import {
   buildWslExecArgs,
@@ -17,7 +19,10 @@ import {
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
 import { getMainHttpClient } from '../../../network/http-client'
-import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
+import {
+  buildConfiguredProxyEnv,
+  PROXY_ENVIRONMENT_KEYS
+} from '../../../../shared/network/network-proxy'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -117,22 +122,49 @@ const WSL_RPC_TIMEOUT_MS = 25_000
 const RPC_INIT_TIMEOUT_MS = 30_000
 const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 
+type CodexAppServerProbeOptions = CodexProbeOptions & {
+  envOverride?: NodeJS.ProcessEnv
+  signal?: AbortSignal
+  rpcTimeoutMs: number
+}
+
+// The probe owns account selection and the proxy route, even for a custom wrapper.
+const PROBE_ENV_KEYS = new Set([
+  'HOME',
+  'USERPROFILE',
+  'CODEX_HOME',
+  'ORCA_CODEX_HOME',
+  ...PROXY_ENVIRONMENT_KEYS
+])
+
 async function hostCodexInvocation(
-  { resolveHostCommand, signal }: CodexRateLimitFetchOptions,
-  args: string[]
+  options: CodexAppServerProbeOptions,
+  args: string[],
+  signal: AbortSignal
 ) {
-  const override = await resolveHostCommand?.(signal)
-  return override
-    ? { command: override.command, args: [...override.prefixArgs, ...args] }
-    : { command: await resolveCodexCommandAsync({ signal }), args }
+  const override = await options.resolveHostCommand?.(signal)
+  const command = override?.command ?? (await resolveCodexCommandAsync({ signal }))
+  const base = options.envOverride ?? {
+    ...process.env,
+    ...buildConfiguredProxyEnv(options.networkProxySettings),
+    ...(options.codexHomePath ? { CODEX_HOME: options.codexHomePath } : {})
+  }
+  let env = base
+  if (override) {
+    const overlay = Object.entries(override.env).filter(
+      ([key]) => !PROBE_ENV_KEYS.has(process.platform === 'win32' ? key.toUpperCase() : key)
+    )
+    env = overlayEnvironmentVariables(base, Object.fromEntries(overlay), process.platform)
+  }
+  return {
+    command,
+    args: override ? [...override.prefixArgs, ...args] : args,
+    env: await withCliRuntimeOnPathAsync(command, env, { signal })
+  }
 }
 
 export async function runCodexAppServerProbe<T>(
-  options: CodexProbeOptions & {
-    envOverride?: NodeJS.ProcessEnv
-    signal?: AbortSignal
-    rpcTimeoutMs: number
-  },
+  options: CodexAppServerProbeOptions,
   run: (ctx: {
     child: CodexRpcRateLimitChild
     codexCommand: string
@@ -148,18 +180,12 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  const invocation = wslCodex ?? (await hostCodexInvocation(options, codexArgs))
+  const timeout = AbortSignal.timeout(options.rpcTimeoutMs)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  const invocation = wslCodex
+    ? { ...wslCodex, env: options.envOverride ?? processEnvWithoutCodexHome() }
+    : await waitForPromiseWithSignal(hostCodexInvocation(options, codexArgs, signal), signal)
   const codexCommand = wslCodex ? 'codex' : invocation.command
-  const env = await withCliRuntimeOnPathAsync(
-    codexCommand,
-    options.envOverride ?? {
-      ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
-      // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
-      ...(wslCodex ? {} : buildConfiguredProxyEnv(options.networkProxySettings)),
-      ...(codexHomePath && !wslCodex ? { CODEX_HOME: codexHomePath } : {})
-    },
-    { signal: options.signal }
-  )
   const runOnce = async (cwd: string | undefined) => {
     options.signal?.throwIfAborted()
     let spawnError: Error | null = null
@@ -167,7 +193,7 @@ export async function runCodexAppServerProbe<T>(
       program: invocation.command,
       args: invocation.args,
       cwd,
-      env
+      env: invocation.env
     })
     try {
       const result = await run({

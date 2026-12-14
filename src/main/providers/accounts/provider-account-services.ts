@@ -12,6 +12,7 @@ import { getInitialCodexRateLimitTarget } from '../../rate-limits/providers/code
 import { getInitialClaudeRateLimitTarget } from '../../rate-limits/providers/claude/claude-rate-limit-target'
 import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
 import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
+import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
@@ -124,7 +125,8 @@ export function createProviderAccountServices(
     }
     const { resolveStructuredAgentCommandAsync } =
       await import('../../native-chat/agent-launch/structured-agent-command-resolution')
-    return resolveStructuredAgentCommandAsync('codex', settings, { signal })
+    const command = await resolveStructuredAgentCommandAsync('codex', settings, { signal })
+    return { ...command, env: resolveTuiAgentLaunchEnv('codex', settings) }
   })
   rateLimits.setCodexFetchTarget(getInitialCodexRateLimitTarget(store.getSettings()))
   // Read credentials where Kimi’s CLI refreshes its token, including WSL (#12370).
