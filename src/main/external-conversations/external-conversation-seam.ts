@@ -8,6 +8,7 @@ import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
   chatTurnFacts,
+  runningTurnAnswerDeliveryId,
   watchChatNews
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
@@ -137,6 +138,11 @@ export class ExternalConversationSeam {
       (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
         this.deps.slackMirror?.()?.turnPosted(sessionId))
     )
+  }
+
+  /** The single connector delivery the chat's running turn answers, if any. */
+  turnAnswerDeliveryId(chats: ConversationChatHost | undefined, sessionId: string) {
+    return runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
   }
 
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link

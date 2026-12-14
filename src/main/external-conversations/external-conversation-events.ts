@@ -9,9 +9,9 @@ import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorActsFor,
+  ConnectorEvent,
   ConnectorFailure,
   ConnectorPrompt,
-  ConnectorTurnFor,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
@@ -72,13 +72,11 @@ export type ConversationEvent =
       links?: ConnectorWorkLink[]
       /** An Orca-typed turn whose owner's words posted to the Slack thread: its reply posts too. */
       mirror?: true
-      /** Whom a turn no delivery started acts for, so its final post counts as them on Slack. */
-      turnFor?: ConnectorTurnFor
       /** The thread's turn state only: its answer goes through the reply outbox. */
       stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
-    })
+    } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
   // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
   | (ConversationPane &
       NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })
