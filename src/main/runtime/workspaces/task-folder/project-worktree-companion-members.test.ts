@@ -38,7 +38,10 @@ afterEach(async () => {
 })
 
 describe('materializeCompanionMembersForWorktree', () => {
-  it('copies gitignored .worktreeinclude entries into companion checkouts', async () => {
+  it.each([
+    ['UTF-8', Buffer.from('.env\nnotes.txt\n')],
+    ['Windows PowerShell 5.1 UTF-16', Buffer.from('\uFEFF.env\r\nnotes.txt\r\n', 'utf16le')]
+  ])('copies gitignored entries of a %s .worktreeinclude', async (_encoding, includeFile) => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
     tempDirs.push(root)
     const apiPath = path.join(root, 'api')
@@ -46,9 +49,9 @@ describe('materializeCompanionMembersForWorktree', () => {
     await initRepo(apiPath, {})
     await initRepo(webPath, {
       '.env': 'FROM=web\n',
-      'notes.txt': 'not ignored\n',
-      '.worktreeinclude': '.env\nnotes.txt\n'
+      'notes.txt': 'not ignored\n'
     })
+    await fs.writeFile(path.join(webPath, '.worktreeinclude'), includeFile)
     const taskRoot = path.join(root, 'task')
     const anchorCheckout = path.join(taskRoot, 'api')
     git(apiPath, 'worktree', 'add', '-b', 'feat/env', anchorCheckout)
