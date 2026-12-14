@@ -7,7 +7,12 @@ import { selectActiveAgents, selectAgentsNeedingYou } from './agent-list-rows'
 
 const NOW = 1_000_000
 
-function entry(paneKey: string, status: AgentListStatus, childOf?: string): HomeAgentEntry {
+function entry(
+  paneKey: string,
+  status: AgentListStatus,
+  childOf?: string,
+  sortAt = NOW
+): HomeAgentEntry {
   const agent: RuntimeWorktreeAgentRow = {
     paneKey,
     parentPaneKey: childOf ?? null,
@@ -27,7 +32,7 @@ function entry(paneKey: string, status: AgentListStatus, childOf?: string): Home
       status,
       unread: false,
       clearable: false,
-      sortAt: NOW,
+      sortAt,
       title: paneKey,
       ...(childOf ? { childOf } : {})
     }
@@ -40,14 +45,16 @@ describe('buildAgentList Status grouping', () => {
     const agents = [
       entry('lead', 'waiting'),
       entry('worker-working', 'working', 'lead'),
-      entry('worker-done', 'done', 'lead'),
+      // Finished after the interrupted agent, so it leads Done.
+      entry('worker-done', 'done', 'lead', NOW + 1),
       entry('worker-blocked', 'blocked', 'lead'),
       entry('worker-failed', 'failed', 'lead'),
       entry('asks', 'permission'),
       entry('failed', 'failed'),
       entry('unconfirmed', 'unconfirmed'),
       entry('interrupted', 'interrupted'),
-      entry('working', 'monitoring')
+      entry('working', 'monitoring'),
+      entry('resting', 'idle')
     ]
     const input = {
       hosts: [{ id: 'host' }],
@@ -78,8 +85,8 @@ describe('buildAgentList Status grouping', () => {
       [
         'failed',
         [
-          ['worker-failed', 0],
           ['failed', 0],
+          ['worker-failed', 0],
           ['unconfirmed', 0]
         ]
       ],
@@ -93,10 +100,11 @@ describe('buildAgentList Status grouping', () => {
       [
         'done',
         [
-          ['interrupted', 0],
-          ['worker-done', 0]
+          ['worker-done', 0],
+          ['interrupted', 0]
         ]
-      ]
+      ],
+      ['idle', [['resting', 0]]]
     ])
 
     expect(selectAgentsNeedingYou(input).map((row) => row.key.slice('host:'.length))).toEqual([
@@ -111,5 +119,31 @@ describe('buildAgentList Status grouping', () => {
       'worker-working',
       'working'
     ])
+  })
+})
+
+describe('buildAgentList workspace grouping', () => {
+  it("keeps a relayed server's workspace apart from the desktop's own with the same worktree id", () => {
+    const own = entry('desk-pane', 'working')
+    const relayed = {
+      ...entry('server-pane', 'working'),
+      executionHost: { id: 'runtime:build-mac' as const, label: 'Build Mac' }
+    }
+    const { sections } = buildAgentList(
+      {
+        hosts: [{ id: 'host' }],
+        hostStates: { host: 'connected' as const },
+        worktreeInfo: {
+          host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: [own, relayed] }
+        },
+        now: NOW
+      },
+      { view: { ...DEFAULT_AGENT_LIST_VIEW, groupBy: 'workspace' }, hostFilter: null, query: '' }
+    )
+    const workspaces = sections.filter((section) => section.kind === 'workspace')
+    expect(workspaces.map((section) => section.rows.map((row) => row.entry.agent.paneKey))).toEqual(
+      expect.arrayContaining([['desk-pane'], ['server-pane']])
+    )
+    expect(workspaces).toHaveLength(2)
   })
 })

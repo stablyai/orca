@@ -34,7 +34,7 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
-import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { HOME_TABS } from './tabs/home-tabs'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
@@ -46,7 +46,7 @@ import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
-import { useHomeTabLink } from './tabs/use-home-tab-link'
+import { useHomeTabs } from './tabs/use-home-tabs'
 import { UsageWidgetSync } from './usage-widget/UsageWidgetSync'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -68,9 +68,7 @@ export function MobileHomeScreen() {
   const forceReconnectHost = useForceReconnect()
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
-  const [tab, setTab] = useState<HomeTabId>('feed')
-  // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
-  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
+  const { tab, visitedTabs, selectTab, usageRefresh } = useHomeTabs()
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
@@ -94,13 +92,6 @@ export function MobileHomeScreen() {
     data.sortedHosts,
     data.applyAgentActivity
   )
-
-  const selectTab = useCallback((next: HomeTabId) => {
-    setTab(next)
-    setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
-  }, [])
-
-  const usageLink = useHomeTabLink(data, selectTab)
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useFocusEffect(
@@ -185,7 +176,7 @@ export function MobileHomeScreen() {
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
-    (row: HomeBotRow) =>
+    (row: HomeBotRow, paneKey?: string) =>
       // A shared agent opens while its owner's computer is away: its page says so.
       row.kind === 'shared'
         ? router.push(
@@ -198,7 +189,7 @@ export function MobileHomeScreen() {
               })
             )
           : row.kind === 'bot'
-            ? openBotHome(row, row.bot)
+            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
@@ -285,12 +276,14 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
+                    hostCatalog={data.hostCatalog}
+                    hostCatalogLoaded={data.hostCatalogLoaded}
+                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
                     bottomInset={spacing.xl}
-                    refreshRequest={usageLink.refreshRequest}
-                    pairedHostIds={usageLink.pairedHostIds}
+                    refreshRequest={usageRefresh}
                     onOpenAccounts={openMobileAccounts}
                   />
                 ) : (
@@ -298,6 +291,9 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
+                    hostCatalog={data.hostCatalog}
+                    hostCatalogLoaded={data.hostCatalogLoaded}
+                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
                     onOpenAutomations={openAutomations}
@@ -343,7 +339,7 @@ export function MobileHomeScreen() {
                     actionTargetConnected && actionTargetPath
                       ? mobileConnectionPathLabel(actionTargetPath, t)
                       : null,
-                    hostEndpointLabel(actionTarget.endpoint)
+                    hostEndpointLabel(actionTarget.endpoint, t)
                   ]
                     .filter(Boolean)
                     .join(' · '),

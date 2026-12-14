@@ -284,12 +284,14 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   }
 
   const unsubscribeState = client.onStateChange((state) => {
-    send({ v: BRIDGE_PROTOCOL_VERSION, type: 'state', connection: snapshot(state) })
+    if (deliverable()) {
+      send({ v: BRIDGE_PROTOCOL_VERSION, type: 'state', connection: snapshot(state) })
+    }
   })
   // A relay dial can start or fail without a state change; the page labels the dial from these.
   const unsubscribeConnectionPath =
     client.onConnectionPathChange?.(() => {
-      if (pageReaders.connectionPathFrames) {
+      if (pageReaders.connectionPathFrames && deliverable()) {
         send({ v: BRIDGE_PROTOCOL_VERSION, type: 'connectionPath', connection: snapshot() })
       }
     }) ?? (() => {})

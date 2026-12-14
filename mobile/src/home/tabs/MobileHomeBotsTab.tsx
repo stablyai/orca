@@ -32,11 +32,7 @@ import {
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
@@ -49,7 +45,7 @@ export function MobileHomeBotsTab(props: {
   onBarHeightChange: (height: number) => void
   /** Absent when no connected computer takes a new bot. */
   onNewBot?: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -141,7 +137,6 @@ export function MobileHomeBotsTab(props: {
       {newGroup.sheets}
     </>
   )
-  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
   const requests = useSharedAgentRequests(hostIds)
   const listed = requests.length > 0
@@ -163,18 +158,12 @@ export function MobileHomeBotsTab(props: {
     }
   }, [searchable, onBarHeight])
   if (!data.hostCatalogLoaded) {
-    return (
-      <>
-        {header}
-        {pageTitle}
-      </>
-    )
+    return header
   }
   if (data.hostCatalog.length === 0) {
     return (
       <>
         {header}
-        {pageTitle}
         <MobileHomeTabEmpty
           icon={Bot}
           title={t('home.bots.noBotsTitle', 'No bots yet')}
@@ -196,23 +185,16 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <>
-          {pageTitle}
-          <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
-        </>
+        <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
-        <>
-          {pageTitle}
-          <HostUpdateNotice
-            variant="screen"
-            feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
-            {...homeBotsUpdateTarget(notice.entries[0])}
-            bottomInset={props.bottomInset}
-          />
-        </>
+        <HostUpdateNotice
+          variant="screen"
+          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
+          {...homeBotsUpdateTarget(notice.entries[0])}
+          bottomInset={props.bottomInset}
+        />
       ) : notice.kind === 'update' ? (
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
-          {pageTitle}
           <View style={styles.content}>
             <HomeBotsUpdateRows entries={notice.entries} />
           </View>
@@ -224,7 +206,6 @@ export function MobileHomeBotsTab(props: {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          {pageTitle}
           <View style={styles.content}>
             <MobileSharedAgentRequestRows requests={requests} />
             {shown.length === 0 && narrowed ? (

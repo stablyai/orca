@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { botToolAppsOf } from '../../shared/bots/bot-connector-entries'
 import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-draft'
@@ -292,6 +292,24 @@ describe('saving a tool', () => {
         url: 'https://old.test/mcp',
         headers: { authorization: 'old' }
       })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'counts a removal whose saved values fail to drop after the file is written',
+    async () => {
+      const folder = tempDir('bot-tools-file-')
+      await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
+      const epoch = botToolsEpoch(folder)
+      const store = dirname(botToolCredentialsPath(folder))
+      chmodSync(store, 0o500)
+      try {
+        await expect(changeBotToolServers(folder, () => [])).rejects.toThrow()
+      } finally {
+        chmodSync(store, 0o700)
+      }
+      expect(await readBotToolServers(folder)).toEqual([])
+      expect(botToolsEpoch(folder)).toBe(epoch + 1)
     }
   )
 })

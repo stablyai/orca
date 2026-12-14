@@ -30,6 +30,12 @@ export const JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX = `CREATE INDEX IF NOT EXIS
   ON journal_submission_attempts(session_id, epoch, ${SEND_EFFECTIVE_FENCE_SQL})
   WHERE dispatch_state='accepted' AND accepted_sequence IS NOT NULL;`
 
+/** Handed-over unsettled sends, indexed so Claude acquisition never scans legacy unknown rows. */
+export const SEND_HANDED_OVER_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.handedOverAt') END)`
+export const JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_unsettled_handed_over
+  ON journal_submission_attempts(session_id, epoch, ordinal, message_id)
+  WHERE current=1 AND dispatch_state IN ('pending','unknown') AND ${SEND_HANDED_OVER_SQL} IS NOT NULL;`
+
 export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
   ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;`
 
@@ -50,6 +56,7 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
 ${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
 ${JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX}
+${JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX}
 ${JOURNAL_QUEUE_CONSUMED_AS_INDEX}
 ${JOURNAL_PRODUCER_ORDINAL_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status

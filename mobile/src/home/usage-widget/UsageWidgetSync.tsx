@@ -5,7 +5,7 @@ export type UsageWidgetSyncProps = {
   data: {
     sortedHostCatalog: readonly { id: string; name: string }[]
     /** True once the desktop list was actually read; a failed read must not look like no desktops. */
-    hostCatalogRead: boolean
+    hostCatalogAuthoritative: boolean
     accountsByHost: Readonly<Record<string, AccountsSnapshot>>
   }
 }

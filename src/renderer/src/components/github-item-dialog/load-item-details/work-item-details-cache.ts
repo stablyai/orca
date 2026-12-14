@@ -22,6 +22,7 @@ export type WorkItemDetailsCacheEntry = {
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string
+  errorCode?: 'unavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
@@ -173,7 +174,8 @@ export function patchCachedPRFileViewedState(
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, files: nextFiles },
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
   return previousState
 }
@@ -187,7 +189,8 @@ export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): 
     ...prev,
     details: { ...prev.details, checks },
     fetchedAt: Date.now(),
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -206,7 +209,8 @@ export function patchCachedPRReviewRequests(
       item: { ...prev.details.item, reviewRequests }
     },
     fetchedAt: Date.now(),
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -238,7 +242,8 @@ export function patchCachedWorkItemBody(
     fetchedAt: Date.now(),
     pending: supersedesRead ? undefined : prev.pending,
     rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -279,6 +284,7 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
     ...previous,
     fetchedAt: 0,
     error: undefined,
+    errorCode: undefined,
     details: details
       ? {
           ...details,

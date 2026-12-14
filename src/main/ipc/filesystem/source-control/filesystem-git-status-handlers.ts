@@ -30,7 +30,7 @@ import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
@@ -92,6 +92,7 @@ export async function registerFilesystemGitStatusHandlers(
         const wakeDistros = args.wakeWslDistro
           ? await wslWakeDistrosForWorktree(store, args.worktreePath)
           : []
+        const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
           // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
           await assertWslUncPathRunning(args.worktreePath)
@@ -100,7 +101,7 @@ export async function registerFilesystemGitStatusHandlers(
           const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
           const gitOptions = getLocalGitOptionsForRepo(store, repo)
           await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-          const sharedLinkPaths = repo ? getWorktreeSharedLinkPaths(repo) : []
+          const sharedLinkPaths = repo ? await getWorktreeSharedLinkPathsAsync(repo) : []
           return getStatus(worktreePath, {
             ...options,
             ...gitOptions,
@@ -108,7 +109,7 @@ export async function registerFilesystemGitStatusHandlers(
           })
         })
         for (const distro of wakeDistros) {
-          noteWslDistroWokenForPath(args.worktreePath, distro)
+          noteWslDistroWokenForPath(args.worktreePath, distro, actStartedAt)
         }
         return status
       } catch (error) {

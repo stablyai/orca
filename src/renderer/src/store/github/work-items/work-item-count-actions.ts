@@ -5,7 +5,7 @@ import type { GitHubSlice } from '../github-slice-contract'
 import { getWorkItemCountedTotalPages } from '../../../../../shared/work-items/work-item-pagination'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
-import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
+import { workItemsCacheKey } from '../cache/cache-identity'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   inflightWorkItemsRequests,
@@ -16,7 +16,8 @@ import {
   getGitHubWorkItemRequestContext,
   findGitHubWorkItemRepo,
   getGitHubWorkItemSourceCacheScope,
-  getGitHubSourceTarget
+  getGitHubSourceTarget,
+  getWorkItemsInflightKey
 } from './work-item-routing'
 
 export const createWorkItemCountActions = (
@@ -63,7 +64,12 @@ export const createWorkItemCountActions = (
               : undefined,
           attempt.repo && githubTaskBinding(attempt.repo)
         )
-        const inflightKey = `${workItemsInflightRequestKey(cacheKey, requestContext.target)}::${attempt.binding ? requestState.githubTaskCache.bindingIdentity(attempt.binding) : ''}`
+        const inflightKey = getWorkItemsInflightKey(
+          requestState,
+          cacheKey,
+          requestContext.target,
+          attempt
+        )
         const discovery = () => inflightWorkItemsRequests.get(inflightKey)?.promise
         let count: number
         await acquireWorkItemSlot()

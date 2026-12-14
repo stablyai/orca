@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { TuiAgent } from '../catalog/tui-agent'
 import {
   agentInstallOfferCandidates,
+  agentPickerOpeningAgent,
   isAgentMenuZeroReady,
   listAgentMenuRows,
   listAgentPickerEntries,
@@ -35,9 +36,18 @@ it('lists only agents the host can launch until a search names another', () => {
   expect(listed(entries, '')).toEqual(['Claude', 'Codex'])
   expect(listed(entries, 'cli')).toEqual(['Cline'])
   // `kept` stays only when it has a launchable surface; an unlaunchable default is dropped.
-  expect(listed(entries, ' ', 'cline')).toEqual(['Claude', 'Codex', 'Cline'])
-  expect(listed(entries, ' ', 'grok')).toEqual(['Claude', 'Codex'])
+  expect(listed(entries, ' ', ['cline'])).toEqual(['Claude', 'Codex', 'Cline'])
+  expect(listed(entries, ' ', ['grok'])).toEqual(['Claude', 'Codex'])
   expect(listed(notInstalled, '')).toEqual(['Cline', 'Grok'])
+  // Every kept agent stays, as the pane shown and the agent running.
+  expect(listed(entries, '', ['claude', 'cline'])).toEqual(['Claude', 'Codex', 'Cline'])
+
+  // A ready form agent opens first; an unready one yields to `kept`, then to the first ready agent.
+  expect(agentPickerOpeningAgent(entries, 'codex', 'cline')).toBe('codex')
+  expect(agentPickerOpeningAgent(entries, 'grok', 'cline')).toBe('cline')
+  expect(agentPickerOpeningAgent(entries, 'grok')).toBe('claude')
+  expect(agentPickerOpeningAgent(notInstalled, 'grok')).toBe('grok')
+  expect(agentPickerOpeningAgent([], 'grok')).toBe('grok')
 })
 
 it('detects 0-ready settled menus and filters disabled install offer candidates', () => {

@@ -8,6 +8,7 @@ import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selecti
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home/runtime-home-service-types'
+import { claudeConfigFolderKey } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
@@ -20,25 +21,6 @@ export type InactiveCodexAccountInfo = {
   /** May be async: a WSL home is checked before a preview reads it. */
   resolveHome: () => InactiveCodexHome | Promise<InactiveCodexHome>
 }
-
-export type SwitchAccountCheckResult =
-  | { kind: 'ok'; reading: ProviderRateLimits }
-  | { kind: 'rejected'; signedOutAt: number }
-  | { kind: 'unchecked' }
-  | { kind: 'skipped' }
-
-export type SwitchAccountCheckEntry =
-  | {
-      status: 'in-flight'
-      lastAuthenticatedAt: number
-      promise: Promise<SwitchAccountCheckResult>
-    }
-  | {
-      status: 'settled'
-      lastAuthenticatedAt: number
-      result: SwitchAccountCheckResult
-      settledAt: number
-    }
 
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
@@ -185,7 +167,9 @@ export function toErrorMessage(error: unknown): string {
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
-  const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-  return trimmed || null
+  const trimmed = dir?.trim()
+  if (!trimmed) {
+    return null
+  }
+  return claudeConfigFolderKey(trimmed) || null
 }
