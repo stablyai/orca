@@ -33,7 +33,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`statusBar.update`](#statusbarupdate) | none | worker | no | 1.2 | Changes one of the plugin's `contributes.statusBarItems` (named by `id`): fields given replace their current value, `visible: false` hides it. Desktop app only; lasts until Orca restarts, and is hidden while the plugin is disabled. A plugin with `main` and status bar items has its worker started when it is enabled and kept running while it stays enabled, so a worker can poll and update its items without an event or a hook. |
 | [`appearance.read`](#appearanceread) | `appearance:write` | worker | no | 1.4 | Reads the current desktop appearance revision for a conditional update. |
 | [`appearance.apply`](#appearanceapply) | `appearance:write` | worker | yes | 1.4 | Publishes owned app/editor and terminal colors and selects them in the desktop. Returns publication, not renderer acknowledgement. |
-| [`appearance.selectTheme`](#appearanceselecttheme) | `appearance:select` | worker | yes | 1.11 | Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Returns selection, not renderer acknowledgement. |
+| [`appearance.selectTheme`](#appearanceselecttheme) | `appearance:select` | worker | yes | 1.11 | Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Both IDs use `plugin:<publisher>.<plugin-id>/<theme-id>`; for example, contribution `dusk` in `acme.widgets` is `plugin:acme.widgets/dusk`. Returns selection, not renderer acknowledgement. |
 | [`workspace.list`](#workspacelist) | `workspace:read` | worker | no | 1.3 | Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. |
 | [`project.list`](#projectlist) | `workspace:read` | worker | no | 1.7 | Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. |
 | [`workspace.open`](#workspaceopen) | `workspace:write` | worker | yes | 1.3 | Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app. |
@@ -226,7 +226,7 @@ Publishes owned app/editor and terminal colors and selects them in the desktop. 
 
 ### `appearance.selectTheme`
 
-Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Returns selection, not renderer acknowledgement.
+Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Both IDs use `plugin:<publisher>.<plugin-id>/<theme-id>`; for example, contribution `dusk` in `acme.widgets` is `plugin:acme.widgets/dusk`. Returns selection, not renderer acknowledgement.
 
 ```ts
 (params: { appThemeId: string; terminalThemeId?: string }) => { revision: string; appThemeId: string; terminalThemeId: string | null; mode: "dark" | "light"; delivery: "selected" }

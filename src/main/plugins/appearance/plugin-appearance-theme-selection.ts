@@ -7,19 +7,22 @@ import { TERMINAL_COLOR_OVERRIDES_SETTING } from '../../../shared/terminal-theme
 import { withTerminalPluginPalettes } from '../../../shared/terminal-themes/terminal-plugin-palettes'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
+/** `list` includes runtime overlays; a static entry absent from it is shadowed. */
+type ThemeRegistry<T> = { staticList(): readonly T[]; list(): readonly T[] }
+
 export type PluginInstalledThemes = {
-  app: readonly PluginThemeRegistration[]
-  terminal: readonly PluginTerminalThemeRegistration[]
+  app: ThemeRegistry<PluginThemeRegistration>
+  terminal: ThemeRegistry<PluginTerminalThemeRegistration>
   approved: (pluginKey: string) => boolean
 }
 
 function find<T extends { id: string; pluginKey: string }>(
-  entries: readonly T[],
+  registry: ThemeRegistry<T>,
   id: string,
   approved: (pluginKey: string) => boolean
 ): T {
-  const entry = entries.find((candidate) => candidate.id === id)
-  if (!entry || !approved(entry.pluginKey)) {
+  const entry = registry.staticList().find((candidate) => candidate.id === id)
+  if (!entry || !registry.list().includes(entry) || !approved(entry.pluginKey)) {
     throw new PluginHostCallError('invalid_params', 'installed theme not found')
   }
   return entry
@@ -55,7 +58,7 @@ export function preparePluginThemeSelection(
   return {
     mode: app.base,
     settings: input.terminalThemeId
-      ? withTerminalPluginPalettes(settings, update, themes.terminal)
+      ? withTerminalPluginPalettes(settings, update, themes.terminal.staticList())
       : update
   }
 }

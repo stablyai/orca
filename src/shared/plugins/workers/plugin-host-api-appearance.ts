@@ -54,7 +54,7 @@ export const PLUGIN_APPEARANCE_API = {
   }),
   'appearance.selectTheme': spec({
     summary:
-      'Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Returns selection, not renderer acknowledgement.',
+      'Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Both IDs use `plugin:<publisher>.<plugin-id>/<theme-id>`; for example, contribution `dusk` in `acme.widgets` is `plugin:acme.widgets/dusk`. Returns selection, not renderer acknowledgement.',
     since: 11,
     scope: 'desktop',
     capability: 'appearance:select',

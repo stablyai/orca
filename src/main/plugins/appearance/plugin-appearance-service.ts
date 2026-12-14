@@ -317,9 +317,9 @@ export function createPluginAppearanceService(
       const service = plugins()
       return service
         ? {
-            app: service.contentPacks.themes.staticList(),
-            terminal: service.contentPacks.terminalThemes.staticList(),
-            approved: (key) => service.findApprovedPlugin(key, true) !== null
+            app: service.contentPacks.themes,
+            terminal: service.contentPacks.terminalThemes,
+            approved: (key) => service.findApprovedPlugin(key) !== null
           }
         : null
     }

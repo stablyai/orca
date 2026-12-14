@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { PluginService } from '../plugin-service'
 import { installTestPlugin } from '../plugin-service.test-fixture'
@@ -27,27 +27,44 @@ it(
           { 'worker.mjs': 'export default function () {}' }
         )
       const colors = await worker('colors', 'appearance:write')
-      const pack = await installTestPlugin(
-        root,
-        {
-          id: 'pack',
-          contributes: {
-            themes: [{ id: 'night', title: 'Night', path: 'night.json' }],
-            terminalThemes: [{ id: 'night', title: 'Night', path: 'terminal.json' }]
+      const app = JSON.stringify({
+        base: 'dark',
+        tokens: { '--background': '#101218', '--foreground': '#eeeeee' }
+      })
+      const terminal = JSON.stringify({
+        schemaVersion: 1,
+        mode: 'dark',
+        terminal: { background: '#101218', foreground: '#eeeeee', red: '#ff7777' }
+      })
+      const installPack = (version: string) =>
+        installTestPlugin(
+          root,
+          {
+            id: 'pack',
+            version,
+            manifestVersion: 2,
+            execution: 'trusted-worker',
+            main: 'worker.mjs',
+            engines: { orca: '>=1.4.311' },
+            capabilities: [{ kind: 'appearance:write' }],
+            contributes: {
+              themes: [
+                { id: 'night', title: 'Night', path: 'night.json' },
+                { id: 'runtime-dark', title: 'Other Night', path: 'night.json' }
+              ],
+              terminalThemes: [
+                { id: 'night', title: 'Night', path: 'terminal.json' },
+                { id: 'runtime-dark', title: 'Other Night', path: 'terminal.json' }
+              ]
+            }
+          },
+          {
+            'worker.mjs': 'export default function () {}',
+            'night.json': app,
+            'terminal.json': terminal
           }
-        },
-        {
-          'night.json': JSON.stringify({
-            base: 'dark',
-            tokens: { '--background': '#101218', '--foreground': '#eeeeee' }
-          }),
-          'terminal.json': JSON.stringify({
-            schemaVersion: 1,
-            mode: 'dark',
-            terminal: { background: '#101218', foreground: '#eeeeee', red: '#ff7777' }
-          })
-        }
-      )
+        )
+      const pack = await installPack('1.0.0')
       const consents = {
         [colors.pluginKey]: colors.consentFingerprint,
         [pack.pluginKey]: pack.consentFingerprint
@@ -120,6 +137,64 @@ it(
         await service.executeHostCall(selector.pluginKey, 'appearance.selectTheme', input, 'worker')
       ).toMatchObject({ ok: false, code: 'invalid_params' })
       expect(settings).toBe(selected)
+      disabled = []
+
+      const updated = await installPack('1.0.1')
+      consents[pack.pluginKey] = updated.consentFingerprint
+      const started = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const reconcile = service.contentPacks.reconcile.bind(service.contentPacks)
+      vi.spyOn(service.contentPacks, 'reconcile').mockImplementationOnce(async (...args) => {
+        started.resolve()
+        await resume.promise
+        await reconcile(...args)
+      })
+      const refresh = service.refresh()
+      try {
+        await Promise.race([started.promise, refresh])
+        expect
+          .soft(
+            await service.executeHostCall(
+              selector.pluginKey,
+              'appearance.selectTheme',
+              input,
+              'worker'
+            )
+          )
+          .toMatchObject({ ok: false, code: 'invalid_params' })
+        expect.soft(settings).toBe(selected)
+      } finally {
+        resume.resolve()
+        await refresh
+      }
+      expect(
+        await service.executeHostCall(selector.pluginKey, 'appearance.selectTheme', input, 'worker')
+      ).toMatchObject({ ok: true })
+
+      const runtimeId = 'plugin:samples.pack/runtime-dark'
+      const select = (params: typeof input) =>
+        service!.executeHostCall(selector.pluginKey, 'appearance.selectTheme', params, 'worker')
+      expect(await select({ appThemeId: runtimeId, terminalThemeId: runtimeId })).toMatchObject({
+        ok: true
+      })
+      expect(
+        await service.executeHostCall(
+          pack.pluginKey,
+          'appearance.apply',
+          { expectedRevision: appearance.read().revision, app, terminal },
+          'worker'
+        )
+      ).toMatchObject({ ok: true, value: { themeId: runtimeId } })
+      const runtimeSettings = settings
+      expect.soft(await select({ ...input, appThemeId: runtimeId })).toMatchObject({
+        ok: false,
+        code: 'invalid_params'
+      })
+      expect.soft(await select({ ...input, terminalThemeId: runtimeId })).toMatchObject({
+        ok: false,
+        code: 'invalid_params'
+      })
+      expect(settings).toBe(runtimeSettings)
     } finally {
       await service?.dispose()
       await rm(root, { recursive: true, force: true })

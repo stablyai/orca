@@ -160,7 +160,7 @@ declare module 'orca/host' {
       result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
       surfaces: "worker"
     }
-    /** Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Returns selection, not renderer acknowledgement. Since host API 1.11. */
+    /** Selects an approved plugin’s installed app theme and its background, plus an optional terminal theme. Switches to the app theme’s light or dark mode. Both IDs use `plugin:<publisher>.<plugin-id>/<theme-id>`; for example, contribution `dusk` in `acme.widgets` is `plugin:acme.widgets/dusk`. Returns selection, not renderer acknowledgement. Since host API 1.11. */
     "appearance.selectTheme": {
       params: { appThemeId: string; terminalThemeId?: string }
       result: { revision: string; appThemeId: string; terminalThemeId: string | null; mode: "dark" | "light"; delivery: "selected" }
