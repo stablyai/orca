@@ -30,6 +30,7 @@ import {
 type Props = {
   preview: MobileFilePreviewResult
   client?: MobileFilePreviewRpcSender | null
+  /** Whether the host link is up; a load cut off by a drop starts again when it returns. */
   connected: boolean
   worktreeId?: string
   relativePath: string
@@ -88,6 +89,7 @@ export function MobileFilePreviewBody({
       <MobileFileMediaPreview
         media={preview.media}
         client={activeClient}
+        connected={options.connected}
         title={options.title}
         refreshTerminalArtifactSource={
           activeClient

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
 import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -10,6 +10,7 @@ import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-
 import { loadMarkdownPreviewImage } from './mobile-markdown-image-source'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useHeldWhile } from '../../hooks/use-held-while'
 
 type Props = {
   client: MobileFilePreviewRpcSender | null
@@ -34,16 +35,8 @@ export function MobileMarkdownPreviewImage({
   const [attempt, setAttempt] = useState(0)
   const [aspectRatio, setAspectRatio] = useState(16 / 9)
   const [expanded, setExpanded] = useState(false)
-  const loadedUri = load.uri
-  const wasConnected = useRef(connected)
-  // The document stays across a reconnect, so an image the drop cut off reads again by itself.
-  useEffect(() => {
-    if (connected && !wasConnected.current && !loadedUri) {
-      setLoad({})
-      setAttempt((value) => value + 1)
-    }
-    wasConnected.current = connected
-  }, [connected, loadedUri])
+  // A loaded image is kept through a dropped link; one the drop cut off reads again with it.
+  const loadConnected = useHeldWhile(connected, load.uri !== undefined)
   useEffect(() => {
     let cancelled = false
     void loadMarkdownPreviewImage(client, worktreeId, documentPath, href).then(
@@ -75,7 +68,7 @@ export function MobileMarkdownPreviewImage({
     return () => {
       cancelled = true
     }
-  }, [client, worktreeId, documentPath, href, attempt])
+  }, [client, worktreeId, documentPath, href, attempt, loadConnected])
 
   return (
     <View style={styles.frame}>

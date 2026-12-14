@@ -9,8 +9,8 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
-import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
+import { useMobileFilePreviewAutoLoad } from './preview/use-mobile-file-preview-auto-load'
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
 import { NavBar } from '../components/nav-bar/NavBar'
@@ -255,8 +255,17 @@ function MobileFilePreviewDocument({ route }: Props) {
     setSaveError
   ])
 
-  const drafts = { draftContentRef, savedContentRef, saveError }
-  useMobileFilePreviewLoad(route, preview, loadPreview, previewLoadRevisionRef, drafts)
+  const hasUnsavedDraft = hasUnsavedMobileFilePreviewDraft({
+    draftSourceKey: draftSourceKeyRef.current,
+    previewSourceKey,
+    draftContent,
+    savedContent
+  })
+  useMobileFilePreviewAutoLoad(
+    loadPreview,
+    (preview.status === 'ready' || preview.status === 'empty') && !hasUnsavedDraft && !saveError,
+    previewLoadRevisionRef
+  )
 
   const retry = useMobileFilePreviewRetry(previewParams?.hostId, preview, connState, loadPreview)
 
@@ -275,12 +284,6 @@ function MobileFilePreviewDocument({ route }: Props) {
   const { message: toast, showToast } = useTransientToast()
   const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
   const canSave = editing && draftLoaded && draftContent !== savedContent
-  const hasUnsavedDraft = hasUnsavedMobileFilePreviewDraft({
-    draftSourceKey: draftSourceKeyRef.current,
-    previewSourceKey,
-    draftContent,
-    savedContent
-  })
 
   // Unmount retires pending saves; a refused back keeps the document and its save alive.
   const leave = useCallback(() => router.back(), [router])

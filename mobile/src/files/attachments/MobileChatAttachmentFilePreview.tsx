@@ -12,6 +12,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { useHeldWhile } from '../../hooks/use-held-while'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
@@ -97,7 +98,7 @@ function MobileChatAttachmentFilePreview({
   const viewable = kind === 'image' || kind === 'audio' || kind === 'video'
   const connectedAt = client?.getLastConnectedAt()
   const generation = client?.getGeneration?.()
-  const read = useMemo(
+  const liveRead = useMemo(
     () =>
       recomputeOn([connectedAt, generation, clientState], () =>
         createMobileChatAttachmentReader(client)
@@ -108,13 +109,15 @@ function MobileChatAttachmentFilePreview({
   const [fullDownloadPath, setFullDownloadPath] = useState<string | null>(null)
   const fallbackSeedRef = useRef<{
     path: string
-    read: typeof read
+    read: typeof liveRead
     size: number
     snapshot: string
     firstBytes: Uint8Array
   } | null>(null)
   const forceFullDownload = fullDownloadPath === path
   const [state, setState] = useState<State>({ status: 'loading', bytes: 0, total: 0 })
+  // Each connection gets a new reader; a loaded attachment keeps its bytes instead of reading again.
+  const read = useHeldWhile(liveRead, state.status === 'ready')
   useEffect(() => {
     if (!viewable) {
       return

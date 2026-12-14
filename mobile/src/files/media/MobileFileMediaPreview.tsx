@@ -40,6 +40,7 @@ import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useHeldWhile } from '../../hooks/use-held-while'
 
 const MOBILE_LARGE_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 
@@ -53,6 +54,8 @@ type State =
 type Props = {
   media: MobileFileMedia
   client: MobileFilePreviewRpcSender | null
+  /** Omitted where the caller reloads the preview itself when the link returns. */
+  connected?: boolean
   title: string
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
@@ -75,7 +78,13 @@ export function MobileFileMediaPreview(props: Props) {
   return <MediaDownload key={key} {...props} />
 }
 
-function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: Props) {
+function MediaDownload({
+  media,
+  client,
+  connected = true,
+  title,
+  refreshTerminalArtifactSource
+}: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -100,6 +109,11 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
     chunk0: Uint8Array
   } | null>(null)
   const forceFullDownload = fullDownloadKey === mediaKey
+  // A finished download is kept through a dropped link; an unfinished one starts again with it.
+  const loadConnected = useHeldWhile(
+    connected,
+    'uri' in state || 'stream' in state || 'hostOutdated' in state
+  )
   useEffect(() => {
     const controller = new AbortController()
     let sink: MobileMediaSink | null = null
@@ -270,7 +284,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
       activeStream?.dispose()
       sink?.dispose()
     }
-  }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt])
+  }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt, loadConnected])
   if (!client) {
     return (
       <View style={styles.state}>

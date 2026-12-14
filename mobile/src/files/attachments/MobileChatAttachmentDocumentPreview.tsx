@@ -21,6 +21,7 @@ import { connectionRetryAction } from '../../transport/connection/connection-ret
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { useHeldWhile } from '../../hooks/use-held-while'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
@@ -112,7 +113,7 @@ export function MobileChatAttachmentDocumentPreview({
   )
   const connectedAt = client?.getLastConnectedAt()
   const generation = client?.getGeneration?.()
-  const read = useMemo(
+  const liveRead = useMemo(
     () =>
       recomputeOn([connectedAt, generation, clientState], () =>
         createMobileChatAttachmentReader(client)
@@ -124,9 +125,12 @@ export function MobileChatAttachmentDocumentPreview({
   const [mode, setMode] = useState<MobilePreviewMode>('preview')
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<State>({ status: 'loading' })
+  // A loaded attachment stays through a dropped link instead of being read again on reconnect.
+  const read = useHeldWhile(liveRead, state.status === 'ready')
+  const loadState = useHeldWhile(clientState, state.status === 'ready')
 
   useEffect(() => {
-    if (!client || clientState !== 'connected') {
+    if (!client || loadState !== 'connected') {
       setState({ status: 'waiting' })
       return
     }
@@ -144,7 +148,7 @@ export function MobileChatAttachmentDocumentPreview({
     return () => {
       controller.abort()
     }
-  }, [attempt, client, clientState, path, read])
+  }, [attempt, client, loadState, path, read])
 
   const linkParams = useMemo<MobileFilePreviewRouteParams>(
     () => ({ ...params, ...(executionHost ? { executionHost } : {}) }),
@@ -229,7 +233,7 @@ export function MobileChatAttachmentDocumentPreview({
       <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
     )
   } else if (state.truncated && (kind === 'html' || mode === 'source')) {
-    body = <ChatAttachmentPagedSource path={path} read={read} hostId={params.hostId} />
+    body = <ChatAttachmentPagedSource path={path} read={liveRead} hostId={params.hostId} />
   } else if (kind === 'html' || mode === 'source') {
     const renderSource = () => (
       <MobileFilePreviewSourceText
