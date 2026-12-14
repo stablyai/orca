@@ -239,12 +239,12 @@ export class RpcDispatcher {
     if (compatibility.handled) {
       return compatibility.result
     }
-    const compatibleParams = compatibility.params ?? params
+    let effectiveParams = compatibility.params ?? params
     // Before this Orca's receipts: the server that owns the worker keeps the receipt, under the caller's scoped key.
     const remote = await this.orchestrationRouting.routeRemoteOwned(
       method,
       request,
-      compatibleParams,
+      effectiveParams,
       context
     )
     if (remote.handled) {
@@ -258,9 +258,10 @@ export class RpcDispatcher {
       return remote.result
     }
     // A start placed by selector runs here with the host placement chose.
-    const effectiveParams = remote.params ?? compatibleParams
-    const result = await this.orchestrationRouting
-      .runWithMutationReceipt(
+    effectiveParams = remote.params ?? effectiveParams
+    let result: unknown
+    try {
+      result = await this.orchestrationRouting.runWithMutationReceipt(
         request,
         effectiveParams,
         context,
@@ -300,8 +301,12 @@ export class RpcDispatcher {
         }
       )
       // A placed start links its recorded needs to the Dispatch and returns with its reasons.
-      .then((answer) => (remote.settled ? remote.settled(answer) : answer))
-      .finally(() => remote.release?.())
+      if (remote.settled) {
+        result = await remote.settled(result)
+      }
+    } finally {
+      remote.release?.()
+    }
     if (request.method.startsWith('orchestration.')) {
       queueMicrotask(() => {
         void runtime.refreshAgentSenderAssociations?.().catch((error) => {
