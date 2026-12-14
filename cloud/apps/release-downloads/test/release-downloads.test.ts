@@ -123,7 +123,16 @@ describe('reading', () => {
     const html = await (await call('GET', '/downloads/', { token: null })).text()
     expect(html).toContain('href="/downloads/v1.0.1/topo-macos-arm64.dmg"')
     expect(html).toContain('href="/downloads/v1.0.0/topo-windows-setup.exe"')
-    expect(html).not.toContain('macOS · Intel')
+    expect(html).not.toContain('topo-macos-x64.dmg')
+  })
+
+  it('lists only installers, not updater files', async () => {
+    await upload('v1.0.1', 'latest-mac.yml', ['y'])
+    await upload('v1.0.1', 'Topo-1.0.1-arm64-mac.zip', ['z'])
+    await publish()
+    const html = await (await call('GET', '/downloads/', { token: null })).text()
+    expect(html).not.toContain('latest-mac.yml')
+    expect(html).not.toContain('.zip')
   })
 
   it('redirects the bare path to the page', async () => {
