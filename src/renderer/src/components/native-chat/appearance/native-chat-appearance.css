@@ -210,6 +210,20 @@
   background-color: transparent;
 }
 
+/* Opaque card base so the tray tucked behind it never shows through the dark scheme's translucent surface. */
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+  )
+  .native-chat-composer-card {
+  --chat-composer-surface: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--chat-composer-mix),
+    var(--chat-canvas)
+  );
+}
+
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
   + :is(
     [data-native-chat-composer-scope]:not([data-composer-has-notices]),

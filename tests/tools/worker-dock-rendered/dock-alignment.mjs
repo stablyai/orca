@@ -81,6 +81,38 @@ for (const width of [320, 390, 720]) {
             `tray right ${box.right} expected ${base.right - inset}`
           )
         }
+        const bleed = await page.evaluate(() => {
+          const tray = document.querySelector('[data-native-chat-composer-tray-frame]')
+          const card = document.querySelector(
+            '[data-composer-field] [data-native-chat-dock-pinned]'
+          )
+          if (!tray?.getClientRects().length || !card?.getClientRects().length) {
+            return null
+          }
+          const trayBox = tray.getBoundingClientRect()
+          const cardBox = card.getBoundingClientRect()
+          if (trayBox.bottom <= cardBox.top + 0.5) {
+            return null
+          }
+          const paint = document
+            .createElement('canvas')
+            .getContext('2d', { willReadFrequently: true })
+          paint.fillStyle = getComputedStyle(card).backgroundColor
+          paint.fillRect(0, 0, 1, 1)
+          const x = (trayBox.left + trayBox.right) / 2
+          const y = (cardBox.top + Math.min(trayBox.bottom, cardBox.bottom)) / 2
+          return {
+            alpha: paint.getImageData(0, 0, 1, 1).data[3],
+            onTop: card.contains(document.elementFromPoint(x, y))
+          }
+        })
+        if (bleed) {
+          assert(bleed.onTop, 'tray paints over the message box where it tucks under')
+          assert(
+            bleed.alpha === 255,
+            `message box alpha ${bleed.alpha} lets the tucked tray show through`
+          )
+        }
         const lefts = [base.left]
         const rights = [base.right]
         const center = (base.left + base.right) / 2
