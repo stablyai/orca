@@ -7004,9 +7004,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Im Browser öffnen",
             "1611a1324b": "Schließen",
-            "5d6e89891f": "Tab duplizieren",
-            "911542656f": "Tab anheften",
-            "c5aaee8c39": "Tab lösen"
+            "5d6e89891f": "Duplizieren",
+            "911542656f": "Anheften",
+            "c5aaee8c39": "Lösen"
           },
           "EditorFileTab": {
             "3da7445c84": "Datei {{value0}} umbenennen"
@@ -7886,11 +7886,11 @@
             "view": "Ansicht"
           },
           "UsageMachineSwitcher": {
-            "activeBadge": "Active",
-            "filterPlaceholder": "Filter machines…",
-            "localActive": "Local · Active",
-            "localBadge": "Local",
-            "noMachines": "No matching machines"
+            "activeBadge": "Aktiv",
+            "filterPlaceholder": "Rechner filtern…",
+            "localActive": "Lokal · Aktiv",
+            "localBadge": "Lokal",
+            "noMachines": "Keine passenden Rechner"
           }
         }
       },
@@ -23104,6 +23104,7 @@
         "autoPermissionUnavailable": "{{agent}} bietet „Für mich genehmigen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
         "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
         "sessionBackendChanged": "Die Anmeldung bei Antigravity hat sich geändert, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
+        "sessionReplacedForMcpServers": "Die MCP-Serverkonfiguration der gespeicherten Unterhaltung ist möglicherweise veraltet, daher wird dieser Chat mit den bisherigen Nachrichten in einer neuen Unterhaltung fortgesetzt.",
         "sessionRestoredWithHistory": "{{agent}} konnte die frühere Sitzung nicht wieder öffnen, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
         "agentSwitchUnavailable": "{{targetAgent}} ist auf dem Computer, auf dem dieser Chat läuft, nicht verfügbar. Der Chat bleibt bei {{agent}}. Installiere {{targetAgent}} dort oder wähle einen anderen Agenten.",
         "agentSwitchNoAccount": "Wechsel zu {{targetAgent}} nicht möglich: Hier fehlt die Anmeldung. Melde dich bei {{targetAgent}} an und sende diese Nachricht erneut. Dieser Chat bleibt bei {{agent}}.",
@@ -25256,8 +25257,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Andere schließen",
-          "muteTab": "Tab stummschalten",
-          "unmuteTab": "Stummschaltung des Tabs aufheben"
+          "muteTab": "Stummschalten",
+          "unmuteTab": "Ton aktivieren",
+          "moveToSplit": "In geteilten Bereich verschieben"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Andere schließen"
@@ -29044,7 +29046,13 @@
       "autoMovedNoticeDetail": "Sie werden jetzt vom Host geöffnet. In der Seitenleiste sind sie unter „Auf WSL-Hosts verschoben“ aufgeführt.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca verschiebt deine {{distro}}-Projekte nicht mehr von selbst.",
-      "autoStoppedNoticeDetail": "Prüfe den {{distro}}-Host in den Einstellungen und wähle dann „Erneut prüfen“."
+      "autoStoppedNoticeDetail": "Prüfe den {{distro}}-Host in den Einstellungen und wähle dann „Erneut prüfen“.",
+      "autoLeftBehindNotice": "Einige {{distro}}-Projekte bleiben auf diesem Computer.",
+      "autoMovedNoticeSkipped_one": "{{count}} Projekt blieb auf diesem Computer, weil sein Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
+      "autoMovedNoticeSkipped_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} Projekt blieb auf diesem Computer, weil sein Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere"
     },
     "bridgePrompt": {
       "label": "Projekte auf den Host {{distro}} verschieben",
@@ -34765,7 +34773,28 @@
     "modelSectionRequires": "Erfordert {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Zu {{target}} wechseln",
     "modelSectionChannelLag": "Erfordert {{product}} {{version}}+ (Kanal v{{latest}})",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "allUpToDate": "Alle CLIs sind aktuell",
+    "dismiss": "Schließen",
+    "dismissShortcut": "Schließen (Esc)",
+    "hideCommand": "Befehl ausblenden",
+    "hideInstructions": "Anleitung ausblenden",
+    "machinesCount": "{{count}} Rechner",
+    "machinesCount_one": "{{count}} Rechner",
+    "machinesCount_other": "{{count}} Rechner",
+    "popoverTitle": "CLI-Updates",
+    "retryFailedCount": "Fehlgeschlagene wiederholen ({{count}})",
+    "retryFailedCount_one": "Fehlgeschlagene wiederholen ({{count}})",
+    "retryFailedCount_other": "Fehlgeschlagene wiederholen ({{count}})",
+    "runInTerminal": "Im Terminal ausführen",
+    "runInTerminalWithVersion": "Im Terminal ausführen ({{versions}})",
+    "showCommand": "Befehl anzeigen",
+    "showErrorDetails": "Fehlerdetails anzeigen",
+    "showInstructions": "Anleitung anzeigen",
+    "updateAllCount": "Alle aktualisieren ({{count}})",
+    "updateAllCount_one": "Alle aktualisieren ({{count}})",
+    "updateAllCount_other": "Alle aktualisieren ({{count}})",
+    "updateFailedFallback": "Aktualisierung fehlgeschlagen."
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",
@@ -35148,7 +35177,8 @@
       "computerNeedsUpdate": "Der Computer, auf dem dieser WSL-Host läuft, benötigt ein Orca-Update, um ihn von hier aus zu öffnen.",
       "computerNotConnected": "Der Computer, auf dem dieser WSL-Host läuft, ist nicht verbunden. Stelle die Verbindung wieder her und versuche es erneut.",
       "updateFromHostComputer": "Aktualisiere diesen WSL-Host über Orca auf dem Computer, auf dem er läuft.",
-      "machineCantReach": "{{machine}} kann diesen WSL-Host derzeit nicht erreichen. Falls er gestoppt ist, starte ihn in Orca auf {{machine}} und versuche es erneut."
+      "machineCantReach": "{{machine}} kann diesen WSL-Host derzeit nicht erreichen. Falls er gestoppt ist, starte ihn in Orca auf {{machine}} und versuche es erneut.",
+      "stillStarting": "Der WSL-Host auf {{machine}} startet noch. Versuche es gleich noch einmal."
     }
   },
   "installedBundleReplaced": {
