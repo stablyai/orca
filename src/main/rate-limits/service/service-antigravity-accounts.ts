@@ -122,10 +122,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
   }
 
-  /** Clears stale active bars synchronously, seeds outgoing cache, and triggers a fresh read. */
+  /** Clears stale active bars synchronously, seeds outgoing cache, and optionally triggers a fresh read. */
   async refreshForAntigravityAccountChange(
     changedTarget?: { runtime: 'host' | 'wsl'; wslDistro?: string | null },
-    options?: { outgoingAccountId?: string | null; awaitFetch?: boolean }
+    options?: { outgoingAccountId?: string | null; awaitFetch?: boolean; skipFetch?: boolean }
   ): Promise<RateLimitState> {
     const target = this.antigravityFetchTarget
     if (changedTarget && !antigravityTargetMatchesFetchTarget(target, changedTarget)) {
@@ -146,7 +146,13 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const snapshotGeneration = this.antigravitySnapshotGeneration
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
-    this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot() })
+    const enabled = this.isProviderUsageEnabled('antigravity')
+    const nextAgy = options?.skipFetch
+      ? enabled
+        ? null
+        : providerDisabledUsageSnapshot('antigravity')
+      : this.pendingAntigravitySnapshot(enabled)
+    this.updateState({ ...this.state, antigravity: nextAgy })
     const stillOwnsTarget = (): boolean =>
       generation === this.antigravityFetchGeneration &&
       snapshotGeneration === this.antigravitySnapshotGeneration &&
@@ -164,13 +170,9 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
     if (!this.isProviderUsageEnabled('antigravity')) {
       this.updateState({ ...this.state, antigravity: providerDisabledUsageSnapshot('antigravity') })
-      return this.getState()
-    }
-    const fetchPromise = this.fetchAntigravityOnly({ force: true })
-    if (options?.awaitFetch) {
-      await fetchPromise
-    } else {
-      void fetchPromise.catch(() => {})
+    } else if (!options?.skipFetch) {
+      const p = this.fetchAntigravityOnly({ force: true })
+      await (options?.awaitFetch ? p : p.catch(() => {}))
     }
     return this.getState()
   }
