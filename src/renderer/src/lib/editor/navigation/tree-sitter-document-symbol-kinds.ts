@@ -27,6 +27,10 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
   }
+  // TypeScript shorthand enum members (`enum E { A, B }`) hang their name directly off `enum_body`.
+  if (captureNode.type === 'property_identifier' && captureNode.parent?.type === 'enum_body') {
+    return captureNode
+  }
   return current
 }
 
@@ -67,6 +71,9 @@ const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', '
 
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
+  if (declNode.parent?.type === 'enum_body') {
+    return 'constant'
+  }
   if (parentType === 'variable_declarator') {
     const valueType = declNode.childForFieldName('value')?.type ?? ''
     if (/function|arrow/.test(valueType)) {
