@@ -12,10 +12,13 @@ describe('copySelectionOutcome', () => {
     expect(copySelectionOutcome(reply('', true))).toEqual({ kind: 'tooLarge' })
   })
 
-  it('reports an empty selection, including one in a frame the host could not reach', () => {
+  it('reports an empty selection only when the host read the page successfully', () => {
     expect(copySelectionOutcome(reply(''))).toEqual({ kind: 'empty' })
+  })
+
+  it('reports an unreadable selection, such as one in a frame the host could not reach, as a failure', () => {
     expect(copySelectionOutcome({ text: '', tooLarge: false, forwardKeypress: true })).toEqual({
-      kind: 'empty'
+      kind: 'unreadable'
     })
   })
 })

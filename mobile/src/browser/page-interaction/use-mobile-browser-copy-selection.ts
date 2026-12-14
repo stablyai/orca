@@ -29,6 +29,12 @@ export function useMobileBrowserCopySelection({
             translate('browser.pageMenu.selectionTooLarge', 'The selection is too large to copy.'),
             2500
           )
+        } else if (outcome.kind === 'unreadable') {
+          triggerError()
+          onToast(
+            translate('browser.pageMenu.copySelectionFailed', "Couldn't copy the selection"),
+            2000
+          )
         } else if (outcome.kind === 'empty') {
           onToast(translate('browser.pageMenu.noSelection', 'Select text on the page first.'), 2000)
         } else {
