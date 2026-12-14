@@ -31,14 +31,13 @@ import {
   getOsTrustCa
 } from ${JSON.stringify(HELPER_URL)}
 
-const { Agent, setGlobalDispatcher } = createRequire(${JSON.stringify(HELPER_URL)})('undici')
-
 const mode = process.argv[2]
 const url = process.argv[3]
 const certB = process.env.TEST_CERT_B ?? ''
 enableOsTrustForOrcaRequests()
 
 if (mode === 'global-dispatcher') {
+  const { Agent, setGlobalDispatcher } = createRequire(${JSON.stringify(HELPER_URL)})('undici')
   setGlobalDispatcher(new Agent({ connect: { ca: [certB] } }))
   let rejected = false
   try {
@@ -47,9 +46,33 @@ if (mode === 'global-dispatcher') {
     rejected = true
   }
   process.stdout.write(JSON.stringify({ rejected }))
+} else if (mode === 'factory-dispatcher') {
+  const { Agent, Pool, setGlobalDispatcher } = createRequire(${JSON.stringify(HELPER_URL)})('undici')
+  setGlobalDispatcher(
+    new Agent({
+      factory: (origin, opts) => new Pool(origin, { ...opts, connect: { ca: [certB] } })
+    })
+  )
+  let rejected = false
+  try {
+    await directFetchWithOsTrust(url)
+  } catch {
+    rejected = true
+  }
+  process.stdout.write(JSON.stringify({ rejected }))
+} else if (mode === 'preload-factory-dispatcher') {
+  const ca = await getOsTrustCa()
+  let rejected = false
+  try {
+    await directFetchWithOsTrust(url)
+  } catch {
+    rejected = true
+  }
+  process.stdout.write(JSON.stringify({ ca: ca ?? null, rejected }))
 } else if (mode === 'default-dispatcher') {
-  const res = await directFetchWithOsTrust(url)
-  process.stdout.write(JSON.stringify({ status: res.status }))
+  const res1 = await directFetchWithOsTrust(url)
+  const res2 = await directFetchWithOsTrust(url)
+  process.stdout.write(JSON.stringify({ status1: res1.status, status2: res2.status }))
 } else if (mode === 'post-resolution-restrict') {
   const first = await getOsTrustCa()
   const firstRes = await directFetchWithOsTrust(url)
@@ -88,6 +111,7 @@ describe('node-system-ca security boundary', () => {
   let probePath: string
   let handshakeProbePath: string
   let preloadPath: string
+  let preloadDispatcherPath: string
   let bundledConfigPath: string
   let noSystemConfigPath: string
   let httpsServer: HttpsServer
@@ -104,6 +128,7 @@ describe('node-system-ca security boundary', () => {
     probePath = join(workDir, 'probe.mjs')
     handshakeProbePath = join(workDir, 'handshake-probe.mjs')
     preloadPath = join(workDir, 'preload.mjs')
+    preloadDispatcherPath = join(workDir, 'preload-dispatcher.mjs')
     bundledConfigPath = join(workDir, 'bundled.config.json')
     noSystemConfigPath = join(workDir, 'no-system.config.json')
 
@@ -113,6 +138,18 @@ describe('node-system-ca security boundary', () => {
     writeFileSync(
       preloadPath,
       `import * as tls from 'node:tls'\ntls.setDefaultCACertificates([${JSON.stringify(fixtureCert)}])\n`
+    )
+    writeFileSync(
+      preloadDispatcherPath,
+      `import { createRequire } from 'node:module'
+const { Agent, Pool, setGlobalDispatcher } = createRequire(${JSON.stringify(HELPER_URL)})('undici')
+const certB = process.env.TEST_CERT_B ?? ''
+setGlobalDispatcher(
+  new Agent({
+    factory: (origin, opts) => new Pool(origin, { ...opts, connect: { ca: [certB] } })
+  })
+)
+`
     )
     writeFileSync(bundledConfigPath, JSON.stringify({ nodeOptions: { 'use-bundled-ca': true } }))
     writeFileSync(noSystemConfigPath, JSON.stringify({ nodeOptions: { 'use-system-ca': false } }))
@@ -225,6 +262,10 @@ describe('node-system-ca security boundary', () => {
         nodeArgs: [`--import=${pathToFileURL(preloadPath).href}`]
       },
       {
+        name: 'quoted NODE_OPTIONS --use-bun""dled-ca',
+        env: { NODE_OPTIONS: '--use-bun""dled-ca' }
+      },
+      {
         name: 'relative SSL_CERT_FILE',
         env: { SSL_CERT_FILE: relative(workDir, fixtureCaPath) }
       }
@@ -247,23 +288,45 @@ describe('node-system-ca security boundary', () => {
     const url = `https://127.0.0.1:${httpsPort}/`
     const env = cleanProbeEnv({ TEST_CERT_B: fixtureCertB })
 
-    const [defaultRun, restrictedGlobalRun, postRestrictRun] = await Promise.all([
-      execFileAsync(process.execPath, [handshakeProbePath, 'default-dispatcher', url], {
-        env,
-        cwd: workDir
-      }),
-      execFileAsync(process.execPath, [handshakeProbePath, 'global-dispatcher', url], {
-        env,
-        cwd: workDir
-      }),
-      execFileAsync(process.execPath, [handshakeProbePath, 'post-resolution-restrict', url], {
-        env,
-        cwd: workDir
-      })
-    ])
+    const [defaultRun, restrictedGlobalRun, factoryGlobalRun, preloadFactoryRun, postRestrictRun] =
+      await Promise.all([
+        execFileAsync(process.execPath, [handshakeProbePath, 'default-dispatcher', url], {
+          env,
+          cwd: workDir
+        }),
+        execFileAsync(process.execPath, [handshakeProbePath, 'global-dispatcher', url], {
+          env,
+          cwd: workDir
+        }),
+        execFileAsync(process.execPath, [handshakeProbePath, 'factory-dispatcher', url], {
+          env,
+          cwd: workDir
+        }),
+        execFileAsync(
+          process.execPath,
+          [
+            `--import=${pathToFileURL(preloadDispatcherPath).href}`,
+            handshakeProbePath,
+            'preload-factory-dispatcher',
+            url
+          ],
+          {
+            env,
+            cwd: workDir
+          }
+        ),
+        execFileAsync(process.execPath, [handshakeProbePath, 'post-resolution-restrict', url], {
+          env,
+          cwd: workDir
+        })
+      ])
 
-    const defaultOut: { status: number } = JSON.parse(defaultRun.stdout)
+    const defaultOut: { status1: number; status2: number } = JSON.parse(defaultRun.stdout)
     const restrictedGlobalOut: { rejected: boolean } = JSON.parse(restrictedGlobalRun.stdout)
+    const factoryGlobalOut: { rejected: boolean } = JSON.parse(factoryGlobalRun.stdout)
+    const preloadFactoryOut: { ca: string[] | null; rejected: boolean } = JSON.parse(
+      preloadFactoryRun.stdout
+    )
     const postRestrictOut: {
       firstCount: number
       firstStatus: number
@@ -271,8 +334,12 @@ describe('node-system-ca security boundary', () => {
       secondRejected: boolean
     } = JSON.parse(postRestrictRun.stdout)
 
-    expect(defaultOut.status).toBe(200)
+    expect(defaultOut.status1).toBe(200)
+    expect(defaultOut.status2).toBe(200)
     expect(restrictedGlobalOut.rejected).toBe(true)
+    expect(factoryGlobalOut.rejected).toBe(true)
+    expect(preloadFactoryOut.ca).toBeNull()
+    expect(preloadFactoryOut.rejected).toBe(true)
     expect(postRestrictOut.firstCount).toBeGreaterThan(0)
     expect(postRestrictOut.firstStatus).toBe(200)
     expect(postRestrictOut.secondCa).toBeNull()

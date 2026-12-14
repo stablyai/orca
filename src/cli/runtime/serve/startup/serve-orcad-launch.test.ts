@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { orcadLaunchCommand } from '../../../../main/managed-server/install/orcad-remote-launch'
 import { reexecSupervisorIntoSlot } from '../updates/serve-orcad-slot-reexec'
@@ -39,18 +41,24 @@ describe('orcadServeProcessSpec', () => {
     expect(spec.env).not.toHaveProperty('BUN_BE_BUN')
   })
 
-  it('sets ORCA_OS_CA_POLICY_SET=1 only when stripped BUN_OPTIONS or parent execArgv has a CA policy flag', () => {
-    const withCa = orcadServeProcessSpec(standaloneSelection, {}, '/profile', {
-      BUN_OPTIONS: '--use-bundled-ca --smol'
+  it('sets ORCA_OS_CA_POLICY_SET=1 whenever stripped BUN_OPTIONS is non-empty or parent execArgv has a CA policy flag', () => {
+    const withQuotedCa = orcadServeProcessSpec(standaloneSelection, {}, '/profile', {
+      BUN_OPTIONS: '--use-bun""dled-ca'
     })
-    expect(withCa.env).not.toHaveProperty('BUN_OPTIONS')
-    expect(withCa.env?.ORCA_OS_CA_POLICY_SET).toBe('1')
+    expect(withQuotedCa.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(withQuotedCa.env?.ORCA_OS_CA_POLICY_SET).toBe('1')
 
-    const withoutCa = orcadServeProcessSpec(standaloneSelection, {}, '/profile', {
+    const withUnrelatedFlag = orcadServeProcessSpec(standaloneSelection, {}, '/profile', {
       BUN_OPTIONS: '--smol'
     })
-    expect(withoutCa.env).not.toHaveProperty('BUN_OPTIONS')
-    expect(withoutCa.env?.ORCA_OS_CA_POLICY_SET).toBeUndefined()
+    expect(withUnrelatedFlag.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(withUnrelatedFlag.env?.ORCA_OS_CA_POLICY_SET).toBe('1')
+
+    const withEmpty = orcadServeProcessSpec(standaloneSelection, {}, '/profile', {
+      BUN_OPTIONS: ''
+    })
+    expect(withEmpty.env).not.toHaveProperty('BUN_OPTIONS')
+    expect(withEmpty.env?.ORCA_OS_CA_POLICY_SET).toBeUndefined()
 
     const prevExecArgv = [...process.execArgv]
     process.execArgv.push('--experimental-config-file=node.config.json')
@@ -62,7 +70,7 @@ describe('orcadServeProcessSpec', () => {
     }
   })
 
-  it('carries ORCA_OS_CA_POLICY_SET=1 through slot re-exec when BUN_OPTIONS or execArgv sets CA policy', () => {
+  it('carries ORCA_OS_CA_POLICY_SET=1 through slot re-exec when BUN_OPTIONS is non-empty or execArgv sets CA policy', () => {
     const captured: NodeJS.ProcessEnv[] = []
     const slot = {
       kind: 'orcad' as const,
@@ -78,7 +86,17 @@ describe('orcadServeProcessSpec', () => {
       baseAppRoot: '/app',
       argv: ['node', '/app/cli.js', 'serve'],
       execArgv: [],
-      env: { BUN_OPTIONS: '--use-bundled-ca' },
+      env: { BUN_OPTIONS: '--use-bun""dled-ca' },
+      execve: (_file, _args, env) => {
+        captured.push(env)
+      }
+    })
+    reexecSupervisorIntoSlot({
+      slot,
+      baseAppRoot: '/app',
+      argv: ['node', '/app/cli.js', 'serve'],
+      execArgv: [],
+      env: { BUN_OPTIONS: '--smol' },
       execve: (_file, _args, env) => {
         captured.push(env)
       }
@@ -98,7 +116,7 @@ describe('orcadServeProcessSpec', () => {
       baseAppRoot: '/app',
       argv: ['node', '/app/cli.js', 'serve'],
       execArgv: [],
-      env: { BUN_OPTIONS: '--smol' },
+      env: {},
       execve: (_file, _args, env) => {
         captured.push(env)
       }
@@ -106,12 +124,14 @@ describe('orcadServeProcessSpec', () => {
 
     expect(captured[0]).not.toHaveProperty('BUN_OPTIONS')
     expect(captured[0]?.ORCA_OS_CA_POLICY_SET).toBe('1')
+    expect(captured[1]).not.toHaveProperty('BUN_OPTIONS')
     expect(captured[1]?.ORCA_OS_CA_POLICY_SET).toBe('1')
-    expect(captured[2]).not.toHaveProperty('BUN_OPTIONS')
-    expect(captured[2]?.ORCA_OS_CA_POLICY_SET).toBeUndefined()
+    expect(captured[2]?.ORCA_OS_CA_POLICY_SET).toBe('1')
+    expect(captured[3]).not.toHaveProperty('BUN_OPTIONS')
+    expect(captured[3]?.ORCA_OS_CA_POLICY_SET).toBeUndefined()
   })
 
-  it('preserves stripped BUN_OPTIONS CA policy in remote SSH nohup and setsid launch commands', () => {
+  it('sets ORCA_OS_CA_POLICY_SET=1 for any non-empty BUN_OPTIONS in remote SSH nohup and setsid launch commands', () => {
     const spec = {
       remoteInstallDir: '/remote/orca',
       activationRoot: '/remote/orca',
@@ -136,20 +156,66 @@ describe('orcadServeProcessSpec', () => {
     expect(setsidCmd).toContain('export ORCA_OS_CA_POLICY_SET=1')
 
     if (process.platform !== 'win32') {
-      const snippetMatch = /case "\$\{BUN_OPTIONS:-\}" in .*?;; esac/.exec(nohupCmd)
+      const snippetMatch =
+        /\{ \[ -z "\$\{BUN_OPTIONS:-\}" \] \|\| export ORCA_OS_CA_POLICY_SET=1; \}/.exec(nohupCmd)
       expect(snippetMatch).not.toBeNull()
-      const snippet = snippetMatch![0]
-      const probeSh = `${snippet} && unset BUN_BE_BUN BUN_OPTIONS && printf '%s|%s' "\${ORCA_OS_CA_POLICY_SET:-}" "\${BUN_OPTIONS:-}"`
-      const withPolicy = execFileSync('/bin/sh', ['-c', probeSh], {
-        env: { PATH: process.env.PATH, BUN_OPTIONS: '--use-bundled-ca' },
+      expect(setsidCmd).toContain(snippetMatch![0])
+      const probeSh = `${snippetMatch![0]} && unset BUN_BE_BUN BUN_OPTIONS && printf '%s|%s' "\${ORCA_OS_CA_POLICY_SET:-}" "\${BUN_OPTIONS:-}"`
+      const withQuotedCa = execFileSync('/bin/sh', ['-c', probeSh], {
+        env: { PATH: process.env.PATH, BUN_OPTIONS: '--use-bun""dled-ca' },
         encoding: 'utf8'
       })
-      const withoutPolicy = execFileSync('/bin/sh', ['-c', probeSh], {
+      const withUnrelated = execFileSync('/bin/sh', ['-c', probeSh], {
         env: { PATH: process.env.PATH, BUN_OPTIONS: '--smol' },
         encoding: 'utf8'
       })
-      expect(withPolicy).toBe('1|')
-      expect(withoutPolicy).toBe('|')
+      const withEmpty = execFileSync('/bin/sh', ['-c', probeSh], {
+        env: { PATH: process.env.PATH },
+        encoding: 'utf8'
+      })
+      expect(withQuotedCa).toBe('1|')
+      expect(withUnrelated).toBe('1|')
+      expect(withEmpty).toBe('|')
     }
+  })
+
+  it('sets ORCA_OS_CA_POLICY_SET=1 for any non-empty NODE_OPTIONS or BUN_OPTIONS in the standalone artifact launcher', () => {
+    if (process.platform === 'win32') {
+      return
+    }
+    const scriptSource = readFileSync(
+      resolve(
+        __dirname,
+        '../../../../../config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs'
+      ),
+      'utf8'
+    )
+    const blockMatch =
+      /if \[ -n "\\\$\{NODE_OPTIONS:-\}" \] \|\| \[ -n "\\\$\{BUN_OPTIONS:-\}" \]; then[\s\S]*?unset [^\n]+/.exec(
+        scriptSource
+      )
+    expect(blockMatch).not.toBeNull()
+    const snippet = blockMatch![0].replaceAll('\\$', '$')
+    const probeSh = `${snippet}\nprintf '%s|%s|%s' "\${ORCA_OS_CA_POLICY_SET:-}" "\${NODE_OPTIONS:-}" "\${BUN_OPTIONS:-}"`
+    const quotedNode = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH, NODE_OPTIONS: '--use-bun""dled-ca' },
+      encoding: 'utf8'
+    })
+    const unrelatedNode = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH, NODE_OPTIONS: '--max-old-space-size=512' },
+      encoding: 'utf8'
+    })
+    const unrelatedBun = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH, BUN_OPTIONS: '--smol' },
+      encoding: 'utf8'
+    })
+    const emptyBoth = execFileSync('/bin/sh', ['-c', probeSh], {
+      env: { PATH: process.env.PATH },
+      encoding: 'utf8'
+    })
+    expect(quotedNode).toBe('1||')
+    expect(unrelatedNode).toBe('1||')
+    expect(unrelatedBun).toBe('1||')
+    expect(emptyBoth).toBe('||')
   })
 })

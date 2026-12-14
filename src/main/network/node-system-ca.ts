@@ -9,7 +9,9 @@ const CA_POLICY_FLAG_RE =
   /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
 const UNDICI_GLOBAL_DISPATCHER_SYMBOL = Symbol.for('undici.globalDispatcher.1')
 
+let initialized = false
 let enabled = false
+let startupGlobalDispatcher: unknown
 let sysCerts: readonly string[] | null = null
 let sysFailed = false
 let mergedCa: readonly string[] | undefined
@@ -49,20 +51,7 @@ function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function hasCustomGlobalDispatcher(): boolean {
-  const d: unknown = Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL)
-  if (d == null) {
-    return false
-  }
-  if (typeof d !== 'object' || Object.hasOwn(d, 'dispatch') || d.constructor?.name !== 'Agent') {
-    return true
-  }
-  const sym = Object.getOwnPropertySymbols(d).find((s) => s.description === 'options')
-  const o: unknown = sym ? Reflect.get(d, sym) : undefined
-  return (
-    !o ||
-    typeof o !== 'object' ||
-    Object.entries(o).some(([k, v]) => k !== 'maxOrigins' && v !== undefined)
-  )
+  return Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL) !== startupGlobalDispatcher
 }
 
 function resolveOsTrustCa(): readonly string[] | undefined {
@@ -98,6 +87,21 @@ function resolveOsTrustCa(): readonly string[] | undefined {
 
 /** Opt Orca's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
 export function enableOsTrustForOrcaRequests(): void {
+  if (initialized) {
+    return
+  }
+  initialized = true
+  if (!('bun' in process.versions)) {
+    // Skip process-wide if any global fetch dispatcher is already installed before Orca starts.
+    if (Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL) !== undefined) {
+      return
+    }
+    // Trigger Node's built-in lazy global dispatcher so later setGlobalDispatcher() calls are detectable by identity.
+    if (typeof globalThis.fetch === 'function') {
+      void Promise.resolve(globalThis.fetch('data:,')).catch(() => {})
+    }
+    startupGlobalDispatcher = Reflect.get(globalThis, UNDICI_GLOBAL_DISPATCHER_SYMBOL)
+  }
   enabled = true
 }
 
