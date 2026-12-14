@@ -242,6 +242,98 @@ describe('AST Document Highlight (Write vs Read, comment/string exclusion)', () 
     expect(await findDocumentHighlightsInText('typescript', src, 1, 5, 'computeTotal')).toEqual([])
     expect(await findDocumentHighlightsInText('typescript', src, 3, 20, 'computeTotal')).toEqual([])
   })
+
+  it('marks TS/JS/Python/Go parameter bindings and Go := and assignment targets as Write (#67613)', async () => {
+    // TypeScript: required/optional/default parameters are declaration (Write) sites.
+    const tsSrc = [
+      'function format(count: number, prefix?: string, step = 1) {',
+      "  return count + step + (prefix ?? '')",
+      '}',
+      ''
+    ].join('\n')
+    const tsHits = (line: number, col: number, sym: string) =>
+      findDocumentHighlightsInText('typescript', tsSrc, line, col, sym).then((hits) =>
+        hits.map((h) => [h.line, h.column, h.isDeclaration])
+      )
+    await expect(tsHits(1, 17, 'count')).resolves.toEqual([
+      [1, 17, true],
+      [2, 10, false]
+    ])
+    await expect(tsHits(1, 32, 'prefix')).resolves.toEqual([
+      [1, 32, true],
+      [2, 26, false]
+    ])
+    await expect(tsHits(1, 49, 'step')).resolves.toEqual([
+      [1, 49, true],
+      [2, 18, false]
+    ])
+
+    // JavaScript: bare params, `assignment_pattern` defaults, and arrow params are Write sites.
+    const jsSrc = [
+      'function add(base, delta = fallback) {',
+      '  return base + delta',
+      '}',
+      'const triple = (n) => n * 3',
+      ''
+    ].join('\n')
+    const jsHits = (line: number, col: number, sym: string) =>
+      findDocumentHighlightsInText('javascript', jsSrc, line, col, sym).then((hits) =>
+        hits.map((h) => [h.line, h.column, h.isDeclaration])
+      )
+    await expect(jsHits(1, 14, 'base')).resolves.toEqual([
+      [1, 14, true],
+      [2, 10, false]
+    ])
+    await expect(jsHits(1, 20, 'delta')).resolves.toEqual([
+      [1, 20, true],
+      [2, 17, false]
+    ])
+    await expect(jsHits(4, 17, 'n')).resolves.toEqual([
+      [4, 17, true],
+      [4, 23, false]
+    ])
+
+    // Python: typed default parameters are Write sites.
+    const pySrc = 'DEFAULT = 1\n\ndef scale(limit: int = DEFAULT):\n    return limit\n'
+    expect(
+      (await findDocumentHighlightsInText('python', pySrc, 3, 11, 'limit')).map((h) => [
+        h.line,
+        h.column,
+        h.isDeclaration
+      ])
+    ).toEqual([
+      [3, 11, true],
+      [4, 12, false]
+    ])
+
+    // Go: `parameter_declaration` names, `:=` left targets, and `=`/`+=` LHS are Write; `return` operands stay Read.
+    const goSrc = [
+      'package main',
+      '',
+      'func compute(start, step int) int {',
+      '\ttotal := start + step',
+      '\ttotal = total + step',
+      '\ttotal += step',
+      '\treturn total',
+      '}',
+      ''
+    ].join('\n')
+    const goHits = (line: number, col: number, sym: string) =>
+      findDocumentHighlightsInText('go', goSrc, line, col, sym).then((hits) =>
+        hits.map((h) => [h.line, h.column, h.isDeclaration])
+      )
+    await expect(goHits(3, 14, 'start')).resolves.toEqual([
+      [3, 14, true],
+      [4, 11, false]
+    ])
+    await expect(goHits(4, 2, 'total')).resolves.toEqual([
+      [4, 2, true],
+      [5, 2, true],
+      [5, 10, false],
+      [6, 2, true],
+      [7, 9, false]
+    ])
+  })
 })
 
 describe('AST Linked JSX/TSX Tag Editing (#45073)', () => {

@@ -36,11 +36,30 @@ function isLocalHighlightWriteNode(node: Node): boolean {
   if (pType === 'variable_assignment' || pType === 'variable_declarator') {
     return parent.childForFieldName('name')?.id === node.id
   }
+  if (
+    pType === 'required_parameter' ||
+    pType === 'optional_parameter' ||
+    pType === 'typed_default_parameter' ||
+    pType === 'parameter_declaration' ||
+    pType === 'assignment_pattern'
+  ) {
+    return (
+      parent.childForFieldName('pattern')?.id === node.id ||
+      parent.childForFieldName('name')?.id === node.id ||
+      parent.childForFieldName('left')?.id === node.id
+    )
+  }
+  if (pType === 'expression_list') {
+    return parent.parent?.childForFieldName('left')?.id === parent.id
+  }
   return (
     pType === 'parameters' ||
     pType === 'typed_parameter' ||
     pType === 'default_parameter' ||
-    pType === 'simple_parameter'
+    pType === 'simple_parameter' ||
+    pType === 'formal_parameters' ||
+    pType === 'parameter_list' ||
+    pType === 'short_var_declaration'
   )
 }
 
