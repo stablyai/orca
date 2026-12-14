@@ -125,6 +125,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     replyMode: BotGroupReplyMode,
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
+    /** Listed beside the record, never in it: when it was pinned atop the Bots list; absent is unpinned. */
+    pinnedAt: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */
     latest: BotGroupLatestSchema.optional()
   })
@@ -147,6 +149,7 @@ export const LegacyBotGroupSchema = lazyZodSchema(() =>
     folder: true,
     folderWorkspaceId: true,
     sidebarOrder: true,
+    pinnedAt: true,
     latest: true
   }).extend({ anchorSessionId: z.string().min(1) })
 )

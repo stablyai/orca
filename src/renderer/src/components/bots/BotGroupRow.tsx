@@ -9,6 +9,8 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup } from '@/lib/bot-group-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -53,6 +55,18 @@ export function BotGroupRow({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
+  const takesPin = useBotHostHas(group.hostId, BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY)
+  // Kept beside the record, as its place is; offered only where the host keeps it.
+  const pin = takesPin
+    ? {
+        pinned: group.pinnedAt !== undefined,
+        onToggle: () =>
+          void callBotRpc(group, 'bots.groups.reorder', {
+            groupId: group.id,
+            pinnedAt: group.pinnedAt === undefined ? Date.now() : null
+          }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+      }
+    : undefined
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
@@ -94,6 +108,7 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
+      pin={pin}
       age={botRowLineAge(line, now, intlLocale)}
       line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
       hoverDetails={() => (

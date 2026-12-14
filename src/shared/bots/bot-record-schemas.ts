@@ -231,6 +231,8 @@ export const BotSchema = lazyZodSchema(() =>
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
+    /** When its owner pinned it atop the Bots list, whatever the sort; absent is unpinned. Older hosts drop it. */
+    pinnedAt: z.number().int().nonnegative().optional().catch(undefined),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
     chatSessionId: z.string().min(1).nullable().default(null),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */

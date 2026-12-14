@@ -34,6 +34,7 @@ import {
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { withKeptBotHomes } from './bot-host-kept-homes'
+import { createPinSaves, withFailedPinReverted } from './bot-pin-revert'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -42,7 +43,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botHostTarget, botRefKey, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -234,6 +235,29 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     await endUpdate()
   }
 }
+
+/** Pins or unpins the bot, shown at once; a failed save puts back the last pin its host confirmed,
+ *  unless a refresh already did or a newer pin change owns the row, so a failed host-list refresh
+ *  can't leave the attempted pin showing and a quick Pin then Unpin can't bring back the first. */
+export async function setBotPinnedAt(target: Bot, pinnedAt: number | null): Promise<Bot> {
+  const ticket = pinSaves.begin(botRefKey(target), target.pinnedAt)
+  try {
+    const saved = await updateBot(target, { pinnedAt })
+    pinSaves.saved(ticket, saved.pinnedAt)
+    return saved
+  } catch (error) {
+    const failed = pinSaves.failed(ticket)
+    const reverted =
+      failed &&
+      withFailedPinReverted(readHostBots(target.hostId), target.id, pinnedAt, failed.previous)
+    if (reverted) {
+      publish(reverted, undefined, target.hostId)
+    }
+    throw error
+  }
+}
+
+const pinSaves = createPinSaves()
 
 /** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */
 export async function forgetBotMemory(bot: BotRef, fact: string): Promise<void> {

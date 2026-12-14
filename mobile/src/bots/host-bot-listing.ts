@@ -69,6 +69,8 @@ export type ListedHostBots = {
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */
   takesTemplates?: boolean
+  /** The host keeps pins atop the Bots list (`bots.sidebar-pin.v1`), so its rows offer Pin. */
+  takesPin?: true
   /** Its groups, which list as their rooms among its bots, never as folders; absent while their read fails. */
   groups?: readonly BotGroup[]
   /** The host's word while it is down (e.g. "Disconnected"): its last-read bots stay, dimmed. */
@@ -83,6 +85,15 @@ export type HostBotListing =
   | { kind: 'update-needed'; hostId: ExecutionHostId; hostLabel: string }
   | { kind: 'unreachable'; hostId: ExecutionHostId; hostLabel: string }
   | { kind: 'read-failed'; hostId: ExecutionHostId; hostLabel: string }
+
+/** Whether `hostId`'s rows offer Pin: its listing is up and keeps pins. */
+export function hostBotsTakePin(
+  listings: readonly HostBotListing[],
+  hostId: ExecutionHostId
+): boolean {
+  const listing = listings.find((entry) => entry.hostId === hostId)
+  return listing?.kind === 'listed' && listing.takesPin === true && !listing.offline
+}
 
 /** Merges a fresh listing into the previous list, retaining groups/thread facts only for the same installation. */
 export function mergeHostBotListing(

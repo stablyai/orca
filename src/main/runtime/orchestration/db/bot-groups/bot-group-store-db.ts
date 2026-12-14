@@ -1,10 +1,9 @@
 import {
-  BotGroupLatestSchema,
   BotGroupSchema,
   LegacyBotGroupSchema,
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
-import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import {
@@ -37,9 +36,16 @@ import {
   storedBotGroupReplyOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import {
+  ensureBotGroupPinnedColumn,
+  setBotGroupLatest,
+  setBotGroupPinnedAt,
+  setBotGroupSidebarOrder,
+  withBotGroupSidebarRows
+} from './bot-group-sidebar-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
-export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
+export type { BotGroupLatestOrder } from './bot-group-sidebar-db'
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
@@ -115,6 +121,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
+  ensureBotGroupPinnedColumn(this)
   ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
   for (const [table, field] of KEPT_FIELDS) {
@@ -130,18 +137,6 @@ function readRecords(conn: OrchestrationDbConnection): unknown[] {
     .map((row) => JSON.parse(String(row.record)))
 }
 
-function isBotGroupSidebarRow(
-  row: unknown
-): row is { group_id: unknown; sidebar_order: unknown; latest: unknown } {
-  return (
-    typeof row === 'object' &&
-    row !== null &&
-    'group_id' in row &&
-    'sidebar_order' in row &&
-    'latest' in row
-  )
-}
-
 export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
   return readRecords(this).flatMap((record) => {
     const group = BotGroupSchema.safeParse(record).data
@@ -150,60 +145,7 @@ export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
 }
 
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
-  const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
-  for (const row of this.db
-    .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
-    .all()) {
-    if (isBotGroupSidebarRow(row)) {
-      rows.set(String(row.group_id), row)
-    }
-  }
-  return listBotGroups.call(this).map((group) => {
-    const row = rows.get(group.id)
-    const latest = row?.latest
-      ? BotGroupLatestSchema.safeParse(JSON.parse(String(row.latest)))
-      : null
-    return {
-      ...group,
-      ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-      ...(latest?.success ? { latest: latest.data } : {})
-    }
-  })
-}
-
-export function setBotGroupSidebarOrder(
-  this: OrchestrationDbConnection,
-  groupId: string,
-  sidebarOrder: number
-): void {
-  this.db
-    .prepare(
-      'INSERT INTO bot_group_sidebar(group_id, sidebar_order) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET sidebar_order = excluded.sidebar_order'
-    )
-    .run(groupId, sidebarOrder)
-}
-
-export function setBotGroupLatest(
-  this: OrchestrationDbConnection,
-  groupId: string,
-  latest: BotGroupLatest,
-  order: BotGroupLatestOrder
-): boolean {
-  const text = latest.text.replace(/\s+/g, ' ').trim().slice(0, 500)
-  const sequence = 'post' in order ? order.post : order.after
-  const tie = 'post' in order ? -1 : order.reply
-  const replyTie = 'post' in order ? undefined : order.tie
-  const result = this.db
-    .prepare(
-      `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
-       WHERE latest IS NULL
-         OR coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
-         OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
-             AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
-              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))`
-    )
-    .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
-  return Number(result.changes) > 0
+  return withBotGroupSidebarRows(this, listBotGroups.call(this))
 }
 
 export function listLegacyBotGroups(this: OrchestrationDbConnection): LegacyBotGroup[] {
@@ -258,6 +200,7 @@ export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   listBotGroups: typeof listBotGroups
   listBotGroupListing: typeof listBotGroupListing
   setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
+  setBotGroupPinnedAt: typeof setBotGroupPinnedAt
   setBotGroupLatest: typeof setBotGroupLatest
   storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
   reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
@@ -279,6 +222,7 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     listBotGroups,
     listBotGroupListing,
     setBotGroupSidebarOrder,
+    setBotGroupPinnedAt,
     setBotGroupLatest,
     storedBotGroupReplyOrder,
     reserveBotGroupReplyIntent,

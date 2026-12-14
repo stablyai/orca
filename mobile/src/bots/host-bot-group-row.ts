@@ -32,6 +32,7 @@ export function listedHostBotGroups(
     hostId,
     folderWorkspaceId: group.folderWorkspaceId,
     sidebarOrder: group.sidebarOrder,
+    pinnedAt: group.pinnedAt,
     createdAt: group.createdAt
   }))
 }
