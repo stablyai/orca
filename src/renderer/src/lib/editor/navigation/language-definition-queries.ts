@@ -43,6 +43,7 @@ export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
   (module (expression_statement (assignment left: (identifier) @name)))
+  (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
 `
 
