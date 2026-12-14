@@ -47,6 +47,7 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
   private capture: GeminiLivePcmCaptureHandle | null = null
   private player: GeminiLivePcmPlayerHandle | null = null
   private subscription: { unsubscribe: () => void } | null = null
+  private pendingAudio = 0
   private connectTimer: ReturnType<typeof setTimeout> | null = null
   private providerMessage: string | undefined
 
@@ -114,14 +115,18 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
         void this.beginAudioPipeline()
         return
       case 'audio':
-        this.player?.enqueue(event.pcmBase64)
+        try {
+          this.player?.enqueue(event.pcmBase64)
+        } catch {
+          this.end({ kind: 'provider-error' })
+        }
         return
       case 'interrupted':
         this.player?.interrupt()
         this.update({ speaking: null })
         return
       case 'turn-complete':
-        return
+        break
       case 'transcript':
         this.caption({ id: event.itemId, role: event.role, text: event.text })
         return
@@ -151,7 +156,7 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
         return
       case 'refused':
         this.end({ kind: event.reason })
-        return
+        break
     }
   }
 
@@ -171,7 +176,15 @@ export class GeminiLiveVoiceCall implements NativeChatVoiceCallHandle {
         stream: this.stream,
         onChunk: (pcmBase64) => {
           if (!this.ended && !this.state.muted) {
-            void this.deps.sendAudio(pcmBase64).catch(() => undefined)
+            // Each chunk represents 100 ms. Never accumulate stale speech behind a stalled relay.
+            if (this.pendingAudio >= 10) {
+              this.end({ kind: 'connection-lost' })
+              return
+            }
+            this.pendingAudio += 1
+            void this.deps.sendAudio(pcmBase64)
+              .catch(() => this.end({ kind: 'connection-lost' }))
+              .finally(() => { this.pendingAudio -= 1 })
           }
         },
         onTrackEnded: () => this.end({ kind: 'microphone-lost' })

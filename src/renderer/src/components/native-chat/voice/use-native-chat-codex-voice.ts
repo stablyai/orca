@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -50,12 +51,6 @@ export function useNativeChatCodexVoiceControl(): NativeChatCodexVoice | null {
 
 // An unreachable host is not a "no": ask again, since its recovery keeps the same environment.
 const UNREACHABLE_PROBE_RETRY_MS = 30_000
-
-function createVoiceCallId(): string {
-  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `voice-${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 
 function useVoiceRelayAvailability(
   environmentId: string | null,
@@ -170,7 +165,7 @@ export function useNativeChatCodexVoice(args: {
     }
 
     if (activeEngine === 'gemini-live') {
-      const callId = createVoiceCallId()
+      const callId = createNonSecureContextUuid()
       const geminiVoice = isGeminiLiveVoiceName(voice?.geminiLiveVoice)
         ? voice.geminiLiveVoice
         : undefined
@@ -186,12 +181,13 @@ export function useNativeChatCodexVoice(args: {
               onClose
             ),
           sendAudio: async (pcmBase64) => {
-            await sendStructuredAgentSessionGeminiLiveInput(callTarget, {
+            const {accepted} = await sendStructuredAgentSessionGeminiLiveInput(callTarget, {
               sessionId,
               callId,
               kind: 'audio',
               pcmBase64
             })
+            if (!accepted) { throw new Error('Voice host stopped accepting audio') }
           },
           sendAudioStreamEnd: async () => {
             await sendStructuredAgentSessionGeminiLiveInput(callTarget, {

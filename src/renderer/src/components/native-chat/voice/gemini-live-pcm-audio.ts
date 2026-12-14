@@ -30,7 +30,7 @@ export function float32ToPcm16Base64(samples: Float32Array): string {
   return btoa(binary)
 }
 
-export function pcm16Base64ToFloat32(base64: string): Float32Array {
+export function pcm16Base64ToFloat32(base64: string): Float32Array<ArrayBuffer> {
   const binary = atob(base64)
   const byteLength = binary.length - (binary.length % 2)
   const bytes = new Uint8Array(byteLength)
@@ -90,7 +90,7 @@ export async function startGeminiLivePcmCapture(input: {
       processorOptions
     })
     worklet.port.onmessage = (event: MessageEvent<DictationCaptureWorkletMessage>) => {
-      if (stopped || event.data?.type !== 'audio') {
+      if (stopped || event.data?.type !== 'frame') {
         return
       }
       input.onChunk(float32ToPcm16Base64(event.data.samples))
@@ -159,7 +159,7 @@ export function createGeminiLivePcmPlayer(
   }
 
   const interrupt = (): void => {
-    for (const node of [...activeSources]) {
+    for (const node of activeSources) {
       node.onended = null
       try {
         node.stop()
