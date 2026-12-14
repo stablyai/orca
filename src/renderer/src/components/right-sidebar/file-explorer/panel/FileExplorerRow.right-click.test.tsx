@@ -214,41 +214,77 @@ describe('FileExplorerRow right-click and macOS Ctrl+click', () => {
     expect(onOpenNode).toHaveBeenCalledTimes(1)
   })
 
-  it('does not activate combined search file rows on macOS Ctrl+click', () => {
+  it('does not activate combined search file rows on macOS Ctrl+click or while menu is open', async () => {
     setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
     const onActivate = vi.fn()
     const matchNode = NODES[0]
 
     render(
-      <CombinedSearchRowView
-        row={{
-          type: 'name',
-          match: {
-            relativePath: matchNode.relativePath,
-            name: matchNode.name,
-            dir: '',
-            ranges: [[0, 5]],
-            ignored: false
-          }
-        }}
-        index={0}
-        active={false}
-        onActivate={onActivate}
-        query="alpha"
-        rowActions={makeSearchRowActions()}
-        toNode={() => matchNode}
-        workspaceId="wt-1"
-        onMenuClosed={noop}
-      />
+      <>
+        <CombinedSearchRowView
+          row={{
+            type: 'name',
+            match: {
+              relativePath: matchNode.relativePath,
+              name: matchNode.name,
+              dir: '',
+              ranges: [[0, 5]],
+              ignored: false
+            }
+          }}
+          index={0}
+          active={false}
+          onActivate={onActivate}
+          query="alpha"
+          rowActions={makeSearchRowActions()}
+          toNode={() => matchNode}
+          workspaceId="wt-1"
+          onMenuClosed={noop}
+        />
+        <CombinedSearchRowView
+          row={{
+            type: 'file',
+            fileResult: {
+              filePath: matchNode.path,
+              relativePath: matchNode.relativePath,
+              matches: [{ line: 1, column: 1, matchLength: 5, lineContent: 'alpha' }]
+            },
+            collapsed: false
+          }}
+          index={1}
+          active={false}
+          onActivate={onActivate}
+          query="alpha"
+          rowActions={makeSearchRowActions()}
+          toNode={() => matchNode}
+          workspaceId="wt-1"
+          onMenuClosed={noop}
+        />
+      </>
     )
 
-    const option = screen.getByRole('option')
-    fireEvent.contextMenu(option, { button: 0, ctrlKey: true, clientX: 16, clientY: 16 })
-    fireEvent.click(option, { button: 0, ctrlKey: true })
-    fireEvent.doubleClick(option, { button: 0, ctrlKey: true })
+    const [nameOption, fileOption] = screen.getAllByRole('option')
+    fireEvent.contextMenu(nameOption, { button: 0, ctrlKey: true, clientX: 16, clientY: 16 })
+    const nameMenu = await screen.findByRole('menu')
+    fireEvent.click(nameOption, { button: 0, ctrlKey: true })
+    fireEvent.click(nameOption, { button: 0, ctrlKey: false })
+    fireEvent.doubleClick(nameOption, { button: 0, ctrlKey: false })
     expect(onActivate).not.toHaveBeenCalled()
 
-    fireEvent.click(option, { button: 0 })
+    fireEvent.keyDown(nameMenu, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(nameOption, { button: 0 })
     expect(onActivate).toHaveBeenCalledWith(0, false)
+
+    // CopyPathMenu on text-search file rows also suppresses early Control release while open.
+    fireEvent.contextMenu(fileOption, { button: 0, ctrlKey: true, clientX: 16, clientY: 16 })
+    const copyMenu = await screen.findByRole('menu')
+    fireEvent.click(fileOption, { button: 0, ctrlKey: false })
+    expect(onActivate).toHaveBeenCalledTimes(1)
+
+    fireEvent.keyDown(copyMenu, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(fileOption, { button: 0 })
+    expect(onActivate).toHaveBeenCalledWith(1, false)
   })
 })

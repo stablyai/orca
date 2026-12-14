@@ -115,8 +115,11 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
-  const activateIfPrimary = (event: React.MouseEvent, permanent: boolean): void => {
-    if (!isFileExplorerSecondaryClick(event)) {
+  const activateIfPrimary = (event: React.MouseEvent<HTMLElement>, permanent: boolean): void => {
+    if (
+      event.currentTarget.getAttribute('data-state') !== 'open' &&
+      !isFileExplorerSecondaryClick(event)
+    ) {
       onActivate(index, permanent)
     }
   }
@@ -125,7 +128,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     role: 'option' as const,
     'aria-selected': active,
     onMouseDown: keepFieldFocus,
-    onClick: (event: React.MouseEvent) => activateIfPrimary(event, false)
+    onClick: (event: React.MouseEvent<HTMLElement>) => activateIfPrimary(event, false)
   }
   switch (row.type) {
     case 'section': {
