@@ -138,10 +138,7 @@ export const offerOpen416 = scene(offerView, { open: true, width: WIDE })
 export const offerShowAll = defineFixture({
   ...scene(offerView, { open: true }),
   interact: (frame) => {
-    const showAll = [...frame.querySelectorAll('button')].find((button) =>
-      button.textContent?.startsWith('Show all')
-    )
-    showAll?.click()
+    frame.querySelector<HTMLButtonElement>('ul + button')?.click()
     if (!document.activeElement?.textContent?.includes('Write release notes')) {
       throw new Error('Show all did not focus the first revealed row')
     }

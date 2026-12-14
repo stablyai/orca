@@ -29,10 +29,16 @@ export function NativeChatResumeToastList({
   const rootRef = useRef<HTMLDivElement>(null)
   const revealAll = (): void => {
     flushSync(() => setShowAll(true))
-    // The button just left, so focus the first newly shown row that opens, or what follows it.
-    rootRef.current
-      ?.querySelector<HTMLElement>(`li:nth-child(n+${FIRST_ROWS + 1}) button, :scope > button`)
-      ?.focus()
+    // The button just left, so focus the first newly shown row that opens, or what follows it;
+    // failing both (terminal rows only), the last row that opens, else the list itself.
+    const root = rootRef.current
+    const target =
+      root?.querySelector<HTMLElement>(
+        `li:nth-child(n+${FIRST_ROWS + 1}) button, :scope > button`
+      ) ??
+      [...(root?.querySelectorAll<HTMLElement>('li button') ?? [])].at(-1) ??
+      root?.querySelector<HTMLElement>('ul')
+    target?.focus()
   }
   const shown = showAll ? rows : rows.slice(0, FIRST_ROWS)
   return (
@@ -40,6 +46,7 @@ export function NativeChatResumeToastList({
     // report away while scrolling the list; the list keeps its pointer events to itself.
     <div ref={rootRef} onPointerDown={(event) => event.stopPropagation()}>
       <ul
+        tabIndex={-1}
         aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
         className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
       >

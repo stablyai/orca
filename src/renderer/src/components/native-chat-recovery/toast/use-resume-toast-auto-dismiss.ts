@@ -82,7 +82,7 @@ export function useResumeToastAutoDismiss(
     }
   }, [rootRef])
 
-  // A focused button that unmounts (Retry, a row's Dismiss) leaves without a focusout.
+  // A focused button that unmounts (Try again, Show all) leaves without a focusout.
   useEffect(() => {
     if (!focusWithin) {
       return

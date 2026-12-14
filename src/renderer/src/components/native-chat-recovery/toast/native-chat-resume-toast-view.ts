@@ -73,7 +73,7 @@ export function resumeToastView(
       return { candidate, state: 'needs-you', openOnly: true }
     }
     const status = view?.statusBySession.get(candidate.sessionId)
-    // While chats resume, one outside their run still needs the person and keeps its own Resume.
+    // While chats resume, one outside their run still needs the person.
     const state: ResumeToastRowState =
       status?.kind === 'resumed'
         ? 'resumed'
