@@ -47,6 +47,8 @@ function diffTab(id: string, view: EditorTabView | undefined): PublishedTab {
 
 const cleanups: (() => void)[] = []
 
+const HELD_FILE = '/home/me/project/a.ts'
+
 function serveLayout(env: string, tabs: PublishedTab[]): void {
   cleanups.push(
     provideServerLayoutApplyRoutes(env, (worktreeId) =>
@@ -60,7 +62,7 @@ function serveLayout(env: string, tabs: PublishedTab[]): void {
               worktreeId: WS,
               groups: [{ id: 'g-1', tabIds: tabs.map((tab) => tab.id) }],
               tabs,
-              editorFiles: [],
+              editorFiles: [{ filePath: HELD_FILE, relativePath: 'a.ts', language: 'typescript' }],
               browserTabs: []
             })
           }
@@ -128,7 +130,7 @@ describe.each(WSL_ENVS)('closing a rowless server tab on %s', (env) => {
     const unstaged = `editor-diff:${encodeURIComponent(WS)}:${encodeURIComponent(env)}:unstaged:a.ts`
     serveLayout(env, [
       diffTab(unstaged, { mode: 'diff', diffSource: 'unstaged' }),
-      { ...diffTab('editor-1', undefined), kind: 'editor' }
+      { ...diffTab('editor-1', undefined), kind: 'editor', entityId: HELD_FILE }
     ])
     expect(serverLayoutApplyFor(env, WS, close(unstaged))).toBeNull()
     expect(serverLayoutApplyFor(env, WS, close('editor-1'))).toBeNull()
@@ -145,10 +147,15 @@ describe.each(WSL_ENVS)('closing a rowless server tab on %s', (env) => {
     setFrameDrawnServerWorkspaces(env, new Set([WS]))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial store fixture; notifyHostOfMirroredEditorClose reads only these fields once the file names its owner.
     const state = {
-      openFiles: [id, unstaged].map((fileId) => ({
+      openFiles: [
+        [id, 'combined-commit'],
+        [unstaged, 'unstaged']
+      ].map(([fileId, diffSource]) => ({
         id: fileId,
         worktreeId: WS,
-        runtimeEnvironmentId: env
+        runtimeEnvironmentId: env,
+        mode: 'diff',
+        diffSource
       })),
       unifiedTabsByWorktree: {
         [WS]: [id, unstaged].map((tabId) => ({ id: tabId, entityId: tabId, contentType: 'diff' }))

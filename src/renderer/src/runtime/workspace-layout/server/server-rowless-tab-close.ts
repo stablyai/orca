@@ -15,6 +15,7 @@ export function closesOnServerLayout(
   if (!serverTabId) {
     return false
   }
-  const tab = route?.serverLayout?.()?.tabs.find((candidate) => candidate.id === serverTabId)
-  return tab !== undefined && sessionTabsListNoRow(tab)
+  const layout = route?.serverLayout?.()
+  const tab = layout?.tabs.find((candidate) => candidate.id === serverTabId)
+  return layout !== undefined && tab !== undefined && sessionTabsListNoRow(tab, layout)
 }
