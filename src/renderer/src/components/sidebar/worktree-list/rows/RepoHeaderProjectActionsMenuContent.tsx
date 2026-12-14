@@ -26,7 +26,6 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
-import { WslMovedRepoUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   Repo,
@@ -44,6 +43,10 @@ import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import { hasSleepableWorkspaceActivity } from '../../workspace-actions/context-menu/workspace-lineage-menu-actions'
 import { sleepWorktreesAfterMenuClose } from '../../workspace-actions/sleep/sleep-twin-confirmation'
+import {
+  RepoHeaderWindowMenuItems,
+  type ResolvedProjectWindowEntry
+} from './RepoHeaderWindowMenuItems'
 
 function getWorktreeVisibilityMenuLabel(
   repo: Repo,
@@ -99,22 +102,28 @@ export function RepoHeaderProjectActionsMenuContent({
   hostRepos,
   label,
   projectGroups,
-  actions
+  actions,
+  resolvedWindowEntries,
+  align = 'end',
+  sideOffset = 6
 }: {
   repo: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
+  resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
+  align?: 'start' | 'end'
+  sideOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
   // A header spanning hosts acts on every copy it shows, as Hide does.
   const projectRepos = hostRepos ? [...hostRepos.values()] : [repo]
   return (
     <DropdownMenuContent
-      align="end"
+      align={align}
       side="bottom"
-      sideOffset={6}
+      sideOffset={sideOffset}
       // Why: Radix portals keep React bubbling through the project header; block menu events from arming row drag/collapse.
       onPointerDown={stopRepoHeaderMenuEvent}
       onMouseDown={stopRepoHeaderMenuEvent}
@@ -170,8 +179,8 @@ export function RepoHeaderProjectActionsMenuContent({
         </DropdownMenuItem>
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
-      <WslMovedRepoUseHereMenuItem repo={repo} />
       <SleepAllWorkspacesMenuItem repos={projectRepos} />
+      <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => void setProjectHidden(projectRepos, true, label)}>
         <EyeOff className="size-3.5" />

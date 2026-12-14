@@ -17,6 +17,7 @@ import {
   seedWorkspaces,
   type WorkspaceSeed
 } from './worktree-card-slot-fixture-seeds'
+import { appStoreActions } from '@/store/actions'
 
 const seeds: WorkspaceSeed[] = [
   { id: 'root', name: 'dependency-audit', agents: [] },
@@ -61,7 +62,7 @@ const plan = buildWorktreeOccurrencePlan({
 
 function Preview({ newCardStyle }: { newCardStyle: boolean }): React.JSX.Element {
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const rows: Row[] = []
   appendWorktreeRows(rows, () => FIXTURE_REPO, plan, {
     collapsedGroups,

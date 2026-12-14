@@ -46,8 +46,20 @@ export const IDLE_PASSIVE_CLIENT_CAPABILITY = 'client.idle-passive.v1' as const
 export const ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY =
   'orcad.idle-passive-control.v1' as const
 export const IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY = 'client.idle-passive-control.v1' as const
+// Streams that mean a person is looking at the host's page or dev server: they hold idle exit for
+// as long as they stay open, on a passive control socket too (a relayed link is always one).
+export const IDLE_HOLDING_BROWSER_STREAMS: ReadonlySet<string> = new Set([
+  'browser.screencast',
+  'network.browserTunnel'
+])
+
+// repo.add honours allowWindowsDrive for a folder project. Older hosts drop the field and refuse,
+// so a client offers the agents-only Windows-drive folder only to a host advertising this.
+export const WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY =
+  'repo.add.windows-drive-folder.v1' as const
 
 export const ORCAD_RUNTIME_CAPABILITIES = [
+  WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY,
   ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,
   ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,

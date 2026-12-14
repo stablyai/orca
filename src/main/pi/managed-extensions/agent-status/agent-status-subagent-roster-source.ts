@@ -7,8 +7,15 @@ import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   AGENT_TYPE_MAX_LENGTH
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { AGENT_SUBAGENT_ID_MAX_LENGTH } from '../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 
 export const PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY = 'orca-subagents'
+export const PI_CHILD_WORK_ROSTER_MAX_BYTES = 256 * 1024
+export const PI_CHILD_WORK_ROSTER_MAX_ENTRIES = 256
+export const PI_CHILD_WORK_COMMAND_ID_PREFIX = 'command:'
+// Reserve enough bytes for 256 valid non-surrogate 64-char UTF-8 endings (`"id":"completed",`).
+const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
+  PI_CHILD_WORK_ROSTER_MAX_ENTRIES * (AGENT_SUBAGENT_ID_MAX_LENGTH * 3 + 16) + 16
 
 // Build retried/coalesced posts from the roster live at delivery.
 export function getPiSubagentSnapshotSourceLines(): string[] {
@@ -18,6 +25,11 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
     'const SUBAGENTS_FIELD_BYTES = Buffer.byteLength(\',"subagents":[]\')',
+    `const NATIVE_CHAT_ROSTER_MAX_BYTES = ${PI_CHILD_WORK_ROSTER_MAX_BYTES}`,
+    `const NATIVE_CHAT_ROSTER_MAX_ENTRIES = ${PI_CHILD_WORK_ROSTER_MAX_ENTRIES}`,
+    `const NATIVE_CHAT_ENDED_RESERVE_BYTES = ${PI_NATIVE_CHAT_ENDED_RESERVE_BYTES}`,
+    'const NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES = NATIVE_CHAT_ROSTER_MAX_BYTES - 1 - NATIVE_CHAT_ENDED_RESERVE_BYTES',
+    'const NATIVE_CHAT_ENDED_FIELD_BYTES = Buffer.byteLength(\',"ended":{}\')',
     'let subagentRoster: SubagentRoster | null = null',
     '',
     // Exited runners and workflow leads hold the pane without contributing visible child rows.
@@ -33,13 +45,21 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     '  return preview || undefined',
     '}',
     '',
+    // Skip ids the native-chat host would reject so they cannot consume window slots.
+    'function isNativeChatSubagentId(id: string): boolean {',
+    '  const trimmed = id.trim()',
+    `  return trimmed.length > 0 && trimmed.length <= ${AGENT_SUBAGENT_ID_MAX_LENGTH} && !/[\\x00-\\x1f\\x7f]/.test(trimmed) && !trimmed.startsWith('${PI_CHILD_WORK_COMMAND_ID_PREFIX}')`,
+    '}',
+    '',
     // Payload truncation must not discard active children from ownership tracking.
-    'function subagentPayload(byteBudget: number): Record<string, unknown> {',
+    'function subagentPayload(byteBudget: number, maxEntries = Infinity, idFilter?: (id: string) => boolean): Record<string, unknown> {',
     '  if (!subagentRoster) return {}',
     '  const subagents: Record<string, unknown>[] = []',
     '  let bytes = SUBAGENTS_FIELD_BYTES',
     '  for (const id of subagentRoster.active) {',
+    '    if (subagents.length >= maxEntries) break',
     '    if (!isVisibleSubagent(subagentRoster, id)) continue',
+    '    if (idFilter && !idFilter(id)) continue',
     '    const detail = subagentRoster.details?.get(id)',
     `    const agentType = subagentPreview(detail?.agentType, ${AGENT_TYPE_MAX_LENGTH})`,
     `    const description = subagentPreview(detail?.description, ${AGENT_STATUS_TOOL_INPUT_MAX_LENGTH})`,
@@ -52,24 +72,44 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     '  return subagents.length > 0 ? { subagents } : {}',
     '}',
     '',
-    // Native chat strips the hook endpoint, so its adapter reads the whole roster from this status line.
+    // Native chat strips the hook endpoint, so its adapter reads the roster within the host frame caps.
     'let nativeChatUi: { setStatus?: (key: string, text: string | undefined) => void } | null = null',
     'const nativeChatEndings = new Map<string, string>()',
+    'let nativeChatLastLive = new Set<string>()',
     "let nativeChatRosterText = ''",
     'let nativeChatPublishQueued = false',
     'function captureNativeChatUi(ctx): void {',
     '  if (process.env.ORCA_STRUCTURED_SESSION && !isOmpRuntime()) nativeChatUi = ctx?.ui ?? null',
     '}',
-    // An exited runner leaves as unknown; its own later completion refines that ending.
+    // Keep native chat frames within host byte/entry caps; prioritize settling previously published ids.
     'function nativeChatRosterChanged(): void {',
     '  if (!nativeChatUi || nativeChatPublishQueued) return',
     '  nativeChatPublishQueued = true',
     '  void Promise.resolve().then(() => {',
     '    nativeChatPublishQueued = false',
-    '    const ended = nativeChatEndings.size > 0 ? { ended: Object.fromEntries(nativeChatEndings) } : {}',
+    '    const pendingEndings = new Map(nativeChatEndings)',
     '    nativeChatEndings.clear()',
-    '    const text = JSON.stringify({ subagents: [], ...subagentPayload(Infinity), ...ended })',
+    '    const subagents = (subagentPayload(NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES, NATIVE_CHAT_ROSTER_MAX_ENTRIES, isNativeChatSubagentId).subagents as { id: string }[] | undefined) ?? []',
+    '    const nextLive = new Set(subagents.map((row) => row.id))',
+    '    const baseText = JSON.stringify({ subagents })',
+    '    let bytes = Buffer.byteLength(baseText)',
+    '    const endedEntries: [string, string][] = []',
+    '    const appendEnding = (id: string, status: string): void => {',
+    '      if (endedEntries.length >= NATIVE_CHAT_ROSTER_MAX_ENTRIES || nextLive.has(id) || id !== id.trim() || !isNativeChatSubagentId(id)) return',
+    "      const entryBytes = Buffer.byteLength(JSON.stringify(id) + ':' + JSON.stringify(status)) + (endedEntries.length === 0 ? NATIVE_CHAT_ENDED_FIELD_BYTES : 1)",
+    '      if (bytes + entryBytes > NATIVE_CHAT_ROSTER_MAX_BYTES) return',
+    '      bytes += entryBytes',
+    '      endedEntries.push([id, status])',
+    '    }',
+    '    for (const [id, status] of pendingEndings) {',
+    '      if (nativeChatLastLive.has(id)) appendEnding(id, status)',
+    '    }',
+    '    for (const [id, status] of pendingEndings) {',
+    '      if (!nativeChatLastLive.has(id)) appendEnding(id, status)',
+    '    }',
+    '    const text = endedEntries.length > 0 ? JSON.stringify({ subagents, ended: Object.fromEntries(endedEntries) }) : baseText',
     '    if (text === nativeChatRosterText) return',
+    '    nativeChatLastLive = nextLive',
     '    nativeChatRosterText = text',
     '    try {',
     `      nativeChatUi?.setStatus?.('${PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY}', text)`,

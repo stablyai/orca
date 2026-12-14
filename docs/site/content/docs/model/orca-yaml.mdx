@@ -86,7 +86,7 @@ In **Settings → Repository**, setup can run automatically, ask each time, or b
 
 When no source choice is saved, a nonempty local hook selects **Local only** for that hook; otherwise Orca uses **orca.yaml only**. Shared directories are independent of this command-source choice.
 
-Setup runs in a **Setup** terminal. On macOS/Linux, Orca writes a Bash runner with `set -e`; supported shell options on a leading `#!` line are replayed. On native Windows, the runner uses `.cmd` syntax and calls each nonempty line, stopping on failure. A leading POSIX-shell `#!` line opts into Bash only when Git Bash is configured and available; otherwise the `.cmd` runner refuses the script before running any commands. Choosing PowerShell as the terminal does not turn a setup script into PowerShell code.
+Setup runs in a **Setup** terminal. On macOS/Linux, Orca writes a Bash runner with `set -e`; supported shell options on a leading `#!` line are replayed. On native Windows, the runner uses `.cmd` syntax. `if`, `for`, `( )` blocks, `rem`, `::`, labels and `^` continuations run as written, and Orca puts `call` before each command so npm and pnpm `.cmd` shims return to the script. Setup stops after any line that fails, including lines inside blocks; a one-line `for` is checked after its last pass. `exit /b N` sets the setup exit code. A leading POSIX-shell `#!` line opts into Bash only when Git Bash is configured and available; otherwise the `.cmd` runner refuses the script before running any commands. Choosing PowerShell as the terminal does not turn a setup script into PowerShell code.
 
 The setup runner receives:
 

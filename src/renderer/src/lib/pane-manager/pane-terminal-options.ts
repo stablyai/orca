@@ -37,6 +37,11 @@ export function resolveTerminalCursorInactiveStyle(
 
 // Panes own mode 2031 and ?996n because gated hidden output never reaches xterm; xterm's built-in reports would duplicate each flip.
 export const PANE_TERMINAL_VT_EXTENSIONS = { colorSchemeQuery: false } as const
+// xterm only hands CSI 14t/16t to the capability reply handler when these window ops are enabled.
+export const PANE_TERMINAL_WINDOW_OPTIONS = {
+  getWinSizePixels: true,
+  getCellSizePixels: true
+} as const
 
 export function buildDefaultTerminalOptions(): ITerminalOptions & ITerminalInitOnlyOptions {
   const cursorStyle: TerminalCursorStyle = 'block'

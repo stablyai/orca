@@ -1,40 +1,75 @@
 import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
+import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
+function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
+  const kept = session.connection.kept
+  return (
+    session.spec.agent === 'omp' &&
+    ((session.lane?.translator.idleWork.size ?? 0) > 0 || kept?.openWorkUntracked === true)
+  )
+}
+
 /**
- * The open work a detached agent's idle stop counts. OMP's, like its open-app idle, is unknown.
- * So is Droid's once it may have started a subagent (in this launch, or as an earlier one said):
- * those outlive their closed calls with no line the daemon reads, so it is carried as work nothing
- * ends. A turn the agent began itself has no end the daemon reads, so its running calls count, each
- * until its final status, as the open app keeps them running past the turn's quiet end.
+ * The open work a detached agent's idle stop counts. OMP's background jobs/services and Droid's
+ * subagents can outlive their closed calls with no line the daemon reads: OMP detaches untracked
+ * (`null`, bounded by the detached cap) while mid-turn or carrying unknown work, and Droid carries
+ * its subagent marker as work nothing ends. A turn the agent began itself has no end the daemon
+ * reads, so its running calls count, each until its final status, as the open app keeps them
+ * running past the turn's quiet end.
  */
 export function acpChildRelayOpenWork(
-  session: AcpStructuredChild | undefined
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
 ): Record<string, string[][]> | null {
   const translator = session?.lane?.translator
-  if (!translator || session.spec.agent === 'omp') {
+  if (!session || !translator) {
     return null
   }
+  const midTurn = session.turns?.running !== false || session.lane?.openTurnId !== null
+  if (session.spec.agent === 'omp' && (midTurn || ompHasUnknownBackgroundWork(session))) {
+    return null
+  }
+  const wakePinned = new Set(translator.backgroundTasks.wakePinnedIds)
+  const boundSynthetic = session.spec?.dialect?.wakeSettlesBackgroundTasks === true
   const work = acpRelayOpenWork({
     tasks: [
-      ...translator.backgroundTasks.runningIds,
+      ...translator.backgroundTasks.runningIds.filter(
+        (id) =>
+          !wakePinned.has(id) &&
+          (!boundSynthetic ||
+            !translator.isSyntheticBackgroundTask(id) ||
+            translator.ownership.tools.backgrounded.isSyntheticIdleHoldActive(id, now))
+      ),
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
+    wakeTasks: [...wakePinned],
     subagents: translator.subagents.openIds
   })
   const droidUnknown =
     session.spec.agent === 'droid' &&
-    (session.turns?.running !== false ||
-      session.lane?.openTurnId !== null ||
+    (midTurn ||
       translator.subagents.anyStarted ||
       (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
   return droidUnknown ? { ...work, [ACP_UNKNOWN_WORK]: [['subagent']] } : work
 }
 
+/** Background work kept out of live child work (unverifiable error leftovers or live child calls). */
+export function acpHasHiddenBackgroundWork(
+  translator: AcpTimelineTranslator | undefined,
+  now = Date.now()
+): boolean {
+  return (
+    translator?.ownership.tools.backgrounded.hasUnverified(now) === true ||
+    translator?.children.hasActiveCalls() === true
+  )
+}
+
 /** See `StructuredAgentSessionAdapter.confirmIdle`. */
 export function acpChildConfirmIdle(
-  session: AcpStructuredChild | undefined
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
 ): Promise<AgentSessionIdleConfirmation> | undefined {
   if (
     !session ||
@@ -45,16 +80,49 @@ export function acpChildConfirmIdle(
   ) {
     return undefined
   }
-  // OMP cannot prove that a finished parent has no background work or pending results.
-  if (session.spec.agent === 'omp') {
+  // OMP background jobs/services can outlive their turn without sending ACP completion frames.
+  if (ompHasUnknownBackgroundWork(session)) {
     return Promise.resolve('unknown')
   }
   // A call that outran its turn is hidden from child work, but stopping the agent can end it.
   const translator = session.lane?.translator
-  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+  const boundSynthetic = session.spec?.dialect?.wakeSettlesBackgroundTasks === true
+  if (
+    translator?.backgroundTasks.runningIds.some(
+      (id) =>
+        translator.isSyntheticBackgroundTask(id) &&
+        (!boundSynthetic ||
+          translator.ownership.tools.backgrounded.isSyntheticIdleHoldActive(id, now))
+    ) ||
+    translator?.children.hasActiveCalls() ||
     translator?.agentTurnCalls()?.running
-    ? Promise.resolve('busy')
+  ) {
+    return Promise.resolve('busy')
+  }
+  // Unverifiable calls from a failed turn hold eviction without resetting idle activity.
+  return translator?.ownership.tools.backgrounded.hasUnverified(now)
+    ? Promise.resolve('unknown')
     : undefined
+}
+
+/** Settle wake-pinned tasks whose bounded hold elapsed while idle (no active turn). */
+export function acpChildReconcileStaleWork(
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
+): boolean {
+  const lane = session && !session.ended && session.journalClosed === null ? session.lane : null
+  if (!lane || session?.turns?.running !== false || lane.openTurnId !== null) {
+    return false
+  }
+  const expired = lane.translator.backgroundTasks.expireWakePinned(
+    now,
+    lane.translator.providerSessionId
+  )
+  if (expired.length === 0) {
+    return false
+  }
+  lane.apply(expired)
+  return true
 }
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; only a ready chat's kept agent answers. */
@@ -64,9 +132,9 @@ export async function acpChildKeptLaunchOutgrown(
   owesWork: () => Promise<boolean>
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
-  // OMP's background work is invisible here (above), so no tools refresh, this one or Orca's
-  // ordinary comparison, ends its kept agent: it keeps the tools it has.
-  if (session?.spec.agent === 'omp') {
+  // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
+  // while unconfirmed background work may still be running.
+  if (session && ompHasUnknownBackgroundWork(session)) {
     return kept ? false : undefined
   }
   // A kept agent waits for its replay only when a tools refresh could follow (one owing a fresh
@@ -76,6 +144,33 @@ export async function acpChildKeptLaunchOutgrown(
       return false
     }
     await kept.replaySettled()
+    if (session && ompHasUnknownBackgroundWork(session)) {
+      return false
+    }
   }
   return kept?.launchOutgrown
+}
+
+/** Account key a running ACP child should match: forces a replacement at idle or next send once
+ *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
+export function acpChildLaunchAccountKey(
+  session: AcpStructuredChild | undefined,
+  launchAccount?: { target(): string | null }
+): string | null {
+  const target = launchAccount?.target() ?? null
+  if (target === null) {
+    return null
+  }
+  return isAcpReadySession(session) &&
+    (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
+    ? `${target}\0retired`
+    : target
+}
+
+/** Whether a running ACP child's auth config was retired (applies even when account target is null). */
+export function acpChildAuthRetired(session: AcpStructuredChild | undefined): boolean {
+  return (
+    isAcpReadySession(session) &&
+    (session.connection.sharedServerAuthRetired === true || session.authRetired === true)
+  )
 }

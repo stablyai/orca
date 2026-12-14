@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
 import { gitFetch } from '../../../git/remotes/remote'
 import { gitSyncForkDefaultBranch } from '../../../git/remotes/fork-sync'
 import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
@@ -34,7 +35,12 @@ export function registerGitRemoteSyncHandlers(
     'git:upstreamStatus',
     async (
       _event,
-      args: { worktreePath: string; connectionId?: string; pushTarget?: GitPushTarget }
+      args: {
+        worktreePath: string
+        connectionId?: string
+        pushTarget?: GitPushTarget
+        divergedProbeMode?: GitUpstreamDivergedProbeMode
+      }
     ): Promise<GitUpstreamStatus> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
@@ -46,7 +52,12 @@ export function registerGitRemoteSyncHandlers(
         worktreePath
       )
       await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-      return getUpstreamStatus(worktreePath, args.pushTarget, gitOptions)
+      const divergedProbeMode: GitUpstreamDivergedProbeMode =
+        args.divergedProbeMode === 'fast' ? 'fast' : 'exact'
+      return getUpstreamStatus(worktreePath, args.pushTarget, {
+        ...gitOptions,
+        divergedProbeMode
+      })
     }
   )
 

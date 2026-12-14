@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BridgeSessionBack } from './bridge-host-back'
 import { parseMobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
@@ -8,7 +9,12 @@ import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed
 const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
 
 function isRelayedGroupRoute(route: BridgeInitRoute): boolean {
-  return GROUP_ROUTE_PATHNAME.test(route.pathname) && Boolean(route.params?.executionHost)
+  const executionHost = route.params?.executionHost
+  return (
+    GROUP_ROUTE_PATHNAME.test(route.pathname) &&
+    Boolean(executionHost) &&
+    executionHost !== LOCAL_EXECUTION_HOST_ID
+  )
 }
 
 /** Document capabilities survive connection rebuilds, but never a different document's ready. */
@@ -17,6 +23,7 @@ export class BridgePageReaders {
   connectionPathFrames: boolean
   appInactiveFrames: boolean
   appResumedFrames: boolean
+  connectorReturnFrames: boolean
   private itemLinks: boolean | undefined
   private relayedGroups: boolean | undefined
 
@@ -29,6 +36,7 @@ export class BridgePageReaders {
     this.connectionPathFrames = previous?.connectionPathFrames === true
     this.appInactiveFrames = previous?.appInactiveFrames === true
     this.appResumedFrames = previous?.appResumedFrames === true
+    this.connectorReturnFrames = previous?.connectorReturnFrames === true
     this.itemLinks = established ? previous?.botItemLinks === true : undefined
     this.relayedGroups = established ? previous?.relayedGroupRooms === true : undefined
   }
@@ -38,6 +46,7 @@ export class BridgePageReaders {
     this.connectionPathFrames = message.connectionPathFrames === true
     this.appInactiveFrames = message.appInactiveFrames === true
     this.appResumedFrames = message.appResumedFrames === true
+    this.connectorReturnFrames = message.connectorReturnFrames === true
     this.itemLinks = message.botItemLinks === true
     this.relayedGroups = message.relayedGroupRooms === true
   }
@@ -75,6 +84,7 @@ export class BridgePageReaders {
       ...(this.connectionPathFrames ? { connectionPathFrames: true as const } : {}),
       ...(this.appInactiveFrames ? { appInactiveFrames: true as const } : {}),
       ...(this.appResumedFrames ? { appResumedFrames: true as const } : {}),
+      ...(this.connectorReturnFrames ? { connectorReturnFrames: true as const } : {}),
       ...(this.itemLinks ? { botItemLinks: true as const } : {}),
       ...(this.relayedGroups ? { relayedGroupRooms: true as const } : {})
     }

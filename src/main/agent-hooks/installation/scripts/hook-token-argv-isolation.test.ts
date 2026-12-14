@@ -34,6 +34,7 @@ import { getManagedScript as getCodexScript } from '../../../codex/hooks/definit
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
 import { getManagedScript as getCopilotScript } from '../../../copilot/copilot-managed-script'
 import { getManagedScript as getCursorScript } from '../../../cursor/hook-script'
+import { getManagedScript as getGeminiScript } from '../../../gemini/hook-service'
 import { getGrokManagedScript } from '../../../grok/grok-hook-script'
 import { buildPosixAgentHookPostCommand, buildPosixFormHookPostCommand } from './hook-post-command'
 
@@ -168,6 +169,13 @@ describe('agent hook token auth and argv isolation', () => {
           script: getCursorScript('posix'),
           pathname: '/hook/cursor',
           payload: '{"event":"afterAgentResponse"}',
+          expectLaunch: true
+        },
+        {
+          name: 'gemini',
+          script: getGeminiScript('posix'),
+          pathname: '/hook/gemini',
+          payload: '{"hook_event_name":"AfterAgent"}',
           expectLaunch: true
         },
         {

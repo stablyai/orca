@@ -1,7 +1,7 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronsUpDown, GitBranch } from 'lucide-react'
+import { Check, ChevronsUpDown } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
@@ -23,12 +23,11 @@ import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates
 } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-picker-filtering'
+import { PICKER_ROW_OVERSCAN } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-picker-placement'
 import {
-  PICKER_LIST_MAX_HEIGHT,
-  PICKER_ROW_HEIGHT,
-  PICKER_ROW_OVERSCAN
-} from '@/components/sidebar/workspace-actions/parenting/worktree-parent-picker-placement'
-import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styles'
+  COMBOBOX_POPOVER_SURFACE,
+  PICKER_ROW_TITLE_CLASS
+} from '../type-ahead/type-ahead-combobox-styles'
 import {
   sharesWorktreeLineageBoundary,
   type WorktreeLineageBoundary
@@ -52,7 +51,11 @@ import type {
 } from './composer-parent-worktree-picker-props'
 import { getFolderWorkspaceSubtreeIds } from './composer-parent-worktree-subtree'
 
-const NO_PARENT_ROW_HEIGHT = 36
+// Own sizes, not the sidebar parent picker's: 40px title + subtitle rows, 28px None, 6 rows in view.
+const CANDIDATE_ROW_HEIGHT = 40
+const NO_PARENT_ROW_HEIGHT = 28
+const LIST_PADDING = 4
+const LIST_MAX_HEIGHT = 6 * CANDIDATE_ROW_HEIGHT + 2 * LIST_PADDING
 const NO_PARENT_ROW_KEY = 'no-parent'
 
 function ComposerParentWorktreePickerImpl({
@@ -263,8 +266,12 @@ function ParentWorktreeCandidateList({
   const virtualizer = useVirtualizer({
     count: filtered.length + 1,
     getScrollElement: () => listRef.current,
-    estimateSize: (index) => (index === 0 ? NO_PARENT_ROW_HEIGHT : PICKER_ROW_HEIGHT),
+    estimateSize: (index) => (index === 0 ? NO_PARENT_ROW_HEIGHT : CANDIDATE_ROW_HEIGHT),
     overscan: PICKER_ROW_OVERSCAN,
+    paddingStart: LIST_PADDING,
+    paddingEnd: LIST_PADDING,
+    scrollPaddingStart: LIST_PADDING,
+    scrollPaddingEnd: LIST_PADDING,
     getItemKey: (index) =>
       index === 0
         ? NO_PARENT_ROW_KEY
@@ -272,7 +279,7 @@ function ParentWorktreeCandidateList({
           ? getWorktreeHostIdentity(filtered[index - 1])
           : index,
     // Seed the viewport until the popover measures next frame to avoid blank first paint.
-    initialRect: { width: 0, height: PICKER_LIST_MAX_HEIGHT }
+    initialRect: { width: 0, height: LIST_MAX_HEIGHT }
   })
 
   const moveHighlight = useCallback(
@@ -342,13 +349,14 @@ function ParentWorktreeCandidateList({
         value={search}
         onValueChange={handleSearchChange}
         onKeyDown={handleKeyDown}
+        variant="picker"
         wrapperClassName="shrink-0"
         placeholder={t(
           'auto.components.ComposerParentWorktreePicker.searchPlaceholder',
           'Search workspaces...'
         )}
       />
-      <CommandList ref={listRef} className="max-h-72 min-h-0 flex-1">
+      <CommandList ref={listRef} className="max-h-[248px] min-h-0 flex-1">
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
           {virtualRows.map((virtualRow) => {
             const rowIndex = virtualRow.index
@@ -365,7 +373,7 @@ function ParentWorktreeCandidateList({
                 aria-selected={(candidate ? valueOf(candidate) : null) === value}
                 data-selected={isHighlighted || undefined}
                 // Why `jump-palette-item`: selection chrome lives in main.css — flat accent is invisible on light popovers.
-                className="jump-palette-item absolute left-0 top-0 flex w-full cursor-default select-none items-center gap-2 overflow-hidden rounded-sm px-2 py-2 text-sm outline-none"
+                className="jump-palette-item absolute top-0 right-1 left-1 flex cursor-default select-none items-center gap-2 overflow-hidden rounded-md py-1 pr-1 pl-1.5 outline-none"
                 style={{
                   height: virtualRow.size,
                   transform: `translateY(${virtualRow.start}px)`
@@ -381,12 +389,12 @@ function ParentWorktreeCandidateList({
                 />
                 {candidate ? (
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium">{candidate.displayName}</div>
-                    <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-none text-muted-foreground">
+                    <div className={PICKER_ROW_TITLE_CLASS}>{candidate.displayName}</div>
+                    {/* Why h-3.5 without clipping: the 16px machine badge centers over the 14px line instead of growing the 40px row. */}
+                    <div className="mt-0.5 flex h-3.5 min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground">
                       {candidate.hostId && isCrossStoreCandidate(candidate) ? (
                         <ParentMachineBadge hostId={candidate.hostId} />
                       ) : null}
-                      <GitBranch className="size-3 shrink-0" />
                       <span className="truncate">
                         {[
                           repoMap.get(candidate.repoId)?.displayName,
@@ -398,7 +406,7 @@ function ParentWorktreeCandidateList({
                     </div>
                   </div>
                 ) : (
-                  <span className="truncate">
+                  <span className={PICKER_ROW_TITLE_CLASS}>
                     {t('auto.components.ComposerParentWorktreePicker.none', 'None')}
                   </span>
                 )}

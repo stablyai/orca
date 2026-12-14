@@ -12,6 +12,11 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import {
+  snapshotCodexCliFreshness,
+  type CodexCliFreshnessSnapshot,
+  type CodexLaunchedCli
+} from '../launch/codex-launched-cli-freshness'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
   createCodexTurnOpenWaits,
@@ -78,7 +83,7 @@ export type CodexStructuredSessionEvent =
       params: unknown
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
-      /** Highest dispatch sequence armed when this turn-start was first received. */
+      /** Latest dispatch sequence when this turn or item notification was first received. */
       dispatchSequenceAtReceipt?: number
     }
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }
@@ -146,11 +151,13 @@ export type CodexStructuredSessionAdapterDeps = {
   promptSuggestions?: () => boolean
 }
 
-export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** CLI binary/version identity captured at launch for upgrade detection. */
+  launchedCli?: CodexLaunchedCli
   connection: CodexAppServerConnection
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */
@@ -245,6 +252,7 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
+  readonly freshness: CodexCliFreshnessSnapshot
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
@@ -264,6 +272,7 @@ export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
   })
   return {
     window: new CodexAcquisitionWindow(),
+    freshness: snapshotCodexCliFreshness(),
     cancelled: false,
     exitProven: false,
     finished,

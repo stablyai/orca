@@ -11,6 +11,7 @@ import type { MobileLinkOpenMode } from '../../../../storage/preferences'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import {
   MobileNativeChatRowOverlaysContext,
+  type MobileNativeChatRowActionsOptions,
   type MobileNativeChatViewedImage
 } from './mobile-native-chat-row-overlays'
 import {
@@ -18,7 +19,13 @@ import {
   type MobileNativeChatConversation
 } from '../../conversation/use-mobile-native-chat-conversation-state'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
-import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
+import {
+  MobileNativeChatRewindContext,
+  type MobileNativeChatRewindUnavailable
+} from './mobile-native-chat-rewind-context'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
 
@@ -28,6 +35,7 @@ export function MobileNativeChatRowOverlaysHost({
   onOpenUrlInOrca,
   linkOpenMode,
   rewind,
+  rewindUnavailable = null,
   children
 }: {
   conversation: MobileNativeChatConversation
@@ -37,23 +45,41 @@ export function MobileNativeChatRowOverlaysHost({
   linkOpenMode: MobileLinkOpenMode
   /** The chat's "Rewind to here"; absent where it can't rewind. */
   rewind?: AgentSessionRewindSurface
+  rewindUnavailable?: MobileNativeChatRewindUnavailable | null
   children?: React.ReactNode
 }): React.JSX.Element {
-  const { openRewind, dialog, close: closeRewind } = useMobileNativeChatRewindDialog(rewind)
+  const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
+  const unavailableLine =
+    rewindUnavailable?.kind === 'host-update'
+      ? hostUpdateLine
+      : sayMobileNativeChatRewind(
+          rewindUnavailable?.kind === 'notice' ? rewindUnavailable.notice : 'unsupported',
+          t
+        )
+  const {
+    openRewind,
+    dialog,
+    close: closeRewind
+  } = useMobileNativeChatRewindDialog(rewind, unavailableLine)
   // Keep pressed message text with its conversation so streaming cannot rewrite an open sheet.
   const [shown, setShown] = useMobileNativeChatConversationState<{
     image?: MobileNativeChatViewedImage
-    actionsFor?: NativeChatMessage
+    actionsFor?: { message: NativeChatMessage; rewindable?: true }
     link?: string
   }>(conversation)
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
-      openActions: (actionsFor: NativeChatMessage, via: 'longPress' | 'press' = 'longPress') => {
+      openActions: (
+        message: NativeChatMessage,
+        via: 'longPress' | 'press' = 'longPress',
+        options?: MobileNativeChatRowActionsOptions
+      ) => {
         if (via === 'longPress') {
           triggerMediumImpact()
         }
-        setShown({ actionsFor })
+        setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
       },
       openRewind,
       imageSource
@@ -80,19 +106,24 @@ export function MobileNativeChatRowOverlaysHost({
     return shown?.image ? (
       <MobileImageViewer {...shown.image} actions={MobileImageViewerActions} onClose={close} />
     ) : shown?.actionsFor ? (
-      <MobileNativeChatMessageActionsSheet message={shown.actionsFor} onClose={close} />
+      <MobileNativeChatMessageActionsSheet
+        message={shown.actionsFor.message}
+        rewindable={shown.actionsFor.rewindable}
+        rewindUnavailableMessage={unavailableLine}
+        onClose={close}
+      />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, onOpenUrlInOrca])
+  }, [shown, setShown, onOpenUrlInOrca, unavailableLine])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
         <MobileNativeChatRewindContext.Provider value={rewind}>
           {children}
+          {opened}
         </MobileNativeChatRewindContext.Provider>
       </MarkdownLinkHandlerContext.Provider>
-      {opened}
       {dialog ? <MobileNativeChatRewindDialog dialog={dialog} onClose={closeRewind} /> : null}
     </MobileNativeChatRowOverlaysContext.Provider>
   )
