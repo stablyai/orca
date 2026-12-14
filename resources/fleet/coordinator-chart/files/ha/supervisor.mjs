@@ -213,16 +213,27 @@ function startLitestream(config) {
 async function promote(api, election, config) {
   const started = mono()
   const lease = election.held
-  const fromEpoch = Number(lease.metadata?.annotations?.[REPLICA_EPOCH_ANNOTATION] ?? 0)
-  const databases = JSON.parse(lease.metadata?.annotations?.[REPLICA_DBS_ANNOTATION] ?? '[]')
-  if (fromEpoch > 0 && !(await identityPresent(api, config))) {
+  const from = {
+    epoch: Number(lease.metadata?.annotations?.[REPLICA_EPOCH_ANNOTATION] ?? 0),
+    databases: JSON.parse(lease.metadata?.annotations?.[REPLICA_DBS_ANNOTATION] ?? '[]')
+  }
+  if (from.epoch > 0 && !(await identityPresent(api, config))) {
     throw new ConfigError('a replica exists but the identity Secret is empty: refusing to start with a new identity')
   }
   // Renew from the first moment: a slow restore must not let the term lapse. Annotations change only once this
   // term's copy exists in the store.
-  let annotations = {}
-  const renew = await startRenewing(election, config, () => annotations)
+  const term = { annotations: {}, replicated: [] }
+  const renew = await startRenewing(election, config, () => term.annotations)
   const stateSecret = new StateSecret({ api, namespace: config.namespace, name: config.stateSecret })
+  const restored = await restoreTerm(config, stateSecret, from, started)
+  abortIfStopping()
+  await publishTerm(config, stateSecret, term, renew, restored)
+  await superviseTerm(api, election, config, stateSecret, term, started)
+}
+
+/** Restore: claims the state Secret and rebuilds user data from the previous term's copy (the first term keeps
+ *  this volume to seed the store). Returns the handed-over files. */
+async function restoreTerm(config, stateSecret, from, started) {
   const seeded = isSeeded(await stateSecret.read())
   if (!mayLead({ seeded, podName: config.identity })) {
     throw new Error('the replica store is not seeded yet: only replica 0 (the volume a single coordinator used) may lead first')
@@ -231,27 +242,32 @@ async function promote(api, election, config) {
   abortIfStopping()
   if (seeded) {
     await prepareUserData(config.userData, { seeded })
-    if (fromEpoch > 0) {
-      await restoreDatabases({ litestream: config.litestream, store: config.replica, epoch: fromEpoch, userData: config.userData, databases })
+    if (from.epoch > 0) {
+      await restoreDatabases({ litestream: config.litestream, store: config.replica, epoch: from.epoch, userData: config.userData, databases: from.databases })
     }
     await restoreStateFiles(config.userData, files)
-    log(`term ${state.epoch}: restored ${databases.length} databases from term ${fromEpoch || 'none'} and ${Object.keys(files).length} state files in ${Math.round(mono() - started)} ms`)
+    log(`term ${state.epoch}: restored ${from.databases.length} databases from term ${from.epoch || 'none'} and ${Object.keys(files).length} state files in ${Math.round(mono() - started)} ms`)
   } else {
     // The first term: this volume (maybe a single coordinator's) is the only copy; it seeds the store as it is.
     log(`term ${state.epoch}: seeding the replica store from this replica's volume`)
   }
-  abortIfStopping()
-  let replicated = await discoverDatabases(config.userData)
-  if (replicated.length > 0) {
-    await writeReplicateConfig(config.litestreamConfig, config.replica, state.epoch, config.userData, replicated)
+  return { seeded, files }
+}
+
+/** Publish: ships this term's databases, points the Lease at them and hands over state files, then releases orca.
+ *  A failure here leaves orca unreleased; the caller's shutdown stops litestream and releases the Lease. */
+async function publishTerm(config, stateSecret, term, renew, { seeded, files }) {
+  term.replicated = await discoverDatabases(config.userData)
+  if (term.replicated.length > 0) {
+    await writeReplicateConfig(config.litestreamConfig, config.replica, state.epoch, config.userData, term.replicated)
     await snapshotOnce({ litestream: config.litestream, configPath: config.litestreamConfig })
     startLitestream(config)
-    await waitForReplicas(config, replicated)
+    await waitForReplicas(config, term.replicated)
   }
   abortIfStopping()
   // From here a takeover restores this term's copy.
-  if (replicated.length > 0) {
-    annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(replicated) }
+  if (term.replicated.length > 0) {
+    term.annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(term.replicated) }
     await renew()
   }
   if (seeded) {
@@ -262,10 +278,14 @@ async function promote(api, election, config) {
     await stateSecret.publish(state.epoch, seedFiles)
     await stateSecret.markSeeded(state.epoch, SEEDED_ANNOTATION)
     await writeHandover(config, seedFiles)
-    log(`term ${state.epoch}: replica store seeded (${replicated.length} databases, ${Object.keys(seedFiles).length} state files)`)
+    log(`term ${state.epoch}: replica store seeded (${term.replicated.length} databases, ${Object.keys(seedFiles).length} state files)`)
   }
   // The orca container waits for this file; it starts orca for this term only.
   await writeFileAtomic(`${config.runDir}/go.json`, `${JSON.stringify({ epoch: state.epoch })}\n`, 0o644)
+}
+
+/** Supervise: leads the term; hands over when orca exits, keeps publishing state and follows new databases. */
+async function superviseTerm(api, election, config, stateSecret, term, started) {
   setInterval(async () => {
     const exited = await readJson(`${config.runDir}/exited-${state.epoch}.json`)
     if (!exited || state.stopping) {
@@ -283,64 +303,69 @@ async function promote(api, election, config) {
   await writeStatus(config, since)
   setInterval(() => void writeStatus(config, since), 5_000).unref()
   log(`term ${state.epoch}: leader, orca released ${Math.round(mono() - started)} ms after winning the Lease`)
-  // Hand over non-SQLite state and pick up databases orca creates later.
-  repeat(async () => {
-    let files
-    try {
-      files = await collectStateFiles(config.userData)
-      await stateSecret.publish(state.epoch, files)
-      await writeHandover(config, files)
-    } catch (error) {
-      if (error instanceof StaleStateError) {
-        fence(error.message)
-      }
-      // Oversized or unwritable: keep serving with the last handed-over state (a takeover would restore that);
-      // logged every time so it is noticed, never a reason to step down.
-      const pending = files ? stateSecret.changedSince(files) : []
-      log(`state publish failed: ${error.message}; a takeover now would miss changes to: ${pending.join(', ') || 'unknown files'}`)
-    }
-  }, 1000)
-  setInterval(async () => {
-    // One reconfiguration at a time, never during a shutdown; `reconfiguring` (not `stopping`) tells the
-    // litestream exit handler that this stop is intended.
-    if (state.reconfiguring || state.stopping) {
-      return
-    }
-    const found = await discoverDatabases(config.userData)
-    if (found.join() === replicated.join()) {
-      return
-    }
-    state.reconfiguring = true
-    let restarted = () => {}
-    state.reconfiguration = new Promise((resolve) => {
-      restarted = resolve
-    })
-    try {
-      log(`databases changed: ${found.join(', ')}`)
-      await stopChild(state.litestream, 15_000)
-      // Restart even when a shutdown began meanwhile: it waits for this, then for orca's last commits to ship.
-      await writeReplicateConfig(config.litestreamConfig, config.replica, state.epoch, config.userData, found)
-      // Seed new databases now (an idle one would otherwise never ship); a failure still restarts replication.
-      await snapshotOnce({ litestream: config.litestream, configPath: config.litestreamConfig }).catch((error) =>
-        log(`seeding the new databases failed: ${error.message}`)
-      )
-      startLitestream(config)
-      restarted()
-      if (state.stopping) {
-        return
-      }
-      await waitForReplicas(config, found).catch((error) => fence(error.message))
-      replicated = found
-      annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(found) }
-    } finally {
-      restarted()
-      state.reconfiguring = false
-    }
-  }, 5_000).unref()
-  const known = new Set(replicated.map((db) => db.split('/')[0]))
+  repeat(() => publishState(config, stateSecret), 1000)
+  setInterval(() => void followDatabases(config, term), 5_000).unref()
+  const known = new Set(term.replicated.map((db) => db.split('/')[0]))
   const unclassified = await unclassifiedEntries(config.userData, known)
   if (unclassified.length > 0) {
     log(`user-data entries neither replicated nor handed over: ${unclassified.join(', ')}`)
+  }
+}
+
+/** Hands over non-SQLite state. */
+async function publishState(config, stateSecret) {
+  let files
+  try {
+    files = await collectStateFiles(config.userData)
+    await stateSecret.publish(state.epoch, files)
+    await writeHandover(config, files)
+  } catch (error) {
+    if (error instanceof StaleStateError) {
+      fence(error.message)
+    }
+    // Oversized or unwritable: keep serving with the last handed-over state (a takeover would restore that);
+    // logged every time so it is noticed, never a reason to step down.
+    const pending = files ? stateSecret.changedSince(files) : []
+    log(`state publish failed: ${error.message}; a takeover now would miss changes to: ${pending.join(', ') || 'unknown files'}`)
+  }
+}
+
+/** Picks up databases orca creates later: restarts litestream on the new set and points the Lease at it. */
+async function followDatabases(config, term) {
+  // One reconfiguration at a time, never during a shutdown; `reconfiguring` (not `stopping`) tells the
+  // litestream exit handler that this stop is intended.
+  if (state.reconfiguring || state.stopping) {
+    return
+  }
+  const found = await discoverDatabases(config.userData)
+  if (found.join() === term.replicated.join()) {
+    return
+  }
+  state.reconfiguring = true
+  let restarted = () => {}
+  state.reconfiguration = new Promise((resolve) => {
+    restarted = resolve
+  })
+  try {
+    log(`databases changed: ${found.join(', ')}`)
+    await stopChild(state.litestream, 15_000)
+    // Restart even when a shutdown began meanwhile: it waits for this, then for orca's last commits to ship.
+    await writeReplicateConfig(config.litestreamConfig, config.replica, state.epoch, config.userData, found)
+    // Seed new databases now (an idle one would otherwise never ship); a failure still restarts replication.
+    await snapshotOnce({ litestream: config.litestream, configPath: config.litestreamConfig }).catch((error) =>
+      log(`seeding the new databases failed: ${error.message}`)
+    )
+    startLitestream(config)
+    restarted()
+    if (state.stopping) {
+      return
+    }
+    await waitForReplicas(config, found).catch((error) => fence(error.message))
+    term.replicated = found
+    term.annotations = { [REPLICA_EPOCH_ANNOTATION]: String(state.epoch), [REPLICA_DBS_ANNOTATION]: JSON.stringify(found) }
+  } finally {
+    restarted()
+    state.reconfiguring = false
   }
 }
 
