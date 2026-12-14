@@ -104,6 +104,7 @@ export function inheritRemoteFollowUpRoomRequest(
   dispatch: RemoteDispatchRow,
   previousId: string | null | undefined
 ): void {
+  // Room tables are created lazily by BotGroupStore; a pull can run before it, or on a host without rooms.
   if (
     !previousId ||
     getRemoteDispatch(db, previousId)?.conversation_id !== dispatch.conversation_id ||
