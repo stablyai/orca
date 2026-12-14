@@ -163,6 +163,46 @@ describe('a thread-chat open still waiting on its host', () => {
     expect(useAppStore.getState().getActiveTab(BOT_PAGE)?.entityId).toBe('home-chat')
   })
 
+  it('cancels an open with a caller current when the user switches workspace before reveal', async () => {
+    useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
+    const locateStarted = Promise.withResolvers<void>()
+    const locate = Promise.withResolvers<unknown>()
+    const reveal = vi.fn(async () => ({
+      worktreeId: BOT_PAGE,
+      sessionId: THREAD_CHAT.sessionId
+    }))
+    const present = vi.fn()
+    const opening = openDesktopStructuredSessionInteraction(
+      {
+        kind: 'history',
+        structuredSession: { workspaceId: BOT_PAGE, sessionId: THREAD_CHAT.sessionId }
+      },
+      {
+        target: { kind: 'local' },
+        current: () => true,
+        deps: {
+          activate: vi.fn(() => true),
+          locate: async () => {
+            locateStarted.resolve()
+            return locate.promise
+          },
+          tabs: () => [],
+          refresh: async () => {},
+          reveal
+        },
+        present
+      }
+    )
+    await locateStarted.promise
+    useAppStore.setState({ activeWorktreeId: 'folder:other-workspace', activeView: 'terminal' })
+    locate.resolve({
+      location: { kind: 'chat', sessionId: THREAD_CHAT.sessionId, worktreeId: BOT_PAGE }
+    })
+    await expect(opening).resolves.toEqual({ kind: 'superseded' })
+    expect(reveal).not.toHaveBeenCalled()
+    expect(present).not.toHaveBeenCalled()
+  })
+
   it('stays superseded when the user switches A -> B -> A before a slow reveal finishes', async () => {
     useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
     const tabA = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {

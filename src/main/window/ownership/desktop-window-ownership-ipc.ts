@@ -5,6 +5,7 @@ import {
   type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { OWNERSHIP_ACTIVATE_WORKTREE_RESULT_CHANNEL } from '../../../shared/window-ownership/workspace-activation-result'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
@@ -27,7 +28,8 @@ import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
-import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { openMainWindowIfAvailable, selectWorkspaceWithResult } from './workspace-selection'
+import { settleWorkspaceActivationReply } from './workspace-activation-reply-router'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -205,7 +207,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       event,
       workspace: WindowWorkspaceRef,
       options?: { focus?: boolean; tabId?: string }
-    ): Promise<{ ok: boolean }> => {
+    ): Promise<{ ok: boolean; reason?: string }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
         !isPlainObject(workspace) ||
@@ -219,11 +221,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
       // Use the gated main-window opener registered by main-window-actions (N2).
-      const ok = await selectWorkspace(identity, {
+      const result = await selectWorkspaceWithResult(identity, {
         focus: options?.focus !== false,
+        awaitActivation: true,
         ...(tabId ? { tabId } : {})
       })
-      return { ok }
+      return result
     }
   )
 
@@ -247,6 +250,15 @@ export function installDesktopWindowOwnershipIpc(deps: {
   }
   ipcMain.removeAllListeners(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL)
   ipcMain.on(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+
+  const onActivateWorktreeResult = (event: IpcMainEvent, raw: unknown): void => {
+    if (!isFullTrustWindowSender(event.sender)) {
+      return
+    }
+    settleWorkspaceActivationReply(event.sender, raw)
+  }
+  ipcMain.removeAllListeners(OWNERSHIP_ACTIVATE_WORKTREE_RESULT_CHANNEL)
+  ipcMain.on(OWNERSHIP_ACTIVATE_WORKTREE_RESULT_CHANNEL, onActivateWorktreeResult)
 
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
     const response = parseOwnershipReleaseResponse(raw, event.sender)
@@ -297,6 +309,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         ipcMain.removeHandler(ch)
       }
       ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+      ipcMain.removeListener(OWNERSHIP_ACTIVATE_WORKTREE_RESULT_CHANNEL, onActivateWorktreeResult)
       ipcMain.removeListener('ownership:released', onReleased)
     }
   }

@@ -46,7 +46,7 @@ it('re-reads the relayed host list when a paired machine says it changed', () =>
   const unsubs: (() => void)[] = []
   const stop = registerRuntimeClientIpcBridge(unsubs, {
     worktreeChangeRefreshQueue: { dispose: vi.fn(), enqueue: vi.fn() },
-    activateNotifiedWorktree: vi.fn(async () => {})
+    activateNotifiedWorktree: vi.fn(async () => null)
   })
   mocks.onEvent[0]!('win', { type: 'relayHostsChanged' })
   expect(mocks.refreshFresh).toHaveBeenCalledTimes(1)

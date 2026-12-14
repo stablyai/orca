@@ -19,6 +19,7 @@ import type {
   AgentLaunchTabPublishRequest
 } from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { UiActivateWorktreePayload } from './ui-activate-worktree-payload'
+import type { WorkspaceActivationReplyMessage } from '../../../shared/window-ownership/workspace-activation-result'
 import type { AgentLaunchPaneVerdictEvent } from '../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import type { PaneLaunchRecipe } from '../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type {
@@ -192,6 +193,7 @@ export type UiCommandEventApi = {
   onAppMenuSelectionAction: (callback: (action: 'copy' | 'select-all') => void) => () => void
   onEditableContextPaste: (callback: (data: { plainTextOnly: boolean }) => void) => () => void
   onActivateWorktree: (callback: (data: UiActivateWorktreePayload) => void) => () => void
+  replyActivateWorktree: (reply: WorkspaceActivationReplyMessage) => void
   onCreateTerminal: (
     callback: (data: {
       requestId?: string

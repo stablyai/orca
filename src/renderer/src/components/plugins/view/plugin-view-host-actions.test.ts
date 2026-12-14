@@ -337,6 +337,45 @@ describe('openWorkspaceOnHost', () => {
   })
 })
 
+it('maps owner-window activation refusals instead of reporting the workspace opened', async () => {
+  const select = vi.fn().mockResolvedValue({ ok: false, reason: 'path-blocked' })
+  vi.stubGlobal('window', { api: { ownership: { select } } })
+  setWindowOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: { [workspaceIdentityOf(REMOTE_HOST, WORKTREE_A)]: 'other-window' }
+  })
+  try {
+    await expect(
+      openWorkspaceOnHost({
+        kind: 'open-workspace',
+        requestId: 'req-blocked-owner',
+        workspaceId: WORKTREE_A,
+        hostId: REMOTE_HOST
+      })
+    ).resolves.toMatchObject({
+      requestId: 'req-blocked-owner',
+      ok: false,
+      code: 'action_failed'
+    })
+
+    select.mockResolvedValue({ ok: false, reason: 'workspace-missing' })
+    await expect(
+      openWorkspaceOnHost({
+        kind: 'open-workspace',
+        requestId: 'req-missing-owner',
+        workspaceId: WORKTREE_A,
+        hostId: REMOTE_HOST
+      })
+    ).resolves.toMatchObject({
+      requestId: 'req-missing-owner',
+      ok: false,
+      code: 'workspace_not_found'
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 describe('openBotHomeFromRequest', () => {
   beforeEach(() => {
     botListRpc.answers.clear()

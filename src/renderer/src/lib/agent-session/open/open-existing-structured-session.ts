@@ -150,7 +150,7 @@ export async function openDesktopStructuredSessionInteraction(
   const key = options.deps?.signal
     ? undefined
     : historyChatOpenKey(source, executionHostIdForStructuredTarget(owner))
-  const intent = options.current ? undefined : watchChatOpenIntent(key)
+  const intent = watchChatOpenIntent(key)
   const pending = key === undefined ? undefined : activationsInFlight.get(key)
   if (pending?.current()) {
     intent?.stop()

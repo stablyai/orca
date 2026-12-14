@@ -182,15 +182,13 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
           superseded = true
           return null
         }
-        const sessionId = await readChatSessionId()
-        if (!(await routeStillWanted())) {
-          superseded = true
-          return null
-        }
-        return sessionId
+        return readChatSessionId()
       },
       () => !superseded && options?.current?.() !== false,
-      { draft: options?.draft }
+      {
+        draft: options?.draft,
+        beforeRoute: routeStillWanted
+      }
     )
     if (routed !== null) {
       return routed

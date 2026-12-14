@@ -755,4 +755,62 @@ describe('bot sidebar and workspace open', () => {
       Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
     }
   })
+
+  it('rechecks approval before routing a cached Home chat and skips owner routing when revoked', async () => {
+    const select = vi.fn().mockResolvedValue({ ok: true })
+    const openBot = vi.fn().mockResolvedValue({ ok: true })
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      setWindowOwnershipSnapshot(
+        {
+          claims: [],
+          ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+        },
+        { hydrated: true }
+      )
+      const beforeEffect = vi.fn(async () => false)
+
+      await expect(openBotHomeTab(BOT, { current: () => true, beforeEffect })).resolves.toBe(false)
+      expect(beforeEffect).toHaveBeenCalledTimes(1)
+      expect(openBot).not.toHaveBeenCalled()
+      expect(select).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
+
+  it('routes a cached Home chat only after approval passes', async () => {
+    const select = vi.fn().mockResolvedValue({ ok: true })
+    const openBot = vi.fn().mockResolvedValue({ ok: true })
+    const previousApi = window.api
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { ...previousApi, ownership: { select, openBot } }
+    })
+    try {
+      setWindowOwnershipSnapshot(
+        {
+          claims: [],
+          ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+        },
+        { hydrated: true }
+      )
+      const beforeEffect = vi.fn(async () => true)
+
+      await expect(openBotHomeTab(BOT, { current: () => true, beforeEffect })).resolves.toBe(true)
+      expect(beforeEffect).toHaveBeenCalledTimes(1)
+      expect(openBot).toHaveBeenCalledWith({
+        hostId: 'local',
+        homeWorkspaceKey: HOME_KEY,
+        botId: BOT.id,
+        target: { kind: 'chat', sessionId: 'home-chat' }
+      })
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
 })

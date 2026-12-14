@@ -30,10 +30,10 @@ import {
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import {
-  isCurrentTabWindowWorkspace,
-  isWorkspaceOwnedByThisWindow,
-  workspaceRefForRenderer
-} from '@/lib/workspace/ownership/window-ownership-client'
+  routedWorkspaceReply,
+  routeOwnedElsewhere,
+  routeWorkspaceSelection
+} from './plugin-workspace-routing'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -174,34 +174,6 @@ export type WorkspaceOpenRequestOptions = {
   now?: () => number
 }
 
-async function routeWorkspaceSelection(
-  workspaceId: string,
-  hostId: ExecutionHostId
-): Promise<boolean> {
-  const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
-  if (!select) {
-    return false
-  }
-  try {
-    return (await select(workspaceRefForRenderer(workspaceId, hostId), { focus: true })).ok
-  } catch {
-    return false
-  }
-}
-
-async function routeOwnedElsewhere(
-  workspaceId: string,
-  hostId: ExecutionHostId
-): Promise<boolean | null> {
-  if (
-    isCurrentTabWindowWorkspace(workspaceId, hostId) ||
-    isWorkspaceOwnedByThisWindow(workspaceId, hostId)
-  ) {
-    return null
-  }
-  return routeWorkspaceSelection(workspaceId, hostId)
-}
-
 /** `workspace.open` of a workspace on a connected server: Orca's window holds that host's catalog
  *  and activates it as a sidebar click does. */
 export async function openWorkspaceOnHost(
@@ -258,13 +230,7 @@ export async function openWorkspaceOnHost(
     if (!afterRoute.active) {
       return inactive(afterRoute)
     }
-    return routed
-      ? { requestId, ok: true }
-      : fail(
-          requestId,
-          'action_failed',
-          `Orca could not route workspace ${workspaceId} to its window.`
-        )
+    return routedWorkspaceReply(requestId, workspaceId, workspace.hostId, routed)
   }
   const scope = parseWorkspaceKey(workspace.id)
   if (scope?.type === 'folder') {
@@ -281,8 +247,8 @@ export async function openWorkspaceOnHost(
         return { requestId, ok: true }
       }
       const botRouted = await routeOwnedElsewhere(workspace.id, workspace.hostId)
-      if (botRouted === true) {
-        return { requestId, ok: true }
+      if (botRouted !== null) {
+        return routedWorkspaceReply(requestId, workspaceId, workspace.hostId, botRouted)
       }
       return fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
     }
@@ -296,13 +262,8 @@ export async function openWorkspaceOnHost(
       if (!afterOpen.active) {
         return inactive(afterOpen)
       }
-      return (await routeWorkspaceSelection(workspace.id, workspace.hostId))
-        ? { requestId, ok: true }
-        : fail(
-            requestId,
-            'action_failed',
-            `Orca could not route workspace ${workspaceId} to its window.`
-          )
+      const routedAfterOpen = await routeWorkspaceSelection(workspace.id, workspace.hostId)
+      return routedWorkspaceReply(requestId, workspaceId, workspace.hostId, routedAfterOpen)
     }
     return outcome.refused.reason === 'path-blocked'
       ? fail(requestId, 'action_failed', `Orca cannot open that workspace's path.`)

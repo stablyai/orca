@@ -13,6 +13,10 @@ import type {
 } from '../../../shared/worktree/creation/launch-types'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  OWNERSHIP_ACTIVATE_WORKTREE_RESULT_CHANNEL,
+  type WorkspaceActivationReplyMessage
+} from '../../../shared/window-ownership/workspace-activation-result'
 import type { PreloadApi } from '../../api-types'
 
 export const uiTabAndBrowserCommandsApi = {
@@ -209,6 +213,7 @@ export const uiTabAndBrowserCommandsApi = {
   },
   onActivateWorktree: (
     callback: (data: {
+      requestId?: string
       repoId?: string
       worktreeId: string
       executionHostId?: ExecutionHostId
@@ -222,6 +227,7 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (
       _event: Electron.IpcRendererEvent,
       data: {
+        requestId?: string
         repoId?: string
         worktreeId: string
         executionHostId?: ExecutionHostId
@@ -234,5 +240,8 @@ export const uiTabAndBrowserCommandsApi = {
     ) => callback(data)
     ipcRenderer.on('ui:activateWorktree', listener)
     return () => ipcRenderer.removeListener('ui:activateWorktree', listener)
+  },
+  replyActivateWorktree: (reply: WorkspaceActivationReplyMessage): void => {
+    ipcRenderer.send(OWNERSHIP_ACTIVATE_WORKTREE_RESULT_CHANNEL, reply)
   }
 } satisfies Partial<PreloadApi['ui']>
