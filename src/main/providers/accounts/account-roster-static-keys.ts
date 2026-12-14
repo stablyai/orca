@@ -19,27 +19,37 @@ import {
 const MAX_TOML_BYTES = 16 * 1024 * 1024
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
+const orNullOnEnoent = <T>(fn: () => T): T | null => {
+  try {
+    return fn()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+
 function readActiveDevinKey(profileDir: string): string | null {
-  const realProfile = realpathSync(profileDir)
+  const realProfile = orNullOnEnoent(() => realpathSync(profileDir))
+  if (!realProfile) {
+    return null
+  }
   const filePath = join(profileDir, 'data', 'devin', 'credentials.toml')
   for (const [p, wantFile] of [
     [join(profileDir, 'data'), false],
     [join(profileDir, 'data', 'devin'), false],
     [filePath, true]
   ] as const) {
-    try {
-      const st = lstatSync(p)
-      if (
-        st.isSymbolicLink() ||
-        (wantFile ? !st.isFile() || st.size > MAX_TOML_BYTES : !st.isDirectory())
-      ) {
-        throw new Error('Unsafe Devin credential path.')
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-        return null
-      }
-      throw error
+    const st = orNullOnEnoent(() => lstatSync(p))
+    if (!st) {
+      return null
+    }
+    if (
+      st.isSymbolicLink() ||
+      (wantFile ? !st.isFile() || st.size > MAX_TOML_BYTES : !st.isDirectory())
+    ) {
+      throw new Error('Unsafe Devin credential path.')
     }
   }
   if (!realpathSync(filePath).startsWith(realProfile + sep)) {
@@ -90,13 +100,14 @@ export async function projectUsageKeysAndDevinV1(deps: {
       }
       const id = active.id.toLowerCase()
       const dir = join(root, 'devin', id)
-      assertOwned(dir)
+      if (!orNullOnEnoent(() => (assertOwned(dir), true))) {
+        return undefined
+      }
       const key = readActiveDevinKey(dir)
       if (!key) {
         return undefined
       }
-      const paused =
-        Boolean(deps.pausedDevinIds?.has(active.id)) || Boolean(deps.pausedDevinIds?.has(id))
+      const paused = Array.from(deps.pausedDevinIds ?? []).some((p) => p.toLowerCase() === id)
       return {
         accounts: [{ id, label: active.label, paused, windsurfApiKey: key }],
         selectedIndex: 0
@@ -130,44 +141,34 @@ export const createHostUsageKeySlots = (rateLimits: {
   }
 })
 
-async function importOneUsageKey(
-  apiKey: string | null | undefined,
-  hasUsagePoller: boolean,
-  slot: StaticUsageKeySlot | undefined
-): Promise<UsageKeyImportOutcome | undefined> {
-  if (!apiKey) {
-    return undefined
-  }
-  if (!hasUsagePoller || !slot) {
-    return { status: 'skipped', reason: 'noUsagePoller' }
-  }
-  try {
-    const res = await slot.saveIfAbsent(apiKey)
-    if (res.status === 'occupied') {
-      return { status: 'kept', protection: res.protection, reason: 'occupied' }
-    }
-    slot.invalidateCache()
-    return { status: 'added', protection: res.protection }
-  } catch {
-    return { status: 'failed', reason: 'providerFailed' }
-  }
-}
-
 /** Create-only serialized import of MiniMax and Z.AI API keys without triggering usage refreshes. */
 export async function importUsageKeysV1(
   usageKeys: UsageKeysImportParams,
   deps: { hasUsagePoller: boolean; minimax?: StaticUsageKeySlot; zcodePlan?: StaticUsageKeySlot }
 ): Promise<{ minimax?: UsageKeyImportOutcome; zcodePlan?: UsageKeyImportOutcome }> {
-  const minimax = await importOneUsageKey(
-    usageKeys.minimaxApiKey,
-    deps.hasUsagePoller,
-    deps.minimax
-  )
-  const zcodePlan = await importOneUsageKey(
-    usageKeys.zcodePlanApiKey,
-    deps.hasUsagePoller,
-    deps.zcodePlan
-  )
+  const run = async (
+    apiKey: string | null | undefined,
+    slot: StaticUsageKeySlot | undefined
+  ): Promise<UsageKeyImportOutcome | undefined> => {
+    if (!apiKey) {
+      return undefined
+    }
+    if (!deps.hasUsagePoller || !slot) {
+      return { status: 'skipped', reason: 'noUsagePoller' }
+    }
+    try {
+      const res = await slot.saveIfAbsent(apiKey)
+      if (res.status === 'occupied') {
+        return { status: 'kept', protection: res.protection, reason: 'occupied' }
+      }
+      slot.invalidateCache()
+      return { status: 'added', protection: res.protection }
+    } catch {
+      return { status: 'failed', reason: 'providerFailed' }
+    }
+  }
+  const minimax = await run(usageKeys.minimaxApiKey, deps.minimax)
+  const zcodePlan = await run(usageKeys.zcodePlanApiKey, deps.zcodePlan)
   return { ...(minimax ? { minimax } : {}), ...(zcodePlan ? { zcodePlan } : {}) }
 }
 
