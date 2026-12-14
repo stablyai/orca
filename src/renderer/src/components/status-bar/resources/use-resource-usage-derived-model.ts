@@ -150,7 +150,8 @@ export function useResourceUsageDerivedModel({
               repoConnectionIdById,
               repoRuntimeHostIdById,
               runtimeHostResources,
-              browserTabsByWorktree,
+              // Embedded browser tabs run in this window, never on a shown server.
+              browserTabsByWorktree: serverHostId ? undefined : browserTabsByWorktree,
               worktreeById,
               ambiguousWorktreeIds
             },
@@ -265,11 +266,14 @@ export function useResourceUsageDerivedModel({
       ? formatMemoryCompact(totalPrivateMemory)
       : null
 
-  const { daemonUnreachable, sessionsOnlyError } = getResourceSessionsErrorState({
+  // This computer's daemon and session list say nothing about a shown server.
+  const sessionsErrorState = getResourceSessionsErrorState({
     sessionsError,
     memorySnapshotError,
     snapshot
   })
+  const daemonUnreachable = !serverHostId && sessionsErrorState.daemonUnreachable
+  const sessionsOnlyError = !serverHostId && sessionsErrorState.sessionsOnlyError
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,

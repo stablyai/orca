@@ -83,6 +83,7 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
   const unattributed = finiteNumber(value.unattributedTerminalCount) ?? 0
   const agentProcesses = parseUsage(value.agentProcesses)
   const browserProcesses = parseUsage(value.browserProcesses)
+  const totalPrivateMemory = finiteNumber(value.totalPrivateMemory)
   return {
     app,
     worktrees,
@@ -96,7 +97,11 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
     collectedAt: finiteNumber(value.collectedAt) ?? 0,
     ...(unattributed > 0 ? { unattributedTerminalCount: Math.floor(unattributed) } : {}),
     ...(agentProcesses ? { agentProcesses } : {}),
-    ...(browserProcesses ? { browserProcesses } : {})
+    ...(browserProcesses ? { browserProcesses } : {}),
+    // Windows servers' commit charge; absent means unknown, so both travel together.
+    ...(value.processCommitMetric === 'private-bytes' && totalPrivateMemory !== null
+      ? { processCommitMetric: 'private-bytes' as const, totalPrivateMemory }
+      : {})
   }
 }
 

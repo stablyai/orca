@@ -88,7 +88,8 @@ export function UsageMachineSwitcher({
           focusedIndex={focusedIndex}
           onQueryChange={(next) => {
             setQuery(next)
-            setFocusedIndex(0)
+            // A typed filter focuses the first matching machine, not Follow active workspace.
+            setFocusedIndex(next.trim() ? 1 : 0)
           }}
           onFocusIndex={setFocusedIndex}
           onClose={() => setOpen(false)}
@@ -157,7 +158,8 @@ function UsageMachinePickerContent({
   }
 
   const activateFocused = (): void => {
-    if (clampedIndex < 0) {
+    // A filter matching nothing leaves no row under the cursor, so Enter does nothing.
+    if (clampedIndex < 0 || focusedIndex !== clampedIndex) {
       return
     }
     if (clampedIndex === 0) {

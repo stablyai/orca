@@ -16,11 +16,17 @@ export const UNKNOWN_MEMORY_STYLE: React.CSSProperties = {
 export function HostRecoveryBlock({
   problem,
   environmentId,
-  hostLabel
+  hostLabel,
+  onLeave,
+  onReconnected
 }: {
   problem: 'unreachable' | 'update-required'
   environmentId: string
   hostLabel: string
+  /** Closes the popover before Settings opens over it. */
+  onLeave: () => void
+  /** Asks the server again at once instead of waiting for the next poll. */
+  onReconnected: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [connecting, setConnecting] = useState(false)
@@ -61,6 +67,7 @@ export function HostRecoveryBlock({
         disabled={connecting}
         onClick={() => {
           if (!unreachable) {
+            onLeave()
             appStoreActions.openSettingsPage()
             appStoreActions.openSettingsTarget({
               pane: 'servers',
@@ -70,11 +77,17 @@ export function HostRecoveryBlock({
             return
           }
           setConnecting(true)
-          void connectRuntimeHostAndReloadProjects(environmentId).finally(() => {
-            if (mountedRef.current) {
-              setConnecting(false)
-            }
-          })
+          void connectRuntimeHostAndReloadProjects(environmentId)
+            .then((reachable) => {
+              if (reachable) {
+                onReconnected()
+              }
+            })
+            .finally(() => {
+              if (mountedRef.current) {
+                setConnecting(false)
+              }
+            })
         }}
       >
         {unreachable

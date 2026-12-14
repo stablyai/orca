@@ -4,7 +4,7 @@ import { readRuntimeHostResources, type RuntimeHostResourceResult } from './runt
 
 const RUNTIME_RESOURCE_TIMEOUT_MS = 5_000
 
-function callDiagnosticsMemory(environmentId: string): Promise<unknown> {
+function callDiagnosticsMemory(environmentId: string, manual: boolean): Promise<unknown> {
   // Older servers ignore includeAgents and reply without agents and chats.
   return callRuntimeRpc<unknown>(
     { kind: 'environment', environmentId },
@@ -12,7 +12,8 @@ function callDiagnosticsMemory(environmentId: string): Promise<unknown> {
     { includeAgents: true },
     {
       timeoutMs: RUNTIME_RESOURCE_TIMEOUT_MS,
-      reuseRecentCompatibilityFailure: true
+      // Why: a Refresh after the server comes back must ask it, not replay a cached failure.
+      reuseRecentCompatibilityFailure: !manual
     }
   )
 }
@@ -28,7 +29,7 @@ export function useRuntimeHostResources(
   const sessionKey = open ? environmentId : null
   // Why keyed and reset on cleanup: a reopened panel or another server never shows old samples.
   const [state, setState] = useState<State>({ key: null, result: null })
-  const pollRef = useRef<() => void>(() => {})
+  const pollRef = useRef<(manual: boolean) => void>(() => {})
 
   useEffect(() => {
     if (sessionKey === null) {
@@ -37,35 +38,37 @@ export function useRuntimeHostResources(
     let cancelled = false
     let inFlight = false
     let misses = 0
-    const poll = (): void => {
+    const poll = (manual = false): void => {
       // Why: a slow server must not stack requests.
       if (inFlight) {
         return
       }
       inFlight = true
-      void readRuntimeHostResources(sessionKey, callDiagnosticsMemory, () => !cancelled).then(
-        (result) => {
-          inFlight = false
-          if (result === null || cancelled) {
-            return
-          }
-          misses = result.status === 'unreachable' ? misses + 1 : 0
-          setState((prev) =>
-            // One slow answer keeps a shown sample; with nothing shown yet, the failure shows now.
-            misses === 1 && prev.key === sessionKey && prev.result?.status === 'sampled'
-              ? prev
-              : prev.key === sessionKey &&
-                  prev.result?.status === result.status &&
-                  result.status !== 'sampled'
-                ? prev
-                : { key: sessionKey, result }
-          )
+      void readRuntimeHostResources(
+        sessionKey,
+        (environmentId) => callDiagnosticsMemory(environmentId, manual),
+        () => !cancelled
+      ).then((result) => {
+        inFlight = false
+        if (result === null || cancelled) {
+          return
         }
-      )
+        misses = result.status === 'unreachable' ? misses + 1 : 0
+        setState((prev) =>
+          // One slow answer keeps a shown sample; with nothing shown yet, the failure shows now.
+          misses === 1 && prev.key === sessionKey && prev.result?.status === 'sampled'
+            ? prev
+            : prev.key === sessionKey &&
+                prev.result?.status === result.status &&
+                result.status !== 'sampled'
+              ? prev
+              : { key: sessionKey, result }
+        )
+      })
     }
     pollRef.current = poll
     poll()
-    const timer = window.setInterval(poll, pollMs)
+    const timer = window.setInterval(() => poll(), pollMs)
     return () => {
       cancelled = true
       pollRef.current = () => {}
@@ -76,6 +79,6 @@ export function useRuntimeHostResources(
 
   return {
     result: state.key === sessionKey && sessionKey !== null ? state.result : null,
-    refresh: () => pollRef.current()
+    refresh: () => pollRef.current(true)
   }
 }

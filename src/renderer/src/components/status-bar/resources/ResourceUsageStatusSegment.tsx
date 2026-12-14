@@ -257,6 +257,8 @@ export const ResourceUsageStatusSegment = React.memo(
                           problem={serverProblem}
                           environmentId={serverEnvironmentId}
                           hostLabel={controller.machine.shownLabel ?? serverEnvironmentId}
+                          onLeave={() => setOpen(false)}
+                          onReconnected={controller.refreshResources}
                         />
                       ) : null
                   },

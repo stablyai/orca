@@ -171,6 +171,8 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
   const filtered = screen.getAllByRole('option')
   expect(filtered.length).toBe(2)
   expect(filtered[1].textContent).toContain('long-production-linux-workstation-us-west-2')
+  // A typed filter puts Enter on the first match, not on Follow active workspace.
+  expect(searchInput.getAttribute('aria-activedescendant')).toBe(filtered[1].id)
 
   // Closing and reopening a 7+ machine picker resets the prior search query.
   const trigger = document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!

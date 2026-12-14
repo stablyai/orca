@@ -49,9 +49,18 @@ describe('parseRuntimeHostSnapshot', () => {
       collectedAt: 9,
       unattributedTerminalCount: 2
     })
-    expect(parseRuntimeHostSnapshot({ ...reply, agentProcesses: usage })?.agentProcesses).toEqual(
-      usage
-    )
+    expect(
+      parseRuntimeHostSnapshot({
+        ...reply,
+        agentProcesses: usage,
+        processCommitMetric: 'private-bytes',
+        totalPrivateMemory: 5
+      })
+    ).toMatchObject({
+      agentProcesses: usage,
+      processCommitMetric: 'private-bytes',
+      totalPrivateMemory: 5
+    })
   })
 
   it('rejects a reply without worktrees, app or host total', () => {
