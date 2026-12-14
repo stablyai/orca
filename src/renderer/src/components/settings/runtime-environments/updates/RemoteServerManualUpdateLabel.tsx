@@ -28,6 +28,9 @@ export function RemoteServerManualUpdateLabel({
   const contentRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const stepsLinkRef = useRef<HTMLButtonElement | null>(null)
+  // Escape from inside the help returns focus to the (?) without reopening it.
+  const returnFocusOnClose = useRef(false)
+  const suppressFocusOpen = useRef(false)
 
   const cancelClose = (): void => {
     if (closeTimer.current !== null) {
@@ -85,7 +88,13 @@ export function RemoteServerManualUpdateLabel({
                 hideSoon()
               }
             }}
-            onFocus={show}
+            onFocus={() => {
+              if (suppressFocusOpen.current) {
+                suppressFocusOpen.current = false
+                return
+              }
+              show()
+            }}
             onBlur={hideUnlessFocusStays}
             onClick={(event) => {
               // Opening on hover already happened; Radix's toggle would close it again.
@@ -107,11 +116,31 @@ export function RemoteServerManualUpdateLabel({
           align="end"
           sideOffset={4}
           className="max-w-[260px] px-3 py-2 text-xs leading-5 whitespace-normal text-pretty"
-          onPointerEnter={show}
-          onPointerLeave={hideSoon}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== 'touch') {
+              show()
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== 'touch') {
+              hideSoon()
+            }
+          }}
+          onEscapeKeyDown={() => {
+            returnFocusOnClose.current = Boolean(
+              contentRef.current?.contains(document.activeElement)
+            )
+          }}
           onBlur={hideUnlessFocusStays}
           onOpenAutoFocus={(event) => event.preventDefault()}
-          onCloseAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (returnFocusOnClose.current) {
+              returnFocusOnClose.current = false
+              suppressFocusOpen.current = true
+              triggerRef.current?.focus()
+            }
+          }}
         >
           <p>{help}</p>
           {linkSteps ? (
