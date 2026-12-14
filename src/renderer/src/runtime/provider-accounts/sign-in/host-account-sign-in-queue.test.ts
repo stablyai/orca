@@ -34,6 +34,7 @@ function createFakeHost() {
   const promptListeners = new Set<() => void>()
   const flows = new Map<string, Deferred>()
   const started: string[] = []
+  let cancelResult: boolean | 'throw' = true
   const cancelCalls: HostAccountSignInProvider[] = []
   const submittedCodes: string[] = []
 
@@ -71,7 +72,10 @@ function createFakeHost() {
       },
       cancel: async (provider) => {
         cancelCalls.push(provider)
-        return true
+        if (cancelResult === 'throw') {
+          throw new Error('cancel timed out')
+        }
+        return cancelResult
       },
       readPrompt: (provider) => prompts.get(provider) ?? null,
       subscribePrompt: (l) => {
@@ -106,6 +110,9 @@ function createFakeHost() {
     },
     setHostCheck: (next: typeof hostCheck) => {
       hostCheck = next
+    },
+    setCancelResult: (next: boolean | 'throw') => {
+      cancelResult = next
     }
   }
 }
@@ -226,6 +233,44 @@ describe('host account sign-in queue', () => {
     host.flows.get('c2')!.resolve()
     await run3
     expect(q3.getSnapshot().status).toBe('completed')
+    expect(host.getSelection().claude).toBeNull()
+  })
+
+  it('handles hostChanged, unconfirmedCancel (false & throw) blocking concurrent start, and skip after cancel', async () => {
+    const host = createFakeHost()
+    const q = host.makeQueue()
+    // skip() after cancel() must not downgrade cancel to skip.
+    const r1 = q.start(rows.slice(0, 2))
+    await flush()
+    await q.cancel()
+    await q.skip()
+    host.flows.get('c1')!.reject(new Error('cancelled'))
+    await r1
+    expect(q.getSnapshot().stopReason).toBe('cancelled')
+
+    // unconfirmedCancel (cancel returns false): stops immediately and blocks competing start until unsettled signIn settles.
+    host.setCancelResult(false)
+    const r2 = q.start(rows.slice(0, 2))
+    await flush()
+    await q.skip()
+    expect(q.getSnapshot().status).toBe('stopped')
+    expect(q.getSnapshot().stopReason).toBe('unconfirmedCancel')
+    await expect(q.start(rows.slice(0, 1))).rejects.toThrow(/already running/)
+    host.flows.get('c1')!.reject(new Error('late error'))
+    await r2
+    expect(q.getSnapshot().stopReason).toBe('unconfirmedCancel')
+
+    // hostChanged mid-run stops before next step and clears deferred selection.
+    host.setCancelResult(true)
+    const r3 = q.start(rows.slice(0, 2), [
+      { provider: 'claude', targetAccountId: 'c1', selectionRevision: 1 }
+    ])
+    await flush()
+    host.setHostCheck({ ok: false, reason: 'hostChanged' })
+    host.flows.get('c1')!.resolve()
+    await r3
+    expect(q.getSnapshot().status).toBe('stopped')
+    expect(q.getSnapshot().stopReason).toBe('hostChanged')
     expect(host.getSelection().claude).toBeNull()
   })
 })

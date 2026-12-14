@@ -55,19 +55,17 @@ const defaultClassify = (
   error: unknown
 ): { kind: 'stop'; reason: QueueStopReason } | { kind: 'row'; message: string } => {
   const message = error instanceof Error ? error.message : String(error)
-  if (/another sign-in|already running|host busy/i.test(message)) {
-    return { kind: 'stop', reason: 'busy' }
-  }
-  if (/owner|ownership|superseded/i.test(message)) {
-    return { kind: 'stop', reason: 'ownerLost' }
-  }
-  if (/re-?pair|pairing/i.test(message)) {
-    return { kind: 'stop', reason: 'pairingChanged' }
-  }
-  if (/disconnect|socket closed|connection lost/i.test(message)) {
-    return { kind: 'stop', reason: 'disconnected' }
-  }
-  return { kind: 'row', message }
+  const rules: [RegExp, QueueStopReason][] = [
+    [/another sign-in|already running|still running on another server|host busy/i, 'busy'],
+    [
+      /owner|ownership|superseded|stopped answering|account change on this host stopped/i,
+      'ownerLost'
+    ],
+    [/re-?pair|pairing/i, 'pairingChanged'],
+    [/disconnect|socket closed|connection lost/i, 'disconnected']
+  ]
+  const hit = rules.find(([re]) => re.test(message))
+  return hit ? { kind: 'stop', reason: hit[1] } : { kind: 'row', message }
 }
 
 /** In-memory serial sign-in queue and session-only deferred selection for one pinned paired host. */
@@ -80,6 +78,7 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
   let flowSeq = 0
   let activeRun = 0
   let activeFlow = 0
+  let inFlightSignIn = false
   let tail: QueueSignInRow[] = []
   let intent: 'run' | 'skip' | 'cancel' = 'run'
   const readIntent = (): 'run' | 'skip' | 'cancel' => intent
@@ -139,38 +138,54 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
       intent = 'run'
       emit({ current: { ...row, ordinal }, total, prompt: deps.readPrompt(row.provider) })
       try {
-        await deps.signIn(row.provider, row.accountId)
+        inFlightSignIn = true
+        try {
+          await deps.signIn(row.provider, row.accountId)
+        } finally {
+          inFlightSignIn = false
+        }
         if (myRun !== activeRun || myFlow !== activeFlow) {
           return
         }
+        activeFlow = 0
         const { [row.accountId]: _drop, ...rest } = snap.failures
         emit({
+          prompt: null,
           settled: { ...snap.settled, succeeded: snap.settled.succeeded + 1 },
           failures: rest
         })
-        const def = deferred.get(row.provider)
-        if (
-          readIntent() !== 'cancel' &&
-          def?.targetAccountId === row.accountId &&
-          deps.checkHost().ok
-        ) {
-          deferred.delete(row.provider)
-          await deps.applyDeferredSelection(def).catch(() => false)
-        }
         if (readIntent() === 'cancel') {
           finish('stopped', 'cancelled', true)
           return
+        }
+        const hostAfter = deps.checkHost()
+        if (!hostAfter.ok) {
+          finish('stopped', hostAfter.reason, true)
+          return
+        }
+        const def = deferred.get(row.provider)
+        if (def?.targetAccountId === row.accountId) {
+          deferred.delete(row.provider)
+          await deps.applyDeferredSelection(def).catch(() => false)
+          if (myRun !== activeRun) {
+            return
+          }
+          if (readIntent() === 'cancel') {
+            finish('stopped', 'cancelled', true)
+            return
+          }
         }
       } catch (err) {
         if (myRun !== activeRun || myFlow !== activeFlow) {
           return
         }
+        activeFlow = 0
         if (readIntent() === 'cancel') {
           finish('stopped', 'cancelled', true)
           return
         }
         if (readIntent() === 'skip') {
-          emit({ settled: { ...snap.settled, skipped: snap.settled.skipped + 1 } })
+          emit({ prompt: null, settled: { ...snap.settled, skipped: snap.settled.skipped + 1 } })
           continue
         }
         const c = classify(err)
@@ -179,6 +194,7 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
           return
         }
         emit({
+          prompt: null,
           settled: { ...snap.settled, failed: snap.settled.failed + 1 },
           failures: { ...snap.failures, [row.accountId]: c.message }
         })
@@ -189,17 +205,17 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
     }
   }
 
-  const start = (
+  const beginRun = (
     rows: readonly QueueSignInRow[],
-    deferredSelections?: readonly DeferredSelectionIntent[]
+    deferredSelections: readonly DeferredSelectionIntent[] | null
   ): Promise<void> => {
-    if (snap.status === 'running') {
+    if (snap.status === 'running' || inFlightSignIn) {
       return Promise.reject(new Error('A sign-in queue is already running for this host.'))
     }
     for (const r of rows) {
       knownRows.set(r.accountId, r)
     }
-    if (deferredSelections) {
+    if (deferredSelections !== null) {
       deferred.clear()
       for (const d of deferredSelections) {
         deferred.set(d.provider, d)
@@ -211,7 +227,7 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
     intent = 'run'
     unsubPrompt?.()
     unsubPrompt = deps.subscribePrompt(() => {
-      if (myRun === activeRun && snap.current) {
+      if (myRun === activeRun && activeFlow !== 0 && snap.current) {
         emit({ prompt: deps.readPrompt(snap.current.provider) })
       }
     })
@@ -227,29 +243,35 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
   }
 
   const requestCancel = async (mode: 'skip' | 'cancel'): Promise<void> => {
-    if (snap.status !== 'running') {
+    if (snap.status !== 'running' || readIntent() === 'cancel') {
+      return
+    }
+    if (mode === 'skip' && (readIntent() === 'skip' || !snap.current || activeFlow === 0)) {
       return
     }
     if (mode === 'cancel') {
       tail = []
       deferred.clear()
+      intent = 'cancel'
       if (!snap.current) {
         finish('stopped', 'cancelled', true)
         return
       }
+      if (activeFlow === 0) {
+        return
+      }
+    } else {
+      intent = 'skip'
     }
-    if (!snap.current) {
-      return
-    }
-    intent = mode
     const myRun = activeRun
     const myFlow = activeFlow
-    try {
-      await deps.cancel(snap.current.provider)
-    } catch {
-      if (myRun === activeRun && myFlow === activeFlow) {
-        finish('stopped', 'unconfirmedCancel', true)
-      }
+    const cur = snap.current
+    if (!cur) {
+      return
+    }
+    const confirmed = await deps.cancel(cur.provider).catch(() => false)
+    if (!confirmed && myRun === activeRun && myFlow === activeFlow) {
+      finish('stopped', 'unconfirmedCancel', true)
     }
   }
 
@@ -261,13 +283,21 @@ export function createHostAccountSignInQueue(deps: HostAccountSignInQueueDeps) {
         listeners.delete(listener)
       }
     },
-    start,
+    start: (
+      rows: readonly QueueSignInRow[],
+      deferredSelections: readonly DeferredSelectionIntent[] = []
+    ) => beginRun(rows, deferredSelections),
     retry(accountId: string): Promise<void> {
       const row = knownRows.get(accountId)
-      return row ? start([row]) : Promise.reject(new Error('Unknown account for retry.'))
+      return row ? beginRun([row], null) : Promise.reject(new Error('Unknown account for retry.'))
     },
     submitCode(code: string): Promise<void> {
-      if (snap.status !== 'running' || !snap.current || readIntent() !== 'run') {
+      if (
+        snap.status !== 'running' ||
+        activeFlow === 0 ||
+        !snap.current ||
+        readIntent() !== 'run'
+      ) {
         return Promise.reject(new Error('No active sign-in prompt for this host.'))
       }
       return deps.submitCode(snap.current.provider, code)
