@@ -43,10 +43,10 @@ export function resolveReattachedBotRunDeliveryTarget(
     return { runsIn, resultsTo: saved, ownsConversation: runsIn === 'new' }
   }
   const { event } = run
-  if (run.trigger !== 'event' || !event?.conversation) {
+  if (run.trigger !== 'event') {
     return { runsIn, resultsTo: 'none', ownsConversation: runsIn === 'new' }
   }
-  if (runsIn === 'chat') {
+  if (runsIn === 'chat' && event?.conversation) {
     return {
       runsIn,
       resultsTo: 'thread',
@@ -55,6 +55,8 @@ export function resolveReattachedBotRunDeliveryTarget(
     }
   }
   if (
+    runsIn === 'new' &&
+    event?.conversation &&
     event.threadOwner &&
     linkStore &&
     findConversationChat(linkStore, event.threadOwner.conversation)?.sessionId === sessionId
@@ -66,20 +68,21 @@ export function resolveReattachedBotRunDeliveryTarget(
       ownsConversation: false
     }
   }
-  if (event.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
+  if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return {
       runsIn,
       resultsTo: { linearIssue: event.subject },
-      ownsConversation: true
+      ownsConversation: runsIn === 'new'
     }
   }
   const linked =
+    event?.conversation &&
     linkStore &&
     findConversationChat(linkStore, event.conversation, bot.id)?.sessionId === sessionId
   return {
     runsIn,
     resultsTo: linked ? 'thread' : 'none',
-    ownsConversation: true
+    ownsConversation: runsIn === 'new'
   }
 }
 
@@ -130,8 +133,7 @@ export async function observeBotAutomationRun(
   if (!host) {
     throw new Error('Chat session unavailable')
   }
-  const recordStore = await runtime.openAgentSessionRecordStore()
-  const messageId = resolveAutomationChatRunMessageId(recordStore, run, true)
+  const messageId = resolveAutomationChatRunMessageId(undefined, run, true)
   if (!messageId) {
     return null
   }

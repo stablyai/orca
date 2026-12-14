@@ -100,7 +100,7 @@ async function readRunTurn(
 ): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
-  const queued = observed.card?.state === 'waiting'
+  const queued = observed.card !== null
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }

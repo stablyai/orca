@@ -3,6 +3,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
 import { makeTestBot } from '../../bots/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -155,11 +156,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
         { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
         {
           trigger: 'event',
-          event: {
-            source: 'linear',
-            subject: 'ENG-42',
-            conversation: slackConv
-          } as AutomationRun['event']
+          event: { source: 'linear', subject: 'ENG-42' } as AutomationRun['event']
         },
         BOT,
         's-linear'
@@ -168,6 +165,22 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
       runsIn: 'new',
       resultsTo: { linearIssue: 'ENG-42' },
       ownsConversation: true
+    })
+
+    expect(
+      resolveReattachedBotRunDeliveryTarget(
+        { bot: { botId: BOT.id, runsIn: 'chat', resultsTo: 'thread' } },
+        {
+          trigger: 'event',
+          event: { source: 'linear', subject: 'ENG-42' } as AutomationRun['event']
+        },
+        BOT,
+        'home-1'
+      )
+    ).toEqual({
+      runsIn: 'chat',
+      resultsTo: { linearIssue: 'ENG-42' },
+      ownsConversation: false
     })
 
     expect(
@@ -419,5 +432,65 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       }
     ])
     expect(released).toEqual(['chat-restart-1'])
+  })
+
+  it('tracks a hostRestarted prompt across its kept card and linked recovery handoff', () => {
+    const messageId = 'run-msg-1'
+    const hostRestartedSubmission = {
+      clientMessageId: messageId,
+      fence: 1,
+      payloadFingerprint: 'fp-1',
+      dispatchState: 'rejected' as const,
+      providerItemId: null,
+      reason: 'Host restarted',
+      rejection: { kind: 'hostRestarted' as const, summary: 'Host restarted' }
+    }
+
+    // Before recovery sends the kept card: returns 'unsent' so readRunTurn waits while the card is queued.
+    expect(
+      structuredAgentSessionSendTurn(
+        { submissions: [hostRestartedSubmission], items: [] } as unknown as AgentJournalSnapshot,
+        { clientMessageId: messageId, fingerprint: 'fp-1' }
+      )
+    ).toEqual({ kind: 'unsent' })
+
+    // After recovery hands off the kept card: tracks the linked handoff submission instead of the rejected original.
+    const handoffId = 'handoff-1'
+    const turn = {
+      kind: 'turn' as const,
+      turnId: 'turn-2',
+      state: 'completed' as const,
+      outcome: 'success' as const,
+      userItemId: agentJournalSubmissionKey(handoffId)
+    }
+    expect(
+      structuredAgentSessionSendTurn(
+        {
+          submissions: [
+            hostRestartedSubmission,
+            {
+              clientMessageId: handoffId,
+              queuedMessageId: messageId,
+              fence: 2,
+              payloadFingerprint: 'fp-1',
+              dispatchState: 'accepted' as const,
+              providerItemId: null,
+              reason: null
+            }
+          ],
+          items: [{ itemId: 'turn-2', body: turn }]
+        } as unknown as AgentJournalSnapshot,
+        { clientMessageId: messageId, fingerprint: 'fp-1' }
+      )
+    ).toEqual({
+      kind: 'turn',
+      itemId: 'turn-2',
+      turn: {
+        turnId: 'turn-2',
+        state: 'completed',
+        outcome: 'success',
+        userItemId: agentJournalSubmissionKey(handoffId)
+      }
+    })
   })
 })

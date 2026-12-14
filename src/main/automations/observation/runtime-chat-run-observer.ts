@@ -28,14 +28,14 @@ export type ObserveAutomationChatRunOptions = {
 
 /** The run's prompt message id: run-derived for self-sent runs, or from its accepted chat receipt. */
 export function resolveAutomationChatRunMessageId(
-  store: Parameters<typeof readAutomationRunReceipt>[0],
+  store: Parameters<typeof readAutomationRunReceipt>[0] | undefined,
   run: Pick<AutomationRun, 'id' | 'createdAt' | 'chatSessionId'>,
   sentByRun: boolean
 ): string | null {
   if (sentByRun) {
     return automationRunOperationId(run, 'run-message')
   }
-  const receipt = readAutomationRunReceipt(store, run)
+  const receipt = store ? readAutomationRunReceipt(store, run) : null
   return receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
     ? receipt.messageId
     : null
