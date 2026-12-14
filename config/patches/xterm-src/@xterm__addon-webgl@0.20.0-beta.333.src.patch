@@ -1139,3 +1139,63 @@ index 5b11615328957b6f5d41a174284c11e061910d91..00f299659106716258ad7b02c2bfdddc
    }
  
    public abstract reset(terminal: Terminal): void;
+diff --git a/src/renderLayer/LinkRenderLayer.ts b/src/renderLayer/LinkRenderLayer.ts
+index faceac44fad59157790092e4421d233820df3f43..495b8fbb65bfb5508958545315916a2a7ae402c8 100644
+--- a/src/renderLayer/LinkRenderLayer.ts
++++ b/src/renderLayer/LinkRenderLayer.ts
+@@ -13,6 +13,7 @@ import { Terminal } from '@xterm/xterm';
+ import { BaseRenderLayer } from './BaseRenderLayer';
+ 
+ export class LinkRenderLayer extends BaseRenderLayer {
++  private _dimensions: IRenderDimensions | undefined;
+   private _state: ILinkifierEvent | undefined;
+ 
+   constructor(
+@@ -32,6 +33,18 @@ export class LinkRenderLayer extends BaseRenderLayer {
+ 
+   public resize(terminal: Terminal, dim: IRenderDimensions): void {
+     super.resize(terminal, dim);
++    const canvas = this._ctx.canvas;
++    const { device, css } = dim;
++    // Fitting to the width preserves vertical scale only when rounding affects both axes equally.
++    if (device.canvas.width * css.canvas.height === device.canvas.height * css.canvas.width && device.canvas.height > 0) {
++      this._dimensions = dim;
++      canvas.height = Math.min(device.canvas.height, 2 * device.cell.height);
++      canvas.style.objectFit = 'contain';
++    } else {
++      this._dimensions = undefined;
++      canvas.style.objectFit = '';
++    }
++    canvas.style.objectPosition = '';
+     // Resizing the canvas discards the contents of the canvas so clear state
+     this._state = undefined;
+   }
+@@ -52,7 +65,28 @@ export class LinkRenderLayer extends BaseRenderLayer {
+     }
+   }
+ 
++  private _positionUnderline(e: ILinkifierEvent): void {
++    if (!this._dimensions) {
++      return;
++    }
++    const { device, css } = this._dimensions;
++    const canvas = this._ctx.canvas;
++    const bounds = canvas.getBoundingClientRect();
++    // Scaled screens need the full texture for identical edge filtering.
++    const unscaled = bounds.width === css.canvas.width && bounds.height === css.canvas.height;
++    const height = unscaled ? Math.min(device.canvas.height, (e.y2 - e.y1 + 1) * device.cell.height) : device.canvas.height;
++    // Grow only for longer wraps, so moving between links reuses the backing.
++    if (height > canvas.height) {
++      canvas.height = height;
++    }
++    // The full CSS box remains the hit target even when only a few rows have pixels.
++    const top = Math.min(Math.max(0, e.y1 * device.cell.height), device.canvas.height - canvas.height);
++    canvas.style.objectPosition = `0 ${top * css.canvas.height / device.canvas.height}px`;
++    this._ctx.setTransform(1, 0, 0, 1, 0, -top);
++  }
++
+   private _handleShowLinkUnderline(e: ILinkifierEvent): void {
++    this._positionUnderline(e);
+     if (e.fg === INVERTED_DEFAULT_COLOR) {
+       this._ctx.fillStyle = this._themeService.colors.background.css;
+     } else if (e.fg !== undefined && is256Color(e.fg)) {
