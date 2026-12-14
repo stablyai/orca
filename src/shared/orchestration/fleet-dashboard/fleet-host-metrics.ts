@@ -1,11 +1,17 @@
 import type { HostResourceLevels } from './fleet-host-resource-history-contract'
-import { formatBytes } from '../../text/format-bytes'
+import { formatBytes, formatBytesOfTotal } from '../../text/format-bytes'
 import type { FleetTranslate } from './fleet-dashboard-text'
 
 export type HostMetricId = 'cpu' | 'memory' | 'disk' | 'slots'
 
-/** One labeled bar: `percent` is null when the host gave no total to measure against. */
-export type HostMetric = { id: HostMetricId; percent: number | null; detail: string }
+/** One labeled bar: `percent` is null when the host gave no total to measure against;
+ *  `compactDetail` is a shorter `detail` for a popover's narrow columns. */
+export type HostMetric = {
+  id: HostMetricId
+  percent: number | null
+  detail: string
+  compactDetail?: string
+}
 
 export type HostMetricTone = 'normal' | 'warning' | 'danger'
 
@@ -59,6 +65,23 @@ export function hostResourceMetrics(t: FleetTranslate, sample: HostResourceLevel
             : t('fleet.resources.load', 'load {{load}} · {{count}} cores', {
                 load: sample.load1.toFixed(1),
                 count: sample.cpuCount
+              }),
+      compactDetail:
+        sample.load1 === null
+          ? undefined
+          : sample.loadCpuCount !== undefined
+            ? t(
+                'fleet.resources.loadReportingCompact',
+                'load {{load}} · {{reporting}}/{{count}}c',
+                {
+                  load: sample.load1.toFixed(1),
+                  reporting: sample.loadCpuCount,
+                  count: sample.cpuCount
+                }
+              )
+            : t('fleet.resources.loadCompact', 'load {{load}} · {{count}}c', {
+                load: sample.load1.toFixed(1),
+                count: sample.cpuCount
               })
     })
   }
@@ -69,7 +92,11 @@ export function hostResourceMetrics(t: FleetTranslate, sample: HostResourceLevel
       detail: t('fleet.resources.usedOf', '{{used}} of {{total}}', {
         used: formatBytes((sample.ramTotalMib - sample.ramAvailableMib) * MIB),
         total: formatBytes(sample.ramTotalMib * MIB)
-      })
+      }),
+      compactDetail: formatBytesOfTotal(
+        (sample.ramTotalMib - sample.ramAvailableMib) * MIB,
+        sample.ramTotalMib * MIB
+      )
     })
   }
   if (sample.diskFreeMib !== null) {
@@ -85,7 +112,11 @@ export function hostResourceMetrics(t: FleetTranslate, sample: HostResourceLevel
           : t('fleet.resources.usedOf', '{{used}} of {{total}}', {
               used: formatBytes((total - sample.diskFreeMib) * MIB),
               total: formatBytes(total * MIB)
-            })
+            }),
+      compactDetail:
+        total === null
+          ? undefined
+          : formatBytesOfTotal((total - sample.diskFreeMib) * MIB, total * MIB)
     })
   }
   metrics.push({

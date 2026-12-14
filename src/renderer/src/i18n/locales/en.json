@@ -36049,7 +36049,9 @@
       },
       "cores": "{{count}} cores",
       "load": "load {{load}} · {{count}} cores",
+      "loadCompact": "load {{load}} · {{count}}c",
       "loadReporting": "load {{load}} · {{reporting}} of {{count}} cores reporting",
+      "loadReportingCompact": "load {{load}} · {{reporting}}/{{count}}c",
       "usedOf": "{{used}} of {{total}}",
       "free": "{{free}} free",
       "slotsUncapped": "{{used}} running · no cap"

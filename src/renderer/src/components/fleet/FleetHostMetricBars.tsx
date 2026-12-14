@@ -33,8 +33,8 @@ function percentText(percent: number | null): string {
   return percent === null ? '—' : `${Math.round(percent)}%`
 }
 
-/** Labeled bars, percentage right, detail under each; `compact` fits a popover's width, wrapping
- *  a long detail instead of cutting it. */
+/** Labeled bars, percentage right, detail under each on one line; `compact` fits a popover's
+ *  width with the shorter detail, the full one in the tooltip. */
 export function HostMetricBarList({
   metrics,
   compact = false
@@ -91,12 +91,10 @@ export function HostMetricBarList({
               />
             </div>
             <div
-              className={cn(
-                'mt-0.5 text-muted-foreground tabular-nums',
-                compact ? 'break-words' : 'truncate'
-              )}
+              className="mt-0.5 truncate text-muted-foreground tabular-nums"
+              title={metric.detail}
             >
-              {metric.detail}
+              {compact ? (metric.compactDetail ?? metric.detail) : metric.detail}
             </div>
           </li>
         )
