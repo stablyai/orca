@@ -7,7 +7,6 @@ import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { canMoveBotSidebarFolder } from '../../../../shared/bots/bot-sidebar-folders'
 import {
   botSidebarFolderRowId,
   type BotSidebarTreeRow
@@ -16,6 +15,7 @@ import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import type { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import type { BotSidebarEntryDrag } from './BotSidebarEntry'
 import { botErrorMessage } from './bot-presentation'
+import { entryBodyAt } from './bot-sidebar-drag-geometry'
 import {
   canAddSidebarGroupMember,
   canCreateSidebarBotGroup,
@@ -23,26 +23,11 @@ import {
 } from './bot-sidebar-group-membership'
 import { BOT_SIDEBAR_LEAVE_GROUP_TARGET, botSidebarDropAction } from './bot-sidebar-drop-targets'
 import { botSidebarDropTargetKind, commitBotSidebarDrop } from './bot-sidebar-drop-actions'
-import { useBotSidebarFolderOrder } from './use-bot-sidebar-folder-order'
-import { moveBotSidebarFolderTo } from './unfold-bot-sidebar-folders'
+import { useBotSidebarFolderDrag } from './use-bot-sidebar-folder-drag'
 
 type SidebarEntry = ReturnType<typeof getHostKeyedBotSidebarEntries>[number]
 type SidebarRow = BotSidebarTreeRow<SidebarEntry>
 type FolderRows = ReturnType<typeof useBotSidebarFolderRows<SidebarEntry>>
-
-function isRowCenter(body: Element, clientY: number): boolean {
-  const { top, height } = body.getBoundingClientRect()
-  const inset = height / 4
-  return clientY >= top + inset && clientY <= top + height - inset
-}
-
-function entryBodyAt(hit: Element, clientY: number): string | undefined {
-  const body = hit.closest('[data-bot-sidebar-drop-row]')
-  if (!body || !isRowCenter(body, clientY)) {
-    return undefined
-  }
-  return body.closest<HTMLElement>('[data-bot-sidebar-entry]')?.dataset.botSidebarEntry
-}
 
 export function useBotSidebarDragging({
   rows,
@@ -51,6 +36,7 @@ export function useBotSidebarDragging({
   selectedEntryKeys,
   getListScope,
   leaveTargetRef,
+  folderRootTargetRef,
   onCreateGroup,
   onRemoveLink
 }: {
@@ -60,6 +46,7 @@ export function useBotSidebarDragging({
   selectedEntryKeys: readonly string[]
   getListScope: () => HTMLElement | null
   leaveTargetRef: RefObject<HTMLElement | null>
+  folderRootTargetRef: RefObject<HTMLElement | null>
   onCreateGroup: (members: readonly Bot[]) => void
   onRemoveLink: (group: BotGroup, bot: Bot) => void
 }) {
@@ -195,46 +182,11 @@ export function useBotSidebarDragging({
       }
     }
   })
-  const folderDrag = useProjectGroupHeaderDrag({
-    sidebarProjectGroupHeaderIdsByBucket: rows.folderIdsByBucket,
-    projectGroupById: rows.folderDragItemById,
-    onCommitProjectGroupTabOrder: useBotSidebarFolderOrder(),
-    getScrollContainer: getListScope,
-    allowSingleItemDrag: true,
-    targetDrop: {
-      resolve(source, point) {
-        const blocked = { id: source.groupId, disabled: true }
-        const row = rowById.get(source.groupId)
-        const hit = document.elementFromPoint(point.clientX, point.clientY)
-        if (
-          searchOpen ||
-          row?.kind !== 'folder' ||
-          rows.folderDragItemById.get(row.id)?.parentGroupId !== source.parentGroupId ||
-          !hit ||
-          !getListScope()?.contains(hit)
-        ) {
-          return blocked
-        }
-        const body = hit.closest<HTMLElement>('[data-bot-folder-drop-target]')
-        const folderId = body?.dataset.botFolderDropTarget
-        if (!body || !folderId || !isRowCenter(body, point.clientY)) {
-          return null
-        }
-        return row.folder.parentId !== folderId &&
-          canMoveBotSidebarFolder(rows.folders, row.folder.id, folderId)
-          ? { id: botSidebarFolderRowId(folderId) }
-          : blocked
-      },
-      commit(source, targetId) {
-        const row = rowById.get(source.groupId)
-        const target = rowById.get(targetId)
-        if (row?.kind === 'folder' && target?.kind === 'folder') {
-          void moveBotSidebarFolderTo(row.folder.id, target.folder.id).catch((error: unknown) =>
-            toast.error(botErrorMessage(error))
-          )
-        }
-      }
-    }
+  const { folderDrag, folderDragProps, folderRootTarget } = useBotSidebarFolderDrag({
+    rows,
+    searchOpen,
+    getListScope,
+    folderRootTargetRef
   })
   const draggingEntryId = entryDrag.state.draggingGroupId
   const draggingRow = draggingEntryId ? rowById.get(draggingEntryId) : undefined
@@ -273,32 +225,12 @@ export function useBotSidebarDragging({
     } satisfies BotSidebarEntryDrag
   }
 
-  function folderDragProps(row: SidebarRow, rowIndex: number, sectionBottom: number | undefined) {
-    if (searchOpen || row.kind !== 'folder') {
-      return undefined
-    }
-    const item = rows.folderDragItemById.get(row.id)
-    if (!item) {
-      return undefined
-    }
-    const sectionEnd = rows.sectionEndIndices.get(row.id) ?? rowIndex
-    const hasDestination = rows.treeRows.some(
-      (candidate, index) =>
-        candidate.kind === 'folder' &&
-        candidate.folder.id !== row.folder.parentId &&
-        (index < rowIndex || index > sectionEnd)
-    )
-    if (!hasDestination) {
-      return undefined
-    }
-    return {
-      bucket: getProjectGroupHeaderDragBucketKey(item),
-      index: item.tabOrder,
-      dragging: folderDrag.state.draggingGroupId === row.id,
-      sectionBottom,
-      onPointerDown: (event) => folderDrag.onHandlePointerDown(event, row.id)
-    } satisfies BotSidebarEntryDrag
+  return {
+    entryDrag,
+    folderDrag,
+    entryDragProps,
+    folderDragProps,
+    leaveGroup,
+    folderRootTarget
   }
-
-  return { entryDrag, folderDrag, entryDragProps, folderDragProps, leaveGroup }
 }

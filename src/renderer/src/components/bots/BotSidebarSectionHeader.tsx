@@ -38,7 +38,10 @@ export function BotSidebarSectionHeader({
   onNewFolder,
   leaveGroup,
   leaveTargetRef,
-  leaveTargetActive
+  leaveTargetActive,
+  folderRootTarget,
+  folderRootTargetRef,
+  folderRootTargetActive
 }: {
   windowScoped: boolean
   reorderable: boolean
@@ -66,6 +69,9 @@ export function BotSidebarSectionHeader({
   leaveGroup: { name: string; enabled: boolean } | null
   leaveTargetRef: React.RefObject<HTMLDivElement | null>
   leaveTargetActive: boolean
+  folderRootTarget: boolean
+  folderRootTargetRef: React.RefObject<HTMLDivElement | null>
+  folderRootTargetActive: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -107,6 +113,20 @@ export function BotSidebarSectionHeader({
                     name: leaveGroup.name
                   })
                 : t('bots.groups.keepHostBot', 'Keep at least one bot on the group’s computer.')}
+            </span>
+          </div>
+        ) : !collapsed && folderRootTarget ? (
+          <div
+            ref={folderRootTargetRef}
+            data-bot-sidebar-folder-root-target=""
+            className={cn(
+              'absolute inset-0 z-10 flex items-center rounded-md border border-dashed border-sidebar-border bg-sidebar px-2 text-xs text-muted-foreground',
+              folderRootTargetActive &&
+                'border-sidebar-ring bg-sidebar-accent text-sidebar-accent-foreground'
+            )}
+          >
+            <span className="truncate">
+              {t('bots.folders.dropToMoveToTopLevel', 'Drop to top level')}
             </span>
           </div>
         ) : !collapsed && collapseAll && !searchOpen ? (

@@ -30634,6 +30634,7 @@
       "createTitle": "New folder",
       "defaultLocation": "Default location",
       "destinationUnavailable": "Destination folder is unavailable",
+      "dropToMoveToTopLevel": "Drop to top level",
       "invalidDestination": "Invalid destination folder",
       "memberCount": "Bots: {{members}}",
       "move": "Move folder…",

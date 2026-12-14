@@ -33240,6 +33240,7 @@
       "createTitle": "新建文件夹",
       "defaultLocation": "默认位置",
       "destinationUnavailable": "目标文件夹不可用",
+      "dropToMoveToTopLevel": "拖到此处移到顶层",
       "invalidDestination": "目标文件夹无效",
       "move": "移动文件夹…",
       "moveBotsToFolder": "将 {{count}} 个机器人移到文件夹",

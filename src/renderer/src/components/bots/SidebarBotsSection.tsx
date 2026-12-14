@@ -41,7 +41,10 @@ import { getBotSidebarFolderGroupKey } from '../../../../shared/bots/bot-sidebar
 import { unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
 import { BotGroupLinkRemoveDialog } from './BotGroupLinkRemoveDialog'
 import { useBotSidebarDragging } from './use-bot-sidebar-interactions'
-import { BOT_SIDEBAR_LEAVE_GROUP_TARGET } from './bot-sidebar-drop-targets'
+import {
+  BOT_SIDEBAR_FOLDER_ROOT_TARGET,
+  BOT_SIDEBAR_LEAVE_GROUP_TARGET
+} from './bot-sidebar-drop-targets'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
 import { BotWindowOfflineStrip, BotWindowUnresolvedBotRow } from './BotWindowOfflineRows'
 import {
@@ -137,6 +140,7 @@ export function SidebarBotsSection({
   )
   const listRef = useRef<HTMLDivElement>(null)
   const leaveTargetRef = useRef<HTMLDivElement>(null)
+  const folderRootTargetRef = useRef<HTMLDivElement>(null)
   const getListScope = useCallback(() => listRef.current, [])
   const hasEntries = savedEntries.length > 0
   const showSectionBar = !tabScoped
@@ -151,7 +155,7 @@ export function SidebarBotsSection({
     searchOpen
   })
   const manualOrder = useAppStore((s) => s.botSidebarView.sortBy === 'manual')
-  const { entryDrag, folderDrag, entryDragProps, folderDragProps, leaveGroup } =
+  const { entryDrag, folderDrag, entryDragProps, folderDragProps, leaveGroup, folderRootTarget } =
     useBotSidebarDragging({
       rows,
       manualOrder,
@@ -159,6 +163,7 @@ export function SidebarBotsSection({
       selectedEntryKeys,
       getListScope,
       leaveTargetRef,
+      folderRootTargetRef,
       onCreateGroup: (initialMembers) => setEditingGroup({ creating: true, initialMembers }),
       onRemoveLink: (group, bot) => setRemovingLink({ group, bot })
     })
@@ -254,6 +259,9 @@ export function SidebarBotsSection({
           leaveGroup={leaveGroup}
           leaveTargetRef={leaveTargetRef}
           leaveTargetActive={entryDrag.state.dropTargetId === BOT_SIDEBAR_LEAVE_GROUP_TARGET}
+          folderRootTarget={folderRootTarget}
+          folderRootTargetRef={folderRootTargetRef}
+          folderRootTargetActive={folderDrag.state.dropTargetId === BOT_SIDEBAR_FOLDER_ROOT_TARGET}
         />
       ) : null}
       {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}

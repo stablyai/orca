@@ -6,6 +6,7 @@ export type BotSidebarDragSource = {
 }
 
 export const BOT_SIDEBAR_LEAVE_GROUP_TARGET = 'leave-group'
+export const BOT_SIDEBAR_FOLDER_ROOT_TARGET = 'folder-root'
 
 export type BotSidebarDropTarget = 'leave-group' | 'folder' | 'bot' | 'group' | 'sort'
 
