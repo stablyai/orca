@@ -1,0 +1,20 @@
+# Single-owner push gateway on Fly.io. Deploy with `pnpm solo:deploy` from this directory.
+# flyctl resolves "dockerfile" relative to THIS file's directory but the build context from
+# the process's cwd, so the deploy must run with cwd=cloud/ (the workspace root apps/push's
+# Dockerfile COPYs from) and pass this file explicitly via --config.
+app = "topo-push"
+primary_region = "iad"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

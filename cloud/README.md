@@ -26,8 +26,9 @@ the validation required before rolling out the updated images and host pins.
   when a registered target is superseded. The workflow that calls it holds read
   and invoke rights only, never those mutation permissions.
 - `apps/push` and `packages/push-contract`: the mobile push gateway that holds
-  the APNs key and sends to phones through APNs and FCM, and its wire contract.
-  Deployment and operations are owned by the private `brandonhsz/topo-cloud` repository.
+  the APNs key and sends to phones and browsers through APNs, FCM and Web Push,
+  and its wire contract. Deployment is self-hosted on Fly.io, configured entirely from
+  this directory — see "Single-owner push gateway" below.
 - `apps/topo-cloud`: the self-hosted sign-in service (Next.js on Vercel, Turso) the desktop
   uses in place of Topo Cloud when built with `TOPO_CLOUD_API_URL`. See its README.
 - `packages/connector-contract`: the wire contract between Topo and the
@@ -37,13 +38,15 @@ the validation required before rolling out the updated images and host pins.
 
 ## Mobile push gateway
 
-`apps/push` is a separate Cloud Run service from the relay. Phones never hold an
-Topo credential for it: the desktop host authenticates with the same X25519
-key it uses for the relay, answering an encrypted challenge to mint a 24 hour
-session, then registers each paired phone's native push token and asks the
-gateway to push. The gateway queues each event as its own notification,
+`apps/push` is a standalone service, independent of the relay. Phones and browsers
+never hold a Topo credential for it: the desktop host authenticates with the same
+X25519 key it uses for the relay, answering an encrypted challenge to mint a 24 hour
+session, then registers each paired phone's native push token (or a paired browser
+tab's Web Push subscription, registered over the same `/sessions` tunnel RPC) and
+asks the gateway to push. The gateway queues each event as its own notification,
 enforces per-host quotas and request limits, and retires a
-registration as soon as Apple or Google reports the token unregistered.
+registration as soon as Apple, Google, or a browser's push service reports the
+subscription gone.
 Provider push is the only ordinary mobile OS-banner path. The notification
 socket is retained only for live dismissal and reconnect tray reconciliation;
 it never creates or recovers banners. Desktop notification categories remain
@@ -54,16 +57,43 @@ unpublished push delivery fixtures; no queue preservation or migration is requir
 FCM notification messages are inherently collapsible while offline and have a
 small concurrent collapse-key budget, so every pending alert is not guaranteed.
 
-Storage follows the relay pattern: PostgreSQL in production, SQLite for tests
-and local development. Configure it with `TOPO_PUSH_PUBLIC_URL`, `TOPO_PUSH_FCM_PROJECT_ID`,
-`TOPO_PUSH_DATABASE_URL`, the three APNs variables (`TOPO_PUSH_APNS_KEY`,
-`TOPO_PUSH_APNS_KEY_ID`, `TOPO_PUSH_APPLE_TEAM_ID`, all three or none), and
-optionally `TOPO_PUSH_APNS_TOPIC`. The FCM credential comes from
-the runtime service account, so no key material is configured for Android. See
-[push gateway operations](https://github.com/brandonhsz/topo-cloud/blob/main/cloud/docs/push-gateway.md) for deployment and recovery.
+Storage follows the relay pattern: Turso (libSQL) in production, SQLite for tests
+and local development (PostgreSQL is also supported via `TOPO_PUSH_DATABASE_URL`, for anyone
+hosting push next to an existing Postgres instead). Configure it with `TOPO_PUSH_PUBLIC_URL`,
+`TOPO_PUSH_TURSO_URL`/`TOPO_PUSH_TURSO_AUTH_TOKEN`, the three APNs variables
+(`TOPO_PUSH_APNS_KEY`, `TOPO_PUSH_APNS_KEY_ID`, `TOPO_PUSH_APPLE_TEAM_ID`, all three or none),
+optionally `TOPO_PUSH_APNS_TOPIC`, the three VAPID variables for Web Push
+(`TOPO_PUSH_VAPID_PUBLIC_KEY`, `TOPO_PUSH_VAPID_PRIVATE_KEY`, `TOPO_PUSH_VAPID_SUBJECT`, all
+three or none — generate a pair with `npx web-push generate-vapid-keys`), and optionally
+`TOPO_PUSH_FCM_PROJECT_ID` (Android/FCM credentials come from the runtime service account;
+omit the project id entirely to run iOS+Web only, which is the default today). See
+"Single-owner push gateway" below for deployment.
 
 Logging is aggregate counters only. Tokens, notification titles, notification
 bodies, and full host fingerprints never reach a log line.
+
+## Single-owner push gateway (Fly.io)
+
+`apps/push` deploys as one always-on Fly.io Machine, built straight from the existing
+`Dockerfile`, unmodified. It needs to stay running continuously (not only in response to
+HTTP, like a scale-to-zero platform would give you) because its retry queue processes
+pending deliveries on its own schedule. All deploy configuration lives in this directory,
+not in a separate ops repository.
+
+```sh
+cd cloud/apps/push
+fly apps create topo-push   # once, if it doesn't exist yet; pick any free-tier org
+fly secrets set TOPO_PUSH_TURSO_URL=... TOPO_PUSH_TURSO_AUTH_TOKEN=... -a topo-push
+fly secrets set TOPO_PUSH_APNS_KEY=... TOPO_PUSH_APNS_KEY_ID=... TOPO_PUSH_APPLE_TEAM_ID=... -a topo-push
+fly secrets set TOPO_PUSH_VAPID_PUBLIC_KEY=... TOPO_PUSH_VAPID_PRIVATE_KEY=... TOPO_PUSH_VAPID_SUBJECT=... -a topo-push
+fly secrets set TOPO_PUSH_PUBLIC_URL=https://topo-push.fly.dev -a topo-push
+pnpm solo:deploy
+```
+
+Build the desktop with `TOPO_PUSH_GATEWAY_URL=https://topo-push.fly.dev` (or a custom
+domain attached to the app from the Fly.io dashboard) to use it. `fly deploy` provisions
+two machines by default for zero-downtime rollouts; for a single-owner gateway, scale back
+down to one with `fly scale count 1 --yes -a topo-push` to minimize free-tier usage.
 
 ## Deployment configuration
 

@@ -12,7 +12,8 @@
     "pretest": "pnpm --filter @topo-cloud/postgres-schema build && pnpm --filter @topo-cloud/push-contract build && pnpm --filter @topo-cloud/cloud-database build",
     "start": "node dist/index.js",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "solo:deploy": "cd .. && fly deploy --config apps/push/fly.toml --dockerfile apps/push/Dockerfile -a topo-push ."
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",
@@ -21,11 +22,13 @@
     "google-auth-library": "^11.3.1",
     "hono": "^4.13.17",
     "tweetnacl": "^1.0.3",
+    "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

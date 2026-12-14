@@ -6,6 +6,7 @@ import {
   NotificationGetMissedSinceParams,
   NotificationPushCoverageParams,
   NotificationRegisterPushParams,
+  NotificationRegisterWebPushParams,
   NotificationReportDesktopPresenceParams,
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
@@ -137,6 +138,29 @@ export const NOTIFICATION_METHODS = [
       }
       // The paired identity is spread last so no parameter can ever override it.
       return await runtime.registerMobilePushDevice({ ...params, deviceId: pairedDeviceId })
+    }
+  }),
+  defineMethod({
+    name: 'notifications.registerWebPush',
+    permission: 'device-self',
+    share: 'not-shared',
+    params: NotificationRegisterWebPushParams,
+    // Register only the transport-proven browser tab itself; only its own paired tunnel connection
+    // may key a web push subscription on it, mirroring registerPush's mobile-only admission.
+    handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
+      if (callerScope?.kind !== 'runtime-paired' || !callerScope.browser || !pairedDeviceId) {
+        return { registered: false, reason: 'not_browser' }
+      }
+      // The gateway's platform:'web' row holds the subscription JSON-encoded in the same `token`
+      // string column every other platform uses (cloud/packages/push-contract's WebPushSubscriptionSchema).
+      const token = JSON.stringify({ endpoint: params.endpoint, keys: params.keys })
+      // The paired identity is spread last so no parameter can ever override it.
+      return await runtime.registerMobilePushDevice({
+        deviceId: pairedDeviceId,
+        platform: 'web',
+        token,
+        filter: params.filter
+      })
     }
   }),
   defineMethod({

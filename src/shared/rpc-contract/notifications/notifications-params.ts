@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   MOBILE_PUSH_APNS_ENVIRONMENTS,
-  MOBILE_PUSH_PLATFORMS,
   MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS
 } from '../../notifications/mobile-push-contract'
 
@@ -48,7 +47,8 @@ export const NotificationPushFilterParams = lazyZodSchema(() =>
 export const NotificationRegisterPushParams = lazyZodSchema(() =>
   z
     .object({
-      platform: z.enum(MOBILE_PUSH_PLATFORMS),
+      // Only a phone calls this method; 'web' registers through notifications.registerWebPush instead.
+      platform: z.enum(['ios', 'android']),
       token: z.string().min(1).max(4096),
       apnsEnvironment: z.enum(MOBILE_PUSH_APNS_ENVIRONMENTS).optional(),
       filter: NotificationPushFilterParams
@@ -59,6 +59,24 @@ export const NotificationRegisterPushParams = lazyZodSchema(() =>
     .refine((params) => params.platform !== 'ios' || params.apnsEnvironment !== undefined, {
       message: 'apnsEnvironment is required for ios'
     })
+)
+
+// Field names/shape mirror cloud/packages/push-contract's WebPushSubscriptionSchema; the handler
+// JSON-serializes this into the generic `token` string the gateway's platform:'web' row expects.
+export const NotificationRegisterWebPushParams = lazyZodSchema(() =>
+  z
+    .object({
+      endpoint: z.string().url().min(1).max(2048),
+      keys: z
+        .object({
+          p256dh: z.string().min(1).max(256),
+          auth: z.string().min(1).max(256)
+        })
+        .strict(),
+      filter: NotificationPushFilterParams
+    })
+    // Device identity is handler-owned; reject caller-supplied deviceId instead of silently dropping it.
+    .strict()
 )
 
 export const NotificationsSubscribeParams = lazyZodSchema(() =>

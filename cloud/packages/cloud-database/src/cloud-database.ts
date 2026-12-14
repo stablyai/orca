@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import pg from 'pg'
 import { parseIntoClientConfig } from 'pg-connection-string'
+import { createClient, type Client as LibsqlClient, type ResultSet as LibsqlResultSet, type Transaction as LibsqlTransactionHandle } from '@libsql/client'
 import { applyPostgresSchema, schemaLockTarget } from '@topo-cloud/postgres-schema'
 import { applyOwnedPostgresSchema } from './schema-migration-owner.js'
 
@@ -18,7 +19,7 @@ const POSTGRES_RETRY_MAX_DELAY_MS = 25
 export type SqlRow = Record<string, unknown>
 
 export type CloudDatabase = {
-  readonly dialect: 'sqlite' | 'postgres'
+  readonly dialect: 'sqlite' | 'postgres' | 'turso'
   query(sql: string, params?: unknown[]): Promise<SqlRow[]>
   transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T>
   // Serializes every transaction that reads then writes the same identity's
@@ -320,6 +321,82 @@ class PostgresDatabase implements CloudDatabase {
   }
 }
 
+function rowsFromLibsqlResult(result: LibsqlResultSet): SqlRow[] {
+  return result.rows.map((row) => {
+    const values = row as unknown as unknown[]
+    return Object.fromEntries(result.columns.map((name, index) => [name, values[index]]))
+  })
+}
+
+type LibsqlExecutor = Pick<LibsqlClient, 'execute'> | LibsqlTransactionHandle
+
+class TursoTransaction implements CloudDatabase {
+  readonly dialect = 'turso' as const
+
+  constructor(
+    private readonly handle: LibsqlExecutor,
+    private readonly afterCommitQueue?: AfterCommitQueue
+  ) {}
+
+  async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
+    const args = params.map((value) => (value === undefined ? null : value))
+    const result = await this.handle.execute({ sql, args: args as never[] })
+    return returnsRows(sql) ? rowsFromLibsqlResult(result) : [{ changes: result.rowsAffected }]
+  }
+
+  async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
+    return await operation(this)
+  }
+
+  // Turso/libSQL serializes writes on a single primary, same single-writer guarantee as SQLite.
+  async lockQuotaScope(): Promise<void> {}
+
+  async tryLockScope(): Promise<boolean> {
+    return true
+  }
+
+  async tryLockSharedScope(): Promise<boolean> {
+    return true
+  }
+
+  afterCommit(fn: () => void): void {
+    if (!this.afterCommitQueue) {
+      throw new Error('after_commit_requires_transaction')
+    }
+    this.afterCommitQueue.add(fn)
+  }
+
+  async close(): Promise<void> {}
+}
+
+class TursoDatabase extends TursoTransaction {
+  constructor(private readonly client: LibsqlClient) {
+    super(client)
+  }
+
+  override async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
+    const handle = await this.client.transaction('write')
+    const afterCommit = new AfterCommitQueue()
+    let result: T
+    try {
+      result = await operation(new TursoTransaction(handle, afterCommit))
+      await handle.commit()
+    } catch (error) {
+      afterCommit.discard()
+      await handle.rollback().catch(() => undefined)
+      throw error
+    } finally {
+      handle.close()
+    }
+    afterCommit.run()
+    return result
+  }
+
+  override async close(): Promise<void> {
+    this.client.close()
+  }
+}
+
 // SQLite has no ADD COLUMN IF NOT EXISTS or DROP COLUMN IF EXISTS: run each plain, only while the
 // column is missing or present.
 async function applySchema(database: CloudDatabase, statements: string[]): Promise<void> {
@@ -412,6 +489,9 @@ export type OpenCloudDatabaseInput = {
   service: string
   schemaStatements: string[]
   databaseUrl?: string
+  // Turso (libSQL): takes priority over databaseUrl/dataDir when set.
+  tursoUrl?: string
+  tursoAuthToken?: string
   dataDir: string
   poolMax?: number
   connectionTimeoutMs?: number
@@ -459,7 +539,10 @@ export function postgresPoolConfig(
 
 export async function openCloudDatabase(input: OpenCloudDatabaseInput): Promise<CloudDatabase> {
   let database: CloudDatabase
-  if (input.databaseUrl) {
+  if (input.tursoUrl) {
+    const client = createClient({ url: input.tursoUrl, authToken: input.tursoAuthToken })
+    database = new TursoDatabase(client)
+  } else if (input.databaseUrl) {
     if (!input.readOnly) {
       await applySchemaOnUntimedPool(input.databaseUrl, input)
     }

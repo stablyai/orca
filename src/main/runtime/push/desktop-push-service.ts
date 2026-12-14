@@ -2,9 +2,11 @@
 import type {
   MobilePushTestResult,
   MobilePushRegisterInput,
-  MobilePushRegisterResult
+  MobilePushRegisterResult,
+  MobilePushPlatform
 } from '../../../shared/notifications/mobile-push-contract'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import type { DeviceScope } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { DeviceRegistry } from '../rpc/server/pairing/device-registry'
 import type { TopoRuntimeService } from '../topo-runtime'
 import type { TopoRuntimeRpcServer } from '../rpc/server/runtime-rpc'
@@ -28,6 +30,15 @@ import type { PushUnregisterOutbox } from './push-unregister-outbox'
 
 const OUTBOX_RETRY_BASE_MS = 30_000
 const OUTBOX_RETRY_MAX_MS = 10 * 60_000
+
+// A phone registers on its own paired 'mobile' row; a browser tab registers on the 'runtime' row
+// its own tunnel connection paired (the forked device key proving that tab), never the other's.
+function isPushEligibleDeviceScope(
+  scope: DeviceScope | undefined,
+  platform: MobilePushPlatform
+): boolean {
+  return platform === 'web' ? scope === 'runtime' : scope === 'mobile'
+}
 
 type DesktopPushServiceOptions = {
   runtime: TopoRuntimeService
@@ -144,7 +155,7 @@ export class DesktopPushService {
     if (this.deliveryMode === 'disabled') {
       return { registered: false, reason: 'gateway_rejected' }
     }
-    if (this.registry.getDevice(input.deviceId)?.scope !== 'mobile') {
+    if (!isPushEligibleDeviceScope(this.registry.getDevice(input.deviceId)?.scope, input.platform)) {
       return { registered: false, reason: 'not_mobile' }
     }
     // Only registration needs a bucket; unregister is a lookup or one delete per successful register.
@@ -179,7 +190,7 @@ export class DesktopPushService {
         return { registered: false, reason: 'gateway_unreachable' }
       }
     }
-    if (this.registry.getDevice(input.deviceId)?.scope !== 'mobile') {
+    if (!isPushEligibleDeviceScope(this.registry.getDevice(input.deviceId)?.scope, input.platform)) {
       return { registered: false, reason: 'not_mobile' }
     }
     if (this.stopped) {
