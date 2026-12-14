@@ -12,9 +12,15 @@ export function formatArtifactList(artifacts: readonly ArtifactListItem[]): stri
     .join('\n\n')
 }
 
-export function formatArtifactListPage(page: ArtifactListPage): string {
+export function formatArtifactListPage(page: ArtifactListPage, apiUrl?: string): string {
   const rows = formatArtifactList(page.artifacts)
-  return page.nextCursor ? `${rows}\nMore artifacts: --cursor ${page.nextCursor}` : rows
+  if (!page.nextCursor) {
+    return rows
+  }
+  return [
+    rows,
+    `More artifacts: --cursor ${page.nextCursor}${apiUrl ? ` --api-url ${apiUrl}` : ''}`
+  ].join('\n')
 }
 
 export function formatArtifactShared(item: ArtifactListItem): string {

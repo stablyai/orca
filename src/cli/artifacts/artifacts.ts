@@ -170,7 +170,9 @@ export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     const value = requireOperation(response.result)
-    printResult({ ...response, result: value }, ctx.json, formatArtifactListPage)
+    printResult({ ...response, result: value }, ctx.json, (page) =>
+      formatArtifactListPage(page, cloudOptions(ctx).apiUrl)
+    )
   },
   'artifacts share': async (ctx) => {
     rejectArtifactRemoteSelectionFlags(ctx)
