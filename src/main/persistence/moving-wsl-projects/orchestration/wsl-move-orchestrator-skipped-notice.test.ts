@@ -108,7 +108,7 @@ describe('the notice of what an automatic move left on this computer', () => {
     // Not shown yet: the list is not told until the move is confirmed and the notice shows.
     expect(waiting?.toldSkipped).toBeUndefined()
     const confirmed = withWslMoveAutoMoveNoticeConfirmed(waiting!, 'm1')
-    expect(confirmed.toldSkipped).toEqual(['app', 'site-again'])
+    expect(confirmed.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
     const shown = confirmed.notice
     expect(shown).toEqual({
       kind: 'moved',
@@ -163,7 +163,7 @@ describe('the notice of what an automatic move left on this computer', () => {
           { id: 'site-again', reason: 'move-path-duplicate' }
         ]
       },
-      toldSkipped: ['app', 'site-again']
+      toldSkipped: { ids: ['app', 'site-again'] }
     })
     expect(told?.toldOf).toBeUndefined()
     expect(liveTimers()).toHaveLength(0)
@@ -230,7 +230,7 @@ describe('the notice of what an automatic move left on this computer', () => {
         { id: 'site-again', reason: 'move-path-duplicate' }
       ]
     })
-    expect(kept?.toldSkipped).toEqual(['app', 'site-again'])
+    expect(kept?.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
   })
 
   it('never replaces an unread needs-attention notice, telling the list after it', () => {
@@ -263,18 +263,66 @@ describe('the notice of what an automatic move left on this computer', () => {
     for (const code of ['wsl_move_unavailable', 'wsl_move_nothing_new'] as const) {
       vi.mocked(ports.preview).mockResolvedValueOnce({ outcome: 'refused', code })
       await orchestrator.trigger('Ubuntu', 'user')
-      expect(orchestrator.list()[0]?.toldSkipped).toEqual(['app', 'site-again'])
+      expect(orchestrator.list()[0]?.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
     }
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(orchestrator.list()[0]?.notice).toBeUndefined()
   })
 
-  it('does not tell what the user’s own move showed them', async () => {
+  it('tells the user’s own Check again what stays (it has no dialog), and later runs not again', async () => {
     nothingNew(refused)
     await orchestrator.trigger('Ubuntu', 'user')
-    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+    expect(orchestrator.list()[0]).toMatchObject({
+      notice: { kind: 'left-behind', skipped: [{ id: 'app' }, { id: 'site-again' }] },
+      toldSkipped: { ids: ['app', 'site-again'] }
+    })
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
     await orchestrator.trigger('Ubuntu', 'connect')
     expect(orchestrator.list()[0]?.notice).toBeUndefined()
+  })
+
+  it('marks nothing told for the user’s own move, which has no dialog to list it', async () => {
+    startReturns(movedLeaving(refused))
+    await orchestrator.trigger('Ubuntu', 'user')
+    expect(orchestrator.list()[0]?.toldSkipped).toBeUndefined()
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toMatchObject({ kind: 'left-behind' })
+  })
+
+  it('does not tell a list that only shrank, and tells a repo that comes back', async () => {
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    nothingNew(refused.slice(0, 1))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+    expect(orchestrator.list()[0]?.toldSkipped).toEqual({ ids: ['app'] })
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toMatchObject({ kind: 'left-behind' })
+  })
+
+  it('tells a new conflict past the cap', async () => {
+    const many = (count: number): WslMoveRefusedProject[] =>
+      Array.from({ length: count }, (_, i) => ({
+        kind: 'repo' as const,
+        id: `r${String(i).padStart(2, '0')}`,
+        reason: 'host-path-conflict'
+      }))
+    nothingNew(many(22))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.toldSkipped).toMatchObject({ more: 2 })
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    nothingNew(many(23))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toMatchObject({ kind: 'left-behind', skippedMore: 3 })
+  })
+
+  it('keeps the told list sorted, so the same repos in another order are the same mark', async () => {
+    nothingNew(refused.toReversed())
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.toldSkipped).toEqual({ ids: ['app', 'site-again'] })
   })
 })
 
@@ -308,10 +356,8 @@ describe('a skipped list in the sidecar', () => {
   const roundTrip = (notice: unknown) => readBack(notice)?.notice
 
   it('reads back which skipped list the user last saw', () => {
-    expect(readBack(undefined, { toldSkipped: ['app', 'site'] })?.toldSkipped).toEqual([
-      'app',
-      'site'
-    ])
+    const toldSkipped = { ids: ['app', 'site'], more: 4 }
+    expect(readBack(undefined, { toldSkipped })?.toldSkipped).toEqual(toldSkipped)
   })
 
   it('reads back what it saved', () => {

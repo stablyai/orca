@@ -26,12 +26,12 @@ export function withWslMoveOwnMoveNotice(
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
     if (outcome.next === 'done' || outcome.next === 'waiting') {
-      return withoutWslMoveNeedsAttention(withSkippedSeen(next, outcome))
+      return withoutWslMoveNeedsAttention(next)
     }
     if (outcome.next === 'idle') {
-      // Their dialog listed what stays: Orca's own moves don't tell it again. One that listed
-      // nothing (nothing to move, or no move possible) says nothing of the last list.
-      return outcome.skipped?.length ? withSkippedSeen(next, outcome) : next
+      // Their Retry or Check again has no dialog: what stays is told now, whatever was told before.
+      const notice = leftBehindNotice(outcome)
+      return notice ? withWslMoveNotice(next, notice) : next
     }
     // A forever-park the user's own move reached: their dialog said why, so it is marked told,
     // and the stored-park notice never later reads it as Orca's own.
@@ -41,7 +41,36 @@ export function withWslMoveOwnMoveNotice(
       ? { ...next, toldOf: state.reason }
       : next
   }
-  return withWslMoveNotice(next, earnedNotice(record, next, outcome))
+  const earned = earnedNotice(record, next, outcome)
+  const told = withWslMoveNotice(next, earned)
+  // A list that only shrank is not told; the mark follows it, so a repo that comes back is new.
+  return !earned && outcome.next === 'idle' && outcome.skipped?.length
+    ? withSkippedSeen(told, outcome)
+    : told
+}
+
+/** The left-behind notice for an idle outcome's list, or null when it listed nothing. */
+function leftBehindNotice(outcome: {
+  skipped?: WslMoveNoticeSkipped[]
+  skippedMore?: number
+}): WslMoveOrchestratorNotice | null {
+  const { skipped, skippedMore } = outcome
+  return skipped?.length
+    ? { kind: 'left-behind', skipped, ...(skippedMore ? { skippedMore } : {}) }
+    : null
+}
+
+/** Whether a list holds a repo the user was not last shown, or more past the cap than then. */
+function hasNewSkipped(
+  record: WslMoveOrchestratorRecord,
+  { skipped, skippedMore }: { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+): boolean {
+  const told = record.toldSkipped
+  if (!told) {
+    return Boolean(skipped?.length)
+  }
+  const ids = new Set(told.ids)
+  return (skipped ?? []).some(({ id }) => !ids.has(id)) || (skippedMore ?? 0) > (told.more ?? 0)
 }
 
 /**
@@ -92,18 +121,15 @@ function withLeftBehindKept(
   return notice.pending ? { ...record, notice } : withSkippedSeen({ ...record, notice }, notice)
 }
 
-/** The sorted ids of a skipped list, as `toldSkipped` keeps them. */
-function skippedIds(skipped: readonly WslMoveNoticeSkipped[] | undefined): string[] {
-  return (skipped ?? []).map(({ id }) => id).sort()
-}
-
-/** `record` marking `skipped` as what the user last saw listed; none listed clears the mark. */
+/** `record` marking a list as what the user was last shown; none listed clears the mark. */
 export function withSkippedSeen(
   record: WslMoveOrchestratorRecord,
-  { skipped }: { skipped?: WslMoveNoticeSkipped[] }
+  { skipped, skippedMore }: { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
 ): WslMoveOrchestratorRecord {
   if (skipped?.length) {
-    return { ...record, toldSkipped: skippedIds(skipped) }
+    // Sorted, so the same list in another order is the same mark (and no new save).
+    const ids = skipped.map(({ id }) => id).sort()
+    return { ...record, toldSkipped: { ids, ...(skippedMore ? { more: skippedMore } : {}) } }
   }
   const { toldSkipped: _cleared, ...rest } = record
   return record.toldSkipped ? rest : record
@@ -160,11 +186,8 @@ function earnedNotice(
     }
   }
   if (outcome.next === 'idle') {
-    // Nothing it could move, only projects that stay: told once per list, never on each wake.
-    const { skipped, skippedMore } = outcome
-    return skipped && skippedIds(skipped).join('\n') !== (record.toldSkipped ?? []).join('\n')
-      ? { kind: 'left-behind', skipped, ...(skippedMore ? { skippedMore } : {}) }
-      : null
+    // Nothing it could move, only projects that stay: told when a repo is new to the list.
+    return hasNewSkipped(record, outcome) ? leftBehindNotice(outcome) : null
   }
   return wslMoveNeedsAttention(record, next)
 }

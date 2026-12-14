@@ -145,10 +145,11 @@ export type WslMoveOrchestratorRecord = {
    */
   toldOf?: WslMoveOrchestratorParkReason
   /**
-   * The skipped repos (ids, sorted, at most WSL_MOVE_NOTICE_SKIPPED_MAX) the user last saw listed,
-   * by a notice or their own move's dialog, so the same list is not told again on every wake.
+   * The skipped list the user was last shown by a notice: its repo ids (sorted, at most
+   * WSL_MOVE_NOTICE_SKIPPED_MAX) and the count past them, so a list is told again only when a
+   * repo is new to it.
    */
-  toldSkipped?: string[]
+  toldSkipped?: { ids: string[]; more?: number }
 }
 
 export type WslMoveOrchestratorNotice =

@@ -29,7 +29,13 @@ const skippedSchema = () =>
 
 /** The skipped ids the user last saw listed; one this build can't read reads as none. */
 export const wslMoveOrchestratorToldSkippedSchema = () =>
-  z.array(z.string()).max(WSL_MOVE_NOTICE_SKIPPED_MAX).optional().catch(undefined)
+  z
+    .object({
+      ids: z.array(z.string()).max(WSL_MOVE_NOTICE_SKIPPED_MAX),
+      more: z.number().int().positive().optional().catch(undefined)
+    })
+    .optional()
+    .catch(undefined)
 
 /** A notice this build can't read reads as absent; a skipped list it can't read, as no list. */
 export const wslMoveOrchestratorNoticeSchema = () =>
