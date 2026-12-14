@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
@@ -14,6 +14,7 @@ import type {
   PreflightIntegrationStatuses,
   PreflightRefreshProvider
 } from './integrations-pane-status'
+import { appStoreActions } from '@/store/actions'
 
 type CliStatus = {
   installed?: boolean
@@ -97,12 +98,12 @@ export function usePreflightCardStatuses(
             preflightStatusContextKey: s.preflightStatusContextKey,
             preflightStatusError: s.preflightStatusError,
             preflightStatusLoading: s.preflightStatusLoading,
-            refreshPreflightStatus: s.refreshPreflightStatus,
             preflightStatusHost: s.preflightStatusHost,
             expectedPreflightContextKey: localPreflightContextKey(getLocalPreflightContext(s))
           }
     )
   )
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const mountedRef = useMountedRef()
   const [refreshing, setRefreshing] = useState(false)
   if (pickedPreflight) {
@@ -114,7 +115,6 @@ export function usePreflightCardStatuses(
     preflightStatusContextKey,
     preflightStatusError,
     preflightStatusLoading,
-    refreshPreflightStatus,
     preflightStatusHost,
     expectedPreflightContextKey
   } = store!

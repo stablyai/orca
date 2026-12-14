@@ -31,7 +31,19 @@ describe('BrowserPageInputCredit print attribution', () => {
 
     // A viewer's credit lapses with the input gesture.
     await credit.during('tab', viewer, async () => credit.creditInput('tab', 'tab'))
-    now += 5_000
+    now += 2_000
+    // Popup credit survives async OAuth handshakes within Chromium's activation window, while print/tab credit lapses at 1s.
     expect(credit.printer('tab')).toBeNull()
+    expect(credit.peekPopup('tab')).toBe('desk-a')
+    expect(credit.consume('tab')).toBeNull()
+
+    await credit.during('tab', viewer, async () => credit.creditInput('tab', 'tab'))
+    now += 2_000
+    expect(credit.consumePopup('tab')).toBe('desk-a')
+
+    await credit.during('tab', viewer, async () => credit.creditInput('tab', 'tab'))
+    now += 5_000
+    expect(credit.peekPopup('tab')).toBeNull()
+    expect(credit.consumePopup('tab')).toBeNull()
   })
 })

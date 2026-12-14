@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import SortableTab from '../terminal-tabs/SortableTab'
@@ -30,7 +30,7 @@ import {
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
-import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab, isPinRefusedSideChatTab } from '../../../../../shared/bots/bot-home-tab'
 import {
   botHomeOfSession,
   botSharePersonName,
@@ -157,7 +157,7 @@ function TabBarItemRow({
     (state) =>
       homeRule &&
       item.type === 'agent-session' &&
-      isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
+      isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.

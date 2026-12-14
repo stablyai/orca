@@ -1,3 +1,7 @@
+import { useState } from 'react'
+import { Collapsible } from '../../ui/collapsible'
+import { IntegrationRowOpen } from '../../integrations/presentation/integration-card-shell'
+import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import {
   AzureDevOpsIntegrationCard,
   GiteaIntegrationCard
@@ -18,19 +22,29 @@ import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
-// Flat presentation turns each provider into one row: -mx-4 cancels its inset, and inner rules are dropped so only rows divide.
 function ProviderRow({
   id,
+  expanded,
+  setExpanded,
   children
 }: {
-  /** Search anchor; task-provider cards carry their own. */
-  id?: string
+  expanded: string | null
+  setExpanded: (id: string | null) => void
+  id: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const reveal = useSettingsTargetReveal<HTMLDivElement>(() => setExpanded(id))
+  const open = expanded === id
   return (
-    <div id={id} data-settings-row="" className="scroll-mt-6 [&_.border-t]:border-t-0 [&>*]:-mx-4">
-      {children}
-    </div>
+    <Collapsible
+      ref={reveal}
+      id={id}
+      open={open}
+      onOpenChange={(next) => setExpanded(next ? id : null)}
+      className="scroll-mt-6 @container"
+    >
+      <IntegrationRowOpen value={open}>{children}</IntegrationRowOpen>
+    </Collapsible>
   )
 }
 
@@ -40,6 +54,8 @@ export function IntegrationsPane({
   /** The host the Settings Host menu names; the cards that follow it read and change that host. */
   hostScope: SettingsHostScope
 }): React.JSX.Element {
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const directory = { expanded, setExpanded }
   const t = useTranslate()
   const reviewHostScope = isWebClientLocation() ? undefined : hostScope
   const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
@@ -50,7 +66,7 @@ export function IntegrationsPane({
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
-      <div className="space-y-8">
+      <div className="space-y-10">
         <SettingsGroup
           title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(
@@ -58,19 +74,19 @@ export function IntegrationsPane({
             'Connect the source hosts Orca can use for pull requests, merge requests, checks, and review status.'
           )}
         >
-          <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.github}>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.github}>
             <GitHubIntegrationCard {...reviewCardProps} />
           </ProviderRow>
-          <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitlab}>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitlab}>
             <GitLabIntegrationCard {...reviewCardProps} />
           </ProviderRow>
-          <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.bitbucket}>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.bitbucket}>
             <BitbucketIntegrationCard {...reviewCardProps} />
           </ProviderRow>
-          <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
             <AzureDevOpsIntegrationCard {...reviewCardProps} />
           </ProviderRow>
-          <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard {...reviewCardProps} />
           </ProviderRow>
         </SettingsGroup>
@@ -82,10 +98,10 @@ export function IntegrationsPane({
             'Connect issue trackers Orca can use to browse tasks and start workspaces with linked context.'
           )}
         >
-          <ProviderRow>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>
             <LinearIntegrationCard hostScope={hostScope} />
           </ProviderRow>
-          <ProviderRow>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
             <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
         </SettingsGroup>

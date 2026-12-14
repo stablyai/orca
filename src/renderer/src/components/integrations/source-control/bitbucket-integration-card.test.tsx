@@ -106,6 +106,7 @@ it('shares one picked-host preflight and retries the pane without showing store 
 
   reachable = true
   const gitHub = document.getElementById('integrations-github')!
+  fireEvent.click(within(gitHub).getByRole('button', { name: /GitHub/ }))
   fireEvent.click(within(gitHub).getByRole('button', { name: 'Re-check' }))
   await screen.findByText('picked-account · Pull requests and build statuses')
   expect(screen.queryByText(/Couldn't read review provider status/)).toBeNull()

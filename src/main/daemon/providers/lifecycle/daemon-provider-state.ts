@@ -8,7 +8,10 @@ import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provid
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
-import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
+import {
+  getDaemonRuntimeDir as getRuntimeDir,
+  getDaemonRuntimeDirPath
+} from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
@@ -73,7 +76,7 @@ export function getDaemonEndpointFacts(): DaemonEndpointFacts | null {
   if (!adapter) {
     return null
   }
-  const runtimeDir = getRuntimeDir()
+  const runtimeDir = getDaemonRuntimeDirPath()
   return {
     runtimeDir,
     socketPath: getDaemonSocketPath(runtimeDir),
@@ -129,11 +132,17 @@ export async function disconnectDaemon(): Promise<void> {
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
 export async function shutdownDaemon(): Promise<void> {
+  let primaryRuntimeDir: string | null = null
+  try {
+    primaryRuntimeDir = getDaemonRuntimeDirPath()
+  } catch {
+    primaryRuntimeDir = null
+  }
   adapter?.dispose()
   adapter = null
   await spawner?.shutdown()
   spawner = null
-  await shutdownLazyRelayClient({ killDaemon: true })
+  await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })
 }
 
 /** Returns null unless every daemon generation answered; with `ptyIds`, asks about those terminals alone. */

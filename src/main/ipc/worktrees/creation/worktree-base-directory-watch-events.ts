@@ -15,11 +15,37 @@ import type { WorktreeBaseSubscription } from './worktree-base-directory-poller'
 import type { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
 import { invalidateSparseCheckoutCacheForRepoId } from '../listing/register-sparse-checkout-cache-invalidation'
 import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
 export type ActiveWatch = WorktreeBaseNotificationWatch & {
   subscription: WorktreeBaseSubscription
   gitStatusRefPaths: Set<string>
   watcherFailureRefresh: WorktreeWatcherFailureRefreshCooldown
+}
+
+const gitCommonWatchByRepoId = new Map<string, ActiveWatch>()
+
+export function updateGitCommonWatchIndex(watch: ActiveWatch, add: boolean): void {
+  if (watch.kind !== 'git-common') {
+    return
+  }
+  for (const repoId of watch.repos.keys()) {
+    if (add) {
+      gitCommonWatchByRepoId.set(repoId, watch)
+    } else if (gitCommonWatchByRepoId.get(repoId) === watch) {
+      gitCommonWatchByRepoId.delete(repoId)
+    }
+  }
+}
+
+export function isLiveNativeGitCommonWatchRepo(repoId: string): boolean {
+  const watch = gitCommonWatchByRepoId.get(repoId)
+  return (
+    watch !== undefined &&
+    !watch.disposed &&
+    watch.subscription.isNativeLive?.() === true &&
+    !watch.mainWindow.isDestroyed()
+  )
 }
 
 export function handleLocalWatchEvents(
@@ -28,7 +54,7 @@ export function handleLocalWatchEvents(
   events: { type: 'create' | 'update' | 'delete'; path: string }[],
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || watch.mainWindow.isDestroyed()) {
+  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
     return
   }
   if (error) {
@@ -40,7 +66,7 @@ export function handleLocalWatchEvents(
       runWorktreeChangeInvalidators(repoId)
     }
     const refresh = (): void => {
-      if (!watch.disposed && !watch.mainWindow.isDestroyed()) {
+      if (!watch.disposed && hasLiveFullWindowOrFallback(watch.mainWindow)) {
         scheduleWorktreeBaseNotification(watch, { structureRepoIds: [...watch.repos.keys()] })
       }
     }
@@ -72,7 +98,7 @@ export function handleWatchOverflow(
   watch: ActiveWatch,
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
-  if (watch.disposed || watch.mainWindow.isDestroyed()) {
+  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
     return
   }
   invalidateActiveGitStatusRefResolution(watch, getActiveWatches)

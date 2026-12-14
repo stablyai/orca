@@ -25,3 +25,17 @@ it('shows a Copilot Free chat headline in Detailed mode when there is no AIC buc
     getStatusBarUsageSections(free, 'verbose').map((s) => [s.label, s.window.usedPercent])
   ).toEqual([['Chat', 10]])
 })
+
+it('keeps the shared fixed-window label when a verbose reset timestamp is invalid', () => {
+  const usage: ProviderRateLimits = {
+    provider: 'claude',
+    status: 'ok',
+    session: null,
+    weekly: { ...bucket('Weekly', 10), windowMinutes: 10_080, resetsAt: Infinity },
+    updatedAt: 1,
+    error: null
+  }
+  const frenchWeek = (_key: string, fallback: string): string =>
+    fallback === 'wk' ? 'sem.' : fallback
+  expect(getStatusBarUsageSections(usage, 'verbose', frenchWeek)[0]?.label).toBe('wk')
+})

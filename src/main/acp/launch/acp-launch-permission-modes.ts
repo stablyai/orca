@@ -12,6 +12,17 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
+/** True when the session's permission selector lists choices and omits the requested Auto value. */
+export function isAutoPermissionOmitted(
+  options: readonly SessionConfigOption[],
+  configId: string,
+  requested: string
+): boolean {
+  const selector = options.find((option) => option.id === configId)
+  const choices = selector?.type === 'select' ? acpSelectChoices(selector) : []
+  return choices.length > 0 && !choices.some((item) => item.value === requested)
+}
+
 /** Some accounts or org policies omit Auto from the session's permission selector. */
 export function assertAutoPermissionOffered(
   options: readonly SessionConfigOption[],
@@ -19,9 +30,7 @@ export function assertAutoPermissionOffered(
   requested: string,
   agentName: string
 ): void {
-  const selector = options.find((option) => option.id === configId)
-  const choices = selector?.type === 'select' ? acpSelectChoices(selector) : []
-  if (choices.length > 0 && !choices.some((item) => item.value === requested)) {
+  if (isAutoPermissionOmitted(options, configId, requested)) {
     throw new AgentSessionAcquisitionRefusal(
       `${agentName} did not offer ${requested}`,
       'autoPermissionUnavailable'
@@ -124,6 +133,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
   hasPermissionSelector: boolean
   wanted: AgentChatPermissionChoice | undefined
   kept: boolean
+  allowAutoFallback?: boolean
   agentName: string
 }): AcpLaunchSpec {
   const config = input.spec.permissionModeConfig
@@ -149,7 +159,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
   if (input.hasPermissionSelector) {
     return input.spec
   }
-  if (!input.kept && input.wanted === 'auto') {
+  if (!input.kept && input.wanted === 'auto' && !input.allowAutoFallback) {
     throw new AgentSessionAcquisitionRefusal(
       `${input.agentName} did not offer ${config.values.auto ?? 'auto'}`,
       'autoPermissionUnavailable'
@@ -164,6 +174,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
     spec: AcpLaunchSpec
     permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
     permission: AgentChatPermissionChoice
+    autoUnavailableByPolicy?: boolean
   }
   options: {
     hasPermissionConfigOption: () => boolean
@@ -173,8 +184,9 @@ export function reconcileAcpHandshakePermissionChild(input: {
   agentVersion: string | undefined
   wanted: AgentChatPermissionChoice | undefined
   kept: boolean
+  allowAutoFallback?: boolean
   agentName: string
-}): void {
+}): { fellBackFromAuto: boolean } {
   const reconciled = reconcileAcpHandshakePermissionMode({
     spec: input.child.spec,
     launchVersion: input.launchVersion,
@@ -182,13 +194,22 @@ export function reconcileAcpHandshakePermissionChild(input: {
     hasPermissionSelector: input.options.hasPermissionConfigOption(),
     wanted: input.wanted,
     kept: input.kept,
+    allowAutoFallback: input.allowAutoFallback,
     agentName: input.agentName
   })
   if (reconciled === input.child.spec) {
-    return
+    return { fellBackFromAuto: false }
   }
+  const fellBackFromAuto = !input.kept && input.wanted === 'auto'
+  const knownVersion =
+    (input.launchVersion && isValidAppVersion(input.launchVersion) ? input.launchVersion : null) ??
+    (input.agentVersion && isValidAppVersion(input.agentVersion) ? input.agentVersion : null)
+  const hadAutoMode = input.child.spec.permissionModeConfig?.values.auto !== undefined
   input.child.spec = reconciled
   input.child.permissionModes = undefined
+  if (hadAutoMode && knownVersion === null && !input.options.hasPermissionConfigOption()) {
+    input.child.autoUnavailableByPolicy = true
+  }
   if (input.child.permission === 'auto') {
     input.child.permission = 'ask'
   }
@@ -198,6 +219,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
       input.child.permission === 'full-access' ? 'full-access' : 'ask'
     )
   }
+  return { fellBackFromAuto }
 }
 
 /** Whether Orca answers the agent's permission requests itself under full access. */

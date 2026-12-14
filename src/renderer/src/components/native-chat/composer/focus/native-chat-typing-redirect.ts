@@ -1,5 +1,8 @@
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
+
 export type KeyboardRedirectEvent = {
   key: string
+  code?: string
   ctrlKey: boolean
   metaKey: boolean
   shiftKey?: boolean
@@ -75,15 +78,16 @@ export function shouldFocusNativeChatComposerFromEditingKey(event: KeyboardRedir
 /** Focus input before the native paste following this platform chord arrives. */
 export function shouldFocusNativeChatInputForPaste(
   event: KeyboardRedirectEvent,
-  isMac: boolean
+  platform: NodeJS.Platform
 ): boolean {
   if (event.defaultPrevented || event.isComposing || event.altKey) {
     return false
   }
-  const chord = isMac
-    ? event.metaKey && !event.ctrlKey && event.key.toLowerCase() === 'v'
-    : (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'v') ||
-      (event.shiftKey === true && !event.ctrlKey && !event.metaKey && event.key === 'Insert')
+  const chord =
+    platform === 'darwin'
+      ? event.metaKey && !event.ctrlKey && keyTokenFromInput(event, platform) === 'V'
+      : (event.ctrlKey && !event.metaKey && keyTokenFromInput(event, platform) === 'V') ||
+        (event.shiftKey === true && !event.ctrlKey && !event.metaKey && event.key === 'Insert')
   return chord && !targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)
 }
 

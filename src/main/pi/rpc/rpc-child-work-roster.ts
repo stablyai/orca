@@ -132,6 +132,11 @@ export class PiRpcChildWorkRoster {
     return true
   }
 
+  /** Wire ids currently live on this channel, for the daemon's detached idle stop. */
+  liveIds(): string[] {
+    return [...this.live]
+  }
+
   /** Drop tracked live children; returns true when any were still open. */
   clear(): boolean {
     if (this.live.size === 0) {

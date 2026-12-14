@@ -8,9 +8,47 @@ import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
 } from '../../../native-chat/agent-session-journal/history-import/adopted-transcript-source'
+import { prepareAntigravityImport } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
+import {
+  LEGACY_IMPORT_BLOCK_LIMITS,
+  MAX_LEGACY_IMPORT_RETAINED_BYTES
+} from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
 
 export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends StructuredSessionWorkspaceScope {
+  /** Prepare Antigravity history before closing its terminal; create reuses it if unchanged. */
+  async assertAntigravityAdoptionTranscript(
+    worktreeSelector: string,
+    providerSessionId: string,
+    signal?: AbortSignal
+  ): Promise<void> {
+    throwIfSignalAborted(signal)
+    const source = await this.findStructuredResumeTranscript(
+      worktreeSelector,
+      'antigravity',
+      providerSessionId
+    )
+    throwIfSignalAborted(signal)
+    const prepared = source
+      ? await prepareAntigravityImport(
+          providerSessionId,
+          { filePath: source.transcriptPath, signal, cachePrepared: true },
+          LEGACY_IMPORT_BLOCK_LIMITS,
+          MAX_LEGACY_IMPORT_RETAINED_BYTES
+        )
+      : null
+    throwIfSignalAborted(signal)
+    if (!prepared?.ok || prepared.items.length === 0) {
+      throw agentSessionRefusalError('agent_session_identity_required', {
+        reason:
+          !prepared || (prepared.ok && prepared.sourceEmpty)
+            ? 'transcriptNotFound'
+            : 'transcriptUnreadable'
+      })
+    }
+  }
   /** Create's other-folder refusal for a resume, asked before a client closes the terminal running
    *  the conversation. Finds the transcript as create does; anything else is left to create. */
   async assertStructuredAdoptionFolder(

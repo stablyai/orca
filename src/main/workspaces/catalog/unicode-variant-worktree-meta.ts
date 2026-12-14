@@ -3,12 +3,14 @@ import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   composeWorktreeId,
+  getRepoIdFromWorktreeId,
   splitWorktreeId,
   worktreeIdentityKey
 } from '../../../shared/worktree/id'
 import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTargetForRepo,
+  readAllWorktreeMetaForHost,
   readAllWorktreeMetaForRepo,
   type HostQualifiedWorktreeMetaStore
 } from '../../persistence/host-qualified-worktree-meta'
@@ -30,6 +32,9 @@ type TurnBudget = {
   // Whether this turn has attempted a move yet, and the slowest move it has made.
   attempted: boolean
   slowestMs: number
+  // Local metadata ids by repo: one store read for every repo listed in the turn, then dropped so
+  // metadata imported later is still seen by the next listing.
+  metaIdsByRepo: Map<string, Set<string>> | null
 }
 
 type AdoptionProgress = {
@@ -66,13 +71,34 @@ function adoptionProgress(store: AdoptStore): AdoptionProgress {
 
 function turnBudget(progress: AdoptionProgress, now: number): TurnBudget {
   if (!progress.turn) {
-    progress.turn = { deadline: now + ADOPTION_BUDGET_MS, attempted: false, slowestMs: 0 }
+    progress.turn = {
+      deadline: now + ADOPTION_BUDGET_MS,
+      attempted: false,
+      slowestMs: 0,
+      metaIdsByRepo: null
+    }
     // The next turn starts with a fresh budget.
     setImmediate(() => {
       progress.turn = null
     })
   }
   return progress.turn
+}
+
+function turnMetaIds(turn: TurnBudget, store: AdoptStore, repo: Repo): Set<string> {
+  if (!turn.metaIdsByRepo) {
+    turn.metaIdsByRepo = new Map()
+    for (const id of Object.keys(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID))) {
+      const repoId = getRepoIdFromWorktreeId(id)
+      const ids = turn.metaIdsByRepo.get(repoId)
+      if (ids) {
+        ids.add(id)
+      } else {
+        turn.metaIdsByRepo.set(repoId, new Set([id]))
+      }
+    }
+  }
+  return turn.metaIdsByRepo.get(repo.id) ?? new Set()
 }
 
 function pendingNonAsciiMetaForRepo(
@@ -215,7 +241,8 @@ function adoptUnicodeSpellings(
   if (options.oneTarget) {
     return adoptOneTargetUnicodeVariantWorktreeMeta(store, repo, gitWorktrees, progress)
   }
-  if (progress.checkedRepoIds.has(repo.id)) {
+  // An empty listing proves nothing about the repo's paths, so it must not mark the repo checked.
+  if (progress.checkedRepoIds.has(repo.id) || gitWorktrees.length === 0) {
     return false
   }
   // An ASCII path has no other Unicode spelling.
@@ -238,7 +265,8 @@ function adoptUnicodeSpellings(
   }
   // Listed id -> the one stale id spelled differently; null when several are.
   const staleIdByListedId = new Map<string, string | null>()
-  for (const id of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
+  const storedIds = turnMetaIds(turn, store, repo)
+  for (const id of storedIds) {
     const listedId = listedIdByKey.get(worktreeIdentityKey(id))
     if (listedId && listedId !== id) {
       staleIdByListedId.set(listedId, staleIdByListedId.has(listedId) ? null : id)
@@ -258,6 +286,8 @@ function adoptUnicodeSpellings(
     turn.attempted = true
     if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
       adopted = true
+      // Keep this turn's ids true to the store, so a repeat listing does not retry the move.
+      storedIds.delete(staleId)
       pending?.delete(worktreeIdentityKey(listedId))
     } else {
       progress.refusedIds.add(staleId)

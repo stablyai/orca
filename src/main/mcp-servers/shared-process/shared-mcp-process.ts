@@ -166,7 +166,6 @@ export class SharedMcpProcess {
 
   /** Ends every agent's session and the child; `now` kills it at once (Orca is quitting). */
   stop(now = false, requested = true): void {
-    this.stopRequested ||= requested
     if (this.stopped) {
       if (now && this.process) {
         void signalProcessTree(this.process, 'SIGKILL')
@@ -174,6 +173,7 @@ export class SharedMcpProcess {
       return
     }
     this.stopped = true
+    this.stopRequested = requested
     for (const session of this.sessions.values()) {
       closeAgentSession(session)
     }
@@ -213,7 +213,8 @@ export class SharedMcpProcess {
         console.warn(`[mcp-servers] ${this.name}'s shared process failed to start`, error)
       })
       child.once('exit', (code, signal) => {
-        if (!this.stopped) {
+        // Its stdout ending usually stops it just before this; that wasn't Orca's request.
+        if (!this.stopRequested) {
           const reason = `${this.name}'s shared process exited (${signal ?? code})`
           console.warn(`[mcp-servers] ${reason}`)
           if (!this.child) {

@@ -1,4 +1,6 @@
-import { ExternalLink, GitPullRequestArrow } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
+import { AzureDevOpsIcon } from '../../icons/AzureDevOpsIcon'
+import { GiteaIcon } from '../../icons/GiteaIcon'
 import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
@@ -58,7 +60,7 @@ export function AzureDevOpsIntegrationCard({
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<AzureDevOpsIcon className="size-5" />}
       name="Azure DevOps"
       description={
         configured
@@ -195,11 +197,16 @@ export function GiteaIntegrationCard({
   )
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
-  const ownsServerUrl = host?.target.kind === 'local'
+  const target = host?.target ?? null
+  const hostKey = !target
+    ? 'pending'
+    : target.kind === 'environment'
+      ? `environment:${target.environmentId}`
+      : 'local'
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<GiteaIcon className="size-5" />}
       name="Gitea"
       description={
         configured
@@ -236,10 +243,15 @@ export function GiteaIntegrationCard({
         t
       )}
     >
-      {configured && (hostScope || ownsServerUrl) ? (
+      {status !== 'checking' && configured ? (
         <IntegrationCardDetails>
           {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
-          {ownsServerUrl ? <GiteaServerUrlForm onSaved={refresh} /> : null}
+          <GiteaServerUrlForm
+            key={hostKey}
+            target={target}
+            envOverrideActive={statuses.giteaBaseUrlFromEnv}
+            onSaved={refresh}
+          />
         </IntegrationCardDetails>
       ) : null}
       {status !== 'checking' && !configured ? (
@@ -256,23 +268,17 @@ export function GiteaIntegrationCard({
               <Trans
                 i18n={i18n}
                 defaults={
-                  !ownsServerUrl
+                  statuses.giteaTokenConfigured && !statuses.giteaBaseUrl
                     ? t(
-                        'settings.integrations.gitea.configureOnHostMessage',
-                        'Public repositories are detected from their git remote. For private repositories, set <tokenEnv>{{tokenEnv}}</tokenEnv> and <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> on the selected host.',
+                        'settings.integrations.gitea.tokenNeedsServerUrlMessage',
+                        '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.',
                         GITEA_ENV_NAMES
                       )
-                    : statuses.giteaTokenConfigured && !statuses.giteaBaseUrl
-                      ? t(
-                          'settings.integrations.gitea.tokenNeedsServerUrlMessage',
-                          '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.',
-                          GITEA_ENV_NAMES
-                        )
-                      : t(
-                          'settings.integrations.gitea.configureServerUrlMessage',
-                          'Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.',
-                          GITEA_ENV_NAMES
-                        )
+                    : t(
+                        'settings.integrations.gitea.configureServerUrlMessage',
+                        'Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.',
+                        GITEA_ENV_NAMES
+                      )
                 }
                 values={GITEA_ENV_NAMES}
                 components={GITEA_ENV_COMPONENTS}
@@ -284,8 +290,13 @@ export function GiteaIntegrationCard({
               )
             )}
           </p>
-          {ownsServerUrl && status !== 'unavailable' ? (
-            <GiteaServerUrlForm onSaved={refresh} />
+          {status !== 'unavailable' ? (
+            <GiteaServerUrlForm
+              key={hostKey}
+              target={target}
+              envOverrideActive={statuses.giteaBaseUrlFromEnv}
+              onSaved={refresh}
+            />
           ) : null}
           <div className="flex items-center gap-2">
             <Button

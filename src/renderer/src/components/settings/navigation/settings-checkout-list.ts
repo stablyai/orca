@@ -1,31 +1,6 @@
 import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Translate } from '@/i18n/use-translate'
-
-export function getSettingsCheckoutsSearchEntry(
-  setups: readonly ProjectHostSetup[],
-  t: Translate,
-  hostLabels: readonly string[] = []
-) {
-  return {
-    title: t('settings.projects.checkouts', 'Checkouts'),
-    keywords: [
-      ...hostLabels,
-      ...setups.flatMap((setup) => {
-        const host = parseExecutionHostId(getSettingsCheckoutHostId(setup))
-        return host?.kind === 'ssh'
-          ? [setup.path, 'ssh', host.targetId]
-          : host?.kind === 'runtime'
-            ? [setup.path, 'remote', 'server']
-            : [setup.path]
-      })
-    ]
-  }
-}
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
   return getRuntimePathBasename(setup.path) || setup.displayName

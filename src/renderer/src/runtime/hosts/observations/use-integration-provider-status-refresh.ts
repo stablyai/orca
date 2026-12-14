@@ -1,30 +1,29 @@
 import { useEffect } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   getEnvironmentRuntimeIdentityKey,
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
+  useEnvironmentRuntimeContextKey
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
-import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 
 export function useIntegrationProviderStatusRefresh(
   hostScope?: SettingsHostScope,
   reviewHostScope?: SettingsHostScope
 ): boolean {
-  const settings = useAppStore((s) => s.settings)
+  const environmentId = useAppStore((s) => s.settings?.activeRuntimeEnvironmentId?.trim() || null)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
     useShallow((s) => {
       const context = getLocalPreflightContext(s)
@@ -43,10 +42,7 @@ export function useIntegrationProviderStatusRefresh(
       : storePreflightRuntimeKey === undefined
   const usesStorePreflight =
     !reviewHostScope || (reviewHostScope.available && storeOwnsReviewTarget === true)
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
-  )
+  const providerRuntimeContextKey = useEnvironmentRuntimeContextKey(environmentId)
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey

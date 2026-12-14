@@ -25,10 +25,6 @@ import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import {
-  installWorktreeStatWorker,
-  resetWorktreeStatFallback
-} from '../ipc/worktrees/stat-worker/worktree-stat-client'
-import {
   retireWorktreeCatalogWorker,
   setWorktreeCatalogWorkerSpawner,
   shutdownWorktreeCatalogWorkerTransport
@@ -102,13 +98,7 @@ export function installElectronHeavyWorkerHost(): void {
   const host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
-    ({ filename, name, workerData }) => {
-      // Unavailable/backing-off stat reads fall back to main's shared FS semaphore, never an in-process thread.
-      if (name === 'orca-worktree-stat') {
-        throw new Error('Worktree stat worker requires the utility host')
-      }
-      return spawnWorkerThread(filename, { name, workerData })
-    },
+    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
     undefined,
     {
       crashes: CRASH_LIMIT,
@@ -116,7 +106,6 @@ export function installElectronHeavyWorkerHost(): void {
       message: `Paused after crashing ${CRASH_LIMIT} times in 5 minutes. Try again to resume.`,
       onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
       onResume: () => {
-        resetWorktreeStatFallback()
         if (catalogFallback) {
           retireWorktreeCatalogWorker(catalogFallback)
           catalogFallback = undefined
@@ -138,13 +127,6 @@ export function installElectronHeavyWorkerHost(): void {
         : host.spawn({ filename, name, workerData, ...largeSendLog() }),
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
-  })
-  installWorktreeStatWorker(() => {
-    const filename = resolveWorkerThreadEntryPath(
-      currentWorkerEntryLayout(__dirname),
-      'worktree-stat-worker-entry.js'
-    )
-    return host.spawn({ filename, name: 'orca-worktree-stat', ...largeSendLog() })
   })
   setWorktreeCatalogWorkerSpawner(() => {
     const filename = resolveWorkerThreadEntryPath(
