@@ -8,11 +8,15 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { TERMINAL_LIFECYCLE_METHODS } from '../runtime/rpc/methods/terminal/terminal-lifecycle-methods'
 import { WORKTREE_METHODS } from '../runtime/rpc/methods/workspaces/worktree'
+import { registerAppWindow, resetAppWindowRegistryForTests } from './app-window-registry'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 
 vi.mock('electron', async () => {
   const { EventEmitter: Emitter } = await import('node:events')
-  return { ipcMain: new Emitter() }
+  return {
+    ipcMain: new Emitter(),
+    BrowserWindow: { getFocusedWindow: () => null }
+  }
 })
 
 const REPO = { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: 'blue', addedAt: 1 }
@@ -44,6 +48,7 @@ function navigationRuntime(): OrcaRuntimeService {
 function openWindow(runtime: OrcaRuntimeService) {
   const state = { gone: false }
   const webContents = Object.assign(new EventEmitter(), {
+    id: 700,
     isDestroyed: () => false,
     send: () => {
       if (state.gone) {
@@ -57,8 +62,11 @@ function openWindow(runtime: OrcaRuntimeService) {
   const window = Object.assign(new EventEmitter(), {
     id: WINDOW_ID,
     isDestroyed: () => false,
+    isFocused: () => false,
     webContents
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lifecycle and registry read only id, isDestroyed, isFocused, on and these webContents members.
+  registerAppWindow(window as never, { kind: 'main', restore: 'none' })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lifecycle reads only id, isDestroyed, on and these webContents members.
   registerRuntimeWindowLifecycle(window as never, runtime)
   openWindows.push(window)
@@ -81,6 +89,7 @@ const focus = (runtime: OrcaRuntimeService) =>
   call(runtime, 'terminal.focus', { terminal: 'term_scan', navigation: 'host' })
 
 beforeEach(() => {
+  resetAppWindowRegistryForTests()
   setRuntimeDesktopSurface({
     showNotification: () => false,
     hasWindow: (id) => id === WINDOW_ID,
@@ -95,6 +104,7 @@ afterEach(() => {
   for (const window of openWindows.splice(0)) {
     window.emit('closed')
   }
+  resetAppWindowRegistryForTests()
   setRuntimeDesktopSurface(null)
 })
 

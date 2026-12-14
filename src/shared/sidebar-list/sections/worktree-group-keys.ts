@@ -10,10 +10,10 @@ import { ALL_GROUP_KEY, getProjectGroupHeaderKey } from './group-keys'
 import { getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import { buildProjectGroupingIndex, getProjectGroupingForRepo } from './project-section-grouping'
 import type { ProjectSectionModel } from './project-section-grouping'
-import type { SidebarPRGroupReader, SectionGroupBy } from '../row-types'
+import type { SidebarPRGroupReader, WorktreeGroupBy } from '../row-types'
 
 export function getGroupKeyForWorktree(
-  groupBy: SectionGroupBy,
+  groupBy: WorktreeGroupBy,
   worktree: Worktree,
   repoMap: Map<string, Repo>,
   /** Null reads every worktree as having no PR, which is the in-progress lane. */
@@ -38,7 +38,7 @@ export function getGroupKeyForWorktree(
 }
 
 export function getGroupKeysForWorktree(
-  groupBy: SectionGroupBy,
+  groupBy: WorktreeGroupBy,
   worktree: Worktree,
   repoMap: Map<string, Repo>,
   prGroupOf: SidebarPRGroupReader | null,

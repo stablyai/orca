@@ -14,7 +14,7 @@ it('closes more than 128 concurrent text blocks without dropping early late text
           assistantMessageEvent: { type: 'text_delta', contentIndex: index, delta: 'A' }
         },
         2
-      )
+      ).events
     ).toEqual([
       {
         type: 'text.delta',
@@ -31,14 +31,14 @@ it('closes more than 128 concurrent text blocks without dropping early late text
         assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'B' }
       },
       3
-    )
+    ).events
   ).toEqual([
     { type: 'text.delta', item: { id: 'message:g:1:0:assistant' }, channel: 'assistant', text: 'B' }
   ])
   const closed = messages.message(
     { type: 'message_end', message: { role: 'assistant', content: [] } },
     4
-  )
+  ).events
   expect(closed).toHaveLength(160)
   expect(closed[0]).toEqual({ type: 'text.close', item: { id: 'message:g:1:0:assistant' } })
 })
@@ -163,7 +163,7 @@ it('disambiguates distinct assistant messages that share a timestamp within one 
       message: { role: 'assistant', content: [{ type: 'text', text: 'first' }], timestamp: ts }
     },
     2
-  )
+  ).events
   messages.message(
     { type: 'message_start', message: { role: 'assistant', content: [], timestamp: ts } },
     3
@@ -174,7 +174,7 @@ it('disambiguates distinct assistant messages that share a timestamp within one 
       message: { role: 'assistant', content: [{ type: 'text', text: 'second' }], timestamp: ts }
     },
     4
-  )
+  ).events
   expect(first[0]).toMatchObject({ item: { id: `message:ts:${ts}:0:assistant` } })
   expect(second[0]).toMatchObject({ item: { id: `message:ts:${ts}:1:0:assistant` } })
 
@@ -206,6 +206,41 @@ it('disambiguates distinct assistant messages that share a timestamp within one 
       message: { role: 'assistant', content: [{ type: 'text', text: 'again' }], timestamp: ts }
     },
     601
-  )
+  ).events
   expect(repeated[0]).toMatchObject({ item: { id: `message:ts:${ts}:2:0:assistant` } })
+})
+
+it('shows an extension message sent with display: true as its own system row', () => {
+  const messages = new PiRpcMessages('g', new PiRpcContextUsage())
+  const ts = 1_791_281_821_988
+  const custom = (content: unknown, display: boolean): Record<string, unknown> => ({
+    role: 'custom',
+    customType: 'hello-msg',
+    content,
+    display,
+    timestamp: ts
+  })
+  const send = (message: Record<string, unknown>): ProviderTimelineEvent[] => [
+    ...messages.message({ type: 'message_start', message }, 1).events,
+    ...messages.message({ type: 'message_end', message }, 2).events
+  ]
+
+  expect(send(custom('hidden state', false))).toEqual([])
+  expect(send(custom('hello from an extension', true))).toEqual([
+    {
+      type: 'item.close',
+      item: `custom:ts:${ts}`,
+      body: {
+        kind: 'message',
+        role: 'system',
+        blocks: [{ type: 'text', text: 'hello from an extension' }]
+      }
+    }
+  ])
+  expect(send(custom([{ type: 'text', text: 'second' }], true))).toMatchObject([
+    { item: `custom:ts:${ts}:1`, body: { blocks: [{ type: 'text', text: 'second' }] } }
+  ])
+  // The reply a triggerTurn message starts in the same millisecond keeps the ID a replay without it gives.
+  const reply = { role: 'assistant', content: [{ type: 'text', text: 'hi' }], timestamp: ts }
+  expect(send(reply).at(-1)).toMatchObject({ item: { id: `message:ts:${ts}:0:assistant` } })
 })

@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
-import { botItemHasLiveWake, isBotItemStale } from '../../shared/bots/bot-items'
+import {
+  botItemHasLiveWake,
+  botItemHasOpenWork,
+  isBotItemStale,
+  type BotItemLinkView,
+  type BotItemPullRequest
+} from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { NOTHING_LIVE_KEY, botActiveWorkSection } from './bot-active-work'
 import { readBotActiveWork } from './bot-active-work-read'
@@ -39,7 +45,7 @@ describe('bot item stale clock and surfacing', () => {
     return store
   }
 
-  it('keeps lastActivityAt unchanged on Orca events and moves it on bot events', () => {
+  it('keeps lastActivityAt unchanged on Orca and snooze events and moves it on bot events', () => {
     const store = openStore()
     const t0 = 1_000_000
     const { uid } = store.add(
@@ -69,26 +75,131 @@ describe('bot item stale clock and surfacing', () => {
     expect(afterOrca.updatedAt).toBe(t0 + 3 * DAY)
     expect(afterOrca.lastEventId).toBeGreaterThan(before.lastEventId)
 
+    store.ownerSnooze(
+      { items: [{ uid, othersLastEventId: afterOrca.lastEventId }], until: t0 + 10 * DAY },
+      OWNER,
+      t0 + 3.5 * DAY
+    )
+    const afterSnooze = store.get(uid)!
+    expect(afterSnooze.lastActivityAt).toBe(t0)
+    expect(afterSnooze.snoozedUntil).toBe(t0 + 10 * DAY)
+
+    store.ownerSnooze(
+      { items: [{ uid, othersLastEventId: afterSnooze.lastEventId }], until: null },
+      OWNER,
+      t0 + 3.6 * DAY
+    )
+    const afterUnsnooze = store.get(uid)!
+    expect(afterUnsnooze.lastActivityAt).toBe(t0)
+    expect(afterUnsnooze.snoozedUntil).toBeNull()
+    expect(afterUnsnooze.version).toBe(before.version + 5)
+
     store.comment(uid, 'Checking on this', BOT, [], t0 + 4 * DAY)
     expect(store.get(uid)!.lastActivityAt).toBe(t0 + 4 * DAY)
   })
 
-  it('treats an active linked automation as a live wake that prevents staleness', () => {
+  it('uses one stale window and open-work exemption across planned, working, and waiting', () => {
     const now = 20 * DAY
-    const base = { status: 'waiting' as const, lastActivityAt: now - 7 * DAY }
-    const activeWait = makeTestBotItem(1, {
-      ...base,
-      links: [{ kind: 'automation', ref: 'auto-1', name: 'CI', active: true }]
+    const pr = (state: 'open' | 'draft' | 'merged' | 'closed'): BotItemPullRequest => ({
+      shown: true,
+      ref: 'acme/app#42',
+      number: 42,
+      url: 'https://github.com/acme/app/pull/42',
+      state,
+      checks: null,
+      review: null,
+      checkedAt: now
     })
-    const endedWait = makeTestBotItem(2, {
-      ...base,
-      links: [{ kind: 'automation', ref: 'auto-1', name: 'CI', active: false }]
+    const dispatch = (
+      state: 'working' | 'completed',
+      linkedPr: BotItemPullRequest | null = null
+    ): BotItemLinkView => ({
+      kind: 'dispatch',
+      ref: 'ctx_1',
+      latest: null,
+      title: 'Run checks',
+      state,
+      host: null,
+      startedAt: 0,
+      settledAt: state === 'completed' ? now - DAY : null,
+      report: null,
+      pr: linkedPr
     })
+    const cases: { links: BotItemLinkView[]; openWork: boolean; liveWake: boolean }[] = [
+      { links: [], openWork: false, liveWake: false },
+      { links: [dispatch('working')], openWork: true, liveWake: true },
+      {
+        links: [{ kind: 'automation', ref: 'auto-1', name: 'CI', active: true }],
+        openWork: true,
+        liveWake: true
+      },
+      {
+        links: [{ kind: 'automation', ref: 'auto-1', name: 'CI', active: false }],
+        openWork: false,
+        liveWake: false
+      },
+      {
+        links: [{ kind: 'pr', ref: 'acme/app#42', pr: pr('open') }],
+        openWork: true,
+        liveWake: false
+      },
+      {
+        links: [{ kind: 'pr', ref: 'acme/app#42', pr: pr('draft') }],
+        openWork: true,
+        liveWake: false
+      },
+      { links: [dispatch('completed', pr('open'))], openWork: true, liveWake: false },
+      {
+        links: [{ kind: 'pr', ref: 'acme/app#42', pr: pr('merged') }],
+        openWork: false,
+        liveWake: false
+      },
+      {
+        links: [{ kind: 'pr', ref: 'acme/app#42', pr: pr('closed') }],
+        openWork: false,
+        liveWake: false
+      },
+      {
+        links: [{ kind: 'pr', ref: 'acme/app#42', pr: { shown: false, reason: 'server' } }],
+        openWork: false,
+        liveWake: false
+      }
+    ]
 
-    expect(botItemHasLiveWake(activeWait)).toBe(true)
-    expect(isBotItemStale(activeWait, 5, now)).toBe(false)
-    expect(botItemHasLiveWake(endedWait)).toBe(false)
-    expect(isBotItemStale(endedWait, 5, now)).toBe(true)
+    for (const status of ['planned', 'working', 'waiting'] as const) {
+      for (const { links, openWork, liveWake } of cases) {
+        const idle = makeTestBotItem(1, { status, lastActivityAt: now - 5 * DAY, links })
+        const fresh = makeTestBotItem(2, { status, lastActivityAt: now - 4 * DAY, links })
+        expect(botItemHasLiveWake(idle)).toBe(liveWake)
+        expect(botItemHasOpenWork(idle)).toBe(openWork)
+        expect(isBotItemStale(idle, 5, now)).toBe(!openWork)
+        expect(isBotItemStale(fresh, 5, now)).toBe(false)
+      }
+    }
+    const needsYou = makeTestBotItem(3, { status: 'needs_you', lastActivityAt: now - 30 * DAY })
+    expect(isBotItemStale(needsYou, 5, now)).toBe(false)
+  })
+
+  it('moves Planned to In progress when its own bot links a dispatch', () => {
+    const store = openStore()
+    const helper: BotItemBotActor = { kind: 'bot', botId: 'bot-2', chatId: 'helper' }
+    const { uid } = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Pick up planned work',
+        status: 'planned',
+        links: []
+      },
+      BOT
+    )
+    store.link(uid, [{ kind: 'pr', ref: 'acme/app#9' }], BOT)
+    expect(store.get(uid)!.status).toBe('planned')
+    store.link(uid, [{ kind: 'dispatch', ref: 'ctx_helper' }], helper, { ctx_helper: helper.botId })
+    expect(store.get(uid)!.status).toBe('planned')
+    store.link(uid, [{ kind: 'dispatch', ref: 'ctx_owner' }], BOT, { ctx_owner: BOT.botId })
+    expect(store.get(uid)!.status).toBe('working')
   })
 
   it('surfaces stale items, keeps fresh Planned quiet, preserves NOTHING_LIVE_KEY and linked workers', () => {
@@ -137,7 +248,7 @@ describe('bot item stale clock and surfacing', () => {
     const plannedStale = makeTestBotItem(6, {
       status: 'planned',
       title: 'Older backlog',
-      lastActivityAt: now - 16 * DAY
+      lastActivityAt: now - 6 * DAY
     })
     const all = [working, waitingActive, waitingStale, plannedFresh, plannedStale, plannedOlder]
 
@@ -147,7 +258,7 @@ describe('bot item stale clock and surfacing', () => {
     expect(day5.text).not.toContain('"Await CI" (stale')
     expect(day5.text).toContain('#3 waiting on "Vendor reply": "Await vendor" (stale 8d)')
     expect(day5.text).toContain('#5 planned: "Oldest backlog" (stale 20d)')
-    expect(day5.text).toContain('#6 planned: "Older backlog" (stale 16d)')
+    expect(day5.text).toContain('#6 planned: "Older backlog" (stale 6d)')
     expect(day5.text.indexOf('#5 planned')).toBeLessThan(day5.text.indexOf('#6 planned'))
     expect(day5.text.indexOf('#3 waiting')).toBeLessThan(day5.text.indexOf('#5 planned'))
     expect(day5.text).not.toContain('Fresh backlog')
@@ -231,6 +342,18 @@ describe('bot item stale clock and surfacing', () => {
       BOT,
       now - 20 * DAY
     )
+    const { uid: openPrPlannedUid } = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Planned with open PR',
+        status: 'planned',
+        links: [{ kind: 'pr', ref: 'acme/app#77' }]
+      },
+      BOT,
+      now - 10 * DAY
+    )
     for (let i = 0; i < 14; i += 1) {
       store.add(
         {
@@ -257,7 +380,25 @@ describe('bot item stale clock and surfacing', () => {
           views: async (records: BotItemRecord[]) =>
             records.map((record) => ({
               ...record,
-              links: [],
+              links:
+                record.uid === openPrPlannedUid
+                  ? [
+                      {
+                        kind: 'pr' as const,
+                        ref: 'acme/app#77',
+                        pr: {
+                          shown: true as const,
+                          ref: 'acme/app#77',
+                          number: 77,
+                          url: 'https://github.com/acme/app/pull/77',
+                          state: 'open' as const,
+                          checks: null,
+                          review: null,
+                          checkedAt: now
+                        }
+                      }
+                    ]
+                  : [],
               wait: null,
               chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
             }))
@@ -268,9 +409,86 @@ describe('bot item stale clock and surfacing', () => {
     const scope = { items: { kind: 'everyone' as const }, workers: false }
     const withStale = await readBotActiveWork(makeRuntime(5), BOT.botId, scope)
     expect(withStale.text).toContain('#13 planned: "Ancient planned task" (stale 20d)')
-    expect(withStale.text).toContain('(26 more:')
+    expect(withStale.text).not.toContain('Planned with open PR')
+    expect(withStale.text).toContain('(27 more:')
 
     const withNever = await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
     expect(withNever.key).toBe(NOTHING_LIVE_KEY)
+  })
+
+  it('paginates past 12 older open-PR Planned items to surface stale item #13', async () => {
+    const store = openStore()
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    const openPrUids = new Set<string>()
+    for (let i = 0; i < 12; i += 1) {
+      const { uid } = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Open PR planned ${i}`,
+          status: 'planned',
+          links: [{ kind: 'pr', ref: `acme/app#${i + 1}` }]
+        },
+        BOT,
+        now - (30 - i) * DAY
+      )
+      openPrUids.add(uid)
+    }
+    store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Stale planned #13',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      now - 10 * DAY
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
+    const runtime = {
+      bots: { list: () => [{ id: BOT.botId, itemsStale: 5 }] },
+      botItems: {
+        store: () => ({
+          list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
+        }),
+        views: async (records: BotItemRecord[]) =>
+          records.map((record) => ({
+            ...record,
+            links: openPrUids.has(record.uid)
+              ? [
+                  {
+                    kind: 'pr' as const,
+                    ref: `acme/app#${record.number}`,
+                    pr: {
+                      shown: true as const,
+                      ref: `acme/app#${record.number}`,
+                      number: record.number,
+                      url: `https://github.com/acme/app/pull/${record.number}`,
+                      state: 'open' as const,
+                      checks: null,
+                      review: null,
+                      checkedAt: now
+                    }
+                  }
+                ]
+              : [],
+            wait: null,
+            chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+          }))
+      },
+      botWork: { listActive: async () => [] }
+    } as never
+
+    const section = await readBotActiveWork(runtime, BOT.botId, {
+      items: { kind: 'everyone' },
+      workers: false
+    })
+    expect(section.text).toContain('#13 planned: "Stale planned #13" (stale 10d)')
+    expect(section.text).toContain('(12 more:')
   })
 })

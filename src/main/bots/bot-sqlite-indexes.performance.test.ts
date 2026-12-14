@@ -354,6 +354,17 @@ describe('bot SQLite partial/covering index query plans', () => {
       limit: 12
     })
     const ownerSql = String(prepare.mock.calls.at(-1)?.[0])
+    const beforeCursor = prepare.mock.calls.length
+    store.list({
+      botId: BOT.botId,
+      statuses: ['planned'],
+      order: 'asc',
+      activeAtMost: 1_000,
+      cursor: { at: 500, number: 12 },
+      skipCounts: true,
+      limit: 12
+    })
+    const cursorSqls = prepare.mock.calls.slice(beforeCursor).map(([sql]) => String(sql))
     prepare.mockRestore()
 
     const db = new SyncDatabase(path)
@@ -369,6 +380,29 @@ describe('bot SQLite partial/covering index query plans', () => {
       ownerPlan.some((line) => line.includes('USING INDEX idx_items_planned_owner_activity'))
     ).toBe(true)
     expect(ownerPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+
+    expect(cursorSqls).toHaveLength(2)
+    const sameAtPlan = explainPlan(db, cursorSqls[0]!, BOT.botId, 500, 12, 12)
+    expect(
+      sameAtPlan.some(
+        (line) =>
+          line.includes('USING INDEX idx_items_planned_activity') &&
+          line.includes('<expr>=?') &&
+          line.includes('number>?')
+      )
+    ).toBe(true)
+    expect(sameAtPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+
+    const afterAtPlan = explainPlan(db, cursorSqls[1]!, BOT.botId, 500, 1_000, 12)
+    expect(
+      afterAtPlan.some(
+        (line) =>
+          line.includes('USING INDEX idx_items_planned_activity') &&
+          line.includes('<expr>>?') &&
+          line.includes('<expr><?')
+      )
+    ).toBe(true)
+    expect(afterAtPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 
   it('#59325: skips view hydration and extra recounts for quiet Planned backlog', async () => {
@@ -445,5 +479,132 @@ describe('bot SQLite partial/covering index query plans', () => {
     await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
     expect(viewed).toEqual([])
     expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
+  })
+
+  it('#59909: heals and advances item_waiting_asks across repeated dispatch links without repeating full-history scans', () => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const { uid } = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Long history ask',
+        status: 'working',
+        links: []
+      },
+      BOT
+    )
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [{ prompt: 'Ship?', options: [{ label: 'Yes' }] }] }
+      },
+      BOT
+    )
+    for (let i = 0; i < 100; i += 1) {
+      store.comment(uid, `Update ${i}`, BOT)
+    }
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    for (let i = 0; i < 70; i += 1) {
+      store.link(uid, [{ kind: 'dispatch', ref: `ctx_link_${i}` }], BOT)
+    }
+    const fullHistoryScans = prepare.mock.calls.filter(
+      ([sql]) => String(sql).trim() === 'SELECT * FROM item_events WHERE item_uid = ? ORDER BY id'
+    ).length
+    prepare.mockRestore()
+
+    expect(fullHistoryScans).toBe(1)
+    expect(store.get(uid)?.status).toBe('needs_you')
+  })
+
+  it('#59909: bounds per-refresh Planned hydration and advances cursor past exempt open-PR prefixes', async () => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const day = 24 * 60 * 60_000
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+
+    const exemptUids = new Set<string>()
+    for (let i = 0; i < 60; i += 1) {
+      const { uid } = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Exempt planned ${i}`,
+          status: 'planned',
+          links: [{ kind: 'pr', ref: `acme/app#${i + 1}` }]
+        },
+        BOT,
+        now - (90 - i) * day
+      )
+      exemptUids.add(uid)
+    }
+    store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Stale planned #61',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      now - 10 * day
+    )
+
+    let viewedCount = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
+    const runtime = {
+      bots: { list: () => [{ id: BOT.botId, itemsStale: 5 }] },
+      botItems: {
+        store: () => ({
+          list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
+        }),
+        views: async (records: BotItemRecord[]) => {
+          viewedCount += records.length
+          return records.map((record) => ({
+            ...record,
+            links: exemptUids.has(record.uid)
+              ? [
+                  {
+                    kind: 'pr' as const,
+                    ref: `acme/app#${record.number}`,
+                    pr: {
+                      shown: true as const,
+                      ref: `acme/app#${record.number}`,
+                      number: record.number,
+                      url: `https://github.com/acme/app/pull/${record.number}`,
+                      state: 'open' as const,
+                      checks: null,
+                      review: null,
+                      checkedAt: now
+                    }
+                  }
+                ]
+              : [],
+            wait: null,
+            chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+          }))
+        }
+      },
+      botWork: { listActive: async () => [] }
+    } as never
+
+    const scope = { items: { kind: 'everyone' as const }, workers: false }
+    const first = await readBotActiveWork(runtime, BOT.botId, scope)
+    expect(viewedCount).toBe(48)
+    expect(first.text).not.toContain('Stale planned #61')
+
+    viewedCount = 0
+    vi.setSystemTime(now + 20_000)
+    const second = await readBotActiveWork(runtime, BOT.botId, scope)
+    expect(viewedCount).toBe(13)
+    expect(second.text).toContain('#61 planned: "Stale planned #61" (stale 10d)')
+    expect(second.text).toContain('(60 more:')
   })
 })

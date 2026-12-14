@@ -9,11 +9,10 @@ import StarterKit from '@tiptap/starter-kit'
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
-import Image from '@tiptap/extension-image'
-import { renderImageMarkdown } from '../images/rich-markdown-image-markdown'
+import { RichMarkdownImage } from '../images/rich-markdown-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
-import { RichMarkdownTable } from '../tables/rich-markdown-table'
+import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
@@ -42,11 +41,12 @@ import { createRichMarkdownAnnotationHighlightExtension } from '../review/rich-m
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdown-html-superscript-link'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
+import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
-import { richMarkdownLowlight } from '../code-blocks/rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { attachRichMarkdownImageErrorLink } from '../images/rich-markdown-image-error-link'
 import {
@@ -84,10 +84,14 @@ export function createRichMarkdownExtensions({
       code: false,
       codeBlock: false,
       orderedList: false,
+      listItem: false,
+      heading: false,
       paragraph: false,
       trailingNode: false
     }),
+    RichMarkdownListItem,
     RichMarkdownParagraph,
+    RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
@@ -98,7 +102,6 @@ export function createRichMarkdownExtensions({
         })
       }
     }).configure({
-      lowlight: richMarkdownLowlight,
       defaultLanguage: null
     }),
     RichMarkdownLink.configure({
@@ -108,8 +111,7 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownClipboardLinkOrigin,
     // Load local images through IPC/blob URLs so dev-server cross-origin restrictions cannot block file URLs.
-    Image.extend({
-      renderMarkdown: renderImageMarkdown,
+    RichMarkdownImage.extend({
       addStorage() {
         return {
           contextVersion: 0,
@@ -133,6 +135,8 @@ export function createRichMarkdownExtensions({
           // Undo preflight's block, middle-aligned images so text keeps flowing around them as before.
           img.style.display = 'inline-block'
           img.style.verticalAlign = 'baseline'
+          // Why: the wrapper's line-height: 0 would clip a broken image's alt text.
+          img.style.lineHeight = 'normal'
           let renderedAttributeNames = new Set<string>()
           const syncImageAttributes = (attributes: Record<string, unknown>): void => {
             const nextNames = new Set<string>()
@@ -257,13 +261,9 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({
-      nested: true
-    }),
+    RichMarkdownTaskItem.configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
-    RichMarkdownTable.configure({
-      resizable: false
-    }),
+    createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     TableHeader,
     TableCell,

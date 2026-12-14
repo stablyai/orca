@@ -1,9 +1,10 @@
 import type { PickerProjectionModel } from './use-mobile-tasks-picker-projection'
-import { JIRA_FILTER_LABELS } from '../providers/jira/mobile-jira-issue-filters'
+import { jiraFilterLabel as labelJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/projects/project-identity'
+import { filterGitHubProjectPickerProjects } from '../../../../src/shared/github/projects/project-picker-filter'
 import { useCallback, useMemo } from 'react'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -58,7 +59,7 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
   const gitlabFilterLabel =
     gitlabFilterOptions(t).find((filter) => filter.value === gitlabFilter)?.label ??
     t('tasks.providerViewProjection.openState', 'Open')
-  const jiraFilterLabel = JIRA_FILTER_LABELS[jiraFilter]
+  const jiraFilterLabel = labelJiraFilter(t, jiraFilter)
   const jiraSelectedSite =
     jiraConnection.selection && jiraConnection.selection !== 'all'
       ? (jiraConnection.sites.find((site) => site.id === jiraConnection.selection) ?? null)
@@ -199,31 +200,21 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
         })),
     [githubProjectSettings.pinned, githubProjectSettings.recent, githubProjectsByKey]
   )
-  const browseGitHubProjects = useMemo(() => {
-    const queryText = githubProjectPickerSearch.trim().toLowerCase()
-    const pinnedOrRecentKeys = new Set([
-      ...githubProjectSettings.pinned.map(githubProjectKey),
-      ...githubProjectSettings.recent.map(githubProjectKey)
-    ])
-    return githubProjects.filter((project) => {
-      if (pinnedOrRecentKeys.has(githubProjectKey(project))) {
-        return false
-      }
-      if (!queryText) {
-        return true
-      }
-      return (
-        project.title.toLowerCase().includes(queryText) ||
-        project.owner.toLowerCase().includes(queryText) ||
-        String(project.number).includes(queryText)
-      )
-    })
-  }, [
-    githubProjectPickerSearch,
-    githubProjectSettings.pinned,
-    githubProjectSettings.recent,
-    githubProjects
-  ])
+  const browseGitHubProjects = useMemo(
+    () =>
+      filterGitHubProjectPickerProjects({
+        projects: githubProjects,
+        pinned: githubProjectSettings.pinned,
+        recent: githubProjectSettings.recent,
+        query: githubProjectPickerSearch
+      }),
+    [
+      githubProjectPickerSearch,
+      githubProjectSettings.pinned,
+      githubProjectSettings.recent,
+      githubProjects
+    ]
+  )
 
   const toggleRepoSelection = useCallback(
     (repoId: string) => {

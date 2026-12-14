@@ -1,7 +1,11 @@
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
-import { useMobileQueuedMessageComposerActions } from './use-mobile-queued-message-composer-actions'
+import {
+  queuedAlreadySentMessage,
+  useMobileQueuedMessageComposerActions
+} from './use-mobile-queued-message-composer-actions'
 import { useCallback, useMemo } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   AgentJournalRenderItem,
@@ -74,6 +78,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   skillsCapable?: boolean
   composerScopeKey?: string | null
   reorderCapable?: boolean
+  chatAgent?: string
   agentName?: string
   journalItems?: readonly AgentJournalRenderItem[]
   /** The chat draws a loaded transcript, so newly arriving agent mail is announced. */
@@ -122,6 +127,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
+      chatAgent: args.chatAgent,
       queuePaused,
       agentName: args.agentName,
       statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
@@ -129,13 +135,11 @@ export function useMobileStructuredQueuedMessageControls(args: {
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
     const visibleById = new Map(visibleCards.map((card) => [card.messageId, card]))
-    return (orderedMessages ?? []).flatMap((message) => {
-      const card = visibleById.get(message.messageId)
-      return card ? [card] : []
-    })
+    return (orderedMessages ?? []).flatMap((message) => visibleById.get(message.messageId) ?? [])
   }, [
     agentWorking,
     args.agentName,
+    args.chatAgent,
     failureItems,
     hostUpdate,
     orderedMessages,
@@ -202,11 +206,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
       }
       if (!result.value.deleted && result.value.disposition === 'dispatched') {
         // Delete can race dispatch; after Edit’s copy, disclose that it sent so the copy is not resent.
-        onSendError(
-          copied
-            ? 'Already sent — your text is still in the composer.'
-            : 'This message was already sent.'
-        )
+        onSendError(queuedAlreadySentMessage(copied))
         return false
       }
       return resolved(true)
@@ -240,7 +240,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
           result.value.value.disposition === 'dispatched'
       )
       if (dispatched) {
-        onSendError('This message was already sent.')
+        onSendError(queuedAlreadySentMessage(false))
       }
       return resolved(
         !dispatched &&
@@ -255,7 +255,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     async (messageId, onCopied) => {
       if (args.editCapable) {
         if (!args.enabled) {
-          onSendError('Reconnect to edit.')
+          onSendError(translate('chat.queuedMessages.reconnectToEdit', 'Reconnect to edit.'))
           return false
         }
         return beginInlineEdit(messageId)

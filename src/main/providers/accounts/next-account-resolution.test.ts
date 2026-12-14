@@ -9,6 +9,7 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
@@ -333,12 +334,12 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
         settings.claudeManagedAccounts.map((account) =>
           account.id === 'c' ? { ...account, lastAuthenticatedAt: at } : account
         )
-      const pick = (accounts = signedInAt(NOW - 20 * HOUR)) =>
+      const pick = (accounts = signedInAt(NOW - 20 * HOUR), observed = signedOutC) =>
         selectNextHostAccount({
           provider: 'claude',
           settings: { ...settings, claudeManagedAccounts: accounts },
           observations: indexAccountUsageObservations(null, [
-            { accountId: 'c', rateLimits: signedOutC }
+            { accountId: 'c', rateLimits: observed }
           ]),
           cooldowns: undefined,
           launchEnv: {},
@@ -358,6 +359,20 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
       await expect(pick()).resolves.toMatchObject({ id: 'a' })
       // Signing c in again after that verdict makes it eligible.
       await expect(pick(signedInAt(NOW - HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      // A later network error keeps the sign-out until c signs in again.
+      const networkError: ProviderRateLimits = {
+        ...signedOutC,
+        updatedAt: NOW - HOUR,
+        error: 'Claude usage is unavailable.',
+        usageMetadata: {
+          failureKind: 'network',
+          attemptedAccount: signedOutC.usageMetadata?.attemptedAccount
+        }
+      }
+      const kept = withSignOutVerdict(networkError, networkError, signedOutC)
+      await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
 
       // A login whose access and refresh tokens are both past their stored expiry can't renew.
       await writeFile(
@@ -391,15 +406,29 @@ const skipCases: {
   cooldowns?: Record<string, number>
   missingTranscript?: boolean
   expected: string
+  skipped?: { id: string; reason: string }[]
 }[] = [
   { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
-  { label: 'all-paused', ids: ['a', 'b'], paused: ['b'], expected: 'all-paused' },
-  { label: 'not-signed-in', ids: ['a', 'b'], removeCreds: 'b', expected: 'not-signed-in' },
+  {
+    label: 'all-paused',
+    ids: ['a', 'b'],
+    paused: ['b'],
+    expected: 'all-paused',
+    skipped: [{ id: 'b', reason: 'paused' }]
+  },
+  {
+    label: 'not-signed-in',
+    ids: ['a', 'b'],
+    removeCreds: 'b',
+    expected: 'not-signed-in',
+    skipped: [{ id: 'b', reason: 'notSignedIn' }]
+  },
   {
     label: 'all-cooling-down',
     ids: ['a', 'b'],
     cooldowns: { b: NOW + HOUR },
-    expected: 'all-cooling-down'
+    expected: 'all-cooling-down',
+    skipped: [{ id: 'b', reason: 'coolingDown' }]
   },
   {
     label: 'history-cannot-move',
@@ -412,20 +441,28 @@ const skipCases: {
     ids: ['a', 'b', 'c'],
     paused: ['b'],
     cooldowns: { c: NOW + HOUR },
-    expected: 'all-cooling-down'
+    expected: 'all-cooling-down',
+    skipped: [
+      { id: 'b', reason: 'paused' },
+      { id: 'c', reason: 'coolingDown' }
+    ]
   },
   {
     label: 'precedence paused over not-signed-in',
     ids: ['a', 'b', 'c'],
     paused: ['b'],
     removeCreds: 'c',
-    expected: 'all-paused'
+    expected: 'all-paused',
+    skipped: [
+      { id: 'b', reason: 'paused' },
+      { id: 'c', reason: 'notSignedIn' }
+    ]
   }
 ]
 
 it.each(skipCases)(
   'resolveNextHostAccount returns skip reason: $label',
-  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected }) => {
+  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected, skipped }) => {
     await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
       if (removeCreds) {
         await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
@@ -448,7 +485,7 @@ it.each(skipCases)(
         ],
         now: NOW
       })
-      expect(result).toEqual({ reason: expected })
+      expect(result).toEqual({ reason: expected, ...(skipped ? { skipped } : {}) })
     })
   }
 )

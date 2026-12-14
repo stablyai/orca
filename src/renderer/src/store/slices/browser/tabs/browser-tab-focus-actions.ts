@@ -4,6 +4,7 @@ import type {
   BrowserSliceSet,
   ClosedBrowserWorkspaceSnapshot
 } from '../browser-slice-contract'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
@@ -159,9 +160,18 @@ export function createBrowserTabFocusActions(
           .catch(() => {})
       }
 
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === tabId)
+      const isBrowserTab = (entry: Tab): boolean =>
+        entry.contentType === 'browser' && entry.entityId === tabId
+      // The owner's bucket holds the tab; scan every workspace only for a stray entry.
+      const ownerWorktreeId = targetWorktreeId ?? workspace?.worktreeId
+      const ownedItem = ownerWorktreeId
+        ? get().unifiedTabsByWorktree[ownerWorktreeId]?.find(isBrowserTab)
+        : undefined
+      if (ownedItem) {
+        get().activateTab(ownedItem.id, { worktreeId: ownerWorktreeId })
+        return
+      }
+      const item = Object.values(get().unifiedTabsByWorktree).flat().find(isBrowserTab)
       if (item) {
         get().activateTab(item.id)
       }

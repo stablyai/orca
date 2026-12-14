@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useCallback, useMemo } from 'react'
@@ -22,11 +23,23 @@ function isAuthoritativeListing(catalog: AgentSessionOptionCatalog | null): bool
   return catalog?.listModels !== undefined && catalog.discoveredModelsAreAuthoritative === true
 }
 
+function supportsMobileModelDiscovery(
+  agent: string | null,
+  catalog: AgentSessionOptionCatalog | null
+): boolean {
+  return (
+    catalog?.listModels !== undefined &&
+    (isAuthoritativeListing(catalog) || (agent !== null && optionCatalogAgent(agent) === 'claude'))
+  )
+}
+
 export function useMobileNativeChatSessionOptionController(args: {
   client?: RpcClient | null
   activeChatStructured: boolean
   activeSessionTabId: string | null
   agent: string | null
+  /** Options the host launched this tab's agent with, while nobody has typed into it. */
+  appliedSessionOptions?: Record<string, SessionOptionValue>
   dispatchCommand: (text: string) => Promise<MobileNativeChatSendOutcome>
   hostId: string
   isTabChatView: (tabId: string) => boolean
@@ -78,22 +91,26 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
-  const discoveredModels = useMobileNativeChatModelDiscovery({
-    client,
-    agent,
-    hostId,
-    worktreeId,
-    // Phone-only limit: only lists that can retire a model are fetched; desktop also enriches seed lists, without per-visit CLI probes.
-    enabled:
-      !activeChatStructured &&
-      activeSessionTabId !== null &&
-      agent !== null &&
-      isAuthoritativeListing(getAgentSessionOptionCatalog(agent))
-  })
+  const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
+  const { models: discoveredModels, demand: demandModelCatalog } =
+    useMobileNativeChatModelDiscovery({
+      client,
+      agent,
+      hostId,
+      worktreeId,
+      // Subscribe to cached host models and allow picker demand; only authoritative catalogs (e.g. OMP) fetch on mount.
+      enabled:
+        !activeChatStructured &&
+        activeSessionTabId !== null &&
+        agent !== null &&
+        supportsMobileModelDiscovery(agent, catalog),
+      eager: isAuthoritativeListing(catalog)
+    })
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
     modelSwitchCommand: reportedStatus?.modelSwitchCommand,
     agent: activeChatStructured ? null : agent,
+    appliedSessionOptions: args.appliedSessionOptions,
     scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
     reportedModel: reportedStatus?.model ?? null,
     reportedEffort: reportedStatus?.providerSession?.effort,
@@ -133,16 +150,30 @@ export function useMobileNativeChatSessionOptionController(args: {
       structured.optionSurface
     ]
   )
+  const terminalOptionSurface = useMemo<SessionOptionsSurface | undefined>(
+    () =>
+      sessionOptions.optionSurface
+        ? { ...sessionOptions.optionSurface, demandModelCatalog }
+        : undefined,
+    [demandModelCatalog, sessionOptions.optionSurface]
+  )
+  const terminalController = useMemo<MobileNativeChatSessionOptionsController>(
+    () =>
+      terminalOptionSurface
+        ? { ...sessionOptions, optionSurface: terminalOptionSurface }
+        : sessionOptions,
+    [sessionOptions, terminalOptionSurface]
+  )
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured
         ? structuredController
           ? { controller: structuredController, isWorking }
           : null
-        : sessionOptions.snapshot.length > 0
-          ? { controller: sessionOptions, isWorking }
+        : terminalController.snapshot.length > 0
+          ? { controller: terminalController, isWorking }
           : null,
-    [activeChatStructured, isWorking, sessionOptions, structuredController]
+    [activeChatStructured, isWorking, structuredController, terminalController]
   )
 
   return { nativeChatSessionOptions, recordCommand: sessionOptions.recordCommand }

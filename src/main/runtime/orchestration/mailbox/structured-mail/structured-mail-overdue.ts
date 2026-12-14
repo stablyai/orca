@@ -51,6 +51,32 @@ export class StructuredMailOverdue {
     }
   }
 
+  /** Settlement hooks bound to one mailbox, reading each chat's idle status at most once per pass. */
+  forMailbox(
+    mailboxHandle: string,
+    host: {
+      mailHeld?: (sessionId: string) => boolean
+      idle?: (sessionId: string) => Promise<boolean>
+    }
+  ) {
+    const idle = new Map<string, Promise<boolean>>()
+    const idleOnce = (sessionId: string): Promise<boolean> => {
+      let read = idle.get(sessionId)
+      if (!read) {
+        read = Promise.resolve(
+          !host.mailHeld?.(sessionId) && (host.idle?.(sessionId).catch(() => false) ?? false)
+        )
+        idle.set(sessionId, read)
+      }
+      return read
+    }
+    return {
+      check: async (row: StructuredMailSendRow, epoch: string) =>
+        this.overdue(row, epoch, await idleOnce(row.session_id)),
+      waiting: (rows: readonly StructuredMailSendRow[]) => this.keepOnly(mailboxHandle, rows)
+    }
+  }
+
   /** Nothing of the mailbox is left in any chat. */
   forget(mailboxHandle: string): void {
     this.since.delete(mailboxHandle)

@@ -14,6 +14,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const LazyAutoNameFailedIndicator = lazyWithRetry(
@@ -43,11 +44,11 @@ import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
-import { workspaceReferenceReview } from '../review/workspace-reference-details'
+import { getWorktreeCardTitleReview } from '../review/worktree-card-title-review'
+import { isStoredLinkForReview } from '../review/workspace-hover-attachments'
 import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { WorktreeCardReferenceDetailsHover } from '../details/worktree-card-details-items'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -69,14 +70,15 @@ function CardTitle({
   card: Card
 }): React.JSX.Element {
   const { affiliateListMode } = card
+  const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   return (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
-      showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
-      dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
+      showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
+      dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
       className="text-[13px] leading-5"
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
@@ -145,17 +147,8 @@ function CardTitlePrSlot({
       reviewItems.push(attachments[index])
     }
   }
-  const singleReviewItem = reviewItems?.length === 1 ? reviewItems[0] : null
-  const linkedReview = singleReviewItem
-    ? workspaceReferenceReview(
-        singleReviewItem,
-        card.referenceDetails?.[getWorkspaceAttachmentKey(singleReviewItem)]
-      )
-    : null
   const titleReview = reviewItems
-    ? linkedReview?.url
-      ? linkedReview
-      : null
+    ? getWorktreeCardTitleReview(reviewItems, card.referenceDetails, card.hoverReview)
     : card.statusLaneReview
   if (!reviewItems && !titleReview) {
     return null
@@ -192,12 +185,18 @@ function CardTitlePrSlot({
   const label = reviewStale
     ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
     : baseLabel
+  // Why: when the title shows a live review that is not the stored link, the hover lists both so
+  // each row's Unlink acts on its own review.
+  const titleIsUnstoredLiveReview =
+    reviewItems !== null &&
+    !isStoredLinkForReview(reviewItems[0], titleReview!, card.referenceDetails)
   return (
     <WorktreeCardReferenceDetailsHover
       card={card}
       hasHoverDetails={hasHoverDetails}
       review={titleReview}
-      reviewItem={reviewItems ? singleReviewItem : null}
+      reviewItem={reviewItems && !titleIsUnstoredLiveReview ? reviewItems[0] : null}
+      linkedItems={titleIsUnstoredLiveReview ? 'reviews' : false}
     >
       <span
         {...staleProps}
@@ -231,6 +230,11 @@ export const CARD_IDENTITY_PARTS = {
   TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
     <CardTitlePrSlot card={card} hasHoverDetails={props.hasHoverDetails === true} />
   )),
+  WindowMarkerIcon: part([], (_props, _children, card) =>
+    card.windowMarkerOwnerKey ? (
+      <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
+    ) : null
+  ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
@@ -270,8 +274,8 @@ export const CARD_IDENTITY_PARTS = {
       directories={card.worktree.sparseDirectories}
     />
   )),
-  NotificationsMuted: part([], (_props, _children, { worktree }) => (
-    <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
+  NotificationsMuted: part([], (_props, _children, card) => (
+    <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

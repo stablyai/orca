@@ -16,6 +16,8 @@ import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-l
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
   BROWSER_TAB_SCROLLBARS_ARGUMENT
@@ -79,9 +81,12 @@ if (!process.isMainFrame) {
 installBrowserGuestPageVisibilityReport((state) =>
   ipcRenderer.send(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, state)
 )
-// Every frame's links can open popups, so every frame reports chord clicks.
+// Every frame's links can open popups, so every frame reports chord clicks and noopener navigations.
 installBrowserGuestLinkChordClickReport((click) =>
   ipcRenderer.send(BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, click)
+)
+installBrowserGuestNoOpenerNavigationReport((report) =>
+  ipcRenderer.send(BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
 )
 
 // Why no contextBridge exposure: page script must not be able to call into the detector.

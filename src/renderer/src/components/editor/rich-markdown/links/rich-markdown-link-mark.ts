@@ -57,12 +57,9 @@ export const RichMarkdownLink = Link.extend({
       ...(this.parent?.() ?? [])
     ]
   },
-  renderMarkdown(node, helpers) {
-    const href = typeof node.attrs?.href === 'string' ? node.attrs.href : ''
-    const title = typeof node.attrs?.title === 'string' ? node.attrs.title : ''
-    const destination = formatMarkdownDestination(href)
-    const text = helpers.renderChildren(node)
-    return title ? `[${text}](${destination} "${title}")` : `[${text}](${destination})`
+  renderMarkdown(node, helpers, ctx) {
+    const href = node.attrs?.href && formatMarkdownDestination(node.attrs.href)
+    return Link.config.renderMarkdown!({ ...node, attrs: { ...node.attrs, href } }, helpers, ctx)
   },
   renderHTML({ HTMLAttributes, mark }) {
     if (isFileUri(HTMLAttributes.href)) {

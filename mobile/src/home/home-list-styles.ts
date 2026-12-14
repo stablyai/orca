@@ -19,6 +19,17 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
   // Settings' gap between groups, for a group that has no header.
   headinglessGroup: { marginTop: spacing.lg },
   group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
+  // Virtualized rows draw the rounded card themselves so long lists stay one FlatList.
+  virtualGroupCell: {
+    marginHorizontal: spacing.lg,
+    backgroundColor: colors.sheetGroup,
+    overflow: 'hidden'
+  },
+  virtualGroupFirst: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
+  virtualGroupLast: {
+    borderBottomLeftRadius: radii.surface,
+    borderBottomRightRadius: radii.surface
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -65,6 +76,7 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
+    flexShrink: 0,
     gap: spacing.md,
     paddingRight: LIST_ROW_PADDING
   },

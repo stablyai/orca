@@ -11,6 +11,7 @@ import { useSessionSearchStatus } from '@/components/session-search/use-session-
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 
 export type SessionSearchTipStage = 'offer' | 'indexing' | 'ready'
 
@@ -28,7 +29,7 @@ export function useSessionSearchTipSetup({
   dialogOpen: boolean
 }): SessionSearchTipSetup {
   const t = useTranslate()
-  const showAiVaultSearch = useAppStore((s) => s.showAiVaultSearch)
+  const showAiVaultSearch = appStoreActions.showAiVaultSearch
   const searchEnabled = useAppStore((s) => resolveAiVaultSearchSettings(s.settings).enabled)
   const [wasOpen, setWasOpen] = useState(dialogOpen)
   const [toastWhenReady, setToastWhenReady] = useState(false)
