@@ -1,6 +1,8 @@
 import {
   antigravityAssistantsMatch,
+  antigravityRewindIsConfirmed,
   antigravityUserPromptsMatch,
+  findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
@@ -15,7 +17,7 @@ type Alignment = {
 }
 
 /** Missing steers must be considered together; a locally worse omission can preserve a later reply. */
-export function alignAntigravityJournalAttempts(
+function searchAntigravityJournalAttempts(
   turns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): readonly AntigravityJournalTurn[] | null {
@@ -116,4 +118,60 @@ export function alignAntigravityJournalAttempts(
   }
   prefix.reverse()
   return [...prefix, ...turns.slice(best.index)]
+}
+
+/** The original steer-only comparison remains the minimum native-history retention guarantee. */
+function withoutUnrecordedSteers(
+  journalTurns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[]
+): readonly AntigravityJournalTurn[] {
+  const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
+    turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
+  const steers = journalTurns.filter((turn) => turn.unansweredSteer)
+  let kept = journalTurns
+  let keptRewound = steers.length > 0 ? rewound(kept) : 0
+  for (const steer of steers) {
+    if (keptRewound === 0) {
+      return kept
+    }
+    const without = kept.filter((turn) => turn !== steer)
+    const withoutRewound = rewound(without)
+    if (withoutRewound < keptRewound) {
+      kept = without
+      keptRewound = withoutRewound
+    }
+  }
+  return kept
+}
+
+export function alignAntigravityJournalAttempts(
+  turns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[]
+): readonly AntigravityJournalTurn[] | null {
+  const aligned = searchAntigravityJournalAttempts(turns, transcriptTurns)
+  if (!aligned || aligned === turns) {
+    return aligned
+  }
+  const matchedPrefix = findAntigravityReconcileMatchedPrefix(aligned, transcriptTurns)
+  if (
+    matchedPrefix === aligned.length ||
+    !antigravityRewindIsConfirmed(aligned, transcriptTurns, matchedPrefix)
+  ) {
+    return aligned
+  }
+
+  const original = withoutUnrecordedSteers(turns, transcriptTurns)
+  const originalPrefix = findAntigravityReconcileMatchedPrefix(original, transcriptTurns)
+  if (!antigravityRewindIsConfirmed(original, transcriptTurns, originalPrefix)) {
+    return original
+  }
+  const originallyRewound = new Set(original.slice(originalPrefix))
+  const kept = new Set(aligned.slice(0, matchedPrefix))
+  // An omitted turn is not protected by the deletion planner's kept-turn scope fence.
+  // Require every native turn the old comparison retains to remain in the kept prefix.
+  return turns.some(
+    (turn) => !turn.importedOnly && !originallyRewound.has(turn) && !kept.has(turn)
+  )
+    ? original
+    : aligned
 }
