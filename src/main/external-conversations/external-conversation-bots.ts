@@ -8,9 +8,11 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
+import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
@@ -100,12 +102,34 @@ export async function botChatFor(
                   (link?.agentSwitchFence !== undefined
                     ? record.providerSwitchedAtFence !== link.agentSwitchFence
                     : record.provider !== link?.agent)
-                return target &&
+                const picked =
+                  target &&
                   record.provider !== target.agent &&
                   !handSwitched &&
                   record.stagedTargetSelection === undefined
-                  ? target
-                  : null
+                    ? target
+                    : null
+                if (picked && isNativeChatAgent(picked.agent)) {
+                  const baseFence = record.providerSwitchedAtFence
+                  writeLinkFact(
+                    store,
+                    key,
+                    {
+                      pendingAgentSwitch: {
+                        agent: picked.agent,
+                        ...(baseFence !== undefined ? { baseFence } : {})
+                      }
+                    },
+                    linked.workspace
+                  )
+                } else if (
+                  link?.pendingAgentSwitch &&
+                  (record.providerSwitchedAtFence !== link.pendingAgentSwitch.baseFence ||
+                    record.stagedTargetSelection?.agent === link.pendingAgentSwitch.agent)
+                ) {
+                  writeLinkFact(store, key, { pendingAgentSwitch: undefined }, linked.workspace)
+                }
+                return picked
               }
             }
           }

@@ -58,7 +58,7 @@ export function recordAdmittedTurn(
   return true
 }
 
-/** Syncs a committed bot-driven thread switch from durable journal facts so it survives restarts. */
+/** Syncs a committed bot-driven thread switch from durable link and journal facts so it survives restarts. */
 function syncAdmittedBotSwitch(
   deps: LastTurnDeps,
   link: ExternalConversationLink,
@@ -68,7 +68,8 @@ function syncAdmittedBotSwitch(
   body: AdmittedMessage['body'],
   signal?: AbortSignal
 ): void {
-  if (body.origin !== 'connector' || link.bot?.kind !== 'bot') {
+  const pending = link.pendingAgentSwitch
+  if (body.origin !== 'connector' || link.bot?.kind !== 'bot' || !pending) {
     return
   }
   const chat = deps.chatHost?.()
@@ -79,6 +80,8 @@ function syncAdmittedBotSwitch(
     !record ||
     fence === undefined ||
     fence === link.agentSwitchFence ||
+    fence === pending.baseFence ||
+    record.provider !== pending.agent ||
     !isNativeChatAgent(record.provider)
   ) {
     return
@@ -96,7 +99,12 @@ function syncAdmittedBotSwitch(
         return
       }
       if (
-        writeLinkFact(deps.store, link, { agent: provider, agentSwitchFence: fence }, workspace)
+        writeLinkFact(
+          deps.store,
+          link,
+          { agent: provider, agentSwitchFence: fence, pendingAgentSwitch: undefined },
+          workspace
+        )
       ) {
         deps.onLinked?.()
       }

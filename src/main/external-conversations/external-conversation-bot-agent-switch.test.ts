@@ -9,10 +9,12 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { runtimeBotConversations } from '../bots/bot-conversations'
 import {
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD_HANDLE
+  HOST_TEST_THREAD as THREAD_HANDLE,
+  hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  QUEUED_RIG_CALLER,
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -74,6 +76,22 @@ async function appendAssistantReply(
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
   await rig.host.flushStreamedEvents(SESSION)
+}
+
+async function commitSwitch(
+  rig: QueuedMessageTestRig,
+  provider: 'claude' | 'codex',
+  now: number
+): Promise<void> {
+  await rig.store.updateRecord(SESSION, {
+    kind: 'commit-provider-switch',
+    commit: { provider, accountHome: provider === 'codex' ? CODEX_HOME : CLAUDE_HOME, now }
+  })
+}
+
+async function settleInitialTurn(h: Harness, turnId = 'turn-1'): Promise<void> {
+  const first = await h.rig.workingSend()
+  await h.rig.settleAccepted(first, turnId)
 }
 
 async function listDividers(rig: QueuedMessageTestRig) {
@@ -425,8 +443,7 @@ describe('connector thread agent switch on next inbound message', () => {
         switchBackDuringEnsure?.()
       }
     })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'turn-1')
+    await settleInitialTurn(h)
     const before = h.rig.dispatch.mock.calls.length
 
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
@@ -444,8 +461,7 @@ describe('connector thread agent switch on next inbound message', () => {
 
   it('keeps a thread chat switched by hand, both before and after a bot-driven switch', async () => {
     const h = await createHarness({ initialAgent: 'claude' })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'turn-1')
+    await settleInitialTurn(h)
 
     // 1. Bot-driven switch Claude -> Codex sets link.agent = 'codex'.
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
@@ -461,10 +477,7 @@ describe('connector thread agent switch on next inbound message', () => {
 
     // 2. User manually switches the chat back to Claude (record moves off link.agent).
     await h.rig.host.close(SESSION, 'evict')
-    await h.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'claude', accountHome: CLAUDE_HOME, now: 3 }
-    })
+    await commitSwitch(h.rig, 'claude', 3)
     expect(h.rig.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(h.link().agent).toBe('codex')
 
@@ -480,13 +493,9 @@ describe('connector thread agent switch on next inbound message', () => {
 
     // 3. Hand switch before any bot-driven switch also stays put.
     const prior = await createHarness({ initialAgent: 'claude' })
-    const pFirst = await prior.rig.workingSend()
-    await prior.rig.settleAccepted(pFirst, 'p-1')
+    await settleInitialTurn(prior, 'p-1')
     await prior.rig.host.close(SESSION, 'evict')
-    await prior.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'codex', accountHome: CODEX_HOME, now: 2 }
-    })
+    await commitSwitch(prior.rig, 'codex', 2)
     expect(
       await prior.seam.send(prior.host, SLACK_THREAD, 'd-prior-hand', {
         text: 'Keep initial manual switch'
@@ -499,8 +508,7 @@ describe('connector thread agent switch on next inbound message', () => {
 
   it('does not switch when the bot is switched back to X before the thread receives its next message', async () => {
     const h = await createHarness({ initialAgent: 'claude' })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'turn-1')
+    await settleInitialTurn(h)
     const before = h.rig.dispatch.mock.calls.length
 
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
@@ -568,8 +576,7 @@ describe('connector thread agent switch on next inbound message', () => {
       linkOverrides: { bot: { kind: 'bot-chat', botId: BOT_ID } },
       botOverrides: { chatSessionId: SESSION }
     })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'home-1')
+    await settleInitialTurn(h, 'home-1')
     const before = h.rig.dispatch.mock.calls.length
 
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
@@ -584,8 +591,7 @@ describe('connector thread agent switch on next inbound message', () => {
 
   it('keeps following the bot when a queued switch message is deleted on an already bot-switched thread', async () => {
     const h = await createHarness({ initialAgent: 'claude' })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'turn-1')
+    await settleInitialTurn(h)
 
     // 1. Bot moves thread Claude -> Codex; keep Codex turn running.
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
@@ -650,8 +656,7 @@ describe('connector thread agent switch on next inbound message', () => {
         return CLAUDE_HOME
       }
     })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'turn-1')
+    await settleInitialTurn(h)
 
     // 1. Bot switches Claude -> Codex and commits.
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
@@ -699,17 +704,10 @@ describe('connector thread agent switch on next inbound message', () => {
   it('honors a manual switch away and back to the same agent, both before and after a bot switch', async () => {
     // 1. Before any bot switch: Claude -> manual Codex -> manual Claude, then bot switches to Codex.
     const prior = await createHarness({ initialAgent: 'claude' })
-    const pFirst = await prior.rig.workingSend()
-    await prior.rig.settleAccepted(pFirst, 'p-1')
+    await settleInitialTurn(prior, 'p-1')
     await prior.rig.host.close(SESSION, 'evict')
-    await prior.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'codex', accountHome: CODEX_HOME, now: 2 }
-    })
-    await prior.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'claude', accountHome: CLAUDE_HOME, now: 3 }
-    })
+    await commitSwitch(prior.rig, 'codex', 2)
+    await commitSwitch(prior.rig, 'claude', 3)
     expect(prior.rig.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(prior.link().agent).toBe('claude')
 
@@ -724,8 +722,7 @@ describe('connector thread agent switch on next inbound message', () => {
 
     // 2. After a bot switch Claude -> Codex: manual Codex -> Claude -> Codex, then bot switches to Claude.
     const after = await createHarness({ initialAgent: 'claude' })
-    const aFirst = await after.rig.workingSend()
-    await after.rig.settleAccepted(aFirst, 'a-1')
+    await settleInitialTurn(after, 'a-1')
     after.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
     expect(
       await after.seam.send(after.host, SLACK_THREAD, 'd-bot-first', { text: 'Bot moves to Codex' })
@@ -738,14 +735,8 @@ describe('connector thread agent switch on next inbound message', () => {
     await after.rig.settleAccepted(after.rig.dispatch.mock.calls[1]![0].clientMessageId, 'a-2')
 
     await after.rig.host.close(SESSION, 'evict')
-    await after.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'claude', accountHome: CLAUDE_HOME, now: 4 }
-    })
-    await after.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'codex', accountHome: CODEX_HOME, now: 5 }
-    })
+    await commitSwitch(after.rig, 'claude', 4)
+    await commitSwitch(after.rig, 'codex', 5)
     expect(after.rig.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(after.link().agent).toBe('codex')
 
@@ -786,13 +777,9 @@ describe('connector thread agent switch on next inbound message', () => {
       initialAgent: 'claude',
       linkOverrides: { agent: 'codex', agentSwitchFence: undefined }
     })
-    const first = await h.rig.workingSend()
-    await h.rig.settleAccepted(first, 'turn-1')
+    await settleInitialTurn(h)
     await h.rig.host.close(SESSION, 'evict')
-    await h.rig.store.updateRecord(SESSION, {
-      kind: 'commit-provider-switch',
-      commit: { provider: 'codex', accountHome: CODEX_HOME, now: 2 }
-    })
+    await commitSwitch(h.rig, 'codex', 2)
     expect(h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence).toBeDefined()
     expect(h.link().agentSwitchFence).toBeUndefined()
 
@@ -857,5 +844,50 @@ describe('connector thread agent switch on next inbound message', () => {
         agentSwitchFence: h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
       })
     })
+  })
+
+  it('keeps an owner-staged agent pick carried by a thread message instead of switching back to the bot agent', async () => {
+    const h = await createHarness({ initialAgent: 'claude' })
+    await settleInitialTurn(h)
+
+    // Owner picks Codex in the thread chat composer without typing a message.
+    const targetSelection = { agent: 'codex' as const }
+    const fence = h.rig.store.getConversation(SESSION)!.currentFence
+    const staged = await h.rig.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...h.rig.envelope(
+          { targetSelection },
+          'agentSession.setTargetSelection',
+          hostTestOperationId()
+        ),
+        expectedRuntimeFence: fence
+      },
+      targetSelection
+    })
+    expect(staged).toMatchObject({ ok: true, value: { stagedTargetSelection: targetSelection } })
+
+    // Next Slack message carries the owner's staged Codex pick.
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-carry-staged-pick', {
+        text: 'First Slack message after manual pick'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => {
+      expect(h.rig.dispatch.mock.calls).toHaveLength(2)
+      expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect(h.rig.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+    })
+    expect(h.link()).toMatchObject({ agent: 'claude', agentSwitchFence: 0 })
+    await h.rig.settleAccepted(h.rig.dispatch.mock.calls[1]![0].clientMessageId, 'turn-2')
+
+    // Following Slack message must stay on Codex (must not switch back to the bot's Claude).
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-keep-staged-pick', {
+        text: 'Second Slack message must keep Codex'
+      })
+    ).toEqual({ outcome: 'accepted' })
+    await eventually(() => expect(h.rig.dispatch.mock.calls).toHaveLength(3))
+    expect(h.rig.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(h.link()).toMatchObject({ agent: 'claude', agentSwitchFence: 0 })
   })
 })
