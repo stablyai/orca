@@ -59,11 +59,7 @@ export function useHarnessSwitcherEntries(
 ): AgentPickerEntry[] {
   const remoteEnvId =
     harnessSwitch.target?.kind === 'environment' ? harnessSwitch.target.environmentId : null
-  const concreteWorktreeId =
-    harnessSwitch.worktreeId && harnessSwitch.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
-      ? harnessSwitch.worktreeId
-      : null
-  const worktreeTarget = useAgentDetectionTargetForWorktree(concreteWorktreeId)
+  const worktreeTarget = useAgentDetectionTargetForWorktree(harnessSwitch.worktreeId ?? null)
   const { menuTarget, detectionTarget, inventoryWorktreeId } = useMemo(
     () => resolveHarnessSwitcherScope(harnessSwitch.worktreeId, remoteEnvId, worktreeTarget),
     [harnessSwitch.worktreeId, remoteEnvId, worktreeTarget]
