@@ -24,7 +24,7 @@ import {
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
-import { prepareInboundTelegramText, type SaveTelegramFile } from './telegram-media'
+import { prepareInboundTelegramMessage, type SaveTelegramFile } from './telegram-media'
 import {
   drainTelegramOutboxForBot,
   handleTelegramTurnEndReply,
@@ -33,8 +33,6 @@ import {
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount }
-
-const noFileStore: SaveTelegramFile = () => Promise.reject(new Error('no attachment store'))
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -122,14 +120,16 @@ export class TelegramBridge {
     }
     const { chatId, telegramBotId } = routed.target
     const noticeKey = `n:${chatId}:${routed.message.message_id}`
-    const text = await prepareInboundTelegramText(
+    const { text, images } = await prepareInboundTelegramMessage({
       client,
-      routed.message,
-      routed.target,
-      [routed.contextBlock, routed.text],
-      () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
-      this.deps.saveFile ?? noFileStore
-    )
+      message: routed.message,
+      target: routed.target,
+      parts: [routed.contextBlock, routed.text],
+      agent: routed.bot.agent,
+      claimNotices: () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
+      saveFile: this.deps.saveFile,
+      ensureChat: () => this.deps.host().chat?.ensure()
+    })
     if (!text) {
       return
     }
@@ -168,7 +168,8 @@ export class TelegramBridge {
           target: { kind: 'bot', botId: routed.bot.id },
           prompt: text,
           asker,
-          reply
+          reply,
+          ...(images.length > 0 ? { images } : {})
         },
         routed.isNewThread
       )

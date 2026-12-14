@@ -119,7 +119,7 @@ describe('LarkRouter', () => {
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
   })
 
-  it('tells authorized DM senders that attachment-only messages are unreadable without dispatching a turn', async () => {
+  it('routes authorized attachment-only DMs while refusing strangers', async () => {
     const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
     const imageDm = (messageId: string, senderOpenId: string) => ({
       appId: APP_A,
@@ -134,17 +134,11 @@ describe('LarkRouter', () => {
     })
 
     await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_2', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_3', 'ou_stranger'))
+    await router.handleMessage(imageDm('om_img_2', 'ou_stranger'))
 
-    expect(routed).toHaveLength(0)
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({ text: '', role: 'member' })
     expect(notices).toEqual([
-      {
-        appId: APP_A,
-        sender: 'ou_member_sam',
-        text: "Attachments can't be read here. Paste the text instead.",
-        kind: 'unsupported'
-      },
       {
         appId: APP_A,
         sender: 'ou_stranger',

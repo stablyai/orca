@@ -49,7 +49,7 @@ import {
   type Delivery
 } from './external-conversation-types'
 
-import { fetchAskerImages } from './connector-asker-images'
+import { fetchAskerImages, MAX_ASKER_IMAGES } from './connector-asker-images'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
@@ -306,7 +306,10 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
+    const fetched = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
+    const images = message.images?.length
+      ? [...message.images, ...fetched].slice(0, MAX_ASKER_IMAGES)
+      : fetched
     const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
       ...message,
       signal,

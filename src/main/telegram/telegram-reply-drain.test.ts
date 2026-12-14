@@ -49,7 +49,7 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
 import { TelegramTurnSlots, type TurnSlot } from './telegram-bridge-slots'
-import { prepareInboundTelegramText } from './telegram-media'
+import { prepareInboundTelegramMessage } from './telegram-media'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import { TelegramRouter } from './telegram-router'
@@ -270,19 +270,19 @@ describe('Telegram reply drain', () => {
     await drain(h, dmJournal.journal, { finishSlot })
 
     // Media skip notice and unauthorized notice in a DM also omit reply_parameters.
-    await prepareInboundTelegramText(
-      h.client,
-      {
+    await prepareInboundTelegramMessage({
+      client: h.client,
+      message: {
         message_id: 12,
         date: Math.floor(NOW / 1000),
         chat: { id: 500001, type: 'private' },
         document: { file_id: 'big', file_unique_id: 'u', file_size: 25 * 1024 * 1024 }
       },
-      dmTarget,
-      ['check'],
-      async () => true,
-      async () => '/unused'
-    )
+      target: dmTarget,
+      parts: ['check'],
+      claimNotices: async () => true,
+      saveFile: async () => '/unused'
+    })
     const router = new TelegramRouter({
       stateStore: h.stateStore,
       recentContext: new TelegramRecentContext(),
@@ -339,19 +339,19 @@ describe('Telegram reply drain', () => {
       row('d-g-3', 'a-g-3', 'Restarted group chain reply', GROUP)
     ])
     await drain(h, groupJournal.journal, { finishSlot })
-    await prepareInboundTelegramText(
-      h.client,
-      {
+    await prepareInboundTelegramMessage({
+      client: h.client,
+      message: {
         message_id: 57,
         date: Math.floor(NOW / 1000),
         chat: { id: -100500, type: 'supergroup' },
         document: { file_id: 'big2', file_unique_id: 'u2', file_size: 25 * 1024 * 1024 }
       },
-      groupTarget,
-      ['check'],
-      async () => true,
-      async () => '/unused'
-    )
+      target: groupTarget,
+      parts: ['check'],
+      claimNotices: async () => true,
+      saveFile: async () => '/unused'
+    })
     const groupUnauth = await router.routeUpdate(cred, {
       update_id: 2,
       message: {
@@ -386,7 +386,7 @@ describe('Telegram reply drain', () => {
       { method: 'sendMessage', text: 'two word word ', replyTo: undefined },
       { method: 'sendDocument', hasReply56: true },
       { method: 'sendMessage', text: 'Restarted grou', replyTo: 40 },
-      { method: 'sendMessage', text: 'Telegram limit', replyTo: 57 },
+      { method: 'sendMessage', text: 'Skipped file-5', replyTo: 57 },
       { method: 'sendMessage', text: 'Only the owner', replyTo: 58 }
     ])
   })

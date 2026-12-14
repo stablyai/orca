@@ -4,6 +4,7 @@ import {
   localSenderRole
 } from '../external-conversations/local-connector-admission'
 import type { Bot } from '../../shared/bot-types'
+import { hasLarkMessageAttachments } from './lark-attachments'
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
@@ -30,7 +31,6 @@ export type {
 export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 
 const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
-const UNSUPPORTED_MESSAGE_NOTICE = "Attachments can't be read here. Paste the text instead."
 const MAX_TEAMMATE_CONTEXT_LINES = 20
 export {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -172,8 +172,7 @@ export class LarkRouter {
       }
       return
     }
-    if (text === null) {
-      await this.maybeSendNotice(app, event, 'unsupported', UNSUPPORTED_MESSAGE_NOTICE)
+    if (text === null && !hasLarkMessageAttachments(event.msgType, event.content)) {
       return
     }
     const teammateContext = this.teammateContext.get(ctxKey) ?? []
@@ -183,7 +182,7 @@ export class LarkRouter {
         app,
         bot,
         event,
-        text,
+        text: text ?? '',
         role,
         isGroup: true,
         existingThreadId: thread.threadId,
@@ -269,14 +268,12 @@ export class LarkRouter {
   ): Promise<void> {
     if (!role) {
       await this.maybeSendUnauthorizedNotice(app, bot, event)
-    } else if (text === null) {
-      await this.maybeSendNotice(app, event, 'unsupported', UNSUPPORTED_MESSAGE_NOTICE)
-    } else {
+    } else if (text !== null || hasLarkMessageAttachments(event.msgType, event.content)) {
       await this.deps.onAuthorizedMessage({
         app,
         bot,
         event,
-        text,
+        text: text ?? '',
         role,
         isGroup,
         teammateContext: []
