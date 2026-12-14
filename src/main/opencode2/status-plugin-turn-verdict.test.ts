@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { getStatusPluginDeliverySource } from '../opencode/status-hooks/plugin-source/status-plugin-delivery-source'
 import { getStatusPluginRuntimeStateSource } from '../opencode/status-hooks/plugin-source/status-plugin-runtime-state-source'
 import { getTuiTurnVerdictHoldSource } from './status-plugin-tui-verdict-source'
 
@@ -27,30 +28,62 @@ it('two stopped roots awaiting verdicts hold Idle for one window, not one each',
   expect(hold.holds(idle)).toBe(false)
 })
 
-it("the pane's Idle carries the newest failed root turn since the last Idle, once", () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the source declares exactly these bindings.
-  const state = new Function(
-    `${getStatusPluginRuntimeStateSource().join('\n')}\nreturn { turnErrorBySessionID, takeTurnError, pending(props, delivered) { desiredStatus = 'idle'; statusDeliveryDirty = true; desiredStatusKey = 'idle:a'; deliveredStatusKey = delivered ? 'idle:a' : 'busy:a'; desiredStatusProperties = props } }`
+it("the pane's Idle carries the newest failed root turn once, and keeps it until Orca receives it", async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sources declare exactly these bindings.
+  const plugin = new Function(
+    [
+      ...getStatusPluginRuntimeStateSource(),
+      ...getStatusPluginDeliverySource(),
+      'let postSucceeds = false;',
+      'const posted = [];',
+      'function hookEndpointKey() { return "endpoint"; }',
+      'async function post(name, properties) { posted.push({ name, ...properties }); return postSucceeds; }',
+      'activeFactoryIDs.add(1);',
+      'return {',
+      '  turnErrorBySessionID, takeTurnError, posted, clearStatusRetry,',
+      '  postSucceeds(value) { postSucceeds = value; },',
+      '  busy(sessionID) { return setDeliveryTarget("busy", "busy:" + sessionID, "SessionBusy", { sessionID }, 1); },',
+      '  idle(sessionID) { return setDeliveryTarget("idle", "idle:" + sessionID, "SessionIdle", { sessionID, ...takeTurnError() }, 1); },',
+      '};'
+    ].join('\n')
   )() as {
     turnErrorBySessionID: Map<string, { sent: boolean; fields: Record<string, unknown> }>
-    takeTurnError(preferredSessionID?: string): Record<string, unknown> | undefined
-    pending(props: Record<string, unknown>, delivered: boolean): void
+    takeTurnError(): Record<string, unknown> | undefined
+    posted: Record<string, unknown>[]
+    clearStatusRetry(): void
+    postSucceeds(value: boolean): void
+    idle(sessionID: string): Promise<void>
+    busy(sessionID: string): Promise<void>
   }
   const quota = { root_state: 'done', root_turn_error_name: 'provider.quota' }
   const rateLimit = { ...quota, root_turn_error_name: 'provider.rate-limit' }
-  // A failed while B ran: the pane's Idle when B ends carries A's failure, and only once.
-  state.turnErrorBySessionID.set('a', { sent: false, fields: quota })
-  expect(state.takeTurnError()).toEqual(quota)
-  expect(state.takeTurnError()).toBeUndefined()
-  // A's sent entry lingers until A's next turn; B's newer failure still reaches the next Idle,
-  // even when that Idle publishes for A (A's child or prompt was what kept the pane busy).
-  state.turnErrorBySessionID.set('b', { sent: false, fields: rateLimit })
-  expect(state.takeTurnError('a')).toEqual(rateLimit)
-  expect(state.takeTurnError('a')).toBeUndefined()
-  // That Idle's post failed and waits to retry: a new Idle before the retry keeps its failure.
-  state.pending({ sessionID: 'a', ...rateLimit }, false)
-  expect(state.takeTurnError('a')).toEqual(rateLimit)
-  // Once that Idle landed, a later re-post (another instance closing) goes out clean.
-  state.pending({ sessionID: 'a', ...rateLimit }, true)
-  expect(state.takeTurnError('a')).toBeUndefined()
+  try {
+    // A failed while B ran; B's Idle carries A's failure, but its post fails.
+    plugin.turnErrorBySessionID.set('a', { sent: false, fields: quota })
+    await plugin.idle('b')
+    // Another Idle replaces it before the retry: it still carries A's failure, and this one lands.
+    plugin.postSucceeds(true)
+    await plugin.idle('a')
+    expect(plugin.posted.map((p) => p.root_turn_error_name)).toEqual([
+      'provider.quota',
+      'provider.quota'
+    ])
+    // Orca has it now, so a later clean root's Idle goes out clean.
+    await plugin.idle('c')
+    expect(plugin.posted.at(-1)).toEqual({ name: 'SessionIdle', sessionID: 'c' })
+    // A newer failure still reaches the next Idle even with A's sent entry still kept.
+    plugin.turnErrorBySessionID.set('b', { sent: false, fields: rateLimit })
+    await plugin.idle('a')
+    expect(plugin.posted.at(-1)).toEqual({ name: 'SessionIdle', sessionID: 'a', ...rateLimit })
+    // A failed Idle that never lands is superseded once a newer turn's Busy does.
+    plugin.turnErrorBySessionID.set('d', { sent: false, fields: quota })
+    plugin.postSucceeds(false)
+    await plugin.idle('d')
+    plugin.postSucceeds(true)
+    await plugin.busy('d')
+    await plugin.idle('d')
+    expect(plugin.posted.at(-1)).toEqual({ name: 'SessionIdle', sessionID: 'd' })
+  } finally {
+    plugin.clearStatusRetry()
+  }
 })
