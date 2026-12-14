@@ -1,5 +1,5 @@
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   refuse,
   refuseUnclassified,
@@ -38,7 +38,7 @@ export function queuedCardPicksOtherAgent(
     row.targetSelection &&
     record &&
     row.targetSelection.agent !== record.provider &&
-    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+    isProviderSwitchAllowedForRecord(context.deps, record)
   )
 }
 
@@ -65,7 +65,8 @@ export async function queuedSendWaits(
         work,
         child: context.sessions.get(sessionId)?.child,
         stopping: await context.readStopping(sessionId),
-        adapter: context.deps.adapter
+        adapter: context.deps.adapter,
+        picksApply: isProviderSwitchAllowedForRecord(context.deps, record)
       },
       row
     )
@@ -170,7 +171,7 @@ export function queuedSendOptions(
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
   const base = queuedCardTurnOptions(
     row,
-    context.deps.isProviderSwitchReleased?.(),
+    isProviderSwitchAllowedForRecord(context.deps, record),
     record ?? undefined
   )
   if (

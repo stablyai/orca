@@ -6,7 +6,7 @@ import {
   requireStructuredSessionHost as requireSessionHost,
   structuredCallerFor as callerFor
 } from '../creation/structured-agent-session-gate'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-direct-switch'
 import {
   RespondParams,
   SetOptionParams,
@@ -58,7 +58,13 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: SetTargetSelectionParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
-      if (params.targetSelection !== null && isAgentSessionProviderSwitchReleased()) {
+      if (
+        params.targetSelection !== null &&
+        isProviderSwitchAllowedForRecord(
+          host.deps,
+          host.deps.store.getRecord(params.envelope.sessionId)
+        )
+      ) {
         requireStructuredAgentAudience(ctx, params.targetSelection.agent)
       }
       return host.mutations.setTargetSelection(callerFor(ctx), params)

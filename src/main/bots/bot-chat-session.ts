@@ -42,7 +42,7 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
+import { botForSessionStart, botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
@@ -264,16 +264,16 @@ export async function startBotSession(
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  const effectiveBot = botForSessionStart(bot, input)
+  const { agent, permissionMode: botMode } = effectiveBot
+  const permissionMode = botMode && newChatPermissionMode(agent, botMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
-  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const saved = botStartOptions(settings, effectiveBot, input.background === true)
+  const launch = supportedStructuredSeedOptions(agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
   if (dropped.length) {
-    console.warn(
-      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
-    )
+    console.warn(`[bots] ${agent} no longer offers ${dropped.join(', ')}; starting without them`)
   }
   const options = {
     ...launch,
@@ -298,12 +298,12 @@ export async function startBotSession(
       payloadFingerprint: ''
     },
     worktree: botWorkspaceSelector(bot),
-    agent: bot.agent,
+    agent,
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
-    // A picked model replaces the default selection, so a default effort for another model never rides along.
+    // A picked model or effort replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
-    ...(launch.model || input.background
+    ...(launch.model || launch.effort || input.background
       ? { optionsMode: 'replace-model-selection' as const }
       : {}),
     ...(Object.keys(options).length || input.background ? { options } : {}),
@@ -324,7 +324,7 @@ export async function startBotSession(
   // An at-rest chat whose tab was unconfirmed still exists, and showing it publishes the tab again;
   // a first message would stay undelivered, so that start fails.
   if (!created.ok && (input.message || !(await host()).deps.store.getConversation(sessionId))) {
-    throw new BotSessionRefusedError(bot.agent, created.refusal)
+    throw new BotSessionRefusedError(agent, created.refusal)
   }
   return sessionId
 }

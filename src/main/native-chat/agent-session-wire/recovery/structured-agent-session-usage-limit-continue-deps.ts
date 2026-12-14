@@ -2,9 +2,12 @@ import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structu
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
+import type { BotUsageLimitFallbackRunner } from '../../../bots/bot-usage-limit-fallback'
 import type { MigratedUsageLimitCutRead } from './structured-agent-session-usage-limit-chain'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
+  /** Moves a chat to a fallback agent when its provider is out of quota; bot chats only. */
+  botFallback?: BotUsageLimitFallbackRunner
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
   readMigratedSavedCut?: (
     id: string,

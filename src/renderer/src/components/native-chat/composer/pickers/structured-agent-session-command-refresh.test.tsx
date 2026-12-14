@@ -104,7 +104,7 @@ describe('useNativeChatPickedAgentCommands', () => {
     mocks.call.mockResolvedValue(pending)
     const pick = { agent: 'codex' } as const
     const hook = renderHook(() =>
-      useNativeChatPickedAgentCommands(target, 'session-1', pick, false)
+      useNativeChatPickedAgentCommands({ target }, 'session-1', pick, false)
     )
     act(() => hook.result.current.setOpen(true))
     await advance(30_000)

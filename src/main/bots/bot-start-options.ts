@@ -1,14 +1,57 @@
 // The model and options a bot's new conversation starts on.
-import type { Bot } from '../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { Bot, BotAgent } from '../../shared/bot-types'
+import { botOnSetup } from '../../shared/bots/bot-agent-setup'
+import {
+  botLaunchFromChoices,
+  botLaunchSeedOptions,
+  type BotLaunch
+} from '../../shared/bots/bot-launch'
 import {
   explicitStructuredLaunchSeedOptions,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
+
+/** Resolves effective launch choices for a single bot chat with optional agent/model/effort overrides. */
+export function resolveBotSessionLaunchOverride(
+  bot: Pick<Bot, 'agent' | 'launch'>,
+  input: { agent?: BotAgent; model?: string; effort?: string }
+): BotLaunch | undefined {
+  if (input.agent && input.agent !== bot.agent) {
+    return botLaunchFromChoices({
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.effort ? { options: { effort: input.effort } } : {})
+    })
+  }
+  if (!input.model && !input.effort) {
+    return bot.launch
+  }
+  const modelChanged = input.model !== undefined && input.model !== bot.launch?.model
+  const options: Record<string, string> = modelChanged ? {} : { ...bot.launch?.options }
+  if (input.effort !== undefined) {
+    options.effort = input.effort
+  }
+  const effectiveModel = input.model ?? bot.launch?.model
+  return botLaunchFromChoices({
+    ...(effectiveModel ? { model: effectiveModel } : {}),
+    options
+  })
+}
+
+/** The bot as one new chat sees it: its agent and launch, with a picked agent/model/effort applied. */
+export function botForSessionStart(
+  bot: Bot,
+  input: { agent?: BotAgent; model?: string; effort?: string }
+): Bot {
+  const agent = input.agent ?? bot.agent
+  const launch = resolveBotSessionLaunchOverride(bot, input)
+  return agent === bot.agent && launch === bot.launch
+    ? bot
+    : botOnSetup(bot, { agent, ...(launch ? { launch } : {}) })
+}
 
 /**
  * The bot's own launch comes first. A conversation the owner opens keeps the chat defaults otherwise.

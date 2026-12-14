@@ -4,7 +4,6 @@ import type {
   AgentSessionTargetSelectionResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -24,6 +23,7 @@ import {
   queuedPickApprovalRefusal
 } from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
+import { isProviderSwitchAllowedForRecord } from './structured-agent-session-direct-switch'
 
 export function resolveAdmittedTargetSelection(
   params: {
@@ -127,9 +127,8 @@ export async function setStructuredAgentSessionTargetSelection(
     {
       ...plan,
       run: async (ctx) => {
-        if (!(
-          context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-        )) {
+        const record = context.deps.store.getRecord(ctx.sessionId)
+        if (!isProviderSwitchAllowedForRecord(context.deps, record)) {
           return {
             ok: false as const,
             refusal: refuse(
@@ -139,7 +138,6 @@ export async function setStructuredAgentSessionTargetSelection(
             )
           }
         }
-        const record = context.deps.store.getRecord(ctx.sessionId)
         if (!record) {
           return {
             ok: false as const,

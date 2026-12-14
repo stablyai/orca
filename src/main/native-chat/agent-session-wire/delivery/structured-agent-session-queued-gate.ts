@@ -62,10 +62,12 @@ export function canSteerStructuredQueuedMessage(
     child: StructuredAgentSessionProviderChild | null | undefined
     stopping: boolean
     adapter: StructuredAgentSessionAdapter
+    /** Whether this chat applies a card's pick; bot chats do before the release. */
+    picksApply: boolean
   },
   card: QueuedMessageRow
 ): boolean {
-  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
+  const effectiveOptions = queuedCardTurnOptions(card, input.picksApply, input.record ?? undefined)
   return Boolean(
     input.record &&
     input.work &&

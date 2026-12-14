@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the structured session wires its hooks together in one component so the bot-chat agent switcher, composer and queue read one controller. */
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -60,6 +61,10 @@ import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import {
+  useNativeChatBotMaySwitchAgent,
+  useNativeChatSwitchBot
+} from './session/options/structured/use-native-chat-switch-bot'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -156,12 +161,17 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
+  const switchBot = useNativeChatSwitchBot(chatBot, ownerWorktreeId, props.target)
+  const botMaySwitchAgent = useNativeChatBotMaySwitchAgent(chatBot, ownerWorktreeId)
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
     fence: controller.fence,
     stagedTargetSelection: hostExecution.stagedTargetSelection,
+    turnRunning: controller.turnId !== null,
+    bot: switchBot,
+    allowProviderSwitch: botMaySwitchAgent,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,
     queuedCards: submits.queuedMessages.cards

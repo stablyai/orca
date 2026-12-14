@@ -11,6 +11,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.avatar.upload',
   'bots.chat.open',
   'bots.chat.reset',
+  'bots.chat.setAgent',
   'bots.chatTree',
   'bots.chats',
   'bots.chats.own',

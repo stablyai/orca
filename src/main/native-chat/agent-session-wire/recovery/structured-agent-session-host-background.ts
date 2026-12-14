@@ -15,6 +15,7 @@ import { structuredAgentSessionChildHasOpenWork } from '../termination/structure
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { createBotUsageLimitFallbackRunner } from '../../../bots/bot-usage-limit-fallback'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
 export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
 
@@ -32,7 +33,8 @@ export type UsageLimitDeliveryHooks = {
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Parameters<typeof usageLimitContinueHostCalls>[0],
+  host: Parameters<typeof usageLimitContinueHostCalls>[0] &
+    Pick<StructuredAgentSessionHost, 'switchChatProvider'>,
   {
     conversationDelivery,
     clientDelivery: delivery,
@@ -71,6 +73,7 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
+    botFallback: createBotUsageLimitFallbackRunner(context, host, delivery),
     liveAgentCount: () => {
       let count = 0
       for (const [id, session] of context.sessions) {

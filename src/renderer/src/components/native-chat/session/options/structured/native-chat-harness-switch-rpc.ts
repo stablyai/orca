@@ -105,3 +105,29 @@ export function sendableTargetSelection(
     ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {})
   }
 }
+
+/** The pick fields of the switch control: what the composer shows and what each send carries. */
+export function harnessSwitchPickFields(args: {
+  activeAgent: string
+  current: NativeChatComposerTargetSelection | undefined
+  sendReleased: boolean
+}): {
+  pendingSwitch: NativeChatComposerPickedSwitch | null
+  targetSelection?: StructuredAgentSessionTargetSelection
+  pickedTargetSelection?: StructuredAgentSessionTargetSelection
+  targetModelLabel?: string
+} {
+  const { activeAgent, current, sendReleased } = args
+  return {
+    pendingSwitch: current ? pickedSwitchSummary(current) : null,
+    ...(sendReleased
+      ? { targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent } }
+      : {}),
+    ...(current
+      ? {
+          pickedTargetSelection: sendableTargetSelection(current),
+          targetModelLabel: current.modelLabel
+        }
+      : {})
+  }
+}

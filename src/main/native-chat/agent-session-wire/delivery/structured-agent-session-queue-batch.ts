@@ -15,7 +15,7 @@ import { journalRowReceiptResult } from '../operations/structured-agent-session-
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 
 function invalid(message: string) {
   return {
@@ -47,10 +47,9 @@ export function sendAllQueuedStructuredAgentMessages(
       if (!context.sessions.get(ctx.sessionId)?.child && (await keptAgentPending(ctx.sessionId))) {
         return invalid('Wait for the agent to finish before sending the queue.')
       }
-      const picksApply =
-        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const record = context.deps.store.getRecord(ctx.sessionId)
+      const picksApply = isProviderSwitchAllowedForRecord(context.deps, record)
       if (picksApply && batch.messageIds.length > 0) {
-        const record = context.deps.store.getRecord(ctx.sessionId)
         const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
         if (
           first &&
