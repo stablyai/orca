@@ -46,6 +46,7 @@ import {
   readClaudeSettingsAutoDisabled,
   readClaudeSettingsBypassDisabled
 } from '../permissions/claude-full-access-refusal'
+import { claudeOwnSettingsStartInAuto } from '../permissions/claude-own-starting-mode'
 import type {
   ClaudeAuthDiagnostic,
   ClaudeStructuredSessionEvent
@@ -291,6 +292,8 @@ async function settleClaudeStartupSettings(
       readClaudeSettingsAutoDisabled(settings)
     )
     syncClaudeExternalAuth(session, initialized, settings)
+    // A send that stopped waiting for this read keeps Claude's start for the process.
+    session.ownStartsInAuto ??= claudeOwnSettingsStartInAuto(session, settings)
   }
   if (!input.isCurrent() || token.pending || session.settingsObservation !== token) {
     return
