@@ -1,7 +1,6 @@
 import type { ContextBridge, IpcRenderer } from 'electron'
 import {
   isStreamedBrowserClipboardTextWithinLimit,
-  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_MAX_BYTES
@@ -133,7 +132,7 @@ function installClipboardWriteCapture(
 
 export function installStreamedBrowserClipboard(
   contextBridge: Pick<ContextBridge, 'executeInMainWorld'>,
-  ipcRenderer: Pick<IpcRenderer, 'on' | 'invoke' | 'send'>
+  ipcRenderer: Pick<IpcRenderer, 'on' | 'invoke'>
 ): void {
   // Deferred until main arms this frame so unstreamed documents never cross into the main world.
   let enabled = false
@@ -187,21 +186,15 @@ export function installStreamedBrowserClipboard(
       args: [isEligible, captureText, probeCapture, STREAMED_BROWSER_CLIPBOARD_MAX_BYTES]
     })
   }
-  ipcRenderer.on(
-    STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
-    (_e, next: unknown, ackId?: unknown) => {
-      enabled = next === true
-      if (enabled && !installed && window.isSecureContext) {
-        installed = true
-        try {
-          installBridge()
-        } catch {
-          // Best-effort: a locked-down or tearing-down page still acks so input never stalls.
-        }
-      }
-      if (typeof ackId === 'number') {
-        ipcRenderer.send(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, ackId)
+  ipcRenderer.on(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, (_e, next: unknown) => {
+    enabled = next === true
+    if (enabled && !installed && window.isSecureContext) {
+      installed = true
+      try {
+        installBridge()
+      } catch {
+        // Best-effort: ignore locked-down or tearing-down documents.
       }
     }
-  )
+  })
 }

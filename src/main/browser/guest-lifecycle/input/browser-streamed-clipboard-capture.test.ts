@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
+import type { IpcMainInvokeEvent, WebContents, WebFrameMain } from 'electron'
 import {
   addBrowserClipboardViewer,
   beginStreamedBrowserClipboardCapture,
@@ -11,7 +11,7 @@ import {
 } from './browser-streamed-clipboard-capture'
 import { runWithViewerClipboardCapture } from './browser-streamed-clipboard-rpc'
 import {
-  handleStreamedBrowserClipboardAckIpc,
+  setBrowserClipboardFrameResolver,
   setBrowserClipboardServerPageCheck,
   shouldEnableStreamedBrowserClipboardOnFrameQuery
 } from './browser-streamed-clipboard-arming'
@@ -142,22 +142,33 @@ describe('streamed browser clipboard capture boundaries', () => {
     g.emit('destroyed')
   })
 
-  it('binds arm acks to sender frame, bounds stalled frames once, skips unviewed desktop tabs, and disarms on last-viewer detach', async () => {
-    const makeFrame = (url: string) => {
+  it('arms without waiting for frame replies, re-arms after main and subframe navigation, and disarms on last-viewer detach', async () => {
+    const makeFrame = (initialUrl: string) => {
       const sent: unknown[][] = []
+      let url = initialUrl
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies WebFrameMain fields read by clipboard arming.
       const frame = {
-        url,
+        get url() {
+          return url
+        },
         isDestroyed: () => false,
         send: (_channel: string, ...args: unknown[]) => sent.push(args)
       } as unknown as WebFrameMain
-      return { frame, sent }
+      return {
+        frame,
+        sent,
+        setUrl: (next: string) => {
+          url = next
+        }
+      }
     }
     const desktopA = makeFrame('https://example.com')
     const desktopB = makeFrame('https://example.com/sub')
-    const desktopMain = Object.assign(desktopA.frame, {
-      framesInSubtree: [desktopA.frame, desktopB.frame]
-    })
+    const desktopC = makeFrame('https://example.com/late-sub')
+    const declinedSub = makeFrame('')
+    const insecure = makeFrame('http://insecure.example/ad')
+    const subtree = [desktopA.frame, desktopB.frame, insecure.frame]
+    const desktopMain = Object.assign(desktopA.frame, { framesInSubtree: subtree })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies id, isDestroyed, mainFrame, and EventEmitter methods.
     const guest = Object.assign(new EventEmitter(), {
       id: 1004,
@@ -165,7 +176,9 @@ describe('streamed browser clipboard capture boundaries', () => {
       mainFrame: desktopMain
     }) as unknown as WebContents & EventEmitter
     const serverPages = new Set<number>()
+    const framesById = new Map<string, WebFrameMain>([['2:7', declinedSub.frame]])
     setBrowserClipboardServerPageCheck((id) => serverPages.has(id))
+    setBrowserClipboardFrameResolver((pid, rid) => framesById.get(`${pid}:${rid}`) ?? null)
     try {
       shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopA.frame)
       shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopB.frame)
@@ -174,36 +187,50 @@ describe('streamed browser clipboard capture boundaries', () => {
       await runWithViewerClipboardCapture(guest, true, async () => ({}))
       expect([desktopA.sent, desktopB.sent]).toEqual([[], []])
 
-      const sendAck = (sender: { id: number }, senderFrame: WebFrameMain, ackId: unknown): void => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies sender and senderFrame for ack verification.
-        const event = { sender, senderFrame } as unknown as IpcMainEvent
-        handleStreamedBrowserClipboardAckIpc(event, ackId)
-      }
-      // Ack must match both guest and exact senderFrame; a stalled frame only waits once per document.
+      // First capture input arms eligible frames without waiting on frame replies or timers.
       const stop = addBrowserClipboardViewer(guest.id, { pairedDeviceId: 'v1', write: () => {} })
       vi.useFakeTimers()
       try {
-        let done = false
-        const firstRun = runWithViewerClipboardCapture(guest, true, async () => ({
-          ok: true
-        })).then(() => {
-          done = true
+        let dispatched = false
+        await runWithViewerClipboardCapture(guest, true, async () => {
+          dispatched = true
+          return { ok: true }
         })
-        const ackA = desktopA.sent[0]?.[1]
-        // Spoofed guest and spoofed sibling frame must be ignored.
-        sendAck({ id: 9999 }, desktopA.frame, ackA)
-        sendAck(guest, desktopB.frame, ackA)
-        // Real frame A ack resolves A; stalled frame B resolves at the timeout.
-        sendAck(guest, desktopA.frame, ackA)
-        await Promise.resolve()
-        expect(done).toBe(false)
-        await vi.advanceTimersByTimeAsync(150)
-        await firstRun
-        expect(done).toBe(true)
+        expect(dispatched).toBe(true)
+        expect([desktopA.sent, desktopB.sent, insecure.sent]).toEqual([[[true]], [[true]], []])
 
-        // Subsequent capture does not re-stall or re-send to already-sent frames.
+        // Subsequent input does not re-send to already-armed frames.
         await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
         expect([desktopA.sent.length, desktopB.sent.length]).toEqual([1, 1])
+
+        // New frames loaded while armed enable via frame query.
+        subtree.push(desktopC.frame)
+        expect(shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopC.frame)).toBe(
+          true
+        )
+
+        // Subframe declined on load-time query (empty URL) arms on did-frame-navigate commit.
+        expect(shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, declinedSub.frame)).toBe(
+          false
+        )
+        declinedSub.setUrl('https://example.com/committed')
+        subtree.push(declinedSub.frame)
+        guest.emit(
+          'did-frame-navigate',
+          {},
+          'https://example.com/committed',
+          200,
+          'OK',
+          false,
+          2,
+          7
+        )
+        expect(declinedSub.sent).toEqual([[true]])
+
+        // Main-frame navigation re-arms mainFrame on next input.
+        guest.emit('did-navigate')
+        await runWithViewerClipboardCapture(guest, true, async () => ({ ok: true }))
+        expect([desktopA.sent, desktopB.sent]).toEqual([[[true], [true]], [[true]]])
       } finally {
         vi.useRealTimers()
       }
@@ -213,8 +240,11 @@ describe('streamed browser clipboard capture boundaries', () => {
       stop()
       expect(desktopA.sent.at(-1)).toEqual([false])
       expect(desktopB.sent.at(-1)).toEqual([false])
+      expect(desktopC.sent.at(-1)).toEqual([false])
+      expect(declinedSub.sent.at(-1)).toEqual([false])
       expect(shouldEnableStreamedBrowserClipboardOnFrameQuery(guest.id, desktopA.frame)).toBe(false)
     } finally {
+      setBrowserClipboardFrameResolver(null)
       setBrowserClipboardServerPageCheck(null)
       guest.emit('destroyed')
     }
