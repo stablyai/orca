@@ -6,13 +6,19 @@ import { narrowGroupMailBatch } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { importRemoteOwnedItem } from '../runtime/orchestration/db/remote-owned/remote-owned-import'
+import { adoptRemoteAttempt } from '../runtime/orchestration/db/remote-owned/remote-placements'
+import {
+  openRemoteRunLink,
+  remoteServerPin
+} from '../runtime/orchestration/db/remote-owned/remote-run-links'
 
 const SESSION = 'bot-group-member-scout'
 const itemMail = (id: string) => ({ id, thread_id: null, from_handle: BOT_ITEM_MAIL_SENDER })
 
 /** A room whose member Scout has item mail `queued` on a saved line, its turn not yet run. */
-function room(queued: string) {
-  const store = new BotGroupStore(new SyncDatabase(':memory:'))
+function room(queued: string, db?: OrchestrationDb) {
+  const store = new BotGroupStore(db ?? new SyncDatabase(':memory:'))
   const group: BotGroup = {
     id: 'room-1',
     name: 'Release',
@@ -48,8 +54,8 @@ function room(queued: string) {
       ...group,
       members: [{ ...group.members[0]!, stoppedThroughSequence: line.sequence }]
     })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: item mail's narrowing reads only the room store.
-  const groups = { store } as unknown as BotGroupRuntime
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowing reads only the room store and orchestration database.
+  const groups = { store, runtime: { getOrchestrationDb: () => db } } as unknown as BotGroupRuntime
   return { groups, stop }
 }
 
@@ -71,6 +77,110 @@ describe("a room's Stop and item mail", () => {
       messages: [],
       ended: ['msg_1']
     })
+  })
+
+  it('admits a paired follow-up report to the request that started the worker', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { groups } = room('items', db)
+      const run = db.createRun({
+        objective: 'work',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null
+      })
+      const server = {
+        environmentId: 'env_server',
+        name: 'Server',
+        peerFingerprint: 'fp_server',
+        homePeerFingerprint: 'fp_home',
+        pairingRevision: 1
+      }
+      const link = openRemoteRunLink(db, run.id, server)
+      const first = 'ctx_remote000001'
+      const followUp = 'ctx_followup00001'
+      const taskId = 'task_followup0001'
+      adoptRemoteAttempt(db, link, { taskId: 'task_0123456789ab', dispatchId: first })
+      groups.store.bindWorker(first, 'op-1')
+      const envelope = { v: 1, homeRunId: run.id, peerRunId: 'run_peer' }
+      importRemoteOwnedItem(db, remoteServerPin(server), {
+        conversationId: link.conversation_id,
+        sequence: 1,
+        messageId: 'state-1',
+        kind: 'worker_state',
+        payload: JSON.stringify({
+          ...envelope,
+          id: 'state-1',
+          dispatch: {
+            id: followUp,
+            taskId,
+            followUpOf: first,
+            status: 'dispatched',
+            workerState: 'ready',
+            lastFailure: null,
+            agent: null
+          },
+          task: { status: 'dispatched', result: null },
+          correctedUnobservedPrompt: false,
+          removed: null
+        })
+      })
+      importRemoteOwnedItem(db, remoteServerPin(server), {
+        conversationId: link.conversation_id,
+        sequence: 2,
+        messageId: 'done-1',
+        kind: 'worker_mail',
+        payload: JSON.stringify({
+          ...envelope,
+          id: 'done-1',
+          dispatchId: followUp,
+          taskId,
+          message: {
+            from: 'term_remote',
+            type: 'worker_done',
+            subject: 'Finished follow-up',
+            body: 'Done.',
+            payload: null,
+            priority: 'normal',
+            threadId: null
+          }
+        })
+      })
+      const mail = db.getMessageById('done-1')!
+      expect(narrowGroupMailBatch(groups, SESSION, [mail]).messages.map(({ id }) => id)).toEqual([
+        'done-1'
+      ])
+
+      // Another link cannot claim the request by naming this link's Dispatch.
+      const other = { ...server, environmentId: 'env_other', peerFingerprint: 'fp_other' }
+      const otherLink = openRemoteRunLink(db, run.id, other)
+      const stranger = 'ctx_stranger00001'
+      importRemoteOwnedItem(db, remoteServerPin(other), {
+        conversationId: otherLink.conversation_id,
+        sequence: 1,
+        messageId: 'state-2',
+        kind: 'worker_state',
+        payload: JSON.stringify({
+          ...envelope,
+          peerRunId: 'run_other',
+          id: 'state-2',
+          dispatch: {
+            id: stranger,
+            taskId: 'task_stranger0001',
+            followUpOf: first,
+            status: 'dispatched',
+            workerState: 'ready',
+            lastFailure: null,
+            agent: null
+          },
+          task: { status: 'dispatched', result: null },
+          correctedUnobservedPrompt: false,
+          removed: null
+        })
+      })
+      expect(groups.store.workerOperation(stranger)).toBeNull()
+    } finally {
+      db.close()
+    }
   })
 
   it('still delivers item mail that arrives after the Stop', () => {
