@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../store/index'
 import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import {
   selectClientHostedBrowserRow,
@@ -9,6 +8,7 @@ import {
 } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { closeClientHostedBrowserRow } from '../../../runtime/browser/closing/client-hosted-browser-row-close'
 import ClientHostedBrowserTab from './ClientHostedBrowserTab'
+import { appStoreActions } from '@/store/actions'
 
 /** Append paired-client pages outside persisted tab ordering so they cannot acquire drag/pin/group ownership. */
 export default function ClientHostedBrowserTabRows({
@@ -24,7 +24,7 @@ export default function ClientHostedBrowserTabRows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const activeRowId = useActiveClientHostedBrowserRowId({ worktreeId, groupId, groupActiveTabId })
-  const focusGroup = useAppStore((state) => state.focusGroup)
+  const focusGroup = appStoreActions.focusGroup
 
   const activate = useCallback(
     (browserPageId: string) => {

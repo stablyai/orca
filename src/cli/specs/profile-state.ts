@@ -25,6 +25,7 @@ export const PROFILE_STATE_COMMAND_SPECS: CommandSpec[] = [
       'latest-json',
       'profile-id'
     ],
+    booleanFlags: ['repair'],
     notes: [
       '--profile-id selects another profile without changing the active profile. Prepare each profile before installing a JSON-only build.',
       'Orca must be stopped. Recovery validates the selected artifact and archives the current database family, JSON, and retained recovery artifacts before replacing state.',

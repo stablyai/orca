@@ -81,7 +81,7 @@ export function BotPreviewPip({
       {onEdge ? (
         <CircleDashed aria-hidden className="size-2.5 text-agent-working" />
       ) : (
-        <AgentWorkingSpinner className="size-2.5" />
+        <AgentWorkingSpinner size={10} />
       )}
     </span>
   )

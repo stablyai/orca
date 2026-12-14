@@ -69,14 +69,6 @@ export function shortenedAgentJournalItem(
   return body === null ? null : { ...item, body, shortened: true }
 }
 
-function wireItem(item: AgentJournalRenderItem): HistoryItemForm {
-  const body = wireBody(item.body)
-  const sent = body === item.body ? item : { ...item, body, shortened: true as const }
-  const bytes = jsonBytes(sent)
-  const fitted = shortenedAgentJournalItem(sent, CLIENT_ITEM_MAX_BYTES, bytes) ?? sent
-  return { item: fitted, bytes: fitted === sent ? bytes : jsonBytes(fitted) }
-}
-
 // Revision objects are immutable, so readers/subscribers may reuse wire forms.
 const sentForms = new WeakMap<AgentJournalRenderItem, HistoryItemForm>()
 
@@ -90,14 +82,31 @@ export function rememberAgentJournalItemWireForm(
   return form
 }
 
-export function agentJournalItemForWire(item: AgentJournalRenderItem): HistoryItemForm {
-  let sent = sentForms.get(item)
-  if (sent === undefined) {
-    sent = wireItem(item)
-    sentForms.set(item, sent)
-    sentForms.set(sent.item, sent)
+/** Keep JSON only for the caller persisting the wire form. */
+export function agentJournalItemForWireWithJson(item: AgentJournalRenderItem): {
+  form: HistoryItemForm
+  json?: string
+} {
+  const cached = sentForms.get(item)
+  if (cached) {
+    return { form: cached }
   }
-  return sent
+  const body = wireBody(item.body)
+  const sent = body === item.body ? item : { ...item, body, shortened: true as const }
+  let json = JSON.stringify(sent)
+  let bytes = Buffer.byteLength(json, 'utf8')
+  const fitted = shortenedAgentJournalItem(sent, CLIENT_ITEM_MAX_BYTES, bytes) ?? sent
+  if (fitted !== sent) {
+    json = JSON.stringify(fitted)
+    bytes = Buffer.byteLength(json, 'utf8')
+  }
+  const form = rememberAgentJournalItemWireForm(fitted, bytes)
+  sentForms.set(item, form)
+  return { form, json }
+}
+
+export function agentJournalItemForWire(item: AgentJournalRenderItem): HistoryItemForm {
+  return sentForms.get(item) ?? agentJournalItemForWireWithJson(item).form
 }
 
 export const CLIENT_HISTORY_READER: HistoryReader = {

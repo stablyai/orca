@@ -1,4 +1,4 @@
-import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
+import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -13,18 +13,69 @@ import {
   type PersistedUnifiedTabSessionData,
   type UnifiedTabSessionCache
 } from './workspace-session-unified-tabs'
-import type { TitleChangeScope } from './session-write-tab-changes'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { collectTeammateViewTabIds } from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
+import type { SessionFieldChangeScope } from './session-write-tab-changes'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  collectTeammateViewTabIds,
+  isTeammateViewVisitKey
+} from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
+import { withoutSecondaryDiscardedPatchFields } from './secondary-window-session-patch'
+import {
+  ACTIVE_BROWSER_TAB_KEYED_FIELD,
+  ACTIVE_FILE_ID_KEYED_FIELD,
+  ACTIVE_GROUP_KEYED_FIELD,
+  ACTIVE_TAB_TYPE_KEYED_FIELD,
+  DEFAULT_TABS_APPLIED_KEYED_FIELD,
+  GLOBAL_KEYED_SESSION_FIELDS,
+  LAST_VISITED_KEYED_FIELD,
+  TERMINAL_LAYOUTS_KEYED_FIELD
+} from './workspace-session-keyed-scopes'
+import { buildKeyedTerminalLayoutEntries } from './main-owned-terminal-layout-keyed'
+import {
+  assignKeyedGlobalField,
+  directWorktreeRecordOf,
+  hasEditOpenFile,
+  isBrowserWorkspaceStaged,
+  isSafeGlobalFocusState
+} from './workspace-session-keyed-globals'
+
+export type WorkspaceSessionKeyedWrite = {
+  fields?: WorkspaceSessionPatch
+  entries?: WorkspaceSessionFieldEntries
+  removals?: Record<string, string[]>
+}
 
 export function buildWorkspaceSessionKeyedWrite(
   snapshot: WorkspaceSessionSnapshot,
-  scopes: ReadonlyMap<SessionRelevantField, TitleChangeScope>,
+  scopes: ReadonlyMap<SessionRelevantField, SessionFieldChangeScope>,
   unifiedTabSessionCache: UnifiedTabSessionCache
-): WorkspaceSessionFieldEntries | null {
-  const entries: Partial<Pick<WorkspaceSessionState, 'tabsByWorktree'>> &
-    PersistedUnifiedTabSessionData = {}
+): WorkspaceSessionKeyedWrite | null {
+  let globalFields: WorkspaceSessionPatch | undefined
+  const entries: WorkspaceSessionFieldEntries = {}
+  const removals: Record<string, string[]> = {}
+  let unifiedWorktrees: Set<string> | null = null
+  let activeTypeWorktrees: Set<string> | null = null
+  let sanitizedTabs: WorkspaceSessionState['tabsByWorktree'] | undefined
+
+  const recordSet = (field: string, key: string, value: unknown): void => {
+    ;(entries[field] ??= {})[key] = value
+  }
+  const recordRemove = (field: string, key: string): void => {
+    ;(removals[field] ??= []).push(key)
+  }
+
   for (const [field, scope] of scopes) {
+    if (scope === 'global') {
+      if (!GLOBAL_KEYED_SESSION_FIELDS.has(field)) {
+        return null
+      }
+      globalFields ??= {}
+      assignKeyedGlobalField(snapshot, field, globalFields)
+      continue
+    }
     if (field === TERMINAL_TITLE_SCOPE) {
       const sanitized: WorkspaceSessionState['tabsByWorktree'] = {}
       for (const worktreeId of scope) {
@@ -34,16 +85,124 @@ export function buildWorkspaceSessionKeyedWrite(
         }
         sanitized[worktreeId] = sanitizeTabs(tabs)
       }
+      sanitizedTabs = sanitized
       entries[field] = sanitized
       continue
     }
-    const unified = buildPersistedUnifiedTabSessionEntries(snapshot, scope, unifiedTabSessionCache)
+    if (field === TERMINAL_LAYOUTS_KEYED_FIELD) {
+      const builtLayouts = buildKeyedTerminalLayoutEntries(snapshot, scope)
+      if (!builtLayouts) {
+        return null
+      }
+      entries[field] = builtLayouts
+      continue
+    }
+    if (field === UNIFIED_TITLE_SCOPE || field === ACTIVE_GROUP_KEYED_FIELD) {
+      unifiedWorktrees ??= new Set()
+      scope.forEach((wt) => unifiedWorktrees!.add(wt))
+      continue
+    }
+    if (field === ACTIVE_FILE_ID_KEYED_FIELD) {
+      activeTypeWorktrees ??= new Set()
+      for (const wt of scope) {
+        activeTypeWorktrees.add(wt)
+        const fileId = snapshot.activeFileIdByWorktree[wt]
+        if (fileId && hasEditOpenFile(snapshot.openFiles, wt, fileId)) {
+          recordSet(field, wt, fileId)
+        } else {
+          recordRemove(field, wt)
+        }
+      }
+      continue
+    }
+    if (field === ACTIVE_TAB_TYPE_KEYED_FIELD) {
+      activeTypeWorktrees ??= new Set()
+      scope.forEach((wt) => activeTypeWorktrees!.add(wt))
+      continue
+    }
+    const source = directWorktreeRecordOf(snapshot, field)
+    if (!source) {
+      return null
+    }
+    if (
+      (field === LAST_VISITED_KEYED_FIELD || field === DEFAULT_TABS_APPLIED_KEYED_FIELD) &&
+      Object.keys(source).length === 0
+    ) {
+      return null
+    }
+    for (const key of scope) {
+      if (field === LAST_VISITED_KEYED_FIELD && isTeammateViewVisitKey(key)) {
+        return null
+      }
+      if (!Object.hasOwn(source, key)) {
+        recordRemove(field, key)
+      } else if (
+        field === ACTIVE_BROWSER_TAB_KEYED_FIELD &&
+        typeof source[key] === 'string' &&
+        isBrowserWorkspaceStaged(snapshot, source[key])
+      ) {
+        recordSet(field, key, null)
+      } else {
+        recordSet(field, key, source[key])
+      }
+    }
+  }
+
+  if (activeTypeWorktrees) {
+    for (const wt of activeTypeWorktrees) {
+      if (!Object.hasOwn(snapshot.activeTabTypeByWorktree, wt)) {
+        recordRemove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
+        continue
+      }
+      const tabType = snapshot.activeTabTypeByWorktree[wt]!
+      if (
+        tabType === 'editor' &&
+        !hasEditOpenFile(snapshot.openFiles, wt, snapshot.activeFileIdByWorktree[wt])
+      ) {
+        recordRemove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
+      } else {
+        recordSet(ACTIVE_TAB_TYPE_KEYED_FIELD, wt, tabType)
+      }
+    }
+  }
+
+  let unifiedData: PersistedUnifiedTabSessionData | undefined
+  if (unifiedWorktrees) {
+    const unified = buildPersistedUnifiedTabSessionEntries(
+      snapshot,
+      unifiedWorktrees,
+      unifiedTabSessionCache
+    )
     if (!unified) {
       return null
     }
+    unifiedData = unified
     Object.assign(entries, unified)
   }
-  return collectTeammateViewTabIds(entries).size === 0 ? entries : null
+
+  if (globalFields) {
+    if (!isSafeGlobalFocusState(snapshot, globalFields)) {
+      return null
+    }
+
+    globalFields = withoutSecondaryDiscardedPatchFields(globalFields)
+  }
+
+  const teammateCheck: WorkspaceSessionPatch = { ...unifiedData }
+  if (sanitizedTabs) {
+    Reflect.set(teammateCheck, TERMINAL_TITLE_SCOPE, sanitizedTabs)
+  }
+  if (entries[TERMINAL_LAYOUTS_KEYED_FIELD]) {
+    Reflect.set(teammateCheck, TERMINAL_LAYOUTS_KEYED_FIELD, entries[TERMINAL_LAYOUTS_KEYED_FIELD])
+  }
+  if (collectTeammateViewTabIds(teammateCheck).size > 0) {
+    return null
+  }
+  return {
+    ...(globalFields && Object.keys(globalFields).length > 0 ? { fields: globalFields } : {}),
+    ...(Object.keys(entries).length > 0 ? { entries } : {}),
+    ...(Object.keys(removals).length > 0 ? { removals } : {})
+  }
 }
 
 function sameFilePlacements(

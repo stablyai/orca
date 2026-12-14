@@ -29,6 +29,7 @@ import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-sche
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
+import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
@@ -70,6 +71,7 @@ export class BotItemsHost {
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
+  private readonly waitingCheckBacks: BotItemWaitingCheckBacks
   private mailAgain = false
 
   constructor(private readonly deps: BotItemsHostDeps) {
@@ -94,6 +96,13 @@ export class BotItemsHost {
       },
       root: deps.chatRoot,
       changed: (items) => this.notifyChanged(items)
+    })
+    this.waitingCheckBacks = new BotItemWaitingCheckBacks({
+      bots: deps.bots,
+      automations: deps.automations,
+      existingStore: () => this.existingStore(),
+      changed: (items) => this.changed(items),
+      sendOwedMail: () => this.sendOwedMail()
     })
   }
 
@@ -139,13 +148,16 @@ export class BotItemsHost {
   /** Once the runtime has its bot hooks: an existing items file sends what a crash left owed and
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
-    void this.recover().catch(warn)
+    void this.existingStore()
+      .then((store) => store && this.sendOwedMail())
+      .catch(warn)
   }
 
-  private async recover(): Promise<void> {
-    if (await this.existingStore()) {
-      await this.sendOwedMail()
-    }
+  /** Releases a deleted bot's open items, active holds, owed mail, and PR watches. */
+  async forgetBot(botId: string): Promise<void> {
+    await this.existingStore(false)
+      .then((store) => store?.forgetBot(botId))
+      .catch(warn)
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -161,6 +173,7 @@ export class BotItemsHost {
   dispose(): void {
     this.itemWrites.closed()
     this.usageLimitWaits.stop()
+    this.waitingCheckBacks.reset()
     this.stores.clear()
   }
 
@@ -219,6 +232,7 @@ export class BotItemsHost {
     this.notifyChanged(items)
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
+      this.waitingCheckBacks.noteChanged()
     }
   }
 
@@ -245,6 +259,11 @@ export class BotItemsHost {
   /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends. */
   usageLimitTick(now: number): void {
     this.usageLimitWaits.tick(now)
+  }
+
+  /** The scheduler's minute: note-only Waiting items past 3 days check back once (at most every 15 min). */
+  waitingCheckBackTick(now: number): Promise<void> {
+    return this.waitingCheckBacks.tick(now)
   }
 
   /** Mail every change still owed. One pass at a time; a call during one makes it run again,

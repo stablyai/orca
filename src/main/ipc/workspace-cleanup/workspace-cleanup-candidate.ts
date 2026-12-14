@@ -122,7 +122,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     connectionId: repo.connectionId ?? null,
     executionHostId: getWorktreeExecutionHostId(worktree, repo),
     displayName: worktree.displayName ?? '',
-    branch: shortWorkspaceCleanupBranchName(worktree.branch),
+    branch: shortWorkspaceCleanupBranchName(gitEvidence.branch ?? worktree.branch),
     path: worktree.path,
     reasons,
     blockers: uniqueWorkspaceCleanupBlockers(blockers),

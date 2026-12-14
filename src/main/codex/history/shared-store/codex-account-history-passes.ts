@@ -96,43 +96,45 @@ export class CodexAccountHistoryPasses {
 
   private loadImports(): Promise<CodexHistoryImportRunner> {
     if (!this.importsPromise) {
-      const pending = import('../import/codex-history-import-runner').then(
-        ({ CodexHistoryImportRunner }) =>
-          new CodexHistoryImportRunner({
-            indexPendingDir: INDEX_PENDING_DIR,
-            // Only publishing pauses the index heal: a frozen import folder must not hold it.
-            publish: (job) =>
-              this.requests.enqueue('host', async () => {
-                this.activePasses += 1
-                this.startedPasses += 1
-                try {
-                  return await job()
-                } finally {
-                  this.activePasses -= 1
-                }
-              }),
-            waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
-            requestIndexHeal: () =>
-              requestHostCodexIndexHeal(
-                INDEX_PENDING_DIR(),
-                getSystemCodexHomePath(),
-                this.passProgress
-              ),
-            imported: () => {
-              requestHostCodexIndexHeal(
-                INDEX_PENDING_DIR(),
-                getSystemCodexHomePath(),
-                this.passProgress
-              )
-            }
-          })
-      )
-      this.importsPromise = pending.catch((error) => {
-        if (this.importsPromise === pending) {
-          this.importsPromise = null
-        }
-        throw error
-      })
+      const pending = import('../import/codex-history-import-runner')
+        .then(
+          ({ CodexHistoryImportRunner }) =>
+            new CodexHistoryImportRunner({
+              indexPendingDir: INDEX_PENDING_DIR,
+              // Only publishing pauses the index heal: a frozen import folder must not hold it.
+              publish: (job) =>
+                this.requests.enqueue('host', async () => {
+                  this.activePasses += 1
+                  this.startedPasses += 1
+                  try {
+                    return await job()
+                  } finally {
+                    this.activePasses -= 1
+                  }
+                }),
+              waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
+              requestIndexHeal: () =>
+                requestHostCodexIndexHeal(
+                  INDEX_PENDING_DIR(),
+                  getSystemCodexHomePath(),
+                  this.passProgress
+                ),
+              imported: () => {
+                requestHostCodexIndexHeal(
+                  INDEX_PENDING_DIR(),
+                  getSystemCodexHomePath(),
+                  this.passProgress
+                )
+              }
+            })
+        )
+        .catch((error) => {
+          if (this.importsPromise === pending) {
+            this.importsPromise = null
+          }
+          throw error
+        })
+      this.importsPromise = pending
     }
     return this.importsPromise
   }
@@ -230,6 +232,11 @@ export class CodexAccountHistoryPasses {
     getSettings: () => CodexHistoryImportSettings,
     options: { settingChanged?: boolean } = {}
   ): Promise<void> {
+    // Let settings changes clear staging caches even if the source was just removed.
+    const coldStart = !this.importsPromise && !options.settingChanged
+    if (coldStart && !getSettings().codexSessionSourceHome?.host) {
+      return
+    }
     const imports = await this.loadImports()
     return imports.importHistory(getSettings, options)
   }

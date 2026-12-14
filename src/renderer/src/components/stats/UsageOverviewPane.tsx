@@ -8,10 +8,12 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
+import { formatTokens } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RECENT_DAY_COUNT = 42
 
@@ -54,19 +56,19 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStore((state) => state.museUsageScanState)
   const museSummary = useAppStore((state) => state.museUsageSummary)
   const museDaily = useAppStore((state) => state.museUsageDaily)
-  const observeClaudeUsage = useAppStore((state) => state.observeClaudeUsage)
-  const observeCodexUsage = useAppStore((state) => state.observeCodexUsage)
-  const observeOpenCodeUsage = useAppStore((state) => state.observeOpenCodeUsage)
-  const observeMuseUsage = useAppStore((state) => state.observeMuseUsage)
-  const refreshClaudeUsage = useAppStore((state) => state.refreshClaudeUsage)
-  const refreshCodexUsage = useAppStore((state) => state.refreshCodexUsage)
-  const refreshOpenCodeUsage = useAppStore((state) => state.refreshOpenCodeUsage)
-  const refreshMuseUsage = useAppStore((state) => state.refreshMuseUsage)
-  const enableClaudeUsage = useAppStore((state) => state.enableClaudeUsage)
-  const enableCodexUsage = useAppStore((state) => state.enableCodexUsage)
-  const enableOpenCodeUsage = useAppStore((state) => state.enableOpenCodeUsage)
-  const enableMuseUsage = useAppStore((state) => state.enableMuseUsage)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeClaudeUsage = appStoreActions.observeClaudeUsage
+  const observeCodexUsage = appStoreActions.observeCodexUsage
+  const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const observeMuseUsage = appStoreActions.observeMuseUsage
+  const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
+  const refreshCodexUsage = appStoreActions.refreshCodexUsage
+  const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const refreshMuseUsage = appStoreActions.refreshMuseUsage
+  const enableClaudeUsage = appStoreActions.enableClaudeUsage
+  const enableCodexUsage = appStoreActions.enableCodexUsage
+  const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
+  const enableMuseUsage = appStoreActions.enableMuseUsage
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
@@ -269,7 +271,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.3887b94ce5', 'Total tokens')}
-                value={formatUsageTokens(overview.totalTokens, intlLocale)}
+                value={formatTokens(overview.totalTokens, intlLocale)}
                 icon={<Sparkles className="size-4" />}
               />
               <StatCard
@@ -297,7 +299,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                 )}
               </div>
             ) : overview.hasAnyData ? (
-              <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+              <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
                 <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
                 <TokenMixBar overview={overview} />
               </div>
@@ -306,7 +308,7 @@ export function UsageOverviewPane(): React.JSX.Element {
         ) : null}
       </section>
 
-      <section className="space-y-3">
+      <section className="@container space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h4 className="text-sm font-semibold text-foreground">
@@ -331,7 +333,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             })}
           </Badge>
         </div>
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-3 @min-[580px]:grid-cols-2">
           {overview.providers.map((provider) => (
             <ProviderUsageRow
               key={provider.id}
