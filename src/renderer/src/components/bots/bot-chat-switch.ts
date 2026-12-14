@@ -7,7 +7,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { openBotHomeTab, readBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   useNativeChatHarnessSwitch,
   type NativeChatHarnessSwitchControl
@@ -63,12 +63,16 @@ export function useBotChatHarnessSwitch(
 } {
   const control = useNativeChatHarnessSwitch(args)
   const { sessionId } = args
+  const remote = args.target.kind !== 'local'
   // The chat's own host: another host's bot can share its home id.
   const bot = useBotForWorkspace(ownerWorktreeId ?? null, getRuntimeTargetHostId(args.target))
   const confirmHomeSwitch = useConfirmBotHomeAgentSwitch()
   // A teammate's chats never change the bot's default, so they neither ask nor note it.
+  // Only the bot's own workspace: a view of a teammate's workspace holds their chats.
   const ownersBot =
-    bot !== null && !bot.shareViewer && !(ownerWorktreeId && isPersonWorkspaceKey(ownerWorktreeId))
+    bot !== null &&
+    !bot.shareViewer &&
+    ownerWorktreeId === folderWorkspaceKey(bot.folderWorkspaceId)
   const place = !ownersBot ? null : bot.chatSessionId === sessionId ? 'home' : 'other'
   const botId = bot?.id
   const hostId = bot?.hostId
@@ -98,7 +102,7 @@ export function useBotChatHarnessSwitch(
           return switchTo(agent, options, modelLabel)
         }
         if (place === 'home') {
-          return (await confirmHomeSwitch(botName, agent, modelLabel))
+          return (await confirmHomeSwitch(botName, agent, modelLabel, remote))
             ? switchTo(agent, options, modelLabel)
             : false
         }
@@ -110,6 +114,6 @@ export function useBotChatHarnessSwitch(
         return saved
       }
     }
-  }, [control, place, botId, hostId, botName, defaultAgent, confirmHomeSwitch])
+  }, [control, place, botId, hostId, botName, defaultAgent, remote, confirmHomeSwitch])
   return { harnessSwitch, switchScope }
 }

@@ -45,7 +45,12 @@ export function NativeChatHarnessSwitchedRow({
   )
   const thisChatOnly = botScope ? t('bots.chatAgentSwitch.thisChatOnly', 'This chat only') : null
   const badges = (
-    <span data-native-chat-harness-switched="true" className="inline-flex items-center gap-1.5">
+    <span
+      data-native-chat-harness-switched="true"
+      // Focusable when it has a tooltip, so keyboard users can read it too.
+      tabIndex={botScope ? 0 : undefined}
+      className="inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
       <HarnessBadge agent={look.fromAgent} />
       <ArrowRight aria-hidden="true" className="size-3 shrink-0 opacity-60" />
       <HarnessBadge agent={look.toAgent} strong />

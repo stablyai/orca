@@ -34421,7 +34421,8 @@
       "kept": "This conversation, memory, skills, tools and items",
       "others": "Other chats and Slack threads keep their agent",
       "title": "Switch {{name}} to {{agent}}?",
-      "action": "Switch to {{agent}}"
+      "action": "Switch to {{agent}}",
+      "continuesOnRemote": "This Home Chat continues on {model}, using its computer’s {{agent}} account"
     },
     "chatAgentSwitch": {
       "toast": "Switched this chat to {{agent}} — {{name}}’s default is still {{defaultAgent}}.",

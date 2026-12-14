@@ -4,6 +4,7 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { DialogDescription } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStore } from '@/store'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -42,17 +43,28 @@ function Section({
 
 function SwitchDetails({
   agent,
-  modelLabel
+  modelLabel,
+  remote
 }: {
   agent: string
   modelLabel: string | undefined
+  remote: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const label = structuredAgentLabel(agent)
-  const [before, after] = translate(
-    'bots.homeAgentSwitch.continuesOn',
-    'This Home Chat continues on {model}, using this computer’s {{agent}} account',
-    { agent: label }
-  ).split(MODEL_SLOT)
+  // A paired computer's chat runs on that computer's account, not this one's.
+  const continuesOn = remote
+    ? t(
+        'bots.homeAgentSwitch.continuesOnRemote',
+        'This Home Chat continues on {model}, using its computer’s {{agent}} account',
+        { agent: label }
+      )
+    : t(
+        'bots.homeAgentSwitch.continuesOn',
+        'This Home Chat continues on {model}, using this computer’s {{agent}} account',
+        { agent: label }
+      )
+  const [before, after] = continuesOn.split(MODEL_SLOT)
   const model = (
     <span className="inline-flex items-center gap-1 align-[-2px] font-medium">
       {isTuiAgent(agent) ? <AgentVariantIcon agent={agent} size={13} /> : null}
@@ -62,31 +74,25 @@ function SwitchDetails({
   return (
     <DialogDescription asChild>
       <div className="flex flex-col gap-3">
-        <Section label={translate('bots.homeAgentSwitch.changes', 'Changes')}>
+        <Section label={t('bots.homeAgentSwitch.changes', 'Changes')}>
           <li>
             {before}
             {model}
             {after}
           </li>
           <li>
-            {translate(
+            {t(
               'bots.homeAgentSwitch.default',
               'Becomes the bot’s default for automations, new Slack threads, Look around, Memory upkeep and new side chats'
             )}
           </li>
         </Section>
-        <Section label={translate('bots.homeAgentSwitch.staysSame', 'Stays the same')}>
+        <Section label={t('bots.homeAgentSwitch.staysSame', 'Stays the same')}>
           <li>
-            {translate(
-              'bots.homeAgentSwitch.kept',
-              'This conversation, memory, skills, tools and items'
-            )}
+            {t('bots.homeAgentSwitch.kept', 'This conversation, memory, skills, tools and items')}
           </li>
           <li>
-            {translate(
-              'bots.homeAgentSwitch.others',
-              'Other chats and Slack threads keep their agent'
-            )}
+            {t('bots.homeAgentSwitch.others', 'Other chats and Slack threads keep their agent')}
           </li>
         </Section>
       </div>
@@ -98,11 +104,12 @@ function SwitchDetails({
 export function useConfirmBotHomeAgentSwitch(): (
   botName: string,
   agent: string,
-  modelLabel?: string
+  modelLabel?: string,
+  remote?: boolean
 ) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    async (botName, agent, modelLabel) => {
+    async (botName, agent, modelLabel, remote = false) => {
       if (useAppStore.getState().settings?.skipBotAgentSwitchConfirm) {
         return true
       }
@@ -113,7 +120,7 @@ export function useConfirmBotHomeAgentSwitch(): (
           name: botName,
           agent: label
         }),
-        details: <SwitchDetails agent={agent} modelLabel={modelLabel} />,
+        details: <SwitchDetails agent={agent} modelLabel={modelLabel} remote={remote} />,
         confirmLabel: translate('bots.homeAgentSwitch.action', 'Switch to {{agent}}', {
           agent: label
         }),
