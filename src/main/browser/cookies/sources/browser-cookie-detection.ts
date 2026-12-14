@@ -30,7 +30,7 @@ export async function detectFirefox(options?: {
   const requireCookies = options?.requireCookies !== false
   const eligible: { profile: FirefoxProfileFolder; cookiesPath: string | null }[] = []
 
-  // Probe in bounded batches so non-profile folders never enter the picker and slow/remote paths stay bounded.
+  // Keep only folders with Firefox cookies or history, probing in bounded batches.
   for (let offset = 0; offset < folders.length; offset += FIREFOX_PROBE_BATCH_SIZE) {
     const batch = folders.slice(offset, offset + FIREFOX_PROBE_BATCH_SIZE)
     const checks = await Promise.all(
