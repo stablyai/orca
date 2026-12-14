@@ -16,12 +16,13 @@ import {
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { defaultTerminalFontWeight } from '../../../../../../shared/terminal/appearance/terminal-platform-defaults'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { getTerminalAdvancedTypographySearchEntries } from './terminal-typography-search'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalAdvancedTypographyControlsProps = {
   settings: GlobalSettings
@@ -41,7 +42,7 @@ export function TerminalAdvancedTypographyControls({
       <SearchableSetting
         title={t('auto.components.settings.TerminalAppearanceSection.bb4ac88514', 'Font weight')}
         description={searchEntries[0]?.description}
-        keywords={searchEntries[0]?.keywords ?? ['terminal', 'typography', 'weight']}
+        keywords={searchEntries[0]?.keywords}
       >
         <NumberField
           label={t('auto.components.settings.TerminalAppearanceSection.bb4ac88514', 'Font weight')}
@@ -67,7 +68,15 @@ export function TerminalAdvancedTypographyControls({
           'auto.components.settings.TerminalAdvancedTypographyControls.0e0d1ee15a',
           'Adjust independently from Font Weight. Some fonts map several values to one face, so lower Font Weight or choose another font if bold looks unchanged.'
         )}
-        keywords={['terminal', 'typography', 'weight', 'bold']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            { key: 'auto.components.settings.terminal.search.103cdb862f', fallback: 'typography' },
+            { key: 'auto.components.settings.terminal.search.20ce287cc6', fallback: 'weight' },
+            { key: 'components.settings.terminal.search.bold', fallback: 'bold' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t(
@@ -90,9 +99,7 @@ export function TerminalAdvancedTypographyControls({
       <SearchableSetting
         title={t('auto.components.settings.TerminalAppearanceSection.d9c0df9673', 'Line height')}
         description={searchEntries[1]?.description}
-        keywords={
-          searchEntries[1]?.keywords ?? ['terminal', 'typography', 'line height', 'spacing']
-        }
+        keywords={searchEntries[1]?.keywords}
       >
         <NumberField
           label={t('auto.components.settings.TerminalAppearanceSection.d9c0df9673', 'Line height')}
@@ -110,20 +117,7 @@ export function TerminalAdvancedTypographyControls({
       <SearchableSetting
         title={t('auto.components.settings.TerminalAppearanceSection.e4cccb139e', 'Font ligatures')}
         description={searchEntries[2]?.description}
-        keywords={
-          searchEntries[2]?.keywords ?? [
-            'terminal',
-            'typography',
-            'ligatures',
-            'ligature',
-            'fira code',
-            'jetbrains mono',
-            'cascadia code',
-            'iosevka',
-            'calt',
-            'font features'
-          ]
-        }
+        keywords={searchEntries[2]?.keywords}
       >
         <SettingsRow
           label={t(

@@ -131,7 +131,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
         return 0
       }
       const panes = deps.listPanes()
-      const processes = await deps.sweep()
+      const processes = panes.length === 0 ? [] : await deps.sweep()
       if (generation !== this.openCodeBinderGeneration) {
         return 0
       }

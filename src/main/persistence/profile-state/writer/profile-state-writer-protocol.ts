@@ -1,5 +1,8 @@
 import type { ProfileStateDomainReplacement } from '../../loading-store/profile-writing/profile-state-authority'
+import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
+import { isProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import { isRecord } from '../documents/profile-state-document-validation'
+import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 
 export type ProfileStateWriterInitialization = {
   databasePath: string
@@ -10,18 +13,30 @@ export type ProfileStateWriterInitialization = {
 export type ProfileStateWriterCommand =
   | { command: 'write-state'; payload: Uint8Array }
   | {
-      command: 'write-complete' | 'write-domains'
+      command: 'write-complete'
       replacements: readonly ProfileStateDomainReplacement[]
+      /** Patched domains are kept, not deleted as omitted; validated when applied. */
+      patches?: readonly ProfileStateDomainPatch[]
+      /** Automation runs kept and updated by run id instead of replacing the whole history. */
+      runPatch?: ProfileStateAutomationRunsPatch
+    }
+  | {
+      command: 'write-domains'
+      replacements: readonly ProfileStateDomainReplacement[]
+      /** Validated by the writer when it applies them. */
+      patches?: readonly ProfileStateDomainPatch[]
     }
   | {
       command: 'write-automation'
       replacements: readonly ProfileStateDomainReplacement[]
-      runPayloads: readonly string[]
+      runPayloads?: readonly string[]
+      runPatch?: ProfileStateAutomationRunsPatch
+      /** Validated by the writer when it applies them. */
+      patches?: readonly ProfileStateDomainPatch[]
     }
   | { command: 'assert-revision' }
-  /** Only a graceful shutdown refreshes the downgrade copy; maintenance and quarantine must not write. */
-  | { command: 'close'; refreshLegacyDocuments?: boolean }
-  | { command: 'export-json' | 'export-latest'; targetPath: string }
+  /** Only a graceful shutdown compacts legacy auto_vacuum=NONE databases; maintenance and quarantine must not write. */
+  | { command: 'close'; compactOnClose?: boolean }
 
 export type ProfileStateWriterRequest = ProfileStateWriterCommand & { id: number }
 export type ProfileStateWriterFailureOutcome = 'known-failure' | 'indeterminate'
@@ -36,7 +51,7 @@ export type ProfileStateWriterErrorData = {
   cause?: { code?: string; errcode?: number; message: string }
 }
 export type ProfileStateWriterResponse =
-  | { id: number; ok: true; revision: number; exportedRevision?: number | null }
+  | { id: number; ok: true; revision: number }
   | { id: number; ok: false; error: ProfileStateWriterErrorData }
 
 export function isProfileStateRevision(value: unknown): value is number {
@@ -75,23 +90,33 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
     case 'assert-revision':
       return true
     case 'close':
-      return (
-        value.refreshLegacyDocuments === undefined ||
-        typeof value.refreshLegacyDocuments === 'boolean'
-      )
-    case 'export-json':
-    case 'export-latest':
-      return typeof value.targetPath === 'string' && value.targetPath.length > 0
+      return value.compactOnClose === undefined || typeof value.compactOnClose === 'boolean'
     case 'write-complete':
-    case 'write-domains':
-      return Array.isArray(value.replacements) && value.replacements.every(isReplacement)
-    case 'write-automation':
       return (
         Array.isArray(value.replacements) &&
         value.replacements.every(isReplacement) &&
+        (value.patches === undefined || Array.isArray(value.patches)) &&
+        (value.runPatch === undefined || isProfileStateAutomationRunsPatch(value.runPatch))
+      )
+    case 'write-domains':
+      return (
+        Array.isArray(value.replacements) &&
+        value.replacements.every(isReplacement) &&
+        (value.patches === undefined || Array.isArray(value.patches))
+      )
+    case 'write-automation': {
+      const hasPayloads =
         Array.isArray(value.runPayloads) &&
         value.runPayloads.every((payload: unknown) => typeof payload === 'string')
+      const hasPatch = isProfileStateAutomationRunsPatch(value.runPatch)
+      return (
+        Array.isArray(value.replacements) &&
+        value.replacements.every(isReplacement) &&
+        ((hasPayloads && value.runPatch === undefined) ||
+          (hasPatch && value.runPayloads === undefined)) &&
+        (value.patches === undefined || Array.isArray(value.patches))
       )
+    }
     default:
       return false
   }
@@ -124,9 +149,6 @@ export function isProfileStateWriterResponse(value: unknown): value is ProfileSt
     return false
   }
   return value.ok === true
-    ? isProfileStateRevision(value.revision) &&
-        (value.exportedRevision === undefined ||
-          value.exportedRevision === null ||
-          isProfileStateRevision(value.exportedRevision))
+    ? isProfileStateRevision(value.revision)
     : value.ok === false && isErrorData(value.error)
 }

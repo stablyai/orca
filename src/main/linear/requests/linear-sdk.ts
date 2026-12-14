@@ -1,27 +1,71 @@
-import type { LinearClient, LinearClientOptions, LinearError } from '@linear/sdk'
-import { createRequire } from 'node:module'
+import {
+  AuthenticationLinearError,
+  LinearClient,
+  LinearError,
+  parseLinearError,
+  type LinearClientOptions,
+  type LinearTeamHandle
+} from './linear-graphql-client'
 import { recoverLinearQuery } from './linear-request-recovery'
 
-// Keep a structural loader type without import-type expressions or eager SDK initialization.
-export type LinearSdkModule = {
-  LinearClient: new (options: LinearClientOptions) => LinearClient
-  AuthenticationLinearError: new (...args: never[]) => Error
-  LinearError: new (...args: never[]) => LinearError
+export {
+  AuthenticationLinearError,
+  LinearClient,
+  LinearError,
+  parseLinearError,
+  type LinearClientOptions,
+  type LinearTeamHandle
 }
 
-// Lazy synchronous loading keeps SDK parsing off startup; a separate module lets tests mock createRequire access.
-const requireFromMain = createRequire(__filename)
-let cached: LinearSdkModule | null = null
+export type LinearSdkModule = {
+  LinearClient: typeof LinearClient
+  AuthenticationLinearError: typeof AuthenticationLinearError
+  parseLinearError: typeof parseLinearError
+  LinearError: typeof LinearError
+}
+
+const LINEAR_SDK_MODULE: LinearSdkModule = {
+  LinearClient,
+  AuthenticationLinearError,
+  parseLinearError,
+  LinearError
+}
 
 export function loadLinearSdk(): LinearSdkModule {
-  // SAFETY: the pinned SDK exports the constructors described by its own declarations.
-  cached ??= requireFromMain('@linear/sdk') as LinearSdkModule
-  return cached
+  return LINEAR_SDK_MODULE
 }
 
-export function createLinearClient(options: LinearClientOptions): LinearClient {
-  const client = new (loadLinearSdk().LinearClient)(options)
+// reauthorize: a login whose token Linear refused gets one new Authorization value, or null.
+export type LinearClientCreateOptions = LinearClientOptions & {
+  reauthorize?: () => Promise<string | null>
+}
+
+function isAuthFailure(error: unknown): boolean {
+  return parseLinearError(error) instanceof AuthenticationLinearError
+}
+
+export function createLinearClient({
+  reauthorize,
+  ...options
+}: LinearClientCreateOptions): LinearClient {
+  const client = new LinearClient(options)
   const requestOptions = client.options
+  // A token that expired (say, while the Mac slept) is refreshed and the call tried once more.
+  const withLogin = <T>(run: () => Promise<T>) =>
+    reauthorize
+      ? async (): Promise<T> => {
+          try {
+            return await run()
+          } catch (error) {
+            const authorization = isAuthFailure(error) ? await reauthorize() : null
+            if (authorization === null) {
+              throw error
+            }
+            client.client.setHeader('Authorization', authorization)
+            return await run()
+          }
+        }
+      : run
   const request = client.client.request.bind(client.client)
   const rawRequest = client.client.rawRequest.bind(client.client)
   client.client.request = <Data, Variables extends Record<string, unknown>>(
@@ -31,7 +75,7 @@ export function createLinearClient(options: LinearClientOptions): LinearClient {
   ): Promise<Data> =>
     recoverLinearQuery(
       query,
-      () => request<Data, Variables>(query, variables, headers),
+      withLogin(() => request<Data, Variables>(query, variables, headers)),
       requestOptions
     )
   client.client.rawRequest = <Data, Variables extends Record<string, unknown>>(
@@ -41,7 +85,7 @@ export function createLinearClient(options: LinearClientOptions): LinearClient {
   ) =>
     recoverLinearQuery(
       query,
-      () => rawRequest<Data, Variables>(query, variables, headers),
+      withLogin(() => rawRequest<Data, Variables>(query, variables, headers)),
       requestOptions
     )
   return client

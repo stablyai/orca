@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react'
-import type { ContextualTourId } from '../../../../shared/contextual-tours'
+import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import {
   hasFeatureInteraction,
   type FeatureInteractionState
-} from '../../../../shared/feature-interactions'
+} from '../../../../shared/feature-education/interactions/feature-interactions'
 import { useAppStore } from '@/store'
 import {
   isContextualTourSessionConsumed,
   isContextualTourStartBlockedByProgress
 } from '@/store/slices/ui/ui-slice-tour-actions'
+import { appStoreActions } from '@/store/actions'
 
 const TOUR_SOURCES = {
   'workspace-board': 'workspace_board_visible',
@@ -68,9 +69,9 @@ export function useContextualTour(
     featureInteractionPersisted,
     wasFeaturePreviouslyInteracted
   } = options
-  const requestContextualTour = useAppStore((s) => s.requestContextualTour)
-  const suppressContextualTour = useAppStore((s) => s.suppressContextualTour)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const requestContextualTour = appStoreActions.requestContextualTour
+  const suppressContextualTour = appStoreActions.suppressContextualTour
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const activeModal = useAppStore((s) => s.activeModal)
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)

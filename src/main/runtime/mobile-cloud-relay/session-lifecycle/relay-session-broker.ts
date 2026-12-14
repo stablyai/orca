@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { PairingRelay } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type * as RelayCredentials from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '../../../../shared/relay-host-close-reason'
+import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
 import type { DeviceCredentialInstallAuthorization } from '../control-channel/relay-control-requests'
 import {
   deriveRelayHostId,
@@ -16,9 +16,11 @@ import {
   type RelayAssignment
 } from '../director/relay-http-client'
 import { relayIdentityKey } from '../authentication/relay-auth-identity'
+import type { RelayControlRecovery } from '../authentication/relay-coordinated-broker'
 import { RelayOriginPool } from '../origin-lifecycle/relay-origin-pool'
 import { RelayRegionRefresh } from '../region-selection/relay-region-refresh'
 import { relayRenewalDelayMs } from './relay-renewal-jitter'
+import { RelayRenewalOrigin, renewRelayAuthorization } from './relay-renewal-origin'
 import { RelayWallClockTimer } from './relay-wall-clock-timer'
 
 export class RelaySessionBroker {
@@ -28,6 +30,7 @@ export class RelaySessionBroker {
   private readonly regionRefresh: RelayRegionRefresh | null
   private authorization: RelayAuthorization | null = null
   private readonly refreshTimer: RelayWallClockTimer
+  private readonly renewalOrigin = new RelayRenewalOrigin()
   private closed = false
 
   private constructor(options: RelaySessionBrokerOptions) {
@@ -99,6 +102,10 @@ export class RelaySessionBroker {
     return !this.closed && this.originPool.isRecovering()
   }
 
+  get controlRecovery(): RelayControlRecovery | null {
+    return this.closed ? null : this.originPool
+  }
+
   get endpoint(): RelayCredentials.MobileRelayEndpoint | null {
     const assignment = this.originPool.activeAssignment
     if (!assignment) {
@@ -114,19 +121,11 @@ export class RelaySessionBroker {
     }
   }
 
-  createInvite(relayDeviceId: string) {
-    const control = this.originPool.activeControl
-    if (!control) {
-      return Promise.reject(new Error('relay_control_not_active'))
-    }
-    return control.createInvite(relayDeviceId)
-  }
-
   async createPairingRelay(relayDeviceId: string): Promise<PairingRelay> {
     const assignment = this.originPool.activeAssignment
     const control = this.originPool.activeControl
     if (!assignment || !control) {
-      throw new Error('relay_control_not_active')
+      throw new Error(`relay_${this.originPool.controlFailure ?? 'control_not_active'}`)
     }
     const invite = await control.createInvite(relayDeviceId)
     this.assertCurrent()
@@ -267,25 +266,23 @@ export class RelaySessionBroker {
   }
 
   private async refreshAuthorization(): Promise<void> {
+    // Retries after an unanswered attempt alternate with the director's authOrigin (front door).
+    const authOrigin = this.originPool.activeAssignment?.authOrigin
     try {
-      const refresh = await this.options.refreshAccessToken()
+      const via = this.renewalOrigin.next(authOrigin)
+      const result = await renewRelayAuthorization(this.options, via)
       this.assertCurrent()
-      if (refresh.accessToken === null) {
-        this.closeNow(refresh.hostCloseReason)
+      if (result.kind === 'refused') {
+        this.closeNow(result.hostCloseReason)
         return
       }
-      const authorization = await exchangeRelayAuthorization({
-        endpoint: this.options.authConfig.relayTokenEndpoint,
-        accessToken: refresh.accessToken,
-        keypair: this.options.keypair,
-        fetch: this.options.fetch
-      })
-      this.assertCurrent()
-      this.originPool.refreshAuthorization(authorization.relayToken)
-      this.authorization = authorization
+      this.renewalOrigin.succeeded()
+      this.originPool.refreshAuthorization(result.authorization.relayToken)
+      this.authorization = result.authorization
       this.regionRefresh?.checkDeadline()
       this.scheduleRefresh()
-    } catch {
+    } catch (error) {
+      this.renewalOrigin.failed(error, authOrigin)
       const expiry = this.authorization?.expiresAt ?? 0
       const now = (this.options.now ?? Date.now)()
       if (!this.closed && this.options.isCurrent() && now <= expiry + 60_000) {

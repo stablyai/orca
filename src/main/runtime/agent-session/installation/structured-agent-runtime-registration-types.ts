@@ -1,6 +1,7 @@
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/agent-session-account-home'
-import type { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { AgentCliMinimumVersionPolicy } from '../../../agent-launch/preflight/agent-cli-minimum-version'
 import type { StructuredAgentCliConversations } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type {
   StructuredAgentSessionAdapter,
@@ -10,10 +11,10 @@ import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-
 import type { AcpHostBackendSettings } from '../../../acp/launch/acp-launch-contract'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { JournalHostDatabase } from '../../../native-chat/agent-session-journal/database/journal-host-database'
+import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { AgentModelCatalogDiscovery } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import type { createStructuredAgentSessionDispatchFollowUps } from '../structured-agent-session-dispatch-followups'
+import type { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/structured-agent-session-dispatch-followups'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import type {
@@ -25,7 +26,7 @@ import type {
 export type StructuredAgentAdapterContext = {
   deps: StructuredAgentSessionRuntimeDeps
   store: AgentSessionRecordStore
-  journalDatabase: JournalHostDatabase
+  journalDatabase: JournalSqlDatabase
   environment: ReturnType<typeof createStructuredAgentEnvironmentResolvers>
   /** Hands the host an exit or other lifecycle event the agent observed. */
   deliverLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
@@ -38,6 +39,8 @@ export type StructuredAgentRuntimeAdapter = StructuredAgentSessionAdapter & {
   closeAll: () => Promise<void>
   /** Resolves once exits the agent observed have been published; absent when it publishes at once. */
   drainObservedExits?: () => Promise<void>
+  /** Resolves once background persistence writes launched during close/exit have settled. */
+  drainPendingWrites?: () => Promise<void>
 }
 
 /** Which account home a chat of an agent pins, asked on the host that runs it. */
@@ -46,8 +49,9 @@ export type StructuredAgentAccountHomeRequest = {
   /** Where the chat runs; null for a read with no workspace (the model catalog). */
   location: AgentSessionExecutionLocation | null
   /** A `read` has no side effects: it syncs no home, starts no bridge, clears no selection.
-   *  `identity` is a read that names the selected account before its folder exists. */
-  purpose: 'launch' | 'read' | 'identity'
+   *  `identity` is a read that names the selected account before its folder exists. `catalog`
+   *  is a read of the account a new chat would launch on, so its models match that chat's. */
+  purpose: 'launch' | 'read' | 'identity' | 'catalog'
   /** The launch's workspace directory on this host; a read has none. */
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
@@ -60,18 +64,15 @@ export type StructuredAgentAccountHomeServices = {
   /** Codex's home for a launch, prepared for it; and the same answer with no side effects. */
   prepareCodexLaunchHome: StructuredCodexAccountHomeDeps['resolveLaunchHome']
   readCodexLaunchHome: StructuredCodexAccountHomeDeps['resolveLaunchHome']
-  workspaceTrustSettings: () => Parameters<typeof applyStructuredCodexWorkspaceTrust>[0]['settings']
-  /** The launching repo's pre-trust decision; undefined outside a repo or before one is made. */
-  workspaceTrustRepoDecision: (
-    location: AgentSessionExecutionLocation | null
-  ) => Parameters<typeof applyStructuredCodexWorkspaceTrust>[0]['repoDecision']
   /** Orca's data folder on this host, where an agent's chats may keep an account of their own. */
   stateDirectory: string
   /** The environment a chat start of `agent` on this host would launch from. */
   hostLaunchEnvironment: (agent: string) => Promise<Record<string, string>>
+  /** The Arguments a chat start of `agent` on this host would launch with. */
+  launchArgs: (agent: string) => readonly string[]
   /** This host's saved settings, read per launch. */
   hostSettings: () => AcpHostBackendSettings
-}
+} & StructuredChatWorkspaceTrust
 
 /** What a catalog probe is built from: the same runtime resolvers its sessions launch through. */
 export type StructuredAgentModelCatalogDeps = Pick<
@@ -101,9 +102,13 @@ export type StructuredAgentLaunchCheck = {
   resolveLaunch: (
     env: Record<string, string>,
     commandSettings: StructuredAgentCommandSettings
-  ) => { command: string; prefixArgs: string[]; env: Record<string, string> }
-  /** The ascending releases that binary's `--version` must reach; see `agentCliMinimumVersion`. */
-  minimumVersions: readonly string[]
+  ) =>
+    | Promise<{ command: string; prefixArgs: string[]; env: Record<string, string> }>
+    | { command: string; prefixArgs: string[]; env: Record<string, string> }
+  /** The release floors or family selector for this binary; see `agentCliMinimumVersion`. */
+  minimumVersions: AgentCliMinimumVersionPolicy
+  /** Arguments before `--version`. */
+  versionArgs?: readonly string[]
 }
 
 export type StructuredAgentChatProgram = {
@@ -116,6 +121,8 @@ export type StructuredAgentChatProgram = {
     env: Record<string, string>,
     settings: AcpHostBackendSettings
   ) => Promise<boolean>
+  /** Whether no release Orca can install runs here, so chats start only on `hostAlternative`. */
+  onlyHostAlternative?: () => boolean
 }
 
 export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
@@ -130,6 +137,12 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   launchCheck?: StructuredAgentLaunchCheck
   /** How the host health snapshot finds this agent's chat program; absent answers unknown. */
   chatProgram?: StructuredAgentChatProgram
+  /** What keeps a new chat on `accountHome` from running Orca commands as itself, as a reason, or
+   *  null; absent when every chat's tools carry the chat's own identity. */
+  chatToolIdentityGap?: (
+    accountHome: AgentSessionAccountHome,
+    agentVersion: string | undefined
+  ) => Promise<string | null>
   /** The account a chat of this agent pins; see `StructuredAgentAccountHomeRequest`. */
   resolveAccountHome: (
     request: StructuredAgentAccountHomeRequest,
@@ -138,6 +151,9 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   /** Whether a start of an existing chat launches under the account `resolveAccountHome` picks now
    *  rather than the one its record pins; absent keeps the record's. */
   launchFollowsSelection?: () => boolean
+  /** A chat with no conversation yet follows the selection: its launch, model list and sign-in
+   *  verdict use the account `resolveAccountHome` picks now. */
+  followsSelectionBeforeFirstTurn?: true
 }
 
 export type StructuredAgentRuntimeRegistration = StructuredAgentRuntimeMetadata & {

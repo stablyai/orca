@@ -9,17 +9,30 @@ import {
   estimateRenderRowSize,
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
+  type ActiveStickyIndexes,
   getVirtualRowIndex,
   WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP
 } from './virtual-rows'
 import { getRenderRowKey } from '../listing/render-row'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
-import { WORKTREE_SIDEBAR_REVEAL_TOP_INSET } from '../navigation/worktree-sidebar-reveal'
-import type { ProgrammaticScrollMarks } from '@/hooks/programmatic-scroll-marks'
+import { getWorktreeSidebarRevealTopInset } from '../navigation/worktree-sidebar-reveal'
+import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { createSidebarSmoothReveal } from './sidebar-smooth-reveal'
 
 export type WorktreeListVirtualizer = ReturnType<typeof useWorktreeListVirtualizer>
+
+// Read the render window inside the TanStack adapter. The instance itself mutates in place.
+export function useSidebarRowsVirtualizer<TItemElement extends Element>(
+  options: Parameters<typeof useVirtualizer<HTMLDivElement, TItemElement>>[0]
+) {
+  const virtualizer = useVirtualizer(options)
+  return {
+    virtualizer,
+    totalSize: virtualizer.getTotalSize(),
+    virtualRows: virtualizer.getVirtualItems()
+  }
+}
 
 // Guard virtual row identity so recycled DOM nodes cannot overwrite another slot’s measured height.
 export function useWorktreeListVirtualizer(args: {
@@ -32,8 +45,15 @@ export function useWorktreeListVirtualizer(args: {
 }) {
   const { renderRows, firstHeaderIndex, scrollRef, scrollOffsetRef } = args
   const stickyHeaderIndexes = useMemo(() => getStickyHeaderIndexes(renderRows), [renderRows])
-  const activeStickyHeaderIndexRef = useRef<number | null>(null)
-  const activeStickyHostIndexRef = useRef<number | null>(null)
+  const hasHostHeaders = stickyHeaderIndexes.some(
+    (index) => renderRows[index]?.type === 'host-header'
+  )
+  const activeStickyRef = useRef<ActiveStickyIndexes>({
+    hostIndex: null,
+    groupIndex: null,
+    hostPush: null,
+    groupPush: null
+  })
   const stickyRangeStartIndexRef = useRef(0)
 
   const getVirtualItemKey = useCallback(
@@ -81,7 +101,7 @@ export function useWorktreeListVirtualizer(args: {
             renderRows,
             index ?? -1,
             firstHeaderIndex,
-            activeStickyHeaderIndexRef.current
+            activeStickyRef.current.groupIndex
           )
         )
       }
@@ -94,11 +114,16 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
+          activeStickyRef.current.groupIndex
         )
       }
       const row = index === null ? undefined : renderRows[index]
       if (row?.type === 'item' || row?.type === 'folder-workspace') {
+        const box = entry?.borderBoxSize?.[0]
+        // Why: Math.round in TanStack's default measureElement rounds fractional card heights down, overlapping rows.
+        if (box) {
+          return Math.ceil(box.blockSize)
+        }
         return measureVirtualElementSize(element, entry, instance)
       }
       // Why: TanStack returns the cached slot size for entry-less measures, so the gap must be added to the DOM box or it compounds on every remeasure.
@@ -113,7 +138,7 @@ export function useWorktreeListVirtualizer(args: {
     () => createSidebarSmoothReveal({ marks: args.programmaticScrollMarks, onRetired }),
     [args.programmaticScrollMarks, onRetired]
   )
-  const virtualizer = useVirtualizer({
+  const { virtualizer } = useSidebarRowsVirtualizer<HTMLDivElement>({
     count: renderRows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => {
@@ -123,7 +148,7 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
+          activeStickyRef.current.groupIndex
         ) +
         (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
           ? frame.before + frame.closing + frame.after
@@ -146,7 +171,7 @@ export function useWorktreeListVirtualizer(args: {
     overscan: 10,
     gap: WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP,
     // Why: the sticky group header lives inside the virtual list, so scroll math needs the same top inset as the DOM reveal.
-    scrollPaddingStart: WORKTREE_SIDEBAR_REVEAL_TOP_INSET,
+    scrollPaddingStart: getWorktreeSidebarRevealTopInset(hasHostHeaders),
     // Why: seed scrollOffset from the ref (not 0) so the first getVirtualItems() after remount picks the right rows.
     initialOffset: () => scrollOffsetRef.current,
     scrollToFn: smoothReveal.scrollTo,
@@ -162,8 +187,7 @@ export function useWorktreeListVirtualizer(args: {
     restoreSignal: args.projection.restoreSignal,
     isCurrentVirtualRowElement,
     stickyHeaderIndexes,
-    activeStickyHeaderIndexRef,
-    activeStickyHostIndexRef,
+    activeStickyRef,
     stickyRangeStartIndexRef
   }
 }

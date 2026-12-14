@@ -1,22 +1,57 @@
 import { describe, expect, it } from 'vitest'
-import { PluginFrameLogDedupe } from './plugin-frame-log-dedupe'
+import type { PluginLogLine } from './plugin-log-follower'
+import {
+  DEFAULT_MAX_FRAME_LOG_DEDUPE_ENTRIES,
+  PluginFrameLogDedupe
+} from './plugin-frame-log-dedupe'
 
-const line = (ts: number, text: string, level = 'warn') => ({ ts, level, line: text })
-const KEY_WARNING = '[frame] Each child in a list should have a unique "key"'
+const frameLine = (id: string, ts: number): PluginLogLine => ({
+  ts,
+  level: 'warn',
+  line: `[frame] ${id}`
+})
 
 describe('PluginFrameLogDedupe', () => {
-  it('prints a repeated panel line once per reload with its count, then the later copies', () => {
+  it('bounds retained keys under unique frame log churn', () => {
     const dedupe = new PluginFrameLogDedupe()
-    expect(
-      dedupe.take([line(1, KEY_WARNING), line(2, 'worker tick', 'info'), line(3, KEY_WARNING)])
-    ).toEqual([{ ...line(1, KEY_WARNING), count: 2 }, line(2, 'worker tick', 'info')])
-    // Worker lines are never folded; the panel line already printed this reload is only counted.
-    expect(
-      dedupe.take([line(4, KEY_WARNING), line(5, 'worker tick', 'info'), line(6, KEY_WARNING)])
-    ).toEqual([line(5, 'worker tick', 'info')])
-    expect(dedupe.flush()).toEqual([{ ...line(6, KEY_WARNING), count: 2, repeat: true }])
-    // A new reload prints it again.
-    expect(dedupe.take([line(7, KEY_WARNING)])).toEqual([line(7, KEY_WARNING)])
+
+    for (let batchStart = 0; batchStart < 5000; batchStart += 100) {
+      const batch = Array.from({ length: 100 }, (_, offset) =>
+        frameLine(`unique-${batchStart + offset}`, batchStart + offset)
+      )
+      const emitted = dedupe.take(batch)
+      expect(emitted).toHaveLength(100)
+      expect(dedupe.size).toBeLessThanOrEqual(DEFAULT_MAX_FRAME_LOG_DEDUPE_ENTRIES)
+    }
+
+    expect(dedupe.size).toBe(DEFAULT_MAX_FRAME_LOG_DEDUPE_ENTRIES)
     expect(dedupe.flush()).toEqual([])
+    expect(dedupe.size).toBe(0)
+  })
+
+  it('preserves duplicate summaries across LRU eviction and active key refreshes', () => {
+    const dedupe = new PluginFrameLogDedupe(2)
+
+    expect(dedupe.take([frameLine('alpha', 1), frameLine('beta', 2)])).toEqual([
+      frameLine('alpha', 1),
+      frameLine('beta', 2)
+    ])
+
+    // Both keys repeat; alpha is touched last so beta becomes least-recently-used.
+    expect(
+      dedupe.take([frameLine('beta', 3), frameLine('alpha', 4), frameLine('alpha', 5)])
+    ).toEqual([])
+
+    // Adding gamma evicts beta and emits beta's pending repeat summary without losing it.
+    expect(dedupe.take([frameLine('gamma', 6)])).toEqual([
+      frameLine('gamma', 6),
+      { ...frameLine('beta', 3), count: 1, repeat: true }
+    ])
+    expect(dedupe.size).toBe(2)
+
+    // Alpha stayed hot and still accumulates repeats until flush.
+    expect(dedupe.take([frameLine('alpha', 7)])).toEqual([])
+    expect(dedupe.flush()).toEqual([{ ...frameLine('alpha', 7), count: 3, repeat: true }])
+    expect(dedupe.size).toBe(0)
   })
 })

@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { readRouteSnapshot } from '../../mobile-web-app/mobile-web-app-route-snapshot.mjs'
 import { MOBILE_WEB_APP_DEPENDENCY_PATH } from '../../mobile-web-app/mobile-web-app-bundle-dependencies.mjs'
 import { existsSync, realpathSync } from 'node:fs'
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import {
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
+  contentAssetName,
   hashedAsset,
   readDesktopVersion,
   readProtocolWindow,
@@ -24,7 +25,25 @@ import {
   routePathnameFromKey
 } from '../../mobile-web-app/mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
+import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
 import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
+import { packageBuildPlugin } from './one-package-build-plugin.mjs'
+import {
+  catalogKeyFilter,
+  localeCatalogScopePlugin,
+  pageCatalogKeyEvidence,
+  readLocaleCatalogs
+} from './mobile-web-locale-catalog-scope.mjs'
+import {
+  reactCompilerShim,
+  mobileReactCompilerPlugin
+} from './mobile-web-react-compiler-plugin.mjs'
+import {
+  MOBILE_WEB_APP_NATIVE_PARITY_STYLE,
+  MOBILE_WEB_APP_ROOT_RESET,
+  readMobileWebScrollbarStyle
+} from './mobile-web-app-page-styles.mjs'
+import { PAGE_GLOBALS_BANNER, bannerOnlyWhereScriptsRunFirst } from './page-globals-banner.mjs'
 import {
   ROUTE_ENTRY_NAMESPACE,
   entryStaticClosure,
@@ -97,6 +116,12 @@ export const MOBILE_WEB_APP_SHIMS = [
       options.plugins?.some((plugin) => plugin.name === HAIRLINE_PLUGIN_NAME) === true
   },
   {
+    // Point imports that would ship a second build (or an unused part) of a package at what the page already loads.
+    name: 'one-package-build',
+    appliesTo: (options) => options.plugins?.includes(packageBuildPlugin) === true
+  },
+  reactCompilerShim,
+  {
     // esbuild has no require.context, so the route tree is generated and injected.
     name: 'route-manifest',
     appliesTo: (options) =>
@@ -104,36 +129,17 @@ export const MOBILE_WEB_APP_SHIMS = [
   }
 ]
 
-// Match Expo root reset/id: definite html/body/root heights prevent silent zero-height lists with accessible but untappable rows.
-// Inline under existing unsafe-inline style CSP to avoid a collapsed first frame; RN-Web owns body margin reset.
-export const MOBILE_WEB_APP_ROOT_RESET =
-  '<style id="expo-reset">html,body{height:100%}body{overflow:hidden}' +
-  '#root{display:flex;height:100%;flex:1}</style>'
-
-// Use zero-specificity native parity: remove text-field focus rings only; keyboard buttons keep browser rings.
-// Disable body text selection/callout to prevent WebKit/Android long-press interference, including portaled modals; fields opt back in.
-// Stop the WebView rubber-banding the whole page (headers included) when an inner list hits its end; inner scrollers keep their bounce.
-export const MOBILE_WEB_APP_NATIVE_PARITY_STYLE =
-  '<style id="orca-native-parity">:where(input:focus,textarea:focus){outline:none}' +
-  ':where(html){overscroll-behavior:none}' +
-  ':where(body){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
-  ':where(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;' +
-  '-webkit-touch-callout:default}</style>'
-
 const PAGE_ASYNC_STORAGE_MODULE = join(
   mobileDir,
   'src',
   'mobile-web-shell',
   'bridge',
+  'page-storage',
   'page-async-storage.ts'
 )
 
 // nodePaths cannot override shared modules’ root Zod resolution. Alias mobile’s package to match tsconfig and salvage/container instances; esbuild picks its ESM module entry.
 const MOBILE_ZOD_PACKAGE = join(mobileDir, 'node_modules', 'zod')
-
-// Set __zod_globalConfig.jitless in banner: module-scope schema construction probes eval before our imports can configure it, generating caught-but-reported CSP violations.
-const ZOD_JITLESS_BANNER =
-  'globalThis.__zod_globalConfig ??= {}; globalThis.__zod_globalConfig.jitless = true;'
 
 const ROUTE_MANIFEST_PLUGIN_NAME = 'orca-route-manifest'
 const LUCIDE_PLUGIN_NAME = 'orca-lucide-barrel-provider'
@@ -271,7 +277,8 @@ const hairlineDevicePixelPlugin = {
 export function mobileWebAppBuildOptions(
   routes,
   sharedModules = [],
-  anchoredLazyModules = new Map()
+  anchoredLazyModules = new Map(),
+  catalogKeep = null
 ) {
   return {
     // Fixed so no absolute path of this checkout can reach the output.
@@ -289,7 +296,11 @@ export function mobileWebAppBuildOptions(
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
+    // Not an ios target: esbuild would turn \p{} literals into a new RegExp per call. verify holds
+    // the output to app.json's iOS minimum instead.
     target: ['es2022'],
+    // Keep ESM tree shaking when a dependency also requires the same package.
+    mainFields: ['browser', 'module', 'main'],
     charset: 'utf8',
     legalComments: 'none',
     // Omit maps carrying absolute checkout paths; keep unhashed/unwritten metafile for output/import classification.
@@ -305,6 +316,7 @@ export function mobileWebAppBuildOptions(
       zod: MOBILE_ZOD_PACKAGE
     },
     plugins: [
+      ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
       routeManifestPlugin(
         renderMobileWebAppRouteManifest(routes),
         routes,
@@ -313,7 +325,9 @@ export function mobileWebAppBuildOptions(
       ),
       lucideBarrelPlugin,
       reactNativeSvgWebPlugin,
-      hairlineDevicePixelPlugin
+      hairlineDevicePixelPlugin,
+      packageBuildPlugin,
+      mobileReactCompilerPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
@@ -340,15 +354,15 @@ export function mobileWebAppBuildOptions(
     assetNames: '[hash]',
     // Root-absolute asset URLs remain correct at nested page routes.
     publicPath: '/assets',
-    banner: {
-      js: `globalThis.process ??= { env: { NODE_ENV: 'production', EXPO_OS: 'web' }, platform: 'web', version: '', nextTick: (fn) => setTimeout(fn, 0) };${ZOD_JITLESS_BANNER}`
-    },
+    banner: { js: PAGE_GLOBALS_BANNER },
     define: {
       global: 'globalThis',
       __DEV__: 'false',
       'process.env.NODE_ENV': '"production"',
       'process.env.EXPO_OS': '"web"',
       'process.env.EXPO_ROUTER_IMPORT_MODE': '"sync"',
+      // Named on the page an older iPhone gets instead of the app.
+      'process.env.ORCA_IOS_MINIMUM': JSON.stringify(readMobileIosMinimum()),
       // Only a switch asked for: an off build stays byte-identical, and its switch reads off.
       ...turnedOnDarkBuildDefines()
     }
@@ -392,7 +406,7 @@ export function renameOutputsByContent(metafile, outputFiles) {
       )
     }
     open.delete(name)
-    const result = { name: `${sha256Hex(bytes)}${extname(name)}`, bytes }
+    const result = { name: contentAssetName(sha256Hex(bytes), extname(name).slice(1)), bytes }
     renamed.set(name, result)
     return result
   }
@@ -464,31 +478,6 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
 const LOCALE_CATALOG_INPUT = /(^|\/)src\/i18n\/locales\/[^/]+\.json$/
 const localeCatalogDir = join(mobileDir, 'src', 'i18n', 'locales')
 
-// The same catalogs as JSON for the host to serve one at a time, to shells that skip the chunks;
-// English is the page's inline fallback, so it has none.
-export async function readLocaleCatalogs(directory = localeCatalogDir) {
-  const names = (await readdir(directory))
-    .filter((name) => name.endsWith('.json') && name !== 'en.json')
-    .sort()
-  return Promise.all(
-    names.map(async (name) => {
-      // Minify: the host sends and the phone keeps the parsed object, not the source layout.
-      const bytes = Buffer.from(
-        JSON.stringify(JSON.parse(await readFile(join(directory, name), 'utf8'))),
-        'utf8'
-      )
-      const sha256 = sha256Hex(bytes)
-      return {
-        locale: name.slice(0, -'.json'.length),
-        bytes,
-        path: `catalogs/${sha256}.json`,
-        sha256,
-        byteLength: bytes.byteLength
-      }
-    })
-  )
-}
-
 function localeCatalogOutputs(metafile) {
   return new Set(
     Object.entries(metafile.outputs)
@@ -537,15 +526,19 @@ function entryOutput(metafile) {
   return path
 }
 
-// The page's scripts as shipped: a first build finds the small shared chunks, a second merges them.
+// The page's scripts as shipped: a first build finds the small shared chunks and the catalog keys the
+// page's modules can name (catalog contents never steer the module graph); a second merges those
+// chunks and scopes each locale catalog to those keys. `catalogKeep` is that scope.
 export async function buildMobileWebAppScripts(routes) {
   const split = await esbuild.build(mobileWebAppBuildOptions(routes))
   const entryOutputPath = entryOutput(split.metafile)
   const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
   const anchoredLazyModules = lazyModulesToAnchor(split.metafile, entryOutputPath)
-  return sharedModules.length === 0 && anchoredLazyModules.size === 0
-    ? split
-    : esbuild.build(mobileWebAppBuildOptions(routes, sharedModules, anchoredLazyModules))
+  const catalogKeep = catalogKeyFilter(await pageCatalogKeyEvidence(split.metafile, mobileDir))
+  const result = await esbuild.build(
+    mobileWebAppBuildOptions(routes, sharedModules, anchoredLazyModules, catalogKeep)
+  )
+  return { ...result, catalogKeep }
 }
 
 export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
@@ -554,7 +547,8 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const result = await buildMobileWebAppScripts(routes)
   assertNoZodLocaleTables(result.metafile)
   const entryOutputPath = entryOutput(result.metafile)
-  const renamed = renameOutputsByContent(result.metafile, result.outputFiles)
+  const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
+  const renamed = renameOutputsByContent(result.metafile, outputFiles)
   const entry = renamed.get(basename(entryOutputPath))
   const byName = (left, right) => (left.name < right.name ? -1 : 1)
   const others = [...renamed.entries()]
@@ -576,9 +570,12 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
       (total, path) => total + (renamed.get(basename(path))?.bytes.byteLength ?? 0),
       0
     ),
+    // The scripts that run before any route, which old phones must still run to hear they are too old.
+    entryStaticAssets: [...closure].map((path) => `assets/${renamed.get(basename(path)).name}`),
     chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
-    routeChunks: routeChunkNames(result.metafile, routes, renamed)
+    routeChunks: routeChunkNames(result.metafile, routes, renamed),
+    catalogKeep: result.catalogKeep
   }
 }
 
@@ -616,19 +613,16 @@ export async function buildMobileWebAppBundle({
   const [
     desktopVersion,
     protocolWindow,
-    { script, chunks, images, catalogChunks, entryStaticBytes, chunkCount, routeChunks, routeKeys },
-    catalogs,
+    // scriptFacts: entryStaticBytes, entryStaticAssets, chunkCount and routeChunks, returned as they are.
+    { script, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
     scrollbarStyle
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
     bundleMobileWebApp({ appDir }),
-    readLocaleCatalogs(),
-    readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8').then((style) =>
-      // The shared desktop stylesheet can be checked out as CRLF on Windows.
-      style.replace(/\r\n/g, '\n')
-    )
+    readMobileWebScrollbarStyle(projectDir)
   ])
+  const catalogs = await readLocaleCatalogs(localeCatalogDir, catalogKeep)
   // Names already hash final bytes, so hashedAsset must reproduce them.
   const scriptAsset = hashedAsset(script, 'js')
   const catalogChunkSet = new Set(catalogChunks)
@@ -671,10 +665,8 @@ export async function buildMobileWebAppBundle({
   return {
     manifest,
     outDir,
-    routeChunks,
     routeKeys,
-    entryStaticBytes,
-    chunkCount,
+    ...scriptFacts,
     // Everything the routes import that is not a script, which is the rest of the asset budget.
     imageCount: images.length,
     catalogChunkCount: catalogChunks.length,

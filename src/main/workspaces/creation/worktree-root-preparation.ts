@@ -1,12 +1,19 @@
 import { mkdir } from 'node:fs/promises'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import type { Repo } from '../../../shared/repo-types'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../../ipc/worktree-logic'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import {
+  computeWorkspaceRootAsync,
+  getWorktreePathSettings
+} from '../../ipc/worktrees/paths/worktree-logic'
 import { getWorktreeMirrorDistro } from '../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { newDriveProjectPinSettled } from '../../wsl/filesystem/wsl-drive-project-pending-pin'
 
 // Match create's mirror-distro resolution so root preparation cannot target a different directory.
 type WorktreeRootPreparationSettings = Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'> &
@@ -24,6 +31,8 @@ export async function prepareLocalWorktreeRootForRepo(
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID || isFolderRepo(repo)) {
     return
   }
+  // A new drive project may be pinned to Windows by its drive lookup; the root follows that runtime.
+  await newDriveProjectPinSettled(repo.id)
 
   try {
     const root = await computeWorkspaceRootAsync(

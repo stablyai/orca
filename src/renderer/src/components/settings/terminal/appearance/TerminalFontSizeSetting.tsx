@@ -1,10 +1,20 @@
+import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
+import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+
+const MIN_TERMINAL_FONT_SIZE = 10
+const MAX_TERMINAL_FONT_SIZE = 24
+
+function clampFontSize(value: number): number {
+  return clampNumber(value, MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE)
+}
 
 export function TerminalFontSizeSetting({
   settings,
@@ -16,6 +26,21 @@ export function TerminalFontSizeSetting({
   forceVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const fontSize = settings.terminalFontSize
+  // Why a draft: typing 16 passes through 1, which is out of range and would snap the field back.
+  // null means untouched, so the field follows outside changes and keeps imported sizes like 13.5.
+  const [draft, setDraft] = useState<string | null>(null)
+  const commitDraft = (): void => {
+    if (draft === null) {
+      return
+    }
+    const value = Number.parseInt(draft, 10)
+    const next = Number.isNaN(value) ? fontSize : clampFontSize(value)
+    if (next !== fontSize) {
+      updateSettings({ terminalFontSize: next })
+    }
+    setDraft(null)
+  }
   const fontSizeLabel = t(
     'auto.components.settings.TerminalFontSizeSetting.a653570abf',
     'Font size'
@@ -27,7 +52,14 @@ export function TerminalFontSizeSetting({
         'auto.components.settings.TerminalFontSizeSetting.0f4c92e595',
         'Default terminal font size for new panes and live updates.'
       )}
-      keywords={['terminal', 'typography', 'text size']}
+      keywords={searchKeywords(
+        [
+          { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+          { key: 'auto.components.settings.terminal.search.103cdb862f', fallback: 'typography' },
+          { key: 'auto.components.settings.terminal.search.33031c1465', fallback: 'text size' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsRow
@@ -38,10 +70,9 @@ export function TerminalFontSizeSetting({
               variant="outline"
               size="icon-sm"
               onClick={() => {
-                const next = Math.max(10, settings.terminalFontSize - 1)
-                updateSettings({ terminalFontSize: next })
+                updateSettings({ terminalFontSize: clampFontSize(fontSize - 1) })
               }}
-              disabled={settings.terminalFontSize <= 10}
+              disabled={fontSize <= MIN_TERMINAL_FONT_SIZE}
               aria-label={t('settings.terminal.fontSize.decrease', 'Decrease font size')}
             >
               <Minus className="size-3" />
@@ -49,14 +80,21 @@ export function TerminalFontSizeSetting({
             {/* Hide native spinners that overlap values and duplicate the custom steppers. */}
             <Input
               type="number"
-              min={10}
-              max={24}
+              min={MIN_TERMINAL_FONT_SIZE}
+              max={MAX_TERMINAL_FONT_SIZE}
               aria-label={fontSizeLabel}
-              value={settings.terminalFontSize}
+              value={draft ?? fontSize}
               onChange={(e) => {
+                setDraft(e.target.value)
                 const value = Number.parseInt(e.target.value, 10)
-                if (!Number.isNaN(value) && value >= 10 && value <= 24) {
+                if (value === clampFontSize(value)) {
                   updateSettings({ terminalFontSize: value })
+                }
+              }}
+              onBlur={commitDraft}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitDraft()
                 }
               }}
               className="number-input-clean w-14 text-center tabular-nums"
@@ -65,10 +103,9 @@ export function TerminalFontSizeSetting({
               variant="outline"
               size="icon-sm"
               onClick={() => {
-                const next = Math.min(24, settings.terminalFontSize + 1)
-                updateSettings({ terminalFontSize: next })
+                updateSettings({ terminalFontSize: clampFontSize(fontSize + 1) })
               }}
-              disabled={settings.terminalFontSize >= 24}
+              disabled={fontSize >= MAX_TERMINAL_FONT_SIZE}
               aria-label={t('settings.terminal.fontSize.increase', 'Increase font size')}
             >
               <Plus className="size-3" />

@@ -5,10 +5,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/relay-install-lock-name'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-model'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import { probeRemoteInstallCompleteCommands } from './remote-install-completeness-command'
+import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
+import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import {
   removeRemoteTreeCommand,
   writeRemoteEmptyFileCommand
@@ -74,16 +76,17 @@ export async function isRemoteInstallComplete(
   options?: RemoteInstallProbeOptions
 ): Promise<boolean> {
   try {
-    const probe = await execHostCommand(
-      conn,
-      host,
-      probeRemoteInstallCompleteCommand(host, remoteInstallDir, [
-        ...model.requiredArtifacts(host),
-        model.installCompleteFilename
-      ]),
-      { signal: options?.signal }
-    )
-    return probe.trim() === 'OK'
+    const commands = probeRemoteInstallCompleteCommands(host, remoteInstallDir, [
+      ...model.requiredArtifacts(host),
+      model.installCompleteFilename
+    ])
+    for (const command of commands) {
+      const probe = await execHostCommand(conn, host, command, { signal: options?.signal })
+      if (probe.trim() !== 'OK') {
+        return false
+      }
+    }
+    return true
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err
@@ -124,10 +127,18 @@ export async function finalizeInstall(
 export async function abandonInstall(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
+  /** Remove only while the lock still names this owner, so a late cleanup spares a successor. */
+  owner?: InstallLockOwnerFile,
+  /** POSIX statement run first; it may end the command without removing the lock. */
+  releaseGate?: string
 ): Promise<boolean> {
   const lock = joinRemotePath(host, remoteRelayDir, RELAY_INSTALL_LOCK_NAME)
-  return execHostCommand(conn, host, removeRemoteTreeCommand(host, lock)).then(
+  const remove = owner
+    ? removeOwnedInstallLockCommand(host, lock, owner)
+    : removeRemoteTreeCommand(host, lock)
+  const command = releaseGate ? `${releaseGate} ${remove}` : remove
+  return execHostCommand(conn, host, command).then(
     () => true,
     (error) => {
       if (isUnconfirmedSshCommandTermination(error)) {

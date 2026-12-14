@@ -18,11 +18,13 @@ import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-p
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { reportNonGitFolderAdd } from './non-git-folder-confirmation'
 import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-store-upsert'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 // Only the paired server can add folder projects on its own SSH host.
 async function addSshFolderProject(args: {
@@ -62,8 +64,8 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
+  const closeModal = appStoreActions.closeModal
+  const addNonGitFolder = appStoreActions.addNonGitFolder
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
 
   const isOpen = activeModal === 'confirm-non-git-folder'
@@ -136,13 +138,25 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
         }
       })()
     } else if (folderPath) {
-      void addNonGitFolder(folderPath, {
-        runtimeEnvironmentId: runtimeEnvironmentId || null,
-        ...(displayName ? { displayName } : {})
-      })
+      // Reported before closeModal, whose eviction would otherwise settle the waiting add as none.
+      reportNonGitFolderAdd(
+        modalData,
+        addNonGitFolder(folderPath, {
+          runtimeEnvironmentId: runtimeEnvironmentId || null,
+          ...(displayName ? { displayName } : {})
+        })
+      )
     }
     closeModal()
-  }, [addNonGitFolder, closeModal, displayName, folderPath, connectionId, runtimeEnvironmentId])
+  }, [
+    addNonGitFolder,
+    closeModal,
+    displayName,
+    folderPath,
+    connectionId,
+    runtimeEnvironmentId,
+    modalData
+  ])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -155,7 +169,11 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        className="max-w-sm sm:max-w-sm"
+        showCloseButton={false}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {t('auto.components.sidebar.NonGitFolderDialog.e52454b7f6', 'Open as Folder')}

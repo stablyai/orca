@@ -1,8 +1,7 @@
-import {
-  agentProviderSessionsEqual,
-  type TerminalLaunchResult
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { TerminalLaunchResult } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { useAppStore } from '@/store/index'
+import { announceAntigravityTerminalAccountFallback } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ReattachPayloadSession } from '../reattach/reattach-payload-session'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
@@ -18,7 +17,7 @@ export function captureTerminalLaunchContext(
   return {
     startup,
     registration: state.agentLaunchConfigByPaneKey[session.cacheKey],
-    status: state.agentStatusByPaneKey[session.cacheKey],
+    status: state.agentStatusByPaneKey.get(session.cacheKey),
     paneStartup: session.paneStartup
   }
 }
@@ -57,8 +56,8 @@ export function applyTerminalLaunchResult(
       currentStartup !== context.paneStartup &&
       currentStartup.resumeSource !== startup?.resumeSource) ||
     (currentRegistration && currentRegistration !== context.registration) ||
-    (state.agentStatusByPaneKey[session.cacheKey] &&
-      state.agentStatusByPaneKey[session.cacheKey] !== context.status)
+    (state.agentStatusByPaneKey.get(session.cacheKey) &&
+      state.agentStatusByPaneKey.get(session.cacheKey) !== context.status)
   try {
     if (
       rejected &&
@@ -90,6 +89,9 @@ export function applyTerminalLaunchResult(
   }
   if (rejected && !superseded) {
     session.showSessionRestoredBanner('resume-unavailable')
+  }
+  if (result.antigravityAccountNotice && !result.isReattach && !superseded && kind === 'creator') {
+    announceAntigravityTerminalAccountFallback(result.antigravityAccountNotice)
   }
   return rejected
 }

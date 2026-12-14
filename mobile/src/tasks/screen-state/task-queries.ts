@@ -1,5 +1,5 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/orca-yaml-hook-types'
+import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { defineHostQuery, readHostQueryLive } from '../../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
@@ -200,7 +200,11 @@ type TaskListInput = Pick<
  * The inputs that pick a list's rows, or null for a list with no read behind it (disconnected, Project mode).
  * `repoKey` is the saved repo filter, not the reconciled one: it is known before the repo list loads.
  */
-export function taskListParams(input: TaskListInput, repoKey: string): HostQueryParams | null {
+export function taskListParams(
+  input: TaskListInput,
+  repoKey: string,
+  todoSourceId: string | null = null
+): HostQueryParams | null {
   const { appliedQuery: query, provider } = input
   switch (provider) {
     case 'github':
@@ -208,6 +212,9 @@ export function taskListParams(input: TaskListInput, repoKey: string): HostQuery
         ? { provider, kind: input.githubKind, query, repos: repoKey }
         : null
     case 'gitlab':
+      if (input.gitlabView === 'todos') {
+        return todoSourceId ? { provider, view: 'todos', inboxSource: todoSourceId } : null
+      }
       return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
     case 'jira':
       return input.jiraConnection.connected

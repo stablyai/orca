@@ -10,8 +10,7 @@ import {
   getLinearIssueWorkspaceName,
   getLinkedWorkItemWorkspaceName,
   getLinkedWorkItemSuggestedName
-} from '../../../../shared/workspace-name'
-import '@/lib/workspace/creation/new-workspace'
+} from '../../../../shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'

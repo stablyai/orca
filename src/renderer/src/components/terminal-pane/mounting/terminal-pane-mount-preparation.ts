@@ -1,14 +1,12 @@
 import type { LocalScrollbackSnapshots } from '@/runtime/hosted-terminals/hydration/host-terminal-scrollback-hydration'
 import type { HttpLinkActionDestinations as TerminalHttpLinkActionDestinations } from '@/lib/browser/navigation/http-link-destinations'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { httpLinkActionDestinationsFor } from '@/lib/browser/navigation/http-link-destinations'
 import '@/lib/browser/workspace/workspace-browser-tab-open'
-import {
-  canOpenWorkspaceBrowserTabOnRuntime,
-  canOpenWorkspaceBrowserTabOnSsh
-} from '@/lib/browser/workspace/workspace-browser-route-eligibility'
+import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import { resolvePaneWslDistro } from '../host-state/terminal-pane-wsl-distro'
 import {
   resolveTerminalHttpLinkSourceOwner,
@@ -59,7 +57,10 @@ export type TerminalPaneMountPreparation = {
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
-  getHttpLinkActionDestinations: (paneId: number) => TerminalHttpLinkActionDestinations
+  getHttpLinkActionDestinations: (
+    paneId: number,
+    url?: string
+  ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   linkDeps: LinkHandlerDeps
   queueResizeAll: (focusActive: boolean) => void
@@ -67,9 +68,8 @@ export type TerminalPaneMountPreparation = {
   syncCanExpandState: () => void
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
-  initialLayoutHadBuffers: boolean
   osc7UncHost: string | null
-  applyAppearance: (manager: PaneManager) => void
+  applyAppearance: (manager: PaneManager, targetPane?: ManagedPane) => void
 }
 
 export function prepareTerminalPaneMount(
@@ -112,29 +112,22 @@ export function prepareTerminalPaneMount(
     paneId: number
   ): ReturnType<typeof resolveTerminalHttpLinkSourceOwner> =>
     resolveTerminalHttpLinkSourceOwner(paneTransports.get(paneId))
-  const canOpenOwnedBrowserForPane = (paneId: number): boolean => {
-    const sourceOwner = getHttpLinkSourceOwnerForPane(paneId)
-    if (sourceOwner.kind === 'runtime') {
-      return canOpenWorkspaceBrowserTabOnRuntime(
-        useAppStore.getState(),
-        deps.worktreeId,
-        sourceOwner.runtimeEnvironmentId
-      )
-    }
-    return (
-      sourceOwner.kind === 'ssh' &&
-      canOpenWorkspaceBrowserTabOnSsh(
-        useAppStore.getState(),
-        deps.worktreeId,
-        sourceOwner.connectionId
-      )
+  const canOpenOwnedBrowserForPane = (paneId: number): boolean =>
+    canOpenRemoteLinkInWorkspaceBrowser(
+      useAppStore.getState(),
+      deps.worktreeId,
+      getHttpLinkSourceOwnerForPane(paneId)
     )
-  }
-  const getHttpLinkActionDestinations = (paneId: number): TerminalHttpLinkActionDestinations =>
+  const getHttpLinkActionDestinations = (
+    paneId: number,
+    url?: string
+  ): TerminalHttpLinkActionDestinations =>
     httpLinkActionDestinationsFor(
       deps.settingsRef.current,
       getHttpLinkSourceOwnerForPane(paneId),
-      canOpenOwnedBrowserForPane(paneId)
+      canOpenOwnedBrowserForPane(paneId),
+      url,
+      deps.worktreeId
     )
   const getLinkActionContext = (paneId: number): TerminalLinkActionContext | null => {
     const plainClickBehavior = terminalLinkClickBehaviorFor(deps.settingsRef.current)
@@ -214,11 +207,7 @@ export function prepareTerminalPaneMount(
   const syncPaneLayoutRevision = (): void => {
     deps.setPaneLayoutRevision((revision) => revision + 1)
   }
-  const initialLayoutHadBuffers = prepareTerminalPaneScrollback(
-    deps,
-    snapshots,
-    retainedInlineLayout
-  )
+  prepareTerminalPaneScrollback(deps, snapshots, retainedInlineLayout)
   // Numeric IDs die with the mount; durable tab/leaf keys let remounts reclaim deferred handles.
   const deferredSplitHandoffs = new Map<number, DeferredSplitPaneHandoffHandle>()
   const ptyDeps = createTerminalPanePtyDeps({
@@ -272,9 +261,8 @@ export function prepareTerminalPaneMount(
     syncCanExpandState,
     syncPaneCount,
     syncPaneLayoutRevision,
-    initialLayoutHadBuffers,
     osc7UncHost: extractUncHost(startupCwd),
-    applyAppearance: (manager) => {
+    applyAppearance: (manager, targetPane) => {
       const currentSettings = deps.settingsRef.current
       if (!currentSettings) {
         return
@@ -286,7 +274,8 @@ export function prepareTerminalPaneMount(
         deps.paneTransportsRef.current,
         deps.effectiveMacOptionAsAltRef.current,
         deps.paneMode2031Ref.current,
-        deps.paneLastThemeModeRef.current
+        deps.paneLastThemeModeRef.current,
+        targetPane
       )
     },
     cancelResizeAll

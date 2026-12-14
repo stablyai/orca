@@ -3,8 +3,8 @@ import type {
   GitLabProjectRef,
   GitLabWorkItem,
   MRListState
-} from '../../../../shared/gitlab-types'
-import type { Repo } from '../../../../shared/repo-types'
+} from '../../../../shared/gitlab/gitlab-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { diagnoseAuth, getRateLimit } from '../../../gitlab/requests/gitlab-auth-and-rate-limit'
 import {
   getWorkItemByProjectRef,
@@ -18,13 +18,14 @@ import {
 import { listIssues } from '../../../gitlab/issues/gitlab-issue-queries'
 import { listMergeRequests } from '../../../gitlab/merge-requests/merge-request-list'
 import {
+  gitLabIssueSearchQueryError,
   normalizeGitLabIssueListArgs,
   normalizeGitLabMRListState,
   normalizeGitLabPositiveInteger,
   type GitLabIssueListState
 } from '../../../gitlab/requests/gitlab-preload-args'
 import { getWorkItemDetails } from '../../../gitlab/work-items/work-item-details'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
+import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 
 type LocalGitArgs = [] | [{ wslDistro?: string }]
 
@@ -84,14 +85,19 @@ export class RuntimeGitLabQueryCommands {
     state?: GitLabIssueListState,
     assignee?: string,
     limit?: number,
-    page?: number
+    page?: number,
+    query?: string
   ): Promise<{
     items: GitLabWorkItem[]
     totalPages: number
     error?: Awaited<ReturnType<typeof listIssues>>['error']
   }> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const normalized = normalizeGitLabIssueListArgs({ state, assignee, limit, page })
+    const queryError = gitLabIssueSearchQueryError(query)
+    if (queryError) {
+      return { items: [], totalPages: 0, error: queryError }
+    }
+    const normalized = normalizeGitLabIssueListArgs({ state, assignee, limit, page, query })
     // Keep page after localGitOptions; spreading optional args before it shifts positions (#13538).
     const result = await listIssues(
       repo.path,
@@ -101,7 +107,8 @@ export class RuntimeGitLabQueryCommands {
       normalized.assignee,
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
-      normalized.page
+      normalized.page,
+      normalized.query
     )
     // Match TaskPage's desktop preload contract on web runtime.
     const items: GitLabWorkItem[] = result.items.map((issue) => ({

@@ -1,9 +1,9 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import type { CliInstallStatus } from '../../../../../../shared/cli-install-types'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { CliInstallStatus } from '../../../../../../shared/cli/cli-install-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -28,6 +28,7 @@ import { useLocalCliSkillFreshnessName } from '../../../../hooks/skills/freshnes
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
+import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 
 type CliSectionProps = {
   currentPlatform: string
@@ -37,27 +38,29 @@ type CliSectionProps = {
   wslCapabilitiesLoading?: boolean
 }
 
-function getRevealLabel(platform: string, t: Translate = translate): string {
+function getInstallDescription(platform: string, t: Translate = translate): string {
   if (platform === 'darwin') {
-    return t('auto.components.settings.CliSection.6f894ef9c2', 'Show in Finder')
-  }
-  if (platform === 'win32') {
-    return t('auto.components.settings.CliSection.cbe55e4d48', 'Show in Explorer')
-  }
-  return t('auto.components.settings.CliSection.71e5d9feae', 'Show in file manager')
-}
-
-function getInstallDescription(platform: string): string {
-  if (platform === 'darwin') {
-    return 'Register `orca` in /usr/local/bin.'
+    return t(
+      'auto.components.settings.CliSection.installDescription.darwin',
+      'Register `orca` in /usr/local/bin.'
+    )
   }
   if (platform === 'linux') {
-    return 'Register `orca-ide` in ~/.local/bin.'
+    return t(
+      'auto.components.settings.CliSection.installDescription.linux',
+      'Register `orca-ide` in ~/.local/bin.'
+    )
   }
   if (platform === 'win32') {
-    return 'Register `orca` in your user PATH.'
+    return t(
+      'auto.components.settings.CliSection.installDescription.win32',
+      'Register `orca` in your user PATH.'
+    )
   }
-  return 'CLI registration is not yet available on this platform.'
+  return t(
+    'auto.components.settings.CliSection.installDescription.unsupported',
+    'CLI registration is not yet available on this platform.'
+  )
 }
 
 function getFallbackCommandName(platform: string): string {
@@ -150,7 +153,7 @@ export function CliSection({
   const isEnabled = status?.state === 'installed' && !pathStatusUnknown
   const isSupported = status?.supported ?? false
   const isBrowserManaged = status?.unsupportedReason === 'launch_mode_unavailable'
-  const revealLabel = getRevealLabel(currentPlatform, t)
+  const revealLabel = getShowInFileManagerLabel(currentPlatform, t)
   const canRevealCommandPath =
     status?.commandPath != null && ['installed', 'stale', 'conflict'].includes(status.state)
 
@@ -185,7 +188,7 @@ export function CliSection({
                     )
                   : showDiagnostics
                     ? formatCliUserFacingDetail(status?.detail) ||
-                      getInstallDescription(currentPlatform)
+                      getInstallDescription(currentPlatform, t)
                     : t(
                         'settings.general.cli.description',
                         'Orca’s own terminals already have it.'

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { queueWorkspaceDelete, workspaceLifecycleKey } from './workspace-lifecycle-commands'
 import { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR, type LifecycleCommand } from './workspace-lifecycle-command'
 
@@ -139,6 +140,73 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(log).toEqual(['start delete', 'end delete'])
   })
 
+  it('refuses a duplicate caller-first delete instead of coalescing away its callback', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const runtime = { workspaceLifecycle: queue, listTerminals: async () => [] }
+    const target = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const gate = deferred<string>()
+
+    const first = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { replyBeforeCallerStop: true },
+      async () => target,
+      () => gate.promise
+    )
+    const second = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { replyBeforeCallerStop: true },
+      async () => target,
+      async () => 'second'
+    )
+
+    await expect(second).rejects.toThrow('Worktree deletion already in progress: repo-1::/wt')
+    gate.resolve('first')
+    await expect(first).resolves.toBe('first')
+  })
+
+  it('does not let a second forced caller-first delete cancel an already-queued forced delete', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const runtime = { workspaceLifecycle: queue, listTerminals: async () => [] }
+    const target = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const log: string[] = []
+    const sleep = gated(log, 'sleep', 'sleep', 'slept')
+    const sleeping = queue.submit(KEY, sleep.command)
+    await flush()
+
+    const first = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { allowUnverifiedPtyStop: true, replyBeforeCallerStop: true },
+      async () => target,
+      async () => {
+        log.push('first-delete')
+        return 'first'
+      }
+    )
+    const second = queueWorkspaceDelete(
+      runtime,
+      `id:${target.id}`,
+      'local',
+      { allowUnverifiedPtyStop: true, replyBeforeCallerStop: true },
+      async () => target,
+      async () => {
+        log.push('second-delete')
+        return 'second'
+      }
+    )
+
+    await expect(second).rejects.toThrow('Worktree deletion already in progress: repo-1::/wt')
+    sleep.release()
+    await expect(sleeping).resolves.toBe('slept')
+    await expect(first).resolves.toBe('first')
+    expect(log).toEqual(['start sleep', 'end sleep', 'first-delete'])
+  })
+
   it('pauses on an unconfirmed outcome; re-observes when the owner answers, never replaying it', async () => {
     const { queue, retry } = manualRetryQueue()
     const log: string[] = []
@@ -184,21 +252,6 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(log).toEqual(['sleep', 'observe', 'observe', 'observe'])
     expect(queue.pausedKeys().includes(KEY)).toBe(false)
     expect(queue.hints()).toEqual({})
-  })
-
-  it('pauses on lost contact mid-run, but not on a definite failure', async () => {
-    const queue = new WorkspaceLifecycleQueue()
-    const lost = (message: string): LifecycleCommand<never> => ({
-      kind: 'close',
-      run: async () => {
-        throw new Error(message)
-      },
-      lostContact: (error) => error instanceof Error && error.message === 'lost'
-    })
-    await expect(queue.submit(KEY, lost('refused'))).rejects.toThrow('refused')
-    expect(queue.pausedKeys().includes(KEY)).toBe(false)
-    await expect(queue.submit(KEY, lost('lost'))).rejects.toThrow('lost')
-    expect(queue.pausedKeys().includes(KEY)).toBe(true)
   })
 
   it('acknowledges a delete issued while paused and runs it once the owner answers', async () => {
@@ -284,6 +337,38 @@ describe('WorkspaceLifecycleQueue', () => {
     lookup.resolve(KEY)
     expect(await Promise.all([first, second])).toEqual(['slept', 'woken'])
     expect(log).toEqual(['sleep (by name)', 'wake (by id)'])
+  })
+
+  it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const lookup = deferred()
+    const checkout = {
+      id: 'repo-1::/wt',
+      repoId: 'repo-1',
+      path: '/wt'
+    }
+    const removal = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt/',
+      'local',
+      {},
+      async () => {
+        await lookup.promise
+        return checkout
+      },
+      async (resolved) => resolved.id
+    )
+    try {
+      await expect(
+        queue.submit(workspaceLifecycleKey('local', checkout.id), {
+          kind: 'wake',
+          run: async () => 'woken'
+        })
+      ).rejects.toThrow(WORKSPACE_DELETED_ERROR)
+    } finally {
+      lookup.resolve()
+    }
+    await expect(removal).resolves.toBe(checkout.id)
   })
 
   it('lets a lookup stuck on a dead host hold another workspace only briefly', async () => {

@@ -1,10 +1,7 @@
-import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type {
-  RuntimeOrchestrationEnvelope,
-  RuntimeRequestPreparation,
-  RuntimeRpcResponse
-} from '../../../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 
 import {
   type KnownRuntimeEnvironment,
@@ -12,7 +9,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
@@ -73,23 +70,24 @@ export function shouldRouteSubscriptionBySupport(method: string): boolean {
     method === 'session.tabs.subscribe' ||
     method === 'session.tabs.subscribeAll' ||
     method === 'accounts.subscribe' ||
+    method === 'accounts.antigravityLoginSubscribe' ||
     method === 'notifications.subscribe' ||
-    method === 'files.watch'
+    method === 'files.watch' ||
+    // Every remote chat holds one; share the control socket rather than open a socket per pane.
+    method === 'orchestration.workerApprovalsSubscribe'
   )
 }
 
-export function executeSupportRoutedCall(args: {
-  userDataPath: string
-  environment: KnownRuntimeEnvironment
-  method: string
-  params: unknown
-  timeoutMs: number
-  expectedPairingRevision?: number
-  expectedRuntimeId?: string
-  envelope?: RuntimeOrchestrationEnvelope
-  signal?: AbortSignal
-  prepareRequest?: RuntimeRequestPreparation
-}): Promise<RuntimeRpcResponse<unknown>> {
+export function executeSupportRoutedCall(
+  args: RuntimeEnvironmentCall & {
+    userDataPath: string
+    environment: KnownRuntimeEnvironment
+    responseTimeoutMs?: number
+    expectedPairingRevision?: number
+    expectedRuntimeId?: string
+    recordUsage?: false
+  }
+): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
     initialEnvironment: args.environment,
@@ -109,7 +107,10 @@ export function executeSupportRoutedCall(args: {
             args.timeoutMs,
             args.envelope,
             args.signal,
-            args.prepareRequest
+            args.prepareRequest,
+            args.prepareGuard,
+            args.responseTimeoutMs,
+            args.idlePassive
           ),
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
@@ -122,13 +123,14 @@ export function executeSupportRoutedCall(args: {
             args.envelope,
             args.signal,
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-            args.prepareRequest
+            args.prepareRequest,
+            args.prepareGuard,
+            args.responseTimeoutMs
           ),
     markUsed: (environmentId, response) => {
-      if (response.ok) {
-        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, {
-          runtimeId: response._meta.runtimeId
-        })
+      if (response.ok && args.recordUsage !== false) {
+        const { runtimeId } = response._meta
+        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, { runtimeId })
       }
     }
   })
@@ -236,7 +238,7 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
       }
       return response
     }
-    environment = resolveEnvironment(args.userDataPath, environment.id)
+    environment = await resolveEnvironment(args.userDataPath, environment.id)
   }
   return runtimeEnvironmentChangedFailure(environment, args.method)
 }

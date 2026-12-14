@@ -1,13 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
-import type { ExecutionHostId } from '../../shared/execution-host'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../shared/github/repositories/repository-identity'
-import type { RepoKind } from '../../shared/repo-types'
+import type { RepoKind } from '../../shared/repository/repo-types'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
   faviconUrlFromWebsite,
   githubAvatarIcon,
   githubAvatarSlug,
   type RepoIcon
-} from '../../shared/repo-icon'
+} from '../../shared/repository/appearance/repo-icon'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
 import {
   resolveFilesystemRouteForHost,
@@ -54,7 +55,9 @@ async function detectLocalPackageHomepageIcon(repoPath: string): Promise<RepoIco
     if (!info.isFile() || info.size > 128 * 1024) {
       return null
     }
-    return packageHomepageIcon(JSON.parse(await readFile(packageJsonPath, 'utf8')))
+    return packageHomepageIcon(
+      JSON.parse(withoutByteOrderMark(await readFile(packageJsonPath, 'utf8')))
+    )
   } catch {
     return null
   }

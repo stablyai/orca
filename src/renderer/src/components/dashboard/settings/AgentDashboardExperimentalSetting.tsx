@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../../settings/section-layout/SearchableSetting'
@@ -49,7 +49,12 @@ export function AgentDashboardExperimentalSetting({
             'auto.components.settings.ExperimentalPane.agentDashboard.toggleLabel',
             'Toggle Agent Dashboard'
           )}
-          onCheckedChange={() => updateSettings({ experimentalAgentDashboardPopout: !enabled })}
+          onCheckedChange={() =>
+            updateSettings({
+              experimentalAgentDashboardPopout: !enabled,
+              experimentalAgentDashboardEverEnabled: true
+            })
+          }
         />
       </div>
       {enabled && canOpenAgentDashboardPopout() ? (

@@ -1,6 +1,6 @@
 import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { LargeDiffRenderLimit } from '../../../../../../shared/large-diff-render-limit'
+import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 
 export type DiffSection = {
@@ -21,8 +21,14 @@ export type DiffSection = {
   /** A save was refused because disk changed since this section loaded. */
   saveConflict?: true
   diffResult: GitDiffResult | null
+  encodingKey?: string
   operation?: ReturnType<typeof acquireEditorFileOperation>
   largeDiffRenderLimit: LargeDiffRenderLimit | null
   // Bump on refetch so path-owned retained Monaco models cannot replay old content.
   contentGeneration?: number
+}
+
+/** Only unstaged sections can be edited and saved back to their file. */
+export function isEditableDiffSection(section: Pick<DiffSection, 'area'>): boolean {
+  return section.area === 'unstaged'
 }

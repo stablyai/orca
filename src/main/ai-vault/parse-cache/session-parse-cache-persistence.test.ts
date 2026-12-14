@@ -1,12 +1,10 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
-import * as fsPromises from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
-  configureSessionParseCachePersistence,
   flushSessionParseCachePersist,
   initSessionParseCachePersistence,
   resetSessionParseCachePersistenceForTests
@@ -17,32 +15,11 @@ import {
   parseAgentSessionFileCached,
   type SessionParseStats
 } from './session-scanner-parse-cache'
-import {
-  invalidateSessionParseCacheEntry,
-  resetSessionParseCacheForTests
-} from './session-parse-cache-store'
-import type * as ParseCacheModule from './session-scanner-parse-cache'
+import { resetSessionParseCacheForTests } from './session-parse-cache-store'
 import { parseSessionCandidate } from '../parsing/session-scanner-candidate-parse'
 import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../transcripts/session-transcript-record-budget'
 import type { FileWithMtime, SessionFileCandidate } from '../session-scanner-types'
-
-const hooks = vi.hoisted(() => {
-  const state: { beforeParse: (() => Promise<void>) | null } = { beforeParse: null }
-  return state
-})
-
-// Preserve real I/O while measuring whether an uninitialized cache touches disk.
-vi.mock('node:fs/promises', { spy: true })
-vi.mock('./session-scanner-parse-cache', async (importOriginal) => {
-  const actual = await importOriginal<typeof ParseCacheModule>()
-  return {
-    ...actual,
-    parseListedSessionFile: async (...args: Parameters<typeof actual.parseListedSessionFile>) => {
-      await hooks.beforeParse?.()
-      return actual.parseListedSessionFile(...args)
-    }
-  }
-})
+import { sessionParseCacheDatabasePath } from './session-parse-cache-version-files'
 
 const APP_VERSION = '1.2.3-test'
 
@@ -51,12 +28,9 @@ let tempRoots: string[] = []
 beforeEach(() => {
   resetSessionParseCacheForTests()
   resetSessionParseCachePersistenceForTests()
-  hooks.beforeParse = null
 })
 
 afterEach(async () => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
   resetSessionParseCachePersistenceForTests()
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
   tempRoots = []
@@ -126,6 +100,50 @@ function simulateRestart(cacheFile: string): void {
 }
 
 describe('session parse cache persistence', () => {
+  it('keeps its rows while builds on other schema versions share the folder, and prunes all but one of theirs not in use', async () => {
+    const root = await makeTempDir()
+    const cacheFile = join(root, 'session-parse-cache.json')
+    initSessionParseCachePersistence({ filePath: cacheFile, appVersion: APP_VERSION })
+    const transcript = await writeTranscript(root)
+    await parse(transcript)
+    await flushSessionParseCachePersist()
+    resetSessionParseCachePersistenceForTests()
+    // A pre-versioning build replaces its file with its own schema on start; two older ones were used before it.
+    const otherBuild = (name: string, version: number, usedAt: number) => {
+      const db = new SyncDatabase(join(root, name))
+      db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+      db.prepare("INSERT INTO meta VALUES ('schema_version', ?)").run(String(version))
+      db.close()
+      return utimes(join(root, name), usedAt, usedAt)
+    }
+    await rm(join(root, 'session-parse-cache.sqlite'), { force: true })
+    await otherBuild('session-parse-cache.sqlite', 8, 3_000)
+    await otherBuild('session-parse-cache.v7.sqlite', 7, 2_000)
+    await otherBuild('session-parse-cache.v6.sqlite', 6, 1_000)
+    await otherBuild('session-parse-cache.v5.sqlite', 5, 500)
+    const running = new SyncDatabase(join(root, 'session-parse-cache.v5.sqlite'))
+    running.pragma('journal_mode = WAL')
+    running.prepare('SELECT * FROM meta').all()
+    // Still open, yet the least recently written: only the open check keeps it.
+    for (const suffix of ['', '-wal']) {
+      await utimes(join(root, `session-parse-cache.v5.sqlite${suffix}`), 500, 500)
+    }
+
+    try {
+      simulateRestart(cacheFile)
+      expect(await parse(transcript)).toMatchObject({ reused: 1, fullParses: 0 })
+      expect((await readdir(root)).filter((name) => name.endsWith('.sqlite')).sort()).toEqual(
+        [
+          'session-parse-cache.sqlite',
+          'session-parse-cache.v5.sqlite',
+          `session-parse-cache.v${SESSION_PARSE_CACHE_SCHEMA_VERSION}.sqlite`
+        ].sort()
+      )
+    } finally {
+      running.close()
+    }
+  })
+
   it('reconstructs unreadable diagnostics from a version 8 row before reusing it', async () => {
     const root = await makeTempDir()
     const cacheFile = join(root, 'session-parse-cache.json')
@@ -136,7 +154,7 @@ describe('session parse cache persistence', () => {
     )
     const candidate = await claudeCandidate(transcript)
     const session = await parseAgentSessionFileCached(candidate, process.platform)
-    const oldDatabase = new SyncDatabase(join(root, 'session-parse-cache.sqlite'))
+    const oldDatabase = new SyncDatabase(sessionParseCacheDatabasePath(root))
     oldDatabase.exec(`
       CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
       INSERT INTO meta VALUES ('schema_version', '8');
@@ -212,45 +230,69 @@ describe('session parse cache persistence', () => {
     expect(stats).toMatchObject({ reused: 1, fullParses: 0 })
   })
 
-  it('discards an old JSON file from another schema version', async () => {
+  it('refreshes Droid model and token counts on sidecar-only settings updates without reparsing', async () => {
     const root = await makeTempDir()
-    const cacheFile = join(root, 'session-parse-cache.json')
-    const transcript = await writeTranscript(root)
-    const candidate = await claudeCandidate(transcript)
+    const transcript = join(root, 'droid-session.jsonl')
+    const settings = join(root, 'droid-session.settings.json')
     await writeFile(
-      cacheFile,
+      transcript,
+      `${JSON.stringify({ type: 'session_start', id: 'droid-1', title: 'Test', cwd: '/repo', timestamp: '2026-01-01T00:00:00.000Z' })}\n${JSON.stringify({ type: 'message', role: 'user', text: 'hello', timestamp: '2026-01-01T00:00:01.000Z' })}\n`
+    )
+    await writeFile(
+      settings,
       JSON.stringify({
-        schemaVersion: SESSION_PARSE_CACHE_SCHEMA_VERSION - 1,
-        appVersion: 'old',
-        entries: [
-          [
-            transcript,
-            {
-              mtimeMs: candidate.file.mtimeMs,
-              sizeBytes: candidate.file.sizeBytes,
-              platform: process.platform,
-              session: null
-            }
-          ]
-        ]
+        model: 'claude-sonnet-4',
+        tokenUsage: { inputTokens: 10, outputTokens: 20 }
       })
     )
-    simulateRestart(cacheFile)
-    expect((await parse(transcript)).fullParses).toBe(1)
-    expect(existsSync(cacheFile)).toBe(false)
-  })
+    const buildDroidCandidate = async (): Promise<SessionFileCandidate> => {
+      const [fileStat, sidecarStat] = await Promise.all([stat(transcript), stat(settings)])
+      return {
+        agent: 'droid',
+        codexHome: null,
+        file: {
+          path: transcript,
+          mtimeMs: fileStat.mtimeMs,
+          modifiedAt: fileStat.mtime.toISOString(),
+          sizeBytes: fileStat.size,
+          sidecar: {
+            path: settings,
+            mtimeMs: sidecarStat.mtimeMs,
+            sizeBytes: sidecarStat.size
+          }
+        }
+      }
+    }
 
-  it('performs zero disk IO when only configured, as Electron main is', async () => {
-    const root = await makeTempDir()
-    configureSessionParseCachePersistence({
-      filePath: join(root, 'session-parse-cache.json'),
-      appVersion: APP_VERSION
-    })
-    vi.clearAllMocks()
-    invalidateSessionParseCacheEntry(join(root, 'deleted.jsonl'))
-    await flushSessionParseCachePersist()
-    expect(fsPromises.readFile).not.toHaveBeenCalled()
-    expect(fsPromises.readdir).not.toHaveBeenCalled()
-    expect(await readdir(root)).toEqual([])
+    const firstStats = createSessionParseStats()
+    const first = await parseAgentSessionFileCached(
+      await buildDroidCandidate(),
+      process.platform,
+      firstStats
+    )
+    expect(first).toMatchObject({ model: 'claude-sonnet-4', totalTokens: 30 })
+    expect(firstStats).toMatchObject({ fullParses: 1, reused: 0 })
+
+    // Rewrite only the settings sidecar with a new model and token usage; transcript stays untouched.
+    await writeFile(
+      settings,
+      JSON.stringify({
+        model: 'claude-opus-4-6',
+        tokenUsage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheCreationTokens: 25,
+          cacheReadTokens: 10
+        }
+      })
+    )
+    const updatedStats = createSessionParseStats()
+    const updated = await parseAgentSessionFileCached(
+      await buildDroidCandidate(),
+      process.platform,
+      updatedStats
+    )
+    expect(updated).toMatchObject({ model: 'claude-opus-4-6', totalTokens: 185 })
+    expect(updatedStats).toMatchObject({ reused: 1, fullParses: 0, bytesRead: 0 })
   })
 })

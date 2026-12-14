@@ -4,6 +4,7 @@ import {
   CUSTOM_AGENT_ID,
   getCommitMessageAgentCapability,
   isCustomAgentId,
+  isNamingOnlyTextAgent,
   listCommitMessageAgentCapabilities,
   resolveCommitMessageAgentChoice
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
@@ -26,6 +27,7 @@ import {
   resolveCommitMessageSelectedThinking,
   seedCommitMessageAiEnablePatch
 } from './commit-message-settings-selection'
+import { appStoreActions } from '@/store/actions'
 
 export type AiCommitPrSettingsViewModel = {
   config: CommitMessageAiSettings
@@ -48,7 +50,7 @@ const EMPTY_SOURCE_CONTROL_AI = getDefaultSourceControlAiSettings()
 
 export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [selectPortalRoot, setSelectPortalRoot] = useState<HTMLElement | null>(null)
   const setSelectPortalHost = useCallback((node: HTMLDivElement | null) => {
     setSelectPortalRoot(
@@ -73,7 +75,8 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
       discoveredModelsByAgent: legacyModels,
       discoveredModelsByAgentByHost: { [LOCAL_COMMIT_MESSAGE_HOST_KEY]: legacyHostModels }
     }
-    return listCommitMessageAgentCapabilities().map((capability) => ({
+    // This legacy agent choice runs both commit messages and PR details.
+    return listCommitMessageAgentCapabilities('commitMessage').map((capability) => ({
       ...capability,
       models: getTextGenerationModels(
         capability.models,
@@ -143,7 +146,7 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
       settings?.defaultTuiAgent,
       settings?.disabledTuiAgents
     )
-    if (!seedAgentId) {
+    if (!seedAgentId || isNamingOnlyTextAgent(seedAgentId)) {
       writeConfig({ enabled: true, agentId: null })
       return
     }

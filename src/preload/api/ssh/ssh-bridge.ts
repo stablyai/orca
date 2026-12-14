@@ -12,11 +12,11 @@ import type {
   PortForwardEntry,
   UnrestoredPortForward,
   EnrichedDetectedPort
-} from '../../../shared/ssh-types'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   admitSshConnectionStateForAuthorityReconciliation,
   admitSshDetectedPorts
-} from '../../../shared/ssh-retained-payload-admission'
+} from '../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
 import type { PreloadApi } from '../../api-types'
 
@@ -34,6 +34,9 @@ export const sshApi = {
 
   removeTarget: (args: { id: string }): Promise<void> =>
     ipcRenderer.invoke('ssh:removeTarget', args),
+
+  checkRemoveTarget: (args: { id: string }): Promise<void> =>
+    ipcRenderer.invoke('ssh:checkRemoveTarget', args),
 
   importConfig: (args?: { reAdopt?: boolean }): Promise<SshConfigImportResult> =>
     ipcRenderer.invoke('ssh:importConfig', args),
@@ -106,6 +109,13 @@ export const sshApi = {
     remotePort: number
     label?: string
   }): Promise<PortForwardEntry> => ipcRenderer.invoke('ssh:addPortForward', args),
+
+  ensurePortForward: (args: {
+    targetId: string
+    remotePort: number
+    remoteHost?: string
+  }): Promise<{ entry: PortForwardEntry; created: boolean }> =>
+    ipcRenderer.invoke('ssh:ensurePortForward', args),
 
   updatePortForward: (args: {
     id: string

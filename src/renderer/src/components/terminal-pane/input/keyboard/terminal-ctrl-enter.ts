@@ -3,7 +3,7 @@ import {
   TUI_AGENT_CONFIG
 } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-foreground-agent'
+import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
 type CtrlEnterPaneState = {
   paneForegroundAgentByPaneKey: Record<string, PaneForegroundAgentEntry | undefined>
@@ -20,11 +20,14 @@ export function hasCtrlEnterCsiUAuthorityForPane(
   terminalTitle?: string
 ): boolean {
   const foreground = state.paneForegroundAgentByPaneKey[paneKey]
-  if (foreground?.shellForeground === true || foreground?.routingRevoked === true) {
+  if (foreground?.shellForeground === true) {
     return false
   }
-  if (foreground?.routingTrusted === true) {
+  if (foreground?.routingTrusted === true || foreground?.routingConfirmationPending === true) {
     return agentAcceptsCtrlEnterCsiU(foreground.agent)
+  }
+  if (foreground?.routingRevoked === true) {
+    return false
   }
   const titleAgent = terminalTitle ? resolveExplicitTerminalTitleAgentType(terminalTitle) : null
   if (foreground?.agent != null && foreground.agent !== titleAgent) {

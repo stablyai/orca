@@ -26,8 +26,8 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
   paneTitlesRef.current = paneTitles
   const removedTitleLeafIdsRef = useRef<Set<string>>(new Set())
   const clearedScrollbackLeafIdsRef = useRef<Set<string>>(new Set())
-  const remotePaneLayoutPusherRef = useRef<RemotePaneLayoutPusher | null>(null)
-  remotePaneLayoutPusherRef.current ??= createRemotePaneLayoutPusher()
+  const [remotePaneLayoutPusher] = useState(createRemotePaneLayoutPusher)
+  const remotePaneLayoutPusherRef = useRef<RemotePaneLayoutPusher | null>(remotePaneLayoutPusher)
   const [paneTitleOverlayRects, setPaneTitleOverlayRects] = useState<
     Record<number, PaneTitleOverlayRect>
   >({})
@@ -35,6 +35,8 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
   const [renameValue, setRenameValue] = useState('')
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameSubmittedRef = useRef(false)
+  // The derived title a rename started from; submitting it unchanged must not pin it as a user title.
+  const renamePrefillRef = useRef('')
   const renameSessionIdRef = useRef(0)
   const renameBlurCommitEnabledRef = useRef(true)
   const renameUserRequestedBlurCommitRef = useRef(false)
@@ -70,13 +72,15 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
   )
 
   const handleStartRename = useCallback(
-    (paneId: number) => {
+    (paneId: number, prefill = '') => {
       cancelPendingRenameFrames()
       renameSessionIdRef.current += 1
       renameBlurCommitEnabledRef.current = false
       renameUserRequestedBlurCommitRef.current = false
       renameSubmittedRef.current = false
-      setRenameValue(paneTitlesRef.current[paneId] ?? '')
+      const existing = paneTitlesRef.current[paneId]
+      renamePrefillRef.current = existing ? '' : prefill
+      setRenameValue(existing ?? prefill)
       setRenamingPaneId(paneId)
     },
     [cancelPendingRenameFrames]
@@ -109,6 +113,7 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
     setRenameValue,
     renameInputRef,
     renameSubmittedRef,
+    renamePrefillRef,
     renameSessionIdRef,
     renameBlurCommitEnabledRef,
     renameUserRequestedBlurCommitRef,

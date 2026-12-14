@@ -3,10 +3,7 @@ import {
   openOwnedHttpLink,
   type HttpLinkSourceOwner
 } from '@/lib/browser/navigation/http-link-routing'
-import {
-  canOpenWorkspaceBrowserTabOnRuntime,
-  canOpenWorkspaceBrowserTabOnSsh
-} from '@/lib/browser/workspace/workspace-browser-route-eligibility'
+import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import type { AppState } from '@/store/types'
 
 export function openMarkdownExternalUrl(
@@ -15,12 +12,14 @@ export function openMarkdownExternalUrl(
     state,
     worktreeId,
     sourceOwner,
-    destination
+    destination,
+    modifierHeld
   }: {
     state: AppState
     worktreeId: string | null
     sourceOwner: HttpLinkSourceOwner
-    destination: 'orca' | 'system'
+    destination?: 'system'
+    modifierHeld?: boolean
   }
 ): void {
   if (sourceOwner.kind === 'unknown') {
@@ -35,12 +34,10 @@ export function openMarkdownExternalUrl(
     return
   }
   const canOpenOwnedBrowser =
-    sourceOwner.kind === 'runtime'
-      ? canOpenWorkspaceBrowserTabOnRuntime(state, worktreeId, sourceOwner.runtimeEnvironmentId)
-      : sourceOwner.kind === 'ssh'
-        ? canOpenWorkspaceBrowserTabOnSsh(state, worktreeId, sourceOwner.connectionId)
-        : getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser'].state ===
-          'enabled'
+    sourceOwner.kind === 'local'
+      ? getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser'].state ===
+        'enabled'
+      : canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, sourceOwner)
   if (!canOpenOwnedBrowser) {
     openOwnedHttpLink(url, {
       worktreeId,
@@ -53,6 +50,6 @@ export function openMarkdownExternalUrl(
     allowRemoteInApp: true,
     worktreeId,
     sourceOwner,
-    forceInApp: true
+    ...(modifierHeld ? { modifierHeld: true } : {})
   })
 }

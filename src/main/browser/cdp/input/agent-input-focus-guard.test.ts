@@ -1,83 +1,82 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import type { WebContents } from 'electron'
+import { describe, expect, it } from 'vitest'
+import { enablePageFocusEmulation } from './agent-input-focus-guard'
 
-const { ipcListeners } = vi.hoisted(() => ({
-  ipcListeners: new Map<string, ((event: unknown, reply: unknown) => void)[]>()
-}))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    on: vi.fn((channel: string, listener: (event: unknown, reply: unknown) => void) => {
-      ipcListeners.set(channel, [...(ipcListeners.get(channel) ?? []), listener])
-    }),
-    removeListener: vi.fn((channel: string, listener: (event: unknown, reply: unknown) => void) => {
-      ipcListeners.set(
-        channel,
-        (ipcListeners.get(channel) ?? []).filter((entry) => entry !== listener)
-      )
-    })
-  }
-}))
-
-import {
-  AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL,
-  guardPaneFocusForAgentInput
-} from './agent-input-focus-guard'
-
-function fakeRenderer(id: number, answer: boolean) {
-  const sent: { channel: string; data: { token: string; active: boolean } }[] = []
-  const renderer = {
-    id,
+function createFakeGuest(initiallyAttached = true): {
+  guest: WebContents
+  setAttached: (attached: boolean) => void
+  detach: () => void
+} {
+  let attached = initiallyAttached
+  const dbg = Object.assign(new EventEmitter(), {
+    isAttached: () => attached
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: enablePageFocusEmulation reads only isDestroyed and debugger.
+  const guest = {
     isDestroyed: () => false,
-    send: vi.fn((channel: string, data: { token: string; active: boolean }) => {
-      sent.push({ channel, data })
-      if (answer && data.active) {
-        for (const listener of ipcListeners.get(AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL) ?? []) {
-          listener({ sender: { id } }, { token: data.token })
-        }
-      }
-    })
+    debugger: dbg
+  } as unknown as WebContents
+  return {
+    guest,
+    setAttached: (next) => {
+      attached = next
+    },
+    detach: () => {
+      attached = false
+      dbg.emit('detach', {}, 'target closed')
+    }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only reads id, isDestroyed and send.
-  return { sent, renderer: renderer as unknown as Electron.WebContents }
 }
 
-describe('guardPaneFocusForAgentInput', () => {
-  beforeEach(() => {
-    ipcListeners.clear()
-    vi.useRealTimers()
-  })
+describe('enablePageFocusEmulation cache invariants', () => {
+  it('re-enables focus emulation whenever the debugger detaches before or during caching', async () => {
+    const { guest, setAttached, detach } = createFakeGuest(true)
+    let sendCalls = 0
 
-  it('ignores a ready reply from another renderer', async () => {
-    vi.useFakeTimers()
-    const { renderer } = fakeRenderer(7, false)
-    let settled: 'pending' | 'ready' | 'refused' = 'pending'
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+      detach()
+    }, guest)
+    expect(sendCalls).toBe(1)
 
-    void guardPaneFocusForAgentInput(renderer, 'page-1').then(
-      () => {
-        settled = 'ready'
-      },
-      () => {
-        settled = 'refused'
-      }
-    )
-    const [listener] = ipcListeners.get(AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL) ?? []
-    const { calls } = vi.mocked(renderer.send).mock
-    listener({ sender: { id: 8 } }, { token: calls[0][1].token })
-    await Promise.resolve()
+    setAttached(true)
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+    }, guest)
+    expect(sendCalls).toBe(2)
 
-    expect(settled).toBe('pending')
-    await vi.advanceTimersByTimeAsync(150)
-    expect(settled).toBe('refused')
-  })
-  it('refuses the input at once and ends the guard while the user composes', async () => {
-    const { sent, renderer } = fakeRenderer(7, false)
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+    }, guest)
+    expect(sendCalls).toBe(2)
 
-    const guarded = guardPaneFocusForAgentInput(renderer, 'page-1')
-    const [listener] = ipcListeners.get(AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL) ?? []
-    listener({ sender: { id: 7 } }, { token: sent[0].data.token, composing: true })
+    detach()
+    setAttached(true)
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+      detach()
+      setAttached(true)
+    }, guest)
+    expect(sendCalls).toBe(3)
 
-    await expect(guarded).rejects.toMatchObject({ code: 'browser_user_composing' })
-    expect(sent.map(({ data }) => data.active)).toEqual([true, false])
-    expect(ipcListeners.get(AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL)).toEqual([])
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+    }, guest)
+    expect(sendCalls).toBe(4)
+
+    detach()
+    setAttached(true)
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+      setAttached(false)
+    }, guest)
+    expect(sendCalls).toBe(5)
+
+    setAttached(true)
+    await enablePageFocusEmulation(async () => {
+      sendCalls++
+    }, guest)
+    expect(sendCalls).toBe(6)
   })
 })

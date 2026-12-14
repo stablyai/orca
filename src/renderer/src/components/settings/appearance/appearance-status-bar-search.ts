@@ -1,13 +1,16 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
+import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
-import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getMiniMaxStatusBarToggleSearchEntry } from './appearance-status-bar-minimax-toggle-search'
+import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getGrokStatusBarToggleSearchEntry } from './appearance-status-bar-grok-toggle-search'
 import { getCursorStatusBarToggleSearchEntry } from './appearance-status-bar-cursor-toggle-search'
+import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-copilot-toggle-search'
 import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
+import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
+import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
 
 export const getStatusBarToggles = createLocalizedCatalog(
   (): readonly {
@@ -104,7 +107,6 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'Show Gemini token and cost usage for the active workspace.'
       )
     },
-    getAntigravityStatusBarToggleSearchEntry(),
     {
       id: 'opencode-go',
       title: translate(
@@ -169,10 +171,13 @@ export const getStatusBarToggles = createLocalizedCatalog(
       )
     },
     getMiniMaxStatusBarToggleSearchEntry(),
+    getAntigravityStatusBarToggleSearchEntry(),
     getGrokStatusBarToggleSearchEntry(),
     getCursorStatusBarToggleSearchEntry(),
+    getCopilotStatusBarToggleSearchEntry(),
     getZcodeStatusBarToggleSearchEntry(),
     getMuseStatusBarToggleSearchEntry(),
+    getDeepSeekStatusBarToggleSearchEntry(),
     {
       id: 'ssh',
       title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),
@@ -206,7 +211,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       title: translate('auto.components.settings.appearance.search.b8dc238d07', 'Resource manager'),
       description: translate(
         'auto.components.settings.appearance.search.81ef5abc2f',
-        'Show CPU, memory, terminal sessions, and workspace disk usage in the status bar.'
+        'Open Resource Manager from the status bar to view CPU, memory, terminal sessions, and workspace disk usage.'
       ),
       keywords: [
         ...translateSearchKeyword(
@@ -268,6 +273,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'settings.appearance.statusBar.portsToggleDescription',
         'Show live workspace ports. Click it for workspace-scoped ports and external listeners.'
       )
-    }
+    },
+    getGitBlameStatusBarToggleSearchEntry()
   ]
 )

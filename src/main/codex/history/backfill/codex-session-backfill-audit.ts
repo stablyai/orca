@@ -2,9 +2,32 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
-import { streamCodexSessionLedgerRecords } from '../rollouts/codex-session-ledger-stream'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  bufferSliceContains,
+  forEachCodexSessionLedgerRecord
+} from '../rollouts/codex-session-ledger-stream'
+import {
+  bufferSliceEquals,
+  createFlatJsonFieldSlot,
+  scanFlatJsonObjectBuffer
+} from '../rollouts/flat-json-object-buffer-scan'
+import {
+  auditCoverageCache,
+  type LedgerLease,
+  type LedgerRange
+} from '../rollouts/codex-session-ledger-cache'
 import type { CodexSessionBackfillSummary } from './codex-session-backfill-types'
+
+const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
+const FILE_EVENT_ID_BYTES = Buffer.from('fileEventId')
+const DIAGNOSTIC_EVENT_ID_BYTES = Buffer.from('diagnosticEventId')
+const RUN_SUMMARY_BYTES = Buffer.from('run-summary')
+const HARDLINK_BYTES = Buffer.from('hardlink')
+const COPY_BYTES = Buffer.from('copy')
+const EXISTING_BYTES = Buffer.from('existing')
+const COPY_UNSUPPORTED_BYTES = Buffer.from('copy-unsupported')
+const FAILED_BYTES = Buffer.from('failed')
 
 export type CodexSessionBackfillAuditWriter = (record: Record<string, unknown>) => Promise<boolean>
 
@@ -20,6 +43,16 @@ const DIAGNOSTIC_AUDIT_ACTIONS = new Set(['copy-unsupported', 'failed'])
 export function createCodexSessionBackfillAuditWriter(
   auditLogPath: string
 ): CodexSessionBackfillAuditWriter {
+  const append = createCodexSessionAuditAppender(auditLogPath)
+  return (record) => append(serializeCodexSessionAuditRecord(record))
+}
+
+export function serializeCodexSessionAuditRecord(record: Record<string, unknown>): string {
+  // Leading newlines isolate torn tails. Retry the same publication ID.
+  return `\n${JSON.stringify({ at: new Date().toISOString(), ...record, recordId: randomUUID() })}\n`
+}
+
+export function createCodexSessionAuditAppender(auditLogPath: string) {
   let auditDirectoryReady: Promise<string | undefined> | undefined
   const appendRecord = async (serializedRecord: string): Promise<void> => {
     auditDirectoryReady ??= mkdir(dirname(auditLogPath), { recursive: true }).catch(
@@ -31,14 +64,7 @@ export function createCodexSessionBackfillAuditWriter(
     await auditDirectoryReady
     await appendFile(auditLogPath, serializedRecord, { encoding: 'utf-8' })
   }
-  return async (record): Promise<boolean> => {
-    // A leading newline isolates torn JSON tails left by crashes.
-    const serializedRecord = `\n${JSON.stringify({
-      at: new Date().toISOString(),
-      ...record,
-      // Thread IDs can recur; healing must identify this publication event.
-      recordId: randomUUID()
-    })}\n`
+  return async (serializedRecord: string): Promise<boolean> => {
     try {
       await appendRecord(serializedRecord)
       return true
@@ -58,31 +84,86 @@ export function createCodexSessionBackfillAuditWriter(
 
 export async function readCodexSessionBackfillAuditCoverage(
   auditLogPath: string
+): Promise<LedgerLease<CodexSessionBackfillAuditCoverage>> {
+  return auditCoverageCache.read([auditLogPath], '', (previous, ranges) =>
+    foldCoverage(auditLogPath, previous, ranges?.[0])
+  )
+}
+
+async function foldCoverage(
+  auditLogPath: string,
+  previous?: CodexSessionBackfillAuditCoverage,
+  range?: LedgerRange
 ): Promise<CodexSessionBackfillAuditCoverage> {
-  const coverage: CodexSessionBackfillAuditCoverage = {
+  const coverage = previous ?? {
     fileEventIds: new Set<string>(),
     diagnosticEventIds: new Set<string>(),
     hasRunSummary: false
   }
-  for await (const record of streamCodexSessionLedgerRecords(auditLogPath, {
-    throwOnReadFailure: true
-  })) {
-    coverage.hasRunSummary ||= record.action === 'run-summary'
-    if (
-      typeof record.action === 'string' &&
-      HEAL_AUDIT_ACTIONS.has(record.action) &&
-      typeof record.fileEventId === 'string'
-    ) {
-      coverage.fileEventIds.add(record.fileEventId)
+  const actionSlot = createFlatJsonFieldSlot('action')
+  const fileEventIdSlot = createFlatJsonFieldSlot('fileEventId')
+  const diagnosticEventIdSlot = createFlatJsonFieldSlot('diagnosticEventId')
+  const slots = [actionSlot, fileEventIdSlot, diagnosticEventIdSlot] as const
+  await forEachCodexSessionLedgerRecord(
+    auditLogPath,
+    (record) => {
+      coverage.hasRunSummary ||= record.action === 'run-summary'
+      if (
+        typeof record.action === 'string' &&
+        HEAL_AUDIT_ACTIONS.has(record.action) &&
+        typeof record.fileEventId === 'string'
+      ) {
+        coverage.fileEventIds.add(record.fileEventId)
+      }
+      if (
+        typeof record.action === 'string' &&
+        DIAGNOSTIC_AUDIT_ACTIONS.has(record.action) &&
+        typeof record.diagnosticEventId === 'string'
+      ) {
+        coverage.diagnosticEventIds.add(record.diagnosticEventId)
+      }
+    },
+    {
+      range,
+      throwOnReadFailure: true,
+      shouldParseBuffer: (buf, start, end) =>
+        bufferSliceContains(buf, start, end, FILE_EVENT_ID_BYTES) ||
+        bufferSliceContains(buf, start, end, DIAGNOSTIC_EVENT_ID_BYTES) ||
+        bufferSliceContains(buf, start, end, RUN_SUMMARY_BYTES) ||
+        bufferSliceContains(buf, start, end, UNICODE_ESCAPE_BYTES),
+      onLineBuffer: (buf, start, end) => {
+        if (!scanFlatJsonObjectBuffer(buf, start, end, slots)) {
+          return false
+        }
+        if (!actionSlot.isString) {
+          return true
+        }
+        const aStart = actionSlot.valueStart
+        const aEnd = actionSlot.valueEnd
+        if (bufferSliceEquals(buf, aStart, aEnd, RUN_SUMMARY_BYTES)) {
+          coverage.hasRunSummary = true
+        } else if (
+          fileEventIdSlot.isString &&
+          (bufferSliceEquals(buf, aStart, aEnd, EXISTING_BYTES) ||
+            bufferSliceEquals(buf, aStart, aEnd, HARDLINK_BYTES) ||
+            bufferSliceEquals(buf, aStart, aEnd, COPY_BYTES))
+        ) {
+          coverage.fileEventIds.add(
+            buf.toString('utf-8', fileEventIdSlot.valueStart, fileEventIdSlot.valueEnd)
+          )
+        } else if (
+          diagnosticEventIdSlot.isString &&
+          (bufferSliceEquals(buf, aStart, aEnd, COPY_UNSUPPORTED_BYTES) ||
+            bufferSliceEquals(buf, aStart, aEnd, FAILED_BYTES))
+        ) {
+          coverage.diagnosticEventIds.add(
+            buf.toString('utf-8', diagnosticEventIdSlot.valueStart, diagnosticEventIdSlot.valueEnd)
+          )
+        }
+        return true
+      }
     }
-    if (
-      typeof record.action === 'string' &&
-      DIAGNOSTIC_AUDIT_ACTIONS.has(record.action) &&
-      typeof record.diagnosticEventId === 'string'
-    ) {
-      coverage.diagnosticEventIds.add(record.diagnosticEventId)
-    }
-  }
+  )
   return coverage
 }
 
@@ -154,21 +235,4 @@ export async function appendCodexSessionHealAuditRecord(
     summary.failedHealAuditRecords += 1
   }
   return appended
-}
-
-export async function recordExistingCodexSessionForHeal(
-  writer: CodexSessionBackfillAuditWriter,
-  summary: CodexSessionBackfillSummary,
-  source: string,
-  target: string,
-  fileEventId?: string
-): Promise<boolean> {
-  summary.skippedExistingFiles += 1
-  // Re-enqueue existing rollouts to recover publication crashes; thread/read is idempotent.
-  return appendCodexSessionHealAuditRecord(writer, summary, {
-    action: 'existing',
-    source,
-    target,
-    ...(fileEventId ? { fileEventId } : {})
-  })
 }

@@ -1,4 +1,10 @@
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { hostReadClient } from '../query/host-read-client'
+import { readHostSettingsReply } from '../query/host-settings-query'
+import { terminalHostSettingsRead } from '../terminal/preferences/terminal-host-settings'
+import type { TerminalHostSettings } from '../terminal/webview/terminal-webview-messages'
+import { useRouteShown } from '../navigation/route-shown'
+import { useMobileSessionItemLink } from './use-mobile-session-item-link'
 import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
 import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
 import { useMobileSessionFoundation } from './use-mobile-session-foundation'
@@ -12,9 +18,10 @@ import { useMobileSessionTerminalStreamDisplay } from '../terminal/session/strea
 import { useMobileSessionTerminalList } from '../terminal/session/inventory/use-mobile-session-terminal-list'
 import { useMobileSessionTabApplication } from './tabs/use-mobile-session-tab-application'
 import { useMobileSessionDocumentReaders } from '../files/session-documents/use-mobile-session-document-readers'
-import { useMobileSessionDiffComments } from '../source-control/review/use-mobile-session-diff-comments'
+import { useMobileSessionDiffComments } from '../source-control/review/review-notes/use-mobile-session-diff-comments'
 import { useMobileSessionMarkdownActions } from '../files/session-documents/use-mobile-session-markdown-actions'
 import { useMobileSessionTabReconciliation } from './tabs/use-mobile-session-tab-reconciliation'
+import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 import { useMobileSessionLifecycle } from './use-mobile-session-lifecycle'
 import { useMobileSessionKeyboardState } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { useMobileSessionStartup } from './use-mobile-session-startup'
@@ -34,6 +41,7 @@ import { useMobileSessionBulkClose } from './tabs/use-mobile-session-bulk-close'
 import { useMobileSessionPresentation } from './use-mobile-session-presentation'
 import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
+import { useMobileSessionBot } from './use-mobile-session-bot'
 
 export function useMobileSessionController() {
   const foundation = useMobileSessionFoundation()
@@ -45,9 +53,10 @@ export function useMobileSessionController() {
   )
   const sendLiveTerminalInput = (handle: string, bytes: string) =>
     feedbackCapabilities.sendLiveTerminalInputRef.current(handle, bytes)
+  const itemLink = useMobileSessionItemLink(feedbackCapabilities.showToast)
   const nativeChatDictation = Object.assign(
     feedbackCapabilities,
-    useMobileSessionNativeChatDictation(feedbackCapabilities, sendLiveTerminalInput)
+    useMobileSessionNativeChatDictation(feedbackCapabilities, sendLiveTerminalInput, itemLink)
   )
   // Chat covers a split, so only its own terminal stays visible; this is the ref's one writer per commit.
   if (nativeChatDictation.showNativeChat) {
@@ -55,8 +64,14 @@ export function useMobileSessionController() {
       ? [nativeChatDictation.activeHandle]
       : []
   }
-  const { visibleTerminalHandles, visibleTerminalHandlesRef } = nativeChatDictation
+  // Under another screen its terminals park as a hidden tab's do and resume on return; chat keeps its input lease.
+  const routeShown = useRouteShown()
+  if (!routeShown && !nativeChatDictation.showNativeChat) {
+    nativeChatDictation.visibleTerminalHandles = []
+  }
+  const { visibleTerminalHandles, visibleTerminalHandlesRef, routeShownRef } = nativeChatDictation
   useLayoutEffect(() => {
+    routeShownRef.current = routeShown
     visibleTerminalHandlesRef.current = visibleTerminalHandles
   })
   const subscriptionFoundation = Object.assign(
@@ -100,7 +115,39 @@ export function useMobileSessionController() {
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
   useNotificationPaneNavigation({ ...tabSwitching, openNativeSession })
-  const terminalWebview = Object.assign(tabSwitching, useMobileSessionTerminalWebview(tabSwitching))
+  useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
+  // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
+  const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
+  useEffect(() => {
+    if (!tabSwitching.client || tabSwitching.connState !== 'connected') {
+      return
+    }
+    let stale = false
+    void readHostSettingsReply(hostReadClient(tabSwitching.client))
+      .then((res) => {
+        const read = terminalHostSettingsRead.interpret(res)
+        if (!stale && read.accepted) {
+          setTerminalHostSettings((c) =>
+            c?.scrollbackRows === read.value.scrollbackRows &&
+            c.wordSeparator === read.value.wordSeparator &&
+            c.scrollOnUserInput === read.value.scrollOnUserInput
+              ? c
+              : read.value
+          )
+        }
+      })
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [tabSwitching.client, tabSwitching.connState])
+  const terminalInputScope = Object.assign(tabSwitching, {
+    terminalScrollOnUserInput: terminalHostSettings?.scrollOnUserInput !== false
+  })
+  const terminalWebview = Object.assign(
+    terminalInputScope,
+    useMobileSessionTerminalWebview(terminalInputScope)
+  )
   const terminalSendActions = Object.assign(
     terminalWebview,
     useMobileSessionTerminalSendActions(terminalWebview)
@@ -140,8 +187,12 @@ export function useMobileSessionController() {
     presentation,
     useMobileSessionPanelRouteActions(presentation)
   )
+  const bot = Object.assign(
+    panelRouteActions,
+    useMobileSessionBot(panelRouteActions, itemLink.access)
+  )
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
-  return Object.assign(panelRouteActions, preferences, { openNativeSession })
+  return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })
 }
 
 export type MobileSessionController = ReturnType<typeof useMobileSessionController>

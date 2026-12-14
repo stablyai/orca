@@ -1,13 +1,17 @@
 import type {
   AgentSessionConversationCommand,
   AgentSessionConversationCommandResult
-} from '../../../../../../../shared/agent-session/agent-session-conversation-command'
+} from '../../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
 import { sayAgentSessionFailureTranslated } from '../../../messages/notices/agent-session-failure-words-text'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
+import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { agentSessionVisibleFailureFacts } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
-import { pendingPromptsAllUnanswerableHere } from '../../../../../../../shared/agent-session/agent-session-approval-subject'
-import type { StructuredPromptItem } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { pendingPromptsAllUnanswerableHere } from '../../../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import {
+  structuredAgentSessionReplacedStartFailureRowIds,
+  type StructuredPromptItem
+} from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -22,7 +26,7 @@ import {
   heldConversationCommandParts,
   structuredConversationCommandHold,
   type StructuredConversationCommandHold
-} from '../../../../../../../shared/structured-conversation-command-hold'
+} from '../../../../../../../shared/native-chat/input/commands/structured-conversation-command-hold'
 import type { StructuredAgentSessionWriteOutcome } from './use-structured-agent-session-mutate'
 import { structuredAgentSessionCommandWriteRefusalCause } from '../../../../../../../shared/agent-session/failures/structured-agent-session-command-refusal-cause'
 
@@ -97,7 +101,9 @@ export async function sendStructuredConversationCommand(input: {
       say: sayAgentSessionFailureTranslated
     })
     accepted = reply.accepted
-    return reply.accepted ? { accepted: true, error: null } : refused(reply.error, reply.cause)
+    return reply.accepted
+      ? { accepted: true, error: null }
+      : refused(reply.error && hostCopyMessageText(reply.error), reply.cause)
   } finally {
     input.pending.current = false
     if (!accepted) {
@@ -173,7 +179,13 @@ export function structuredConversationCommandRunner(args: {
         sendPending
       }),
       causes,
-      startFailures: () => agentSessionVisibleFailureFacts(args.items()),
+      startFailures: () => {
+        const items = args.items()
+        return agentSessionVisibleFailureFacts(
+          items,
+          structuredAgentSessionReplacedStartFailureRowIds(items, args.chat.submissions)
+        )
+      },
       onClearSent: args.onClearSent,
       onSent,
       send: (command) =>

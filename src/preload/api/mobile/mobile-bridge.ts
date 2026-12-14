@@ -1,13 +1,14 @@
 import { ipcRenderer } from 'electron'
+import type { DesktopPairingNotification } from '../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { RuntimePairingReach } from '../../../shared/runtime-pairing-reach'
+import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PreloadApi } from '../../api-types'
 
 export const mobileApi = {
   listNetworkInterfaces: (): Promise<{
-    interfaces: { name: string; address: string; hasDefaultRoute?: boolean }[]
+    interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
   }> => ipcRenderer.invoke('mobile:listNetworkInterfaces'),
 
   getPairingQR: (args?: {
@@ -87,6 +88,12 @@ export const mobileApi = {
     return () => ipcRenderer.removeListener('mobile:relayStatusChanged', listener)
   },
 
+  onDevicesChanged: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('mobile:devicesChanged', listener)
+    return () => ipcRenderer.removeListener('mobile:devicesChanged', listener)
+  },
+
   consumePendingUnpairedDeviceAuthFailure: (): Promise<boolean> =>
     ipcRenderer.invoke('mobile:consumePendingUnpairedDeviceAuthFailure'),
 
@@ -94,5 +101,14 @@ export const mobileApi = {
     const listener = () => callback()
     ipcRenderer.on('mobile:unpairedDeviceAuthFailure', listener)
     return () => ipcRenderer.removeListener('mobile:unpairedDeviceAuthFailure', listener)
+  },
+
+  consumePendingPairingNotifications: (): Promise<DesktopPairingNotification[]> =>
+    ipcRenderer.invoke('mobile:consumePendingPairingNotifications'),
+
+  onPairingNotification: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('mobile:pairingNotification', listener)
+    return () => ipcRenderer.removeListener('mobile:pairingNotification', listener)
   }
 } satisfies PreloadApi['mobile']

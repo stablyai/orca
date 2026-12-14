@@ -3,8 +3,8 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host'
-import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/mobile-desktop-relay-contract'
+} from '../../../../src/shared/execution-host/execution-host'
+import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { defineHostQuery } from '../../query/host-query'
@@ -16,14 +16,15 @@ import {
   NO_SERVER_WORKSPACES,
   ServerRowSnapshots,
   type ServerWorkspaces
-} from '../../worktree/server-workspaces'
+} from '../../worktree/execution-hosts/server-workspaces'
 import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
-} from '../../worktree/worktree-catalog-snapshot-client'
-import type { Worktree } from '../../worktree/workspace-list-types'
+} from '../../worktree/catalog/worktree-catalog-snapshot-client'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   hostRepoCatalogRepos,
+  hostRepoIconIdsSchema,
   hostSshTargetSummarySchema,
   type HostRepoCatalogRow
 } from '../host-screen-reply-schema'
@@ -41,8 +42,8 @@ export const NO_HOST_LIST_INPUT = {}
 
 // A visible list polls rows the host sends no notice for: all of them on older hosts (host-worktree-catalog).
 export const HOST_LIST_POLL_MS = 3000
-// With worktreeRowsChanged, the poll only catches what agent row notices miss (terminal counts, unread, PR badge).
-export const HOST_LIST_BACKSTOP_POLL_MS = 10_000
+// With push notices live on the event stream, the poll only catches rare missed updates (terminal counts, unread).
+export const HOST_LIST_BACKSTOP_POLL_MS = 30_000
 
 // The fields every row the list draws carries; the rest are checked where they are read.
 const storedWorktreeRowSchema = z.looseObject({
@@ -96,7 +97,15 @@ export const hostWorktreeCatalogQuery = defineHostQuery<
   refetchOnWindowFocus: true,
   // Folder workspace changes publish reposChanged, and worktree.ps carries their rows.
   signal: {
-    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
+    events: [
+      'worktreesChanged',
+      'reposChanged',
+      'worktreeRowsChanged',
+      'agentListChanged',
+      'pullRequestChanged',
+      'worktreeTerminalSleepState',
+      'workspaceMetadataSet'
+    ],
     floorMs: HOST_LIST_POLL_MS
   },
   persist: {
@@ -137,6 +146,20 @@ const serverRowSnapshots = {
 }
 
 /**
+ * The screen's next server read asks the desktop to read once more any server it marked too large for one
+ * reply; returns the servers marked so before it.
+ */
+export function retryTooLargeServers(client: RpcClient): ExecutionHostId[] {
+  serverRowSnapshots.deltas.retryTooLarge(client)
+  return serverRowSnapshots.deltas.tooLargeHostIds(client)
+}
+
+/** The servers whose rows the desktop last answered too large for one reply. */
+export function tooLargeServers(client: RpcClient): ExecutionHostId[] {
+  return serverRowSnapshots.deltas.tooLargeHostIds(client)
+}
+
+/**
  * The server rows' input. Before the host's status is read it names the key a current desktop stores them
  * under, so they paint from the store: the page came from that desktop, which sends the deltas capability.
  */
@@ -152,6 +175,8 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
+    // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
+    await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
@@ -160,20 +185,32 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   refetchOnWindowFocus: true,
-  signal: { events: ['worktreesChanged', 'reposChanged'], floorMs: HOST_LIST_POLL_MS },
+  signal: {
+    events: ['worktreesChanged', 'reposChanged', 'relayHostRowsChanged', 'relayHostsChanged'],
+    floorMs: HOST_LIST_POLL_MS
+  },
   persist: {
     version: 1,
     dataSchema: z.object({
       hosts: z.array(
         z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
       ),
-      worktrees: z.array(storedWorktreeRow)
+      worktrees: z.array(storedWorktreeRow),
+      hiddenHostIds: z.array(z.string()).optional()
     }),
-    strip: (data) => ({ hosts: data.hosts, worktrees: data.worktrees.map(withoutAgentState) })
+    strip: (data) => ({
+      hosts: data.hosts,
+      worktrees: data.worktrees.map(withoutAgentState),
+      ...(data.hiddenHostIds?.length ? { hiddenHostIds: data.hiddenHostIds } : {})
+    })
   }
 })
 
-export type HostRepoCatalog = { snapshotId: string | null; catalog: HostRepoCatalogRow[] }
+export type HostRepoCatalog = {
+  snapshotId: string | null
+  catalog: HostRepoCatalogRow[]
+  repoIconIds: Readonly<Record<string, string>>
+}
 
 async function readHostRepoCatalog(
   client: RpcClient,
@@ -189,7 +226,7 @@ async function readHostRepoCatalog(
   }
   const { value } = repos
   if (value.kind === 'catalog') {
-    return { snapshotId: value.snapshotId, catalog: value.repos }
+    return { snapshotId: value.snapshotId, catalog: value.repos, repoIconIds: value.repoIconIds }
   }
   // An unchanged reply for a token the cache no longer holds asks again in full.
   return value.snapshotId === held?.snapshotId ? held : readHostRepoCatalog(client, undefined)
@@ -204,10 +241,18 @@ export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
   refetchOnWindowFocus: true,
   signal: { events: ['reposChanged'] },
   persist: {
-    version: 1,
-    dataSchema: z.object({ snapshotId: z.string().nullable(), catalog: hostRepoCatalogRepos })
+    // 2: icon ids; a version-1 cache would hold a snapshot id without them.
+    version: 2,
+    dataSchema: z.object({
+      snapshotId: z.string().nullable(),
+      catalog: hostRepoCatalogRepos,
+      repoIconIds: hostRepoIconIdsSchema
+    })
   }
 })
+
+// A relayed server's repo changes are not signalled to the phone, so its read holds no event stream.
+export const relayedHostRepoCatalogQuery = { ...hostRepoCatalogQuery, signal: undefined }
 
 /** Host badges are read only for mixed-host or SSH catalogs. */
 export function catalogNeedsHostLabels(catalog: readonly HostRepoCatalogRow[]): boolean {

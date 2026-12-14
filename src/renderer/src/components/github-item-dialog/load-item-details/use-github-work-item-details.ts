@@ -1,12 +1,9 @@
 import { projectPRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
 import { useAppStore } from '@/store'
 import { useGitHubItemTargetContext } from './github-work-item-target-context'
-import {
-  GitHubWorkItemTargetError,
-  matchesGitHubWorkItemTarget
-} from '../../../../../shared/github/work-items/work-item-target'
+import { matchesGitHubWorkItemTarget } from '../../../../../shared/github/work-items/work-item-target'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useGitHubTaskItems } from '@/hooks/useGitHubTaskItems'
+import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import { useGitHubTaskRefresh } from './use-github-task-refresh'
 import { addressedGitHubIssueItem } from '@/lib/work-items/github/github-task-target'
 import {
@@ -32,8 +29,10 @@ import {
 import {
   loadOrdinaryWorkItemDetails,
   ensureWorkItemDetailsFetch,
-  getAcceptedWorkItemDetails
+  getAcceptedWorkItemDetails,
+  resolveWorkItemDetailsError
 } from './work-item-details-fetch-settle'
+import { useTranslate } from '@/i18n/use-translate'
 import { syncPRFileViewedState } from './pr-file-viewed-change'
 
 export function useGitHubWorkItemDetails({
@@ -46,6 +45,7 @@ export function useGitHubWorkItemDetails({
   onReviewRequestsChange,
   onRefreshAccepted
 }: GitHubWorkItemDetailsArgs) {
+  const t = useTranslate()
   const [tab, setTab] = useState<ItemDialogTab>(() => normalizeItemDialogTab(workItem, initialTab))
 
   const {
@@ -130,15 +130,25 @@ export function useGitHubWorkItemDetails({
     !!resource &&
     !matchesGitHubWorkItemTarget(cachedEntry.details.item, resource)
   const loading = !!cachedEntry?.pending && !details
-  const error =
-    invalidOpenedItem || rejectedCache
-      ? resource
-        ? new GitHubWorkItemTargetError(resource).message
-        : 'Unable to identify this GitHub item. Open it again from Tasks.'
-      : cachedEntry?.error && !details
-        ? cachedEntry.error
-        : null
+  const error = resolveWorkItemDetailsError(
+    invalidOpenedItem || rejectedCache,
+    resource,
+    details,
+    cachedEntry,
+    t
+  )
   const detailsLoaded = Boolean(details)
+  // Why: an uncached item's first commit precedes the effect below that marks its read pending.
+  // Count a read that effect will start as pending, so empty copy never paints before a read confirms it.
+  const detailsReadOwed =
+    !!workItem &&
+    !!effectiveRepoId &&
+    !!detailsCacheKey &&
+    canUseDetailsRepoContext &&
+    !invalidOpenedItem &&
+    (!binding || cache.current(binding)) &&
+    (!cachedEntry || !!cachedEntry.rereadOwed)
+  const detailsPending = !details && !error && (loading || detailsReadOwed)
 
   // Invalidation keeps shown details without changing fetch dependencies; a tick starts the one owed read.
   const [refetchTick, setRefetchTick] = useState(0)
@@ -304,6 +314,7 @@ export function useGitHubWorkItemDetails({
     loading,
     error,
     detailsLoaded,
+    detailsPending,
     displayWorkItem,
     addressedWorkItem,
     appendOptimisticComment,

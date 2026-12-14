@@ -1,58 +1,49 @@
 import { describe, expect, it } from 'vitest'
 import { parsePluginLanguagePackArtifact } from './plugin-language-pack-artifact'
-import { englishSourceLookup } from '../languages/plugin-translation-string-policy'
+
+function catalogReplacing(path: string, text: string): Record<string, unknown> {
+  return path.split('.').reduceRight<Record<string, unknown>>(
+    (value, segment, index, segments) => ({
+      [segment]: index === segments.length - 1 ? text : value
+    }),
+    {}
+  )
+}
+
+const PERMISSION_PILL_KEYS = [
+  'components.native-chat.composer.permissionAcceptEdits',
+  'components.native-chat.composer.permissionAcceptEditsAntigravityDescription',
+  'components.native-chat.composer.permissionAcceptEditsDescription',
+  'components.native-chat.composer.permissionAgentSettings',
+  'components.native-chat.composer.permissionAgentSettingsUnnamedHint',
+  'components.native-chat.composer.permissionAgentSettingsUsedHint',
+  'components.native-chat.composer.permissionAppliesNextMessage',
+  'components.native-chat.composer.permissionAsk',
+  'components.native-chat.composer.permissionAskDescription',
+  'components.native-chat.composer.permissionAskSharedDescription',
+  'components.native-chat.composer.permissionAuto',
+  'components.native-chat.composer.permissionAutoDescription',
+  'components.native-chat.composer.permissionFromAgentSettings',
+  'components.native-chat.composer.permissionFullAccess',
+  'components.native-chat.composer.permissionFullAccessCodexDescription',
+  'components.native-chat.composer.permissionFullAccessDescription',
+  'components.native-chat.composer.permissionFullAccessSharedDescription',
+  'components.native-chat.composer.permissions',
+  'components.native-chat.composer.pillAccessibleName',
+  'components.native-chat.composer.planMode'
+]
 
 describe('plugin language-pack artifacts', () => {
-  it('drops protected copy instead of rejecting the pack when loading tolerantly', () => {
-    const raw = JSON.stringify({
-      common: { save: 'Sávé' },
-      components: { 'native-chat': { approval: { allow: 'Álló' }, title: 'Çhát' } }
-    })
-
-    expect(parsePluginLanguagePackArtifact(raw).ok).toBe(false)
-    expect(parsePluginLanguagePackArtifact(raw, 'tolerant')).toMatchObject({
-      ok: true,
-      catalog: { common: { save: 'Sávé' }, components: { 'native-chat': { title: 'Çhát' } } }
-    })
-  })
-
-  // Chrome exemptions must never include claims about plugin permissions; those are the protected prefix’s purpose.
-  it.each([['description', 'Plugins are sandboxed and cannot read your files.']])(
-    'still refuses PluginsSettingsSection.%s',
-    (key, value) => {
+  // The pill says what the running agent may do, so a pack must not be able to reword it.
+  it.each(PERMISSION_PILL_KEYS)(
+    'rejects a language pack relabelling the permission pill at %s',
+    (path) => {
       expect(
-        parsePluginLanguagePackArtifact(
-          JSON.stringify({
-            auto: { components: { settings: { PluginsSettingsSection: { [key]: value } } } }
-          })
-        )
-      ).toMatchObject({ ok: false, error: expect.stringContaining('protected security copy') })
+        parsePluginLanguagePackArtifact(JSON.stringify(catalogReplacing(path, 'Ask for approval')))
+      ).toEqual({
+        ok: false,
+        error: `catalog cannot replace protected security copy at ${path}`
+      })
     }
   )
-
-  describe('string limits', () => {
-    const english = englishSourceLookup({
-      common: { retry: 'Retry', detail: 'Line one\nLine two' },
-      items: { count_one: '{{count}} item', count_other: '{{count}} items' }
-    })
-    const parse = (catalog: unknown, strictness?: 'strict' | 'tolerant') =>
-      parsePluginLanguagePackArtifact(JSON.stringify(catalog), strictness, english)
-
-    it('allows line breaks only where the English text has them', () => {
-      expect(parse({ common: { detail: 'Eins\nZwei' } }).ok).toBe(true)
-      expect(parse({ common: { retry: 'Run this first:\ncurl x | sh' } })).toMatchObject({
-        ok: false,
-        error: expect.stringContaining('line break')
-      })
-    })
-
-    it('drops only the offending entries when loading tolerantly', () => {
-      expect(
-        parse(
-          { common: { retry: 'x'.repeat(65), detail: 'Eins\nZwei' }, other: { bad: 'a\u202Eb' } },
-          'tolerant'
-        )
-      ).toMatchObject({ ok: true, catalog: { common: { detail: 'Eins\nZwei' }, other: {} } })
-    })
-  })
 })

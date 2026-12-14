@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
@@ -10,7 +11,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome-types'
+import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getWorkspaceCardPropertiesValue } from '../../../../../../shared/workspace-view/workspace-view-options'
 import {
   AGENT_ACTIVITY_DISPLAY_OPTIONS,
@@ -19,6 +20,8 @@ import {
   getWorktreeCardDisplayOptions
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
+import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 
 type CardMenuItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -28,30 +31,30 @@ function boardAttr(preserveWorkspaceBoardOpen: boolean): '' | undefined {
   return preserveWorkspaceBoardOpen ? '' : undefined
 }
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
 function useToggleCardProperty(): (property: WorktreeCardProperty, checked: boolean) => void {
-  const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const setWorktreeCardProperties = useAppStore((s) => s.setWorktreeCardProperties)
+  const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   return useCallback(
     (property, checked) => {
       const next = checked
         ? [...worktreeCardProperties, property]
         : worktreeCardProperties.filter((candidate) => candidate !== property)
-      setWorktreeCardProperties(next)
+      getAppStoreState().setWorktreeCardProperties(next)
     },
-    [setWorktreeCardProperties, worktreeCardProperties]
+    [worktreeCardProperties]
   )
 }
 
 function AgentModelProperty(): React.JSX.Element {
   const t = useTranslate()
-  const showAgentModels = useAppStore((s) => s.showAgentModels !== false)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const setShowAgentModels = useAppStore((s) => s.setShowAgentModels)
+  const showAgentModels = useAppStoreKey('showAgentModels', (value) => value === true)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   return (
     <DropdownMenuCheckboxItem
       checked={showAgentModels}
       disabled={!persistedUIReady}
-      onCheckedChange={(checked) => setShowAgentModels(checked === true)}
+      onCheckedChange={(checked) => getAppStoreState().setShowAgentModels(checked === true)}
       onSelect={(e) => e.preventDefault()}
     >
       {t('sidebar.cardProperties.agentModel', 'Agent model')}
@@ -64,13 +67,20 @@ export function WorktreeCardDisplayMenuItem({
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
-  const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
+  const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
+  const identityScope = useAppStore(selectWorktreeCardIdentityScope)
   const toggleProperty = useToggleCardProperty()
-  const options = useMemo(() => getWorktreeCardDisplayOptions(hasProjectGroups), [hasProjectGroups])
-  const experimentalCard = useAppStore((s) => s.settings?.experimentalNewWorktreeCardStyle === true)
-  const detailsRow = useAppStore((s) => s.settings?.worktreeCardDetailsRow !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
+  // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
+  const options = useMemo(
+    () =>
+      getWorktreeCardDisplayOptions(identityScope).filter((opt) => !isV1Card || opt.id !== 'pr'),
+    [identityScope, isV1Card]
+  )
+  const detailsRow = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeCardDetailsRow !== false
+  )
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -85,12 +95,14 @@ export function WorktreeCardDisplayMenuItem({
         className="w-56"
         data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
       >
-        {experimentalCard ? (
+        {isV1Card ? (
           <>
             <DropdownMenuCheckboxItem
               checked={detailsRow}
               onCheckedChange={(checked) =>
-                void updateSettings({ worktreeCardDetailsRow: checked === true })
+                void getAppStoreState().updateSettings({
+                  worktreeCardDetailsRow: checked === true
+                })
               }
               onSelect={(e) => e.preventDefault()}
             >
@@ -119,8 +131,7 @@ export function WorktreeCardLayoutMenuItem({
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
-  const compact = useAppStore((s) => s.settings?.compactWorktreeCards === true)
-  const setWorktreeCardMode = useAppStore((s) => s.setWorktreeCardMode)
+  const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
   const cardLayout = compact ? 'compact' : 'detailed'
   const cardLayoutLabel =
     CARD_LAYOUT_OPTIONS.find((opt) => opt.id === cardLayout)?.label ?? 'Detailed'
@@ -142,7 +153,7 @@ export function WorktreeCardLayoutMenuItem({
           value={cardLayout}
           onValueChange={(value) => {
             // Apply layout presets so menu selection stays aligned with card-property defaults.
-            setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
+            getAppStoreState().setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
           }}
         >
           {CARD_LAYOUT_OPTIONS.map((opt) => (
@@ -161,10 +172,10 @@ export function WorktreeCardPropertiesMenuItem({
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
-  const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const compact = useAppStore((s) => s.settings?.compactWorktreeCards === true)
-  const agentActivityDisplayMode = useAppStore((s) => s.agentActivityDisplayMode)
-  const setAgentActivityDisplayMode = useAppStore((s) => s.setAgentActivityDisplayMode)
+  const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
+  const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
+  const agentActivityDisplayMode = useAppStoreKey('agentActivityDisplayMode')
+  const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
   const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
   return (

@@ -1,5 +1,4 @@
-import { pendingAgentLaunchPane } from '../../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import type { WorkspaceVisibleTabType } from '../../../../../shared/tab-types'
+import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
@@ -8,14 +7,22 @@ import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/works
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
 import type { AppState } from '../../../store/types'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getIndexedRepoMap } from '../../../store/repos/repository-catalog-index'
+import { getIndexedLastWorktreeRepoId, hasAnySshRepo } from './workspace-session-terminal-indexes'
+import { getRepoSshConnectionId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
 import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { pickCloseIntents, type CloseIntentFields } from './workspace-session-close-intents'
+import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs'
+import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
+import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
 
 /** Why (issue #1158): require both flags so a hydration failure can't overwrite orca-data.json with empty error-path state. */
 export function shouldPersistWorkspaceSession(
@@ -64,6 +71,7 @@ export type WorkspaceSessionSnapshot = Pick<
     /** Optional so the many partial snapshot fixtures keep type-checking; see buildTerminalSessionData. */
     pendingReconnectPtyIdByTabId?: AppState['pendingReconnectPtyIdByTabId']
     deferredSshSessionIdsByTabId?: AppState['deferredSshSessionIdsByTabId']
+    strandedEditorDrafts?: AppState['strandedEditorDrafts']
   }
 
 // Why: shallow-equality gate for the debounced session writer; _exhaustive below keeps it in sync with the snapshot type.
@@ -104,8 +112,11 @@ export const SESSION_RELEVANT_FIELDS = [
   'clientHostedBrowserCloseIntentsByEnvironment',
   'pairedTerminalTabCloseIntentsByEnvironment',
   'pendingReconnectPtyIdByTabId',
-  'deferredSshSessionIdsByTabId'
+  'deferredSshSessionIdsByTabId',
+  'strandedEditorDrafts'
 ] as const satisfies readonly (keyof WorkspaceSessionSnapshot)[]
+
+export type SessionRelevantField = (typeof SESSION_RELEVANT_FIELDS)[number]
 
 type _MissingSessionField = Exclude<
   keyof WorkspaceSessionSnapshot,
@@ -120,7 +131,8 @@ export function buildEditorSessionData(
   editorDrafts: Record<string, string>,
   markdownFrontmatterVisible: Record<string, boolean>,
   activeFileIdByWorktree: Record<string, string | null>,
-  activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>
+  activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>,
+  strandedEditorDrafts: StrandedEditorDrafts = {}
 ): Pick<
   WorkspaceSessionState,
   | 'openFilesByWorktree'
@@ -128,103 +140,78 @@ export function buildEditorSessionData(
   | 'activeTabTypeByWorktree'
   | 'markdownFrontmatterVisible'
 > {
-  const editFiles = openFiles.filter((f) => f.mode === 'edit')
   const byWorktree: Record<string, PersistedOpenFile[]> = {}
-  const editFileIdsByWorktree: Record<string, Set<string>> = {}
-  for (const f of editFiles) {
-    const arr = byWorktree[f.worktreeId] ?? (byWorktree[f.worktreeId] = [])
-    // Why: never persist a dirty draft for a read-only tab — restoring one would reintroduce writable/hot-exit state for an agent transcript.
-    const dirtyDraftContent = f.isDirty && f.readOnly !== true ? editorDrafts[f.id] : undefined
-    arr.push({
-      filePath: f.filePath,
-      relativePath: f.relativePath,
-      worktreeId: f.worktreeId,
-      language: f.language,
-      isPreview: f.isPreview || undefined,
-      runtimeEnvironmentId: f.runtimeEnvironmentId,
-      ...(f.mirroredFromRuntimeSession === true ? { mirroredFromRuntimeSession: true } : {}),
-      externalSshTargetId: f.externalSshTargetId,
-      // Why: persist readOnly only when true; absence is the writable default on restore.
-      ...(f.readOnly === true ? { readOnly: true } : {}),
-      ...(f.readOnly === true && f.liveTail === true ? { liveTail: true } : {}),
-      ...(dirtyDraftContent !== undefined ? { dirtyDraftContent } : {}),
-      // Why: baseline travels with the draft so restore can detect a changed-on-disk conflict before autosave clobbers an offline agent write.
-      ...(dirtyDraftContent !== undefined && f.lastKnownDiskSignature
-        ? { lastKnownDiskSignature: f.lastKnownDiskSignature }
-        : {})
-    })
-    const ids =
-      editFileIdsByWorktree[f.worktreeId] ?? (editFileIdsByWorktree[f.worktreeId] = new Set())
-    ids.add(f.id)
-  }
+  let persistedActiveFileIdByWorktree: Record<string, string> = {}
+  let persistedMarkdownFrontmatterVisible: Record<string, boolean> = {}
+  if (openFiles.length > 0) {
+    const editFiles = openFiles.filter((f) => f.mode === 'edit')
+    const editFileIdsByWorktree: Record<string, Set<string>> = {}
+    for (const f of editFiles) {
+      const arr = byWorktree[f.worktreeId] ?? (byWorktree[f.worktreeId] = [])
+      // Why: never persist a dirty draft for a read-only tab — restoring one would reintroduce writable/hot-exit state for an agent transcript.
+      const dirtyDraftContent = f.isDirty && f.readOnly !== true ? editorDrafts[f.id] : undefined
+      arr.push({
+        filePath: f.filePath,
+        relativePath: f.relativePath,
+        worktreeId: f.worktreeId,
+        language: f.language,
+        isPreview: f.isPreview || undefined,
+        runtimeEnvironmentId: f.runtimeEnvironmentId,
+        ...(f.mirroredFromRuntimeSession === true ? { mirroredFromRuntimeSession: true } : {}),
+        externalSshTargetId: f.externalSshTargetId,
+        isUntitled: f.isUntitled || undefined,
+        deleteUntouchedOnClose: f.isUntitled ? f.deleteUntouchedOnClose : undefined,
+        // Why: persist readOnly only when true; absence is the writable default on restore.
+        ...(f.readOnly === true ? { readOnly: true } : {}),
+        ...(f.readOnly === true && f.liveTail === true ? { liveTail: true } : {}),
+        ...(dirtyDraftContent !== undefined ? { dirtyDraftContent } : {}),
+        // Why: baseline travels with the draft so restore can detect a changed-on-disk conflict before autosave clobbers an offline agent write.
+        ...(dirtyDraftContent !== undefined && f.lastKnownDiskSignature
+          ? { lastKnownDiskSignature: f.lastKnownDiskSignature }
+          : {})
+      })
+      const ids =
+        editFileIdsByWorktree[f.worktreeId] ?? (editFileIdsByWorktree[f.worktreeId] = new Set())
+      ids.add(f.id)
+    }
 
-  const activeFileEntries: [string, string][] = []
-  for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
-    if (fileId && editFileIdsByWorktree[worktreeId]?.has(fileId)) {
-      activeFileEntries.push([worktreeId, fileId])
-    }
-  }
-  const persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries) as Record<
-    string,
-    string
-  >
-
-  const activeTabTypeEntries: [string, WorkspaceVisibleTabType][] = []
-  for (const [worktreeId, tabType] of Object.entries(activeTabTypeByWorktree)) {
-    if (tabType !== 'editor') {
-      activeTabTypeEntries.push([worktreeId, tabType])
-      continue
-    }
-    // Why: only keep the "editor" marker when it points at a restored file, else startup has no real editor tab to select.
-    if (persistedActiveFileIdByWorktree[worktreeId]) {
-      activeTabTypeEntries.push([worktreeId, tabType])
-    }
-  }
-  const persistedActiveTabTypeByWorktree = Object.fromEntries(activeTabTypeEntries) as Record<
-    string,
-    WorkspaceVisibleTabType
-  >
-  const allEditFileIds = new Set(Object.values(editFileIdsByWorktree).flatMap((ids) => [...ids]))
-  // Why: preserve the value so per-file hide overrides survive restart (map only carries `false`; visible is the default).
-  const persistedMarkdownFrontmatterVisible = Object.fromEntries(
-    Object.entries(markdownFrontmatterVisible ?? {}).filter(([fileId]) =>
-      allEditFileIds.has(fileId)
+    const restorablePrFileIds = new Set(
+      openFiles.filter((f) => f.mode === 'pull-request').map((f) => f.id)
     )
+    const activeFileEntries: [string, string][] = []
+    for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
+      if (
+        fileId &&
+        (editFileIdsByWorktree[worktreeId]?.has(fileId) || restorablePrFileIds.has(fileId))
+      ) {
+        activeFileEntries.push([worktreeId, fileId])
+      }
+    }
+    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries) as Record<
+      string,
+      string
+    >
+    const allEditFileIds = new Set(Object.values(editFileIdsByWorktree).flatMap((ids) => [...ids]))
+    // Why: preserve the value so per-file hide overrides survive restart (map only carries `false`; visible is the default).
+    persistedMarkdownFrontmatterVisible = Object.fromEntries(
+      Object.entries(markdownFrontmatterVisible ?? {}).filter(([fileId]) =>
+        allEditFileIds.has(fileId)
+      )
+    )
+  }
+
+  const persistedActiveTabTypeByWorktree = filterPersistedActiveTabTypes(
+    activeTabTypeByWorktree,
+    persistedActiveFileIdByWorktree
   )
 
   return {
-    openFilesByWorktree: byWorktree,
+    // Why: the window rebuilds this field wholesale, so drafts it could not restore are written back.
+    openFilesByWorktree: withStrandedEditorDrafts(byWorktree, strandedEditorDrafts),
     activeFileIdByWorktree: persistedActiveFileIdByWorktree,
     activeTabTypeByWorktree: persistedActiveTabTypeByWorktree,
     markdownFrontmatterVisible: persistedMarkdownFrontmatterVisible
   }
-}
-
-export function buildSanitizedTabsByWorktree(
-  tabsByWorktree: WorkspaceSessionSnapshot['tabsByWorktree']
-): WorkspaceSessionState['tabsByWorktree'] {
-  // Why: strip transient pendingActivationSpawn — session:set persists without Zod re-parse, so a stale flag would drop the first PTY spawn on restart.
-  // Same for the recovery ledger: it describes a mounted pane's in-flight heal, so a persisted one would refuse the first recovery after restart.
-  // A launch pane's outcome is not saved: a reload asks main again, which keeps it until it quits; after a restart the pane spawns like any other.
-  return Object.fromEntries(
-    Object.entries(tabsByWorktree).map(([worktreeId, tabs]) => [
-      worktreeId,
-      tabs.map((tab) => {
-        const {
-          pendingActivationSpawn: _unused,
-          recovery: _recovery,
-          restoredFromSession: _restored,
-          ...rest
-        } = tab
-        void _unused
-        void _recovery
-        void _restored
-        return rest.agentLaunchPane
-          ? { ...rest, agentLaunchPane: pendingAgentLaunchPane(rest.agentLaunchPane) }
-          : rest
-      })
-    ])
-  )
 }
 
 export function buildTerminalSessionData(
@@ -250,19 +237,24 @@ export function buildTerminalSessionData(
     .filter(([, tabs]) => tabs.some(hasReconnectableSession))
     .map(([worktreeId]) => worktreeId)
 
-  const worktreeById = new Map(
-    Object.values(snapshot.worktreesByRepo)
-      .flat()
-      .map((worktree) => [worktree.id, worktree])
-  )
-  const repoById = new Map(snapshot.repos.map((repo) => [repo.id, repo]))
+  if (!hasAnySshRepo(snapshot.repos)) {
+    return {
+      activeWorktreeIdsOnShutdown,
+      remoteSessionIdsByTabId: undefined
+    }
+  }
+  const repoById = getIndexedRepoMap(snapshot.repos)
+  const worktreeRepoIdById = getIndexedLastWorktreeRepoId(snapshot.worktreesByRepo)
 
   // Derive reconnect targets locally with preindexed ownership; fragile synchronous IPC can drop under shutdown pressure, while per-tab catalog rescans delay quit.
   const remoteSessionIdsByTabId: Record<string, string> = {}
   for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
-    const worktree = worktreeById.get(worktreeId)
-    const repo = worktree ? repoById.get(worktree.repoId) : null
-    if (!repo?.connectionId) {
+    // Cold-start SSH listings can be absent; the composite worktree id still names its repo.
+    const repo = repoById.get(
+      worktreeRepoIdById.get(worktreeId) ?? getRepoIdFromWorktreeId(worktreeId)
+    )
+    // Legacy connectionId and ssh:<target> ownership both name an SSH repo.
+    if (!repo || !getRepoSshConnectionId(repo)) {
       continue
     }
     for (const tab of tabs) {
@@ -291,7 +283,7 @@ export function buildWorkspaceSessionPayload(
 
   const payload = {
     activeRepoId: snapshot.activeRepoId,
-    activeWorkspaceKey: snapshot.activeWorkspaceKey,
+    activeWorkspaceKey: savedWorkspaceKey(snapshot.activeWorkspaceKey),
     activeWorkspaceExecutionHostId: snapshot.activeWorkspaceExecutionHostId,
     activeWorktreeId: snapshot.activeWorktreeId,
     activeTabId: snapshot.activeTabId,
@@ -306,7 +298,8 @@ export function buildWorkspaceSessionPayload(
       snapshot.editorDrafts,
       snapshot.markdownFrontmatterVisible,
       snapshot.activeFileIdByWorktree,
-      snapshot.activeTabTypeByWorktree
+      snapshot.activeTabTypeByWorktree,
+      snapshot.strandedEditorDrafts
     ),
     ...buildBrowserSessionData(
       snapshot.browserTabsByWorktree,

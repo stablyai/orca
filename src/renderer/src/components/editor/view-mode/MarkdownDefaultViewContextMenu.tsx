@@ -13,7 +13,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/markdown-default-view-mode'
+} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownDefaultViewContextMenuProps = {
   /** Switches the right-clicked tab through the normal toggle path (leaves Changes/plugin editors). */
@@ -31,7 +32,7 @@ export function MarkdownDefaultViewContextMenu({
   const defaultViewMode = useAppStore((s) =>
     normalizeMarkdownDefaultViewMode(s.settings?.markdownDefaultViewMode)
   )
-  const setMarkdownDefaultViewMode = useAppStore((s) => s.setMarkdownDefaultViewMode)
+  const setMarkdownDefaultViewMode = appStoreActions.setMarkdownDefaultViewMode
 
   return (
     <ContextMenu>

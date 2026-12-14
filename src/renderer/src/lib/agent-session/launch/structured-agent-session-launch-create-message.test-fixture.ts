@@ -1,6 +1,7 @@
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 // @vitest-environment happy-dom
 import { vi, type Mock } from 'vitest'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -8,7 +9,7 @@ import {
   SetOptionParams,
   SendParams
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import type { Tab } from '../../../../../shared/tab-types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { HostCreateSupport } from './structured-agent-session-host-admission'
 import { useAppStore } from '../../../store/index'
 import { registerStructuredSelectionCatalogStore } from '../options/structured-agent-session-selection-controller'
@@ -20,7 +21,7 @@ import { resetStructuredAgentSessionReadOwnersForTests } from '../../../componen
 import { resetHostModelCatalogSnapshotsForTests } from '../../../runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { startStructuredAgentLaunch } from './structured-agent-session-launch'
 
-import { createNonSecureContextUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { clearNativeChatComposerDraftsForTests as clearNativeChatDraftCacheForTests } from '../../../components/native-chat/drafts/native-chat-draft-reset'
 import { readNativeChatDraftCache } from '../../../components/native-chat/drafts/native-chat-draft-views'
 import { structuredAgentSessionDraftScopeKey } from '../../../components/native-chat/drafts/native-chat-draft-scope'
@@ -58,12 +59,6 @@ const mocks: CreateMessageFixtureMocks = vi.hoisted(() => {
     runtimeStatusByEnvironmentId: new Map()
   }
 })
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../../shared/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 // This machine's host closes the chat's tab when asked.
 vi.mock('../../../runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.rpc
@@ -102,7 +97,7 @@ vi.mock('../../../store/index', () => {
     runtimeEnvironmentCatalogHydrated: true,
     settings: mocks.settings,
     unifiedTabsByWorktree: { 'workspace-1': mocks.tabs },
-    agentStatusByPaneKey: {},
+    agentStatusByPaneKey: acceptedAgentStatuses(Object.entries({})),
     runtimeStatusByEnvironmentId: mocks.runtimeStatusByEnvironmentId,
     groupsByWorktree: {},
     seedNativeChatLaunchDraft: vi.fn(),
@@ -128,7 +123,6 @@ export function resetCreateMessageFixture() {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.runtimeStatusByEnvironmentId.clear()
-  layoutOwner.isMain = false
   mocks.hostBusy = false
   mocks.tabs = []
   localStorage.clear()
@@ -246,7 +240,6 @@ function startLegacyActionLaunch(
 
 export {
   mocks,
-  layoutOwner,
   deferred,
   createParams,
   submission,

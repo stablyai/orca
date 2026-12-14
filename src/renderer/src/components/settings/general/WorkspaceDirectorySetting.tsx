@@ -1,14 +1,15 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen, RotateCcw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   getEffectiveHostSetting,
   getHostSettingOverride,
   setHostSettingOverride,
   clearHostSettingOverride
-} from '../../../../../shared/host-setting-overrides'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/host-setting-overrides'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
@@ -39,6 +40,7 @@ export function WorkspaceDirectorySetting({
   const { hostOptions } = useSidebarHostScopeOptions()
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
   const inputId = useId()
+  const scopeId = useId()
 
   const clientDefaultLabel = t(
     'auto.components.settings.WorkspaceDirectorySetting.1a2b3c4d5e',
@@ -129,7 +131,7 @@ export function WorkspaceDirectorySetting({
 
   const handleBrowse = async (): Promise<void> => {
     try {
-      const path = await window.api.repos.pickFolder()
+      const path = await window.api.shell.pickDirectory({})
       if (path) {
         setDraft(path)
         writeValue(path)
@@ -155,10 +157,10 @@ export function WorkspaceDirectorySetting({
         'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
         'Root directory where workspace folders are created.'
       )}
-      keywords={['workspace', 'folder', 'path', 'worktree', 'host', 'override']}
+      keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.folder)}
       className="space-y-2 py-3"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Label htmlFor={inputId}>
           {t(
             'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
@@ -166,11 +168,12 @@ export function WorkspaceDirectorySetting({
           )}
         </Label>
         {showScopePicker && (
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">
+          <div className="flex max-w-full flex-wrap items-center gap-1.5">
+            <Label htmlFor={scopeId} variant="settings">
               {t('auto.components.settings.WorkspaceDirectorySetting.2b3c4d5e6f', 'Apply to')}
-            </span>
+            </Label>
             <HostCombobox
+              id={scopeId}
               value={activeScope}
               onChange={(next) => {
                 const choice = choices.find((candidate) => candidate.scope === next)
@@ -180,7 +183,7 @@ export function WorkspaceDirectorySetting({
               }}
               options={choices.map((choice) => ({ id: choice.scope, label: choice.label }))}
               size="xs"
-              className="w-44"
+              className="w-fit max-w-full"
             />
           </div>
         )}
@@ -226,7 +229,7 @@ export function WorkspaceDirectorySetting({
         </Button>
       </div>
       {editingHost && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
             {hasOverride
               ? t(

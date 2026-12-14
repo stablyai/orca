@@ -1,4 +1,4 @@
-import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import { spawnProcess } from '@orca/process-host'
 import {
   providerDiagnostic,
@@ -10,6 +10,8 @@ import {
   type ProviderProcessExit
 } from '../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { awaitProviderChildSpawn } from '../provider-process/provider-child'
 import {
   afterProviderOutputDrains,
   PROVIDER_EXIT_OUTPUT_DRAIN_MS
@@ -41,6 +43,12 @@ export class JsonlRpcAgentExitError extends Error {
   }
 }
 
+function isManagedProviderProcess(
+  value: ProviderProcessLaunch | ManagedProviderProcess
+): value is ManagedProviderProcess {
+  return 'child' in value && typeof value.onExit === 'function'
+}
+
 /** The owning runtime keeps process exit evidence separate from transport closure. */
 export class JsonlRpcAgentConnection {
   private readonly managed: ManagedProviderProcess
@@ -52,15 +60,17 @@ export class JsonlRpcAgentConnection {
   private inputEnded = false
 
   constructor(
-    launch: ProviderProcessLaunch,
+    launch: ProviderProcessLaunch | ManagedProviderProcess,
     private readonly options: JsonlRpcAgentConnectionOptions = {},
-    spawnImpl: PipedProcessSpawner = spawnProcess
+    spawnImpl: ProviderProcessSpawner = spawnProcess
   ) {
     const peerOptions = resolveJsonlRpcPeerOptions(options.peer)
-    this.managed = spawnManagedProviderProcess(launch, {
-      spawnImpl,
-      site: 'jsonl-rpc-agent-teardown'
-    })
+    this.managed = isManagedProviderProcess(launch)
+      ? launch
+      : spawnManagedProviderProcess(launch, {
+          spawnImpl,
+          site: 'jsonl-rpc-agent-teardown'
+        })
     const managed = this.managed
     this.peer = new JsonlRpcPeer(
       managed.child.stdout,
@@ -127,11 +137,13 @@ export class JsonlRpcAgentConnection {
         ),
         managed.spawnAbsence
       )
+      withLostProviderOutcome(error, exit)
       this.peer.finishOnInputEnd(error)
       const finish = (): void => {
         this.finishObservedExit = undefined
         this.peer.close(error)
         managed.child.removeListener('error', this.onError)
+        managed.child.stderr.removeListener('error', this.onError)
         try {
           options.onExit?.(error, { expected: this.closing, exit })
         } catch {
@@ -154,14 +166,24 @@ export class JsonlRpcAgentConnection {
   get pid(): number | undefined {
     return this.managed.child.pid
   }
+  /** Settles once `pid` names the running agent, or its launch failed and it stays unset. */
+  get spawned(): Promise<void> {
+    return awaitProviderChildSpawn(this.managed.child)
+  }
   get closed(): boolean {
     return this.peer.closed
+  }
+  get requestIdPrefix(): string {
+    return this.peer.requestIdPrefix
   }
   get rootVerdict(): ManagedProviderProcess['rootVerdict'] {
     return this.managed.rootVerdict
   }
   get processless(): boolean {
     return this.managed.processless
+  }
+  get outcomeLost(): boolean {
+    return this.managed.child.outcomeLost === true
   }
   /** What a spawn ENOENT proved absent: the agent's CLI or its launch folder. */
   get spawnAbsence(): ProviderSpawnAbsence | null {

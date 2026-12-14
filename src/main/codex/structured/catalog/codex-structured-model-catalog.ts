@@ -1,9 +1,7 @@
-import type {
-  AgentSessionModelOption,
-  AgentSessionOptionChoice
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/agent-session-options-result'
-import { effectiveServiceTier } from '../../../../shared/agent-session/options/structured-agent-session-effective-tier'
+import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { effectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -96,6 +94,8 @@ export type CodexSessionOptionCatalog = AgentSessionOptionsResult
 export type CodexModelCatalogListing = {
   models: AgentSessionModelOption[]
   complete?: boolean
+  canPersistVerification?: false
+  usesLocalModelCatalog?: true
   configured?: { model?: string; effort?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
@@ -197,6 +197,10 @@ export async function fetchCodexModelCatalogListing(input: {
   return {
     models: applyCodexConfiguredLaunchDefaults(parsedModels, configured),
     complete: complete && configured !== null,
+    ...(configured?.authCredentialStore && configured.authCredentialStore !== 'file'
+      ? { canPersistVerification: false }
+      : {}),
+    ...(configured?.usesLocalModelCatalog ? { usesLocalModelCatalog: true as const } : {}),
     ...(configured
       ? {
           configured: {
@@ -217,6 +221,7 @@ export function composeCodexSessionOptionCatalog(
   }
 ): CodexSessionOptionCatalog {
   const models = structuredAgentSessionOptionModels(
+    'codex',
     applyCodexConfiguredLaunchDefaults(
       listing.models,
       listing.configured

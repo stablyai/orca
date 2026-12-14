@@ -1,12 +1,11 @@
 import { forwardRef } from 'react'
-import type { ClaudeUsageSummary } from '../../../../shared/claude-usage-types'
-import type { CodexUsageSummary } from '../../../../shared/codex-usage-types'
+import type { ClaudeUsageSummary } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import {
   BackgroundGlows,
   CardFooter,
   formatCost,
   formatDateRange,
-  formatTokens,
   getDailySegments,
   getDailyTotal,
   getLegendItems,
@@ -14,6 +13,7 @@ import {
   RANGE_LABELS
 } from './share-card-utils'
 import type { ClaudeShareData, CodexShareData } from './share-card-utils'
+import { formatTokens } from './usage-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export type ShareUsageCardProps = (ClaudeShareData | CodexShareData) & {

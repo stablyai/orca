@@ -5,7 +5,7 @@ import { EDIT_TOOL_NAMES } from './native-chat-diff'
 import { isCommandToolName } from './native-chat-tool-activity'
 import { toolInputCommand } from './native-chat-tool-summary'
 import { nativeChatFullCommand } from './native-chat-tool-input-text'
-import { parseOrcaBrowserCommand } from '../../orca-browser-cli-commands'
+import { parseOrcaBrowserCommand } from '../../browser/automation/orca-browser-cli-commands'
 
 export type NativeChatToolCategory =
   | 'read'
@@ -59,8 +59,18 @@ export const NATIVE_CHAT_TOOL_ICON_NAMES: Record<NativeChatToolCategory, NativeC
 const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   // Codex's classified shell rows.
   ['read', 'read'],
+  // Antigravity's file reads; Qwen Code and Grok also name theirs read_file.
+  ['read_file', 'read'],
+  ['view_file', 'read'],
   ['search', 'search'],
   ['list', 'listFiles'],
+  // Antigravity's search, listing and web tools. Qwen Code and Gemini CLI also send
+  // grep_search, and Grok sends list_dir.
+  ['grep_search', 'search'],
+  ['find_by_name', 'search'],
+  ['list_dir', 'listFiles'],
+  ['search_web', 'webSearch'],
+  ['read_url_content', 'webSearch'],
   // Rollout shell names classify glyphs here; the activity set separately controls live-row wording.
   ['exec', 'unknown'],
   ['local_shell', 'unknown'],
@@ -78,6 +88,8 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['webfetch', 'webSearch'],
   ['todowrite', 'todoList'],
   ['update_plan', 'todoList'],
+  // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.
+  ['update_steps', 'todoList'],
   ['web search', 'webSearch'],
   ['websearch', 'webSearch'],
   ['web_search', 'webSearch']

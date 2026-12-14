@@ -3,7 +3,7 @@ import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
 } from '../../../../../shared/worktree/creation/launch-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { IssueCommandLaunch } from '@/lib/workspace/activation/initial-surface/worktree-setup-issue-command-queue'
@@ -36,6 +36,8 @@ export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
   createNewTerminalForStartup?: boolean
   /** Keep sidebar filters intact when navigating to a hidden target. */
   clearSidebarFilters?: boolean
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  fromOwnerRouting?: boolean
 }
 
 /** Create-time only: an agent selection suppresses the shell its own surface will replace. */

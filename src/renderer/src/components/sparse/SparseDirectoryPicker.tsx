@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronRight, ChevronsUpDown, LoaderCircle, Plus } from 'lucide-react'
-import { FolderIcon } from '@/components/FileTypeIcon'
+import { FolderIcon } from '@/components/icons/FileTypeIcon'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -160,7 +160,6 @@ export function SparseDirectoryPicker({
           <Command shouldFilter={false} className="min-h-0 flex-1">
             <CommandInput
               placeholder={t('sparsePreset.findOrTypePath', 'Find a folder, or type any path…')}
-              aria-label={t('sparsePreset.findOrTypePath', 'Find a folder, or type any path…')}
               value={query}
               onValueChange={setQuery}
             />

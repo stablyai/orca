@@ -17,8 +17,8 @@ import {
   ORCHESTRATION_TASK_PREFIX
 } from './terminal-orchestration-task-links'
 import {
-  isTerminalLinkActionActivation,
-  isTerminalLinkDirectActivation
+  isTerminalLinkDirectActivation,
+  isTerminalOwnedLinkGesture
 } from '../gestures/terminal-link-activation'
 import {
   requestTerminalLinkAction,
@@ -197,13 +197,11 @@ export function createTerminalHandleLinkProvider(
             range,
             text: parsed.text,
             activate: (event) => {
-              const directActivation = isTerminalLinkDirectActivation(event)
-              const actionActivation = isTerminalLinkActionActivation(event)
-              if (!directActivation && !actionActivation) {
+              if (!isTerminalOwnedLinkGesture(event)) {
                 return
               }
               let handled = false
-              if (directActivation) {
+              if (isTerminalLinkDirectActivation(event)) {
                 event?.preventDefault()
                 void activateParsedLink(parsed, deps.getRuntimeEnvironmentId())
                 handled = true
@@ -290,10 +288,26 @@ function ptyIdMatchesTerminalHandle(
 }
 
 function getTerminalHandleFocusHint(showActions: boolean): string {
-  const prefix = showActions ? 'Click for actions or ' : ''
-  return navigator.userAgent.includes('Mac')
-    ? `${prefix}⌘+click to switch terminal`
-    : `${prefix}Ctrl+click to switch terminal`
+  if (navigator.userAgent.includes('Mac')) {
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.handleMacActions',
+          'Click for actions or ⌘+click to switch terminal'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.handleMac',
+          '⌘+click to switch terminal'
+        )
+  }
+  return showActions
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.handleOtherActions',
+        'Click for actions or Ctrl+click to switch terminal'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.handleOther',
+        'Ctrl+click to switch terminal'
+      )
 }
 
 export async function focusRuntimeTerminalHandle(

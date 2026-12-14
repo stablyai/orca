@@ -1,4 +1,5 @@
 import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import {
@@ -16,16 +17,18 @@ import {
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
-import type { NewTabAgentMenuModel } from '../tab-bar/use-new-tab-agent-menu-rows'
-import { buildAgentLaunchRouteInput } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
@@ -36,8 +39,8 @@ import {
   agentPickerModelCatalogReads,
   readAgentPickerLaunchSupport
 } from './agent-launch-picker-host-reads'
-import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/structured-agent-session-surface-capabilities'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
+import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition
@@ -80,16 +83,17 @@ export function useAgentLaunchPickerInventorySource(
     selectedRef.current = selected
   }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
-  const settings = context ? context.settings : store.getState().settings
-  const executionHostId =
-    context?.executionHostId ??
-    buildAgentLaunchRouteInput(store.getState(), {
+  const state = store.getState()
+  const settings = context ? context.settings : state.settings
+  const pickerRoute = () =>
+    buildRouteInputForStatuses(store.getState(), readRuntimeStatusesForView(store), {
       agent: 'claude',
       workspace: context?.workspace ?? {
         kind: worktreeId ? workspaceKindForWorktreeId(worktreeId) : 'floating',
         ...(worktreeId ? { worktreeId } : {})
       }
-    }).executionHostId
+    })
+  const executionHostId = context?.executionHostId ?? pickerRoute().executionHostId
   const target = structuredAgentSessionTargetForHost(executionHostId)
   const agentsVersion = useHostStructuredAgentsVersion()
   const registeredAgents = recomputeOn(
@@ -100,12 +104,12 @@ export function useAgentLaunchPickerInventorySource(
         target?.kind === 'local' ? null : context?.runtimeId
       )
   )
-  const repo = context?.workspace.repoId
-    ? store.getState().repos.find((candidate) => candidate.id === context.workspace.repoId)
-    : undefined
+  const repoId = context?.workspace.repoId
+  const repo = repoId
+    ? (state.repos.find((r) => repoMatchesHostIdentity(r, repoId, executionHostId)) ?? null)
+    : null
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
-  const state = store.getState()
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
@@ -119,19 +123,12 @@ export function useAgentLaunchPickerInventorySource(
       ),
     [workspaceId, hostId, worktrees, folders]
   )
-  const concreteWorkspace = !!selectedWorkspace
   const hostCapabilities =
     target?.kind === 'local'
       ? localCapabilities.state === 'known'
         ? localCapabilities.capabilities
         : null
-      : buildAgentLaunchRouteInput(state, {
-          agent: 'claude',
-          workspace: context?.workspace ?? {
-            kind: worktreeId ? workspaceKindForWorktreeId(worktreeId) : 'floating',
-            ...(worktreeId ? { worktreeId } : {})
-          }
-        }).hostCapabilities
+      : pickerRoute().hostCapabilities
   const coherentCatalog =
     hostCapabilities?.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY) === true
   const draftTarget = useMemo(
@@ -145,21 +142,11 @@ export function useAgentLaunchPickerInventorySource(
         context?.workspace.executionContext,
         executionHostId
       ]),
-      worktreeId: concreteWorkspace ? workspaceId : undefined,
+      worktreeId: selectedWorkspace ? workspaceId : undefined,
       repoId: repo?.id,
       executionHostId
     }),
-    [
-      context?.workspace.kind,
-      workspaceId,
-      context?.workspace.repoId,
-      repo?.path,
-      repo?.id,
-      context?.launchCwd,
-      context?.workspace.executionContext,
-      executionHostId,
-      concreteWorkspace
-    ]
+    [context, workspaceId, repo?.path, repo?.id, executionHostId, selectedWorkspace]
   )
   // Without a concrete workspace, CLI discovery can only ask this machine, so other hosts keep the seed.
   // SSH discovery has no route yet, so SSH workspaces keep it too.
@@ -174,32 +161,40 @@ export function useAgentLaunchPickerInventorySource(
       : discoveryWorktreeId
         ? ownerRuntime
         : { ...ownerRuntime, worktreePath: repo?.path ?? '' }
-  const reads = agentPickerModelCatalogReads({ target, worktree: selector, cliDiscoveryRuntime })
+  const reads = agentPickerModelCatalogReads({
+    target,
+    worktree: selector,
+    cliDiscoveryRuntime,
+    hostCapabilities
+  })
   const observesHostCatalog =
     model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
+  const canDiscoverEfforts = reads.canDiscoverEfforts
   const key = useMemo(
     () =>
-      JSON.stringify([
-        context?.key,
-        context?.workspace,
-        context?.pairingRevision,
-        context?.runtimeId,
-        ...(observesHostCatalog ? [registeredAgents, coherentCatalog] : []),
-        worktreeId,
-        selector,
-        executionHostId,
-        model.state === 'settled' ? model.rows : [],
-        model.state === 'settled' ? model.detection.detectedIds : [],
-        model.state === 'settled' ? model.defaultTuiAgent : undefined,
-        settings && {
-          agentDefaultArgs: settings.agentDefaultArgs,
-          agentLaunchChoices: settings.agentLaunchChoices,
-          agentPermissionDefault: settings.agentPermissionDefault,
-          agentPermissionOverrides: settings.agentPermissionOverrides,
-          nativeChatSessionOptions: settings.nativeChatSessionOptions,
-          nativeChatPermissionMode: settings.nativeChatPermissionMode
-        }
-      ]),
+      fingerprintString(
+        JSON.stringify([
+          context?.key,
+          context?.workspace,
+          context?.pairingRevision,
+          context?.runtimeId,
+          ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
+          worktreeId,
+          selector,
+          executionHostId,
+          model.state === 'settled' ? model.rows : [],
+          model.state === 'settled' ? model.detection.detectedIds : [],
+          model.state === 'settled' ? model.defaultTuiAgent : undefined,
+          settings && {
+            agentDefaultArgs: settings.agentDefaultArgs,
+            agentLaunchChoices: settings.agentLaunchChoices,
+            agentPermissionDefault: settings.agentPermissionDefault,
+            agentPermissionOverrides: settings.agentPermissionOverrides,
+            nativeChatSessionOptions: settings.nativeChatSessionOptions,
+            nativeChatPermissionMode: settings.nativeChatPermissionMode
+          }
+        ])
+      ),
     [
       context,
       worktreeId,
@@ -209,6 +204,7 @@ export function useAgentLaunchPickerInventorySource(
       settings,
       registeredAgents,
       coherentCatalog,
+      canDiscoverEfforts,
       observesHostCatalog
     ]
   )
@@ -218,7 +214,7 @@ export function useAgentLaunchPickerInventorySource(
           model.rows,
           model.detection.detectedIds ?? [],
           (agent) => agentPickerChoiceSeeds(agent, defaults),
-          formatAgentTypeLabel,
+          getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({
           ...entry,
@@ -283,8 +279,11 @@ export function useAgentLaunchPickerInventorySource(
                   ? build(defaults.settings).map((entry) => ({
                       ...entry,
                       defaultsPending: false,
+                      // Without a workspace there are no workspace chat seeds to wait for.
                       structuredDefaultsPending:
-                        entry.surfaces.includes('chat') && !defaults.structuredKnown,
+                        entry.surfaces.includes('chat') &&
+                        !defaults.structuredKnown &&
+                        selector !== undefined,
                       ownerKey: key,
                       draftTarget,
                       worktreeId
@@ -295,10 +294,7 @@ export function useAgentLaunchPickerInventorySource(
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
         support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
       },
-      {
-        selected: () => selectedRef.current,
-        publish: source.publish
-      }
+      { selected: () => selectedRef.current, publish: source.publish }
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only semantic inputs and visibility own observation; selected priority publishes independently after commit.
   }, [key, open, source, viewActive])

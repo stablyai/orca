@@ -4,11 +4,11 @@ import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay
 import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
 import type { PreloadApi } from '../../api-types'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { CodexSharedServerStatus } from '../../../shared/codex-shared-server-command'
+import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../shared/newer-daemon-hold'
+} from '../../../shared/terminal/daemon/newer-daemon-hold'
 
 export const ptyStreamAndSerializationApi = {
   inspectProcess: (
@@ -16,10 +16,16 @@ export const ptyStreamAndSerializationApi = {
     options?: {
       expectedIncarnationId?: string
       scanChildProcesses?: boolean
+      runningWorkSinceMs?: number
+      runningWorkCheckId?: string
       steadyState?: boolean
+      jobMembershipOnly?: boolean
+      foregroundOnly?: boolean
     }
   ): Promise<TerminalProcessInspection> =>
     ipcRenderer.invoke('pty:inspectProcess', { id, ...options }),
+  cancelRunningWorkCheck: (checkId: string): void =>
+    ipcRenderer.send('pty:cancelRunningWorkCheck', checkId),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
@@ -83,6 +89,12 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.on('pty:modelRestoreNeeded', listener)
     return () => ipcRenderer.removeListener('pty:modelRestoreNeeded', listener)
   },
+  onHiddenOutputActivity: (callback: (event: { ids: string[] }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: { ids: string[] }) =>
+      callback(event)
+    ipcRenderer.on('pty:hiddenOutputActivity', listener)
+    return () => ipcRenderer.removeListener('pty:hiddenOutputActivity', listener)
+  },
   onSideEffect: (callback: (batch: TerminalSideEffectBatch) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, batch: TerminalSideEffectBatch) =>
       callback(batch)
@@ -100,6 +112,7 @@ export const ptyStreamAndSerializationApi = {
       hostId?: string
       ptySourceDisowned?: true
       replacedByRestart?: true
+      hostLost?: true
     }) => void
   ): (() => void) => {
     const listener = (
@@ -112,6 +125,7 @@ export const ptyStreamAndSerializationApi = {
         hostId?: string
         ptySourceDisowned?: true
         replacedByRestart?: true
+        hostLost?: true
       }
     ) => callback(data)
     ipcRenderer.on('pty:exit', listener)
@@ -122,6 +136,21 @@ export const ptyStreamAndSerializationApi = {
       callback(data)
     ipcRenderer.on('pty:spawned', listener)
     return () => ipcRenderer.removeListener('pty:spawned', listener)
+  },
+  onDetached: (callback: (data: { id: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { id: string }) => callback(data)
+    ipcRenderer.on('pty:detached', listener)
+    return () => ipcRenderer.removeListener('pty:detached', listener)
+  },
+  onHeldInputRefused: (
+    callback: (data: { id: string; chars: number; reason: string }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { id: string; chars: number; reason: string }
+    ) => callback(data)
+    ipcRenderer.on('pty:heldInputRefused', listener)
+    return () => ipcRenderer.removeListener('pty:heldInputRefused', listener)
   },
   onSerializeBufferRequest: (
     callback: (data: {

@@ -27,9 +27,9 @@ import { wslHostsGateOpen } from '../host-lifecycle/wsl-host-gate'
 import { isWslDriveUncConversionComplete } from './wsl-drive-unc-conversion-renderer'
 import { getHistoryRoot, listWslHistoryRoots } from '../../pty/history/terminal-history-paths'
 import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestration-db-file'
-import { journalDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { rewriteWslDriveUncState } from './wsl-drive-unc-state-rewrite'
-import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-drive-unc-state-dispositions'
+import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
 
 export type WslDriveUncConversionStartupDeps = {
   /** Where the journal lives. */
@@ -39,6 +39,8 @@ export type WslDriveUncConversionStartupDeps = {
   profileId: string
   stores: readonly WslDriveUncConversionStore[]
   now?: () => Date
+  /** Before each step that may take a while: a supervised backend core reports it is not stuck. */
+  onProgress?: () => void
 }
 
 export type WslDriveUncConversionOutcome =
@@ -48,24 +50,25 @@ export type WslDriveUncConversionOutcome =
   /** The profile is converted; `store` failed and retries at the next startup. */
   | { migrationId: string; outcome: 'resuming'; store: string; detail: string }
 
-export function runWslDriveUncConversionsAtStartup(
+export async function runWslDriveUncConversionsAtStartup(
   deps: WslDriveUncConversionStartupDeps
-): WslDriveUncConversionOutcome[] {
-  return (
-    // Another profile's conversion waits, journaled, until that profile starts.
-    listWslDriveUncConversionsForProfile(deps.userDataPath, deps.profileId).map((record) =>
-      runOne(deps, record)
-    )
-  )
+): Promise<WslDriveUncConversionOutcome[]> {
+  const outcomes: WslDriveUncConversionOutcome[] = []
+  // Another profile's conversion waits, journaled, until that profile starts.
+  for (const record of listWslDriveUncConversionsForProfile(deps.userDataPath, deps.profileId)) {
+    outcomes.push(await runOne(deps, record))
+  }
+  return outcomes
 }
 
-function runOne(
+async function runOne(
   deps: WslDriveUncConversionStartupDeps,
   initial: WslDriveUncConversion
-): WslDriveUncConversionOutcome {
+): Promise<WslDriveUncConversionOutcome> {
   const { migrationId } = initial
   let record = initial
   if (record.phase === 'prepared') {
+    deps.onProgress?.()
     try {
       record = rewriteProfile(deps, record)
     } catch (error) {
@@ -85,8 +88,9 @@ function runOne(
     if (record.rewrittenStores.includes(store.id)) {
       continue
     }
+    deps.onProgress?.()
     try {
-      store.run(worktreeIds)
+      await store.run(worktreeIds)
     } catch (error) {
       return { migrationId, outcome: 'resuming', store: store.id, detail: describe(error) }
     }
@@ -165,40 +169,38 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-let lastOutcomes: WslDriveUncConversionOutcome[] = []
-
-/** What this run's startup did, for the window to report. */
-export function lastWslDriveUncConversionOutcomes(): WslDriveUncConversionOutcome[] {
-  return [...lastOutcomes]
-}
-
 /**
  * Startup, before the profile store opens: with nothing journaled it only lists one directory.
  * Never throws; a conversion it can't finish stays journaled for the next startup. Only Windows
  * starts a conversion, but the journal alone says one is due, so this runs on any platform.
  */
-export function runPendingWslDriveUncConversions(paths: {
+export async function runPendingWslDriveUncConversions(paths: {
   userDataPath: string
   profileUserDataPath: string
   profileId: string
-}): void {
+  onProgress?: () => void
+}): Promise<void> {
   if (!wslHostsGateOpen()) {
     return
   }
+  let outcomes: WslDriveUncConversionOutcome[] = []
   try {
-    lastOutcomes = runWslDriveUncConversionsAtStartup({
+    if (listWslDriveUncConversionsForProfile(paths.userDataPath, paths.profileId).length === 0) {
+      return
+    }
+    outcomes = await runWslDriveUncConversionsAtStartup({
       ...paths,
       stores: wslDriveUncConversionStores({
         daemonHistoryDir: getHistoryRoot(),
         shellHistoryRoots: [getHistoryRoot(), ...listWslHistoryRoots()],
         orchestrationDatabasePath: orchestrationDbFile(paths.userDataPath),
-        chatJournalDatabasePath: journalDatabasePath(paths.profileUserDataPath)
+        chatJournalDatabasePath: journalDomainDatabasePath(paths.profileUserDataPath)
       })
     })
   } catch (error) {
     console.warn('[wsl-drive-unc] Could not run a pending conversion:', describe(error))
   }
-  for (const outcome of lastOutcomes) {
+  for (const outcome of outcomes) {
     if (outcome.outcome !== 'converted') {
       console.warn('[wsl-drive-unc] Conversion did not finish:', outcome)
     }

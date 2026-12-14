@@ -1,4 +1,4 @@
-import type { RuntimeDesktopWindowStatus } from '../../../shared/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 type ActivationGateState = Exclude<RuntimeDesktopWindowStatus, 'available' | 'openable'> | 'ready'
 
@@ -12,14 +12,20 @@ export type ServeDesktopActivationGate = {
 }
 
 export const SERVE_DESKTOP_ACTIVATION_BLOCKED_REASON = 'persistent PTY provider unavailable'
+export const SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON = 'serve runs on its own virtual display'
 
 /** Fail closed unless daemon-backed PTYs can survive desktop promotion and renderer reattachment (#8457). */
 export function settleServeDesktopActivation(
   gate: ServeDesktopActivationGate,
-  options: { hasPersistentPtyProvider: boolean }
+  options: { hasPersistentPtyProvider: boolean; onOwnVirtualDisplay: boolean }
 ): void {
   if (!options.hasPersistentPtyProvider) {
     gate.markBlocked(SERVE_DESKTOP_ACTIVATION_BLOCKED_REASON)
+    return
+  }
+  // Nobody sees a window on Orca's own Xvfb, and it keeps rendering until serve restarts (#64575).
+  if (options.onOwnVirtualDisplay) {
+    gate.markBlocked(SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON)
     return
   }
   gate.markReady()
@@ -32,7 +38,14 @@ export function releaseDesktopActivationAfter<TArgs extends unknown[], TResult>(
 ): (...args: TArgs) => TResult {
   return (...args) => {
     const result = open(...args)
-    gate?.markReady()
+    if (result instanceof Promise) {
+      void result.then(
+        () => gate?.markReady(),
+        () => {}
+      )
+    } else {
+      gate?.markReady()
+    }
     return result
   }
 }

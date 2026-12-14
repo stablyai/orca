@@ -6,11 +6,11 @@ import {
   fsyncSync,
   mkdirSync,
   openSync,
-  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { dirname } from 'node:path'
+import { renameFileWithWindowsRetry } from '../file-write/windows-retry-file-operations'
 import {
   DEFAULT_HARDENING_CACHE_BOUNDS,
   SecurePathHardeningCache,
@@ -78,7 +78,13 @@ function hardenSecurePathOnce(targetPath: string, isDirectory: boolean): boolean
   if (process.platform === 'win32') {
     return hardenExistingWindowsFile(targetPath)
   }
-  chmodSync(targetPath, isDirectory ? 0o700 : 0o600)
+  const mode = isDirectory ? 0o700 : 0o600
+  // A no-op chmod still bumps ctime, which misses every other process's cache and makes them chmod back.
+  if (currentEntry?.mode === mode) {
+    hardenedPathsThisProcess.set(targetPath, currentEntry)
+    return true
+  }
+  chmodSync(targetPath, mode)
   rememberHardenedPath(targetPath, isDirectory)
   return true
 }
@@ -121,7 +127,13 @@ export function writeDurableSecureJsonFile(
 export function writeSecureFile(
   targetPath: string,
   contents: string,
-  options: { durable?: boolean; shouldPublish?: () => boolean } = {}
+  // ownerOnly: publish only a file owner-only permissions hold for, else nothing and false.
+  options: {
+    durable?: boolean
+    shouldPublish?: () => boolean
+    onPublished?: () => void
+    ownerOnly?: boolean
+  } = {}
 ): boolean {
   const dir = dirname(targetPath)
   if (!existsSync(dir)) {
@@ -135,18 +147,21 @@ export function writeSecureFile(
     // Create restricted on Windows: mode is ignored there, leaving inherited DACL exposure until a later fix.
     const restricted =
       process.platform === 'win32'
-        ? writeRestrictedWindowsFile(tmpFile, contents)
+        ? writeRestrictedWindowsFile(tmpFile, contents, false, { ownerOnly: options.ownerOnly })
         : writeModeRestrictedFile(tmpFile, contents)
-    if (options.durable) {
-      fsyncFileSync(tmpFile)
-    }
-    // Recheck after hardening; the check and rename are separate, non-atomic operations.
-    if (options.shouldPublish && !options.shouldPublish()) {
+    if (options.ownerOnly && !restricted) {
       rmSync(tmpFile, { force: true })
       return false
     }
-    // The rename publishes the staged inode, so its DACL or mode is already the published file's.
-    renameSync(tmpFile, targetPath)
+    if (options.durable) {
+      fsyncFileSync(tmpFile)
+    }
+    // Recheck after hardening and before each Windows retry; the check and rename are separate operations.
+    if (!renameFileWithWindowsRetry(tmpFile, targetPath, options.shouldPublish)) {
+      rmSync(tmpFile, { force: true })
+      return false
+    }
+    options.onPublished?.()
     // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
     if (restricted) {
       rememberHardenedPath(targetPath, false)
@@ -253,14 +268,4 @@ export function __resetSecureFileHardenedPathsForTests(
   hardenedPathsThisProcess = new SecurePathHardeningCache(bounds)
   hardenedDirectoryPathsThisProcess = new SecurePathHardeningCache(bounds)
   configureHardeningRetryBudget(bounds)
-}
-
-export function __getSecureFileHardeningCacheStateForTests(): {
-  paths: ReturnType<SecurePathHardeningCache<HardenedPathCacheEntry>['state']>
-  directories: ReturnType<SecurePathHardeningCache<true>['state']>
-} {
-  return {
-    paths: hardenedPathsThisProcess.state(),
-    directories: hardenedDirectoryPathsThisProcess.state()
-  }
 }

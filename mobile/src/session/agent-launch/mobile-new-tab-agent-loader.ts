@@ -1,9 +1,8 @@
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import '../../../../src/shared/protocol-version'
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME
-} from '../../../../src/shared/preflight-runtime-capabilities'
+} from '../../../../src/shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost
@@ -13,8 +12,12 @@ import {
   newTabFolderProjectGroupListRead,
   newTabFolderRepoListRead
 } from './mobile-new-tab-folder-host-operations'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host'
-import { newTabSettingsRead } from './mobile-new-tab-settings-operations'
+import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  newTabSettingsRead,
+  requestServerAgentPolicy,
+  withServerAgentPolicy
+} from './mobile-new-tab-settings-operations'
 import { type MobileRuntimeRepoSummary, newTabRepoListRead } from './mobile-runtime-repo-operations'
 import {
   preflightDetectAgentsRead,
@@ -60,6 +63,8 @@ type MobileAgentLaunchContextArgs = {
   hostRefusesOtherRuntime?: boolean
   /** Re-reads the host's login-shell PATH before probing, as desktop's refresh does. */
   refresh?: MobileAgentRefresh
+  /** Cached repo.list rows from hostRepoCatalogQuery so session prefetch skips a duplicate repo.list RPC. */
+  cachedRepos?: readonly MobileRuntimeRepoSummary[]
 }
 
 export type MobileAgentRefresh = {
@@ -73,14 +78,19 @@ export async function loadMobileAgentLaunchContext(
   const { client, worktreeId } = args
   // Start detection before settings to preserve sender order.
   const detectedAgentsRequest = loadDetectedAgents(client, worktreeId, args)
-  const [settingsResponse, detectedAgents] = await Promise.all([
+  const [settingsResponse, detectedAgents, readServerPolicy] = await Promise.all([
     newTabSettingsRead.request(client),
-    detectedAgentsRequest
+    detectedAgentsRequest,
+    requestServerAgentPolicy(client)
   ])
   const readSettings = newTabSettingsRead.interpret(settingsResponse)
   // Interpret after both settle so completion order cannot change which failure the sheet reports.
   const detected = interpretDetectedAgents(detectedAgents)
-  return { settings: readSettings(), detectedAgents: detected, repo: detectedAgents.repo }
+  return {
+    settings: withServerAgentPolicy(readSettings(), readServerPolicy()),
+    detectedAgents: detected,
+    repo: detectedAgents.repo
+  }
 }
 
 export async function loadMobileDetectedAgents(
@@ -121,9 +131,15 @@ async function loadDetectedAgents(
   if (worktreeId.startsWith('folder:')) {
     return loadFolderDetectedAgents(client, worktreeId, probe)
   }
-  const repoResponse = await newTabRepoListRead.request(client)
-  const repos: MobileRuntimeRepoSummary[] = newTabRepoListRead.interpret(repoResponse)
   const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const cachedMatch = probe.cachedRepos?.some((candidate) => candidate.id === repoId)
+  let repos: readonly MobileRuntimeRepoSummary[]
+  if (cachedMatch && probe.cachedRepos) {
+    repos = probe.cachedRepos
+  } else {
+    const repoResponse = await newTabRepoListRead.request(client)
+    repos = newTabRepoListRead.interpret(repoResponse)
+  }
   const repo = repos.find((candidate) => candidate.id === repoId)
   if (!repo) {
     throw new Error('worktree_repo_not_found')

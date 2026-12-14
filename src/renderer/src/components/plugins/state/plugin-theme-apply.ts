@@ -1,7 +1,6 @@
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
-import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugin-theme-settings'
+import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
@@ -11,13 +10,13 @@ import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal
 import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
 import type { PluginContentLabelItem } from '../presentation/plugin-name-disambiguation'
 import { useAppStore } from '@/store/index'
-import { PLUGIN_ACTION_TOAST_DURATION_MS } from './plugin-action-toast'
+import { showThemeAppliedToast } from './plugin-action-toast'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import {
   usePluginThemeStore,
   usePluginTerminalThemeStore
 } from '@/store/plugins/appearance/plugin-themes'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
 
@@ -189,16 +188,13 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
       : terminalPicks[0]
         ? shownLabel(terminalPicks[0], terminals, BUILTIN_TERMINAL_THEME_NAMES)
         : ''
-  toast.success(
+  showThemeAppliedToast(
     translate('auto.components.settings.pluginThemeApply.nowUsing', 'Now using {{value0}}', {
       value0: label
     }),
     {
-      duration: PLUGIN_ACTION_TOAST_DURATION_MS,
-      action: {
-        label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
-        onClick: () => void useAppStore.getState().updateSettings(previous)
-      }
+      label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
+      onClick: () => void useAppStore.getState().updateSettings(previous)
     }
   )
   return true

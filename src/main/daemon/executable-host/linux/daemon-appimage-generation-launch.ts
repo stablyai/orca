@@ -1,9 +1,9 @@
 // Prefer an extracted generation: FUSE teardown cannot invalidate its mapped daemon pages.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
-import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../../shared/appimage-node-runtime'
-import { resolveAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
+import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../../shared/desktop-distribution/appimage/appimage-node-runtime'
+import { openAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
   resolveAppImageExtractedRoot
@@ -47,33 +47,45 @@ export function resolveAppImageGenerationDaemonLaunch({
   if (!entryPathInAppDir) {
     return null
   }
-  const identity = resolveAppImageRuntimeIdentity({ environment })
+  const identity = openAppImageRuntimeIdentity({ environment })
   if (!identity) {
     return null
   }
-  const root = resolveAppImageExtractedRoot({ appImagePath: identity.appImagePath, cacheRootPath })
-  if (!root || !isAppImageExtractionComplete(root)) {
-    return { fallback: 'no-extracted-copy' }
-  }
-  const nodePath = join(root.rootPath, 'resources', ...APPIMAGE_NODE_RUNTIME_SEGMENTS)
-  if (!existsSync(nodePath)) {
-    return { fallback: 'no-bundled-node' }
-  }
-  const generationEntryPath = join(root.rootPath, entryPathInAppDir)
-  if (!existsSync(generationEntryPath)) {
-    return { fallback: 'no-daemon-entry' }
-  }
-  // Updates can replace the file at APPIMAGE before this launch resolves its extracted generation.
-  if (readStampedVersion(join(generationEntryPath, '..', '..', 'package.json')) !== appVersion) {
-    return { fallback: 'version-mismatch' }
-  }
-  return {
-    launch: {
-      generationRoot: root.rootPath,
-      nodePath,
-      entryPath: generationEntryPath,
-      identityPath: join(identity.appImagePath, entryPathInAppDir)
+  try {
+    const root = resolveAppImageExtractedRoot({
+      appImagePath: identity.appImagePath,
+      appImageDescriptor: identity.descriptor,
+      cacheRootPath
+    })
+    if (
+      !root ||
+      !isAppImageExtractionComplete(root) ||
+      !identity.descriptor.matchesCurrentStats()
+    ) {
+      return { fallback: 'no-extracted-copy' }
     }
+    const nodePath = join(root.rootPath, 'resources', ...APPIMAGE_NODE_RUNTIME_SEGMENTS)
+    if (!existsSync(nodePath)) {
+      return { fallback: 'no-bundled-node' }
+    }
+    const generationEntryPath = join(root.rootPath, entryPathInAppDir)
+    if (!existsSync(generationEntryPath)) {
+      return { fallback: 'no-daemon-entry' }
+    }
+    // Updates can replace the file at APPIMAGE before this launch resolves its extracted generation.
+    if (readStampedVersion(join(generationEntryPath, '..', '..', 'package.json')) !== appVersion) {
+      return { fallback: 'version-mismatch' }
+    }
+    return {
+      launch: {
+        generationRoot: root.rootPath,
+        nodePath,
+        entryPath: generationEntryPath,
+        identityPath: join(identity.appImagePath, entryPathInAppDir)
+      }
+    }
+  } finally {
+    identity.descriptor.close()
   }
 }
 

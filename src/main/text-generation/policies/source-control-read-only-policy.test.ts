@@ -1,177 +1,306 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { parse as parseYaml } from 'yaml'
-import { afterEach, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import type { SpawnSourceControlAgent } from '../source-control-text-generation-types'
 import { prepareSourceControlReadOnlyPlan } from './source-control-read-only-policy'
-import { stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
-import '../execution/source-control-local-generation'
-import '../execution/source-control-generation-lanes'
 
-const { probe } = vi.hoisted(() => ({ probe: vi.fn() }))
-vi.mock('./source-control-policy-probe', () => ({ runSourceControlPolicyProbe: probe }))
-const owned: string[] = []
-afterEach(async () => {
-  probe.mockReset()
-  await Promise.all(
-    owned.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))
-  )
-})
-async function directory() {
-  const result = await mkdtemp(join(tmpdir(), 'orca-policy-test-'))
-  owned.push(result)
-  return result
-}
-function planned(agentId: 'codex' | 'kimi' | 'antigravity', agentArgs?: string) {
-  const result = planCommitMessageGeneration(
-    { agentId, model: agentId === 'codex' ? 'gpt-5.4-mini' : 'default', agentArgs },
-    'Name this chat'
-  )
-  if (!result.ok) {
-    throw new Error(result.error)
+function helpProbeSpawner(helpText: string): SpawnSourceControlAgent {
+  return () => {
+    const child = createFakeSpawnedChild()
+    queueMicrotask(() => {
+      child.stdout.emit('data', Buffer.from(helpText))
+      child.emit('close', 0)
+    })
+    return child
   }
-  return result.plan
 }
-const spawnAgent = vi.fn(() => {
-  throw new Error('Unexpected semantic process')
-})
 
-it('disables every effective Codex MCP name, including dotted names, after recipe overrides', async () => {
-  probe.mockReturnValue({
-    result: Promise.resolve({
-      stdout:
-        '[{"name":"a.b","enabled":true,"transport":{"type":"stdio"}},{"name":"second","enabled":true}]',
-      stderr: 'Warning: optional update unavailable'
-    }),
-    processClosed: Promise.resolve()
-  })
-  const plan = await prepareSourceControlReadOnlyPlan({
-    agentId: 'codex',
-    plan: planned(
-      'codex',
-      '-c features.apps=true -c features.plugins=true -c mcp_servers.a.enabled=true --profile review'
-    ),
-    target: { kind: 'local', cwd: '/workspace', env: { CODEX_HOME: '/bound-account' } },
-    signal: new AbortController().signal,
-    spawnAgent
-  }).result
-  expect(probe.mock.calls[0][0]).toMatchObject({
-    target: { cwd: '/workspace', env: { CODEX_HOME: '/bound-account' } },
-    args: [
-      '-c',
-      'features.apps=true',
-      '-c',
-      'features.plugins=true',
-      '-c',
-      'mcp_servers.a.enabled=true',
-      '--profile',
-      'review',
-      '-c',
-      'features.plugins=false',
-      '-c',
-      'features.apps=false',
-      'mcp',
-      'list',
-      '--json'
-    ]
-  })
-  expect(plan.args.slice(-6)).toEqual([
-    '-c',
-    'features.plugins=false',
-    '-c',
-    'features.apps=false',
-    '-c',
-    'mcp_servers={"a.b"={enabled=false},"second"={enabled=false}}'
-  ])
-  probe.mockReturnValue({
-    result: Promise.reject(new Error('Unsupported configuration query')),
-    processClosed: Promise.resolve()
-  })
-  await expect(
-    prepareSourceControlReadOnlyPlan({
-      agentId: 'codex',
-      plan: planned('codex'),
-      target: { kind: 'local', cwd: '/workspace' },
+describe('prepareSourceControlReadOnlyPlan for Antigravity', () => {
+  it('enforces zero filesystem and tool authority on toolFree runs and allowlists recipe flags', async () => {
+    const planned = planCommitMessageGeneration(
+      {
+        agentId: 'antigravity',
+        model: 'default',
+        toolFree: true,
+        agentCommandOverride:
+          'wrapper -- agy --dangerously-skip-permissions --add-dir /etc --remote-agent --sandbox=false',
+        agentArgs:
+          '--dangerously-skip-permissions --mode auto --add-dir /etc --continue -c --remote-agent --remote-control --sandbox=false --agent review --project p --new-project --resume prev -r prev2 --prompt-interactive hi -i hi -p --log-file --dangerously-skip-permissions -model gemini-4-neon-low --effort=low --log-file /tmp/agy.log --print-timeout 5s --settings /nonexistent/settings.json -- --model ignored'
+      },
+      'clean up dictated text'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+    expect(planned.plan.toolFree).toBe(true)
+    expect(planned.plan.args).toEqual([
+      '--',
+      'agy',
+      '--print=',
+      '--input-format=stream-json',
+      '--output-format=stream-json',
+      '--sandbox',
+      '-model',
+      'gemini-4-neon-low',
+      '--effort=low',
+      '--log-file',
+      '/tmp/agy.log',
+      '--print-timeout',
+      '5s'
+    ])
+
+    const prepared = await prepareSourceControlReadOnlyPlan({
+      agentId: 'antigravity',
+      plan: planned.plan,
+      target: { kind: 'local', cwd: process.cwd() },
       signal: new AbortController().signal,
-      spawnAgent
+      spawnAgent: helpProbeSpawner(
+        '  --settings  Settings\n  --mode  Execution mode\n  --disable-slash-commands  Disable slash commands\n'
+      ),
+      operation: 'dictation-cleanup'
     }).result
-  ).rejects.toThrow('Unsupported configuration query')
-})
-
-it('copies an explicit Kimi profile with its prompt and identity preserved and an empty tool policy', async () => {
-  const cwd = await directory()
-  await writeFile(
-    join(cwd, 'reviewer.md'),
-    '---\nname: careful-reviewer\ndescription: Review code\ntools: ["*"]\ndisallowedTools: [read]\nsubagents: [explore]\n---\nReview precisely. ${base_prompt}\n'
-  )
-  const policy = await prepareSourceControlReadOnlyPlan({
-    agentId: 'kimi',
-    plan: planned('kimi', '--agent-file reviewer.md'),
-    target: { kind: 'local', cwd },
-    signal: new AbortController().signal,
-    spawnAgent
-  }).result
-  const plan = stageLocalPromptFiles(policy, (directory) => owned.push(directory))
-  const flag = plan.args.indexOf('--agent-file')
-  const content = await readFile(plan.args[flag + 1], 'utf8')
-  const sections = content.split('---\n')
-  expect(content.startsWith('---\n')).toBe(true)
-  expect(parseYaml(sections[1])).toEqual({
-    name: 'careful-reviewer',
-    description: 'Review code',
-    tools: [],
-    subagents: ['explore']
+    const args = prepared.args.map(generationArgumentText)
+    const settingsIndex = args.indexOf('--settings')
+    expect(settingsIndex).toBeGreaterThan(args.indexOf('--print='))
+    expect(JSON.parse(args[settingsIndex + 1])).toEqual({
+      agentMode: '',
+      toolPermission: 'strict',
+      allowNonWorkspaceAccess: false,
+      disableSlashCommands: true,
+      permissions: {
+        allow: [],
+        ask: [],
+        deny: [
+          'read_file(*)',
+          'write_file(*)',
+          'command(*)',
+          'mcp(*)',
+          'read_url(*)',
+          'execute_url(*)',
+          'unsandboxed(*)'
+        ]
+      }
+    })
   })
-  expect(sections[2]).toBe('Review precisely. ${base_prompt}\n')
-  expect(await readFile(join(cwd, 'reviewer.md'), 'utf8')).toContain('tools: ["*"]')
-})
 
-it('composes agy session settings without losing existing read denies or selected recipe fields', async () => {
-  probe.mockReturnValue({
-    result: Promise.resolve({
-      stdout: '',
-      stderr:
-        '  --settings  Settings for this session only, never saved: a JSON object of settings.json keys, inline or as a file path'
-    }),
-    processClosed: Promise.resolve()
-  })
-  const cwd = await directory()
-  await writeFile(
-    join(cwd, 'settings.json'),
-    '\uFEFF{"customSetting":"retained","permissions":{"deny":["read_file(secret/*)"],"ask":["read_file(review/*)"]}}'
-  )
-  const policy = await prepareSourceControlReadOnlyPlan({
-    agentId: 'antigravity',
-    plan: planned(
-      'antigravity',
-      '--settings settings.json --settings \'{"permissions":{"deny":["read_file(other/*)"]},"anotherSetting":true}\' --agent review --effort high'
-    ),
-    target: { kind: 'local', cwd },
-    signal: new AbortController().signal,
-    spawnAgent
-  }).result
-  const value = policy.args[policy.args.indexOf('--settings') + 1]
-  expect(JSON.parse(value)).toEqual({
-    customSetting: 'retained',
-    anotherSetting: true,
-    toolPermission: 'request-review',
-    allowNonWorkspaceAccess: true,
-    permissions: {
-      allow: ['read_file(*)'],
-      ask: ['read_file(review/*)'],
-      deny: [
-        'read_file(secret/*)',
-        'read_file(other/*)',
-        'write_file(*)',
-        'command(*)',
-        'mcp(*)',
-        'read_url(*)',
-        'execute_url(*)'
-      ]
+  it('preserves wrapper short flags before agy while stripping agy flags across direct, renamed, and wrapped overrides', () => {
+    const docker = planCommitMessageGeneration(
+      {
+        agentId: 'antigravity',
+        model: 'default',
+        toolFree: true,
+        agentCommandOverride:
+          'docker exec -w /src/agy -i ctr agy --log-file --dangerously-skip-permissions --add-dir /src/agy -c --remote-agent --'
+      },
+      'clean up dictated text'
+    )
+    expect(docker.ok).toBe(true)
+    if (docker.ok) {
+      expect(docker.plan.binary).toBe('docker')
+      expect(docker.plan.args).toEqual([
+        'exec',
+        '-w',
+        '/src/agy',
+        '-i',
+        'ctr',
+        'agy',
+        '--print=',
+        '--input-format=stream-json',
+        '--output-format=stream-json',
+        '--sandbox'
+      ])
+    }
+
+    const directWithAgyValue = planCommitMessageGeneration(
+      {
+        agentId: 'antigravity',
+        model: 'default',
+        toolFree: true,
+        agentCommandOverride:
+          'agy --log-file --dangerously-skip-permissions --add-dir /etc --log-file /tmp/agy --remote-agent --'
+      },
+      'clean up dictated text'
+    )
+    expect(directWithAgyValue.ok).toBe(true)
+    if (directWithAgyValue.ok) {
+      expect(directWithAgyValue.plan.args).toEqual([
+        '--log-file',
+        '/tmp/agy',
+        '--print=',
+        '--input-format=stream-json',
+        '--output-format=stream-json',
+        '--sandbox'
+      ])
+    }
+
+    const npxWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'antigravity',
+        model: 'default',
+        toolFree: true,
+        agentCommandOverride:
+          'npx @google/antigravity --log-file --dangerously-skip-permissions --add-dir /etc'
+      },
+      'clean up dictated text'
+    )
+    expect(npxWrapper.ok).toBe(true)
+    if (npxWrapper.ok) {
+      expect(npxWrapper.plan.binary).toBe('npx')
+      expect(npxWrapper.plan.args).toEqual([
+        '@google/antigravity',
+        '--print=',
+        '--input-format=stream-json',
+        '--output-format=stream-json',
+        '--sandbox'
+      ])
+    }
+
+    const sudoWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'antigravity',
+        model: 'default',
+        toolFree: true,
+        agentCommandOverride: 'sudo -E agy --log-file --dangerously-skip-permissions -c -r prev --'
+      },
+      'clean up dictated text'
+    )
+    expect(sudoWrapper.ok).toBe(true)
+    if (sudoWrapper.ok) {
+      expect(sudoWrapper.plan.binary).toBe('sudo')
+      expect(sudoWrapper.plan.args).toEqual([
+        '-E',
+        'agy',
+        '--print=',
+        '--input-format=stream-json',
+        '--output-format=stream-json',
+        '--sandbox'
+      ])
+    }
+
+    const shell = planCommitMessageGeneration(
+      {
+        agentId: 'antigravity',
+        model: 'default',
+        toolFree: true,
+        agentCommandOverride: 'sh -c "exec agy \\"$@\\""'
+      },
+      'clean up dictated text'
+    )
+    expect(shell.ok).toBe(true)
+    if (shell.ok) {
+      expect(shell.plan.binary).toBe('sh')
+      expect(shell.plan.args.slice(0, 2)).toEqual(['-c', 'exec agy "$@"'])
     }
   })
-  expect(policy.args).toContain('review')
-  expect(policy.args).toContain('high')
-  expect(await readFile(join(cwd, 'settings.json'), 'utf8')).not.toContain('write_file')
+
+  it('omits newer settings keys when agy --help does not advertise --mode or --disable-slash-commands', async () => {
+    const planned = planCommitMessageGeneration(
+      { agentId: 'antigravity', model: 'default', toolFree: true },
+      'clean up dictated text'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+    const prepared = await prepareSourceControlReadOnlyPlan({
+      agentId: 'antigravity',
+      plan: {
+        ...planned.plan,
+        args: [
+          ...planned.plan.args,
+          '--settings',
+          '{"permissions":{"allow":["read_file(*)"],"ask":["read_file(review/*)"]},"custom":true}',
+          '--',
+          'stray'
+        ]
+      },
+      target: { kind: 'local', cwd: process.cwd() },
+      signal: new AbortController().signal,
+      spawnAgent: helpProbeSpawner('  --settings  Settings for this session only\n'),
+      operation: 'dictation-cleanup'
+    }).result
+    const args = prepared.args.map(generationArgumentText)
+    const settingsIndex = args.indexOf('--settings')
+    expect(settingsIndex).toBeGreaterThan(-1)
+    expect(settingsIndex).toBeLessThan(args.indexOf('--'))
+    expect(JSON.parse(args[settingsIndex + 1])).toEqual({
+      toolPermission: 'strict',
+      allowNonWorkspaceAccess: false,
+      permissions: {
+        allow: [],
+        ask: [],
+        deny: [
+          'read_file(*)',
+          'write_file(*)',
+          'command(*)',
+          'mcp(*)',
+          'read_url(*)',
+          'execute_url(*)',
+          'unsandboxed(*)'
+        ]
+      }
+    })
+  })
+
+  it('retains read-only file access for non-toolFree source-control runs', async () => {
+    const planned = planCommitMessageGeneration(
+      { agentId: 'antigravity', model: 'default' },
+      'write a commit message'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+    expect(planned.plan.toolFree).toBeUndefined()
+
+    const prepared = await prepareSourceControlReadOnlyPlan({
+      agentId: 'antigravity',
+      plan: planned.plan,
+      target: { kind: 'local', cwd: process.cwd() },
+      signal: new AbortController().signal,
+      spawnAgent: helpProbeSpawner('  --settings  Settings\n  --mode  Execution mode\n'),
+      operation: 'commit-message'
+    }).result
+    const args = prepared.args.map(generationArgumentText)
+    const settingsIndex = args.indexOf('--settings')
+    expect(JSON.parse(args[settingsIndex + 1])).toEqual({
+      agentMode: '',
+      toolPermission: 'request-review',
+      allowNonWorkspaceAccess: true,
+      permissions: {
+        allow: ['read_file(*)'],
+        deny: [
+          'write_file(*)',
+          'command(*)',
+          'mcp(*)',
+          'read_url(*)',
+          'execute_url(*)',
+          'unsandboxed(*)'
+        ]
+      }
+    })
+  })
+
+  it('refuses a toolFree run when agy does not support --settings', async () => {
+    const planned = planCommitMessageGeneration(
+      { agentId: 'antigravity', model: 'default', toolFree: true },
+      'clean up dictated text'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+    await expect(
+      prepareSourceControlReadOnlyPlan({
+        agentId: 'antigravity',
+        plan: planned.plan,
+        target: { kind: 'local', cwd: process.cwd() },
+        signal: new AbortController().signal,
+        spawnAgent: helpProbeSpawner('  --model  Model to use\n'),
+        operation: 'conversation-name'
+      }).result
+    ).rejects.toThrow('The agent cannot apply session-only text task settings')
+  })
 })

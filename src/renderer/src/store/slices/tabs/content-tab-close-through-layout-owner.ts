@@ -1,6 +1,6 @@
 // Main decides content closes; wait for its frame before cleanup and selection, preserving refused tabs and notifying close waiters.
 
-import type { Tab } from '../../../../../shared/tab-types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   afterPendingTab,
@@ -60,6 +60,8 @@ export type ContentTabClose = {
   closeHere: () => void
   /** Why a browser tab closes: a cleanup close stays off main's reopen list. */
   recordClose?: 'user' | 'cleanup'
+  /** A browser tab's shown page, for main's reopen list. */
+  closedPageUrl?: string
   /** The window's own cleanup once main's frame dropped the tab, before the selection moves. */
   closed?: () => void
   /** Lands an emptied active worktree on the welcome screen; true when it did. */
@@ -116,7 +118,8 @@ export function closeContentTabThroughLayoutOwner(
     {
       type: 'closeTabs',
       tabIds: [tab.id],
-      ...(close.recordClose ? { recordClose: close.recordClose } : {})
+      ...(close.recordClose ? { recordClose: close.recordClose } : {}),
+      ...(close.closedPageUrl ? { closedPageUrl: close.closedPageUrl } : {})
     },
     {
       apply: (result) => {

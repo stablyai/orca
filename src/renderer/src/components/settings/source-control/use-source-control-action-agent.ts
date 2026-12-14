@@ -3,14 +3,15 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { isCustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { pickSourceControlLaunchAgent } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import type { SourceControlActionRecipe } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { readNativeDetectedAgents } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 
 type ActionAgent = { status: 'pending' } | { status: 'ready'; agent: TuiAgent | null }
 
 export function useSourceControlActionAgentInventory(enabled = true): void {
-  const ensure = useAppStore((state) => state.ensureNativeDetectedAgents)
+  const ensure = appStoreActions.ensureNativeDetectedAgents
   useEffect(() => {
     if (enabled) {
       void ensure()

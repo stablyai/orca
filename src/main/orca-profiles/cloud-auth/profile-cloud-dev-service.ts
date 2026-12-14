@@ -1,7 +1,7 @@
 import type {
   CreateCloudLinkedOrcaProfileArgs,
   OrcaProfileListState
-} from '../../../shared/orca-profiles'
+} from '../../../shared/orca-profiles/orca-profiles'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { createCloudLinkedOrcaProfileRecord, linkOrcaProfileToCloud } from './profile-cloud-index'
 import { readCloudSession, signInCloudSession } from '../cloud-session/profile-cloud-session-owner'
@@ -27,7 +27,12 @@ export function connectDevOrcaCloudProfile(
 ): OrcaProfileListState {
   const session = createDevOrcaCloudSession({ localProfileId: active.profile.id })
   signInCloudSession(active.profile.id, userDataPath, session)
-  return linkOrcaProfileToCloud(active.profile.id, session.cloud, userDataPath)
+  return linkOrcaProfileToCloud(
+    active.profile.id,
+    session.cloud,
+    userDataPath,
+    session.capabilities
+  )
 }
 
 export function createDevCloudLinkedOrcaProfile(
@@ -39,7 +44,11 @@ export function createDevCloudLinkedOrcaProfile(
     return { status: 'reconnect-required' }
   }
   const session = createDevOrcaCloudSession({ orgId: args.orgId })
-  const list = createCloudLinkedOrcaProfileRecord(session.cloud, { name: args.name }, userDataPath)
+  const list = createCloudLinkedOrcaProfileRecord(
+    session.cloud,
+    { name: args.name, capabilities: session.capabilities },
+    userDataPath
+  )
   signInCloudSession(list.profile.id, userDataPath, session)
   return { status: 'created', list }
 }
@@ -62,7 +71,12 @@ export function refreshDevOrcaCloudProfile(
   signInCloudSession(active.profile.id, userDataPath, session)
   return {
     status: 'updated',
-    list: linkOrcaProfileToCloud(active.profile.id, session.cloud, userDataPath)
+    list: linkOrcaProfileToCloud(
+      active.profile.id,
+      session.cloud,
+      userDataPath,
+      session.capabilities
+    )
   }
 }
 
@@ -85,6 +99,11 @@ export function selectDevOrcaCloudOrg(
   signInCloudSession(active.profile.id, userDataPath, session)
   return {
     status: 'updated',
-    list: linkOrcaProfileToCloud(active.profile.id, session.cloud, userDataPath)
+    list: linkOrcaProfileToCloud(
+      active.profile.id,
+      session.cloud,
+      userDataPath,
+      session.capabilities
+    )
   }
 }

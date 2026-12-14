@@ -1,5 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
@@ -47,9 +47,9 @@ export function CollapseUnchangedRegionsSetting({
       title={title}
       description={description}
       keywords={KEYWORDS}
-      className="flex items-center justify-between gap-4 py-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>

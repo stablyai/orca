@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { toast } from 'sonner'
-import { getDefaultVoiceSettings } from '../../../../shared/constants'
+import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
@@ -8,6 +8,9 @@ import {
 } from '@/components/orchestration/setup/orchestration-setup-state'
 import { useAppStore } from '@/store/index'
 import { ChatUiHereTipDialog } from './ChatUiHereTipDialog'
+import { BotsTeammateTipDialog } from './BotsTeammateTipDialog'
+import { NewBotDialog } from '../bots/NewBotDialog'
+import { useBotsEnabled, useHasBot } from '@/lib/bot-catalog'
 import {
   setAgentDefaultSurfaceFromFeatureTip,
   openChatUiFeatureTipSettings
@@ -31,35 +34,42 @@ import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { SessionSearchTipDialog } from './SessionSearchTipDialog'
 import { useSessionSearchTipSetup } from './use-session-search-tip-setup'
 import { VoiceDictationTipDialog } from './VoiceDictationTipDialog'
+import { appStoreActions } from '@/store/actions'
 
 export default function FeatureTipsModal(): JSX.Element | null {
   const t = useTranslate()
   const activeModal = useAppStore((s) => s.activeModal)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const closeModal = appStoreActions.closeModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const seenTipIds = useAppStore((s) => s.featureTipsSeenIds)
   const featureInteractions = useAppStore((s) => s.featureInteractions)
   const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant) ?? 'none'
-  const markFeatureTipsSeen = useAppStore((s) => s.markFeatureTipsSeen)
+  const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const modalData = useAppStore((s) => s.modalData)
-  const showAiVaultSearch = useAppStore((s) => s.showAiVaultSearch)
+  const showAiVaultSearch = appStoreActions.showAiVaultSearch
   const mountedRef = useMountedRef()
   const activeModalRef = useRef(activeModal)
   const setupRequestIdRef = useRef(0)
   const [primaryBusy, setPrimaryBusy] = useState(false)
   const [skillTerminalOpen, setSkillTerminalOpen] = useState(false)
+  // Outlives the tip, which closes as the New bot dialog opens.
+  const [newBotOpen, setNewBotOpen] = useState(false)
   const isOpen = activeModal === 'feature-tips'
+  const botsEnabled = useBotsEnabled()
+  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
   const rawTip = getFeatureTipForModal({
     cliInstalled: true,
+    hasBot,
     modalData,
     seenTipIds,
     featureInteractions,
     chatUiLaunchTipVariant,
     settings,
-    webClient: isWebClientLocation()
+    webClient: isWebClientLocation(),
+    botsEnabled
   })
   const currentTip = rawTip ? localizeFeatureTip(rawTip) : null
   const sessionSearchSetup = useSessionSearchTipSetup({
@@ -161,6 +171,11 @@ export default function FeatureTipsModal(): JSX.Element | null {
           break
         }
         await setAgentDefaultSurfaceFromFeatureTip('chat')
+        break
+      }
+      case 'create-bot': {
+        closeModal()
+        setNewBotOpen(true)
         break
       }
       case 'learn-cmd-j-palette': {
@@ -286,6 +301,10 @@ export default function FeatureTipsModal(): JSX.Element | null {
     }
   }
 
+  if (newBotOpen) {
+    return <NewBotDialog open onOpenChange={setNewBotOpen} />
+  }
+
   if (!isOpen || !currentTip) {
     return null
   }
@@ -321,6 +340,17 @@ export default function FeatureTipsModal(): JSX.Element | null {
         onPrimaryAction={() => void handlePrimaryAction()}
         onSkip={() => void handleTerminalChoice()}
         onSettingsClick={openAgentSettings}
+      />
+    )
+  }
+
+  if (currentTip.action === 'create-bot') {
+    return (
+      <BotsTeammateTipDialog
+        open={isOpen}
+        tip={currentTip}
+        onOpenChange={handleOpenChange}
+        onPrimaryAction={() => void handlePrimaryAction()}
       />
     )
   }

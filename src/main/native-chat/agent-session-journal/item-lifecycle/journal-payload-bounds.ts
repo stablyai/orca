@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatTextBlock
+} from '../../../../shared/native-chat/native-chat-types'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { boundSubagentEntryId } from '../../subagent-entry-id-bounds'
 import type {
   AgentJournalBoundedPayload,
@@ -20,6 +27,12 @@ export const JOURNAL_RUNNING_PREVIEW_LIMITS: JournalPayloadLimits = {
 // Unmodeled provider traffic keeps bounded disclosure, not canonical conversation content.
 export const PROVIDER_FRAME_PAYLOAD_LIMITS: JournalPayloadLimits = { inlineHeadBytes: 16 * 1024 }
 
+// Approve once replays a denial's whole review. A row holds its frame at most 3x over (text plus escaped
+// frame), so 512 KiB keeps it inside the desktop history per-row budget (~1.9 MiB).
+export const CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS: JournalPayloadLimits = {
+  inlineHeadBytes: 512 * 1024
+}
+
 // Provider errors are untrusted bulk attached to every submission listing (#20654).
 export const JOURNAL_DISPATCH_REASON_LIMITS: JournalPayloadLimits = { inlineHeadBytes: 16 * 1024 }
 
@@ -38,6 +51,15 @@ export function journalPayload(payload: string): AgentJournalBoundedPayload {
     byteLength: Buffer.byteLength(payload, 'utf8'),
     digest: digestPayload(payload),
     truncated: false
+  }
+}
+
+export function agentSessionReplyBoundaryBody(): Required<
+  Pick<NativeChatTextBlock, 'text' | 'providerFrame'>
+> {
+  return {
+    text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+    providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
   }
 }
 

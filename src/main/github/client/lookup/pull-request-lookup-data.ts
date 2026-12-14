@@ -38,6 +38,7 @@ export type PullRequestLookupData = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   baseRefName?: string
@@ -103,6 +104,8 @@ export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   checkPageLimit?: number
   /** A CI-line watch's own PR repository: lookups read only it, never another remote by number. */
   exactRepository?: GitHubOwnerRepo
+  /** Saved URL of the linked PR; its repository is read even when no git remote names it. */
+  linkedPRUrl?: string
 }
 
 export function mapRestPRMergeable(pr: RestPullRequest): PRMergeableState {

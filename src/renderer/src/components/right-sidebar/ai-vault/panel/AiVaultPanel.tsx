@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
@@ -9,10 +9,13 @@ import {
   deriveAiVaultScopeSessionPaths,
   deriveAiVaultWorkspaceScopePaths
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
-import { countAiVaultViewAdjustments } from '../scope/ai-vault-view-defaults'
+import {
+  countAiVaultViewAdjustments,
+  DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+} from '../scope/ai-vault-view-defaults'
 import {
   buildAiVaultProjectContext,
-  buildAiVaultSessionProjectById
+  createAiVaultSessionProjectResolver
 } from '../scope/ai-vault-session-projects'
 import { useAiVaultSessionLaunchActions } from '../session-actions/ai-vault-session-launch-actions'
 import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-original-pane-actions'
@@ -45,6 +48,7 @@ import { useAiVaultScanProgress } from '../scanning/ai-vault-scan-progress-store
 import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
+import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
 import {
   aiVaultPanelKeyboardRootProps,
   type AiVaultSessionListKeyboard
@@ -84,8 +88,7 @@ export default function AiVaultPanel({
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
-  const settings = useAppStore((s) => s.settings)
-  const agentCmdOverrides = settings?.agentCmdOverrides
+  const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
@@ -135,7 +138,7 @@ export default function AiVaultPanel({
       activeWorktreePath,
       local: workspace !== undefined
     })
-  const [query, setQuery] = useAiVaultPanelQuery(initialQuery, {
+  const [query, setQuery, querySubmitted] = useAiVaultPanelQuery(initialQuery, {
     preferredScope,
     activeWorktreeId,
     activeProjectKey
@@ -170,12 +173,13 @@ export default function AiVaultPanel({
       }),
     [activeProjectKey, activeWorktree?.id, scope]
   )
-  const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, searchSort)
+  const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, {
+    sort: searchSort,
+    submitted: querySubmitted
+  })
   const { searching, searchHits } = search
-  const { listMode, stale, sessions, resolverSessions } = useAiVaultPanelSearchSessions(
-    search,
-    history
-  )
+  const { listMode, stale, sessions, titleFallback, resolverSessions } =
+    useAiVaultPanelSearchSessions(search, history)
   const requestedScanKey = aiVaultLocalScanKey({
     scopePaths,
     scopeOnly: scope !== 'all',
@@ -185,16 +189,19 @@ export default function AiVaultPanel({
   })
   const scanProgress = useAiVaultScanProgress(executionHostScope, requestedScanKey)
   const stripProgress = searching ? null : scanProgress
-  // Keep session maps independent of active workspace switches to avoid rebuilding them during navigation (#10841).
-  const sessionProjectById = useMemo(
+  // Keep session maps independent of active workspace switches and reuse cached attributions across streaming batches.
+  const sessionProjectResolver = useMemo(
     () =>
-      buildAiVaultSessionProjectById({
+      createAiVaultSessionProjectResolver({
         repos,
         worktrees: allWorktrees,
-        projectHostSetupProjection,
-        sessions: resolverSessions
+        projectHostSetupProjection
       }),
-    [allWorktrees, projectHostSetupProjection, repos, resolverSessions]
+    [allWorktrees, projectHostSetupProjection, repos]
+  )
+  const sessionProjectById = useMemo(
+    () => sessionProjectResolver.buildMap(resolverSessions),
+    [resolverSessions, sessionProjectResolver]
   )
   const effectiveActiveWorktreeId = activeWorktreeId ?? activeWorktree?.id ?? null
   const {
@@ -215,10 +222,14 @@ export default function AiVaultPanel({
     targetState: resumeTargetState,
     agentCmdOverrides
   })
+  // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
+  const alwaysHideEmptySessions = resumeHere !== undefined
   const viewAdjustmentCount = countAiVaultViewAdjustments({
     agents,
     group,
-    hideEmptySessions,
+    hideEmptySessions: alwaysHideEmptySessions
+      ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+      : hideEmptySessions,
     sessionLimit
   })
 
@@ -231,7 +242,12 @@ export default function AiVaultPanel({
     activeProjectKey,
     sessionProjectById,
     projectLabelByKey,
-    hideEmptySessions
+    hideEmptySessions,
+    alwaysHideEmptySessions,
+    searchHits,
+    titleFallback,
+    // A group room's member rows list once, in the group's home.
+    roomRows: useAiVaultGroupRoomRows()
   })
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
@@ -287,7 +303,7 @@ export default function AiVaultPanel({
         onAgentEnabledChange={setAgentEnabled}
         onAllAgentsEnabledChange={setAllAgentsEnabled}
         onGroupChange={setGroup}
-        onHideEmptySessionsChange={setHideEmptySessions}
+        onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
@@ -296,13 +312,17 @@ export default function AiVaultPanel({
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
 
       {!searching && error ? (
-        <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive">
+        <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive wrap-anywhere">
           {error}
         </div>
       ) : null}
 
       {!searching && <AiVaultScanIssueBanners scanResult={scanResult} />}
-      <AiVaultPanelSearch search={search} noAgents={agents.length === 0}>
+      <AiVaultPanelSearch
+        search={search}
+        noAgents={agents.length === 0}
+        listed={filteredSessions.length > 0}
+      >
         {searching
           ? filteredSessions.length > 0 && (
               <AiVaultSessionListBar
@@ -320,10 +340,11 @@ export default function AiVaultPanel({
                 onChange={setSort}
               />
             )}
-        {(!searching || sessions.length > 0 || search.loading) && (
+        {(!searching || filteredSessions.length > 0 || search.loading) && (
           <AiVaultSessionVirtualList
             key={searching ? 'search' : 'history'}
-            resultsKey={searching ? search.resultsKey : undefined}
+            // Title matches stay put when an empty reply lands, so only hits reset scroll and selection.
+            resultsKey={listMode === 'search-hits' ? search.resultsKey : undefined}
             stale={stale}
             searchHits={searching ? searchHits : undefined}
             searchHitHostLabels={searchHitHostLabels}
@@ -359,7 +380,7 @@ export default function AiVaultPanel({
         )}
         {!searching && (
           <AiVaultShowMoreSessionsRow
-            loaded={sessions.length}
+            loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}
             loadedSessionLimit={loadedSessionLimit}
             loading={loading}
             sessionLimit={sessionLimit}

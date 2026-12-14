@@ -12,8 +12,8 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import {
   getExecutionHostLabel,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+} from '../../../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
 import type { BranchWorkspace } from './branch-picker-rows'
 import { BranchPicker } from './BranchPicker'
@@ -129,11 +129,7 @@ export function WorkspaceBranchPicker({
   )
   // Checking out moves HEAD under the agent, so creating a branch waits too; the host re-checks on switch.
   const blocker = agentWorking
-    ? (agentNotice ??
-      t(
-        'sourceControl.branchPicker.agentWorking',
-        'An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.'
-      ))
+    ? (agentNotice ?? t('sourceControl.branchPicker.agentWorking', 'Wait for the agent to finish.'))
     : statusReadError
       ? t(
           'sourceControl.branchPicker.statusFailed',

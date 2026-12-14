@@ -1,14 +1,15 @@
 import { useCallback, useRef } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import { getMobileWorkspaceLineageGroupKey } from '../../worktree/mobile-workspace-lineage'
+import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
+  createLegacyLineageTracker,
   type MobileViewPatch,
   type MobileViewState,
   type WorkspaceViewSettings
-} from '../../worktree/workspace-view-settings'
+} from '../../worktree/workspace-list/workspace-view-settings'
 import {
   changedWorkspaceRowFilters,
   NO_WORKSPACE_ROW_FILTERS
@@ -23,7 +24,7 @@ import type {
   AgentActivityDisplayMode,
   ProjectOrderBy,
   WorktreeCardProperty
-} from '../../../../src/shared/ui-chrome-types'
+} from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
 import type { HostScreenState } from '../use-host-screen-state'
 import { applyCollapse, withPendingViewChanges } from './host-view-pending-changes'
@@ -31,9 +32,12 @@ import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
 } from './use-host-pending-view-changes'
-import type { FilterState, WorkspaceListItem } from '../../worktree/workspace-list-types'
+import { translate } from '../../i18n/mobile-i18n'
+import type {
+  FilterState,
+  WorkspaceListItem
+} from '../../worktree/workspace-list/workspace-list-types'
 
-const REFUSED_NOTE = 'The desktop did not take that change.'
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
 export function useHostViewSettings(args: {
@@ -45,6 +49,7 @@ export function useHostViewSettings(args: {
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef, rememberView } = state
 
   const localEditsRef = useRef(0)
+  const legacyTrackerRef = useRef<ReturnType<typeof createLegacyLineageTracker> | null>(null)
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
   const pendingChanges = pendingViewChanges?.controls ?? null
 
@@ -96,9 +101,23 @@ export function useHostViewSettings(args: {
         if (localEditsRef.current !== editsAtRequest) {
           return
         }
+        const clearedLegacy = ui
+          ? (legacyTrackerRef.current ??= createLegacyLineageTracker()).sync(
+              client,
+              ui.collapsedGroups,
+              (alias) => void pendingChanges?.sendCollapse(alias, false)
+            )
+          : []
         let next = ui
-          ? withPendingViewChanges(applyDesktopViewSettings(viewRef.current, ui), waiting)
+          ? withPendingViewChanges(
+              applyDesktopViewSettings(viewRef.current, ui),
+              waiting,
+              ui.collapsedGroups
+            )
           : viewRef.current
+        for (const key of clearedLegacy) {
+          next = applyCollapse(next, key, false)
+        }
         if (hostSettings.accepted) {
           const { compactWorktreeCards, newCardStyle } = hostSettings.value
           next = { ...next, compactWorktreeCards, newCardStyle }
@@ -114,7 +133,9 @@ export function useHostViewSettings(args: {
   )
   // A refusal undoes the change by re-reading what the desktop holds.
   const refused = useCallback(() => {
-    setActionError(REFUSED_NOTE)
+    setActionError(
+      translate('hostScreen.viewSettings.desktopRejected', 'The desktop did not take that change.')
+    )
     void syncViewSettingsFromDesktop()
   }, [setActionError, syncViewSettingsFromDesktop])
 
@@ -244,6 +265,12 @@ export function useHostViewSettings(args: {
         const collapsed = !viewRef.current.collapsedGroups.includes(key)
         localEditsRef.current += 1
         applyViewState(applyCollapse(viewRef.current, key, collapsed))
+        ;(legacyTrackerRef.current ??= createLegacyLineageTracker()).onToggle(
+          client,
+          key,
+          collapsed,
+          (alias) => void pendingChanges.sendCollapse(alias, false)
+        )
         void pendingChanges.sendCollapse(key, collapsed).then((outcome) => {
           if (outcome === 'unavailable') {
             persistViewSettings({ collapsedGroups: [...viewRef.current.collapsedGroups] })

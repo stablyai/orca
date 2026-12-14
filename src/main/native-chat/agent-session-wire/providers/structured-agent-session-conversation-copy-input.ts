@@ -1,6 +1,6 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/agent-session-account-home'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 export type StructuredAgentSessionConversationCopyInput = {
   record?: AgentSessionRecord
@@ -15,6 +15,8 @@ export type StructuredAgentSessionConversationCopyInput = {
   title?: string
   signal?: AbortSignal
   identity: AgentSessionJournalIdentity
+  /** Destination chat session ID when forking into a new Orca chat; absent for CLI copies. */
+  targetSessionId?: string
   providerSessionId: string
   accountHome: AgentSessionAccountHome
 }

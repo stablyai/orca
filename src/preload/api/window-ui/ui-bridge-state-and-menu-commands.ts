@@ -1,13 +1,15 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
-import type { BrowserTabCreateRequest } from '../../../shared/browser-tab-create-request'
+import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
+import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
-import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
+import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 import type {
   RemoteCliBrowserScopeQuery,
   RemoteCliBrowserScopeReply
-} from '../../../shared/desktop-browser-bridge-protocol'
+} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 
 export const uiStateAndMenuCommandsApi = {
   getJiraQuickFilters: () => ipcRenderer.invoke('ui:getJiraQuickFilters'),
@@ -17,6 +19,7 @@ export const uiStateAndMenuCommandsApi = {
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => ipcRenderer.invoke('ui:set', args),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
+  patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)
@@ -28,8 +31,26 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:openSettings', listener)
     return () => ipcRenderer.removeListener('ui:openSettings', listener)
   },
+  onOpenMobilePairing: (callback: (payload: { environmentId?: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { environmentId?: string }) =>
+      callback(payload ?? {})
+    ipcRenderer.on('ui:openMobilePairing', listener)
+    return () => ipcRenderer.removeListener('ui:openMobilePairing', listener)
+  },
+  consumePendingOpenMobilePairing: (): Promise<{ environmentId?: string } | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
+  openInMainWindow: (request: OpenInMainWindowRequest): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('ui:openInMainWindow', request),
+  onOpenMainView: (callback: (request: OpenInMainWindowRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: OpenInMainWindowRequest): void =>
+      callback(request)
+    ipcRenderer.on('ui:openMainView', listener)
+    return () => ipcRenderer.removeListener('ui:openMainView', listener)
+  },
+  consumePendingOpenMainView: (): Promise<OpenInMainWindowRequest | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMainView'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('ui:quitAndStopAllSessions', listener)
@@ -46,6 +67,13 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingSkillShare: (): Promise<string | null> =>
     ipcRenderer.invoke('ui:consumePendingSkillShare'),
+  onBotLinkPending: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('ui:botLinkPending', listener)
+    return () => ipcRenderer.removeListener('ui:botLinkPending', listener)
+  },
+  consumePendingBotLink: (): Promise<BotDeepLinkOutcome | null> =>
+    ipcRenderer.invoke('ui:consumePendingBotLink'),
   onOpenPluginInstallLink: (callback: (link: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, link: string): void => callback(link)
     ipcRenderer.on('ui:openPluginInstallLink', listener)
@@ -81,13 +109,19 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:toggleLeftSidebar', listener)
     return () => ipcRenderer.removeListener('ui:toggleLeftSidebar', listener)
   },
-  onToggleRightSidebar: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
+  onToggleRightSidebar: (
+    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      options?: { preferBrowserAddressBar?: boolean }
+    ) => callback(options)
     ipcRenderer.on('ui:toggleRightSidebar', listener)
     return () => ipcRenderer.removeListener('ui:toggleRightSidebar', listener)
   },
-  onToggleWorktreePalette: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
+  onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, options?: { openOnly?: boolean }) =>
+      callback(options)
     ipcRenderer.on('ui:toggleWorktreePalette', listener)
     return () => ipcRenderer.removeListener('ui:toggleWorktreePalette', listener)
   },
@@ -104,10 +138,10 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:terminalShortcutCaptured', listener)
     return () => ipcRenderer.removeListener('ui:terminalShortcutCaptured', listener)
   },
-  onOpenQuickOpen: (callback: () => void): (() => void) => {
+  onToggleQuickOpen: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openQuickOpen', listener)
-    return () => ipcRenderer.removeListener('ui:openQuickOpen', listener)
+    ipcRenderer.on('ui:toggleQuickOpen', listener)
+    return () => ipcRenderer.removeListener('ui:toggleQuickOpen', listener)
   },
   onToggleQuickCommandsMenu: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()

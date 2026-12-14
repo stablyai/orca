@@ -1,88 +1,110 @@
-import { expect, it, vi, onTestFinished } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
+import { PI_RPC_AGENT } from '../../rpc-agent-definition'
 import { createPiModelCatalogProbe } from './rpc-model-catalog-probe'
-import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 
-it('publishes a slow inventory independently of state, then keeps the late default', async () => {
-  vi.useFakeTimers()
-  onTestFinished(() => {
-    vi.useRealTimers()
-  })
-  const inventory = Promise.withResolvers<unknown>()
-  const state = Promise.withResolvers<unknown>()
-  const requested = Promise.withResolvers<void>()
-  const observations: AgentModelCatalogSuccess[] = []
-  const probe = createPiModelCatalogProbe({
-    resolveEnvironment: async () => ({}),
-    resolveCommand: () => process.execPath,
-    probeVersion: async () => ({ version: '0.84.0' }),
-    homePath: '/account',
-    connect: () => ({
-      request: (command, _params, options) => {
-        // The real peer's explicit-null contract retains responses past its default 30s wait.
-        if (options?.timeoutMs !== null) {
-          return Promise.reject(new Error('catalog request retained its response deadline'))
-        }
-        if (command === 'get_available_models') {
-          requested.resolve()
-          return inventory.promise
-        }
-        return state.promise
-      },
-      close: async () => {}
+it('re-stamps the Pi catalog when models, settings, or signed-in providers change', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-pi-catalog-stamp-'))
+  try {
+    const executable = join(root, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+    await writeFile(executable, '', { mode: 0o755 })
+    const accountDir = join(root, 'agent')
+    const models = join(accountDir, 'models.json')
+    const settings = join(accountDir, 'settings.json')
+    const auth = join(accountDir, 'auth.json')
+    await mkdir(accountDir)
+    await writeFile(models, '{"providers":{}}')
+    await writeFile(settings, '{"defaultModel":"a"}')
+    const probe = createPiModelCatalogProbe({
+      resolveEnvironment: async () => ({ PATH: root }),
+      resolveCommand: () => executable,
+      homePath: root
     })
-  })
-  const result = probe(
-    { variable: 'PI_CODING_AGENT_DIR', path: '/account' },
-    { publish: (success) => observations.push(success) }
-  )
-  await requested.promise
-  await vi.advanceTimersByTimeAsync(45_000)
-  inventory.resolve({
-    models: [{ id: 'gpt-live', provider: 'openai', name: 'GPT Live', reasoning: false }]
-  })
-  await vi.advanceTimersByTimeAsync(0)
-  expect(observations[0]).toMatchObject({ models: [{ id: 'openai/gpt-live' }] })
-  expect(observations[0].configured).toBeUndefined()
-  state.resolve({ model: { id: 'gpt-live', provider: 'openai' }, thinkingLevel: 'high' })
-  expect(await result).toMatchObject({
-    models: [{ id: 'openai/gpt-live' }],
-    configured: { model: 'openai/gpt-live', effort: 'high' }
-  })
-  expect(observations[0].configured).toBeUndefined()
+    const stamp = async () =>
+      (await probe.resolve?.(agentSessionAccountHome(PI_RPC_AGENT, accountDir), '', 'snapshot'))
+        ?.inputStamp
+
+    const initial = await stamp()
+    await writeFile(models, '{"providers":{}}')
+    // Pi creates an empty auth.json on first run; the probe must not expire its own listing.
+    await writeFile(auth, '{}')
+    expect(await stamp()).toBe(initial)
+
+    await writeFile(auth, '{"anthropic":{"type":"oauth","access":"1"}}')
+    const signedIn = await stamp()
+    expect(signedIn).not.toBe(initial)
+    // Pi refreshes OAuth tokens in auth.json on its own; that churn must not relist.
+    await writeFile(auth, '{"anthropic":{"type":"oauth","access":"2"}}')
+    expect(await stamp()).toBe(signedIn)
+    await writeFile(auth, '\uFEFF{"anthropic":{"type":"oauth","access":"3"}}')
+    expect(await stamp()).toBe(signedIn)
+    await writeFile(auth, '{}')
+    expect(await stamp()).toBe(initial)
+
+    await writeFile(models, '{"providers":{"local":{}}}')
+    const afterModels = await stamp()
+    expect(afterModels).not.toBe(initial)
+
+    await writeFile(settings, '{"defaultModel":"b"}')
+    expect(await stamp()).not.toBe(afterModels)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
-it.each(['empty', 'rejected'])(
-  'retains delayed sign-out evidence after %s inventory',
-  async (kind) => {
-    const state = Promise.withResolvers<unknown>()
-    const requested = Promise.withResolvers<void>()
-    const probe = createPiModelCatalogProbe({
-      resolveEnvironment: async () => ({}),
-      resolveCommand: () => process.execPath,
-      probeVersion: async () => ({ version: '0.84.0' }),
-      homePath: '/account',
-      connect: () => ({
-        request: (command) => {
-          if (command === 'get_state') {
-            return state.promise
-          }
-          requested.resolve()
-          return kind === 'empty'
-            ? Promise.resolve({ models: [] })
-            : Promise.reject(new Error('inventory unavailable'))
-        },
-        close: async () => {}
-      })
-    })
-    let settled = false
-    const result = probe({ variable: 'PI_CODING_AGENT_DIR', path: '/account' }).finally(() => {
-      settled = true
-    })
-    const verdict = expect(result).rejects.toMatchObject({ unavailable: { reason: 'notSignedIn' } })
-    await requested.promise
-    await Promise.resolve()
-    expect(settled).toBe(false)
-    state.resolve({ model: { id: 'unknown', provider: 'unknown' } })
-    await verdict
+it.each([
+  { name: 'Pi 1.0.4', version: '1.0.4', command: undefined, noMcp: 1, noTools: true },
+  { name: 'Pi 1.0.3', version: '1.0.3', command: undefined, noMcp: 0, noTools: false },
+  { name: 'an unknown Pi version', version: null, command: undefined, noMcp: 0, noTools: false },
+  {
+    name: 'a Command with --tools',
+    version: '1.7.0',
+    command: 'pi --tools read',
+    noMcp: 0,
+    noTools: false
+  },
+  {
+    name: 'a Command with --no-mcp',
+    version: '1.7.0',
+    command: 'pi --no-mcp',
+    noMcp: 1,
+    noTools: false
   }
-)
+])('lists models with $name without starting MCP servers it can skip', async (input) => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-pi-catalog-tools-'))
+  try {
+    // A Command resolves its program on PATH, so it must find this one, not a host install.
+    const executable = join(root, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+    await writeFile(executable, '', { mode: 0o755 })
+    const launches: ProviderProcessLaunch[] = []
+    const probe = createPiModelCatalogProbe({
+      resolveEnvironment: async () => ({ PATH: root }),
+      resolveCommandSettings: () =>
+        input.command ? { agentCmdOverrides: { pi: input.command } } : {},
+      resolveCommand: () => executable,
+      probeVersion: async () => ({ version: input.version }),
+      connect: (launch) => {
+        launches.push(launch)
+        return {
+          request: async (command) =>
+            command === 'get_available_models'
+              ? { models: [{ provider: 'anthropic', id: 'sonnet', name: 'Sonnet' }] }
+              : { model: null },
+          close: async () => undefined
+        }
+      },
+      homePath: root
+    })
+    await probe(agentSessionAccountHome(PI_RPC_AGENT, join(root, 'agent')))
+    const args = launches[0].args
+    expect(args).toContain('--no-session')
+    expect(args.filter((arg) => arg === '--no-mcp')).toHaveLength(input.noMcp)
+    expect(args.includes('--no-tools')).toBe(input.noTools)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

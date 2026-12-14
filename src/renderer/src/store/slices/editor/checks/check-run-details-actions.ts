@@ -6,10 +6,10 @@ import {
   createCheckRunDetailsRequestId,
   getCheckRunDetailsTabLabel,
   isSameGitHubRepository,
-  isSameGitLabProjectRef,
   type CheckRunDetailsTabPatch
 } from '@/components/editor/check-details/actions/check-run-details-tab'
-import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor-tab-view-types'
+import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
+import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { OpenFile } from '../types/open-file'
@@ -17,7 +17,7 @@ import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { reconcileCheckDetailsReadingCache } from '@/components/editor/check-details/reading/check-details-reading-cache'
 import {
   findCheckRequestTabId,
-  findCheckRunDetailsOwner,
+  captureCheckRunReload,
   getCheckRunDetailsOwnerScope,
   isSameCheckRunDetailsOwner,
   resolveCheckRunDetailsOwnership
@@ -225,12 +225,11 @@ export function createCheckRunDetailsActions(
     },
 
     reloadOpenCheckRunDetailsTab: async (fileId) => {
-      const state = get()
-      const file = state.openFiles.find((candidate) => candidate.id === fileId)
-      const checkRunDetails = file?.checkRunDetails
-      if (!file || file.mode !== 'check-details' || !checkRunDetails) {
+      const target = captureCheckRunReload(get(), fileId)
+      if (!target) {
         return
       }
+      const { checkRunDetails, owner } = target
       const { contextKey, check } = checkRunDetails
       const requestId = createCheckRunDetailsRequestId()
       const patch = (next: CheckRunDetailsTabPatch): void => {
@@ -246,7 +245,6 @@ export function createCheckRunDetailsActions(
           requestId
         })
       }
-      const owner = findCheckRunDetailsOwner(state, file)
       const worktree = owner?.worktree
       const repo = owner?.repo
       if (!repo?.path) {

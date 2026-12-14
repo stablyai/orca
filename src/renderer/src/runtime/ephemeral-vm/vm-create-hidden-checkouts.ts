@@ -4,7 +4,7 @@ import {
   isPendingVmCheckout,
   type PendingVmCheckout,
   type PendingVmCheckoutIndex
-} from '../../../../shared/pending-vm-checkouts'
+} from '../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 type CheckoutRow = { repoId: string; path: string; isMainWorktree?: boolean }
 
@@ -45,7 +45,8 @@ function publish(next: Map<number, PendingVmCheckout>): void {
   republish()
 }
 
-function attachMain(): void {
+/** Follows other windows' VM creates; app startup attaches so unmounted-list reads are current. */
+export function attachHiddenVmCheckoutsToMain(): void {
   const api = typeof window === 'undefined' ? undefined : window.api?.ephemeralVm
   if (detachMain || !api?.onPendingCheckoutsChanged) {
     return
@@ -117,7 +118,7 @@ export function settleVmCreateCheckoutAfterCleanup(creationId: string, cleanedUp
 }
 
 export function subscribeHiddenVmCheckouts(listener: () => void): () => void {
-  attachMain()
+  attachHiddenVmCheckoutsToMain()
   listeners.add(listener)
   return () => listeners.delete(listener)
 }

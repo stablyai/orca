@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -7,7 +7,7 @@ import { SparseDirectoryPicker } from './SparseDirectoryPicker'
 import { SparseSelectedDirectoryList } from './SparseSelectedDirectoryList'
 import { addSparseDirectoryEntries } from './sparse-directory-entry-input'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeSparseDirectoryLines } from '@/lib/directory-input/sparse-paths'
+import { normalizeSparseDirectoryLines } from '../../../../shared/worktree/creation/sparse-directory-paths'
 import type { SparsePresetDirectoryParseResult } from '@/components/sparse/sparse-preset-draft'
 
 export type SparsePresetDraft = {
@@ -120,9 +120,13 @@ export function SparseCheckoutPresetDraftForm({
             ) : null}
           </p>
         </div>
-        <details className="space-y-2 text-xs text-muted-foreground">
-          <summary className="cursor-pointer">
+        <details className="group space-y-2 text-xs text-muted-foreground">
+          <summary className="flex w-full cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
             {t('sparsePreset.details', 'What gets checked out?')}
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+            />
           </summary>
           <p>
             {t(

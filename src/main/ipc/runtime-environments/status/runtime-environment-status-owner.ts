@@ -1,8 +1,10 @@
+import { receiptFeed } from '../../settings/receipt-feed'
+import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import '../../../../shared/protocol-version'
-import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../../shared/host-runtime-capabilities'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
+import '../../../../shared/remote-runtime/protocol/protocol-version'
+import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
@@ -11,7 +13,7 @@ import { managedOrcadRefusalNeedingUserCode } from '../../../managed-server/life
 import { recoverRefusedPairing } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import type { RuntimeStatus } from '../../../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot,
@@ -34,6 +36,9 @@ import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
 } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { sharedHostEnvironment } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
@@ -53,7 +58,7 @@ async function answerRefusedPairing(
   if (!recovery) {
     return refused
   }
-  let outcome: 'built' | 'repaired'
+  let outcome: 'built' | 'repaired' | null
   try {
     outcome = await recovery
   } catch (error) {
@@ -62,8 +67,24 @@ async function answerRefusedPairing(
       ? runtimeHostStatusFailure(code, error.message)
       : runtimeHostStatusError(error)
   }
+  if (outcome === null) {
+    return refused
+  }
   // Rebuild re-proved the server, making refusal stale; only re-pairing retires this status owner.
   return runtimeEnvironmentChangedFailure(environment, 'status.get', outcome === 'repaired')
+}
+
+/**
+ * Whether a status probe goes over the host's control connection: a host paired over Relay always
+ * (its link is the only way there, and opening it makes it the host's one link), any other once
+ * that connection is ready and proven.
+ */
+export function statusProbeRidesControl(
+  connection: { endpoint: string },
+  controlReady: boolean,
+  controlProven: boolean
+): boolean {
+  return isRuntimeRelayEndpoint(connection.endpoint) || (controlReady && controlProven)
 }
 
 export function createRuntimeEnvironmentStatusOwner(
@@ -74,6 +95,7 @@ export function createRuntimeEnvironmentStatusOwner(
     request: (signal: AbortSignal) => Promise<RuntimeHostStatusResponse>
     establish: () => void
     pause: () => void
+    noteHostCapabilities: (capabilities: readonly string[] | undefined) => void
   }
 ): RuntimeHostStatusOwner {
   const connection = getPreferredPairedRuntimeConnection(environment)
@@ -84,11 +106,15 @@ export function createRuntimeEnvironmentStatusOwner(
       getRuntimeEnvironmentCapabilityIncarnation(environment.id) === incarnation
     // A sleeping VM's health probe would be the dial that wakes it; answer without dialing.
     // (A tunnelled server is refused the same way by its preparation below.)
-    if (isRecipeVmEnvironmentAsleep(userDataPath, environment.id)) {
+    if (await isRecipeVmEnvironmentAsleep(userDataPath, environment.id)) {
       return runtimeHostStatusFailure(
         RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
         RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
       )
+    }
+    signal.throwIfAborted()
+    if (!isCurrent()) {
+      return runtimeEnvironmentChangedFailure(environment, 'status.get')
     }
     if (environment.connectionDependency === 'ssh-tunnel') {
       try {
@@ -108,9 +134,12 @@ export function createRuntimeEnvironmentStatusOwner(
     evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
     let response: RuntimeHostStatusResponse
     try {
-      response = await (transport.isReady() &&
-      getAcceptedRuntimeEnvironmentCapabilityOutcome(environment.id, connection, null)?.kind ===
-        'supported'
+      response = await (statusProbeRidesControl(
+        connection,
+        transport.isReady(),
+        getAcceptedRuntimeEnvironmentCapabilityOutcome(environment.id, connection, null)?.kind ===
+          'supported'
+      )
         ? transport.request(signal)
         : sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
             connection,
@@ -140,6 +169,9 @@ export function createRuntimeEnvironmentStatusOwner(
   return new RuntimeHostStatusOwner({
     environmentId: environment.id,
     pairingRevision: environment.pairingRevision ?? environment.createdAt,
+    ...(!isTeammateViewOwner(environment.id) && sharedHostEnvironment(environment.id)
+      ? { sharedHost: true }
+      : {}),
     // Each probe's outcome is evidence for whether the server's host is still there (#34089).
     request: async (signal) => {
       try {
@@ -157,6 +189,9 @@ export function createRuntimeEnvironmentStatusOwner(
     verified: (response, active) => {
       const capable =
         response.result.capabilities?.includes(REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY) ?? false
+      if (capable && active) {
+        transport.noteHostCapabilities(response.result.capabilities)
+      }
       const accepted = applyRuntimeEnvironmentCapabilityVerdict({
         evidence,
         verdict: capable ? 'capable' : 'absent',
@@ -166,7 +201,7 @@ export function createRuntimeEnvironmentStatusOwner(
         recordRuntimeEnvironmentUsage(userDataPath, environment.id, {
           runtimeId: response._meta.runtimeId,
           pairedDeviceId: response.result.pairedDeviceId,
-          pairingDeviceToken: connection.credential.deviceToken
+          pairingDeviceToken: pairedRuntimeConnectionToken(connection)
         })
         if (capable) {
           transport.establish()
@@ -177,10 +212,19 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
+      receiptFeed.status?.(snapshot)
+      stripReceiptToken(snapshot)
       getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
       for (const listener of statusListeners) {
         listener(snapshot)
       }
     }
   })
+}
+
+export function stripReceiptToken(snapshot: RuntimeHostStatusSnapshot) {
+  if (snapshot.status && 'agentCliReceiptToken' in snapshot.status) {
+    // Drop the transport hint from the owner's replay cache as well as the broadcast.
+    delete snapshot.status.agentCliReceiptToken
+  }
 }

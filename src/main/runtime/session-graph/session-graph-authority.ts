@@ -1,17 +1,16 @@
-import type { BrowserWindow } from 'electron'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host'
-import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../shared/preflight-runtime-capabilities'
+} from '../../../shared/execution-host/execution-host'
+import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../terminal/launch/terminal-workspace-scope'
 import { OrcaRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-lifecycle'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   assertFolderWorkspacePathUsable,
@@ -21,34 +20,59 @@ import {
 import {
   blockedWslDistroForPath,
   runAsWslUserAct,
+  WslBridgeOfflineError,
   wslDistroForPath
 } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { wslDistroHoldMessage } from '../../../shared/wsl-distro-stopped-hold'
+import { wslDistroHoldMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../shared/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import {
   folderCatalogOf,
   resolveKeyedFolderWorkspace,
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
+import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 
 export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithHasTerminalsForWorktree {
-  getAuthoritativeWindow(missingWindowMessage = 'No renderer window available'): BrowserWindow {
-    const win = this.getAvailableAuthoritativeWindow()
-    if (!win || win.isDestroyed()) {
+  getAuthoritativeWindowId(missingWindowMessage = 'No renderer window available'): number {
+    const windowId = this.getAvailableAuthoritativeWindowId()
+    if (windowId === null) {
       throw new Error(missingWindowMessage)
     }
-    return win
+    return windowId
   }
 
-  protected getAvailableAuthoritativeWindow(): BrowserWindow | null {
-    if (this.authoritativeWindowId === null) {
-      return null
+  protected getAvailableAuthoritativeWindowId(): number | null {
+    const surface = getRuntimeDesktopSurface()
+    const windowId = this.authoritativeWindowId
+    if (windowId !== null && surface.hasWindow(windowId)) {
+      return windowId
     }
-    const win = getRuntimeDesktopSurface().findWindowById(this.authoritativeWindowId)
-    return win && !win.isDestroyed() ? win : null
+    for (const candidateId of this.windowPublishers.entries.keys()) {
+      if (candidateId !== HEADLESS_RUNTIME_WINDOW_ID && surface.hasWindow(candidateId)) {
+        return candidateId
+      }
+    }
+    return null
   }
+
+  protected hasAuthoritativeWindow(): boolean {
+    return this.getAvailableAuthoritativeWindowId() !== null
+  }
+
+  isAuthoritativeWindowLive(windowId: number | null): boolean {
+    const liveWindowId = this.getAvailableAuthoritativeWindowId()
+    if (liveWindowId === null || liveWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return false
+    }
+    return windowId === null || liveWindowId === windowId
+  }
+
+  protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
     ...args: Parameters<
@@ -58,6 +82,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     ResolveBrowserNetworkExecutionHostForWorktreeMethods['resolveBrowserNetworkExecutionHostForWorktree']
   >
 
+  private clearRendererTerminalGraphState(): void {
+    this.terminalIdentity.clearTabs()
+    this.terminalIdentity.clearLeaves()
+    this.leavesByPtyId.clear()
+    this.terminalIdentity.clearHandles()
+    this.terminalIdentity.clearLeafBindings()
+    this.clearPtyIncarnationHandles()
+    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
+    this.refreshWritableFlags()
+  }
+
   protected transitionGraphReloadToTerminalState(windowId: number): void {
     if (this.shouldRestoreHeadlessGraph(windowId)) {
       this.restoreHeadlessGraphAuthority()
@@ -66,39 +101,38 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.graphStatus = 'unavailable'
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectAll('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
+    this.releaseUnseededPhoneFrames()
+    this.releaseAgentSenderHistoryIfUnobserved()
   }
 
   protected shouldRestoreHeadlessGraph(windowId: number): boolean {
-    return windowId !== HEADLESS_RUNTIME_WINDOW_ID && this.headlessGraphFallbackAvailable
+    return (
+      !this.isFrozenForQuit() &&
+      windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      this.headlessGraphFallbackAvailable
+    )
   }
 
   protected restoreHeadlessGraphAuthority(): void {
     this.terminalIdentity.advanceRendererEpoch()
+    this.windowPublishers.clearForHeadless()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'
     this.rendererGeneration = null
     this.setTerminalSideEffectConsumerAvailable(false)
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectAll('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
     this.markSessionTabsInventoryPublished()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.headlessGraphFallbackAvailable = true
-      startedMainTerminalSurfaces(this)?.republish({ force: true })
-    }
+    this.releaseUnseededPhoneFrames()
+    windowStatusReplicaPool(this).clear()
+    this.releaseAgentSenderHistoryIfUnobserved()
+
+    this.headlessGraphFallbackAvailable = true
+    const surfaces = startedMainTerminalSurfaces(this)
+    surfaces?.clearWindowContributions()
+    // The window's view no longer leads: every workspace falls back to clients or the saved view.
+    surfaces?.refreshOwnedRows()
+    surfaces?.republish({ force: true })
   }
 
   /** A reloading graph keeps main-created tabs; only an unavailable one cannot hold a run terminal. */
@@ -183,6 +217,9 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
       } else {
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
+        if (blocked?.state === 'offline') {
+          throw new WslBridgeOfflineError(blocked.distro)
+        }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
         }
@@ -247,11 +284,15 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
+    if (isFloatingWorkspaceSelector(selector)) {
+      // Browser commands consume only the workspace id and local host identity; never probe the terminal cwd on disk.
+      return Promise.resolve(this.floatingWorkspaceToResolvedWorktree(''))
+    }
     return this.resolveWorkspaceSelector(selector, { requireUsableFolderPath: true })
   }
 
   /** Reconcile client-hosted pages per paired device; one attached client cannot account for another's pages. */
-  markClientHostedPagesReconciled(pairedDeviceId: string): void {
+  async markClientHostedPagesReconciled(pairedDeviceId: string): Promise<void> {
     const held = this.clientHostedPageReconciliation.markReconciled(pairedDeviceId)
     if (!held?.size) {
       return
@@ -260,21 +301,31 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     if (candidates.length === 0) {
       return
     }
-    const deliver = this.createMobileSessionTabsDelivery()
+    const delivered: Promise<boolean>[] = []
     for (const worktree of held) {
-      const selected = this.selectMobileSessionTabsListeners(worktree, pairedDeviceId, candidates)
+      // The device's own list there: a teammate's own in their agent's Home holds their pages.
+      const list = this.sessionTabListOf(pairedDeviceId, worktree)
+      const selected = this.selectMobileSessionTabsListeners(
+        worktree,
+        pairedDeviceId,
+        candidates,
+        list
+      )
       if (selected.length === 0) {
         continue
       }
-      deliver(
-        this.getMobileSessionTabsForWorktree(worktree, pairedDeviceId, {
-          includeAgentSenders: false
-        }),
-        ++this.mobileSessionTabsChangeSequence,
-        pairedDeviceId,
-        selected,
-        'reconciliation'
+      delivered.push(
+        this.createMobileSessionTabsDelivery(list)(
+          await this.getMobileSessionTabsForWorktree(worktree, pairedDeviceId, {
+            includeAgentSenders: false
+          }),
+          ++this.mobileSessionTabsChangeSequence,
+          pairedDeviceId,
+          selected,
+          'reconciliation'
+        )
       )
     }
+    await Promise.all(delivered)
   }
 }

@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { FIXTURE_REPO, makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
 
@@ -19,23 +20,43 @@ const workspace: Worktree = {
   ]
 }
 
-function fixture(detailsRow: boolean, indicators = true) {
+const REMOTE_REPO = {
+  ...FIXTURE_REPO,
+  id: 'repo-remote-host',
+  executionHostId: 'runtime:env-win' as const
+}
+
+function fixture(
+  properties: WorktreeCardProperty[] = [
+    'status',
+    'branch',
+    'host',
+    'issue',
+    'comment',
+    'cli',
+    'ports'
+  ],
+  {
+    remote = false,
+    hostContextLabel = 'Build server',
+    width = 320
+  }: { remote?: boolean; hostContextLabel?: string; width?: number } = {}
+) {
+  const repo = remote ? REMOTE_REPO : FIXTURE_REPO
+  const item = remote ? { ...workspace, repoId: repo.id } : workspace
   return defineFixture({
-    width: 320,
+    width,
     setup: () =>
       useAppStore.setState((state) => ({
-        repos: [FIXTURE_REPO],
-        worktreesByRepo: { [FIXTURE_REPO.id]: [workspace] },
+        repos: [repo],
+        worktreesByRepo: { [repo.id]: [item] },
         settings: state.settings
           ? {
               ...state.settings,
-              experimentalNewWorktreeCardStyle: true,
-              worktreeCardDetailsRow: detailsRow
+              experimentalNewWorktreeCardStyle: true
             }
           : null,
-        worktreeCardProperties: indicators
-          ? ['status', 'branch', 'host', 'issue', 'comment', 'cli', 'ports']
-          : ['status', 'branch'],
+        worktreeCardProperties: properties,
         workspacePortScan: {
           key: 'details-row',
           result: {
@@ -50,10 +71,10 @@ function fixture(detailsRow: boolean, indicators = true) {
                 port: 3000,
                 protocol: 'http',
                 owner: {
-                  worktreeId: workspace.id,
-                  repoId: workspace.repoId,
-                  displayName: workspace.displayName,
-                  path: workspace.path,
+                  worktreeId: item.id,
+                  repoId: item.repoId,
+                  displayName: item.displayName,
+                  path: item.path,
                   confidence: 'cwd'
                 }
               }
@@ -63,21 +84,27 @@ function fixture(detailsRow: boolean, indicators = true) {
       })),
     render: () => (
       <WorktreeCard
-        worktree={workspace}
-        repo={FIXTURE_REPO}
+        worktree={item}
+        repo={repo}
         isActive={false}
-        hideRepoBadge
-        hostContextLabel="Build server"
+        hideRepoBadge={!remote}
+        hostContextLabel={hostContextLabel}
         nativeDragEnabled={false}
       />
     )
   })
 }
 
-export const shown = fixture(true)
-export const hidden = fixture(false)
-export const displayOptionsOff = fixture(false, false)
-export const hiddenWithConflict = defineFixture({
-  ...fixture(false),
+export const shown = fixture()
+export const hostOnlyOnSecondRow = fixture(['status', 'host'], {
+  remote: true,
+  hostContextLabel: 'windows-high-spec',
+  width: 240
+})
+export const displayOptionsOff = fixture(['status'])
+// Nothing on Line 2: the indicators stay on the title line.
+export const shownIndicatorsOnly = fixture(['status', 'issue', 'comment', 'cli', 'ports'])
+export const withConflict = defineFixture({
+  ...fixture(['status', 'issue', 'comment', 'cli', 'ports']),
   store: { gitConflictOperationByWorktree: { [workspace.id]: 'cherry-pick' } }
 })

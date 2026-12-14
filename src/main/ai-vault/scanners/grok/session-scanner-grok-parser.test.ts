@@ -1,74 +1,44 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { withFullFirstUserPromptCapture } from '../../prompts/session-scanner-first-user-prompt-capture'
-import { parseGrokSessionFile } from './session-scanner-grok-parser'
+import { afterEach, expect, it } from 'vitest'
+import { parseAgentSessionFileCached } from '../../parse-cache/session-scanner-parse-cache'
+import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
 
-let tempRoots: string[] = []
+const roots: string[] = []
 
 afterEach(async () => {
-  await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
-  tempRoots = []
+  resetSessionParseCacheForTests()
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-describe('AI Vault Grok session parser', () => {
-  it('stores the unwrapped user_query as firstUserPrompt under full capture', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-ai-vault-grok-first-'))
-    tempRoots.push(root)
-    const sessionDir = join(root, 'session-1')
-    await mkdir(sessionDir, { recursive: true })
-    const summaryPath = join(sessionDir, 'summary.json')
-    await writeFile(
-      summaryPath,
-      JSON.stringify({
-        info: { id: 'session-1', cwd: '/repo/app' },
-        generated_title: 'Grok title',
-        created_at: '2026-05-01T10:00:00.000Z',
-        updated_at: '2026-05-01T10:05:00.000Z'
-      })
-    )
-    const realAsk = 'fix i18n keep ko workspace worktree and primary'
-    await writeFile(
-      join(sessionDir, 'chat_history.jsonl'),
-      [
-        JSON.stringify({
-          type: 'user',
-          content: [
-            {
-              type: 'text',
-              text: [
-                '<user_info>',
-                'OS Version: macos',
-                'Shell: /opt/homebrew/bin/bash',
-                'Workspace Path: /Users/ada/repo',
-                "Today's date: 2026-08-01",
-                'Note: Prefer using relative paths over absolute paths as tool call args when possible.',
-                '</user_info>',
-                `<user_query>\n${realAsk}\n</user_query>`
-              ].join('\n')
-            }
-          ],
-          timestamp: '2026-05-01T10:00:01.000Z'
-        }),
-        JSON.stringify({
-          type: 'assistant',
-          content: 'On it.',
-          timestamp: '2026-05-01T10:00:02.000Z'
-        })
-      ].join('\n')
-    )
+it('retries an unreadable transcript instead of caching an empty session, and lists a missing one', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-grok-read-error-'))
+  roots.push(root)
+  const summaryPath = join(root, 'summary.json')
+  const transcriptPath = join(root, 'chat_history.jsonl')
+  await writeFile(summaryPath, JSON.stringify({ info: { id: 'grok-1', cwd: root } }))
+  const candidate = {
+    agent: 'grok' as const,
+    codexHome: null,
+    file: { path: summaryPath, mtimeMs: 1000, modifiedAt: new Date(1000).toISOString() }
+  }
 
-    const session = await withFullFirstUserPromptCapture(() =>
-      parseGrokSessionFile({
-        path: summaryPath,
-        mtimeMs: Date.now(),
-        modifiedAt: new Date().toISOString()
-      })
-    )
-
-    expect(session?.firstUserPrompt).toBe(realAsk)
-    expect(session?.firstUserPrompt).not.toContain('user_info')
-    expect(session?.firstUserPrompt).not.toContain('OS Version')
+  await mkdir(transcriptPath)
+  await expect(parseAgentSessionFileCached(candidate, process.platform)).rejects.toMatchObject({
+    code: 'EISDIR'
   })
+
+  await rm(transcriptPath, { recursive: true })
+  await writeFile(
+    transcriptPath,
+    `${JSON.stringify({ type: 'user', content: 'Recovered prompt' })}\n`
+  )
+  const recovered = await parseAgentSessionFileCached(candidate, process.platform)
+  expect(recovered?.previewMessages[0]?.text).toBe('Recovered prompt')
+
+  resetSessionParseCacheForTests()
+  await rm(transcriptPath)
+  const summaryOnly = await parseAgentSessionFileCached(candidate, process.platform)
+  expect(summaryOnly).toMatchObject({ sessionId: 'grok-1', messageCount: 0 })
 })

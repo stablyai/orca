@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { HostInstance } from 'react-native'
 import { ChevronLeft, ExternalLink, MoreHorizontal, RefreshCw, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { ActionSheetAction } from '../../components/ActionSheetModal'
+import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -27,6 +27,8 @@ type Props = {
   accessory?: ReactNode
   /** The active tab's own menu, e.g. the PR tab's; replaces the default refresh/open items. */
   menuGroups?: ActionSheetAction[][] | null
+  /** The active tab is a grouped page: the bar takes its grey. */
+  grouped?: boolean
 }
 
 export function MobileSourceControlHeader({
@@ -41,7 +43,8 @@ export function MobileSourceControlHeader({
   onOpenPrWeb,
   prNumber = null,
   accessory,
-  menuGroups = null
+  menuGroups = null,
+  grouped = false
 }: Props) {
   const t = useMobileTranslation()
   // Here, not in the panel, so the hint's timers re-render only the bar.
@@ -51,7 +54,7 @@ export function MobileSourceControlHeader({
   const actions: ActionSheetAction[] = [
     {
       id: 'refresh',
-      label: t('sourceControl.header.refresh', 'Refresh source control'),
+      label: t('sourceControl.header.refresh', 'Refresh'),
       icon: RefreshCw,
       disabled: ioBusy,
       onPress: onRefresh
@@ -85,6 +88,7 @@ export function MobileSourceControlHeader({
   return (
     <>
       <NavBar
+        grouped={grouped}
         // Dock dismissal and route Back have distinct semantics.
         leading={
           backInPlace ? (

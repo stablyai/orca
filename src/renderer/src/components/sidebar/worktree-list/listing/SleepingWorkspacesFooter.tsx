@@ -3,9 +3,12 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { useAppStore } from '@/store'
+import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useHiddenSleepingWorktrees } from './use-hidden-sleeping-worktrees'
 
 type SleepingWorkspacesFooterProps = {
@@ -72,10 +75,11 @@ export function SleepingWorkspacesFooter({
 /** Memoized so the virtualized viewport keeps its props identity across list renders. */
 export function useSleepingWorkspacesFooter(
   visibleWorktrees: readonly Worktree[],
-  repoMap: Map<string, Repo>,
-  repoCount: number
+  projectWindowScope: ProjectWindowScope | undefined
 ): React.ReactNode {
-  const worktrees = useHiddenSleepingWorktrees(visibleWorktrees)
+  const worktrees = useHiddenSleepingWorktrees(visibleWorktrees, projectWindowScope)
+  const repoMap = useRepoMap()
+  const repoCount = useAppStore((s) => s.repos.length)
   return useMemo(
     () => (
       <SleepingWorkspacesFooter

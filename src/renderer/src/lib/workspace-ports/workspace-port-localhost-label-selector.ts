@@ -1,8 +1,8 @@
-import type { LocalhostWorktreeLabelRoute } from '../../../../shared/localhost-worktree-labels'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { Project } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
-import type { WorkspacePort } from '../../../../shared/workspace-ports'
+import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { Project } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { WorkspacePort } from '../../../../shared/workspace/ports/workspace-ports'
 import { useAppStore } from '@/store/index'
 import { localhostWorktreeLabelRouteForPort } from './workspace-port-localhost-label'
 
@@ -32,7 +32,9 @@ export function resolveLocalhostLabelRouteForPort(
 export function useLocalhostLabelRouteForPort(
   port: WorkspacePort
 ): LocalhostWorktreeLabelRoute | null {
-  const settings = useAppStore((s) => s.settings)
+  const localhostWorktreeLabelsEnabled = useAppStore(
+    (s) => s.settings?.localhostWorktreeLabelsEnabled === true
+  )
   const portWorktreeId = port.kind === 'workspace' ? port.owner.worktreeId : null
   const portRepoId = port.kind === 'workspace' ? port.owner.repoId : null
   const repo = useAppStore((s) =>
@@ -46,5 +48,10 @@ export function useLocalhostLabelRouteForPort(
       ? ((s.projects ?? []).find((entry) => entry.id === worktree.projectId) ?? null)
       : null
   )
-  return localhostWorktreeLabelRouteForPort({ port, repo, project, settings })
+  return localhostWorktreeLabelRouteForPort({
+    port,
+    repo,
+    project,
+    settings: { localhostWorktreeLabelsEnabled }
+  })
 }

@@ -1,6 +1,11 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { useOptionalHostProtocolGates } from '../../components/host-protocol-gates-context'
+import {
+  hostRepoCatalogQuery,
+  NO_HOST_LIST_INPUT,
+  type HostRepoCatalog
+} from '../../host-screen/catalog/host-list-queries'
+import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import {
@@ -8,10 +13,16 @@ import {
   type HostQueryParams,
   type HostQueryTarget
 } from '../../query/host-query-key'
-import { hostReadClient } from '../../query/host-read-client'
+import { findFreshHostQuery, hostReadClient } from '../../query/host-read-client'
+import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/host-settings-query'
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { newTabSettingsRead } from './mobile-new-tab-settings-operations'
+import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
+import {
+  newTabSettingsRead,
+  requestServerAgentPolicy,
+  withServerAgentPolicy
+} from './mobile-new-tab-settings-operations'
 import {
   hostRefusesOtherRuntimeWorkspace,
   loadMobileDetectedAgents,
@@ -31,14 +42,16 @@ async function detectAgents(
   client: RpcClient,
   target: HostQueryTarget,
   input: DetectionInput,
-  refresh?: MobileAgentRefresh
+  refresh?: MobileAgentRefresh,
+  cachedRepos?: HostRepoCatalog['catalog']
 ): Promise<MobileDetectedAgents> {
   try {
     const detected = await loadMobileDetectedAgents({
       client,
       worktreeId: target.worktree ?? '',
       hostRefusesOtherRuntime: input.refusesOtherRuntime,
-      refresh
+      refresh,
+      cachedRepos
     })
     return { kind: 'detected', ...detected }
   } catch (error) {
@@ -82,17 +95,24 @@ const newTabSettingsQuery = defineHostQuery({
   staleTime: 60_000,
   gcTime: 30 * 60_000,
   signal: { events: ['settingsChanged'] },
-  fetch: async (client, _target, _input: typeof NO_INPUT) => ({
-    settings: newTabSettingsRead.interpret(await newTabSettingsRead.request(client))()
-  })
+  fetch: async (client, _target, _input: typeof NO_INPUT) => {
+    const [response, readServerPolicy] = await Promise.all([
+      readHostSettingsReply(client),
+      requestServerAgentPolicy(client)
+    ])
+    const readSettings = newTabSettingsRead.interpret(response)
+    return { settings: withServerAgentPolicy(readSettings(), readServerPolicy()) }
+  }
 })
 
 // A host without settingsChanged gets a reread on every sheet open; the cached ones paint meanwhile.
 export function reloadNewTabSettings(
   queryClient: QueryClient,
   hostId: string,
-  exec: HostQueryTarget['exec']
+  exec: HostQueryTarget['exec'],
+  client?: RpcClient | null
 ): void {
+  invalidateHostSettingsCache(client)
   void queryClient.invalidateQueries(
     { queryKey: hostQueryKey(hostId, newTabSettingsQuery.family, { exec }, NO_INPUT), exact: true },
     { cancelRefetch: false }
@@ -131,11 +151,38 @@ export function useMobileAgentLaunchQueries(args: {
   const observed = (family: string, queryTarget: HostQueryTarget, params: HostQueryParams) =>
     observeLoaded ||
     queryClient.getQueryData(hostQueryKey(hostId, family, queryTarget, params)) === undefined
-  const detection = useHostQuery(detectedAgentsQuery, { hostId, client }, target, input, {
+  const detectionQuery = useMemo(
+    () => ({
+      ...detectedAgentsQuery,
+      fetch: async (rc: RpcClient, qt: HostQueryTarget, qi: DetectionInput) => {
+        // Folder and floating detection never uses the cached repo rows.
+        if (!qt.worktree || isSyntheticWorkspaceRoute(qt.worktree)) {
+          return detectAgents(rc, qt, qi)
+        }
+        const { entry, freshData } = findFreshHostQuery<HostRepoCatalog>(
+          queryClient,
+          hostQueryKey(hostId, hostRepoCatalogQuery.family, { exec: qt.exec }, NO_HOST_LIST_INPUT)
+        )
+        const repos =
+          freshData?.catalog ??
+          (entry?.state.fetchStatus === 'fetching'
+            ? await entry.promise?.then(
+                (r) => r?.catalog,
+                () => undefined
+              )
+            : undefined)
+        return detectAgents(rc, qt, qi, undefined, repos)
+      }
+    }),
+    [queryClient, hostId]
+  )
+  const detection = useHostQuery(detectionQuery, { hostId, client }, target, input, {
     enabled,
     subscribed: observed(detectedAgentsQuery.family, target, input)
   })
-  const settingsSignalled = useHostSettingsChangeSignal(hostId, client)
+  // The desktop's settings events don't cover a relayed server's agent preferences.
+  const settingsSignalled =
+    useHostSettingsChangeSignal(hostId, client) && !exec.startsWith('runtime:')
   const settings = useHostQuery(newTabSettingsQuery, { hostId, client }, settingsTarget, NO_INPUT, {
     enabled,
     subscribed: observed(newTabSettingsQuery.family, settingsTarget, NO_INPUT),

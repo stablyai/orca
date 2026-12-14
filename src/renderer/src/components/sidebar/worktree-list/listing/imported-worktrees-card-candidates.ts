@@ -1,20 +1,35 @@
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
-  GlobalSettings,
-  WorktreeVisibilityDefaults
-} from '../../../../../../shared/global-settings-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+  WorktreeVisibilityDefaults,
+  Repo
+} from '../../../../../../shared/repository/repo-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
-import type { Repo } from '../../../../../../shared/repo-types'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/external-worktree-inbox'
-import { isGitRepoKind } from '../../../../../../shared/repo-kind'
-import { isRepoHidden } from '../../../../../../shared/hidden-projects'
+import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import {
+  indexHiddenProjects,
+  isRepoHiddenFromProjects,
+  withoutHiddenFilterRepoIds
+} from '../../../../../../shared/project/catalog/hidden-projects'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import '../../../../../../shared/worktree/visibility/ownership'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/external-worktree-visibility'
+} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import type { ImportedWorktreesCardCandidate } from '../../../../../../shared/sidebar-list/row-types'
+
+/** A filter naming only hidden projects selects nothing listed, so notices ignore it as rows do. */
+export function getExternalWorktreeNoticeFilterRepoIds(
+  filterRepoIds: readonly string[],
+  repos: readonly Repo[]
+): readonly string[] {
+  return filterRepoIds.length === 0
+    ? filterRepoIds
+    : withoutHiddenFilterRepoIds(filterRepoIds, indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID))
+}
 
 export function buildImportedWorktreesCardCandidates(args: {
   repos: readonly Repo[]
@@ -38,7 +53,7 @@ export function buildImportedWorktreesCardCandidates(args: {
       continue
     }
     // A hidden project draws nothing in the sidebar, notices included.
-    if (!isGitRepoKind(repo) || isRepoHidden(repo)) {
+    if (!isGitRepoKind(repo) || isRepoHiddenFromProjects(repo)) {
       continue
     }
     if (typeof repo.externalWorktreeVisibilityPromptDismissedAt === 'number') {

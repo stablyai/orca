@@ -2,26 +2,26 @@ import type {
   Project,
   ProjectHostSetup,
   ProjectHostSetupExistingFolderArgs
-} from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
-import {
-  projectHostSetupProjectionFromRepos,
-  type ProjectHostSetupProjection
-} from '../../../../shared/project-host-setup-projection'
+} from '../../../../shared/project/project-types'
+import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
+import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../shared/protocol-version'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { adoptEndpointProjectCatalog } from '../../../../shared/endpoint-catalog-adoption'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { adoptEndpointProjectCatalog } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
 import {
   SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
   sshHostWithoutServerMessage,
   type ProjectHostSetupTarget
-} from '../../../../shared/project-host-setup-target'
+} from '../../../../shared/project/host-setup/project-host-setup-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '../types'
 import { findSoleHostCopy } from '../../../../shared/worktree/host-qualified-identity'
@@ -102,10 +102,13 @@ async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarg
   )
 }
 
+// Older hosts send both sets of uploads. Keep the combined reply budget of two sequential reads.
+export const CATALOG_READ_TIMEOUTS = { timeoutMs: 15_000, responseTimeoutMs: 30_000 }
+
 export async function fetchProjectHostSetupCompatibility(
   target: RuntimeClientTarget,
-  repos: readonly Repo[]
-): Promise<ProjectHostSetupProjection> {
+  params?: { deferInlineIcons: true }
+): Promise<(ProjectHostSetupProjection & DeferredCatalogIcons) | null> {
   try {
     if (target.kind === 'local') {
       const projectsApi = (
@@ -127,17 +130,26 @@ export async function fetchProjectHostSetupCompatibility(
     }
     await assertProjectHostSetupRuntimeCapability(target)
     const [projectResponse, setupResponse] = await Promise.all([
-      callRuntimeRpc<{ projects: Project[] }>(target, 'project.list', undefined, {
-        timeoutMs: 15_000
-      }),
-      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(target, 'projectHostSetup.list', undefined, {
-        timeoutMs: 15_000
-      })
+      callRuntimeRpc<{ projects: Project[] } & DeferredCatalogIcons>(
+        target,
+        'project.list',
+        params,
+        CATALOG_READ_TIMEOUTS
+      ),
+      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(
+        target,
+        'projectHostSetup.list',
+        undefined,
+        CATALOG_READ_TIMEOUTS
+      )
     ])
-    return adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups)
+    return {
+      ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),
+      deferredIcons: projectResponse.deferredIcons
+    }
   } catch {
-    // Why: newer clients must hydrate against older runtimes that only know repo.list; derive the transitional model locally.
-    return projectHostSetupProjectionFromRepos(repos)
+    // Older runtimes only know repo.list.
+    return null
   }
 }
 

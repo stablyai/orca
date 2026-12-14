@@ -3,8 +3,9 @@ import { useAppStore } from '@/store/index'
 import {
   FEATURE_WALL_SETUP_STEPS,
   type FeatureWallSetupStepId
-} from '../../../../shared/feature-wall-setup-steps'
+} from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
 import type { FeatureWallSetupProgress } from '../feature-wall/setup/feature-wall-setup-progress'
+import { appStoreActions } from '@/store/actions'
 
 export function useSetupGuideBrowserMilestoneProgress(
   rawProgress: FeatureWallSetupProgress,
@@ -15,7 +16,7 @@ export function useSetupGuideBrowserMilestoneProgress(
   const browserMilestoneLegacyComplete = useAppStore(
     (s) => s.setupGuideBrowserMilestoneLegacyComplete
   )
-  const markBrowserMilestoneMigrated = useAppStore((s) => s.markSetupGuideBrowserMilestoneMigrated)
+  const markBrowserMilestoneMigrated = appStoreActions.markSetupGuideBrowserMilestoneMigrated
   const pendingLegacyComplete =
     !browserMilestoneMigrated && rawProgress.ready
       ? shouldMarkBrowserMilestoneLegacyComplete({

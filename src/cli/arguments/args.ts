@@ -1,12 +1,14 @@
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { unknownCommandData, unknownFlagData } from '../discovery/command-suggestion'
 import { specPaths, type CommandSpec } from '../discovery/command-spec'
 import {
   CLI_BOOLEAN_FLAGS,
   CLI_GLOBAL_FLAGS,
   CLI_GLOBAL_VALUE_FLAGS,
-  findCliCommandIndex
-} from '../../shared/cli-argument-boundary'
+  findCliCommandIndex,
+  isCliSwitchValueOn
+} from '../../shared/cli/cli-argument-boundary'
 
 export type ParsedArgs = {
   commandPath: string[]
@@ -18,10 +20,10 @@ const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
 const GLOBAL_VALUE_FLAGS = new Set(CLI_GLOBAL_VALUE_FLAGS)
 /** Global flags a local-only command offers; it still accepts the remote selectors, only to refuse them. */
 export const LOCAL_COMMAND_FLAGS = GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_FLAGS.has(flag))
+const GLOBAL_SWITCHES = new Set(LOCAL_COMMAND_FLAGS)
 const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
-const REPEATABLE_STRING_FLAGS = new Set(['label', 'skill'])
 
 function setFlagValue(
   flags: Map<string, string | boolean>,
@@ -61,6 +63,13 @@ function specForPathPrefix(
   return best?.spec
 }
 
+function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
+  return (
+    !spec?.valueFlags?.includes(flag) &&
+    (BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true)
+  )
+}
+
 export function parseArgs(
   argv: string[],
   commandPaths?: readonly string[][],
@@ -81,12 +90,16 @@ export function parseArgs(
     // --flag=value permits values starting with -- without treating them as another flag.
     const equalsIndex = assignment.indexOf('=')
     if (equalsIndex !== -1) {
-      flagEntries.push([assignment.slice(0, equalsIndex), assignment.slice(equalsIndex + 1)])
+      const name = assignment.slice(0, equalsIndex)
+      const value = assignment.slice(equalsIndex + 1)
+      // Why: handlers test global switches with flags.has, so `--json=false` must clear the flag.
+      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? isCliSwitchValueOn(value) : value])
       continue
     }
 
     const flag = assignment
-    if (BOOLEAN_FLAGS.has(flag)) {
+    const spec = specForPathPrefix(specs, commandPath)
+    if (isBooleanFlag(flag, spec)) {
       flagEntries.push([flag, true])
       continue
     }
@@ -105,16 +118,15 @@ export function parseArgs(
     i += 1
   }
 
-  const declared = specForPathPrefix(specs, commandPath)?.repeatableFlags
-  const repeatable = declared
-    ? new Set([...REPEATABLE_STRING_FLAGS, ...declared])
-    : REPEATABLE_STRING_FLAGS
+  const repeatable = new Set(specForPathPrefix(specs, commandPath)?.repeatableFlags)
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
       setFlagValue(flags, name, value, repeatable)
+    } else if (value) {
+      flags.set(name, true)
     } else {
-      flags.set(name, value)
+      flags.delete(name)
     }
   }
   return { commandPath, flags }
@@ -157,14 +169,13 @@ export function isCommandGroup(specs: CommandSpec[], commandPath: string[]): boo
   if (commandPath.length === 0) {
     return false
   }
-  return specs.some(
-    (spec) =>
-      spec.hidden !== true &&
-      specPaths(spec).some(
-        (candidate) =>
-          candidate.length > commandPath.length &&
-          matches(candidate.slice(0, commandPath.length), commandPath)
-      )
+  // Hidden commands count: a group typed by name answers with its help, not "Unknown command".
+  return specs.some((spec) =>
+    specPaths(spec).some(
+      (candidate) =>
+        candidate.length > commandPath.length &&
+        matches(candidate.slice(0, commandPath.length), commandPath)
+    )
   )
 }
 
@@ -219,10 +230,15 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
     const path = parsed.commandPath.join(' ')
     // A real group is not a typo; point at its help instead of unrelated suggestions.
     if (isCommandGroup(specs, parsed.commandPath)) {
-      throw new RuntimeClientError('invalid_argument', `Missing subcommand for: orca ${path}`, {
-        suggestions: [],
-        nextSteps: [`Run \`orca ${path} --help\` to list its commands.`]
-      })
+      const command = resolveInvokedCliCommand()
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Missing subcommand for: ${command} ${path}`,
+        {
+          suggestions: [],
+          nextSteps: [`Run \`${command} ${path} --help\` to list its commands.`]
+        }
+      )
     }
     throw new RuntimeClientError(
       'invalid_argument',
@@ -241,7 +257,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
   }
 
   const pageAllowed = supportsBrowserPageFlag(spec)
-  const repeatable = new Set([...REPEATABLE_STRING_FLAGS, ...(spec.repeatableFlags ?? [])])
+  const repeatable = new Set(spec.repeatableFlags)
   for (const [flag, value] of parsed.flags) {
     const isGlobalFlag = GLOBAL_FLAGS.includes(flag)
     if (GLOBAL_VALUE_FLAGS.has(flag) && (typeof value !== 'string' || value.length === 0)) {
@@ -253,6 +269,10 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
         unknownFlagData(flag, effectiveAllowedFlags(spec))
       )
+    }
+    // Why: handlers read `--enter=true` as absent and `--all=false` as present.
+    if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
+      throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
     if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {
       throw new RuntimeClientError('invalid_argument', `Flag --${flag} requires a value.`)

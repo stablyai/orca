@@ -2,96 +2,121 @@ import type * as NodeOs from 'node:os'
 import type { NetworkInterfaceInfo } from 'node:os'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { networkInterfacesMock } = vi.hoisted(() => ({
-  networkInterfacesMock: vi.fn<() => NodeJS.Dict<NetworkInterfaceInfo[]>>()
-}))
+const osMock = vi.hoisted(() => {
+  const interfaces: Record<string, NetworkInterfaceInfo[]> = {}
+  return { interfaces }
+})
 
 vi.mock('node:os', async (importOriginal) => ({
   ...(await importOriginal<typeof NodeOs>()),
-  networkInterfaces: networkInterfacesMock
+  networkInterfaces: () => osMock.interfaces
 }))
 
-import { getDefaultPairingAddress, getPairingNetworkInterfaces } from './pairing-network-interfaces'
+import {
+  getDefaultPairingAddress,
+  getPairingNetworkInterfaces,
+  isTunnelPairingInterface
+} from './pairing-network-interfaces'
 
-function ipv4(address: string, internal = false): NetworkInterfaceInfo {
-  return {
-    address,
-    family: 'IPv4',
-    internal,
-    netmask: '255.255.0.0',
-    mac: '00:00:00:00:00:00',
-    cidr: null
-  }
+const NO_MAC = '00:00:00:00:00:00'
+
+function ipv4(address: string, mac = '3c:22:fb:12:34:56'): NetworkInterfaceInfo {
+  return { address, netmask: '255.255.255.0', family: 'IPv4', mac, internal: false, cidr: null }
 }
 
-function ipv6(address: string): NetworkInterfaceInfo {
+function ipv6(address: string, mac = '3c:22:fb:12:34:56'): NetworkInterfaceInfo {
   return {
     address,
-    family: 'IPv6',
-    internal: false,
     netmask: 'ffff:ffff:ffff:ffff::',
-    mac: '00:00:00:00:00:00',
+    family: 'IPv6',
+    mac,
+    internal: false,
     cidr: null,
     scopeid: 0
   }
 }
 
-const noDefaultRoute = async (): Promise<ReadonlySet<string>> => new Set()
+describe('isTunnelPairingInterface', () => {
+  it('flags adapters without a hardware address and known VPN names', () => {
+    expect(isTunnelPairingInterface('My Office', NO_MAC)).toBe(true)
+    for (const name of ['singbox_tun', 'utun4', 'wg0', 'OpenVPN Wintun', 'ztks5abcde']) {
+      expect(isTunnelPairingInterface(name, '02:50:41:00:00:01')).toBe(true)
+    }
+  })
 
-describe('getPairingNetworkInterfaces', () => {
+  it('keeps real Wi-Fi and Ethernet adapters', () => {
+    for (const name of [
+      'Wi-Fi',
+      'Ethernet 2',
+      'en0',
+      'eth0',
+      'wlan0',
+      'enp3s0',
+      'ztest',
+      'Xray-Lab LAN'
+    ]) {
+      expect(isTunnelPairingInterface(name, '3c:22:fb:12:34:56')).toBe(false)
+    }
+  })
+})
+
+describe('getDefaultPairingAddress', () => {
+  const noDefaultRoutes = async (): Promise<ReadonlySet<string>> => new Set()
+
   beforeEach(() => {
-    networkInterfacesMock.mockReset()
+    osMock.interfaces = {}
   })
 
-  it('never offers link-local or loopback addresses', async () => {
-    networkInterfacesMock.mockReturnValue({
-      'Ethernet 2': [ipv4('169.254.83.107'), ipv6('fe80::1234')],
-      Loopback: [ipv4('127.0.0.1', true)],
-      'Wi-Fi': [ipv4('192.168.1.20')]
-    })
+  it('advertises Wi-Fi over a TUN adapter that is listed first and holds the default route', async () => {
+    osMock.interfaces = {
+      singbox_tun: [ipv4('172.18.0.1', NO_MAC)],
+      'vEthernet (Default Switch)': [ipv4('172.30.16.1')],
+      'Wi-Fi': [ipv4('192.168.0.103')]
+    }
+    const defaultRoutes = async (): Promise<ReadonlySet<string>> => new Set(['singbox_tun'])
 
-    const interfaces = await getPairingNetworkInterfaces('::', noDefaultRoute)
-
-    expect(interfaces.map((iface) => iface.address)).toEqual(['192.168.1.20'])
+    expect(await getDefaultPairingAddress('0.0.0.0', defaultRoutes)).toBe('192.168.0.103')
+    expect(
+      (await getPairingNetworkInterfaces('0.0.0.0', defaultRoutes)).map((iface) => iface.name)
+    ).toEqual(['Wi-Fi', 'singbox_tun', 'vEthernet (Default Switch)'])
   })
 
-  it('offers no direct address when only link-local adapters exist', async () => {
-    networkInterfacesMock.mockReturnValue({
-      'Ethernet 2': [ipv4('169.254.83.107'), ipv6('fe80::1234')]
-    })
+  it('still advertises a tunnel when it is the only reachable adapter', async () => {
+    osMock.interfaces = { wg0: [ipv4('10.8.0.2', NO_MAC)], docker0: [ipv4('172.17.0.1')] }
 
-    await expect(getDefaultPairingAddress('0.0.0.0', noDefaultRoute)).resolves.toBeNull()
+    expect(await getDefaultPairingAddress('0.0.0.0', noDefaultRoutes)).toBe('10.8.0.2')
   })
 
-  it('still ranks Tailscale first, then prefers the default-route adapter', async () => {
-    networkInterfacesMock.mockReturnValue({
-      'Ethernet 3': [ipv4('10.8.0.2')],
-      'vEthernet (WSL (Hyper-V firewall))': [ipv4('172.20.96.1')],
-      'Wi-Fi': [ipv4('192.168.1.20')],
-      Tailscale: [ipv4('100.101.102.103')]
-    })
-    const defaultRoute = async (): Promise<ReadonlySet<string>> => new Set(['Wi-Fi'])
+  it('keeps preferring a tailnet address on a Tailscale adapter', async () => {
+    osMock.interfaces = { en0: [ipv4('192.168.0.102')], utun3: [ipv4('100.101.102.103', NO_MAC)] }
 
-    const interfaces = await getPairingNetworkInterfaces('0.0.0.0', defaultRoute)
-
-    expect(interfaces.map((iface) => iface.address)).toEqual([
-      '100.101.102.103',
-      '192.168.1.20',
-      '10.8.0.2',
-      '172.20.96.1'
-    ])
-    await expect(getDefaultPairingAddress('0.0.0.0', defaultRoute)).resolves.toBe('100.101.102.103')
+    expect(await getDefaultPairingAddress('0.0.0.0', noDefaultRoutes)).toBe('100.101.102.103')
   })
 
-  it('advertises the default-route LAN over an idle adapter listed first', async () => {
-    networkInterfacesMock.mockReturnValue({
-      'Ethernet 3': [ipv4('10.8.0.2')],
-      'vEthernet (Default Switch)': [ipv4('172.28.80.1')],
-      'Wi-Fi': [ipv4('192.168.1.20')]
-    })
+  it('treats a non-Tailscale adapter in 100.64/10 as a tunnel', async () => {
+    osMock.interfaces = {
+      CloudflareWARP: [ipv4('100.96.0.2', NO_MAC)],
+      'Wi-Fi': [ipv4('192.168.0.103')]
+    }
 
-    await expect(getDefaultPairingAddress('0.0.0.0', async () => new Set(['wi-fi']))).resolves.toBe(
-      '192.168.1.20'
-    )
+    expect(await getDefaultPairingAddress('0.0.0.0', noDefaultRoutes)).toBe('192.168.0.103')
+  })
+
+  it('ranks by adapter class before address family', async () => {
+    osMock.interfaces = {
+      docker0: [ipv4('172.17.0.1')],
+      wg0: [ipv6('fd00:8::2', NO_MAC), ipv4('10.8.0.2', NO_MAC)],
+      'Wi-Fi': [ipv6('fd12:3456::103')]
+    }
+
+    expect(
+      (await getPairingNetworkInterfaces('::', noDefaultRoutes)).map((iface) => iface.address)
+    ).toEqual(['fd12:3456::103', '10.8.0.2', 'fd00:8::2', '172.17.0.1'])
+  })
+
+  it('ranks Wi-Fi ahead of an adapter without a hardware address', async () => {
+    osMock.interfaces = { wwan0: [ipv4('10.42.0.5', NO_MAC)], 'Wi-Fi': [ipv4('192.168.0.103')] }
+
+    expect(await getDefaultPairingAddress('0.0.0.0', noDefaultRoutes)).toBe('192.168.0.103')
   })
 })

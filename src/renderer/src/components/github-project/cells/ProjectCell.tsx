@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import {
   projectContentField,
@@ -165,6 +165,7 @@ export default function ProjectCell({
         value={text}
         editable={editableValue}
         placeholder={t('auto.components.github.project.ProjectCell.9cb1a0c984', 'Add text')}
+        label={field.name}
         onCommit={(next) =>
           onEditField?.(field.id, next === '' ? null : { kind: 'text', text: next })
         }
@@ -179,6 +180,7 @@ export default function ProjectCell({
         editable={editableValue}
         numeric
         placeholder={t('auto.components.github.project.ProjectCell.bb7ebc11e3', 'Add number')}
+        label={field.name}
         onCommit={(next) => commitNumber(field.id, next, onEditField)}
       />
     )

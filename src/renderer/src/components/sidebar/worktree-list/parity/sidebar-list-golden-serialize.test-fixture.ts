@@ -1,7 +1,7 @@
 import type {
   WorktreeOccurrence,
   WorktreeOccurrencePlan
-} from '../../../../../../shared/worktree-occurrence-plan'
+} from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -138,6 +138,13 @@ export function serializeSidebarRow(
         field('projectGroup', row.projectGroup.id),
         field('depth', row.depth),
         field('groupDepth', row.groupDepth)
+      ])
+    case 'project-window-marker':
+      return line('PROJECT_WINDOW', [
+        field('key', row.key),
+        field('windowKey', row.windowKey),
+        field('repo', row.repoId),
+        field('hostId', row.hostId)
       ])
   }
 }

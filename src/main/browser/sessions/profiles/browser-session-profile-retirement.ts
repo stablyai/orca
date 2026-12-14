@@ -1,5 +1,5 @@
 import { session, type Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser-workspace-types'
+import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { retireProxySessionApplication } from '../../../network/proxy-settings'
 import {
   clearBrowserSessionPartitionPolicies,
@@ -32,6 +32,9 @@ export async function retireDeletedBrowserSessionProfile(
   profile: BrowserSessionProfile,
   beforeRetirement?: () => Promise<void> | undefined
 ): Promise<void> {
+  await import('../../cookies/refresh/browser-cookie-import-record')
+    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
+    .catch(() => {})
   try {
     await beforeRetirement?.()
   } catch (error) {

@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -19,10 +19,10 @@ function reconcileRuntimeEnvironmentPreference(
   return store.updateSettings({ activeRuntimeEnvironmentId: null }, { notifyListeners: true })
 }
 
-export function readSettingsWithRuntimeEnvironmentPreference(
+export async function readSettingsWithRuntimeEnvironmentPreference(
   store: PreferenceStore,
   userDataPath: string
-): GlobalSettings {
+): Promise<GlobalSettings> {
   const settings = store.getSettings()
   if (!settings?.activeRuntimeEnvironmentId?.trim()) {
     return settings
@@ -30,9 +30,10 @@ export function readSettingsWithRuntimeEnvironmentPreference(
   let environments: { id: string }[]
   try {
     // An unavailable registry cannot prove the selected host was removed.
-    environments = listEnvironments(userDataPath, { requireStoreFile: true })
+    environments = await listEnvironments(userDataPath, { requireStoreFile: true })
   } catch {
-    return settings
+    // Why: the lookup waited, so the settings may have changed since they were read above.
+    return store.getSettings()
   }
   return reconcileRuntimeEnvironmentPreference(store, environments)
 }
@@ -46,9 +47,9 @@ export function watchRuntimeEnvironmentPreference(
   // Renderers cache the catalog; CLI edits reach them only through this watch.
   onRegistryChanged: () => void = () => {}
 ): () => void {
-  const repairPreference = (): void => {
+  const repairPreference = async (): Promise<void> => {
     try {
-      readSettingsWithRuntimeEnvironmentPreference(store, userDataPath)
+      await readSettingsWithRuntimeEnvironmentPreference(store, userDataPath)
     } catch (error) {
       console.warn('[runtime-environments] Active Server preference repair failed:', error)
     }
@@ -57,8 +58,8 @@ export function watchRuntimeEnvironmentPreference(
   const initialCheck = setImmediate(repairPreference)
   const stopRegistryWatch = watchRuntimeEnvironmentRegistry(
     userDataPath,
-    () => {
-      repairPreference()
+    async () => {
+      await repairPreference()
       onRegistryChanged()
     },
     'Active Server preference'
@@ -69,22 +70,60 @@ export function watchRuntimeEnvironmentPreference(
   }
 }
 
+type SharedRegistryWatch = {
+  watch: ReturnType<typeof watchFileAcrossReplacement>
+  sweep: ReturnType<typeof setInterval>
+  listeners: Set<() => void>
+}
+
+const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
+
 /** Calls `onChanged` after any write to the saved-server registry, in-app or by the CLI. */
 export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
-  owner: string
+  owner: string,
+  options?: { deferInitialBind?: boolean }
 ): () => void {
-  // Watch the file: macOS directory watches recursively stream Orca's own userData writes.
-  const registryWatch = watchFileAcrossReplacement(
-    getEnvironmentStorePath(userDataPath),
-    onChanged,
-    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error)
-  )
-  const sweep = setInterval(() => void registryWatch.refresh(), REGISTRY_REBIND_SWEEP_MS)
-  sweep.unref?.()
+  const storePath = getEnvironmentStorePath(userDataPath)
+  const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
+  let shared = sharedRegistryWatches.get(key)
+  if (!shared) {
+    const listeners = new Set<() => void>()
+    const watch = watchFileAcrossReplacement(
+      storePath,
+      () => {
+        for (const listener of listeners) {
+          listener()
+        }
+      },
+      (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+      options
+    )
+    const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
+    sweep.unref?.()
+    shared = { watch, sweep, listeners }
+    sharedRegistryWatches.set(key, shared)
+  }
+  const listener = (): void => {
+    try {
+      onChanged()
+    } catch (error) {
+      console.warn(`[runtime-environments] ${owner} registry listener failed:`, error)
+    }
+  }
+  shared.listeners.add(listener)
+  let closed = false
   return () => {
-    clearInterval(sweep)
-    void registryWatch.close()
+    if (closed) {
+      return
+    }
+    closed = true
+    shared.listeners.delete(listener)
+    if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
+      sharedRegistryWatches.delete(key)
+      clearInterval(shared.sweep)
+      void shared.watch.close()
+    }
   }
 }

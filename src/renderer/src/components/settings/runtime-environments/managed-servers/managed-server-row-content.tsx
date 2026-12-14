@@ -1,8 +1,8 @@
 import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
-import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/orcad-managed-runtime'
+import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { LoadingSpinner } from '../../../LoadingSpinner'
+import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
 import {
@@ -101,22 +101,11 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Why not during a migration: an update restarting the server would race its cutover.
-function managedServerUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
-  return (
-    lifecycle.recovery === null &&
-    !lifecycle.status?.migration &&
-    Boolean(lifecycle.status?.availableUpdate) &&
-    lifecycle.confirmingForceUpdate === null
-  )
-}
-
+// Updates stay in the row menu; only recovery takes the row's action slot.
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
-    (recovery !== null &&
-      (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)) ||
-    managedServerUpdateOffered(lifecycle)
+    recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
   )
 }
 
@@ -128,20 +117,6 @@ export function ManagedServerPrimaryAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
-  if (!recovery && managedServerUpdateOffered(lifecycle)) {
-    return (
-      <Button
-        type="button"
-        size="xs"
-        variant="outline"
-        disabled={busy !== null}
-        onClick={() => void run('update')}
-      >
-        {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
-        {t('auto.components.settings.managedServers.row.update', 'Update')}
-      </Button>
-    )
-  }
   if (!recovery || !managedServerHasPrimaryAction(lifecycle)) {
     return null
   }
@@ -150,7 +125,7 @@ export function ManagedServerPrimaryAction({
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant="ghost"
       disabled={busy !== null}
       onClick={() => void run(cancelStop ? 'cancelStop' : 'recover')}
     >
@@ -162,7 +137,7 @@ export function ManagedServerPrimaryAction({
   )
 }
 
-function ConfirmStrip({
+export function ConfirmStrip({
   message,
   confirmLabel,
   keepLabel,
@@ -231,7 +206,7 @@ export function ManagedServerConfirmations({
   if (forceUpdate) {
     return (
       <ConfirmStrip
-        message={forceUpdateMessage(t)}
+        message={forceUpdateMessage(t, forceUpdate.uncounted === true)}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.updateAnyway',
           'Update anyway'

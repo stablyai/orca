@@ -240,22 +240,76 @@
   }
 }
 
-.rich-markdown-editor-shell.has-rich-markdown-review-notes .rich-markdown-editor {
-  padding-right: clamp(252px, 28%, 308px);
+/* Why: % in these unregistered properties resolves where each is used (scroller or shell), not here. */
+.rich-markdown-editor-shell {
+  --rich-md-measure: calc(
+    var(--markdown-reading-measure-em) * (14px + var(--editor-font-zoom-level, 0) * 1px)
+  );
+  --rich-md-card-width: clamp(220px, 24%, 250px);
+  /* Why: keep wide panes' 42px text-to-card gap on narrow ones too: 4px + the 24px add button + up to 14px of
+     editor scrollbar, because the button is placed from the shell's width and the card from the scroller's. */
+  --rich-md-rail-reserve: max(clamp(252px, 28%, 308px), var(--rich-md-card-width) + 58px);
+  --rich-md-pad-end: 32px;
+  /* Why: start padding always assumes the rail is reserved, so opening a draft or toggling notes never moves the column. */
+  --rich-md-pad-start: max(
+    32px,
+    min(
+      (100% - var(--rich-md-measure)) / 2,
+      100% - var(--rich-md-measure) - var(--rich-md-rail-reserve)
+    )
+  );
+  --rich-md-inset-end: max(
+    0px,
+    100% - var(--rich-md-measure) - var(--rich-md-pad-start) - var(--rich-md-rail-reserve)
+  );
+}
+
+.rich-markdown-editor-shell.has-rich-markdown-review-notes {
+  --rich-md-pad-end: var(--rich-md-rail-reserve);
+}
+
+/* Why: centre with the editor's own padding so clicks in the side margin still land in ProseMirror. */
+.rich-markdown-editor-shell .rich-markdown-editor {
+  padding-left: var(--rich-md-pad-start);
+  padding-right: max(
+    var(--rich-md-pad-end),
+    100% - var(--rich-md-measure) - var(--rich-md-pad-start)
+  );
+}
+
+/* Why: these are placed from the pane's right edge; shift them so they stay beside the centred column. */
+.rich-markdown-editor-shell .rich-markdown-review-note-layer {
+  right: calc(16px + var(--rich-md-inset-end));
+}
+
+/* Why: sit in the gap just right of the text, never inside the notes rail. */
+.rich-markdown-editor-shell > .rich-markdown-comment-add-btn {
+  left: calc(
+    min(100% - var(--rich-md-pad-end), var(--rich-md-measure) + var(--rich-md-pad-start)) + 4px
+  );
+}
+
+/* Why: a draft takes the saved card's slot in the rail (a draft always reserves it), so it never covers the text. */
+.rich-markdown-editor-shell > .orca-diff-comment-popover {
+  left: auto;
+  right: calc(16px + var(--rich-md-inset-end));
+  width: var(--rich-md-card-width);
 }
 
 .rich-markdown-review-rail-actions {
   position: absolute;
-  top: 12px;
+  /* Why: (40px toolbar row - 26px action buttons) / 2 keeps these centered with the formatting buttons. */
+  top: 7px;
   right: 14px;
   z-index: 45;
   display: inline-flex;
+  width: max-content;
+  max-width: calc(100% - 28px);
   align-items: center;
   gap: 4px;
 }
 
-.rich-markdown-review-rail-toggle,
-.rich-markdown-review-rail-action {
+.rich-markdown-review-rail-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -265,28 +319,18 @@
   background: var(--background);
   color: var(--muted-foreground);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 12%, transparent);
-}
-
-.rich-markdown-review-rail-toggle {
   gap: 5px;
   padding: 0 8px;
   font-size: 11px;
   font-weight: 600;
 }
 
-.rich-markdown-review-rail-action {
-  width: 26px;
-  padding: 0;
-}
-
 .rich-markdown-review-rail-toggle:hover,
-.rich-markdown-review-rail-toggle[aria-expanded='true'],
-.rich-markdown-review-rail-action:hover:not(:disabled) {
+.rich-markdown-review-rail-toggle[aria-expanded='true'] {
   background: var(--accent);
   color: var(--foreground);
 }
 
-.rich-markdown-review-rail-action:disabled,
 .rich-markdown-review-note-action:disabled {
   cursor: default;
   opacity: 0.45;
@@ -297,7 +341,7 @@
   top: 0;
   right: 16px;
   /* Why: the card action pill needs the same minimum rail width as preview mode. */
-  width: clamp(220px, 24%, 250px);
+  width: var(--rich-md-card-width);
   pointer-events: none;
   z-index: 30;
 }
@@ -993,8 +1037,14 @@
   background: var(--accent);
   color: var(--foreground);
 }
+.rich-markdown-code-block-wrapper .code-block-copy-label {
+  font-size: 11px;
+  margin-left: 3px;
+  font-family: var(--font-sans, sans-serif);
+}
 
-.mermaid-preview {
+.mermaid-preview,
+.carousel-preview {
   padding: 12px 18px;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
@@ -1013,123 +1063,12 @@
   background: transparent;
 }
 
-/* React NodeView has no code wrapper; Lowlight decorates pre directly, requiring pre > .hljs-* selectors. */
-.rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-string {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-number {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-comment {
-  color: #6e7781;
-  font-style: italic;
-}
-.rich-markdown-code-block-wrapper .hljs-function {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-title {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-type {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-attr {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-variable {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-meta {
-  color: #6e7781;
-}
-.rich-markdown-code-block-wrapper .hljs-tag {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-name {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-params {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-literal {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-operator {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-property {
-  color: #0550ae;
+.rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-light);
 }
 
-.dark .rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-string {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-number {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-comment {
-  color: #8b949e;
-  font-style: italic;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-function {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-title {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-type {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-attr {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-variable {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-meta {
-  color: #8b949e;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-tag {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-name {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-params {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-literal {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-operator {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-property {
-  color: #79c0ff;
+.dark .rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-dark);
 }
 
 .rich-markdown-editor hr {
@@ -1388,17 +1327,6 @@
   color: var(--muted-foreground);
 }
 
-.rich-markdown-emoji-menu .EmojiPickerReact {
-  --epr-bg-color: var(--popover);
-  --epr-category-label-bg-color: var(--popover);
-  --epr-text-color: var(--popover-foreground);
-  --epr-search-input-bg-color: transparent;
-  --epr-search-input-border-color: var(--border);
-  --epr-hover-bg-color: var(--accent);
-  border: none;
-  font-family: Geist, sans-serif;
-}
-
 .rich-markdown-doc-link-menu[data-slot='popover-content'] {
   position: relative;
   display: flex;
@@ -1492,67 +1420,4 @@
 .rich-markdown-editor .rich-markdown-doc-link-preview.rich-markdown-doc-link-preview--missing {
   color: var(--muted-foreground);
   text-decoration-style: dashed;
-}
-
-.rich-markdown-link-bubble {
-  position: fixed;
-  z-index: 60;
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--background) 92%, transparent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(16px);
-}
-
-.rich-markdown-link-url {
-  padding: 2px 6px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, monospace);
-  cursor: text;
-  user-select: text;
-  outline: none;
-}
-
-.rich-markdown-link-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.rich-markdown-link-button:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.rich-markdown-link-input {
-  font-size: 13px;
-  width: 280px;
-  padding: 4px 8px;
-  border: none;
-  background: transparent;
-  color: var(--foreground);
-  outline: none;
-  font-family: var(--font-mono, monospace);
-}
-
-.rich-markdown-link-input::placeholder {
-  color: var(--muted-foreground);
 }

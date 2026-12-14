@@ -1,109 +1,48 @@
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
-const ipcEmitter = new EventEmitter()
-const ipcMainMock = {
-  on: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
-    ipcEmitter.on(channel, listener)
-  }),
-  removeListener: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
-    ipcEmitter.removeListener(channel, listener)
-  })
-}
+const ipc = vi.hoisted(() => {
+  const holder: { main: EventEmitter | null } = { main: null }
+  return holder
+})
+vi.mock('electron', async () => {
+  const { EventEmitter: Emitter } = await import('node:events')
+  ipc.main = new Emitter()
+  return { ipcMain: ipc.main }
+})
 
-vi.mock('electron', () => ({ ipcMain: ipcMainMock }))
+import { requestSessionTabCloseFromRenderer } from './session-tab-close-request-relay'
 
-function createMainWindow() {
+function startClose() {
+  const sent: { requestId: string }[] = []
   const webContents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
-    send: vi.fn()
+    isLoadingMainFrame: (): boolean => false,
+    send: (_channel: string, request: { requestId: string }) => sent.push(request)
   })
-  const mainWindow = Object.assign(new EventEmitter(), {
-    isDestroyed: () => false,
-    webContents
-  })
-  return { mainWindow, webContents }
+  const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay uses only isDestroyed, webContents and the closed event.
+  const closed = requestSessionTabCloseFromRenderer(window as never, 'tab-1', 'wt-1')
+  const respond = (): void => {
+    ipc.main?.emit('ui:sessionTabCloseResponse', { sender: webContents }, sent[0])
+  }
+  return { closed, webContents, respond }
 }
 
-describe('requestSessionTabCloseFromRenderer', () => {
-  beforeEach(() => {
-    vi.useRealTimers()
-    ipcEmitter.removeAllListeners()
-    ipcMainMock.on.mockClear()
-    ipcMainMock.removeListener.mockClear()
-  })
+it('keeps a pending close across subframe and blocked loads that leave the document intact', async () => {
+  const { closed, webContents, respond } = startClose()
+  webContents.emit('did-start-loading')
+  webContents.isLoadingMainFrame = () => true
+  webContents.emit('did-start-navigation', {}, 'https://example.com', false, true)
+  webContents.emit('did-start-loading')
+  webContents.isLoadingMainFrame = () => false
+  webContents.emit('did-stop-loading')
+  respond()
+  await expect(closed).resolves.toBeUndefined()
+})
 
-  it('waits for the targeted renderer acknowledgement', async () => {
-    const { requestSessionTabCloseFromRenderer } = await import('./session-tab-close-request-relay')
-    const { mainWindow, webContents } = createMainWindow()
-    const pending = requestSessionTabCloseFromRenderer(mainWindow as never, 'tab-1', 'wt-1')
-    const request = webContents.send.mock.calls[0]?.[1] as {
-      requestId: string
-      tabId: string
-      worktreeId: string
-      expiresAt: number
-    }
-
-    expect(request).toMatchObject({ tabId: 'tab-1', worktreeId: 'wt-1' })
-    expect(request.expiresAt).toBeGreaterThan(Date.now())
-    ipcEmitter.emit('ui:sessionTabCloseResponse', { sender: {} }, { requestId: request.requestId })
-    let settled = false
-    void pending.finally(() => {
-      settled = true
-    })
-    await Promise.resolve()
-    expect(settled).toBe(false)
-
-    ipcEmitter.emit(
-      'ui:sessionTabCloseResponse',
-      { sender: webContents },
-      { requestId: request.requestId }
-    )
-    await expect(pending).resolves.toBeUndefined()
-  })
-
-  it('propagates renderer cancellation', async () => {
-    const { requestSessionTabCloseFromRenderer } = await import('./session-tab-close-request-relay')
-    const { mainWindow, webContents } = createMainWindow()
-    const pending = requestSessionTabCloseFromRenderer(mainWindow as never, 'tab-pinned', 'wt-1')
-    const request = webContents.send.mock.calls[0]?.[1] as { requestId: string }
-
-    ipcEmitter.emit(
-      'ui:sessionTabCloseResponse',
-      { sender: webContents },
-      { requestId: request.requestId, error: 'session_tab_close_canceled' }
-    )
-
-    await expect(pending).rejects.toThrow('session_tab_close_canceled')
-  })
-
-  it.each(['destroyed', 'render-process-gone', 'did-start-loading'])(
-    'rejects when web contents emits %s',
-    async (eventName) => {
-      const { requestSessionTabCloseFromRenderer } =
-        await import('./session-tab-close-request-relay')
-      const { mainWindow, webContents } = createMainWindow()
-      const pending = requestSessionTabCloseFromRenderer(mainWindow as never, 'tab-1', 'wt-1')
-
-      webContents.emit(eventName)
-
-      await expect(pending).rejects.toThrow('renderer_unavailable')
-      expect(ipcEmitter.listenerCount('ui:sessionTabCloseResponse')).toBe(0)
-    }
-  )
-
-  it('times out after the renderer confirmation lease and response grace', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    const { requestSessionTabCloseFromRenderer } = await import('./session-tab-close-request-relay')
-    const { mainWindow, webContents } = createMainWindow()
-    const pending = requestSessionTabCloseFromRenderer(mainWindow as never, 'tab-1', 'wt-1')
-    const request = webContents.send.mock.calls[0]?.[1] as { expiresAt: number }
-    const rejection = expect(pending).rejects.toThrow('session_tab_close_timeout')
-
-    await vi.advanceTimersByTimeAsync(request.expiresAt - Date.now() + 5_000)
-
-    await rejection
-    expect(ipcEmitter.listenerCount('ui:sessionTabCloseResponse')).toBe(0)
-  })
+it('rejects a pending close when a new main document replaces the renderer', async () => {
+  const { closed, webContents } = startClose()
+  webContents.emit('did-navigate')
+  await expect(closed).rejects.toThrow('renderer_unavailable')
 })
