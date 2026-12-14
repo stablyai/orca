@@ -100,6 +100,8 @@ export async function hashPluginTree(
     fileDigests?: Map<string, string>
     devFolder?: boolean
     only?: ReadonlySet<string>
+    /** Lowercased `/`-separated folders whose files are hashed too when `only` is set. */
+    onlyUnder?: readonly string[]
   } = {}
 ): Promise<PluginTreeHashResult> {
   const files: PluginFile[] = []
@@ -119,7 +121,12 @@ export async function hashPluginTree(
       // Normalize separators so the same tree hashes identically on Windows.
       const rel = relative(root, file.path).replaceAll('\\', '/')
       // Why lowercased: macOS and Windows open `Orca-Plugin.json` for `orca-plugin.json`.
-      if (options.only && !options.only.has(rel.toLowerCase())) {
+      const lowered = rel.toLowerCase()
+      if (
+        options.only &&
+        !options.only.has(lowered) &&
+        !options.onlyUnder?.some((folder) => lowered.startsWith(`${folder}/`))
+      ) {
         continue
       }
       totalBytes += file.size

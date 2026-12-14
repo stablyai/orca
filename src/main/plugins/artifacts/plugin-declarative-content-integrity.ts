@@ -8,8 +8,8 @@ import { pluginTreeHashMatches } from './plugin-content-integrity'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 /** The bytes approval of declarative points names. A dev folder binds only the manifest (which holds
- *  shortcuts and MCP servers) and its recipe files: its worker and panels are the author's working
- *  copy, and binding them would ask for approval again on every save. */
+ *  shortcuts and MCP servers), its recipe files and its skill folders: its worker and panels are the
+ *  author's working copy, and binding them would ask for approval again on every save. */
 export function hashDeclarativePluginContent(
   rootDir: string,
   manifest: PluginManifest,
@@ -22,9 +22,11 @@ export function hashDeclarativePluginContent(
     PLUGIN_MANIFEST_FILENAME,
     ...manifest.contributes.vmRecipes.map(({ path }) => path)
   ]
+  const lower = (path: string) => path.replaceAll('\\', '/').toLowerCase()
   return hashPluginTree(rootDir, {
     devFolder: true,
-    only: new Set(bound.map((path) => path.replaceAll('\\', '/').toLowerCase()))
+    only: new Set(bound.map(lower)),
+    onlyUnder: manifest.contributes.skills.map(({ path }) => lower(path))
   })
 }
 

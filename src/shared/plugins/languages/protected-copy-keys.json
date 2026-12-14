@@ -457,6 +457,7 @@
     "auto.components.settings.PluginUpdateAllDialog.movedRepository",
     "auto.components.settings.PluginUpdateAllDialog.needApproval",
     "auto.components.settings.PluginUpdateAllDialog.needsOrca",
+    "auto.components.settings.PluginUpdateAllDialog.newAgentSkills",
     "auto.components.settings.PluginUpdateAllDialog.newCommands",
     "auto.components.settings.PluginUpdateAllDialog.newContributions",
     "auto.components.settings.PluginUpdateAllDialog.newEvents",
