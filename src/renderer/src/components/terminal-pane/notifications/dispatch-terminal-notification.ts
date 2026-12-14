@@ -30,6 +30,7 @@ import {
 } from '@/attention/bot-spawned-agent'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
+import { readNotificationPaneTitle } from './read-notification-pane-title'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
 import type {
@@ -86,6 +87,8 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   terminalTitle?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
+  /** Main delegated this hook to a fallback window while the owning main window is closed (D10). */
+  ownerWindowClosed?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
 }
@@ -96,6 +99,11 @@ export function dispatchTerminalNotification(
   event: TerminalNotificationEvent
 ): boolean {
   const state = useAppStore.getState()
+  const terminalTitle =
+    event.terminalTitle ??
+    (event.source === 'terminal-bell'
+      ? readNotificationPaneTitle(state, worktreeId, event.paneKey)
+      : null)
   // Explicit completion-title identity rejects other-agent snapshot prompts/timing as pane-reuse residue.
   const explicitTitleAgentType =
     event.source === 'agent-task-complete' && event.terminalTitle
@@ -174,7 +182,7 @@ export function dispatchTerminalNotification(
   const botNews =
     event.source === 'agent-task-complete'
       ? { agentState: turnState, toolName: agentStatus?.toolName }
-      : terminalBellBotSpawnedNews(state, event.paneKey, event.terminalTitle)
+      : terminalBellBotSpawnedNews(state, event.paneKey, terminalTitle ?? undefined)
   const attentionDecision = resolveAgentAttention(
     {
       subject: { workspaceId: worktreeId, surfaceKey: event.paneKey },
@@ -198,7 +206,10 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(state)
+    createTerminalAttentionSurface(
+      state,
+      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
+    )
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {
@@ -245,9 +256,9 @@ export function dispatchTerminalNotification(
         workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
         ...(executionHost ? { executionHost } : {}),
         paneKey: request.subjectKey ?? undefined,
-        ...getNotificationWorkspaceLabels(state, request.workspaceId, event.terminalTitle),
+        ...getNotificationWorkspaceLabels(state, request.workspaceId, terminalTitle ?? undefined),
         notificationSourceId: notificationSourceForOwner(owner, state),
-        terminalTitle: event.terminalTitle,
+        terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
         ...agentSnapshot
       },

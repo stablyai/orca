@@ -3,6 +3,8 @@ import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-t
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
+import { policyFor } from '../../provider-relay/provider-relay-detach-policy-for'
+import { policyForDaemon } from '../../provider-relay/provider-relay-daemon-policy'
 import {
   ProviderRelayDetachedCap,
   RELAY_DETACHED_CAP_MS,
@@ -187,6 +189,64 @@ describe('OpenCode background shell tasks', () => {
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
   })
 
+  it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 20, 'call_a', 'sh_a')
+    launchShell(h, 30, 'call_b', 'sh_b')
+
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 50), 50)
+
+    h.translator.openPrompt('msg-2', 60)
+    const cancel = { sessionUpdate: 'tool_call_update', toolCallId: 'cancel_1' }
+    h.update(
+      { ...cancel, sessionUpdate: 'tool_call', name: 'cancel', title: 'cancel', status: 'pending' },
+      70
+    )
+    h.update(
+      {
+        ...cancel,
+        status: 'in_progress',
+        rawInput: { ids: ['sh_a', 'sh_b', 'sh_a', 'sh_unknown'] }
+      },
+      80
+    )
+    const text = 'Cancelled sh_a.\nNo running background work with id sh_b.\nCancelled sh_unknown.'
+    const receipt = {
+      ...cancel,
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text } }]
+    }
+    const cancelled = h.taskBlocks(receipt, 90)
+
+    h.update(shellUpdate('call_a', { shellID: 'sh_a', status: 'running' }), 110)
+    h.update(
+      shellUpdate('call_b', { shellID: 'sh_b', status: 'running', interrupted: true }, 'failed'),
+      120
+    )
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 130), 130)
+
+    expect(cancelled).toMatchObject([{ taskId: 'sh_a', state: 'idle', parentToolUseId: 'call_a' }])
+    expect(h.childWork.restated(140).map((e) => e.child.handle.id)).toEqual(['acp-task:sh_b'])
+  })
+
+  it('settles nothing when a cancel ID spans lines', () => {
+    const text =
+      'No running background work with id bad\nCancelled sh_a.\nNo running background work with id sh_a.'
+    const receipt = {
+      toolCallId: 'cancel_1',
+      status: 'completed' as const,
+      content: [{ type: 'content' as const, content: { type: 'text' as const, text } }]
+    }
+    const tool = {
+      kind: 'tool-call' as const,
+      name: 'cancel',
+      input: { ids: ['bad\nCancelled sh_a', 'sh_a'] },
+      state: 'completed' as const
+    }
+    expect(opencodeToolBackgroundTasks(receipt, tool)).toEqual([])
+  })
+
   it('keeps wake-confirmed and newly launched shells alive across wake end and settles on cancelled wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
@@ -352,5 +412,68 @@ describe('OpenCode background shell tasks', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('gates start-only wake-task markers and open work by daemon providerRelayUnendableCap', () => {
+    const markers = acpRelayWorkMarkers('opencode2')
+    const droidMarkers = acpRelayWorkMarkers('droid')
+    const wakeOnlyOpen = acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] })
+    const mixedOpen = acpRelayOpenWork({
+      tasks: ['call_1'],
+      wakeTasks: ['sh_1'],
+      subagents: ['child_1']
+    })
+
+    // Pre-update daemon (v73): strips start-only wake-task markers and open work, keeps endable/markerless work.
+    const preUpdateAttach = policyForDaemon(policyFor(markers), {})
+    const preUpdateWakeOnly = policyForDaemon(policyFor(markers, wakeOnlyOpen), {})
+    const preUpdateMixed = policyForDaemon(policyFor(markers, mixedOpen), {})
+    const preUpdateDroid = policyForDaemon(
+      policyFor(droidMarkers, { task: [], subagent: [], unknown: [['subagent']] }),
+      {}
+    )
+
+    expect(preUpdateAttach.markers.some((m) => m.group === 'wake-task')).toBe(false)
+    expect(preUpdateWakeOnly.markers.some((m) => m.group === 'wake-task')).toBe(false)
+    expect(preUpdateWakeOnly.open).toEqual({ task: [], subagent: [] })
+    expect(preUpdateMixed.open).toEqual({ task: [['call_1']], subagent: [['child_1']] })
+    expect(preUpdateDroid.open).toEqual({ task: [], subagent: [], unknown: [['subagent']] })
+
+    // Current daemon (v74): advertises providerRelayUnendableCap and receives the policy unchanged.
+    const fullPolicy = policyFor(markers, wakeOnlyOpen)
+    const currentPolicy = policyForDaemon(fullPolicy, { providerRelayUnendableCap: true })
+    expect(currentPolicy).toBe(fullPolicy)
+    expect(currentPolicy.markers.some((m) => m.group === 'wake-task')).toBe(true)
+    expect(currentPolicy.open).toEqual({
+      task: [],
+      'wake-task': [['sh_1']],
+      subagent: []
+    })
+
+    // Cancelled and aborted child sessions close open subagent markers so they cannot pin idle eviction.
+    const subagentWork = new ProviderRelayOpenWork(
+      acpRelayOpenWork({ tasks: [], subagents: ['c1', 'c2'] })
+    )
+    const reader = new ProviderRelayWorkReader(markers.markers)
+    for (const [id, status] of [
+      ['c1', 'cancelled'],
+      ['c2', 'aborted']
+    ] as const) {
+      const line = JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'opencode/session/child_update',
+        params: {
+          rootSessionId: SESSION,
+          childSessionId: id,
+          parentSessionId: SESSION,
+          type: 'status',
+          status
+        }
+      })
+      for (const change of reader.read(line)) {
+        subagentWork.apply(change)
+      }
+    }
+    expect(subagentWork.busy).toBe(false)
   })
 })

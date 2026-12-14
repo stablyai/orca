@@ -38,8 +38,7 @@ export function createAutomationRunWriter(
     | 'automationChangeSelector'
     | 'flushPendingOrThrowAsync'
   >,
-  publish: PublishAutomationsChanged | null,
-  onNextRunChanged?: (automationId: string) => void
+  publish: PublishAutomationsChanged | null
 ): AutomationRunWriter {
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
@@ -83,11 +82,17 @@ export function createAutomationRunWriter(
     advanceNextRun: async (id, now) => {
       const automation = store.advanceAutomationNextRun(id, now)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-      onNextRunChanged?.(id)
       return automation
     },
-    createRun: async (automation, scheduledFor, trigger, event, id): Promise<AutomationRun> => {
-      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id)
+    createRun: async (
+      automation,
+      scheduledFor,
+      trigger,
+      event,
+      id,
+      startedBy
+    ): Promise<AutomationRun> => {
+      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id, startedBy)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
       return run

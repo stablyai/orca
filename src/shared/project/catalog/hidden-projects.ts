@@ -8,7 +8,7 @@ import type { Repo } from '../../repository/repo-types'
 import { getWorktreeIdFromHostIdentity } from '../../worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 
-type HiddenRepoRow = Pick<Repo, 'id' | 'hiddenAt' | 'connectionId' | 'executionHostId'>
+type HiddenRepoRow = Pick<Repo, 'id' | 'kind' | 'hiddenAt' | 'connectionId' | 'executionHostId'>
 
 /** A workspace row as the hidden-project check reads it; `hostId` is its own stamp, if any. */
 export type HiddenProjectRowRef = { repoId: string; hostId?: string | null }
@@ -75,6 +75,9 @@ export type HiddenProjects = {
   isRowHidden: (row: HiddenProjectRowRef) => boolean
   /** Every copy of the project is hidden, so nothing of it is listed (stale filter ids). */
   isProjectHidden: (repoId: string) => boolean
+  /** The row belongs to a shown copy of a plain folder project, so it lists a hidden project's rows
+   * nested below it, as a folder workspace does (#64345). Absent when no such copy exists. */
+  isFolderProjectAnchor?: (row: HiddenProjectRowRef) => boolean
 }
 
 export const NO_HIDDEN_PROJECTS: HiddenProjects = {
@@ -120,6 +123,7 @@ export function indexHiddenProjects(
     return NO_HIDDEN_PROJECTS
   }
   const hiddenKeys = new Set<string>()
+  const folderProjectKeys = new Set<string>()
   const hostsByRepoId = new Map<string, ExecutionHostId[]>()
   const listedRepoIds = new Set<string>()
   for (const repo of repos) {
@@ -134,62 +138,74 @@ export function indexHiddenProjects(
       hiddenKeys.add(rowKey(repo.id, hostId))
     } else {
       listedRepoIds.add(repo.id)
+      if (repo.kind === 'folder') {
+        folderProjectKeys.add(rowKey(repo.id, hostId))
+      }
     }
+  }
+  const rowHostId = (row: HiddenProjectRowRef): ExecutionHostId => {
+    const hosts = hostsByRepoId.get(row.repoId)
+    return normalizeExecutionHostId(row.hostId) ?? (hosts?.length === 1 ? hosts[0] : defaultHostId)
   }
   const hidden: HiddenProjects =
     hiddenKeys.size === 0
       ? NO_HIDDEN_PROJECTS
       : {
           any: true,
-          isRowHidden: (row) => {
-            const hosts = hostsByRepoId.get(row.repoId)
-            const hostId =
-              normalizeExecutionHostId(row.hostId) ??
-              (hosts?.length === 1 ? hosts[0] : defaultHostId)
-            return hostId !== undefined && hiddenKeys.has(rowKey(row.repoId, hostId))
-          },
-          isProjectHidden: (repoId) => hostsByRepoId.has(repoId) && !listedRepoIds.has(repoId)
+          isRowHidden: (row) => hiddenKeys.has(rowKey(row.repoId, rowHostId(row))),
+          isProjectHidden: (repoId) => hostsByRepoId.has(repoId) && !listedRepoIds.has(repoId),
+          ...(folderProjectKeys.size > 0
+            ? {
+                isFolderProjectAnchor: (row: HiddenProjectRowRef) =>
+                  folderProjectKeys.has(rowKey(row.repoId, rowHostId(row)))
+              }
+            : {})
         }
   cache.set(repos, { defaultHostId, revision: projectsHiddenRevision, hidden })
   return hidden
 }
 
-/** A row under a folder workspace is listed by that folder, so hiding its own project leaves it there (#43083). */
-export function isListedByFolderWorkspace(
-  identity: string,
-  parentIdentityOf: (identity: string) => string | undefined
-): boolean {
-  let parent = parentIdentityOf(identity)
-  if (parent === undefined) {
-    return false
+/**
+ * Reads whether a row sits below a folder workspace or a shown folder project's row (one of
+ * `folderProjectIdentities`), which lists it even when its own project is hidden (#43083, #64345).
+ * Answers are memoized along each walked chain, so reading every row of one list is O(rows).
+ */
+export function createFolderParentListing(
+  parentIdentityOf: (identity: string) => string | undefined,
+  folderProjectIdentities?: ReadonlySet<string>
+): (identity: string) => boolean {
+  // null marks a row on the chain being walked; meeting one again is a cycle with no folder on it.
+  const listedByIdentity = new Map<string, boolean | null>()
+  const isFolderParent = (identity: string): boolean =>
+    folderProjectIdentities?.has(identity) === true ||
+    parseWorkspaceKey(getWorktreeIdFromHostIdentity(identity))?.type === 'folder'
+  return (identity) => {
+    const known = listedByIdentity.get(identity)
+    if (typeof known === 'boolean') {
+      return known
+    }
+    const chain: string[] = []
+    let listed = false
+    for (let current: string | undefined = identity; current !== undefined;) {
+      chain.push(current)
+      listedByIdentity.set(current, null)
+      const parent = parentIdentityOf(current)
+      if (parent !== undefined && isFolderParent(parent)) {
+        listed = true
+        break
+      }
+      const parentListed = parent === undefined ? undefined : listedByIdentity.get(parent)
+      if (parentListed !== undefined) {
+        listed = parentListed === true
+        break
+      }
+      current = parent
+    }
+    for (const walked of chain) {
+      listedByIdentity.set(walked, listed)
+    }
+    return listed
   }
-  let seen: Set<string> | undefined
-  let firstParent: string | undefined
-  while (parent !== undefined) {
-    if (parseWorkspaceKey(getWorktreeIdFromHostIdentity(parent))?.type === 'folder') {
-      return true
-    }
-    const nextParent = parentIdentityOf(parent)
-    if (nextParent === undefined) {
-      return false
-    }
-    if (firstParent === undefined) {
-      firstParent = parent
-      if (nextParent === firstParent) {
-        return false
-      }
-    } else {
-      if (!seen) {
-        seen = new Set<string>([firstParent])
-      }
-      seen.add(parent)
-      if (seen.has(nextParent)) {
-        return false
-      }
-    }
-    parent = nextParent
-  }
-  return false
 }
 
 /** Drops hidden rows; returns the same array when nothing is hidden so memoized readers stay stable. */

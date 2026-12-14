@@ -14,6 +14,7 @@ describe('isPublicIpAddress', () => {
     // Teredo whose client, with its bits flipped, is 127.0.0.1.
     '2001:0:4136:e378:8000:63bf:80ff:fffe',
     'fe80::1%en0',
+    '2001:2::d',
     'not-an-address'
   ])('%s is not public', (address) => {
     expect(isPublicIpAddress(address)).toBe(false)

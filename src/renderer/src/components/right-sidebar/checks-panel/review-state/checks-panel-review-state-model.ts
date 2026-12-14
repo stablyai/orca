@@ -13,6 +13,7 @@ export type ChecksPanelWorkflowAction =
   | 'push_and_create'
   | 'publish_branch'
   | 'sync_branch'
+  | 'force_push_branch'
   | 'authenticate'
   | null
 
@@ -63,6 +64,7 @@ export type ChecksPanelReviewStateInput = {
   gitStatusPhase: 'loading' | 'ready' | 'error'
   hasUpstream: boolean | undefined
   hasCurrentBranch: boolean
+  requiresForcePushWithLease?: boolean
 }
 
 export const HARD_REFRESH_ERROR_TYPES = new Set<PRRefreshErrorType>([

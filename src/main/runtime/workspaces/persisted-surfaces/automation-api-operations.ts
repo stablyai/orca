@@ -7,6 +7,7 @@ import type {
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import type {
   AutomationRun,
+  AutomationRunStarter,
   ReadonlyAutomationRun
 } from '../../../../shared/automations/history/automation-run'
 import type {
@@ -131,7 +132,6 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       const source = this.automationChangeSelector(id)
       return this.automation.update(id, updates, options).then((automation) => {
         this.publishAutomationDefinitionChange(source, this.automationChangeSelector(automation.id))
-        void this.botItems.automationChanged([id])
         return automation
       })
     })
@@ -145,12 +145,10 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       const sources = new Map(entries.map(({ id }) => [id, this.automationChangeSelector(id)]))
       return this.automation.updateMany(entries).then((results) => {
         const published = new Set<string>()
-        const ids: string[] = []
         for (const result of results) {
           if (!('automation' in result)) {
             continue
           }
-          ids.push(result.id)
           const before = sources.get(result.id) ?? null
           const after = this.automationChangeSelector(result.automation.id)
           for (const selector of automationChangePublications(before, after)) {
@@ -164,7 +162,6 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
             }
           }
         }
-        void this.botItems.automationChanged(ids)
         return results
       })
     })
@@ -178,9 +175,6 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       const selector = this.automationChangeSelector(id)
       return this.automation.delete(id, expectedOwner).then((result) => {
         this.publishAutomationDefinitionChange(selector, selector)
-        if (result.removed) {
-          void this.botItems.automationChanged([id])
-        }
         return result
       })
     })
@@ -188,10 +182,11 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
 
   runAutomationNow(
     id: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: AutomationOwnerPrecondition,
+    startedBy?: AutomationRunStarter
   ): Promise<AutomationRun> {
     return this.automation.withExternalProbePriority(() =>
-      this.automation.runNow(id, expectedOwner)
+      this.automation.runNow(id, expectedOwner, startedBy)
     )
   }
 

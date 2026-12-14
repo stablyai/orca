@@ -1,6 +1,8 @@
-// STA-25461 (regression from #62004): windowless mobileRelay.projectSections must never block on
-// slow paired-server catalog fetches, must avoid steady-state environment registry listings, and must
-// not fan out 4 * N catalog RPCs on every 60 s phone poll while watched servers are quiet.
+// STA-25461 (regression from #62004) & STA-25510 (regression from #62238): windowless
+// mobileRelay.projectSections must never block on slow paired-server catalog fetches, must bound
+// cold watch setup inside the four-worker catalog queue, must avoid steady-state environment
+// registry listings, and must not fan out 4 * N catalog RPCs on every 60 s phone poll while watched
+// servers are quiet.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
@@ -14,10 +16,10 @@ import {
   makeTestRepo
 } from './mobile-relay-server-project-catalogs.test-fixture'
 
-function makeHarness() {
+function makeHarness(serverIds: readonly string[] = ['remote-1', 'remote-2']) {
   let liveWindowId: number | null = null
   let reposChangedCalls = 0
-  const fake = createProjectCatalogTestHosts(['remote-1', 'remote-2'])
+  const fake = createProjectCatalogTestHosts(serverIds)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay catalog surface is exercised.
   const hosts = fake.hosts as unknown as MobileDesktopRelayHosts
   const relayCatalog = new MobileRelayHostCatalog({
@@ -155,6 +157,61 @@ describe('windowless mobileRelay.projectSections performance contract (STA-25461
     expect(harness.fake.watches.get('remote-1')?.closed).toBe(true)
     expect(harness.fake.watches.get('remote-2')?.closed).toBe(true)
     expect(harness.counts()).toEqual({ listCalls: 2, rpcCalls: 20, reposChangedCalls: 2 })
+
+    harness.relayCatalog.disposeProjectCatalogs()
+  })
+
+  it('bounds cold watch setup inside the four-worker catalog queue across many paired servers (STA-25510)', async () => {
+    const serverIds = Array.from({ length: 10 }, (_, i) => `remote-${i + 1}`)
+    const harness = makeHarness(serverIds)
+    const originalWatchChanges = harness.fake.hosts.watchChanges
+    let inFlightWatchOpens = 0
+    let peakConcurrentWatchOpens = 0
+    let totalWatchOpens = 0
+    const watchGates = new Map<string, PromiseWithResolvers<void>>()
+
+    for (const id of serverIds) {
+      harness.fake.serverGates.set(id, Promise.withResolvers<void>())
+      watchGates.set(id, Promise.withResolvers<void>())
+    }
+    harness.fake.hosts.watchChanges = async (host, expected, callbacks) => {
+      totalWatchOpens += 1
+      inFlightWatchOpens += 1
+      peakConcurrentWatchOpens = Math.max(peakConcurrentWatchOpens, inFlightWatchOpens)
+      try {
+        await watchGates.get(host.environmentId)?.promise
+        return await originalWatchChanges(host, expected, callbacks)
+      } finally {
+        inFlightWatchOpens -= 1
+      }
+    }
+
+    // Cold read must not open all 10 watches outside the 4-worker queue.
+    const cold = await harness.readSections()
+    expect(cold.catalog).not.toBeNull()
+    expect(totalWatchOpens).toBe(4)
+    expect(peakConcurrentWatchOpens).toBe(4)
+
+    // Release the first 4 watches and fetches -> next 4 workers start, never exceeding 4 concurrent.
+    for (const id of serverIds.slice(0, 4)) {
+      watchGates.get(id)?.resolve()
+      harness.fake.serverGates.get(id)?.resolve()
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(totalWatchOpens).toBe(8)
+    expect(peakConcurrentWatchOpens).toBe(4)
+
+    // Release remaining servers and confirm all 10 finish with peak watch concurrency still 4.
+    for (const id of serverIds.slice(4)) {
+      watchGates.get(id)?.resolve()
+      harness.fake.serverGates.get(id)?.resolve()
+    }
+    await vi.advanceTimersByTimeAsync(350)
+    expect(totalWatchOpens).toBe(10)
+    expect(peakConcurrentWatchOpens).toBe(4)
+
+    const warmed = await harness.readSections()
+    expect(warmed.catalog?.repos.map((r) => r.id)).toHaveLength(11)
 
     harness.relayCatalog.disposeProjectCatalogs()
   })

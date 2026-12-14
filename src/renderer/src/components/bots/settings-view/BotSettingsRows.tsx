@@ -58,7 +58,7 @@ const WRAP_END = {
     end: '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
   },
   select: {
-    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-2',
+    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-3',
     end: '@max-[440px]/settings-view:min-w-0 @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5 @max-[440px]/settings-view:[&_[data-slot=select-trigger]]:max-w-full'
   }
 }
@@ -84,6 +84,8 @@ type SettingsInsetRowProps = {
 
 const ROW =
   'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 in-data-bot-settings-root:min-h-9 in-data-bot-settings-root:py-1 text-left text-[13px] outline-none'
+// A two-line row keeps the full padding in the compact root, so its text sits as far in as a one-line row's.
+const ROW_WITH_DETAIL = 'in-data-bot-settings-root:py-2'
 
 function RowText({
   icon,
@@ -164,6 +166,7 @@ export function SettingsInsetRow({
         onClick={onOpen}
         className={cn(
           ROW,
+          text.detail ? ROW_WITH_DETAIL : null,
           'transition-colors hover:bg-accent/60 focus-visible:bg-accent/60',
           className
         )}
@@ -179,6 +182,7 @@ export function SettingsInsetRow({
       data-row-icon={text.icon ? '' : undefined}
       className={cn(
         ROW,
+        text.detail ? ROW_WITH_DETAIL : null,
         wrapEnd ? WRAP_END[wrapEnd].row : null,
         onOpen ? 'transition-colors has-[>button:hover]:bg-accent/60' : null,
         className
@@ -190,7 +194,10 @@ export function SettingsInsetRow({
           type="button"
           data-settings-page={page}
           onClick={onOpen}
-          className="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60"
+          className={cn(
+            '-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60',
+            text.detail ? 'in-data-bot-settings-root:-my-2 in-data-bot-settings-root:py-2' : null
+          )}
         >
           <RowText {...text} />
         </button>

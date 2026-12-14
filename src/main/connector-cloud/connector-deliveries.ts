@@ -6,6 +6,7 @@ import {
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
 import {
   connectorThreadNote,
   type ConnectorMessageTiming
@@ -17,6 +18,7 @@ import { UNKNOWN_SHARE_REFUSAL } from '../../shared/connector-share-contract'
 import type { ConnectorMachine } from './connector-machine'
 import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
+import { connectorDeliveryReply } from '../external-conversations/connector-acknowledgement'
 import { deliveryNote } from './connector-delivery-notes'
 import { recordedInTurn } from './connector-delivery-automations'
 
@@ -114,14 +116,6 @@ export function dispatchDelivery(
     ...sentTiming(next, msLeft)
   }))
   const together = laterTexts.length > 0 ? { later: laterTexts } : {}
-  const reply = outboxAccount
-    ? {
-        reply: {
-          account: outboxAccount,
-          ...(later.length > 0 ? { carried: later.map((next) => next.deliveryId) } : {})
-        }
-      }
-    : {}
   const laterAutomations = later.flatMap((next) => next.automations ?? [])
   const { deliveryId } = delivery
   if (msLeft(delivery.expiresAt) < CONNECTOR_CLIENT_LIMITS.minDeadlineLeftMs) {
@@ -220,6 +214,7 @@ export function dispatchDelivery(
     }
   }
   const key = delivery.conversation
+  const reply = connectorDeliveryReply(outboxAccount, delivery, later)
   const prepareAutomations = (request: RequestDelivery) =>
     request.automations?.length || laterAutomations.length
       ? (machine.turnAutomations?.([...(request.automations ?? []), ...laterAutomations]) ?? null)
@@ -228,14 +223,16 @@ export function dispatchDelivery(
   switch (delivery.kind) {
     case 'start': {
       const target = startTarget!
-      const { agent, prompt, asker } = delivery
-      const inTurn = knownRequest ? null : prepareAutomations(delivery)
+      const isItemAskChoice = parseBotItemAskChoice(delivery.choice) !== null
+      const { agent, prompt, asker, choice } = delivery
+      const inTurn = knownRequest || isItemAskChoice ? null : prepareAutomations(delivery)
       const thread = asker ? connectorThreadNote(key.source, asker) : null
       const input = {
         agent,
         target,
         prompt,
         ...(asker ? { asker } : {}),
+        ...(choice ? { choice } : {}),
         ...deliveryNote(delivery, later, inTurn, thread),
         ...sentTiming(delivery, msLeft),
         ...together,
@@ -246,16 +243,18 @@ export function dispatchDelivery(
         key,
         settle(async () => (await seam.start(host, key, deliveryId, input)).initial),
         // An admitted receipt may have committed before the automation history was recorded.
-        () => (knownRequest ? prepareAutomations(delivery) : inTurn)
+        () => (isItemAskChoice ? null : knownRequest ? prepareAutomations(delivery) : inTurn)
       )
       break
     }
     case 'send': {
-      const inTurn = knownRequest ? null : prepareAutomations(delivery)
-      const { text, asker } = delivery
+      const isItemAskChoice = parseBotItemAskChoice(delivery.choice) !== null
+      const inTurn = knownRequest || isItemAskChoice ? null : prepareAutomations(delivery)
+      const { text, asker, choice } = delivery
       const message = {
         text,
         ...(asker ? { asker } : {}),
+        ...(choice ? { choice } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
         ...deliveryNote(delivery, later, inTurn),
         ...sentTiming(delivery, msLeft),
@@ -266,7 +265,7 @@ export function dispatchDelivery(
         seam,
         key,
         settle(() => seam.send(host, key, deliveryId, message)),
-        () => (knownRequest ? prepareAutomations(delivery) : inTurn)
+        () => (isItemAskChoice ? null : knownRequest ? prepareAutomations(delivery) : inTurn)
       )
       break
     }

@@ -8,7 +8,7 @@ import { getWorktreeDragUnitGroups, type WorktreeDragUnitGroup } from '../drag/w
 import { getWorktreeDragIndexes } from '../drag/groups'
 import type { WorktreeSidebarDragRect } from '../drag/worktree-sidebar-drag-autoscroll'
 import {
-  isReorderInsideFolderBounds,
+  isReorderInsideParentBounds,
   type WorktreeReorderDropPoint
 } from '../drag/worktree-lineage-drag-drop'
 
@@ -27,19 +27,38 @@ type DragUnitRowRanges = {
   byGroup: Map<string, Map<string, DragUnitRowRange>>
 }
 
-const dragUnitGroupsCache = new WeakMap<readonly RenderRow[], WorktreeDragUnitGroup[]>()
+const dragUnitGroupsCache = new WeakMap<
+  readonly RenderRow[],
+  Map<string | null, WorktreeDragUnitGroup[]>
+>()
 const dragRangesCache = new WeakMap<
   readonly RenderRow[],
-  WeakMap<LineageRowProjection, DragUnitRowRanges>
+  WeakMap<LineageRowProjection, Map<string | null, DragUnitRowRanges>>
 >()
 
-function getCachedWorktreeDragUnitGroups(rows: readonly RenderRow[]): WorktreeDragUnitGroup[] {
-  let cached = dragUnitGroupsCache.get(rows)
-  if (!cached) {
-    cached = getWorktreeDragUnitGroups(rows)
-    dragUnitGroupsCache.set(rows, cached)
+function getOrCreate<K, V>(
+  cache: { get(key: K): V | undefined; set(key: K, value: V): unknown },
+  key: K,
+  create: () => V
+): V {
+  let value = cache.get(key)
+  if (value === undefined) {
+    value = create()
+    cache.set(key, value)
   }
-  return cached
+  return value
+}
+
+/** Units depend on the dragged card: a nested one reorders among its siblings. */
+function getCachedWorktreeDragUnitGroups(
+  rows: readonly RenderRow[],
+  draggingWorktreeId: string | null
+): WorktreeDragUnitGroup[] {
+  return getOrCreate(
+    getOrCreate(dragUnitGroupsCache, rows, () => new Map()),
+    draggingWorktreeId,
+    () => getWorktreeDragUnitGroups(rows, draggingWorktreeId)
+  )
 }
 
 function computeDragRanges(
@@ -107,19 +126,21 @@ function computeDragRanges(
 function getCachedDragRanges(
   rows: readonly RenderRow[],
   projection: LineageRowProjection,
-  indexes: ReturnType<typeof getWorktreeDragIndexes>
+  indexes: ReturnType<typeof getWorktreeDragIndexes>,
+  draggingWorktreeId: string | null
 ): DragUnitRowRanges {
-  let byProjection = dragRangesCache.get(rows)
-  if (!byProjection) {
-    byProjection = new WeakMap()
-    dragRangesCache.set(rows, byProjection)
-  }
-  let cached = byProjection.get(projection)
-  if (!cached) {
-    cached = computeDragRanges(rows, projection, indexes, getCachedWorktreeDragUnitGroups(rows))
-    byProjection.set(projection, cached)
-  }
-  return cached
+  const byProjection = getOrCreate(dragRangesCache, rows, () => new WeakMap())
+  return getOrCreate(
+    getOrCreate(byProjection, projection, () => new Map()),
+    draggingWorktreeId,
+    () =>
+      computeDragRanges(
+        rows,
+        projection,
+        indexes,
+        getCachedWorktreeDragUnitGroups(rows, draggingWorktreeId)
+      )
+  )
 }
 
 export type WorktreeRowGeometry = ReturnType<typeof useWorktreeRowGeometry>
@@ -132,14 +153,23 @@ export function useWorktreeRowGeometry(args: {
 }) {
   const { rows, projection, virtualization, scrollRef } = args
   const indexes = useMemo(() => getWorktreeDragIndexes(rows), [rows])
-  const getUnits = useCallback(() => getCachedWorktreeDragUnitGroups(rows), [rows])
+  const getUnits = useCallback(
+    (draggingWorktreeId: string | null) =>
+      getCachedWorktreeDragUnitGroups(rows, draggingWorktreeId),
+    [rows]
+  )
   const getRanges = useCallback(
-    () => getCachedDragRanges(rows, projection, indexes),
+    (draggingWorktreeId: string | null) =>
+      getCachedDragRanges(rows, projection, indexes, draggingWorktreeId),
     [indexes, projection, rows]
   )
   const getRects = useCallback(
-    (group: string, retained: readonly string[] = []): WorktreeSidebarDragRect[] => {
-      const ranges = getCachedDragRanges(rows, projection, indexes)
+    (
+      group: string,
+      retained: readonly string[],
+      draggingWorktreeId: string | null
+    ): WorktreeSidebarDragRect[] => {
+      const ranges = getCachedDragRanges(rows, projection, indexes, draggingWorktreeId)
       const selected = new Map<string, DragUnitRowRange>()
       for (const item of virtualization.virtualizer.getVirtualItems()) {
         const range = ranges.byRow.get(item.index)
@@ -184,10 +214,10 @@ export function useWorktreeRowGeometry(args: {
     },
     [indexes, projection, rows, virtualization.virtualizer]
   )
-  const keepsFolderParent = useCallback(
+  const keepsParent = useCallback(
     (identity: string, point: WorktreeReorderDropPoint | undefined, contentRect?: DOMRect) => {
-      if (point?.retainedFolderIdentities) {
-        return point.retainedFolderIdentities.has(identity)
+      if (point?.retainedParentIdentities) {
+        return point.retainedParentIdentities.has(identity)
       }
       const rect =
         contentRect ??
@@ -196,8 +226,10 @@ export function useWorktreeRowGeometry(args: {
         return false
       }
       const measurements = virtualization.virtualizer.measurementsCache
+      // A workspace parent's card bounds its children like a folder workspace's does.
       return (projection.occurrencesByIdentity.get(identity) ?? []).some((index) => {
-        if (rows[index]?.type !== 'folder-workspace') {
+        const type = rows[index]?.type
+        if (type !== 'folder-workspace' && type !== 'item') {
           return false
         }
         const frame = projection.frames[index]
@@ -217,7 +249,7 @@ export function useWorktreeRowGeometry(args: {
           parent = ancestor.parent
         }
         const bottom = rect.top + last.end - projection.frames[frame.end].after - trailing
-        return isReorderInsideFolderBounds(point, {
+        return isReorderInsideParentBounds(point, {
           left: rect.left + frame.left + 4,
           right: rect.right - frame.right,
           top,
@@ -227,27 +259,27 @@ export function useWorktreeRowGeometry(args: {
     },
     [projection, rows, scrollRef, virtualization.virtualizer]
   )
-  const captureFolderRetention = useCallback(
-    (point: WorktreeReorderDropPoint | undefined, folderIdentities: ReadonlySet<string>) => {
+  const captureParentRetention = useCallback(
+    (point: WorktreeReorderDropPoint | undefined, parentIdentities: ReadonlySet<string>) => {
       if (!point) {
         return point
       }
-      const retainedFolderIdentities = new Set<string>()
-      if (folderIdentities.size > 0) {
+      const retainedParentIdentities = new Set<string>()
+      if (parentIdentities.size > 0) {
         const rect = scrollRef.current
           ?.querySelector('[data-worktree-sidebar-content]')
           ?.getBoundingClientRect()
         if (rect) {
-          for (const identity of folderIdentities) {
-            if (keepsFolderParent(identity, point, rect)) {
-              retainedFolderIdentities.add(identity)
+          for (const identity of parentIdentities) {
+            if (keepsParent(identity, point, rect)) {
+              retainedParentIdentities.add(identity)
             }
           }
         }
       }
-      return { ...point, retainedFolderIdentities }
+      return { ...point, retainedParentIdentities }
     },
-    [keepsFolderParent, scrollRef]
+    [keepsParent, scrollRef]
   )
-  return { getUnits, getRanges, indexes, getRects, keepsFolderParent, captureFolderRetention }
+  return { getUnits, getRanges, indexes, getRects, keepsParent, captureParentRetention }
 }

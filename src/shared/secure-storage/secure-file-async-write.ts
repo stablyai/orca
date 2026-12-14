@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { renameSync } from 'node:fs'
-import { chmod, mkdir, open, rm } from 'node:fs/promises'
+import { chmod, mkdir, open, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeSecureFile } from './secure-file'
 
@@ -22,6 +22,26 @@ export async function writeSecureFileAsync(
   if (process.platform === 'win32') {
     return writeSecureFile(targetPath, contents, options)
   }
+  return writeStagedFile(targetPath, contents, options, renameSync)
+}
+
+/** POSIX only. Unconditional publication can also move the rename off the main thread. */
+export async function writeDurableSecureJsonFile(
+  targetPath: string,
+  value: unknown
+): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return false
+  }
+  return writeStagedFile(targetPath, JSON.stringify(value, null, 2), { durable: true }, rename)
+}
+
+async function writeStagedFile(
+  targetPath: string,
+  contents: string,
+  options: SecureWriteAsyncOptions,
+  publish: (from: string, to: string) => void | Promise<void>
+): Promise<boolean> {
   const dir = dirname(targetPath)
   await mkdir(dir, { recursive: true, mode: 0o700 })
   await chmod(dir, 0o700)
@@ -42,8 +62,11 @@ export async function writeSecureFileAsync(
       await rm(tmpFile, { force: true })
       return false
     }
-    // Sync so the check above and the publish share a turn: a sign-out's clear cannot land between them.
-    renameSync(tmpFile, targetPath)
+    // Guarded writes publish synchronously so sign-out cannot land between check and rename.
+    const pending = publish(tmpFile, targetPath)
+    if (pending) {
+      await pending
+    }
   } catch (error) {
     await rm(tmpFile, { force: true })
     throw error

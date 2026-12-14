@@ -29,6 +29,7 @@ export type { RustPtySpawnOptions }
 export class RustPtyHostClient {
   readonly endpoint: RustPtyHostEndpoint | null
   readonly isDetachedHost: boolean
+  hostPid: number | null = null
   initialSessions: readonly DetachedRustPtySessionSummary[] = []
   initialExitedSessions: readonly DetachedRustPtyExitedSummary[] = []
 
@@ -127,6 +128,7 @@ export class RustPtyHostClient {
       if (!hello) {
         throw new Error('Invalid hello response from detached orca-terminal-host')
       }
+      client.hostPid = hello.pid > 0 ? hello.pid : null
       client.nextPtyId = Math.max(1, hello.nextPtyId)
       client.initialSessions = hello.sessions
       client.initialExitedSessions = hello.exitedSessions
@@ -157,12 +159,20 @@ export class RustPtyHostClient {
   }
 
   async abortHandover(timeoutMs = 5_000): Promise<void> {
-    this.handoverPrepared = false
     await this.rpc.call({ op: 'abortHandover' }, timeoutMs)
+    this.handoverPrepared = false
   }
 
   async resumeStream(timeoutMs = 5_000): Promise<void> {
     await this.rpc.call({ op: 'resumeStream' }, timeoutMs)
+  }
+
+  async getReplayBuffer(ptyId: number, timeoutMs = 5_000): Promise<Buffer> {
+    const payload = await this.rpc.call({ op: 'getReplayBuffer', ptyId }, timeoutMs)
+    if (!isRecord(payload) || typeof payload.dataBase64 !== 'string') {
+      throw new Error('Invalid getReplayBuffer response from orca-terminal-host')
+    }
+    return Buffer.from(payload.dataBase64, 'base64')
   }
 
   adoptPty(params: {

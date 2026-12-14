@@ -13,13 +13,14 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
+import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
   private readonly running = new Map<string, NativeChatBackgroundTaskBlock>()
-  /** Tasks pinned from receipts without completion notices: taskId -> last turn confirming it. */
-  private readonly wakePinned = new Map<string, string | undefined>()
+  /** Tasks pinned from receipts without completion notices: taskId -> last confirming turn and bounded hold. */
+  private readonly wakePinned = new Map<string, { turn: string | undefined; holdUntil: number }>()
   private readonly settled = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
     maxEntries: 128,
     maxBytes: 1024 * 1024,
@@ -46,8 +47,39 @@ export class AcpBackgroundTaskTimeline {
   /** Wake-pinned tasks not confirmed still running during `turn`. */
   wakePinnedUnconfirmed(turn: string): string[] {
     return [...this.wakePinned.entries()]
-      .filter(([id, confirmedTurn]) => this.running.has(id) && confirmedTurn !== turn)
+      .filter(([id, entry]) => this.running.has(id) && entry.turn !== turn)
       .map(([id]) => id)
+  }
+
+  /** Renew bounded holds while the chat itself stays active so quiet time counts from last turn. */
+  touchWakePinned(at: number): void {
+    const next = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+    for (const [id, entry] of this.wakePinned) {
+      if (this.running.has(id) && next > entry.holdUntil) {
+        entry.holdUntil = next
+      }
+    }
+    this.tools.backgrounded.touchRunningHolds(at)
+  }
+
+  /** Settle wake-pinned tasks whose bounded hold elapsed without poll or reactive wake. */
+  expireWakePinned(at: number, thread: string): ProviderTimelineEvent[] {
+    if (this.wakePinned.size === 0) {
+      return []
+    }
+    const expired: AcpBackgroundTaskUpdate[] = []
+    for (const [taskId, entry] of this.wakePinned) {
+      if (this.running.has(taskId) && at >= entry.holdUntil) {
+        expired.push({ taskId, state: 'unverifiable', settledAt: at })
+      }
+    }
+    if (expired.length === 0) {
+      return []
+    }
+    for (const settled of expired) {
+      this.tools.backgrounded.settleExternal(settled)
+    }
+    return this.translate(expired, { thread }, at)
   }
 
   clear(): void {
@@ -76,16 +108,20 @@ export class AcpBackgroundTaskTimeline {
   restate(
     block: NativeChatBackgroundTaskBlock,
     thread: string,
-    wakePinned = false
+    wakePinned = false,
+    at = Date.now()
   ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId) || isSettledBackgroundTaskState(block.state)) {
       return null
     }
     this.running.set(block.taskId, block)
     if (wakePinned) {
-      this.wakePinned.set(block.taskId, undefined)
+      this.wakePinned.set(block.taskId, {
+        turn: undefined,
+        holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+      })
     }
-    this.tools.backgrounded.restate(block, wakePinned)
+    this.tools.backgrounded.restate(block, wakePinned, at)
     return this.event(block, { thread })
   }
 
@@ -115,12 +151,13 @@ export class AcpBackgroundTaskTimeline {
             return target !== backgrounded.taskId && this.hasTask(target)
           })
         : []
-    return this.translate([backgrounded, ...extra], join)
+    return this.translate([backgrounded, ...extra], join, at)
   }
 
   translate(
     updates: AcpBackgroundTaskUpdate[],
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    at = Date.now()
   ): ProviderTimelineEvent[] {
     return updates.flatMap((update) => {
       const { fallbackLabel, fallbackKind, knownOnly, wakePinned, ...fields } = update
@@ -164,7 +201,10 @@ export class AcpBackgroundTaskTimeline {
       } else {
         this.settled.delete(block.taskId)
         if (wakePinned) {
-          this.wakePinned.set(block.taskId, join.turn)
+          this.wakePinned.set(block.taskId, {
+            turn: join.turn,
+            holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+          })
         }
         this.running.set(block.taskId, block)
       }

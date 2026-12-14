@@ -50,6 +50,12 @@ export function wslMappedDriveLastKnownWslShare(letter: string): string | null {
   return isWslShare(share) ? share : null
 }
 
+/** Drive letters subject to WSL mapping checks; the system drive is always local. */
+export function wslMappedDriveLetterForCheck(path: string): string | null {
+  const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]?.toUpperCase() ?? null
+  return letter === 'C' ? null : letter
+}
+
 /** Whether the letter's last answer, of any age or date, maps into WSL. */
 export function isWslMappedDriveLastKnownInWsl(letter: string): boolean {
   return wslMappedDriveLastKnownWslShare(letter) !== null

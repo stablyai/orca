@@ -10,6 +10,8 @@ export type AgentJournalConnectorDelivery = {
   conversation: { source: string; externalId: string }
   deliveryId: string
   carried?: string[]
+  /** The human Slack requests among this delivery and its carried deliveries. */
+  directedSlack?: { deliveryId: string; messageRef?: string }[]
 }
 
 /** A returned queued message a connector message carries, as Retry addresses it. */

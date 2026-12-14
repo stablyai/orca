@@ -2,6 +2,9 @@ import { agentPickerModels } from './agent-launch-picker-catalog'
 import { resolveAgentChoiceLayers } from '../choices/agent-choice-layers'
 import {
   interleaveAgentPickerMatches,
+  listedSearchedAgentModels,
+  orderNamedAgentPickerSlice,
+  orderSearchedAgentPickerSetups,
   shareAgentPickerMatches
 } from './agent-launch-picker-search-share'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -248,7 +251,12 @@ export function searchAgentPickerSetups(
 ): AgentPickerSetup[] {
   const words = tokens(query)
   // Why sequential: the launch menu lists agents default first, so their order decides equal scores.
-  return words.length ? rankAgentPickerSetups(entries, words, limit).map(({ setup }) => setup) : []
+  return words.length
+    ? orderSearchedAgentPickerSetups(
+        rankAgentPickerSetups(entries, words, limit).map(({ setup }) => setup),
+        query
+      )
+    : []
 }
 
 /** The most rows one search shows: past a few screens, a longer query finds a model faster than scrolling. */
@@ -271,18 +279,10 @@ export function searchAgentPickerModels(
   }
   const lists = filterAgentPickerEntries(entries, query)
     .filter((entry) => entry.surfaces.length)
-    .map((entry) => {
-      const models: AgentPickerModel[] = []
-      for (const model of pickerModels(entry)) {
-        if (models.length >= limit) {
-          break
-        }
-        if (!model.hidden) {
-          models.push(model)
-        }
-      }
-      return { entry, models }
-    })
+    .map((entry) => ({
+      entry,
+      models: listedSearchedAgentModels(pickerModels(entry), limit)
+    }))
   const key = (agent: string, model: string) => `${agent}\u0000${model}`
   const namedAgents = new Set(lists.map(({ entry }) => entry.agent))
   // Other agents' matches, and named agents' matches their lists may not reach, ranked apart so one
@@ -313,9 +313,7 @@ export function searchAgentPickerModels(
       })
     }
     return lists.flatMap(({ entry, models }, i) =>
-      models
-        .slice(0, taken[i])
-        .map((model) => ({ entry, model, choices: { model: model.id }, label: model.label }))
+      orderNamedAgentPickerSlice(entry, models, taken[i], query)
     )
   }
   // A plain match the shown rows already list would repeat it. The rest rank by strength across
@@ -333,10 +331,12 @@ export function searchAgentPickerModels(
     unlisted(allocate(limit - Math.min(MATCH_ROWS, others.length))).length
   )
   const named = allocate(limit - reserve)
+  const rest = unlisted(named).slice(0, limit - named.length)
   return [
     ...named,
-    ...unlisted(named)
-      .slice(0, limit - named.length)
-      .map(({ setup }) => setup)
+    ...orderSearchedAgentPickerSetups(
+      rest.map(({ setup }) => setup),
+      query
+    )
   ]
 }

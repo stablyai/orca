@@ -50,6 +50,10 @@ const EFFORT_OPTION_WITH_EMPTY_DEFAULT = {
 }
 
 describe('DSH_ACP_DIALECT', () => {
+  it('advertises form elicitation so DSH offers its question tool', () => {
+    expect(DSH_ACP_DIALECT.clientCapabilities?.elicitation?.form).toBeDefined()
+  })
+
   it('reversibly maps empty wire reasoning_effort to a nonempty Orca choice and disambiguates duplicate grouped models', () => {
     const options = new AcpStructuredOptions(DSH_ACP_DIALECT)
     options.adoptSession(
@@ -227,5 +231,23 @@ describe('DSH_ACP_DIALECT', () => {
 
     const lost = new AcpAgentError(-32602, 'Invalid params: unknown session: s1')
     expect(DSH_ACP_DIALECT.sessionLost?.(lost, 's1')).toBe(true)
+  })
+
+  it('names the MCP server only when it is why the start was rejected', () => {
+    const failedMcp = new AcpAgentError(-32603, 'Internal error', {
+      details: 'mcp-client(feishu-docs): initial connection or tool synchronization failed'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(failedMcp)).toBe('feishu-docs')
+    const noKey = new AcpAgentError(-32603, 'Internal error: no API key for provider route')
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(noKey)).toBeUndefined()
+    const unnamed = new AcpAgentError(-32603, 'Internal error', {
+      details: 'mcp-client(): initial connection or tool synchronization failed'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(unnamed)).toBeUndefined()
+    const restartHost = new AcpAgentError(-32603, 'Internal error', {
+      details:
+        'mcp-client(feishu-docs): previous connection cleanup is incomplete; restart the Host'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(restartHost)).toBeUndefined()
   })
 })
