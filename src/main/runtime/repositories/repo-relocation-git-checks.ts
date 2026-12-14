@@ -1,12 +1,10 @@
+import { join } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
-import { join, resolve, relative } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
-import { rebaseIfInside } from '../../persistence/tracking-repos/repo-relocation-session-paths'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { readWorktreeLinks } from '../../git/worktrees/removal/worktree-prune-guard'
 import { probeGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
@@ -46,6 +44,16 @@ async function readRootCommits(repoPath: string): Promise<Set<string> | null> {
   }
 }
 
+async function readHead(cwd: string): Promise<string | undefined> {
+  try {
+    return (
+      await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd, timeout: 5000 })
+    ).stdout.trim()
+  } catch {
+    return undefined
+  }
+}
+
 export async function assertSameGitRepository(
   repo: Repo,
   newPath: string,
@@ -71,8 +79,13 @@ export async function assertSameGitRepository(
         )
       }
     }
+    // Git otherwise walks up to an unrelated parent checkout after a move.
+    const hasOldCheckout = await stat(join(repo.path, '.git')).then(
+      () => true,
+      () => false
+    )
     const [oldRoots, newRoots] = await Promise.all([
-      readRootCommits(repo.path),
+      hasOldCheckout ? readRootCommits(repo.path) : null,
       readRootCommits(newPath)
     ])
     if (oldRoots && newRoots) {
@@ -80,6 +93,19 @@ export async function assertSameGitRepository(
       if (!sharesRoot) {
         throw new Error(
           'Target repository does not share a root commit with the current project. Pass --force to relocate anyway.'
+        )
+      }
+    } else if (
+      !(expectedRemote && probe?.status === 'resolved') &&
+      !(await isSameOrSymlinkRoot(repo.path, newPath))
+    ) {
+      const [oldHead, newHead] = await Promise.all([
+        hasOldCheckout ? readHead(repo.path) : undefined,
+        readHead(newPath)
+      ])
+      if (!oldHead || oldHead !== newHead) {
+        throw new Error(
+          'Cannot verify repository identity. Check the target repository and pass --force to relocate anyway.'
         )
       }
     }
@@ -97,11 +123,15 @@ export function collectRelocatedWorktreeIds(
   store: RuntimeStore,
   repo: Repo,
   oldPath: string,
-  newPath: string
+  newPath: string,
+  moved: ReadonlyMap<string, string>
 ): Map<string, string> {
   const worktreeIds = new Map<string, string>()
   worktreeIds.set(composeWorktreeId(repo.id, oldPath), composeWorktreeId(repo.id, newPath))
 
+  for (const [from, to] of moved) {
+    worktreeIds.set(composeWorktreeId(repo.id, from), composeWorktreeId(repo.id, to))
+  }
   for (const worktreeId of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (!parsed || parsed.repoId !== repo.id) {
@@ -111,59 +141,10 @@ export function collectRelocatedWorktreeIds(
       worktreeIds.set(worktreeId, composeWorktreeId(repo.id, newPath))
       continue
     }
-    const rebased = rebaseIfInside(parsed.worktreePath, oldPath, newPath)
-    if (rebased !== parsed.worktreePath) {
+    const rebased = moved.get(parsed.worktreePath)
+    if (rebased) {
       worktreeIds.set(worktreeId, composeWorktreeId(repo.id, rebased))
     }
   }
   return worktreeIds
-}
-
-export async function repairLinkedWorktrees(
-  store: RuntimeStore,
-  repo: Repo,
-  oldMainPath: string,
-  newMainPath: string
-): Promise<void> {
-  const candidatePaths: string[] = []
-  const addCandidate = async (dir: string): Promise<void> => {
-    if (
-      runtimePathsEqual(dir, newMainPath) ||
-      candidatePaths.some((existing) => runtimePathsEqual(existing, dir)) ||
-      !(await stat(dir).then(
-        (entry) => entry.isDirectory(),
-        () => false
-      ))
-    ) {
-      return
-    }
-    candidatePaths.push(dir)
-  }
-
-  for (const worktreeId of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
-    const parsed = splitWorktreeIdForFilesystem(worktreeId)
-    if (parsed && parsed.repoId === repo.id) {
-      await addCandidate(parsed.worktreePath)
-    }
-  }
-
-  for (const { entry, link } of await readWorktreeLinks(join(newMainPath, '.git', 'worktrees'))) {
-    const originalEntry = resolve(oldMainPath, relative(newMainPath, entry))
-    const wtDir = resolve(originalEntry, link).replace(/[\\/]\.git$/, '')
-    if (wtDir) {
-      await addCandidate(rebaseIfInside(wtDir, oldMainPath, newMainPath))
-    }
-  }
-
-  if (candidatePaths.length === 0) {
-    return
-  }
-  try {
-    await gitExecFileAsync(['worktree', 'repair', '--', ...candidatePaths], {
-      cwd: newMainPath,
-      timeout: 10_000
-    })
-  } catch (error) {
-    console.warn('[runtime] git worktree repair after repo relocate failed:', error)
-  }
 }

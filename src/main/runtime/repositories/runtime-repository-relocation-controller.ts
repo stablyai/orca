@@ -1,3 +1,4 @@
+import { repairLinkedWorktrees } from './repo-relocation-worktrees'
 import { isAbsolute } from 'node:path'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -19,8 +20,7 @@ import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-sel
 import {
   assertSameGitRepository,
   collectRelocatedWorktreeIds,
-  isSameOrSymlinkRoot,
-  repairLinkedWorktrees
+  isSameOrSymlinkRoot
 } from './repo-relocation-git-checks'
 import {
   withProjectProcessesStopped,
@@ -51,9 +51,10 @@ class IncompleteRepoRelocation extends Error {
   readonly code = 'repo_relocation_incomplete'
   readonly data: { repoId: string; path: string; pending: string[] }
 
-  constructor(repo: Repo, pending: string[]) {
+  constructor(repo: Repo, progress: { chats: boolean; histories: boolean }, detail = '') {
+    const pending = (['chats', 'histories'] as const).filter((phase) => progress[phase])
     super(
-      `Project path updated to ${repo.path}, but migration of ${pending.join(' and ')} is incomplete. Retry repo set --repo id:${repo.id} --path with the same destination.`
+      `Project path updated to ${repo.path}, but migration of ${pending.join(' and ')} is incomplete.${detail} Retry repo set --repo id:${repo.id} --path with the same destination.`
     )
     this.data = { repoId: repo.id, path: repo.path, pending }
   }
@@ -120,6 +121,7 @@ export class RuntimeRepositoryRelocationController {
         repo,
         newPath,
         newPathInput,
+        gitInfo.commonDir,
         options?.force === true
       )
     } finally {
@@ -132,6 +134,7 @@ export class RuntimeRepositoryRelocationController {
     repo: Repo,
     newPath: string,
     newPathInput: string,
+    commonDir: string,
     force: boolean
   ): Promise<Repo> {
     if (
@@ -150,10 +153,7 @@ export class RuntimeRepositoryRelocationController {
       return repo
     }
     if (pending) {
-      throw new IncompleteRepoRelocation(repo, [
-        ...(pending.chats ? ['chats'] : []),
-        ...(pending.histories ? ['histories'] : [])
-      ])
+      throw new IncompleteRepoRelocation(repo, pending)
     }
 
     const sameHostRepos = store
@@ -178,7 +178,8 @@ export class RuntimeRepositoryRelocationController {
 
     await this.deps.assertAgentSessionStoreWritable()
     const oldPath = repo.path
-    const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
+    const moved = await repairLinkedWorktrees(oldPath, newPath, commonDir)
+    const initialWorktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath, moved)
     const relocateRepoPath = store.relocateRepoPath.bind(store)
     const { relocated, worktreeIds } = await withProjectProcessesStopped(
       this.deps,
@@ -188,7 +189,7 @@ export class RuntimeRepositoryRelocationController {
         assertWslMoveRepoWritable(store, repo)
         assertNoProjectWorktreeCreate(repo)
 
-        const worktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath)
+        const worktreeIds = collectRelocatedWorktreeIds(store, repo, oldPath, newPath, moved)
         for (const id of worktreeIds.keys()) {
           if (!initialWorktreeIds.has(id)) {
             throw new Error('Worktrees changed during relocation. Retry to stop the new worktrees.')
@@ -216,7 +217,6 @@ export class RuntimeRepositoryRelocationController {
     try {
       await this.finishRelocation(store, relocated.repo)
     } finally {
-      await repairLinkedWorktrees(store, relocated.repo, oldPath, newPath)
       this.refresh(repo.id, worktreeIds)
     }
     return relocated.repo
@@ -228,41 +228,54 @@ export class RuntimeRepositoryRelocationController {
       throw new Error('Missing repository relocation recovery record')
     }
     await store.flushPendingOrThrowAsync?.()
-    let { chats, histories, remainingHistoryPairs } = pending
-    if (chats) {
+    const progress = { ...pending }
+    const save = store.saveRepoRelocationProgress.bind(store)
+    const checkpoint = async (): Promise<void> => {
+      save(repo, { ...progress })
+      await store.flushPendingOrThrowAsync?.()
+    }
+    let detail = ''
+    for (const phase of ['chats', 'histories'] as const) {
+      if (!progress[phase]) {
+        continue
+      }
+      const remaining = phase === 'chats' ? 'remainingChatPairs' : 'remainingHistoryPairs'
       try {
-        if (retry) {
+        if (phase === 'chats' && retry) {
           await this.deps.assertAgentSessionStoreWritable()
         }
-        chats = (await this.deps.rekeyMigratedWorkspaceSessions(pending.pairs)).incomplete
-      } catch (error) {
-        console.warn('[runtime] failed to rekey chat journal during repo relocate', error)
-      }
-    }
-    if (histories) {
-      try {
-        const batches = worktreeMoveBatches(remainingHistoryPairs ?? pending.pairs)
+        const batches = worktreeMoveBatches(progress[remaining] ?? progress.pairs)
         for (const [index, batch] of batches.entries()) {
-          await relocateRepoHistories(new Map(batch), this.deps.getOrchestrationDbPath?.())
-          if (index + 1 < batches.length) {
-            // Persist progress before the next batch reuses a vacated source directory.
-            remainingHistoryPairs = batches.slice(index + 1).flat()
-            store.saveRepoRelocationProgress(repo, { ...pending, chats, remainingHistoryPairs })
-            await store.flushPendingOrThrowAsync?.()
+          if (phase === 'chats') {
+            if ((await this.deps.rekeyMigratedWorkspaceSessions(batch)).incomplete) {
+              break
+            }
+          } else {
+            await relocateRepoHistories(new Map(batch), this.deps.getOrchestrationDbPath?.())
+          }
+          if (index + 1 === batches.length) {
+            progress[phase] = false
+            delete progress[remaining]
+          } else {
+            // Persist B → C before A → B so a replay cannot move A's data to C.
+            progress[remaining] = batches.slice(index + 1).flat()
+            await checkpoint()
           }
         }
-        histories = false
       } catch (error) {
-        console.warn('[runtime] failed to move repository histories', error)
+        if (
+          phase === 'histories' &&
+          error instanceof Error &&
+          error.message.startsWith('Shell history collision')
+        ) {
+          detail = ` ${error.message}`
+        }
+        console.warn(`[runtime] failed to move repository ${phase}`, error)
       }
     }
-    store.saveRepoRelocationProgress(repo, { ...pending, chats, histories, remainingHistoryPairs })
-    await store.flushPendingOrThrowAsync?.()
-    if (chats || histories) {
-      throw new IncompleteRepoRelocation(repo, [
-        ...(chats ? ['chats'] : []),
-        ...(histories ? ['histories'] : [])
-      ])
+    await checkpoint()
+    if (progress.chats || progress.histories) {
+      throw new IncompleteRepoRelocation(repo, progress, detail)
     }
   }
 

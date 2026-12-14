@@ -128,32 +128,70 @@ async function setupRuntime(sandboxDir: string) {
   const dispatcher = new RpcDispatcher({ runtime, methods: [...REPO_METHODS] })
   const call = (method: string, params: RpcRequest['params']) =>
     dispatcher.dispatch({ id: 'req-1', authToken: 'test', method, params })
-  return { runtime, dataFile, journalDir, store, recordStore, journalDatabase, call }
+  async function seedChat(index: number, workspaceId: string, launchDirectory: string) {
+    const sessionId = `session-chat-${index}`
+    const now = Date.UTC(2026, 0, 1)
+    await recordStore.reserveOwner({
+      sessionId,
+      provider: 'claude',
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId,
+        workspaceKind: 'git-worktree'
+      },
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(sandbox, 'claude-home') },
+      spawnToken: `spawn-${index}`,
+      claimKeyId: `key-${index}`,
+      handoffOperationId: null,
+      probe: { outcome: 'indeterminate', reason: 'no answer' },
+      expectedFence: null,
+      now,
+      operation: {
+        callerKey: 'test',
+        operationId: `${now}-0000000000000000000000000000000${index}`,
+        fingerprint: `fp-${index}`
+      }
+    })
+    await recordStore.pinLaunchDirectory(sessionId, launchDirectory)
+    await journalDatabase.openSession({
+      sessionId,
+      workspaceId,
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    })
+  }
+  return { runtime, dataFile, journalDir, store, recordStore, seedChat, call }
 }
 
 describe('repo.relocate', () => {
   it('relocates a moved Git repo across stores, histories, journal, and linked worktrees', async () => {
     const oldRepoPath = join(sandbox, 'old-parent', 'my-app')
     const newRepoPath = join(sandbox, 'new-parent', 'nested', 'my-app')
-    const linkedWt = join(sandbox, 'linked-wt')
+    const linkedWt = join(oldRepoPath, 'linked-wt')
     await initGitRepo(oldRepoPath, 'initial', 'https://github.com/acme/my-app.git')
     await mkdir(join(oldRepoPath, 'packages'), { recursive: true })
     await mkdir(join(oldRepoPath, 'docs'), { recursive: true })
     await writeFile(join(oldRepoPath, 'docs', 'guide.md'), '# Guide\n')
     await gitExecFileAsync(['worktree', 'add', '-b', 'feat-wt', linkedWt], { cwd: oldRepoPath })
 
-    const { dataFile, journalDir, store, recordStore, journalDatabase, call } =
-      await setupRuntime(sandbox)
+    const { dataFile, journalDir, store, recordStore, seedChat, call } = await setupRuntime(sandbox)
 
     expect(await call('repo.add', { path: oldRepoPath, kind: 'git' })).toMatchObject({ ok: true })
     const [repo] = store.getRepos()
+    const stayed = composeWorktreeId(repo.id, linkedWt)
+    store.setWorktreeMeta(hostWorktreeTarget({ id: stayed, hostId: 'local' }), {
+      displayName: 'Stayed',
+      instanceId: 'stayed'
+    })
     const oldWorktreeId = composeWorktreeId(repo.id, oldRepoPath)
     const newWorktreeId = composeWorktreeId(repo.id, newRepoPath)
 
     store.updateRepo(repo, {
       worktreeBasePath: join(oldRepoPath, '.worktrees'),
       externalWorktreeInboxBaselinePaths: [join(oldRepoPath, 'ext-base')],
-      importedExternalWorktreePaths: [join(oldRepoPath, 'ext-imp')],
+      importedExternalWorktreePaths: [linkedWt],
       customWorktreeVisibilitySources: [{ id: 'src-1', rootPath: join(oldRepoPath, 'vis-src') }]
     })
 
@@ -312,36 +350,7 @@ describe('repo.relocate', () => {
       enabled: true
     })
 
-    await recordStore.reserveOwner({
-      sessionId: 'session-chat-1',
-      provider: 'claude',
-      location: {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId: oldWorktreeId,
-        workspaceKind: 'git-worktree'
-      },
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(sandbox, 'claude-home') },
-      spawnToken: 'spawn-1',
-      claimKeyId: 'key-1',
-      handoffOperationId: null,
-      probe: { outcome: 'indeterminate', reason: 'no answer' },
-      expectedFence: null,
-      now,
-      operation: {
-        callerKey: 'test',
-        operationId: `${now}-00000000000000000000000000000001`,
-        fingerprint: 'fp-1'
-      }
-    })
-    await recordStore.pinLaunchDirectory('session-chat-1', join(oldRepoPath, 'packages'))
-    await journalDatabase.openSession({
-      sessionId: 'session-chat-1',
-      workspaceId: oldWorktreeId,
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: null
-    })
+    await seedChat(1, oldWorktreeId, join(oldRepoPath, 'packages'))
 
     const oldDaemonDir = join(getDaemonHistoryDir(), getHistorySessionDirName(oldPtyId))
     const newDaemonDir = join(getDaemonHistoryDir(), getHistorySessionDirName(newPtyId))
@@ -357,14 +366,22 @@ describe('repo.relocate', () => {
     await writeFile(join(admin, 'gitdir'), `${relative(admin, join(linkedWt, '.git'))}\n`)
     await mkdir(join(sandbox, 'new-parent', 'nested'), { recursive: true })
     await rename(oldRepoPath, newRepoPath)
+    await mkdir(oldRepoPath)
+    await rename(join(newRepoPath, 'linked-wt'), linkedWt)
+    const backlink = join(linkedWt, '.git')
+    const originalLink = readFileSync(backlink, 'utf8')
+    await writeFile(backlink, `gitdir: ${join(sandbox, 'foreign')}\n`)
+    const move = () => call('repo.relocate', { repo: `id:${repo.id}`, path: newRepoPath })
+    const rejected = await move()
+    expect(rejected).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('backlink') }
+    })
+    expect(store.getRepos()[0].path).toBe(oldRepoPath)
+    expect(readFileSync(backlink, 'utf8')).toContain('foreign')
+    await writeFile(backlink, originalLink)
 
-    expect(await call('repo.relocate', { repo: `id:${repo.id}`, path: newRepoPath })).toMatchObject(
-      {
-        ok: true,
-        result: { repo: { id: repo.id, path: newRepoPath } }
-      }
-    )
-
+    expect(await move()).toMatchObject({ ok: true })
     await store.flushOrThrow()
     const persisted = readPersistedState(dataFile)
     const persistedRepo = persisted.repos.find((entry) => entry.id === repo.id)
@@ -372,10 +389,11 @@ describe('repo.relocate', () => {
       id: repo.id,
       path: newRepoPath,
       worktreeBasePath: join(newRepoPath, '.worktrees'),
-      externalWorktreeInboxBaselinePaths: [join(newRepoPath, 'ext-base')],
-      importedExternalWorktreePaths: [join(newRepoPath, 'ext-imp')],
+      externalWorktreeInboxBaselinePaths: [join(oldRepoPath, 'ext-base')],
+      importedExternalWorktreePaths: [linkedWt],
       customWorktreeVisibilitySources: [{ id: 'src-1', rootPath: join(newRepoPath, 'vis-src') }]
     })
+    expect(persisted.worktreeMeta[stayed]?.displayName).toBe('Stayed')
     expect(persisted.worktreeMeta[oldWorktreeId]).toBeUndefined()
     expect(persisted.worktreeMeta[newWorktreeId]).toMatchObject({
       displayName: 'Main Workspace',
@@ -447,11 +465,77 @@ describe('repo.relocate', () => {
     )
   })
 
+  it('keeps parent and nested chats separate after interruption following the journal write', async () => {
+    const source = join(sandbox, 'repo')
+    const destination = join(source, 'moved')
+    const nested = join(destination, 'moved')
+    await initGitRepo(source, 'init', 'https://github.com/acme/demo.git')
+    await gitExecFileAsync(['worktree', 'add', '-b', 'nested', destination], { cwd: source })
+    const { store, recordStore, dataFile, journalDir, seedChat, call } = await setupRuntime(sandbox)
+    await call('repo.add', { path: source, kind: 'git' })
+    const [repo] = store.getRepos()
+    const id = (path: string) => composeWorktreeId(repo.id, path)
+    store.setWorktreeMeta(hostWorktreeTarget({ id: id(destination), hostId: 'local' }), {
+      displayName: 'Nested',
+      instanceId: 'nested'
+    })
+    await seedChat(1, id(source), join(source, 'src'))
+    await seedChat(2, id(destination), join(destination, 'docs'))
+    const temp = join(sandbox, 'temp')
+    await rename(source, temp)
+    await mkdir(source)
+    await rename(temp, destination)
+    const move = () => call('repo.relocate', { repo: `id:${repo.id}`, path: destination })
+    let persistedAtInterruption: unknown
+    const rekey = recordStore.rekeyWorkspaceLocations.bind(recordStore)
+    const interrupted = vi
+      .spyOn(recordStore, 'rekeyWorkspaceLocations')
+      .mockImplementation(async (entries) => {
+        const updated = await rekey(entries)
+        if (updated.includes('session-chat-1')) {
+          persistedAtInterruption = readPersistedState(dataFile).repos[0]
+          throw new Error('Interrupted after the journal commit')
+        }
+        return updated
+      })
+    try {
+      expect(await move()).toMatchObject({
+        ok: false,
+        error: { code: 'repo_relocation_incomplete', data: { pending: ['chats'] } }
+      })
+    } finally {
+      interrupted.mockRestore()
+    }
+    expect(persistedAtInterruption).toMatchObject({
+      pendingRelocation: { chats: true, remainingChatPairs: [[id(source), id(destination)]] }
+    })
+    expect(await move()).toMatchObject({ ok: true })
+    const db = new Database(journalDomainDatabasePath(journalDir), { readonly: true })
+    try {
+      for (const [session, path, subdir] of [
+        ['session-chat-1', destination, 'src'],
+        ['session-chat-2', nested, 'docs']
+      ]) {
+        expect(recordStore.getRecord(session)).toMatchObject({
+          location: { workspaceId: id(path) },
+          launchDirectory: join(path, subdir)
+        })
+        expect(
+          db
+            .prepare('SELECT workspace_id FROM journal_chat_state WHERE session_id = ?')
+            .get(session)
+        ).toMatchObject({ workspace_id: id(path) })
+      }
+    } finally {
+      db.close()
+    }
+  })
+
   it('moves nested shell histories once and keeps unrelated collisions retryable', async () => {
     const source = join(sandbox, 'repo')
     const destination = join(source, 'moved')
     const nested = join(destination, 'moved')
-    await initGitRepo(source)
+    await initGitRepo(source, 'init', 'https://github.com/acme/demo.git')
     await gitExecFileAsync(['worktree', 'add', '-b', 'nested', destination], { cwd: source })
     const extra = join(source, 'extra')
     const movedExtra = join(destination, 'extra')
@@ -487,7 +571,11 @@ describe('repo.relocate', () => {
     const move = () => call('repo.relocate', { repo: `id:${repo.id}`, path: destination })
     expect(await move()).toMatchObject({
       ok: false,
-      error: { code: 'repo_relocation_incomplete', data: { pending: ['histories'] } }
+      error: {
+        code: 'repo_relocation_incomplete',
+        message: expect.stringContaining(dir(other, movedExtra)),
+        data: { pending: ['histories'] }
+      }
     })
     const read = (base: string, path: string) =>
       readFileSync(join(dir(base, path), 'history'), 'utf8')
@@ -512,7 +600,7 @@ describe('repo.relocate', () => {
   it('persists partial progress and resumes only unfinished steps at the same path', async () => {
     const source = join(sandbox, 'source')
     const destination = join(sandbox, 'destination')
-    await initGitRepo(source)
+    await initGitRepo(source, 'init', 'https://github.com/acme/demo.git')
     const { store, call, recordStore, dataFile } = await setupRuntime(sandbox)
     await call('repo.add', { path: source, kind: 'git' })
     const [repo] = store.getRepos()
@@ -571,7 +659,7 @@ describe('repo.relocate', () => {
   it('preserves the exiting pane and excludes spawns through the relocation commit', async () => {
     const source = join(sandbox, 'source')
     const destination = join(sandbox, 'destination')
-    await initGitRepo(source)
+    await initGitRepo(source, 'init', 'https://github.com/acme/demo.git')
     const { runtime, store, call } = await setupRuntime(sandbox)
     await call('repo.add', { path: source, kind: 'git' })
     const [repo] = store.getRepos()
@@ -658,6 +746,7 @@ describe('repo.relocate', () => {
     })
 
     await rename(oldPath, newPath)
+    await symlink(newPath, oldPath)
     await symlink(newPath, repoLink)
     await symlink(join(newPath, 'src'), subLink)
 
@@ -711,25 +800,22 @@ describe('repo.relocate', () => {
     expect(await call('repo.relocate', { repo: `id:${folderRepo.id}`, path: repoA })).toMatchObject(
       { ok: false }
     )
-    expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: nonRepo })).toMatchObject(
-      { ok: false }
-    )
-    expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: subDir })).toMatchObject({
-      ok: false
-    })
-    expect(
-      await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: linkedWt })
-    ).toMatchObject({ ok: false })
-    expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: repoB })).toMatchObject({
-      ok: false
-    })
-    expect(
-      await call('repo.relocate', { repo: `id:${mainRepo.id}`, path: otherRepoCopy })
-    ).toMatchObject({ ok: false })
+    for (const path of [nonRepo, subDir, linkedWt, repoB, otherRepoCopy]) {
+      expect(await call('repo.relocate', { repo: `id:${mainRepo.id}`, path }), path).toMatchObject({
+        ok: false
+      })
+    }
     expect(
       await call('repo.relocate', { repo: `id:${localRepo.id}`, path: localOnlyB })
     ).toMatchObject({ ok: false })
 
+    await rename(localOnlyA, join(sandbox, 'gone'))
+    const unverified = { repo: `id:${localRepo.id}`, path: localOnlyB }
+    expect(await call('repo.relocate', unverified)).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('--force') }
+    })
+    expect(await call('repo.relocate', { ...unverified, force: true })).toMatchObject({ ok: true })
     expect(
       await call('repo.relocate', {
         repo: `id:${mainRepo.id}`,

@@ -106,3 +106,49 @@ it('moves local sessions and automation targets once even when SSH owns the raw 
     { workspaceId: null, runContext: { path: '/a/new' } }
   ])
 })
+
+it('merges tabs and open files already under a nested destination without rebasing them twice', () => {
+  const state = getDefaultPersistedState('/home/sample')
+  const repo = { id: 'app', path: '/a', displayName: 'app', badgeColor: 'blue', addedAt: 1 }
+  state.repos = [repo]
+  const oldId = composeWorktreeId('app', '/a')
+  const newId = composeWorktreeId('app', '/a/new')
+  const tab = (worktreeId: string, id: string, startupCwd: string) => ({
+    id,
+    worktreeId,
+    title: id,
+    ptyId: null,
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1,
+    startupCwd
+  })
+  const file = (worktreeId: string, filePath: string) => ({
+    worktreeId,
+    filePath,
+    relativePath: 'file',
+    language: 'markdown'
+  })
+  state.workspaceSession = {
+    ...state.workspaceSession,
+    tabsByWorktree: {
+      [oldId]: [tab(oldId, 'source', '/a/src')],
+      [newId]: [tab(newId, 'target', '/a/new/docs')]
+    },
+    activeTabIdByWorktree: { [newId]: 'target' },
+    openFilesByWorktree: {
+      [oldId]: [file(oldId, '/a/file'), file(oldId, '/a/shared')],
+      [newId]: [file(newId, '/a/new/shared')]
+    }
+  }
+  applyRepoRelocationToState(state, repo, '/a', '/a/new', new Map([[oldId, newId]]))
+  expect(state.workspaceSession.tabsByWorktree).toEqual({
+    [newId]: [tab(newId, 'target', '/a/new/docs'), tab(newId, 'source', '/a/new/src')]
+  })
+  expect(state.workspaceSession.activeTabIdByWorktree?.[newId]).toBe('target')
+  expect(state.workspaceSession.openFilesByWorktree?.[newId]?.map((row) => row.filePath)).toEqual([
+    '/a/new/shared',
+    '/a/new/file'
+  ])
+})

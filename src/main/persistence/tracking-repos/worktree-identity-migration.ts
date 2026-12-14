@@ -228,7 +228,7 @@ export function migrateSharedWorktreeSessions(
   hostId: ExecutionHostId,
   paths: WorktreeSessionPathRewriter
 ): boolean {
-  let changed = migrateWorktreeSessions(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+  let changed = migrateWorktreeSessions(state, oldWorktreeId, newWorktreeId, true, hostId, paths)
   // Another host still uses the original preferences and may already own the destination.
   for (const record of worktreeKeyedRecords(state)) {
     if (oldWorktreeId in record && !(newWorktreeId in record)) {
@@ -255,15 +255,20 @@ function migrateWorktreeSessions(
       session.activeWorkspaceExecutionHostId &&
       workspaceSessionPartitionHostId(session.activeWorkspaceExecutionHostId) !== hostId
     )
-    const folded = mergeDestination
-      ? foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId)
-      : null
-    return (
-      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId, {
+    const migrated = migrateWorkspaceSessionWorktreeIdentity(
+      session,
+      oldWorktreeId,
+      newWorktreeId,
+      {
         preserveFocus,
         paths
-      }) ?? folded
+      }
     )
+    // Merge after rewriting source paths so existing destination rows are never rebased twice.
+    return mergeDestination && migrated
+      ? (foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId, migrated) ??
+          migrated)
+      : migrated
   }
   const ownedPartitionHosts = hostId
     ? new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))

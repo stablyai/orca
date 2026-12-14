@@ -33,5 +33,11 @@ if (orchestrationDbPath) {
   )
 }
 if (failures.length) {
+  const collision = failures.find(
+    (error) => error instanceof Error && error.message.startsWith('Shell history collision')
+  )
+  if (collision) {
+    throw collision
+  }
   throw new AggregateError(failures, 'Some repository histories could not be moved')
 }

@@ -40,7 +40,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
       'browser-profile'
     ],
     notes: [
-      'Move the Git folder on disk first. Use --path to relink the existing checkout even if the old path is missing. This keeps the repo id, worktrees, chats, and tabs. --force bypasses remote/root-commit identity checks.',
+      'Move the Git folder on disk first. Use --path to relink the existing checkout even if the old path is missing. This keeps the repo id, worktrees, chats, and tabs. Use --force only after checking the target yourself if Git identity differs or cannot be verified.',
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
       "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca tab profile list`; `default` is the Default profile."

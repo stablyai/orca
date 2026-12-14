@@ -215,8 +215,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--allow-failed-archive-hook Remove anyway after the archive hook failed (requires --run-hooks)'
   },
   'repo set': {
-    force:
-      '--force                Relocate even when the target remote or root commit does not match'
+    force: '--force                Relocate even if Git identity differs or cannot be verified'
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',

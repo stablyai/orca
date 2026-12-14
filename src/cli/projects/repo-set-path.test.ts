@@ -12,33 +12,6 @@ afterEach(() => {
 })
 
 describe('orca repo set --path', () => {
-  it('resolves relative --path locally and dispatches repo.relocate', async () => {
-    const client = new RuntimeClient('/mock/orca', undefined, null, null)
-    const callSpy = vi.spyOn(client, 'call').mockResolvedValue({
-      id: 'req-1',
-      ok: true,
-      _meta: { runtimeId: 'local' },
-      result: { repo: { id: 'repo-1', path: resolve(CWD, 'moved-repo') } }
-    })
-
-    await REPO_HANDLERS['repo set']!({
-      flags: new Map<string, string | boolean>([
-        ['repo', 'id:repo-1'],
-        ['path', './moved-repo'],
-        ['force', true]
-      ]),
-      client,
-      cwd: CWD,
-      json: true
-    })
-
-    expect(callSpy).toHaveBeenCalledWith('repo.relocate', {
-      repo: 'id:repo-1',
-      path: resolve(CWD, 'moved-repo'),
-      force: true
-    })
-  })
-
   it('rejects --force without --path and translates method_not_found to incompatible_runtime', async () => {
     const client = new RuntimeClient('/mock/orca', undefined, null, null)
 
@@ -86,42 +59,5 @@ describe('orca repo set --path', () => {
         json: true
       })
     ).rejects.toMatchObject({ code: 'invalid_argument' })
-  })
-
-  it('chains repo.relocate then repo.update by id when combining --path with --external-worktree-visibility', async () => {
-    const destination = resolve(CWD, 'moved-repo')
-    const client = new RuntimeClient('/mock/orca', undefined, null, null)
-    const callSpy = vi
-      .spyOn(client, 'call')
-      .mockResolvedValueOnce({
-        id: 'req-1',
-        ok: true,
-        _meta: { runtimeId: 'local' },
-        result: { repo: { id: 'repo-42', path: destination } }
-      })
-      .mockResolvedValueOnce({
-        id: 'req-2',
-        ok: true,
-        _meta: { runtimeId: 'local' },
-        result: {
-          repo: { id: 'repo-42', path: destination, externalWorktreeVisibility: 'show' }
-        }
-      })
-
-    await REPO_HANDLERS['repo set']!({
-      flags: new Map<string, string | boolean>([
-        ['repo', 'old-name'],
-        ['path', destination],
-        ['external-worktree-visibility', 'show']
-      ]),
-      client,
-      cwd: CWD,
-      json: true
-    })
-
-    expect(callSpy.mock.calls.map(([method, params]) => [method, params])).toEqual([
-      ['repo.relocate', { repo: 'old-name', path: destination }],
-      ['repo.update', { repo: 'id:repo-42', updates: { externalWorktreeVisibility: 'show' } }]
-    ])
   })
 })

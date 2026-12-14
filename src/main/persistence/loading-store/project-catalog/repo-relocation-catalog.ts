@@ -21,6 +21,7 @@ import {
 
 export type PendingRepoRelocation = {
   pairs: [string, string][]
+  remainingChatPairs?: [string, string][]
   remainingHistoryPairs?: [string, string][]
   chats: boolean
   histories: boolean

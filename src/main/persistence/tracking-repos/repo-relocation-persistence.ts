@@ -1,3 +1,4 @@
+import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import {
@@ -29,21 +30,23 @@ function rebaseRepoPaths(
   repo: Repo,
   oldPath: string,
   newPath: string,
+  worktreeIds: ReadonlyMap<string, string>,
   options?: RepoRelocationPersistenceOptions
 ): void {
   repo.path = newPath
   if (repo.folderUpgradeGitRootPath) {
     repo.folderUpgradeGitRootPath = rebaseIfInside(repo.folderUpgradeGitRootPath, oldPath, newPath)
   }
+  const relocatedWorktree = (path: string): string => {
+    const destination = worktreeIds.get(composeWorktreeId(repo.id, path))
+    return destination ? (splitWorktreeIdForFilesystem(destination)?.worktreePath ?? path) : path
+  }
   if (repo.externalWorktreeInboxBaselinePaths) {
-    repo.externalWorktreeInboxBaselinePaths = repo.externalWorktreeInboxBaselinePaths.map((p) =>
-      rebaseIfInside(p, oldPath, newPath)
-    )
+    repo.externalWorktreeInboxBaselinePaths =
+      repo.externalWorktreeInboxBaselinePaths.map(relocatedWorktree)
   }
   if (repo.importedExternalWorktreePaths) {
-    repo.importedExternalWorktreePaths = repo.importedExternalWorktreePaths.map((p) =>
-      rebaseIfInside(p, oldPath, newPath)
-    )
+    repo.importedExternalWorktreePaths = repo.importedExternalWorktreePaths.map(relocatedWorktree)
   }
   if (repo.customWorktreeVisibilitySources) {
     repo.customWorktreeVisibilitySources = repo.customWorktreeVisibilitySources.map((source) =>
@@ -136,7 +139,7 @@ export function applyRepoRelocationToState(
   options?: RepoRelocationPersistenceOptions
 ): boolean {
   const hostId = getRepoExecutionHostId(repo)
-  rebaseRepoPaths(repo, oldPath, newPath, options)
+  rebaseRepoPaths(repo, oldPath, newPath, worktreeIds, options)
 
   const paths = relocationSessionPaths(oldPath, newPath)
   let identityMigrated = false
@@ -147,7 +150,7 @@ export function applyRepoRelocationToState(
     const owns = (id: string) => ownsRawIdBucket(state, hostWorktreeTarget({ id, hostId }))
     const legacyChanged =
       owns(oldWorktreeId) && owns(newWorktreeId)
-        ? migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId, false, hostId, paths)
+        ? migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId, true, hostId, paths)
         : migrateSharedWorktreeSessions(state, oldWorktreeId, newWorktreeId, hostId, paths)
     // Frontmatter keys span the whole partition, including nested worktrees.
     paths.skipFrontmatter = true

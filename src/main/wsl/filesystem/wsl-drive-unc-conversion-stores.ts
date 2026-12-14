@@ -117,7 +117,9 @@ export function renameShellHistories(
           renameSync(from, to)
           renamed = true
         } else if (from !== to && collision === 'fail') {
-          throw new Error('Shell history already exists at the relocation destination')
+          throw new Error(
+            `Shell history collision between ${from} and ${to}. Move the destination directory ${to} to a separate backup before retrying.`
+          )
         }
       }
       // The history sweep keeps a folder whose meta names a live worktree.
