@@ -28,6 +28,7 @@ import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
 import { agentListPreview } from './agent-list-row-text'
+import { workspaceProjectName } from '../worktree/row-presentation/workspace-place'
 
 // The Home rollup glyph is the list's size; this maps a per-agent state onto its palette.
 const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
@@ -143,7 +144,13 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         ? t('agents.sections.needsYou', 'Needs you')
         : agentStateLabel(row.dotState, t)
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
+  // A bot's row names the bot, which no project prefix should precede.
+  const project =
+    props.footer === 'project-workspace' && !row.entry.bot
+      ? workspaceProjectName(row.entry.workspaceName, row.entry.repo)
+      : null
   const place = [
+    project,
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
@@ -290,7 +297,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               </Text>
             ) : null}
             <View style={styles.footer}>
-              {row.entry.bot && props.footer === 'workspace' ? (
+              {row.entry.bot && props.footer !== 'agent' ? (
                 <MobileBotAvatar avatar={mobileBotAvatarSource(row.entry.bot)} size={13} />
               ) : agent.agentType ? (
                 <MobileAgentIcon agentId={agent.agentType} size={13} />

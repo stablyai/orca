@@ -14,13 +14,7 @@ import {
   sessionStatusDot,
   sessionStatusLine
 } from './session-connection-verdict'
-
-function sessionPlaceLabel(name: string, branch: string | null, repo: string | null) {
-  if (branch && branch !== name) {
-    return branch
-  }
-  return repo && repo !== name ? repo : branch
-}
+import { workspacePlaceLine } from '../worktree/row-presentation/workspace-place'
 
 export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel) {
   const t = useMobileTranslation()
@@ -100,8 +94,8 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     statusLine === null
       ? showLoadingState && visibleTabs.length === 0
         ? t('session.presentation.loadingTabs', 'Loading tabs')
-        : // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
-          (sessionPlaceLabel(scope.worktreeName, scope.worktreeBranch, scope.worktreeRepo) ??
+        : // The tab count lives in the tab bar, so the line names the project and the branch.
+          (workspacePlaceLine(scope.worktreeName, scope.worktreeBranch, scope.worktreeRepo) ??
           mobileSessionStatusLabel('connected', t))
       : statusLine.withRetrySuffix
         ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {

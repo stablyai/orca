@@ -78,7 +78,7 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
               <ArrivalFade animate={arriving && !reduceMotion}>
                 <MobileAgentListRows
                   rows={shown}
-                  footer="workspace"
+                  footer="project-workspace"
                   nameDesktop={props.hosts.length > 1}
                   hosts={props.hosts}
                   handlers={props.handlers}
