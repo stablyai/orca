@@ -9,6 +9,7 @@ import {
   resolvePackageSubpathCandidates
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
+import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 
 export {
@@ -106,6 +107,9 @@ export function extractImportSpecifierAtColumn(
     return column >= startColumn && column <= endColumn
       ? { specifier, startColumn, endColumn }
       : null
+  }
+  if (family === 'ruby' || family === 'php') {
+    return extractRequirePathAtColumn(lineText, column, family)
   }
   return null
 }
