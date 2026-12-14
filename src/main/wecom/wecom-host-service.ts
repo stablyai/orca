@@ -66,6 +66,7 @@ export class WeComHostService {
           live.credential = updated
         }
       },
+      onRepliesDropped: (wecomBotId) => this.bridge.clearBot(wecomBotId),
       ...(deps.onOwnerPaired ? { onOwnerPaired: deps.onOwnerPaired } : {}),
       ...(deps.onStateChanged ? { onStateChanged: deps.onStateChanged } : {})
     }

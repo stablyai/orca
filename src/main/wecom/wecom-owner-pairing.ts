@@ -8,6 +8,8 @@ export type WeComOwnerPairingDeps = {
   stateStore: WeComStateStore
   /** The live credential the host holds, if the bot is connected right now. */
   onCredentialUpdated?: (wecomBotId: string, credential: WeComBotCredential) => void
+  /** The previous owner's owed replies were dropped: their receipts go with them. */
+  onRepliesDropped?: (wecomBotId: string) => void
   onOwnerPaired?: (owner: {
     wecomBotId: string
     botId: string
@@ -28,6 +30,7 @@ export async function pairWeComOwner(
     deps.onCredentialUpdated?.(credential.wecomBotId, updated)
   }
   deps.stateStore.purgeBot(credential.wecomBotId)
+  deps.onRepliesDropped?.(credential.wecomBotId)
   await deps.onOwnerPaired?.({
     wecomBotId: credential.wecomBotId,
     botId: credential.botId,

@@ -51,6 +51,7 @@ export class WeComBridge {
       listBotIds: deps.listBotIds,
       placeholderOutcome: (externalId, deliveryId) =>
         this.placeholderReceipt(externalId, deliveryId),
+      forgetPlaceholder: (externalId, deliveryId) => this.forgetPlaceholder(externalId, deliveryId),
       ...(deps.now ? { now: deps.now } : {}),
       ...(deps.outboxRetryBaseMs !== undefined ? { retryBaseMs: deps.outboxRetryBaseMs } : {})
     })
@@ -61,9 +62,21 @@ export class WeComBridge {
     this.drainer.stop()
   }
 
+  /** Drops the receipt of one message whose answer will never be read from it. */
+  forgetPlaceholder(externalId: string, deliveryId: string): void {
+    this.openings.delete(`${externalId}\0${deliveryId}`)
+  }
+
+  /** Receipts still held, one per message whose answer has not been delivered yet. */
+  pendingReceiptCount(): number {
+    return this.openings.size
+  }
+
   clearBot(wecomBotId: string): void {
+    // Openings are keyed by conversation, whose id starts with the bot's: match on that, not on the key's head.
+    const prefix = `${wecomBotId}:`
     for (const key of this.openings.keys()) {
-      if (key.startsWith(`${wecomBotId}\0`)) {
+      if (key.startsWith(prefix)) {
         this.openings.delete(key)
       }
     }

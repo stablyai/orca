@@ -30,6 +30,8 @@ export type WeComReplyDrainerDeps = {
    * when it has not said anything within this host's budget.
    */
   placeholderOutcome?: (externalId: string, deliveryId: string) => Promise<boolean | undefined>
+  /** Releases a placeholder receipt this row will never read, so a quiet or dropped row holds none. */
+  forgetPlaceholder?: (externalId: string, deliveryId: string) => void
   now?: () => number
   retryBaseMs?: number
 }
@@ -167,7 +169,9 @@ export class WeComReplyDrainer {
     wecomBotId: string
   ): Promise<boolean> {
     if (this.stopped) {
-      // A row still owed stays owed: nothing is sent, and nothing is reported as delivered.
+      // A row still owed stays owed: nothing is sent, and nothing is reported as delivered. Its
+      // receipt can no longer be read on this lifecycle either.
+      this.releaseReceipt(row)
       return false
     }
     const parsed = parseWeComConversationExternalId(row.conversation.externalId)
@@ -176,6 +180,7 @@ export class WeComReplyDrainer {
     }
     const key = `${wecomBotId}\0${row.deliveryId}`
     if (this.abandoned.has(key)) {
+      this.releaseReceipt(row)
       return false
     }
     const binding = this.deps.stateStore.getReplyBinding(
@@ -185,21 +190,28 @@ export class WeComReplyDrainer {
     const now = this.now()
     if (!binding) {
       // Nothing can honestly be delivered without the callback's req_id: say so once, keep the row owed.
+      this.releaseReceipt(row)
       this.giveUp(key, wecomBotId, row.deliveryId, 'binding_missing')
       return false
     }
     if (now - binding.createdAt > WECOM_REPLY_BINDING_TTL_MS) {
       // The platform stopped accepting replies to this callback: abandoned, never reported as sent.
+      this.releaseReceipt(row)
       this.giveUp(key, wecomBotId, row.deliveryId, 'reply_window_closed')
       return false
     }
     const text = localReplyText(row.fill)
+    if (text === null) {
+      // A quiet turn sends nothing, so its receipt is no longer needed.
+      this.releaseReceipt(row)
+    }
     if (text !== null) {
       const accepted = binding.streamId
         ? await this.deps.placeholderOutcome?.(row.conversation.externalId, row.deliveryId)
         : undefined
       if (this.stopped) {
-        // Stopped while waiting for the receipt: the row stays owed and nothing is sent.
+        // Stopped while waiting for the receipt: the row stays owed and nothing is sent. The
+        // receipt was already read out, so nothing is left behind.
         return false
       }
       try {
@@ -222,17 +234,23 @@ export class WeComReplyDrainer {
       } catch (error: unknown) {
         this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1)
         if ((this.attempts.get(key) ?? 0) >= MAX_DELIVERY_ATTEMPTS) {
+          this.releaseReceipt(row)
           this.giveUp(key, wecomBotId, row.deliveryId, 'refused_too_often')
         }
         throw error
       }
     }
     // Only now, after the platform acked, does the row stop being owed.
+    this.releaseReceipt(row)
     this.attempts.delete(key)
     for (const deliveryId of ids) {
       this.deps.stateStore.forgetReplyBinding(row.conversation.externalId, deliveryId)
     }
     return true
+  }
+
+  private releaseReceipt(row: FilledRow): void {
+    this.deps.forgetPlaceholder?.(row.conversation.externalId, row.deliveryId)
   }
 
   /** One log line per row this drain stops trying; the row itself stays owed. */
