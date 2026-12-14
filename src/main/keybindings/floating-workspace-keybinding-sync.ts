@@ -23,7 +23,7 @@ function logFailure(step: string, error: unknown): void {
   console.error(`[keybindings] Floating workspace change: ${step} failed:`, error)
 }
 
-/** Republishes keybindings when the floating predicate flips, so no reader pairs it with a stale map. */
+/** Republishes keybindings when the floating predicate or the disabled agents change, so no reader keeps a stale map. */
 export function installFloatingWorkspaceKeybindingSync({
   store,
   keybindings,
@@ -35,14 +35,13 @@ export function installFloatingWorkspaceKeybindingSync({
   onChanged
 }: FloatingWorkspaceKeybindingSyncArgs): () => void {
   return store.onSettingsChanged((updates, settings) => {
-    if (!('floatingTerminalEnabled' in updates)) {
-      return
-    }
     // Compare with what is published, not a private flag, so a failed reload retries next time.
-    if (
-      areFloatingWorkspaceShortcutsActive(settings) ===
-      keybindings.committedFloatingWorkspaceShortcutsActive()
-    ) {
+    const floatingChanged =
+      'floatingTerminalEnabled' in updates &&
+      areFloatingWorkspaceShortcutsActive(settings) !==
+        keybindings.committedFloatingWorkspaceShortcutsActive()
+    // A disabled agent's chord is no conflict, so this decides which overrides the map keeps.
+    if (!floatingChanged && !('disabledTuiAgents' in updates)) {
       return
     }
     let snapshot: KeybindingFileSnapshot
@@ -51,6 +50,9 @@ export function installFloatingWorkspaceKeybindingSync({
       snapshot = keybindings.reload()
     } catch (error) {
       logFailure('reload', error)
+      if (!floatingChanged) {
+        return
+      }
       snapshot = keybindings.publishInactiveFloatingWorkspaceFallback()
     }
     try {
