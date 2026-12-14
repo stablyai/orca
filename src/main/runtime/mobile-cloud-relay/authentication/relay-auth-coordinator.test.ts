@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RelayAuthCoordinator } from './relay-auth-coordinator'
 import type { RelayAuthContext } from './relay-auth-identity'
+import { ReconnectingRelayBroker } from '../testing/reconnecting-relay-broker.test-fixture'
 
 const SIGNED_IN: RelayAuthContext = {
   identity: { userId: 'user', profileId: 'profile', organizationId: 'org' },
@@ -42,6 +43,109 @@ describe('RelayAuthCoordinator readiness', () => {
     open = () => new Promise(() => {})
     coordinator.reconcile()
     expect(await coordinator.waitForReadiness(20)).toMatchObject({ reason: 'rate_limited' })
+    coordinator.stop()
+  })
+})
+
+describe('RelayAuthCoordinator readiness while a control reconnects', () => {
+  async function registered(broker: ReconnectingRelayBroker) {
+    let opens = 0
+    let context: RelayAuthContext | null = SIGNED_IN
+    const coordinator = new RelayAuthCoordinator({
+      readContext: async () => {
+        if (!context) {
+          // A real account read takes a turn of the event loop, not just a microtask.
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        }
+        return context
+      },
+      openBroker: async () => {
+        opens++
+        return broker
+      },
+      onStatus: () => {}
+    })
+    coordinator.reconcile()
+    expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
+    return {
+      coordinator,
+      opens: () => opens,
+      signOut: () => {
+        context = null
+      }
+    }
+  }
+
+  it('keeps a reconnecting broker on reconcile and waits for its control to return', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator, opens } = await registered(broker)
+    broker.drop(1006)
+
+    coordinator.reconcile()
+    const readiness = coordinator.waitForReadiness(5_000)
+    // The first attempt fails; the wait carries on into the next one.
+    await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+    broker.endAttempt(false)
+    await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+    broker.endAttempt(true)
+
+    expect(await readiness).toMatchObject({ ready: true, broker })
+    expect(opens()).toBe(1)
+    coordinator.stop()
+  })
+
+  it('reports the close code at the deadline and drops the timed-out waiter', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator } = await registered(broker)
+    broker.drop(4409)
+
+    expect(await coordinator.waitForReadiness(20)).toMatchObject({
+      ready: false,
+      reason: 'control_closed_4409'
+    })
+    expect(broker.attemptWaiters.size).toBe(0)
+    coordinator.stop()
+  })
+
+  it('pulls a backed-off attempt forward instead of failing until it fires', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator } = await registered(broker)
+    broker.drop(1006, { at: Number.MAX_SAFE_INTEGER })
+
+    const readiness = coordinator.waitForReadiness(5_000)
+    await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+    expect(broker.expedited).toBe(1)
+    broker.endAttempt(true)
+
+    expect(await readiness).toMatchObject({ ready: true, broker })
+    coordinator.stop()
+  })
+
+  it('fails at once with the close code when a Retry-After forbids an earlier attempt', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator } = await registered(broker)
+    broker.drop(4409, { at: Number.MAX_SAFE_INTEGER, retryAfter: true })
+
+    expect(await coordinator.waitForReadiness(20_000)).toMatchObject({
+      ready: false,
+      reason: 'control_closed_4409'
+    })
+    expect(broker.expedited).toBe(0)
+    expect(broker.attemptWaiters.size).toBe(0)
+    coordinator.stop()
+  })
+
+  it('settles a sign-out before reporting the old broker close code', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator, signOut } = await registered(broker)
+    broker.drop(4409, { at: Number.MAX_SAFE_INTEGER, retryAfter: true })
+    signOut()
+    coordinator.reconcile()
+
+    expect(await coordinator.waitForReadiness(20_000)).toMatchObject({
+      ready: false,
+      reason: 'signed_out'
+    })
     coordinator.stop()
   })
 })

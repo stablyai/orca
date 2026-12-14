@@ -38,6 +38,8 @@ export async function spawnPtyFromRuntimeController(
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
         ctx.env = ctx.spawnOptions.env
+        ctx.antigravityLaunchAccountId = undefined
+        ctx.antigravityLaunchSelectionRevision = undefined
       },
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,

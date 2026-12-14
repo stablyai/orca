@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
 import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -18,6 +17,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import { canReuseLoadedJiraStatus, type JiraSourceConnection } from './use-jira-source-connection'
+import { appStoreActions } from '@/store/actions'
 
 const LOOKUP_DEBOUNCE_MS = 200
 const UPDATE_RUNTIME_ERROR = 'update-runtime'
@@ -103,8 +103,8 @@ export function useJiraUrlSource(args: {
   sourceContext: TaskSourceContext | null
   connection?: JiraSourceConnection | null
 }): JiraUrlSourceState {
-  const readJiraStatus = useAppStore((state) => state.readJiraStatus)
-  const lookupJiraIssueSummary = useAppStore((state) => state.lookupJiraIssueSummary)
+  const readJiraStatus = appStoreActions.readJiraStatus
+  const lookupJiraIssueSummary = appStoreActions.lookupJiraIssueSummary
   const parsed = useMemo(
     () => (args.enabled ? parseJiraIssueUrl(args.value) : null),
     [args.enabled, args.value]

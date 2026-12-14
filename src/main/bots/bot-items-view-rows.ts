@@ -2,7 +2,14 @@
 import { botItemEventId, isOpenBotItemStatus } from '../../shared/bots/bot-items'
 import type SyncDatabase from '../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
-import { eventRecordOf, integer, itemRecordOf, linkRecordOf, text } from './bot-items-rows'
+import {
+  itemColumns,
+  eventRecordOf,
+  integer,
+  itemRecordOf,
+  linkRecordOf,
+  text
+} from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export type BotItemViewRows = {
@@ -20,11 +27,13 @@ export function readBotItemViewRows(
   uids: readonly string[],
   waitingAskOf: (item: BotItemRecord) => number | null,
   withWaitingAsks = false,
-  viewer = BOT_ITEM_OWNER_VIEWER
+  viewer = BOT_ITEM_OWNER_VIEWER,
+  currentSchema = false
 ): BotItemViewRows {
+  const columns = itemColumns(currentSchema)
   const ids = JSON.stringify(uids)
   const rows = db
-    .prepare('SELECT * FROM items WHERE uid IN (SELECT value FROM json_each(?))')
+    .prepare(`SELECT ${columns.item} FROM items WHERE uid IN (SELECT value FROM json_each(?))`)
     .all(ids)
   const items = rows.map(itemRecordOf)
   const othersLast: Record<string, number> = {}
@@ -47,7 +56,7 @@ export function readBotItemViewRows(
   const links: Record<string, BotItemLinkRecord[]> = {}
   for (const row of db
     .prepare(
-      `SELECT * FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
+      `SELECT ${columns.link} FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
         ORDER BY added_event, ref`
     )
     .all(ids)) {
@@ -61,7 +70,9 @@ export function readBotItemViewRows(
   const questionIds = new Set(items.flatMap((item) => item.questionEvent ?? []))
   const waitIds = items.flatMap((item) => (item.status === 'waiting' ? (item.waitEvent ?? []) : []))
   for (const row of db
-    .prepare('SELECT * FROM item_events WHERE id IN (SELECT value FROM json_each(?))')
+    .prepare(
+      `SELECT ${columns.event} FROM item_events WHERE id IN (SELECT value FROM json_each(?))`
+    )
     .all(JSON.stringify([...questionIds, ...waitIds]))) {
     const event = eventRecordOf(row)
     ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event

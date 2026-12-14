@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { KIMI_ACP_DIALECT } from '../acp-dialects/kimi-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpHistoryJournalOverlay } from '../history/acp-history-journal-overlay'
 import { createProviderTimelineAssembler } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
@@ -9,13 +11,14 @@ function runUpdates(
   updates: readonly Record<string, unknown>[],
   options: {
     numbersMessages?: boolean
+    dialect?: AcpDialect
     requestAfterIndex?: { index: number; toolCallId: string }
   } = {}
 ) {
   const overlay = new AcpHistoryJournalOverlay()
   const translator = new AcpTimelineTranslator({
     sessionId: 'sess-1',
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect: options.dialect ?? ANTIGRAVITY_ACP_DIALECT,
     ...(options.numbersMessages ? { numbersMessages: true } : {})
   })
   const assembler = createProviderTimelineAssembler({
@@ -101,6 +104,30 @@ describe('ACP anonymous text channel transitions', () => {
       { role: 'assistant', text: 'Hello world.' }
     ])
   })
+
+  it.each([false, true])(
+    'keeps Kimi replies whole across empty thoughts (numbered=%s)',
+    (numbersMessages) => {
+      expect(
+        runUpdates(
+          [
+            message('A'),
+            thought(''),
+            message('B'),
+            { ...thought(''), messageId: null },
+            message('C'),
+            thought('Real reasoning'),
+            message('D')
+          ],
+          { dialect: KIMI_ACP_DIALECT, numbersMessages }
+        ).messages
+      ).toEqual([
+        { role: 'assistant', text: 'ABC' },
+        { role: 'reasoning', text: 'Real reasoning' },
+        { role: 'assistant', text: 'D' }
+      ])
+    }
+  )
 
   it('closes the anonymous stream at a reply boundary without dropping the close', () => {
     const usage = { sessionUpdate: 'usage_update', used: 1, size: 10 }

@@ -6,7 +6,10 @@ import {
   rolloutTwinPath
 } from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import { findCopilotSessionTranscript } from '../../copilot/copilot-transcript-import'
-import { findGrokChatHistoryBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import {
+  findGrokChatHistoryByCwd,
+  findGrokChatHistoryBySessionId
+} from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { findGrokAgentHostTranscriptBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
 import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
@@ -26,6 +29,13 @@ export async function findHostSessionFile(
   options: HostSessionLookupOptions
 ): Promise<string | null> {
   const { signal, strictErrors, assertCurrent } = options
+  if (agent === 'grok' && options.cwd) {
+    const byCwd = await findGrokChatHistoryByCwd({ sessionId, cwd: options.cwd, sessionsDir: root })
+    signal?.throwIfAborted()
+    if (byCwd) {
+      return byCwd
+    }
+  }
   if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
     // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
     signal?.throwIfAborted()

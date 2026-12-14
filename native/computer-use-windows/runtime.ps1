@@ -419,7 +419,7 @@ public static class OrcaDesktopWin32 {
         return capture.Take();
     }
 
-    // Fallback screen-region capture via GDI BitBlt when PrintWindow renders blank; avoids Graphics.CopyFromScreen in PowerShell (Defender AMSI).
+    // Fallback screen-region capture via GDI BitBlt when PrintWindow renders blank; avoids the managed desktop-capture call that trips Defender AMSI in PowerShell.
     public static System.Drawing.Bitmap CaptureScreenRegion(int x, int y, int width, int height) {
         const uint srcCopy = 0x00CC0020;
         if (width <= 0 || height <= 0) { return null; }

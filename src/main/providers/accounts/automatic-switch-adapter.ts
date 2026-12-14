@@ -43,6 +43,8 @@ export type AutomaticAccountSwitchSkip = {
   /** Present when an onward hop stopped on this signed-out account. */
   onwardFrom?: string
   hop?: number
+  /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
+  profiles?: { from: string; to: string }
 }
 
 export type AutomaticAccountSwitchResult =
@@ -53,7 +55,11 @@ export type AutomaticAccountSwitchResult =
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
-  | { reasons: readonly AutomaticAccountSwitchSkip[] }
+  | {
+      reasons: readonly AutomaticAccountSwitchSkip[]
+      /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
+      deferred?: readonly AutomaticAccountSwitchCut[]
+    }
 
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent
@@ -84,6 +90,10 @@ export type AutomaticSwitchTerminalAdapter = {
     now: number
   ): boolean
   resumes: boolean
+  continueBeforePaste?(
+    pane: AutomaticSwitchTerminalPane,
+    ptyId: string
+  ): Promise<string | undefined>
   paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
   noteRestarted?(
     ptyId: string,
@@ -98,6 +108,8 @@ export type AutomaticSwitchAdapter = {
   after(): number
   idle(): boolean
   stateKey(now: number): string
+  /** Display only: true when another saved account could take a limited chat over. */
+  hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (

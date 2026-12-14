@@ -1,6 +1,7 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, GitPullRequestArrow, LoaderCircle, Unlink } from 'lucide-react'
+import { ExternalLink, LoaderCircle, Unlink } from 'lucide-react'
+import { BitbucketIcon } from '../../icons/BitbucketIcon'
 import type { BitbucketConnectionStatus } from '../../../../../shared/bitbucket/bitbucket-credentials'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -155,7 +156,7 @@ function BitbucketHostIntegrationCard({
 
   return (
     <IntegrationCardShell
-      icon={<GitPullRequestArrow className="size-5" />}
+      icon={<BitbucketIcon className="size-5" />}
       name="Bitbucket"
       description={
         connected

@@ -4,6 +4,7 @@ import { automationsPageLocationKey } from '../../store/slices/ui/automations-pa
 import type { AutomationsPageLocation } from './automation-page-state'
 import type { AutomationsPageNavigation } from './automations-page-navigation'
 import { requestAutomationRunReveal } from './runs/automations-reveal-run'
+import { appStoreActions } from '@/store/actions'
 
 /** Record each settled sub-page in app history and apply back/forward replays. */
 export function useAutomationsPageHistory({
@@ -15,8 +16,8 @@ export function useAutomationsPageHistory({
   navigation: Pick<AutomationsPageNavigation, 'goToLocation'>
 }): void {
   const request = useAppStore((s) => s.automationsPageLocationRequest)
-  const setRequest = useAppStore((s) => s.setAutomationsPageLocationRequest)
-  const record = useAppStore((s) => s.recordAutomationsPageVisit)
+  const setRequest = appStoreActions.setAutomationsPageLocationRequest
+  const record = appStoreActions.recordAutomationsPageVisit
 
   const key = location ? automationsPageLocationKey(location) : null
   const keyRef = useRef(key)

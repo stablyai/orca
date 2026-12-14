@@ -15,6 +15,7 @@ import {
   reportWslWorktreeRepairThrew
 } from '../wsl-move/wsl-worktree-repair-feedback'
 import { isWslDriveLegacyGitRepo } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { appStoreActions } from '@/store/actions'
 
 type Step =
   | { kind: 'idle' }
@@ -51,7 +52,7 @@ export function WslDriveProjectGitRow({
   const [alignLineEndings, setAlignLineEndings] = useState(true)
   // Pre-rollout project: Git on Windows except worktree commands, until a route is picked here.
   const legacy = useAppStore((s) => repoIds.some((id) => isWslDriveLegacyGitRepo(s.settings, id)))
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   // The pick is the project's, so every repo of it leaves the set.
   const leaveLegacy = (): void => {
     const ids = useAppStore.getState().settings?.wslDriveLegacyGitRepoIds ?? []

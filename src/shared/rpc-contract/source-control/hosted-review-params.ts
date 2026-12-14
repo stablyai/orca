@@ -3,6 +3,12 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalBoolean, requiredString } from '../rpc-param-primitives'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 
+export const HostedReviewDetectProvider = lazyZodSchema(() =>
+  z.object({
+    repo: requiredString('Missing repo selector')
+  })
+)
+
 export const HostedReviewForBranch = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),

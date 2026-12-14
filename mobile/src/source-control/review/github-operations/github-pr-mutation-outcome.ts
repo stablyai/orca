@@ -1,9 +1,21 @@
 import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import { translate } from '../../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
 export type GitHubPrMutationOutcome = { ok: true } | { ok: false; error: string }
+
+function requestFailedFallback(method: string): string {
+  return translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', { method })
+}
+
+export function unableToLoadPrDetailsMessage(): string {
+  return translate(
+    'sourceControl.reviewErrors.unableToLoadPrDetails',
+    'Unable to load pull request details.'
+  )
+}
 
 // PR mutations return error strings; project slug mutations return message objects. Preserve either host explanation.
 function extractMutationError(error: unknown, method: string): string {
@@ -16,7 +28,7 @@ function extractMutationError(error: unknown, method: string): string {
       return message
     }
   }
-  return `Request failed: ${method}`
+  return requestFailedFallback(method)
 }
 
 export type GitHubPrSettleableOperation<Value> = {
@@ -30,7 +42,7 @@ export async function settleGithubPrMutation(
   send: () => Promise<RpcResponse>
 ): Promise<GitHubPrMutationOutcome> {
   const method = mutation.operation.method
-  const fallback = `Request failed: ${method}`
+  const fallback = requestFailedFallback(method)
   let reply: RpcResponse
   try {
     reply = await send()
@@ -55,7 +67,7 @@ export async function settleGithubPrConfirmation(
   send: () => Promise<RpcResponse>,
   unconfirmed: string
 ): Promise<GitHubPrMutationOutcome> {
-  const fallback = `Request failed: ${mutation.operation.method}`
+  const fallback = requestFailedFallback(mutation.operation.method)
   let reply: RpcResponse
   try {
     reply = await send()

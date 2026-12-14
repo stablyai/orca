@@ -120,10 +120,11 @@ export async function connectCurrentOrcaProfile(
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
     if (outcome.status === 'refused') {
+      // The refusal's English, and its code when it has one.
       return finish({
+        ...outcome,
         status: 'failed',
-        auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-        error: outcome.error
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
       })
     }
     return finish({
@@ -239,7 +240,7 @@ export async function createCloudLinkedOrcaProfile(
     const created = operation.value
     const list = createCloudLinkedOrcaProfileRecord(
       created.cloud,
-      { name: args.name },
+      { name: args.name, capabilities: created.capabilities },
       userDataPath
     )
     signInCloudSession(list.profile.id, userDataPath, created)

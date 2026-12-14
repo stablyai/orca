@@ -30,6 +30,7 @@ export function buildRelayHookEnvelope(
         }
       : event.agentPresence,
     paneKey: event.paneKey,
+    ...(event.endedByUser ? { endedByUser: true } : {}),
     ...(event.hostTurnRevision ? { hostTurnRevision: event.hostTurnRevision } : {}),
     ...(event.launchToken ? { launchToken: event.launchToken } : {}),
     tabId: event.tabId,
