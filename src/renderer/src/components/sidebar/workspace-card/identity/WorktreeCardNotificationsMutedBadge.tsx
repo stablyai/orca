@@ -1,6 +1,6 @@
 import { BellOff } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Title-row bell-off mark for a worktree whose notifications the user muted; renders nothing otherwise. */
 export function WorktreeCardNotificationsMutedBadge({
@@ -10,7 +10,7 @@ export function WorktreeCardNotificationsMutedBadge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // Boolean selector: a card re-renders only when its own mute flips.
-  const muted = useAppStore((s) => s.notificationsMutedByWorktree?.[worktreeId] === true)
+  const muted = useAppStoreKey('notificationsMutedByWorktree', (map) => map?.[worktreeId] === true)
   if (!muted) {
     return null
   }

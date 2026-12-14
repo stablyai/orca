@@ -20,14 +20,13 @@ import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../shared/workspace-view/w
 import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
+import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 
 export {
   sanitizeActivityBarArrangement,
   sanitizeActivityBarPosition
 } from './ui-slice-hydration-activity-bar'
 export { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
-
-const MIN_SIDEBAR_WIDTH = 220
 
 export function isPlainPersistedRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -92,10 +91,7 @@ export function sanitizePersistedSidebarWidth(
   fallback: number,
   maxWidth: number
 ): number {
-  if (typeof width !== 'number' || !Number.isFinite(width)) {
-    return fallback
-  }
-  return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, width))
+  return clampSidebarWidth(width, maxWidth) ?? fallback
 }
 
 export function sanitizeWorkspaceCleanupDismissals(

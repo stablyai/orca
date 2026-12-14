@@ -1,6 +1,9 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useEffect } from 'react'
+import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 
 const LOCAL_TARGET = { kind: 'local' } as const
 // Defer background CLI update probes past initial launch so they do not spike startup memory/CPU.
@@ -11,9 +14,17 @@ const PERIODIC_CHECK_INTERVAL_MS = 60 * 60_000
 /** Checks this computer's CLIs shortly after launch and hourly while visible, apart from the status bar so a hidden bar can't skip it; other hosts are checked when a chat starts or its model picker opens. */
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
-  const enabled = useAppStore((s) => s.settings?.checkAgentCliUpdates !== false)
-  const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
-  const clearAgentCliUpdates = useAppStore((s) => s.clearAgentCliUpdates)
+  const mode = useAppStore(selectAgentCliMode)
+  const enabled = mode !== 'off'
+  const auto = mode === 'auto' && !isPairedWebClientWindow()
+  useEffect(() => {
+    if (auto && window.api?.agentCliAutoUpdate) {
+      return appStoreActions.followAgentCliAutoUpdate()
+    }
+    return undefined
+  }, [auto])
+  const checkAgentCliUpdates = appStoreActions.checkAgentCliUpdates
+  const clearAgentCliUpdates = appStoreActions.clearAgentCliUpdates
   useEffect(() => {
     if (!settingsLoaded) {
       return

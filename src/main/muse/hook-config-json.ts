@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -55,8 +59,11 @@ export function readMuseSettingsSource(configPath: string): MuseSettingsSource |
   } catch (error) {
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
-  const config = parseMuseSettingsText(text, 'Muse settings.json')
-  return config === null ? null : { text, config }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseMuseSettingsText(backupText, 'Muse settings.json.bak')
+    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json'))
+  )
 }
 
 export function serializeMuseSettings(

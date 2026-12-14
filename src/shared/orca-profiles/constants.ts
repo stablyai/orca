@@ -152,6 +152,7 @@ export function getDefaultUIState(): PersistedUIState {
     hideWorkspacesByStatus: false,
     hiddenWorkspaceStatusIds: [DONE_WORKSPACE_STATUS_ID],
     hideWorkspacesFromOtherDevices: false,
+    hidePoppedOutWorkspaces: false,
     alwaysShowDefaultBranchWorkspace: true,
     _explorerDisplayRootMigrated: true,
     explorerDisplayRootByWorktree: {},

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
+import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import {
   botItemHeldAnswer,
@@ -12,7 +12,10 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
-import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '../../native-chat/drafts/native-chat-draft-views'
 import {
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
@@ -27,6 +30,11 @@ import {
   returnBotItemHeldAnswer,
   useBotItemHeldAnswers
 } from './bot-item-held-answers'
+import {
+  botItemOtherDraftsScope,
+  readBotItemOtherDrafts,
+  writeBotItemOtherDrafts
+} from './bot-item-other-drafts'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { useBotItemView } from './use-bot-item-view'
 
@@ -177,6 +185,34 @@ async function replyHeldAcrossReopen(uid: string, typedSince = '') {
   writeNativeChatDraftCache(botItemCommentDraftScope(bot, uid), typedSince)
   return reopened
 }
+
+it('drops the Other… words of a line once the host has the comment that answered it', async () => {
+  const uid = 'other-words-delivered'
+  const ask = {
+    questions: ['Region?', 'Ship now?'].map((prompt) => ({
+      prompt,
+      options: [{ label: 'Yes' }, { label: 'No' }]
+    }))
+  }
+  const shape = botItemQuestionShape({ text: botItemAskText(ask), ask })
+  const scope = botItemOtherDraftsScope(bot, uid, 'e2')
+  writeNativeChatDraftCache(scope, writeBotItemOtherDrafts(shape, ['EU only', 'after review']))
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e3' })
+  const hook = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  act(() =>
+    hook.result.current.send('Region? → Yes', [], 'e2', 'e2', undefined, undefined, undefined, {
+      askId: 'e2',
+      shape,
+      answers: ['Yes', null]
+    })
+  )
+  await waitFor(() =>
+    expect(readBotItemOtherDrafts(shape, readNativeChatDraftCache(scope))).toEqual([
+      '',
+      'after review'
+    ])
+  )
+})
 
 it('reads the later ask into the view open now when a reply sent from a closed one is refused', async () => {
   const uid = 'reopened'

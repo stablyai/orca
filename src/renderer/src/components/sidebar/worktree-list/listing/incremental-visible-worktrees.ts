@@ -1,4 +1,5 @@
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { areStringArraysEqual } from '@/store/slices/editor/file-ids/hydrated-editor-file-ids'
 import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import type { PendingVmCheckoutIndex } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
@@ -21,13 +22,6 @@ export type IncrementalVisibleWorktreesState = {
 
 type WorktreeReplacement = { prev: Worktree; next: Worktree }
 
-function sameOptionalStringList(a?: readonly string[], b?: readonly string[]): boolean {
-  return (
-    a === b ||
-    (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
-  )
-}
-
 function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOptions): boolean {
   return (
     a.filterRepoIds === b.filterRepoIds &&
@@ -39,6 +33,9 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.worktreeIdsWithLiveAgent === b.worktreeIdsWithLiveAgent &&
     a.worktreeIdsWithStructuredChat === b.worktreeIdsWithStructuredChat &&
     a.sleepingSweepExemptWorktreeIds === b.sleepingSweepExemptWorktreeIds &&
+    a.windowOwnership === b.windowOwnership &&
+    a.thisWindowKey === b.thisWindowKey &&
+    a.hidePoppedOutWorkspaces === b.hidePoppedOutWorkspaces &&
     a.botListedWorktreeIdentities === b.botListedWorktreeIdentities &&
     a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
     a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
@@ -46,7 +43,7 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
     a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
     a.hideWorkspacesByStatus === b.hideWorkspacesByStatus &&
-    sameOptionalStringList(a.hiddenWorkspaceStatusIds, b.hiddenWorkspaceStatusIds) &&
+    areStringArraysEqual(a.hiddenWorkspaceStatusIds, b.hiddenWorkspaceStatusIds) &&
     a.statusColumns === b.statusColumns &&
     a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
@@ -60,7 +57,7 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.injectLineageAncestors === b.injectLineageAncestors &&
     a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
     a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
+    areStringArraysEqual(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
   )
 }
 

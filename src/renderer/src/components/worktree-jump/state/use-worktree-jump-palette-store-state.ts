@@ -1,7 +1,7 @@
 import { useWorkspaceStatusColumns } from '@/components/sidebar/workspace-status/presentation/use-workspace-board-statuses'
 import { useMemo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -34,6 +34,7 @@ import {
   withWorkspaceActivityStamps
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { appStoreActions } from '@/store/actions'
 
 const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
 const NO_WORKSPACES: Worktree[] = []
@@ -55,12 +56,12 @@ export function useWorktreeJumpPaletteStoreState({
   // Freeze age labels for one palette session; live status dots own their clock separately.
   // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])
-  const closeModal = useAppStore((state) => state.closeModal)
-  const openModal = useAppStore((state) => state.openModal)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
-  const revealSidebarRow = useAppStore((state) => state.revealSidebarRow)
+  const closeModal = appStoreActions.closeModal
+  const openModal = appStoreActions.openModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const revealSidebarRow = appStoreActions.revealSidebarRow
   const storedWorktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   // Why: a VM create's checkout is not a workspace until the create adopts it.
@@ -204,15 +205,9 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const lastVisitedAtByWorktreeId = useAppStore((state) => state.lastVisitedAtByWorktreeId)
   const workspacePortScan = useAppStore((state) => state.workspacePortScan?.result ?? null)
-  const openNewBrowserTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewBrowserTabInActiveWorkspace
-  )
-  const openNewMarkdownInActiveWorkspace = useAppStore(
-    (state) => state.openNewMarkdownInActiveWorkspace
-  )
-  const openNewTerminalTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewTerminalTabInActiveWorkspace
-  )
+  const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
+  const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
+  const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
   const settingsSections = useSettingsNavigationMetadata(undefined, resultsReady)
 
   return {

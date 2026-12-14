@@ -42,6 +42,7 @@ import {
 } from './browser-extension-side-panel-webviews'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { useServerBrowserPageProfileId } from '../assemble-chrome/profile-routing/use-server-browser-page-profile-id'
+import { appStoreActions } from '@/store/actions'
 
 // Why a cap: a wide panel must leave the page usable, as Chrome's two-thirds limit does.
 const MAX_PANE_SHARE = '66.667%'
@@ -76,7 +77,7 @@ function SidePanelResizeHandle({
 }): React.JSX.Element {
   const t = useTranslate()
   const width = useAppStore((s) => s.browserExtensionSidePanelWidth)
-  const setWidth = useAppStore((s) => s.setBrowserExtensionSidePanelWidth)
+  const setWidth = appStoreActions.setBrowserExtensionSidePanelWidth
   const cleanupRef = useRef<(() => void) | null>(null)
   const [maxWidth, setMaxWidth] = useState<number | undefined>(undefined)
   useLayoutEffect(() => () => cleanupRef.current?.(), [])

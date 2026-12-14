@@ -6,7 +6,6 @@ import { resolveEditorOpenTargetGroupId } from './editor-open-target-group'
 import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   openEditorTabThroughLayoutOwner,
@@ -50,10 +49,10 @@ export function openWorkspaceEditorItem(
       contentType
     )
     if (existing) {
-      // Switch point: an open that rewrote the tab's file record or view reaches main.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        sendReusedEditorTabToLayoutOwner(state, existing)
-      }
+      // An open that rewrote the tab's file record or view reaches main.
+
+      sendReusedEditorTabToLayoutOwner(state, existing)
+
       if (selection !== 'none') {
         // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
         state.activateTab?.(existing.id, {
@@ -82,23 +81,23 @@ export function openWorkspaceEditorItem(
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
   }
-  // Switch point: main opens the tab under the window's proposed id and its frame draws it.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const sent = openEditorTabThroughLayoutOwner(state, {
-      fileId,
-      fixedTabId,
-      worktreeId,
-      contentType,
-      isPreview: isPreview === true,
-      groupId: resolvedGroupId,
-      selection,
-      index,
-      drawHere
-    })
-    if (sent) {
-      return sent
-    }
+  // Main opens the tab under the window's proposed id and its frame draws it.
+
+  const sent = openEditorTabThroughLayoutOwner(state, {
+    fileId,
+    fixedTabId,
+    worktreeId,
+    contentType,
+    isPreview: isPreview === true,
+    groupId: resolvedGroupId,
+    selection,
+    index,
+    drawHere
+  })
+  if (sent) {
+    return sent
   }
+
   return drawHere(fixedTabId)?.id ?? fileId
 }
 export function getReplaceablePreviewFileId(

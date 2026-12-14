@@ -1,6 +1,7 @@
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
+import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 
@@ -12,10 +13,10 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
+import { acpSteerCommand } from '../turns/acp-pending-steers'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
-import { acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as perm from '../options/acp-deferred-permission-mode'
 import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
 import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
@@ -171,16 +172,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
-        const mode = mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
-        const guard = msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
-            ...guard
+            steerCommand: acpSteerCommand(session, input.body),
+            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          mode
+          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -229,21 +229,18 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   )
 
   launchAccountKey = (id: string) =>
-    relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
-
-  permissionModeRequiresAcquisition: NonNullable<
-    SessionAdapter['permissionModeRequiresAcquisition']
-  > = (id, mode) => {
-    const s = this.children.sessions.get(id)
+    relayWork.acpChildLaunchAccountKey(this.session(id), this.deps.spec.launchAccount)
+  launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
+  permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
+    const s = this.session(id)
     return childState.isAcpReadySession(s)
       ? perm.acpPermissionModeRequiresAcquisition(s, mode)
       : undefined
   }
-
-  runningPermissionMode: NonNullable<SessionAdapter['runningPermissionMode']> = (id) => {
-    const s = this.children.sessions.get(id)
-    return childState.isAcpReadySession(s) ? (acpRunningPermission(s) ?? undefined) : undefined
-  }
+  runningPermissionMode = (id: string) => childState.acpRunningPermissionMode(this.session(id))
+  permissionModeRefusedByPolicy = (id: string, mode: AgentChatPermissionChoice) =>
+    childState.isAcpPermissionModeRefusedByPolicy(this.session(id), mode)
+  permissionModePickRefused = this.permissionModeRefusedByPolicy
 
   applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
     const s = this.live(input.sessionId)
@@ -276,15 +273,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     readAcpLiveOptions(this.live(input.sessionId))
 
   // Not gated on ready: a list reported mid-startup is published only when it arrives.
-  readCommands = (sessionId: string) =>
-    this.children.sessions.get(sessionId)?.options.readCommands()
+  readCommands = (id: string) => this.session(id)?.options.readCommands()
 
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
-  holdsDispatch = (sessionId: string): boolean => {
-    const session = this.children.sessions.get(sessionId)
-    return session ? childState.isAcpReadySession(session) && session.turns.running : false
+  holdsDispatch = (id: string): boolean => {
+    const s = this.session(id)
+    return s ? childState.isAcpReadySession(s) && s.turns.running : false
   }
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
@@ -301,12 +297,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
 
-  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
-    relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId))
-
-  relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.children.sessions.get(id))
-  keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
-    relayWork.acpChildKeptLaunchOutgrown(this.children.sessions.get(id), toolsOutdated, owesWork)
+  private session = (id: string) => this.children.sessions.get(id)
+  confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
+  reconcileStaleChildWork = (id: string) =>
+    relayWork.acpChildReconcileStaleWork(this.session(id), this.now())
+  relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.session(id), this.now())
+  keptLaunchOutgrown = (id: string, o: boolean, w: () => Promise<boolean>) =>
+    relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
     this.children.endedBeforeAcquire.get(sessionId) === generation
@@ -343,7 +340,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.children.sessions.has(sessionId) ||
-    this.children.starts.failedSessionIds().includes(sessionId)
+    this.children.starts.failedSessionIds().includes(sessionId) ||
+    this.children.retiringCompactions.has(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
   closeAll = (): Promise<void> =>

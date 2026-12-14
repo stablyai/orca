@@ -1,6 +1,5 @@
 import { GitGraphTab } from './git-graph/git-graph-tab'
 import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
-import { useAppStore } from '@/store'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
@@ -25,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useEditorConflictNavigation } from './conflict-review/useEditorConflictNavigation'
 import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
 import type { MarkdownRenderState } from './markdown/render-mode/markdown-render-mode'
+import { appStoreActions } from '@/store/actions'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -130,7 +130,7 @@ export function EditorContent({
   // Scope durable PDF zoom by owner: identical paths can belong to different worktrees or remote hosts.
   const pdfPreferenceKey = buildPdfScalePreferenceKey(activeFile)
   const monacoLanguage = resolvedLanguage === 'notebook' ? 'json' : resolvedLanguage
-  const reloadOpenCheckRunDetailsTab = useAppStore((state) => state.reloadOpenCheckRunDetailsTab)
+  const reloadOpenCheckRunDetailsTab = appStoreActions.reloadOpenCheckRunDetailsTab
   const markdownDocuments = useMarkdownDocuments(activeFile, isMarkdown, mdViewMode, handleSave)
   const getConflictNavigation = useEditorConflictNavigation()
   const activeConflictEntry =

@@ -204,6 +204,7 @@ export function createEmulatorApi(): NonNullable<Partial<PreloadApi>['emulator']
   return {
     onPaneFocus: () => noopUnsubscribe,
     onAutoAttach: () => noopUnsubscribe,
+    onSessionEnded: () => noopUnsubscribe,
     startFrameStream: () => Promise.reject(new Error('Mobile emulator is unavailable on web.')),
     stopFrameStream: () => Promise.resolve(),
     startVideoStream: () => Promise.reject(new Error('Mobile emulator is unavailable on web.')),

@@ -12,7 +12,11 @@ import {
 } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
@@ -130,8 +134,10 @@ export function createTabsDropActions(
               ...group,
               activeTabId: tabId,
               tabOrder: targetOrder,
-              recentTabIds: pushRecentTabId(
-                sanitizeRecentTabIds(group.recentTabIds, targetOrder),
+              recentTabIds: recordRecentTabActivation(
+                group.recentTabIds,
+                targetOrder,
+                group.activeTabId,
                 tabId
               )
             }

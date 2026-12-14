@@ -135,8 +135,8 @@ export function stage2Harness(): Stage2Harness {
       updater.stop()
     },
     switchOn: async () => {
-      await harness.launch({ autoMoveStage2: true })
-      await harness.download({ policy: { autoMoveStage2: true }, revision: 1 })
+      await harness.launch({ autoMoveStage2Hardened: true })
+      await harness.download({ policy: { autoMoveStage2Hardened: true }, revision: 1 })
     },
     restartWith: (record) => {
       orchestrator.dispose()

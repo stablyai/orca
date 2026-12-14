@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
+import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
@@ -29,12 +30,14 @@ import { Button } from '../../ui/button'
 import { HostCombobox } from '../../host-picker/HostCombobox'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { searchKeywords } from '../search/settings-search-keywords'
 import {
   CLIENT_DEFAULT_SCOPE,
   isHostScope,
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalPredictiveEchoSettingProps = {
   settings: GlobalSettings
@@ -52,10 +55,11 @@ export function TerminalPredictiveEchoSetting({
   updateSettings
 }: TerminalPredictiveEchoSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const scopeId = useId()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const storeUpdateSettings = useAppStore((s) => s.updateSettings)
-  const storeUpdateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
+  const storeUpdateSettings = appStoreActions.updateSettings
+  const storeUpdateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
 
   const defaultScopeLabel = t(
@@ -231,24 +235,28 @@ export function TerminalPredictiveEchoSetting({
           'components.settings.TerminalPredictiveEcho.searchDescription',
           'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
         )}
-        keywords={[
-          'predictive',
-          'local echo',
-          'remote',
-          'ssh',
-          'latency',
-          'lag',
-          'typing',
-          'terminal'
-        ]}
+        keywords={searchKeywords(
+          [
+            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
+            { key: 'components.settings.terminal.search.localEcho', fallback: 'local echo' },
+            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
+            { key: 'components.settings.terminal.search.ssh', fallback: 'ssh' },
+            { key: 'components.settings.terminal.search.latency', fallback: 'latency' },
+            { key: 'components.settings.terminal.search.lag', fallback: 'lag' },
+            { key: 'components.settings.terminal.search.typing', fallback: 'typing' },
+            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+          ],
+          t
+        )}
       >
         <div data-settings-row="">
           {showScopePicker && (
-            <div className="flex items-center justify-end gap-1.5 pt-2">
-              <span className="text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2">
+              <Label htmlFor={scopeId} variant="settings">
                 {t('components.settings.TerminalPredictiveEcho.applyTo', 'Apply to')}
-              </span>
+              </Label>
               <HostCombobox
+                id={scopeId}
                 value={activeScope}
                 onChange={(next) => {
                   const choice = choices.find((candidate) => candidate.id === next)
@@ -308,7 +316,18 @@ export function TerminalPredictiveEchoSetting({
           'components.settings.TerminalPredictiveEcho.styleDescription',
           'How unconfirmed typed characters look on remote terminals until the host confirms them.'
         )}
-        keywords={['predictive', 'echo', 'underline', 'dim', 'style', 'remote', 'terminal']}
+        keywords={searchKeywords(
+          [
+            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
+            { key: 'components.settings.terminal.search.echo', fallback: 'echo' },
+            { key: 'components.settings.terminal.search.underline', fallback: 'underline' },
+            { key: 'components.settings.terminal.search.dim', fallback: 'dim' },
+            { key: 'components.settings.terminal.search.style', fallback: 'style' },
+            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
+            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+          ],
+          t
+        )}
       >
         <SettingsRow
           label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}

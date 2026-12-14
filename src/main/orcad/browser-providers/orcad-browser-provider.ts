@@ -2,6 +2,7 @@ import { access, mkdir, open, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
+import type { RuntimeMobileSessionBrowserTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   setRuntimeBrowserUnavailableCause,
   type RuntimeBrowserCommandsFactory,
@@ -28,6 +29,8 @@ export type OrcadBrowserProvider = {
   isAvailable(): boolean
   /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
   supportsEngineCapability?(capability: string): boolean
+  /** Streamable engine pages in a workspace, published to clients' session tabs. */
+  listEngineSessionTabs?(worktreeId: string): readonly RuntimeMobileSessionBrowserTab[]
   identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
@@ -197,6 +200,7 @@ async function startElectronServeProvider(
   return {
     kind: 'electron',
     supportsEngineCapability: (capability) => processHandle.sidecarWith(capability) !== null,
+    listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),

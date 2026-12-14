@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
 import {
   ProfileStateDocumentCorruptionError,
@@ -120,7 +121,7 @@ function encodeOpenErrorCause(cause: unknown): ProfileStateWriterErrorData['caus
   const errcode =
     'errcode' in cause && typeof cause.errcode === 'number' ? cause.errcode : undefined
   return {
-    message: cause.message.slice(0, 500),
+    message: sliceAtCodeUnitLimit(cause.message, 500),
     ...(code ? { code } : {}),
     ...(errcode !== undefined ? { errcode } : {})
   }

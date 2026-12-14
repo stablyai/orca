@@ -59,12 +59,6 @@ const mocks: CreateMessageFixtureMocks = vi.hoisted(() => {
     runtimeStatusByEnvironmentId: new Map()
   }
 })
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 // This machine's host closes the chat's tab when asked.
 vi.mock('../../../runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.rpc
@@ -129,7 +123,6 @@ export function resetCreateMessageFixture() {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.runtimeStatusByEnvironmentId.clear()
-  layoutOwner.isMain = false
   mocks.hostBusy = false
   mocks.tabs = []
   localStorage.clear()
@@ -247,7 +240,6 @@ function startLegacyActionLaunch(
 
 export {
   mocks,
-  layoutOwner,
   deferred,
   createParams,
   submission,

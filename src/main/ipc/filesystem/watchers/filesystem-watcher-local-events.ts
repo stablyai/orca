@@ -13,6 +13,7 @@ import {
 // Filter high-churn events at source; Explorer display filters only hide rows.
 import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import {
   setSharedWatcherDeliveryStallListener,
@@ -22,6 +23,7 @@ import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
+  isWatcherSubscribeTimeoutFailure,
   WATCHER_ROOT_DELETED
 } from '../watcher-process/parcel-watcher-process-failure'
 import {
@@ -121,13 +123,16 @@ function overflowPayload(root: WatchedRoot): FsChangedPayload {
   }
 }
 
-function emitOverflowPayload(root: WatchedRoot): void {
-  const payload = overflowPayload(root)
+function emitPayload(root: WatchedRoot, payload: FsChangedPayload): void {
   for (const [, wc] of root.listeners) {
     if (!wc.isDestroyed()) {
       wc.send('fs:changed', payload)
     }
   }
+}
+
+function emitOverflowPayload(root: WatchedRoot): void {
+  emitPayload(root, overflowPayload(root))
 }
 
 async function flushBatch(root: WatchedRoot): Promise<void> {
@@ -189,16 +194,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       return
     }
 
-    const payload: FsChangedPayload = {
-      worktreePath: root.rootPath,
-      events
-    }
-
-    for (const [, wc] of root.listeners) {
-      if (!wc.isDestroyed()) {
-        wc.send('fs:changed', payload)
-      }
-    }
+    emitPayload(root, { worktreePath: root.rootPath, events })
   } finally {
     root.batch.flushing = null
     root.batch.flushInFlight = false
@@ -338,6 +334,7 @@ export async function createLocalWatcher(
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,
+        subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
         signal
       }
     )
@@ -347,6 +344,7 @@ export async function createLocalWatcher(
       void trackDetachedLocalUnsubscribe(rootKey, root)
       // Retryable errors must keep their reason when they arrive before subscription setup finishes.
       throw isWatcherCrashFuseFailure(cleanedUpError) ||
+        isWatcherSubscribeTimeoutFailure(cleanedUpError) ||
         (cleanedUpError instanceof Error && cleanedUpError.message === WATCHER_ROOT_DELETED)
         ? cleanedUpError
         : new Error(`Watcher for ${rootKey} errored during subscribe`)

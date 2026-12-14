@@ -1,4 +1,5 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { writeRemoteStreamedClipboardText } from './run-remote-browser-clipboard-command'
 import type { BrowserAgentPointerPoint } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserScreencastDriverResult,
@@ -134,6 +135,7 @@ export async function openRemoteBrowserScreencastStream(
         contextMenus: 1,
         // A web client's picked files have no paths to stage on the host, and it can't save a printed PDF or a download.
         ...(isWebClientLocation() ? {} : { fileChoosers: 1, prints: 1, downloadCopyStreams: 1 }),
+        clipboardWrites: 1,
         agentCursor: 1,
         driverEvents: 1,
         downloads: 1,
@@ -256,6 +258,8 @@ function dispatchScreencastResponse(
     showRemoteBrowserDownloadNotice(event, dialogPage.target)
   } else if (event.type === 'print') {
     void saveRemoteBrowserPagePrint(dialogPage, event)
+  } else if (event.type === 'clipboardWrite' && document.hasFocus()) {
+    void writeRemoteStreamedClipboardText({ clipboardText: event.text })
   } else if (event.type === 'viewportUpdated') {
     events.onViewportUpdated?.(event)
   } else if (event.type === 'viewportUpdateFailed') {

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { findOpenFiles } from '../../../filesystem/open-file-check'
+import { canFindOpenFiles, findOpenFiles } from '../../../filesystem/open-file-check'
 import type { CleanUpCopiesArgs } from './codex-account-copies-cleanup-args'
 import { findFilesWithAcl } from '../../../filesystem/macos-file-acl'
 import { distinctFolders } from '../bridges/codex-legacy-session-copy-writer-locks'
@@ -29,12 +29,12 @@ const BATCH = 128
 // A step outside the locks that hasn't answered this long past its own deadline is on a hung disk.
 const STEP_WAIT_MS = 60_000
 
-/** Deletes leftover copies ~/.codex holds; null when nothing ran (Linux, or stopped). */
+/** Deletes leftover copies ~/.codex holds; null when open files can't be told or it stopped. */
 export async function cleanUpCodexAccountCopies(
   args: CleanUpCopiesArgs
 ): Promise<(CopiesTally & { homes: number; maxHoldMs: number }) | null> {
   const platform = args.platform ?? process.platform
-  if (platform !== 'darwin' && platform !== 'win32') {
+  if (!canFindOpenFiles(platform)) {
     return null
   }
   const moved = (home: string): boolean => args.moveOutcome(home) === 'moved'

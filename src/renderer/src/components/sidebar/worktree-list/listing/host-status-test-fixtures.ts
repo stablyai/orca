@@ -101,6 +101,7 @@ export const visibilityArgs: Parameters<typeof useVisibleSidebarWorktrees>[0] = 
     hideWorkspacesFromOtherDevices: false,
     hideWorkspacesByStatus: false,
     hiddenWorkspaceStatusIds: [],
+    hidePoppedOutWorkspaces: false,
     alwaysShowDefaultBranchWorkspace: true,
     visibleWorkspaceHostIds: null,
     workspaceHostScope: 'all'

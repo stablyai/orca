@@ -40,8 +40,22 @@ export function selectVisibleSidebarFolderWorkspaces(args: {
   const fromVisibleDevices = filters.hideWorkspacesFromOtherDevices
     ? filterFolderWorkspacesFromOtherDevices(onVisibleHosts, args.pairedDeviceIdsByEnvironment)
     : onVisibleHosts
+  return withoutStatusHiddenFolderWorkspaces(fromVisibleDevices, args)
+}
+
+/** Drops folder workspaces whose status, resolved on their own host, is hidden by the status filter. */
+export function withoutStatusHiddenFolderWorkspaces(
+  folderWorkspaces: readonly FolderWorkspace[],
+  args: {
+    projectGroups: readonly ProjectGroup[]
+    defaultHostId: ExecutionHostId
+    filters: Pick<WorkspaceRowFilters, 'hideWorkspacesByStatus' | 'hiddenWorkspaceStatusIds'>
+    workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  }
+): readonly FolderWorkspace[] {
+  const { projectGroups, defaultHostId, filters } = args
   if (!filters.hideWorkspacesByStatus) {
-    return fromVisibleDevices
+    return folderWorkspaces
   }
   const projectGroupById = new Map(projectGroups.map((group) => [group.id, group]))
   const read = {
@@ -56,7 +70,7 @@ export function selectVisibleSidebarFolderWorkspaces(args: {
         args.workspaceStatuses
       )
   }
-  return fromVisibleDevices.filter(
+  return folderWorkspaces.filter(
     (folderWorkspace) => !isHiddenByWorkspaceStatus(filters, read, folderWorkspace)
   )
 }

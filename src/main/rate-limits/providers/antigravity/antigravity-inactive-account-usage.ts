@@ -3,12 +3,19 @@ import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/p
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseAntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
 import {
+  antigravityCredentialSlotOf,
+  antigravityTokenFileForSlot,
+  antigravityUnifiedSessionFlagPath,
+  writeUnifiedSessionFlag
+} from '../../../antigravity/native-credential-slot'
+import {
   ANTIGRAVITY_PROBE_ENV,
-  ANTIGRAVITY_USAGE_ARGS,
-  ANTIGRAVITY_USAGE_TIMEOUT_MS
+  ANTIGRAVITY_USAGE_TIMEOUT_MS,
+  antigravityUsageArgsForVersion
 } from './antigravity-usage-command'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import {
@@ -24,14 +31,21 @@ import {
 
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
 export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
+// agy 1.5.30 introduced unified sign-in and its separate login slot.
+const MIN_UNIFIED_VERSION = '1.5.30'
 const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
-const ANTIGRAVITY_TOKEN_FILE = 'antigravity-oauth-token'
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
 const MAX_INSTALLATION_ID_BYTES = 4096
 const MAX_REFRESHED_TOKEN_BYTES = 64 * 1024
 
-const GOOGLE_OAUTH_AUTH_METHODS = new Set(['', 'consumer', 'oauth-personal', 'oauth-business'])
+const GOOGLE_OAUTH_AUTH_METHODS = new Set([
+  '',
+  'consumer',
+  'business',
+  'oauth-personal',
+  'oauth-business'
+])
 
 const SCRUBBED_ENV_KEYS = new Set(
   [
@@ -39,6 +53,7 @@ const SCRUBBED_ENV_KEYS = new Set(
     'GOOGLE_CLOUD_PROJECT GOOGLE_CLOUD_LOCATION GOOGLE_CLOUD_QUOTA_PROJECT GOOGLE_GENAI_USE_VERTEXAI',
     'GCLOUD_PROJECT CLOUDSDK_CORE_PROJECT AGY_ACP_CCPA_PROJECT AGY_ACP_ENABLE_OAUTH GEMINI_HOME',
     'AGY_ACP_FORCE_FILE_STORAGE AGY_CLI_FORCE_FILE_TOKEN_STORAGE AGY_CLI_DISABLE_AUTO_UPDATE',
+    'AGY_UNIFIED_LOGIN',
     'BROWSER PYTHONUNBUFFERED ELECTRON_RUN_AS_NODE CHROME_CRASHPAD_PIPE_NAME HOME USERPROFILE'
   ]
     .join(' ')
@@ -159,7 +174,7 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
 
 export async function fetchInactiveAntigravityAccountUsage(
   account: { id: string; credentials: string },
-  runner: HostAntigravityRunner,
+  runner: HostAntigravityRunner & { verifiedVersion: string },
   options: {
     signal?: AbortSignal
     usageRootDir?: string
@@ -176,6 +191,11 @@ export async function fetchInactiveAntigravityAccountUsage(
   if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
     return { kind: 'skipped' }
   }
+  const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(account.credentials))
+  // An older agy reads only the legacy file, so it would find no login and may start a browser one.
+  if (slot === 'unified' && !hasReachedAppVersion(runner.verifiedVersion, MIN_UNIFIED_VERSION)) {
+    return { kind: 'skipped' }
+  }
 
   const now = options.now ?? Date.now
   const root = usageRootPath(options.usageRootDir)
@@ -183,7 +203,7 @@ export async function fetchInactiveAntigravityAccountUsage(
   const dirName = `${safeId}-${randomUUID()}`
   const privateHome = join(root, dirName)
   const cliDir = join(privateHome, ...ANTIGRAVITY_CLI_DATA_SUBPATH)
-  const tokenPath = join(cliDir, ANTIGRAVITY_TOKEN_FILE)
+  const tokenPath = join(cliDir, antigravityTokenFileForSlot(slot))
   activeInactiveAntigravityHomeNames.add(dirName)
 
   try {
@@ -191,6 +211,16 @@ export async function fetchInactiveAntigravityAccountUsage(
     await chmod(privateHome, 0o700)
     await writeFile(tokenPath, account.credentials, { mode: 0o600 })
     await chmod(tokenPath, 0o600)
+    // The probe keeps agy on its file store, where this flag selects the unified slot.
+    if (slot === 'unified') {
+      await writeUnifiedSessionFlag(
+        antigravityUnifiedSessionFlagPath({
+          userHome: privateHome,
+          appDataDir: cliDir,
+          keyringBypassed: true
+        })
+      )
+    }
     const hasInstallationId = await copyInstallationId(runner.homePath, cliDir)
 
     if (!hasInstallationId || options.signal?.aborted) {
@@ -198,7 +228,8 @@ export async function fetchInactiveAntigravityAccountUsage(
     }
 
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
-    const result = await runner.run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
+    const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
+    const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
       env: privateEnv,
       cwd: privateHome
     })
