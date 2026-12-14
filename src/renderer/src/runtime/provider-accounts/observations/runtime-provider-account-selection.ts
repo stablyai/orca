@@ -86,7 +86,7 @@ export async function selectCodexProviderAccount(
           'accounts.selectCodexForTarget',
           {
             accountId: selection.accountId,
-            target: { runtime: 'host' },
+            target: { runtime: 'host', wslDistro: null },
             manualSwitchMode: 'interactive'
           },
           { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }

@@ -72,7 +72,11 @@ export default function ManualAccountSwitchDialog({
           </DialogDescription>
         </DialogHeader>
         {result.blocked.length > 0 && (
-          <ManualAccountSwitchBlockedLines owner={owner} blocked={result.blocked} />
+          <ManualAccountSwitchBlockedLines
+            owner={owner}
+            blocked={result.blocked}
+            onOpenSetting={() => onAnswer('keep', false)}
+          />
         )}
         <DialogFooter
           start={<ConfirmationDontAskAgain checked={remember} onCheckedChange={setRemember} />}

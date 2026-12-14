@@ -8,12 +8,16 @@ const CODEX_SETTING = 'Share Codex history across accounts'
 /** One muted line per reason the host left chats or terminals on their account. */
 export function ManualAccountSwitchBlockedLines({
   owner,
-  blocked
+  blocked,
+  onOpenSetting
 }: {
   owner: RuntimeClientTarget
   blocked: readonly ManualAccountSwitchBlockedGroup[]
+  /** The dialog closes first so Settings isn't left behind its overlay. */
+  onOpenSetting?: () => void
 }): React.JSX.Element {
   const openCodexSetting = (): void => {
+    onOpenSetting?.()
     const store = useAppStore.getState()
     store.openSettingsPage()
     store.openSettingsTarget({

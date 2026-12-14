@@ -27,6 +27,11 @@ export function subscribeManualAccountSwitchPrompt(listener: () => void): () => 
   return () => listeners.delete(listener)
 }
 
+const sameOwner = (a: RuntimeClientTarget, b: RuntimeClientTarget): boolean =>
+  a.kind === 'local'
+    ? b.kind === 'local'
+    : b.kind === 'environment' && a.environmentId === b.environmentId
+
 function announceBlocked(
   owner: RuntimeClientTarget,
   account: string,
@@ -55,12 +60,18 @@ export function presentManualAccountSwitch(
     setPrompt({ owner, result: { ...result, askId } })
     return
   }
-  // A newer switch of the same agent replaced the host's open question.
-  if (prompt?.result.provider === result.provider) {
+  // A newer switch of the same agent on the same host replaced the host's open question.
+  if (prompt?.result.provider === result.provider && sameOwner(prompt.owner, owner)) {
     setPrompt(null)
   }
   announceBlocked(owner, result.targetLabel, result.blocked)
 }
+
+const saveFailedMessage = (): string =>
+  translate(
+    'accounts.manualSwitch.saveFailed',
+    "Couldn't save your choice. Change it in Settings → Accounts."
+  )
 
 /** Closing the dialog answers Don't move once, without saving. */
 export function answerManualAccountSwitchPrompt(
@@ -82,19 +93,19 @@ export function answerManualAccountSwitchPrompt(
     (reply) => {
       announceBlocked(owner, result.targetLabel, reply.blocked)
       if (reply.preferenceSaved === false) {
-        toast.error(
-          translate(
-            'accounts.manualSwitch.saveFailed',
-            "Couldn't save your choice. Change it in Settings → Accounts."
-          )
-        )
+        toast.error(saveFailedMessage())
       }
     },
     (error: unknown) => {
       console.warn('[manual-account-switch] answer failed:', error)
-      toast.error(
-        translate('accounts.manualSwitch.answerFailed', "Couldn't move chats and terminals.")
-      )
+      // Keep is already in effect on the host, so a failed Don't move only loses its saved choice.
+      if (action === 'move') {
+        toast.error(
+          translate('accounts.manualSwitch.answerFailed', "Couldn't move chats and terminals.")
+        )
+      } else if (remember) {
+        toast.error(saveFailedMessage())
+      }
     }
   )
 }

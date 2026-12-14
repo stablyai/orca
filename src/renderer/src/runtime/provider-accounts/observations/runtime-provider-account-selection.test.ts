@@ -3,6 +3,7 @@ import {
   selectClaudeProviderAccount,
   selectCodexProviderAccount
 } from './runtime-provider-account-selection'
+import { SelectCodexAccountForTargetParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.rpc }))
@@ -54,6 +55,14 @@ describe('remote provider account selection', () => {
       { accountId: 'wsl-account', manualSwitchMode: 'interactive' },
       expect.any(Object)
     )
+  })
+
+  it('sends a local host Codex select that the host accepts', async () => {
+    await selectCodexProviderAccount({ kind: 'local' }, { accountId: null, runtime: 'host' })
+
+    const [, method, params] = mocks.rpc.mock.calls[0]
+    expect(method).toBe('accounts.selectCodexForTarget')
+    expect(SelectCodexAccountForTargetParams.safeParse(params).success).toBe(true)
   })
 
   it('refuses a remote Claude WSL system-default select instead of clearing the host slot', async () => {

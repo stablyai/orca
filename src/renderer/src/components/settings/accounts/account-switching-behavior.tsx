@@ -41,14 +41,15 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  const showAutomatic = matchesSettingsSearch(model.searchQuery, { title })
+  const showAutomatic =
+    automaticSwitching !== null && matchesSettingsSearch(model.searchQuery, { title })
   const showRunning = matchesSettingsSearch(model.searchQuery, getRunningSessionSwitchSearchEntry())
-  if (!automaticSwitching || (!showAutomatic && !showRunning)) {
+  if (!showAutomatic && !showRunning) {
     return null
   }
   return (
     <SettingsGroup>
-      {showAutomatic && (
+      {showAutomatic && automaticSwitching && (
         <AutomaticAccountSwitchingSetting label={title} switching={automaticSwitching} />
       )}
       {showRunning && (
