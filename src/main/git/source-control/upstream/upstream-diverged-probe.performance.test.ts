@@ -137,12 +137,24 @@ describe('diverged upstream probe memo', () => {
     expect(spawned.map((args) => args[0])).toEqual(['symbolic-ref', 'rev-parse', 'rev-list'])
   })
 
+  async function seedRebasedAttrFile(file: string): Promise<void> {
+    git(work, ['checkout', '-q', 'main'])
+    if (file.includes('/')) {
+      await mkdir(join(work, file.slice(0, file.lastIndexOf('/'))), { recursive: true })
+    }
+    await commitFile(file, 'top\n1\n2\n3\n4\n5\nbottom\n')
+    git(work, ['checkout', '-q', 'feature'])
+    git(work, ['rebase', '-q', 'main'])
+    await commitFile(file, 'top\n1\n2\n3\n4\n5\nbottom-feature\n')
+    git(work, ['push', '-q', '--force-with-lease', 'origin', 'feature'])
+    git(work, ['checkout', '-q', 'main'])
+    await commitFile(file, 'top-main\n1\n2\n3\n4\n5\nbottom\n')
+    git(work, ['checkout', '-q', 'feature'])
+    git(work, ['rebase', '-q', 'main'])
+  }
+
   it('invalidates the cached probe when .gitattributes changes diff hashing', async () => {
-    await commitFile('ws.txt', 'next\n')
-    git(work, ['push', '-q', 'origin', 'feature'])
-    await writeFile(join(work, 'ws.txt'), 'next \n')
-    git(work, ['add', 'ws.txt'])
-    git(work, ['commit', '-q', '--amend', '--no-edit'])
+    await seedRebasedAttrFile('ws.txt')
     await writeFile(join(work, '.gitattributes'), 'ws.txt -diff\n')
     settle()
     const spawned = recordGit()
@@ -156,13 +168,8 @@ describe('diverged upstream probe memo', () => {
     expect(walks(spawned)).toBe(2)
   })
 
-  it('re-walks after gitFetch so Sync never force-pushes from a stale nested .gitattributes cache', async () => {
-    await mkdir(join(work, 'sub'), { recursive: true })
-    await commitFile('sub/ws.txt', 'next\n')
-    git(work, ['push', '-q', 'origin', 'feature'])
-    await writeFile(join(work, 'sub/ws.txt'), 'next \n')
-    git(work, ['add', 'sub/ws.txt'])
-    git(work, ['commit', '-q', '--amend', '--no-edit'])
+  it('re-walks after gitFetch so Sync never sees a stale nested .gitattributes cache', async () => {
+    await seedRebasedAttrFile('sub/ws.txt')
     settle()
     const spawned = recordGit()
 
@@ -174,5 +181,27 @@ describe('diverged upstream probe memo', () => {
     settle()
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
     expect(walks(spawned)).toBe(2)
+  })
+
+  it('memoizes maxBuffer overflow on the exact-diff read instead of re-overflowing every poll', async () => {
+    git(work, ['commit', '-q', '--amend', '-m', 'reworded'])
+    settle()
+    const original = gitRunner.gitExecFileAsync
+    const spawned: string[][] = []
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+      spawned.push(args)
+      if (args[0] === 'log' && args.includes('-p')) {
+        return Promise.reject(
+          Object.assign(new Error('git output exceeded maxBuffer'), {
+            code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+          })
+        )
+      }
+      return original(args, options)
+    })
+
+    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
+    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
+    expect(walks(spawned)).toBe(1)
   })
 })

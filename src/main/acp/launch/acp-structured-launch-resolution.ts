@@ -262,7 +262,8 @@ export function acpStructuredLaunchPart(
       visuals && !skillLoaded ? visuals : null
     )
     const instructions = delivered.launch
-    const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
+    const visualsLoaded =
+      skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
     const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
     const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
       spec,
