@@ -64,7 +64,7 @@ export function useNewWorkspaceAgentSelection(args: {
     agents: surfaceAgents,
     open: args.visible,
     prefetch: false,
-    // Why: a create sent before the list arrives would ask for a chat the host may not run.
+    // Why: the switch could show Chat for an agent the host turns out not to run as a chat.
     requireListedChatAgents: true
   })
   const blankAgent = {
