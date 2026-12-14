@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { OpaqueIdSchema } from '../../../cloud/packages/push-contract/src/wire-scalars'
+import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connector-prompt-contract'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
@@ -42,7 +42,9 @@ const promptEvent = (prompt: ConnectorPrompt): PromptEvent => ({
   paneKey: 'tab:1',
   prompt
 })
-const takenId = (id: string | undefined): boolean => OpaqueIdSchema.safeParse(id).success
+// Mirrors the cloud's opaque-id rule (non-empty, at most maxOpaqueIdLength).
+const takenId = (id: string | undefined): boolean =>
+  typeof id === 'string' && id.length > 0 && id.length <= CONNECTOR_PROMPT_LIMITS.maxOpaqueIdLength
 
 describe('prompt ids longer than the cloud takes', () => {
   it('go in the snapshot as ids the cloud takes, every conversation kept', () => {
