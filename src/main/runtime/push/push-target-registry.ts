@@ -3,6 +3,7 @@ import type {
   MobilePushRegistration,
   MobilePushRegisterInput
 } from '../../../shared/notifications/mobile-push-contract'
+import type { PushBurstSlot } from './push-burst-slots'
 import { mobilePushTokenDigest } from './push-token-digest'
 
 export type PushDispatcherRegistry = {
@@ -14,7 +15,7 @@ export type PushTarget = {
   deviceId: string
   registration: MobilePushRegistration
   /** The burst slot this push holds, so another host can learn whether it went out. */
-  slot?: string
+  slot?: PushBurstSlot
 }
 
 /** One target per phone token: re-pairing a phone leaves a row per pairing, and each would push. */

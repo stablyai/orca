@@ -57,6 +57,7 @@ const NOTHING_QUEUED: ReadonlySet<string> = new Set()
 export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
   private readonly outcomes = new PushOutcomeCounters()
+  private readonly cancelPendingRetries = new Set<() => void>()
   private stopped = false
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
@@ -85,6 +86,11 @@ export class PushDispatcher {
 
   stop(): void {
     this.stopped = true
+    const pending = [...this.cancelPendingRetries]
+    this.cancelPendingRetries.clear()
+    for (const cancel of pending) {
+      cancel()
+    }
     this.outcomes.flush()
   }
 
@@ -264,15 +270,51 @@ export class PushDispatcher {
         )
       }
       this.outcomes.record(result.reason)
-      // Retry transport misses once; an identical refused payload will be refused again.
+      // Retry transport misses once inside this delivery promise so coverage awaits the final outcome.
       if (attempt === 0 && result.reason === 'unreachable') {
-        this.scheduleRetry(() => {
-          void this.deliver(targets, notification, attempt + 1)
-        }, PUSH_RETRY_DELAY_MS)
+        return await this.retryLater(targets, notification, attempt + 1)
       }
     } catch (error) {
       console.warn('[push] Push send failed:', error)
     }
     return NOTHING_QUEUED
+  }
+
+  private retryLater(
+    targets: readonly PushTarget[],
+    notification: PushSendNotification,
+    attempt: number
+  ): Promise<ReadonlySet<string>> {
+    if (this.stopped) {
+      return Promise.resolve(NOTHING_QUEUED)
+    }
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (queued: ReadonlySet<string>): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        this.cancelPendingRetries.delete(cancel)
+        resolve(queued)
+      }
+      const cancel = (): void => finish(NOTHING_QUEUED)
+      this.cancelPendingRetries.add(cancel)
+      try {
+        this.scheduleRetry(() => {
+          if (settled || this.stopped) {
+            finish(NOTHING_QUEUED)
+            return
+          }
+          void this.deliver(targets, notification, attempt).then(
+            (queued) => finish(queued),
+            () => finish(NOTHING_QUEUED)
+          )
+        }, PUSH_RETRY_DELAY_MS)
+      } catch (error) {
+        console.warn('[push] Could not schedule push retry:', error)
+        finish(NOTHING_QUEUED)
+      }
+    })
   }
 }
