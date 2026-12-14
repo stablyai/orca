@@ -1,6 +1,7 @@
 // Public types for the Feishu/Lark router.
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
+import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -13,10 +14,12 @@ export type LarkRoutedMessage = {
   text: string
   role: 'owner' | 'member'
   senderName?: string
+  messageRef?: string
   isGroup: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
+  signal?: AbortSignal
 }
 
 export type LarkPendingPrompt = {
@@ -32,9 +35,11 @@ export type LarkPendingPrompt = {
 
 export type LarkRouterDeps = {
   stateStore: LarkStateStore
+  ensureChat?: () => Promise<unknown> | undefined
+  getClient: (appId: string) => LarkRestClient | null
   getApp: (appId: string) => LarkAppCredential | null
   getBot: (botId: string) => Bot | null
-  onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
+  onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void | 'refused'>
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,

@@ -9,6 +9,9 @@ export type FakeLarkAppConfig = {
   activateStatus?: number
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
+  resources?: Map<string, Buffer>
+  resourceReads?: string[]
+  messages?: Record<string, unknown>
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
@@ -220,6 +223,24 @@ export function handleFakeLarkHttp(
     return
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
+  if (msgMatch && req.method === 'GET') {
+    const item = app.messages?.[msgMatch[1]!]
+    sendJson(res, 200, { code: 0, data: { items: item ? [item] : [] } })
+    return
+  }
+  if (path.includes('/resources/') && req.method === 'GET') {
+    const key = req.url!.split('/messages/')[1]!
+    app.resourceReads?.push(key)
+    const bytes = app.resources?.get(key)
+    if (bytes) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
+      res.write(bytes)
+      res.end()
+    } else {
+      sendJson(res, 400, { code: 230027, msg: 'missing permission' })
+    }
+    return
+  }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
     state.ops.push({

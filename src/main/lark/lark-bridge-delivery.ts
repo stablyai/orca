@@ -5,6 +5,7 @@ import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -28,6 +29,7 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
     ...(routed.senderName ? { name: routed.senderName } : {}),
     role: routed.role,
     text: routed.text,
+    ...(routed.messageRef ? { messageRef: routed.messageRef } : {}),
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
     context: routed.teammateContext.map((line) => ({
       kind: 'no_access' as const,
@@ -112,7 +114,9 @@ export async function deliverLarkMessage(
 export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  stateStore: LarkStateStore,
+  now: () => number
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, routed.event.messageId)
   const buildInitialCard = (externalId: string) =>
@@ -136,7 +140,18 @@ export async function openLarkGroupThread(
   )
   const threadId = res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
-  // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
+  if (routed.signal?.aborted) {
+    return { threadId, statusMessageId }
+  }
+  // Register both Stop targets before the patched card can be clicked.
+  stateStore.upsertThread({
+    appId: routed.app.appId,
+    threadId,
+    rootMessageId: routed.event.messageId,
+    chatId: routed.event.chatId,
+    botId: routed.bot.id,
+    now: now()
+  })
   if (statusMessageId && threadId !== routed.event.messageId) {
     const canonicalExternalId = larkConversationExternalId(routed.app.appId, threadId)
     await client

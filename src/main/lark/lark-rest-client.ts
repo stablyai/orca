@@ -8,6 +8,7 @@ import {
   LarkHttpTransport,
   type LarkApiErrorRecord,
   type LarkRawRecord,
+  type LarkRequestGuard,
   type LarkRestClientOptions
 } from './lark-http-transport'
 import { classifyProbeError } from './lark-probe-error'
@@ -104,8 +105,8 @@ export class LarkRestClient {
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
-  authedGet(path: string): Promise<LarkRawRecord> {
-    return this.transport.authedJson('GET', path)
+  authedGet(path: string, guard?: LarkRequestGuard): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path, undefined, guard)
   }
 
   async getBotInfo(): Promise<LarkBotInfo> {
@@ -236,9 +237,11 @@ export class LarkRestClient {
     messageId: string
     fileKey: string
     type: 'image' | 'file'
+    guard?: LarkRequestGuard
   }): Promise<{ bytes: Buffer; contentType?: string }> {
     return this.transport.authedBinary(
-      `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`
+      `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`,
+      input.guard
     )
   }
 

@@ -62,7 +62,7 @@ export function parseLarkConversationExternalId(
 }
 
 // These message types carry only resource keys and metadata, never readable text.
-const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
+export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'image',
   'file',
   'audio',
@@ -88,15 +88,23 @@ export function extractLarkMessageText(
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
-    } else if (msgType === 'post' && parsed) {
-      const title = asLarkString(parsed.title)
-      postRows = Array.isArray(parsed.content) ? parsed.content : []
+    } else if (msgType === 'post') {
+      const title = asLarkString(parsed?.title)
+      if (!title && !Array.isArray(parsed?.content)) {
+        return null
+      }
+      postRows = Array.isArray(parsed?.content) ? parsed.content : []
       const rows = postRows.flatMap((row) =>
         Array.isArray(row) ? [postRowText(row, botMentionKeys)] : []
       )
       rawText = [title, ...rows].filter(Boolean).join('\n')
+    } else if (parsed && ('file_key' in parsed || 'image_key' in parsed)) {
+      return null
     }
   } catch {
+    if (msgType === 'post') {
+      return null
+    }
     rawText = content
   }
   let cleaned = rawText

@@ -183,7 +183,7 @@ export class LarkWsManager {
     client.start({
       'im.message.receive_v1': (raw: unknown) => {
         const decoded = decodeInboundMessageEvent(config.appId, raw)
-        if (!decoded) {
+        if (!decoded || this.apps.get(config.appId) !== managed) {
           return
         }
         // Official Feishu/Lark rule: deduplicate on message_id, NOT event_id.
@@ -191,11 +191,9 @@ export class LarkWsManager {
           return
         }
         // Detach work immediately so the WS frame ACKs well inside the 3-second budget.
-        void Promise.resolve()
-          .then(() => this.handlers.onMessage?.(decoded))
-          .catch((error: unknown) => {
-            console.warn('[lark-ws] inbound message handler error', error)
-          })
+        void this.dispatchMessage(decoded).catch((error: unknown) => {
+          console.warn('[lark-ws] inbound message handler error', error)
+        })
       },
       'card.action.trigger': async (raw: unknown) => {
         const decoded = decodeCardActionEvent(config.appId, raw)
@@ -222,6 +220,10 @@ export class LarkWsManager {
       }
     })
     return true
+  }
+
+  private async dispatchMessage(event: LarkInboundMessageEvent): Promise<void> {
+    await this.handlers.onMessage?.(event)
   }
 
   disconnectApp(appId: string): void {

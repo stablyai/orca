@@ -197,6 +197,17 @@ export function connectorAskerImages(deps: {
   }
 }
 
+export function askerImageLimits(agent?: string): { image: number; total: number } {
+  // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
+  const maxImageBytes =
+    agent === 'pi'
+      ? Math.min(MAX_ASKER_IMAGE_BYTES, PI_UNSHRUNK_IMAGE_LIMITS.image)
+      : MAX_ASKER_IMAGE_BYTES
+  const total =
+    agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
+  return { image: maxImageBytes, total }
+}
+
 /** Fetches each listed image within the turn's caps and budget into the attachment store; the paths
  *  of those that are images. Shared by every connector, which only says how to fetch one. */
 export async function collectAskerImages<R>(p: {
@@ -212,13 +223,8 @@ export async function collectAskerImages<R>(p: {
   signal: AbortSignal
   budgetMs?: number
 }): Promise<string[]> {
-  // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
-  const maxImageBytes =
-    p.agent === 'pi'
-      ? Math.min(MAX_ASKER_IMAGE_BYTES, PI_UNSHRUNK_IMAGE_LIMITS.image)
-      : MAX_ASKER_IMAGE_BYTES
-  let remainingTotalBytes =
-    p.agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
+  const { image: maxImageBytes, total } = askerImageLimits(p.agent)
+  let remainingTotalBytes = total
   const bounded = AbortSignal.any([
     p.signal,
     AbortSignal.timeout(p.budgetMs ?? ASKER_IMAGES_BUDGET_MS)

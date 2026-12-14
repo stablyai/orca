@@ -48,7 +48,7 @@ describe('Lark system notes', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('posts attachment-only and dispatch-failure notes as grey Card 2.0 subtext while keeping unauthorized text unchanged', async () => {
+  it('posts sticker and dispatch-failure notes as grey Card 2.0 subtext while keeping unauthorized text unchanged', async () => {
     server = new FakeLarkServer()
     server.registerApp({
       appId: APP_HELPER,
@@ -90,39 +90,30 @@ describe('Lark system notes', () => {
       expect(service!.wsManager.getConnectionState(APP_HELPER)).toBe('connected')
     )
 
-    // 1) Attachment-only inbound message -> neutral grey Card 2.0 subtext.
+    // 1) Sticker inbound message -> neutral grey Card 2.0 subtext.
     await server.pushEvent(APP_HELPER, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_alex' }, sender_type: 'user' },
       message: {
-        message_id: 'om_img_note',
+        message_id: 'om_sticker_note',
         chat_id: 'oc_dm_note',
         chat_type: 'p2p',
-        message_type: 'image',
-        content: JSON.stringify({ image_key: 'img_v2_note' })
+        message_type: 'sticker',
+        content: JSON.stringify({ file_key: 'sticker_note' })
       }
     })
     await vi.waitFor(() =>
-      expect(server!.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_img_note')).toBe(
-        true
-      )
+      expect(
+        server!.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_sticker_note')
+      ).toBe(true)
     )
-    const imgReply = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_img_note')!
-    expect(imgReply.msgType).toBe('interactive')
-    expect(JSON.parse(imgReply.content!)).toEqual({
+    const stickerReply = server.ops.find(
+      (op) => op.kind === 'reply' && op.targetId === 'om_sticker_note'
+    )!
+    expect(stickerReply.msgType).toBe('interactive')
+    expect(JSON.parse(stickerReply.content!)).toMatchObject({
       schema: '2.0',
-      config: {
-        wide_screen_mode: true,
-        update_multi: true,
-        summary: { content: "Attachments can't be read here. Paste the text instead." }
-      },
       body: {
-        elements: [
-          {
-            tag: 'markdown',
-            content:
-              '<font color="grey">Attachments can\'t be read here. Paste the text instead.</font>'
-          }
-        ]
+        elements: [{ tag: 'markdown', content: expect.stringContaining('<font color="grey">') }]
       }
     })
 

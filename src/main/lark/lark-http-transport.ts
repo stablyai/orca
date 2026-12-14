@@ -1,5 +1,14 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { readFetchResponseTextWithinLimit } from '../../shared/network/fetch-response-body'
+import {
+  asLarkNumber,
+  asLarkString,
+  type LarkRawRecord,
+  parseResetSeconds,
+  tryParseRecord,
+  readLarkResource
+} from './lark-http-response'
 import { mainSessionFetch } from '../network/main-session-fetch'
 
 const DEFAULT_TIMEOUT_MS = 15_000
@@ -13,7 +22,8 @@ const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
-export type LarkRawRecord = Record<string, unknown>
+export type LarkRequestGuard = { signal: AbortSignal; authorized: () => boolean }
+export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
 
 export type LarkApiErrorRecord = {
   at: number
@@ -78,33 +88,6 @@ export function isLarkPermissionPendingError(error: unknown): boolean {
   return msg.includes('im:message.group_msg') || msg.includes('approval') || msg.includes('scope')
 }
 
-export function asLarkRecord(value: unknown): LarkRawRecord | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed to non-null plain object above.
-      (value as LarkRawRecord)
-    : null
-}
-
-export const asLarkString = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.length > 0 ? value : undefined
-
-export const asLarkNumber = (value: unknown): number | undefined =>
-  typeof value === 'number' && Number.isFinite(value) ? value : undefined
-
-function parseResetSeconds(headers: Headers): number | null {
-  const raw = headers.get('x-ogw-ratelimit-reset') ?? headers.get('retry-after')
-  const parsed = raw ? Number(raw) : Number.NaN
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
-}
-
-function tryParseRecord(text: string): LarkRawRecord | null {
-  try {
-    return asLarkRecord(JSON.parse(text))
-  } catch {
-    return null
-  }
-}
-
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms).unref?.()
@@ -131,7 +114,7 @@ export class LarkHttpTransport {
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
   private readonly maxRateLimitRetries: number
-  private readonly timeoutMs: number
+  private readonly timeoutMs?: number
   private tokenCache: { token: string; refreshAt: number } | null = null
   private inflightToken: Promise<string> | null = null
   private readonly errorRing: LarkApiErrorRecord[] = []
@@ -148,7 +131,7 @@ export class LarkHttpTransport {
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.timeoutMs = options.timeoutMs
   }
 
   lastErrors(): LarkApiErrorRecord[] {
@@ -173,7 +156,12 @@ export class LarkHttpTransport {
     }
   }
 
-  authedJson(method: string, path: string, body?: unknown): Promise<LarkRawRecord> {
+  authedJson(
+    method: string,
+    path: string,
+    body?: unknown,
+    guard?: LarkRequestGuard
+  ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
       if (body !== undefined) {
@@ -184,8 +172,13 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response))
-    })
+      return this.request(
+        path,
+        init,
+        (response) => this.readJsonResponse(path, response, guard),
+        guard
+      )
+    }, guard)
   }
 
   authedMultipart(path: string, form: FormData): Promise<LarkRawRecord> {
@@ -195,20 +188,30 @@ export class LarkHttpTransport {
     })
   }
 
-  authedBinary(path: string): Promise<{ bytes: Buffer; contentType?: string }> {
+  authedBinary(
+    path: string,
+    guard?: LarkRequestGuard
+  ): Promise<{ bytes: Buffer; contentType?: string }> {
     return this.executeWithAuthRetry(async (token) => {
-      const init = { method: 'GET', headers: { Authorization: `Bearer ${token}` } }
-      return this.request(path, init, async (response) => {
-        if (!response.ok) {
-          const parsed = tryParseRecord(await response.text())
-          throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))
-        }
-        return {
-          bytes: Buffer.from(await response.arrayBuffer()),
-          contentType: response.headers.get('content-type') ?? undefined
-        }
-      })
-    })
+      return this.request(
+        path,
+        { method: 'GET', headers: { Authorization: `Bearer ${token}` }, redirect: 'error' },
+        async (response) => {
+          const result = await readLarkResource(response)
+          if (!result.bytes) {
+            throw this.recordError(
+              path,
+              response.status,
+              result.error,
+              parseResetSeconds(response.headers)
+            )
+          }
+          return result
+        },
+        guard,
+        30_000
+      )
+    }, guard)
   }
 
   private async fetchTenantAccessToken(): Promise<string> {
@@ -229,10 +232,17 @@ export class LarkHttpTransport {
     return token
   }
 
-  private async executeWithAuthRetry<T>(work: (token: string) => Promise<T>): Promise<T> {
+  private async executeWithAuthRetry<T>(
+    work: (token: string) => Promise<T>,
+    guard?: LarkRequestGuard
+  ): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
+        guard?.signal.throwIfAborted()
+        if (guard && !guard.authorized()) {
+          throw new Error('No longer authorized')
+        }
         return await work(await this.getTenantAccessToken())
       } catch (error) {
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
@@ -256,8 +266,14 @@ export class LarkHttpTransport {
     }
   }
 
-  private async readJsonResponse(path: string, response: Response): Promise<LarkRawRecord> {
-    const parsed = tryParseRecord(await response.text())
+  private async readJsonResponse(
+    path: string,
+    response: Response,
+    guard?: LarkRequestGuard
+  ): Promise<LarkRawRecord> {
+    const parsed = tryParseRecord(
+      guard ? await readFetchResponseTextWithinLimit(response, 1024 * 1024) : await response.text()
+    )
     const code = asLarkNumber(parsed?.code) ?? null
     if (!response.ok || (code !== null && code !== 0)) {
       throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))
@@ -290,14 +306,21 @@ export class LarkHttpTransport {
   private async request<T>(
     path: string,
     init: RequestInit,
-    read: (response: Response) => Promise<T>
+    read: (response: Response) => Promise<T>,
+    guard?: LarkRequestGuard,
+    timeout = DEFAULT_TIMEOUT_MS
   ): Promise<T> {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs ?? timeout)
     timer.unref?.()
     try {
-      const url = `${this.baseUrl}${path}`
-      return await read(await this.fetchImpl(url, { ...init, signal: controller.signal }))
+      const signal = guard ? AbortSignal.any([controller.signal, guard.signal]) : controller.signal
+      signal.throwIfAborted()
+      if (guard && !guard.authorized()) {
+        throw new Error('No longer authorized')
+      }
+      const request = guard ? { ...init, signal, redirect: 'error' as const } : { ...init, signal }
+      return await read(await this.fetchImpl(`${this.baseUrl}${path}`, request))
     } finally {
       clearTimeout(timer)
     }
