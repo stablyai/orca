@@ -1,5 +1,10 @@
 {
   "workspaceChatSplit": {
+    "openRecent": "최근 대화를 격자로 열기",
+    "recentKeywords": "채팅 그리드",
+    "recentChats": "최근 채팅",
+    "openRecentDescription": "열린 대화를 유지하고 최근 워크스페이스의 대화로 최대 네 칸을 채웁니다.",
+    "noRecent": "격자에 추가할 수 있는 최근 대화가 없습니다.",
     "visible": "분할 표시 중",
     "visibleLabel": "분할 화면에 표시 중인 대화",
     "open": "대화 나란히 보기",
