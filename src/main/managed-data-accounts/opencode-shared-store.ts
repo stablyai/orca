@@ -13,6 +13,7 @@ import {
   restoreManagedDataAccountEnvironment
 } from '../../shared/agent-launch/environment/managed-data-account-environment'
 import type {
+  ManagedDataAccountProvider,
   ManagedDataAccountSummary,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
@@ -39,7 +40,7 @@ export const sharedOpenCodeDatabasePath = (r: string) =>
   join(r, 'opencode', 'shared', 'data', 'opencode', 'opencode.db')
 export const legacyOpenCodeDatabasePath = (r: string, id: string) =>
   join(r, 'opencode', id.toLowerCase(), 'data', 'opencode', 'opencode.db')
-export const accountDataEnv = (p: 'opencode' | 'devin', d: string) => ({
+export const accountDataEnv = (p: ManagedDataAccountProvider, d: string) => ({
   XDG_DATA_HOME: join(d, 'data'),
   XDG_STATE_HOME: join(d, 'state'),
   ...(p === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {})
@@ -82,7 +83,7 @@ export async function assertOwnedAccountPathAsync(root: string, path: string): P
 
 export async function deleteSharedOpenCodeCredentials(
   root: string,
-  provider: 'opencode' | 'devin',
+  provider: ManagedDataAccountProvider,
   ids: readonly string[] | undefined,
   remaining: ManagedDataAccountsState,
   runOp: OpenCodeSharedStoreRunner = runOpenCodeSharedStoreInWorker

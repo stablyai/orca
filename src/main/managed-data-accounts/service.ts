@@ -44,18 +44,26 @@ export class ManagedDataAccountService {
       removeDirectory,
       runSharedStoreOp
     )
-    void this.mutate(async () => {
-      const entries = (['opencode', 'devin'] as const).map((p) => [p, this.list(p)] as const)
-      for (const [provider, state] of entries) {
-        this.snapshots.set(provider, state)
-        await this.profileRemoval.retry(provider, new Set(state.accounts.map((a) => a.id)), state)
-        if (provider === 'opencode') {
-          await this.sharedOc.onStartup(state)
-        }
+    if (root) {
+      for (const provider of ['opencode', 'devin'] as const) {
+        void this.mutate(async () => {
+          const state = this.list(provider)
+          this.snapshots.set(provider, state)
+          await this.profileRemoval.retry(
+            provider,
+            new Set(state.accounts.map((account) => account.id)),
+            state
+          )
+          if (provider === 'opencode') {
+            await this.sharedOc.onStartup(state)
+          }
+        }).catch(() => {
+          console.warn(
+            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+          )
+        })
       }
-    }).catch(() => {
-      console.warn('[managed-data-accounts] Could not read accounts for private directory cleanup.')
-    })
+    }
   }
 
   get revision() {

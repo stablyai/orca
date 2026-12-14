@@ -19,13 +19,16 @@ export function managedDataAccountResumeEnv(session: {
   agent: string
   filePath?: string
 }): Record<string, string> {
-  const isOpenCode = session.agent === 'opencode' || session.agent === 'opencode2'
   const store =
-    session.agent === 'devin' ? DEVIN_ACCOUNT_STORE : isOpenCode ? OPENCODE_ACCOUNT_STORE : null
+    session.agent === 'devin'
+      ? DEVIN_ACCOUNT_STORE
+      : session.agent === 'opencode' || session.agent === 'opencode2'
+        ? OPENCODE_ACCOUNT_STORE
+        : null
   if (!store || !session.filePath) {
     return {}
   }
-  if (isOpenCode && OPENCODE_SHARED_STORE.test(session.filePath)) {
+  if (store === OPENCODE_ACCOUNT_STORE && OPENCODE_SHARED_STORE.test(session.filePath)) {
     return { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: SHARED_OPENCODE_DATA_ACCOUNT_RESUME_ID }
   }
   const accountId = session.filePath.match(store)?.[1] ?? SYSTEM_DATA_ACCOUNT_RESUME_ID
