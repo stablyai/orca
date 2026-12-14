@@ -46,6 +46,9 @@ export const PAIRED_DESKTOP_METHODS = [
   'speech.models.delete',
   'speech.models.download',
   'speech.models.list',
+  // Read aloud: the paired host synthesizes with its own voice server, as it transcribes dictation.
+  'speech.readAloudServer.status',
+  'speech.readAloud.synthesize',
   // The Mac also forwards it to every open server connection of that phone.
   'runtime.clientCapabilities.update',
   // The Mac republishes host changes it already observes.

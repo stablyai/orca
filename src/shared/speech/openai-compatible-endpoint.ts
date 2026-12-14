@@ -1,7 +1,17 @@
 const TRANSCRIPTION_PATH = '/audio/transcriptions'
+const SPEECH_PATH = '/audio/speech'
 
 /** Accepts a base like `https://api.groq.com/openai/v1` or the full transcriptions URL. */
 export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
+  return openAiCompatibleUrl(baseUrl, TRANSCRIPTION_PATH)
+}
+
+/** Text to speech: accepts a base like `http://studio:8880/v1` or the full speech URL. */
+export function openAiCompatibleSpeechUrl(baseUrl: string): string {
+  return openAiCompatibleUrl(baseUrl, SPEECH_PATH)
+}
+
+function openAiCompatibleUrl(baseUrl: string, endpointPath: string): string {
   let url: URL
   try {
     url = new URL(baseUrl.trim())
@@ -22,7 +32,7 @@ export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
     end--
   }
   const path = pathname.slice(0, end)
-  url.pathname = path.endsWith(TRANSCRIPTION_PATH) ? path : `${path}${TRANSCRIPTION_PATH}`
+  url.pathname = path.endsWith(endpointPath) ? path : `${path}${endpointPath}`
   return url.toString()
 }
 
@@ -32,6 +42,18 @@ export function isSameOpenAiCompatibleEndpoint(savedBaseUrl: string, baseUrl: st
     return (
       openAiCompatibleTranscriptionUrl(savedBaseUrl) === openAiCompatibleTranscriptionUrl(baseUrl)
     )
+  } catch {
+    return false
+  }
+}
+
+/** Whether two speech URLs name one endpoint, so the saved key may go to the new one. */
+export function isSameOpenAiCompatibleSpeechEndpoint(
+  savedBaseUrl: string,
+  baseUrl: string
+): boolean {
+  try {
+    return openAiCompatibleSpeechUrl(savedBaseUrl) === openAiCompatibleSpeechUrl(baseUrl)
   } catch {
     return false
   }
