@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeLinuxCredentials from '../../../antigravity/native-linux-credentials'
+import { antigravityUsesFileStoreAsync } from '../../../antigravity/native-file-credentials'
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
@@ -86,7 +87,41 @@ describe.skipIf(process.platform === 'win32')('WSL usage credential gate slot re
     await mkdir(root(), { recursive: true })
   })
   afterEach(async () => {
+    vi.mocked(antigravityUsesFileStoreAsync).mockResolvedValue(false)
     await rm(home, { recursive: true, force: true })
+  })
+
+  it('follows the unified session flag on a file-store host and never an orphaned unified login', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    vi.mocked(antigravityUsesFileStoreAsync).mockResolvedValue(true)
+    const presence = () =>
+      agyCredentialPresence(home, {
+        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+        trustKeyringFallbackMarker: false,
+        requireConfirmedCredentials: true
+      })
+
+    await write('antigravity-oauth-token-unified')
+    expect(await presence()).toBe('absent')
+
+    await write('antigravity-oauth-token-unified-session')
+    expect(await presence()).toBe('present')
+    expect(
+      await agyCredentialPresence(home, {
+        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', AGY_UNIFIED_LOGIN: '0' },
+        requireConfirmedCredentials: true
+      })
+    ).toBe('absent')
+  })
+
+  it('reports a flag it cannot read as locked even while a keyring fallback marker is trusted', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    await mkdir(path.join(root(), 'cache'))
+    await writeFile(path.join(root(), 'cache', 'antigravity-keyring-unavailable'), '')
+    const flag = path.join(home, '.gemini', 'antigravity-unified-session')
+    await symlink(flag, flag)
+
+    expect(await agyCredentialPresence(home, { env: {} })).toBe('locked')
   })
 
   it('checks the login file the WSL guest flag selects and honors AGY_UNIFIED_LOGIN', async () => {

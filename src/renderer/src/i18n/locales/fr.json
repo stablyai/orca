@@ -6332,6 +6332,9 @@
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
             "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
+            "retryStillHeld": "Toujours en attente. Quittez puis rouvrez Orca.",
+            "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Orca n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Orca n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Orca a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
@@ -7025,6 +7028,8 @@
             "4fba7dc1e7": "solde {{value0}}",
             "codexSignInSuccess": "Connecté à Codex",
             "codexSignInError": "Échec de la connexion à Codex. Veuillez réessayer.",
+            "codexSignInSuccessOnRuntime": "Connecté à Codex sur {{runtime}}",
+            "codexSignInFailedOnRuntime": "Échec de la connexion à Codex sur {{runtime}}.",
             "cursorUsageMenu": "Utilisation Cursor",
             "hiddenUsageProviders": "Aussi : {{value0}}",
             "zcodeUsageMenu": "Utilisation du code Z",
@@ -15456,7 +15461,7 @@
           "notSaved": "Non enregistré",
           "keyPlaceholder": "Collez la clé API de votre plan de codage GLM",
           "replace": "Remplacer",
-          "save": "Sauvegarder",
+          "save": "Enregistrer",
           "forgetKey": "Clé oubliée",
           "keyHelp": "La même clé que vos outils de codage utilisent pour le plan (par exemple Claude Code avec ANTHROPIC_BASE_URL pointé vers le site). Le fait de changer de site ci-dessus modifie l'hôte qui le reçoit.",
           "usageTitle": "Utilisation du forfait",
@@ -20786,7 +20791,7 @@
                 "annotation": {
                   "tray": {
                     "09a7c1df70": "Modifier l'annotation {{value0}}",
-                    "c16f932cb3": "Sauvegarder",
+                    "c16f932cb3": "Enregistrer",
                     "024467ceac": "Annuler",
                     "449d2c2629": "Intention d'annotation",
                     "includePageDetails": "Inclure les détails de la page",
@@ -21541,7 +21546,7 @@
           "unreadCount_many": "{{count}} non lus"
         },
         "clearCompleted": {
-          "undo": "Défaire",
+          "undo": "Annuler",
           "cleared_one": "{{count}} agent terminé retiré de la liste",
           "cleared_other": "{{count}} agents terminés retirés de la liste",
           "cleared_many": "{{count}} agents terminés retirés de la liste"
@@ -27314,7 +27319,6 @@
       "showHostWindow": "{{host}} (Afficher la fenêtre)",
       "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
       "floatingTerminal": "Terminal flottant",
-      "destinationsFailed": "Impossible de charger les actions de fenêtre.",
       "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
       "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
       "notFound": "L’espace de travail n’est plus disponible.",

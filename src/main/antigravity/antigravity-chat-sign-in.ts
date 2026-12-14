@@ -59,6 +59,9 @@ export function antigravitySignInHoldsNativeLogin(): boolean {
   return active !== null
 }
 
+/** Settles once the running sign-in lets go of agy's login, after its `signedIn` work. */
+export const antigravitySignInReleased = (): Promise<void> | null => active?.done ?? null
+
 const settled = (phase: Phase): boolean =>
   phase !== 'starting' && phase !== 'waiting' && phase !== 'verifying'
 const running = (current: Flow | null): current is Flow => {
