@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
@@ -16,12 +17,22 @@ import { matchesPluginEditorAction } from '../../../../../shared/plugins/contrib
 import { PluginDeclarativeIconGlyph } from '../declarative/plugin-declarative-icons'
 import { pluginEditorSnapshot } from './plugin-active-editor'
 
+const ACTION_SIZE = 24
+const ACTION_GAP = 2
+const ACTION_PITCH = ACTION_SIZE + ACTION_GAP
+
 export function PluginEditorActions({
   worktreeId
 }: {
   worktreeId: string
 }): React.JSX.Element | null {
   const plugins = usePluginPanelsStore((state) => state.plugins)
+  const [limit, setLimit] = useState(0)
+  const measure = useMeasuredWidth(
+    useCallback((width: number | null) => {
+      setLimit(Math.floor(((width ?? 0) + ACTION_GAP) / ACTION_PITCH))
+    }, [])
+  )
   useEffect(ensurePluginPanelsLoaded, [])
   const available = plugins.filter(
     (plugin) =>
@@ -62,8 +73,13 @@ export function PluginEditorActions({
     return null
   }
   return (
-    <div className="flex min-w-0 items-center gap-0.5 overflow-hidden @max-[203px]/tab-strip:hidden">
-      {actions.map(({ key, action, command }) => (
+    <div
+      ref={measure}
+      data-plugin-editor-actions=""
+      className="flex min-w-0 items-center justify-end gap-0.5 overflow-hidden"
+      style={{ width: actions.length * ACTION_PITCH - ACTION_GAP }}
+    >
+      {actions.slice(0, limit).map(({ key, action, command }) => (
         <Tooltip key={key}>
           <TooltipTrigger asChild>
             <Button

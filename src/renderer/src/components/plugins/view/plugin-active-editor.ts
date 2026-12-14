@@ -9,15 +9,24 @@ import {
   isOpenFileOwnedByWorktree
 } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
-import { isPluginRepositoryPath } from '../../../../../shared/plugins/installation/plugin-path-safety'
+import { isPluginEditorPath } from '../../../../../shared/plugins/workers/plugin-editor-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PluginEditorSnapshot } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 
 export function focusedEditorWorkspace(state: AppState) {
   const worktreeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
-  return worktreeId
+  const workspace = worktreeId
     ? findKnownWorktreeById(state, worktreeId, state.activeWorkspaceExecutionHostId ?? undefined)
     : undefined
+  if (!workspace) {
+    return undefined
+  }
+  return {
+    workspace,
+    executionHostId:
+      state.activeWorkspaceExecutionHostId ?? workspace.hostId ?? LOCAL_EXECUTION_HOST_ID
+  }
 }
 
 export function workspaceEditorPath(file: OpenFile, workspace: Worktree): string | null {
@@ -33,17 +42,18 @@ export function workspaceEditorPath(file: OpenFile, workspace: Worktree): string
   }
   // Outside files can have a harmless-looking relativePath for display.
   const path = relativePathInsideRoot(workspace.path, file.filePath)
-  return path && path.length <= 4096 && isPluginRepositoryPath(path) ? path : null
+  return path && isPluginEditorPath(path, workspace.path) ? path : null
 }
 
 export function pluginEditorSnapshot(state: AppState): PluginEditorSnapshot | null {
   if (state.activeView !== 'terminal') {
     return null
   }
-  const workspace = focusedEditorWorkspace(state)
-  if (!workspace?.path) {
+  const focused = focusedEditorWorkspace(state)
+  if (!focused?.workspace.path) {
     return null
   }
+  const { workspace, executionHostId } = focused
   const tab = selectActiveTabForWorktree(state, workspace.id)
   if (!tab || tab.contentType !== 'editor') {
     return null
@@ -61,6 +71,7 @@ export function pluginEditorSnapshot(state: AppState): PluginEditorSnapshot | nu
   }
   return {
     worktreeId: workspace.id,
+    executionHostId,
     root: workspace.path,
     tabId: tab.id,
     editor: {

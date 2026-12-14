@@ -5,6 +5,7 @@ import {
 } from '../../autosave/editor-autosave-scan'
 
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   isAutosaveSuspendedForFile,
   ORCA_EDITOR_FILE_SAVED_EVENT,
@@ -127,7 +128,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return 'failed'
     }
     operation.assertAuthorityCurrent()
-    const fileContext = operation.mutationContext()
+    const fileContext: RuntimeFileOperationArgs = operation.mutationContext()
     const connectionId = fileContext.connectionId
     const assertWriterCurrent = (): OpenFile => {
       operation.assertAuthorityCurrent()
@@ -143,8 +144,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       }
       return current
     }
-    // A queued plugin save must still be confined after formatters and save hooks run.
-    if (request.beforeWrite) {
+    // Paired saves can wait for a host probe or staged upload before committing.
+    if (fileContext.target.kind === 'environment') {
+      fileContext.authorizeRemoteWrite = request.beforeWrite
+    } else if (request.beforeWrite) {
       await request.beforeWrite()
       assertWriterCurrent()
     }

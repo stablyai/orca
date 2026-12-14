@@ -42,6 +42,8 @@ export type RuntimeFileReadArgs = {
 export type RuntimeFileOperationArgs = {
   /** The worktree owner's transport; never the focused server. */
   target: RuntimeClientTarget
+  /** Recheck access after remote preflight, just before committing the target file. */
+  authorizeRemoteWrite?: () => Promise<void>
   expectedEnvironmentPairingRevision?: number
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined

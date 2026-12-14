@@ -7,15 +7,22 @@ import { pluginRuntimeDelegate, watchPluginWorkspaceContext } from './plugin-run
 
 const worktreeId = 'repo::/project'
 const editor = { path: 'src/task.py', languageId: 'python', dirty: false }
-const snapshot = { worktreeId, root: '/project', tabId: 'one', editor }
+const snapshot: PluginEditorSnapshot = {
+  worktreeId,
+  executionHostId: 'local',
+  root: '/project',
+  tabId: 'one',
+  editor
+}
 
-function fixture() {
+function fixture(root = '/project') {
   let current: PluginEditorSnapshot | null = snapshot
   const delegate = pluginRuntimeDelegate(
     {
       resolveActiveWorktreeContext: async () => ({
         worktreeId,
-        path: '/project',
+        executionHostId: 'local',
+        path: root,
         branch: 'main',
         displayName: 'Project'
       }),
@@ -35,8 +42,13 @@ function fixture() {
       openFile: async () => {},
       runAction: async () => {},
       openFolderWorkspace: async () => {},
-      saveFile: async (id, root, path) => {
-        if (id !== worktreeId || root !== '/project' || path !== 'src/task.py') {
+      saveFile: async (target) => {
+        if (
+          target.worktreeId !== worktreeId ||
+          target.executionHostId !== 'local' ||
+          target.root !== root ||
+          target.relativePath !== current?.editor.path
+        ) {
           throw new Error('wrong target')
         }
       }
@@ -83,13 +95,42 @@ it('gates saves separately and rejects non-relative or ambiguous targets before 
     '',
     '../task.py',
     'src/../task.py',
+    'src/./task.py',
+    'src//task.py',
+    'src/task.py/',
+    'src/\0task.py',
     '/task.py',
+    'C:/task.py',
     'C:\\task.py',
     'src\\..\\task.py'
   ]) {
     await expect(save(path, true)).resolves.toMatchObject({ ok: false, code: 'invalid_params' })
   }
   await expect(save('src/task.py', true)).resolves.toEqual({ ok: true, value: { saved: true } })
+})
+
+it('uses the workspace host’s filename rules for context and saves', async () => {
+  const posix = fixture()
+  const windows = fixture('C:\\project')
+  for (const path of ['src/a:b.ts', 'src/aux.ts', 'file.', 'file ', 'src/<a>"|?*']) {
+    posix.set({ ...snapshot, editor: { ...editor, path } })
+    expect(await posix.read(true)).toMatchObject({ value: { activeEditor: { path } } })
+    expect(await posix.save(path, true)).toEqual({ ok: true, value: { saved: true } })
+    expect(await windows.save(path, true)).toMatchObject({ ok: false, code: 'invalid_params' })
+  }
+})
+
+it('does not attach the editor of a same-id, same-root host selected during lookup', async () => {
+  const { delegate, set } = fixture()
+  const pending = delegate.resolveActiveWorktreeContext()
+  set({ ...snapshot, executionHostId: 'runtime:other' })
+  expect(await pending).toEqual({
+    worktreeId,
+    executionHostId: 'local',
+    path: '/project',
+    branch: 'main',
+    displayName: 'Project'
+  })
 })
 
 it('exposes only the focused workspace file and only with read access', async () => {

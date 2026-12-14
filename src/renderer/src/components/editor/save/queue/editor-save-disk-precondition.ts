@@ -191,6 +191,9 @@ export function writeEditorSave(
     if (context.target.kind !== 'environment' || !context.worktreeId) {
       throw new Error('This file belongs to a host that is no longer this tab’s owner.')
     }
+    if (context.authorizeRemoteWrite) {
+      throw new Error('Plugins cannot save files outside the workspace.')
+    }
     const target = context.target
     const worktreeId = context.worktreeId
     return Promise.resolve(grant).then((resolved) =>

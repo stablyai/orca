@@ -8,14 +8,31 @@ import {
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import { pluginViewReplySchema } from './plugin-view-reply-schema'
+import type { PluginHostCallScope } from '../workers/host-api/plugin-host-call-scope'
 
 export const PLUGIN_VIEW_RENDERER_UNAVAILABLE = 'renderer_unavailable'
+
+const pendingSaves = new Map<string, { webContents: WebContents; scope: PluginHostCallScope }>()
+
+export function isPluginEditorSaveActive(sender: WebContents, requestId: string): boolean {
+  const pending = pendingSaves.get(requestId)
+  if (!pending || pending.webContents !== sender || pending.scope.signal?.aborted) {
+    return false
+  }
+  try {
+    pending.scope.assertActive()
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** Sends one view request to the window's renderer and waits for its matching reply. */
 export function requestPluginViewFromRenderer(
   webContents: WebContents,
   body: PluginViewRequestBody,
-  timeoutMs: number
+  timeoutMs: number,
+  scope?: PluginHostCallScope
 ): Promise<PluginViewReply> {
   if (webContents.isDestroyed()) {
     return Promise.reject(new Error(PLUGIN_VIEW_RENDERER_UNAVAILABLE))
@@ -59,6 +76,10 @@ export function requestPluginViewFromRenderer(
       addFanoutListener(ipcMain, PLUGIN_VIEW_REPLY_CHANNEL, onReply),
       addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onGone)
     )
+    if (body.kind === 'save-file' && scope) {
+      pendingSaves.set(requestId, { webContents, scope })
+      releases.push(() => pendingSaves.delete(requestId))
+    }
     try {
       webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, { ...body, requestId })
     } catch {

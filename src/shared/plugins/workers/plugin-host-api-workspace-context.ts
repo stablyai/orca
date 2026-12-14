@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isPluginRepositoryPath } from '../installation/plugin-path-safety'
+import { isPluginEditorPath } from './plugin-editor-path'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -8,11 +8,7 @@ export const PLUGIN_WORKSPACE_LABEL_MAX_LENGTH = 512
 export const PLUGIN_TERMINAL_ID_MAX_LENGTH = 1024
 
 export const pluginEditorPathSchema = lazyZodSchema(() =>
-  z
-    .string()
-    .min(1)
-    .max(4096)
-    .refine(isPluginRepositoryPath, 'expected a workspace-relative file path')
+  z.string().min(1).max(4096).refine(isPluginEditorPath, 'expected a workspace-relative file path')
 )
 
 export const pluginActiveEditorSchema = lazyZodSchema(() =>

@@ -266,6 +266,7 @@ export type PluginsApi = {
   onChanged: (callback: (event: PluginChangeEvent) => void) => () => void
   takeRequiredPluginFailures?: () => Promise<{ pluginKeys: readonly string[]; notify: boolean }>
   reportActiveEditor?: (snapshot: PluginEditorSnapshot | null) => void
+  isEditorSaveActive?: (requestId: string) => Promise<boolean>
   /** `orca plugin open` / `shot`: main asks this window to show a plugin view. Desktop only. */
   onViewRequest?: (callback: (request: PluginViewRequest) => void) => () => void
   answerViewRequest?: (reply: PluginViewReply) => void

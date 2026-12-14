@@ -1,4 +1,6 @@
 import { requestEditorFileSave } from '@/components/editor/autosave/editor-autosave'
+import { captureEditorDiscardGeneration } from '@/components/editor/save/flush/editor-discard-epoch'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { AppStoreApi } from '@/components/editor/save/queue/editor-save-queue-contract'
 import { isEditorWritableView } from '@/components/editor/save/queue/editor-save-writer-view'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
@@ -64,8 +66,14 @@ export async function savePluginEditorFile(
   }
   const target = () => {
     const state = store.getState()
-    const workspace = focusedEditorWorkspace(state)
-    if (!root || workspace?.id !== worktreeId || workspace.path !== root) {
+    const focused = focusedEditorWorkspace(state)
+    if (
+      !root ||
+      !focused ||
+      focused.executionHostId !== request.executionHostId ||
+      focused.workspace.id !== worktreeId ||
+      focused.workspace.path !== root
+    ) {
       return undefined
     }
     return state.openFiles.find(
@@ -73,7 +81,7 @@ export async function savePluginEditorFile(
         isEditorWritableView(file) &&
         !file.pendingOwnerMigration &&
         !file.externalMutation &&
-        workspaceEditorPath(file, workspace) === relativePath
+        workspaceEditorPath(file, focused.workspace) === relativePath
     )
   }
   try {
@@ -82,16 +90,19 @@ export async function savePluginEditorFile(
       return refused
     }
     const operation = acquireEditorFileOperation(store.getState, file)
+    const recordId = editorBufferIdOfView(store.getState(), file.id)
+    const generation = captureEditorDiscardGeneration(recordId)
     const checkTarget = async () => {
       const context = operation.mutationContext()
       if (
         context.worktreePath !== root ||
-        !(await checkFile(context, root, relativePath, file.filePath))
+        !(await checkFile(context, root, relativePath, file.filePath)) ||
+        !(await window.api.plugins?.isEditorSaveActive?.(requestId))
       ) {
         throw new Error(refused.message)
       }
       operation.assertCurrent()
-      if (target()?.id !== file.id) {
+      if (generation.discarded || target()?.id !== file.id) {
         throw new Error(refused.message)
       }
     }

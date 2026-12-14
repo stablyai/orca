@@ -37,6 +37,7 @@ type RuntimeRpcCallOptions = {
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  authorizeBeforeSend?: () => Promise<void>
   beforeSend?: () => void
   paramsForStatus?: (status: RuntimeStatus | null) => unknown
   /** A poll or refresh the user didn't ask for: no use of an idle WSL host (#46567). */
@@ -224,6 +225,9 @@ async function callRuntimeRpcResponseOnce<TResult>(
           options.admissionSignal ?? options.signal
         )
       : null
+  if (options.authorizeBeforeSend) {
+    await options.authorizeBeforeSend()
+  }
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }

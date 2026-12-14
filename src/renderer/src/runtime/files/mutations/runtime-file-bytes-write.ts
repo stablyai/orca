@@ -107,7 +107,8 @@ export async function writeRuntimeFileBytes(
         },
         30_000,
         pairing,
-        beforeSend
+        beforeSend,
+        context.authorizeRemoteWrite
       )
     )
   } catch (error) {

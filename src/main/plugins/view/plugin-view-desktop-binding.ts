@@ -1,7 +1,12 @@
 import { app, ipcMain, nativeImage, type BrowserWindow } from 'electron'
 import { z } from 'zod'
 import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
   PLUGIN_ACTIVE_EDITOR_CHANNEL,
+  PLUGIN_EDITOR_SAVE_ACTIVE_CHANNEL,
   type PluginEditorSnapshot
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import { pluginActiveEditorSchema } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
@@ -13,13 +18,19 @@ import {
   setPluginFrameGuestLogSink
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
-import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+import {
+  isPluginEditorSaveActive,
+  requestPluginViewFromRenderer
+} from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
 
 function bindActiveEditor(getMainWindow: () => BrowserWindow | null) {
   const schema = z.strictObject({
     worktreeId: z.string().min(1),
+    executionHostId: z.custom<ExecutionHostId>(
+      (id) => typeof id === 'string' && parseExecutionHostId(id)?.id === id
+    ),
     root: z.string().min(1),
     tabId: z.string().min(1),
     editor: pluginActiveEditorSchema
@@ -76,11 +87,18 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
+  ipcMain.handle(
+    PLUGIN_EDITOR_SAVE_ACTIVE_CHANNEL,
+    (event, requestId: unknown) =>
+      typeof requestId === 'string' &&
+      event.senderFrame === event.sender.mainFrame &&
+      isPluginEditorSaveActive(event.sender, requestId)
+  )
   // The one main window, so a worker's editor.open and commands.run always reach the same one.
-  setPluginHostRendererRequest((body) => {
+  setPluginHostRendererRequest((body, scope) => {
     const window = getMainWindow()
     return window && !window.isDestroyed()
-      ? requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS)
+      ? requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS, scope)
       : null
   })
   setPluginViewForRpc(async () => {

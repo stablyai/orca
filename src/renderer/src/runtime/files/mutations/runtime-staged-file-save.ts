@@ -35,7 +35,8 @@ export async function writeRemoteFileStaged(
   content: string,
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  authorizeBeforeSend?: () => Promise<void>
 ): Promise<FileWriteResult> {
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
@@ -57,12 +58,17 @@ export async function writeRemoteFileStaged(
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
       expectedEnvironmentPairingRevision: pairingRevision,
+      authorizeBeforeSend:
+        method === STAGED_FILE_SAVE_METHODS.commit ? authorizeBeforeSend : undefined,
       beforeSend: () => {
         // Another socket can't continue this save: the host ties it to the one that began it.
         if (
           getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
         ) {
           throw new RuntimeConnectionChangedError()
+        }
+        if (method === STAGED_FILE_SAVE_METHODS.commit) {
+          beforeSend?.()
         }
       }
     })
@@ -75,8 +81,6 @@ export async function writeRemoteFileStaged(
         contentBase64: bytesToBase64(chunk)
       })
     }
-    // The target changes only at the commit, so that is "the last moment before sending".
-    beforeSend?.()
     return parseFileWriteResult(
       await send(
         STAGED_FILE_SAVE_METHODS.commit,

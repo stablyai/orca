@@ -72,7 +72,8 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
   plan: (capabilities: readonly string[]) => Promise<RuntimeFileMutationPlan<TResult>>,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  authorizeBeforeSend?: () => Promise<void>
 ): Promise<TResult> {
   const requestRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,
@@ -88,6 +89,7 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
     timeoutMs,
     expectedEnvironmentPairingRevision: requestRevision,
     expectedEnvironmentRuntimeId: status.runtimeId,
+    authorizeBeforeSend,
     beforeSend: () => {
       if (
         getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
@@ -105,7 +107,8 @@ export async function callRuntimeFileMutation<TResult>(
   params: unknown,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  authorizeBeforeSend?: () => Promise<void>
 ): Promise<TResult> {
   const requestRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId,
@@ -115,6 +118,7 @@ export async function callRuntimeFileMutation<TResult>(
   return callRuntimeRpc<TResult>(target, method, params, {
     timeoutMs,
     expectedEnvironmentPairingRevision: requestRevision,
+    authorizeBeforeSend,
     beforeSend
   })
 }

@@ -92,6 +92,7 @@ export function pluginRuntimeDelegate(
       if (
         !context ||
         snapshot?.worktreeId !== context.worktreeId ||
+        snapshot.executionHostId !== context.executionHostId ||
         snapshot.root !== context.path
       ) {
         return context
