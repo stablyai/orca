@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { View } from 'react-native'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -9,9 +10,10 @@ import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
 import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
-import type {
-  NewWorkspaceProjectOption,
-  NewWorkspaceRunTargetOption
+import {
+  buildNewWorkspaceProjectSections,
+  type NewWorkspaceProjectOption,
+  type NewWorkspaceRunTargetOption
 } from '../../source-selection/presentation/new-workspace-project-targets'
 import { getMobileWorkspaceRepoBadgeColor } from '../forms/new-worktree-modal-types'
 import { PickerListDrawer } from '../../../components/sheets/PickerListDrawer'
@@ -43,6 +45,7 @@ export function NewWorktreeModalDrawers(props: {
   jiraSites: readonly JiraSite[]
   sshReady: boolean
   projectPickerItems: NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  recentProjectIds: readonly string[]
   /** Folder-backed groups, after the projects: picking one makes a folder workspace over the group. */
   groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
@@ -66,6 +69,24 @@ export function NewWorktreeModalDrawers(props: {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const projectListItems = useMemo(
+    () => [...props.projectPickerItems, ...props.groupPickerItems],
+    [props.groupPickerItems, props.projectPickerItems]
+  )
+  const projectSections = useMemo(
+    () =>
+      buildNewWorkspaceProjectSections({
+        projectItems: props.projectPickerItems,
+        groupItems: props.groupPickerItems,
+        recentProjectIds: props.recentProjectIds,
+        labels: {
+          recent: t('components.newWorktreeModalDrawers.recentProjects', 'Recent'),
+          projects: t('components.newWorktreeModalDrawers.allProjects', 'Projects'),
+          folders: t('components.newWorktreeModalDrawers.folderProjects', 'Folders')
+        }
+      }),
+    [props.groupPickerItems, props.projectPickerItems, props.recentProjectIds, t]
+  )
   return (
     <>
       <SmartWorkspaceSourceDrawer
@@ -90,7 +111,8 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'project'}
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
-        items={[...props.projectPickerItems, ...props.groupPickerItems]}
+        items={projectListItems}
+        sections={projectSections}
         selectedId={props.selectedProjectId ?? ''}
         onSelect={(item) => {
           if ('group' in item) {

@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { hostQueryOptions } from '../query/host-query'
+import { hostQueryOptions, useHostQuery } from '../query/host-query'
 import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { WorktreeCatalogSnapshot } from '../worktree/catalog/worktree-catalog-snapshot-client'
+import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import {
   homeWorktreeCountsKey,
   HOST_LIST_POLL_MS,
   HOST_LIST_TARGET,
+  hostServerWorkspacesInput,
+  hostServerWorkspacesQuery,
   hostWorktreeCatalogKey,
   hostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
 
-type WorktreeRow = Pick<Worktree, 'path' | 'repoId' | 'branch'>
+type WorktreeRow = Pick<
+  Worktree,
+  'path' | 'repoId' | 'branch' | 'hostId' | 'lastActivityAt' | 'isArchived'
+>
 
 const NO_ROWS: readonly WorktreeRow[] = []
 // New Workspace only checks existing paths/branches; reuse recent rows instead of re-fetching on open.
@@ -242,4 +248,24 @@ export function useHostWorktreeRows(
   }, [queryClient, hostId, catalogKey, client])
 
   return rows
+}
+
+// Relayed server workspaces omitted from the desktop's own catalog.
+export function useHostServerWorktreeRows(
+  client: RpcClient | null,
+  connected: boolean,
+  hostId: string,
+  hostCapabilities: readonly string[]
+): readonly WorktreeRow[] {
+  const { data } = useHostQuery(
+    hostServerWorkspacesQuery,
+    { hostId, client },
+    HOST_LIST_TARGET,
+    hostServerWorkspacesInput(hostCapabilities),
+    {
+      enabled:
+        Boolean(hostId) && connected && client !== null && relaysToServers(client, hostCapabilities)
+    }
+  )
+  return data?.worktrees ?? NO_ROWS
 }

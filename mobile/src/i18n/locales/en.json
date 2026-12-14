@@ -1707,7 +1707,10 @@
       "project": "Project",
       "runOn": "Run on",
       "agent": "Agent",
-      "addProject": "Add project…"
+      "addProject": "Add project…",
+      "recentProjects": "Recent",
+      "allProjects": "Projects",
+      "folderProjects": "Folders"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Project",
