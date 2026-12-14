@@ -15,7 +15,7 @@ export function syncCodexProfilesAndRules(
   for (const homePath of [systemHomePath, targetHome]) {
     const listing = observe(() => readdirSync(homePath))
     for (const fileName of listing.kind === 'present' ? listing.value : []) {
-      if (codexProfileNameFromFileName(fileName) !== null) {
+      if (isCodexProfileFile(fileName)) {
         names.add(fileName)
       }
     }
@@ -24,6 +24,10 @@ export function syncCodexProfilesAndRules(
     link(systemHomePath, targetHome, fileName)
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
+}
+
+export function isCodexProfileFile(fileName: string): boolean {
+  return codexProfileNameFromFileName(fileName) !== null
 }
 
 /** The profiles `codex --profile` can start from this Codex home, sorted; none when unreadable. */

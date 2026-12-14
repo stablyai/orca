@@ -68,7 +68,14 @@ export const LaunchPreferences = lazyZodSchema(() =>
         MAX_LAUNCH_PREFERENCE_LENGTH,
         'Invalid effort preference'
       ).optional(),
-      mode: StrictNonEmptyString(MAX_LAUNCH_PREFERENCE_LENGTH, 'Invalid mode preference').optional()
+      mode: StrictNonEmptyString(
+        MAX_LAUNCH_PREFERENCE_LENGTH,
+        'Invalid mode preference'
+      ).optional(),
+      profile: StrictNonEmptyString(
+        MAX_LAUNCH_PREFERENCE_LENGTH,
+        'Invalid profile preference'
+      ).optional()
     })
     .strict()
 )

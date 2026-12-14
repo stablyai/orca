@@ -18,7 +18,7 @@ import {
   markCopiedResource,
   targetIsOwnedFallbackCopy
 } from './codex-managed-home-resource-copy-marker'
-import { syncCodexProfilesAndRules } from './codex-managed-home-profiles'
+import { isCodexProfileFile, syncCodexProfilesAndRules } from './codex-managed-home-profiles'
 import { observe, observeResolvedPathEntry } from '../codex-path-observation'
 
 const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
@@ -232,8 +232,8 @@ function copySystemCodexResourceAsOwnedFallback(
       recursive: true,
       force: false,
       errorOnExist: true,
-      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
-      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+      // Materialize symlinked instructions and profiles: WSL, or Windows without link rights, cannot use a copied link.
+      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY || isCodexProfileFile(entryName)
     })
     markCopiedResource(managedHomePath, entryName, sourcePath)
   } catch (copyError) {

@@ -56,3 +56,22 @@ it('starts, resumes and restarts a Codex thread with the profile it launched wit
     expect(resumed!.launchCommand).toMatch(/^codex '--profile' 'local' .*'resume' 'thread-1'$/)
   }
 })
+
+it('refuses a command override or arguments that name another profile or end Codex options', () => {
+  const plan = (override: string, agentArgs?: string) =>
+    buildAgentStartupPlan({
+      agent: 'codex',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { codex: override },
+      platform: 'linux',
+      shell: 'posix',
+      ...(agentArgs ? { agentArgs } : {}),
+      sessionOptions: { profile: 'local' }
+    })
+  expect(plan('codex --profile local', '--profile other')).toBeNull()
+  expect(plan('codex -p local --profile=other')).toBeNull()
+  // After `--` Codex reads a prompt, so an appended profile would not select one.
+  expect(plan('codex --')).toBeNull()
+  expect(plan('codex --profile local', '--profile=local')!.launchCommand).not.toMatch(/'--profile'/)
+})

@@ -32,22 +32,20 @@ export function codexProfileFileName(name: string): string {
   return `${name}${CODEX_PROFILE_FILE_SUFFIX}`
 }
 
-/** The profile argv tokens already name, or undefined when they name none. */
-export function codexProfileInArgs(tokens: readonly string[]): string | undefined {
-  for (let index = 0; index < tokens.length; index += 1) {
+/** Every profile argv tokens name, in order, up to the first `--`. */
+export function codexProfilesInArgs(tokens: readonly string[]): string[] {
+  const profiles: string[] = []
+  for (let index = 0; index < tokens.length && tokens[index] !== '--'; index += 1) {
     const token = tokens[index]
-    if (token === '--') {
-      return undefined
-    }
-    if (CODEX_PROFILE_FLAGS.includes(token)) {
-      return tokens[index + 1]
-    }
     const joined = CODEX_PROFILE_FLAGS.find((flag) => token.startsWith(`${flag}=`))
-    if (joined) {
-      return token.slice(joined.length + 1)
+    if (CODEX_PROFILE_FLAGS.includes(token)) {
+      profiles.push(tokens[index + 1] ?? '')
+      index += 1
+    } else if (joined) {
+      profiles.push(token.slice(joined.length + 1))
     }
   }
-  return undefined
+  return profiles
 }
 
 // Why on the head: a Codex thread keeps its provider, and resume, fork and restart replay the head.
@@ -69,17 +67,20 @@ export function withCodexProfile(
     return { ok: false, error: 'The Codex profile name is invalid.' }
   }
   const head = tokenizeStartupCommand(command, args.shell)
-  const named = codexProfileInArgs([...(head.ok ? head.tokens.slice(1) : []), ...agentArgs])
-  if (named !== undefined) {
-    return named === profile
-      ? { ok: true, command }
-      : {
-          ok: false,
-          error: `The Codex command or its arguments already name another profile. Remove it to start with the profile "${profile}".`
-        }
+  const headTokens = head.ok ? head.tokens.slice(1) : []
+  // Each source ends its own options at `--`, so scan them apart.
+  const named = [...codexProfilesInArgs(headTokens), ...codexProfilesInArgs(agentArgs)]
+  if (named.some((name) => name !== profile)) {
+    return {
+      ok: false,
+      error: `The Codex command or its arguments already name another profile. Remove it to start with the profile "${profile}".`
+    }
   }
-  // A wrapper or compound line could hand the flag to another program.
-  if (!head.ok || /[;&|<>`$()\n]/.test(command)) {
+  if (named.length > 0) {
+    return { ok: true, command }
+  }
+  // A wrapper or compound line could hand the flag to another program; after `--` Codex reads a prompt.
+  if (!head.ok || /[;&|<>`$()\n]/.test(command) || headTokens.includes('--')) {
     return {
       ok: false,
       error: 'A Codex profile needs a plain Codex command. Remove the command override in Settings.'
