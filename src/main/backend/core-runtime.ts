@@ -27,6 +27,8 @@ export type BackendCoreHost = {
     store: Store,
     services: BackendExposedCoreServices
   ): void
+  /** orcad only: its paired phones reach the servers it saved; any other host relays none. */
+  relayPhonesToSavedServers?: boolean
 }
 
 export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHandle> {

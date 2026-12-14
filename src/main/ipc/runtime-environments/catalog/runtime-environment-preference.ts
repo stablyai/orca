@@ -75,7 +75,7 @@ export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
   owner: string,
-  options?: { deferInitialBind?: boolean }
+  options?: { deferInitialBind?: boolean; onSeeded?: () => void }
 ): () => void {
   // Watch the file: macOS directory watches recursively stream Orca's own userData writes.
   const registryWatch = watchFileAcrossReplacement(
