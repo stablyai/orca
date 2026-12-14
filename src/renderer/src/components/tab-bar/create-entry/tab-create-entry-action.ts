@@ -166,6 +166,7 @@ export async function openTabEntryWithOperations({
   if (classification.kind === 'file-url') {
     operations.openHtmlFilePreview({
       filePath: classification.filePath,
+      ...(classification.hash ? { hash: classification.hash } : {}),
       worktreeId,
       targetGroupId: groupId
     })

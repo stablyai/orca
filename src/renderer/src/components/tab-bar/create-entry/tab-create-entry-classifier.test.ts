@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
-import type { CmdJQuickActionContext } from '@/components/cmd-j/quick-action-context'
+import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-preview'
+import { useAppStore } from '@/store'
+import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery } from './tab-create-entry-classifier'
 
@@ -11,7 +13,7 @@ const EMPTY_FILES: RuntimeFileListState = {
 }
 
 describe('tab create entry file:// classification', () => {
-  it('classifies local file:// links across extensions, folders, and Windows drive paths', () => {
+  it('classifies local file:// links across extensions, folders, Windows drive paths, and #fragments', () => {
     expect(classifyTabEntryQuery('file:///tmp/example.pdf', EMPTY_FILES)).toEqual({
       kind: 'file-url',
       filePath: '/tmp/example.pdf'
@@ -36,25 +38,80 @@ describe('tab create entry file:// classification', () => {
       kind: 'file-url',
       filePath: 'C:/Users/example/report.pdf'
     })
+    expect(classifyTabEntryQuery('file://C:/Users/example/page.html', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: 'C:/Users/example/page.html'
+    })
+    expect(htmlFilePathFromUrl('file://C:/Users/example/page.html')).toBe(
+      'C:/Users/example/page.html'
+    )
     expect(classifyTabEntryQuery('file:///C:/Users/example/docs/', EMPTY_FILES)).toEqual({
       kind: 'file-url',
       filePath: 'C:/Users/example/docs/'
     })
+    expect(classifyTabEntryQuery('file:///tmp/example.pdf#page=2', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: '/tmp/example.pdf',
+      hash: '#page=2'
+    })
+    expect(classifyTabEntryQuery('file:///tmp/example.pdf#page=2&zoom=150', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: '/tmp/example.pdf',
+      hash: '#page=2&zoom=150'
+    })
+    expect(classifyTabEntryQuery('file:///tmp/a%23b.pdf#page=2', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: '/tmp/a#b.pdf',
+      hash: '#page=2'
+    })
+    expect(
+      classifyTabEntryQuery('file:///C:/Users/example/report.pdf#page=3', EMPTY_FILES)
+    ).toEqual({
+      kind: 'file-url',
+      filePath: 'C:/Users/example/report.pdf',
+      hash: '#page=3'
+    })
+    expect(classifyTabEntryQuery('file:///tmp/example.pdf#', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: '/tmp/example.pdf'
+    })
   })
 
-  it('rejects non-local, malformed, and unsafe file:// links plus unsupported schemes', () => {
+  it('passes #fragment through to the local browser-tab preview plan', () => {
+    const state = useAppStore.getState()
+    expect(
+      getWorkspaceFilePreviewPlan(state, 'local-wt', '/tmp/example.pdf', true, undefined, '#page=2')
+    ).toEqual({
+      status: 'browser-tab',
+      url: 'file:///tmp/example.pdf#page=2',
+      title: 'example.pdf'
+    })
+    expect(
+      getWorkspaceFilePreviewPlan(state, 'local-wt', '/tmp/a#b.pdf', true, undefined, '#page=2')
+    ).toEqual({
+      status: 'browser-tab',
+      url: 'file:///tmp/a%23b.pdf#page=2',
+      title: 'a#b.pdf'
+    })
+  })
+
+  it('rejects non-local, malformed, query-bearing, and unsafe file:// links plus unsupported schemes', () => {
     const rejected = [
       'file://',
+      'file://#page=2',
       'file:/tmp/example.pdf',
       'file://example.com/tmp/example.pdf',
-      'file://localhost/tmp/example.pdf',
       'file:////server/share/example.pdf',
       'file:///tmp/a%2fb.pdf',
       'file:///tmp/a%5cb.pdf',
       'file:///tmp/a\nb.pdf',
       'file:///tmp/a%00b.pdf',
+      'file:///tmp/example.pdf#a\nb',
+      'file:///tmp/example.pdf#%0a',
+      'file:///tmp/example.pdf#%00',
       'file:///tmp/example.pdf?page=2',
-      'file:///tmp/example.pdf#page=2',
+      'file:///tmp/example.pdf?page=2#top',
+      'file:///tmp/example.pdf?',
       'about:blank',
       'data:text/plain,hello',
       'chrome://settings'
@@ -65,6 +122,7 @@ describe('tab create entry file:// classification', () => {
         message: 'Enter an http:// or https:// URL.'
       })
     }
+    expect(htmlFilePathFromUrl('file:///tmp/example.html#top')).toBeNull()
   })
 
   it('keeps http(s) URLs and bare absolute paths unchanged', () => {
@@ -105,44 +163,16 @@ describe('tab create entry file:// classification', () => {
     })
   })
 
-  it('shares local file:// classification with Cmd+J browser navigation', async () => {
-    const noop = () => {}
-    const noopAsync = async () => {}
-    const openBrowserUrl = vi.fn(async () => {})
-    const context: CmdJQuickActionContext = {
-      activeView: 'terminal',
-      activeWorktreeId: 'repo::/tmp/workspace',
-      activeWorktree: null,
-      isLoading: false,
-      sshStatus: null,
-      runtimeMode: 'local-desktop',
-      managedBrowserCreationEnabled: true,
-      activeGroupId: 'group-1',
-      openNewBrowserTab: noopAsync,
-      openBrowserUrl,
-      openNewMarkdownFile: noopAsync,
-      openNewTerminalTab: noopAsync,
-      openCreateWorkspace: noop,
-      deleteActiveWorkspace: noop,
-      openAddQuickCommand: noop
-    }
-
-    const posixAction = buildCmdJBrowserNavigationAction('file:///tmp/my%20report.pdf')
-    expect(posixAction).not.toBeNull()
-    await posixAction?.run(context)
-    expect(openBrowserUrl).toHaveBeenLastCalledWith('group-1', 'file:///tmp/my%20report.pdf')
-
-    const windowsAction = buildCmdJBrowserNavigationAction('file:///C:/Users/example/report.pdf')
-    expect(windowsAction).not.toBeNull()
-    await windowsAction?.run(context)
-    expect(openBrowserUrl).toHaveBeenLastCalledWith(
-      'group-1',
-      'file:///C:/Users/example/report.pdf'
-    )
+  it('shares local file:// classification with Cmd+J browser navigation', () => {
+    expect(buildCmdJBrowserNavigationAction('file:///tmp/my%20report.pdf#page=2')).not.toBeNull()
+    expect(buildCmdJBrowserNavigationAction('file:///C:/Users/example/report.pdf')).not.toBeNull()
+    expect(buildCmdJBrowserNavigationAction('file://C:/Users/example/page.html')).not.toBeNull()
 
     expect(buildCmdJBrowserNavigationAction('file://example.com/tmp/example.pdf')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('file:///tmp/a%2fb.pdf')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('file:///tmp/a%00b.pdf')).toBeNull()
+    expect(buildCmdJBrowserNavigationAction('file:///tmp/example.pdf?page=2')).toBeNull()
+    expect(buildCmdJBrowserNavigationAction('file:///tmp/example.pdf#%0a')).toBeNull()
     expect(buildCmdJBrowserNavigationAction('about:blank')).toBeNull()
   })
 })

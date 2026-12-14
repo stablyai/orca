@@ -12,7 +12,7 @@ import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { openHtmlFilePreview } from '@/lib/browser/documents/open-html-file-preview'
-import { localFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
+import type { LocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 import { findGroupAndWorktree } from '@/store/slices/tabs/tab-group-state'
 import {
   getNewWorkspaceDialogEligibleRepos,
@@ -127,30 +127,33 @@ export function useWorktreeJumpPaletteQuickActions({
       )
     )
   }, [])
-  const openBrowserUrlAction = useCallback(async (groupId: string, url: string) => {
-    const state = useAppStore.getState()
-    // Why: the invoking group owns its workspace, as for New Browser Tab.
-    const workspaceId =
-      findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId ?? state.activeWorktreeId
-    if (!workspaceId) {
-      return
-    }
-    const localFilePath = localFilePathFromUrl(url)
-    if (localFilePath) {
-      openHtmlFilePreview({
-        filePath: localFilePath,
-        worktreeId: workspaceId,
-        targetGroupId: groupId
+  const openBrowserUrlAction = useCallback(
+    async (groupId: string, target: string | LocalFileUrl) => {
+      const state = useAppStore.getState()
+      // Why: the invoking group owns its workspace, as for New Browser Tab.
+      const workspaceId =
+        findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId ?? state.activeWorktreeId
+      if (!workspaceId) {
+        return
+      }
+      if (typeof target !== 'string') {
+        openHtmlFilePreview({
+          filePath: target.filePath,
+          ...(target.hash ? { hash: target.hash } : {}),
+          worktreeId: workspaceId,
+          targetGroupId: groupId
+        })
+        return
+      }
+      await openWorkspaceBrowserTab({
+        workspaceId,
+        targetGroupId: groupId,
+        url: target,
+        intent: { kind: 'url' }
       })
-      return
-    }
-    await openWorkspaceBrowserTab({
-      workspaceId,
-      targetGroupId: groupId,
-      url,
-      intent: { kind: 'url' }
-    })
-  }, [])
+    },
+    []
+  )
   const openAddQuickCommandAction = useCallback(() => {
     openSettingsTarget({ pane: 'quick-commands', repoId: null, intent: 'add-quick-command' })
     openSettingsPage()

@@ -6,7 +6,7 @@ import {
   IPV4_PATTERN,
   isPrivateIpv4
 } from '../../../../../shared/browser/navigation/http-default-local-host'
-import { localFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
+import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -33,7 +33,7 @@ const SCHEME_WITH_SLASHES_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i
 export type ExplicitUrlClassification =
   | { kind: 'blocked'; message: string }
   | { kind: 'explicit-url'; url: string }
-  | { kind: 'file-url'; filePath: string }
+  | { kind: 'file-url'; filePath: string; hash?: string }
 
 export type HostUrlClassification =
   | { kind: 'blocked'; message: string }
@@ -117,8 +117,8 @@ export function classifyExplicitUrl(
     return parseHttpUrl(query, t)
   }
   if (FILE_SCHEME_PATTERN.test(query)) {
-    const filePath = localFilePathFromUrl(query)
-    return filePath ? { kind: 'file-url', filePath } : invalidUrl(t)
+    const localFile = parseLocalFileUrl(query)
+    return localFile ? { kind: 'file-url', ...localFile } : invalidUrl(t)
   }
   if (SCHEME_WITH_SLASHES_PATTERN.test(query)) {
     return invalidUrl(t)

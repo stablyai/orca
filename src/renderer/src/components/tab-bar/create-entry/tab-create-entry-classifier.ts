@@ -45,7 +45,7 @@ export type TabEntryClassification =
   | { kind: 'search'; engine: SearchEngine; query: string }
   | { kind: 'new-file'; relativePath: string }
   | { kind: 'absolute-file'; filePath: string }
-  | { kind: 'file-url'; filePath: string }
+  | { kind: 'file-url'; filePath: string; hash?: string }
   | { kind: 'blocked'; message: string }
 
 export type TabEntryActionClassification = Exclude<
@@ -64,8 +64,9 @@ function tabEntryActionOptionId(classification: TabEntryActionClassification): s
     case 'new-file':
       return `${classification.kind}:${classification.relativePath}`
     case 'absolute-file':
-    case 'file-url':
       return `${classification.kind}:${classification.filePath}`
+    case 'file-url':
+      return `${classification.kind}:${classification.filePath}${classification.hash ?? ''}`
     case 'explicit-url':
     case 'host-url':
       return `${classification.kind}:${classification.url}`
