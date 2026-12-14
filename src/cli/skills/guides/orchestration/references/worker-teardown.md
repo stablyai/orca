@@ -11,6 +11,15 @@ can still have live or unverifiable resources.
 - `worker_done` settles the Dispatch and its Task: `succeeded` completes both,
   `failed` fails both. A reported failure is a conclusion; never mark it
   completed.
+- For a local Dispatch, Orca commits an accepted `worker_done` message and
+  the report's settlement in one transaction before waking the Run. You can
+  read the same host immediately with
+  `ORCA orchestration worker-show --dispatch <dispatch_id> --json`.
+  Check `result.state` for `succeeded` or `failed`. Both can have
+  `result.stage` set to `settled`, and later cleanup can change the stage.
+  With `--full`, read `result.worker.state` and `result.worker.stage`.
+  A paired host's cached record can lag. Check the owning host before
+  dispatching a replacement.
 - If a terminal worker exits without reporting, Orca fails the Dispatch (the
   Task ordinarily returns to `ready`, or becomes `failed` at the circuit
   breaker) and mails the coordinator; a remote worker's stop relay carries the
