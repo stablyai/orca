@@ -294,4 +294,51 @@ describe('report turn answerDeliveryId attribution from Dispatch creator turn', 
     expect(posted).toHaveLength(1)
     expect(posted[0]).not.toHaveProperty('answerDeliveryId')
   })
+
+  it('keeps suppression across a usage-limit continuation when a local steer was accepted before the cut', async () => {
+    const r = rig!
+    const reportBody = r.buildRealWorkerDoneBody({
+      turnSource: 'connector',
+      answerDeliveryId: 'd-teammate'
+    })
+    const opener1 = r.admitMessage('msg-steered-cut-report', reportBody)
+    r.admitMessage('msg-local-steer-before-cut', localMessage('Also mention the rollout note'), {
+      answeredInTurn: { turnItemId: 'item:turn-steered-cut', via: 'steer' }
+    })
+    expect(r.startTurn(opener1, NOW)).toBe(true)
+    await r.endTurn({
+      turnItemId: 'item:turn-steered-cut',
+      opener: opener1,
+      outcome: 'failure',
+      at: NOW + 1_000,
+      usageLimit: true
+    })
+
+    const continuation = await usageLimitContinueMutation({
+      sessionId: SESSION_ID,
+      cut: { turnItemId: 'item:turn-steered-cut', resetsAt: RESETS_AT },
+      at: RESETS_AT + 1_000,
+      expectedRuntimeFence: 1
+    })
+    expect(continuation.body.connectorClaim).toEqual({
+      cutTurnId: 'item:turn-steered-cut',
+      cutKind: 'usage_limit',
+      origin: [],
+      reportConversation: THREAD
+    })
+
+    const opener2 = r.admitMessage(continuation.envelope.clientOperationId, continuation.body)
+    expect(r.startTurn(opener2, RESETS_AT + 2_000)).toBe(true)
+    await r.endTurn({
+      turnItemId: 'item:turn-steered-resumed',
+      opener: opener2,
+      outcome: 'success',
+      at: RESETS_AT + 3_000,
+      assistantText: REPLY_TEXT
+    })
+
+    const finalEnd = r.postedThreadReplies().turnEndedEvents.at(-1)
+    expect(finalEnd).toMatchObject({ origin: 'delivery', lastAssistantMessage: REPLY_TEXT })
+    expect(finalEnd).not.toHaveProperty('answerDeliveryId')
+  })
 })
