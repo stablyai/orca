@@ -31,7 +31,7 @@ export function installPtyClaudeDiffPanelNoticeIpcHandler(deps: Deps): void {
         typeof id !== 'string' ||
         !isHostTarget(args?.target) ||
         // A WSL shell opened on a Windows path arrives as a host target.
-        isWslShellName(getPtyEffectiveShell(id)) ||
+        (process.platform === 'win32' && isWslShellName(getPtyEffectiveShell(id))) ||
         isRemoteRuntimePtyId(id) ||
         parseAppSshPtyId(id) ||
         (ptyOwnership.get(id) ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID

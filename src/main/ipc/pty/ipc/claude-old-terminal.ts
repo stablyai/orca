@@ -30,7 +30,8 @@ export function installPtyClaudeOldTerminalIpcHandler(deps: Deps): void {
         return false
       }
       // A WSL shell opened on a Windows path arrives as a host target; its distro is unknown here.
-      if (target.runtime === 'host' && isWslShellName(getPtyEffectiveShell(args.id))) {
+      const shell = getPtyEffectiveShell(args.id)
+      if (process.platform === 'win32' && target.runtime === 'host' && isWslShellName(shell)) {
         return false
       }
       // Restored daemon IDs are not owned by the pre-swap provider.
