@@ -12,6 +12,11 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  parkReason,
+  wslMoveOrchestratorNoticeSchema,
+  wslMoveOrchestratorToldSkippedSchema
+} from './wsl-move-orchestrator-notice-schema'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -38,21 +43,6 @@ function namesDistro(value: unknown): boolean {
     typeof value === 'object' && value !== null && 'distro' in value ? value.distro : null
   return typeof distro === 'string' && distro.length > 0
 }
-
-/** Built inside the lazy schemas that use it. */
-const parkReason = () =>
-  z.enum([
-    'export-incomplete',
-    'manifest-too-large',
-    'host-update-required',
-    'attempts-exhausted',
-    'not-now',
-    'declined',
-    'removal-pending',
-    'stuck',
-    'finish-pending',
-    'path-conflict'
-  ])
 
 const stateSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -131,21 +121,9 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
-    notice: z
-      .discriminatedUnion('kind', [
-        z.object({
-          kind: z.literal('moved'),
-          migrationId: z.string(),
-          pending: z.literal(true).optional()
-        }),
-        z.object({
-          kind: z.literal('needs-attention'),
-          reason: parkReason()
-        })
-      ])
-      .optional()
-      .catch(undefined),
+    notice: wslMoveOrchestratorNoticeSchema(),
     toldOf: parkReason().optional().catch(undefined),
+    toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z
       .object({
         projects: z
