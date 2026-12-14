@@ -77,6 +77,20 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca worktree activate --worktree branch:fix-login --environment sandbox']
   },
   {
+    path: ['worktree', 'sleep'],
+    summary: 'Put a workspace to sleep: stop its terminals and agents so they can resume later',
+    usage: 'orca worktree sleep --worktree <selector> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    notes: [
+      'Runs on the host that owns the workspace and needs no open Orca window, so it also works on a paired server whose screen is locked.',
+      'Sleeping agents resume when the workspace is opened again.'
+    ],
+    examples: [
+      'orca worktree sleep --worktree branch:fix-login',
+      'orca worktree sleep --worktree name:docs --environment build-server --json'
+    ]
+  },
+  {
     path: ['worktree', 'current'],
     summary: 'Show the Orca-managed worktree for the current directory',
     usage: 'orca worktree current [--json]',

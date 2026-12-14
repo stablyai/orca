@@ -136,6 +136,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  worktree list             List Orca-managed worktrees',
   '  worktree show             Show one worktree',
   '  worktree activate         Ask its host to open a worktree, waking a sleeping recipe VM',
+  '  worktree sleep            Put a workspace to sleep so its agents resume later',
   '  worktree current          Show the Orca-managed worktree for the current directory',
   '  worktree create           Create a new Orca-managed worktree',
   '  worktree set              Update Orca metadata for a worktree',
