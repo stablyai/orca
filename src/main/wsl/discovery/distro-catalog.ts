@@ -290,9 +290,9 @@ export function getWslHome(distro: string): string | null {
   try {
     const home = wslExeStdout(
       runProcessSync(wslExeProcessSpec(wslHomeProbeArgs(distro), WSL_PROBE_TIMEOUT_MS))
-    ).trim()
+    )
 
-    if (!home || !home.startsWith('/')) {
+    if (!home.startsWith('/')) {
       return null
     }
 
