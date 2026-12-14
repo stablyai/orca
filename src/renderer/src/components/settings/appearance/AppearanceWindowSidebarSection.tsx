@@ -13,6 +13,7 @@ import {
 } from '../form-controls/SettingsFormControls'
 import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-available-status-bar-toggles'
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
+import { getShowStatusBarEntry } from './appearance-show-status-bar-search'
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
@@ -60,6 +61,8 @@ export function AppearanceWindowSidebarSection({
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
+  const statusBarVisible = useAppStore((state) => state.statusBarVisible)
+  const setStatusBarVisible = appStoreActions.setStatusBarVisible
   const statusBarItems = useAppStore((state) => state.statusBarItems)
   const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
   const usagePercentageDisplay = useAppStore((state) => state.usagePercentageDisplay)
@@ -67,6 +70,7 @@ export function AppearanceWindowSidebarSection({
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
+  const showStatusBarEntry = getShowStatusBarEntry()
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
   const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
@@ -87,6 +91,7 @@ export function AppearanceWindowSidebarSection({
     keywords: statusBarKeywords
   })
   const statusBarControlMatches =
+    matchesSettingsSearch(searchQuery, showStatusBarEntry) ||
     matchesSettingsSearch(searchQuery, usagePercentageDisplayEntry) ||
     matchesSettingsSearch(searchQuery, statusBarUsageFormatEntry) ||
     visibleStatusBarToggles.some((toggle) =>
@@ -156,6 +161,15 @@ export function AppearanceWindowSidebarSection({
         <SettingsRow label={statusBarTitle} description={statusBarDescription} control={null} />
         {showStatusBarControls ? (
           <SettingsGroupNestedRows>
+            <SearchableSetting {...showStatusBarEntry}>
+              <SettingsSwitchRow
+                label={showStatusBarEntry.title}
+                description={showStatusBarEntry.description}
+                checked={statusBarVisible}
+                onChange={() => setStatusBarVisible(!statusBarVisible)}
+              />
+            </SearchableSetting>
+
             <SearchableSetting
               id={USAGE_PERCENTAGE_DISPLAY_SETTING_ID}
               title={usagePercentageDisplayEntry.title}

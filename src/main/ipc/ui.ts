@@ -28,6 +28,7 @@ import {
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { rebuildAppMenu } from '../menu/register-app-menu'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
@@ -142,6 +143,10 @@ export function registerUIHandlers(
         return
       }
       store.updateUI(args)
+      // Electron menus are not reactive; keep View > Show Status Bar in sync with Settings.
+      if ('statusBarVisible' in args) {
+        rebuildAppMenu()
+      }
     }
   })
 
