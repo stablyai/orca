@@ -8,6 +8,7 @@ import { isLogicalClientCutoverError } from '../../transport/connection/logical-
 import { readMobileRuntimeHostPlatform } from '../../transport/connection/mobile-runtime-host-platform'
 import { worktreeCreateCapabilityRead } from './mobile-workspace-create-operations'
 import { MOBILE_TASKS_CAPABILITY } from '../../tasks/screen-state/mobile-tasks-capability'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
@@ -31,6 +32,8 @@ export type NewWorktreeRuntimeCapabilities = {
   branchIntentV2: boolean
   branchIntentV2Request: boolean
   hostPlatform: NodeJS.Platform | null
+  /** The host runs structured chats and New workspace's create can carry a Chat or CLI pick. */
+  structuredChat: boolean
 }
 
 // Settle the replay-safe status probe before create, independently of slower provider probes.
@@ -54,6 +57,7 @@ export async function readNewWorktreeRuntimeCapabilities(
         WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
       )
       const advertisedIdempotency = result.worktreeCreateIdempotency
+      const agentLaunch = readAgentLaunchSupport(capabilities)
       const idempotencyPolicy =
         advertisedIdempotency === undefined
           ? { dedupeTtlMs: WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS }
@@ -68,7 +72,7 @@ export async function readNewWorktreeRuntimeCapabilities(
             : { dedupeTtlMs: 0 }
       return {
         tasksSupported: capabilities.includes(MOBILE_TASKS_CAPABILITY),
-        agentLaunch: readAgentLaunchSupport(capabilities),
+        agentLaunch,
         branchIntentV2: capabilities.includes(WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY),
         branchIntentV2Request: capabilities.includes(
           WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
@@ -78,7 +82,13 @@ export async function readNewWorktreeRuntimeCapabilities(
             ? { ...idempotencyPolicy, replayOnly: true }
             : idempotencyPolicy
           : false,
-        hostPlatform: readMobileRuntimeHostPlatform(result)
+        hostPlatform: readMobileRuntimeHostPlatform(result),
+        // Why also agent.launch with setup-trust reports: only that route carries the Chat or CLI
+        // pick; without either, the create falls back to worktree.create and drops it.
+        structuredChat:
+          capabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) &&
+          agentLaunch !== false &&
+          agentLaunch.reportsSetupTrustMismatch === true
       }
     } catch (error) {
       if (!isLogicalClientCutoverError(error) || migrationRetry >= STATUS_CUTOVER_MAX_RETRIES) {
@@ -94,6 +104,7 @@ export function useNewWorktreeRuntimeCapabilities(
 ): {
   tasksSupported: boolean
   hostPlatform: NodeJS.Platform | null
+  structuredChat: boolean
   getWorktreeCreateCutoverSupport: () => Promise<WorktreeCreateIdempotencySupport | false>
   getAgentLaunchSupport: () => Promise<AgentLaunchSupport | false>
   getBranchIntentSupport: (intent: 'open-existing-v2' | 'create-new') => Promise<boolean>
@@ -231,6 +242,7 @@ export function useNewWorktreeRuntimeCapabilities(
   return {
     tasksSupported: capabilities?.tasksSupported ?? false,
     hostPlatform: capabilities?.hostPlatform ?? null,
+    structuredChat: capabilities?.structuredChat ?? false,
     getWorktreeCreateCutoverSupport,
     getAgentLaunchSupport,
     getBranchIntentSupport

@@ -2,8 +2,6 @@ import type { SetupTrustMismatch } from '../../../../src/shared/worktree/create-
 import { readSetupTrustMismatch } from './created-worktree-setup-review'
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
 import { translate } from '../../i18n/mobile-i18n'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
@@ -115,8 +113,7 @@ export async function createWorktreeWithNameRetry(
     const launchOperationId = launch?.replay ? mintLaunchOperationId() : null
     const sent = await sendWorktreeCreateResilient(
       client,
-      launch?.agent ?? null,
-      launch?.prompt,
+      launch,
       launchOperationId,
       params,
       worktreeCreateIdempotency
@@ -136,7 +133,6 @@ export async function createWorktreeWithNameRetry(
       const fallback = await sendWorktreeCreateResilient(
         client,
         null,
-        undefined,
         null,
         params,
         worktreeCreateIdempotency
@@ -194,10 +190,12 @@ export async function createWorktreeWithNameRetry(
   }
 }
 
+type AgentLaunchRoute = Omit<WorktreeCreateAgentLaunch, 'supported'> & { replay: boolean }
+
 async function resolveAgentLaunchRoute(
   launch: WorktreeCreateAgentLaunch | undefined,
   approvedSetupHash: string | undefined
-): Promise<{ agent: TuiAgent; replay: boolean; prompt?: AgentLaunchPrompt } | null> {
+): Promise<AgentLaunchRoute | null> {
   if (!launch) {
     return null
   }
@@ -217,6 +215,7 @@ async function resolveAgentLaunchRoute(
   return {
     agent: launch.agent,
     replay: support.replay,
+    nativeChatDefault: launch.nativeChatDefault,
     ...(launch.prompt ? { prompt: launch.prompt } : {})
   }
 }
@@ -260,14 +259,13 @@ function readCreateResult(
 // Legacy launch cache expires after 60s; only advertised launchOperationId provides durable ledger replay.
 function sendWorktreeCreateResilient(
   client: RpcClient,
-  launchAgent: TuiAgent | null,
-  launchPrompt: AgentLaunchPrompt | undefined,
+  launch: AgentLaunchRoute | null,
   launchOperationId: string | null,
   params: WorkspaceCreateParams,
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false
 ): Promise<{ response: RpcResponse; replayed: boolean }> {
   // Only the selected method's receipt can authorize replay after an ambiguous delivery.
-  const replay: AmbiguousDeliveryReplay | null = launchAgent
+  const replay: AmbiguousDeliveryReplay | null = launch
     ? launchOperationId
       ? { kind: 'durable' }
       : null
@@ -277,19 +275,19 @@ function sendWorktreeCreateResilient(
   return sendReplayingAmbiguousDelivery(
     client,
     ({ replayOnly }) =>
-      launchAgent
+      launch
         ? launchOperationId
           ? agentLaunchReplayRun.request(
               client,
               {
-                ...agentLaunchCreateParams(launchAgent, params, null, launchPrompt),
+                ...agentLaunchCreateParams(launch, params),
                 operationId: launchOperationId
               },
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
           : agentLaunchRun.request(
               client,
-              agentLaunchCreateParams(launchAgent, params, launchOperationId, launchPrompt),
+              agentLaunchCreateParams(launch, params, launchOperationId),
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
         : worktreeCreateRun.request(

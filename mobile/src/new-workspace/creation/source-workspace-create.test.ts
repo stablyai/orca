@@ -71,10 +71,13 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
       nameIsAutoManaged: true,
       note: undefined,
       worktreeCreateIdempotency: false,
-      agentLaunchSupported: {
-        replay: true,
-        reportsSetupTrustMismatch: true,
-        supportsDraftPrompt: true
+      launch: {
+        supported: {
+          replay: true,
+          reportsSetupTrustMismatch: true,
+          supportsDraftPrompt: true
+        },
+        nativeChatDefault: false
       }
     })
 
@@ -97,6 +100,8 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
         }
       }
     })
+    // The sheet hides the Chat or CLI switch for a work item, so its saved pick must not apply.
+    expect(calls[0]?.params).not.toHaveProperty('nativeChatDefault')
     const params = calls[0]?.params
     const createPayload =
       params &&
@@ -138,10 +143,12 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
       nameIsAutoManaged: true,
       note: undefined,
       worktreeCreateIdempotency: false,
-      agentLaunchSupported: {
-        replay: true,
-        reportsSetupTrustMismatch: true,
-        supportsDraftPrompt: false
+      launch: {
+        supported: {
+          replay: true,
+          reportsSetupTrustMismatch: true,
+          supportsDraftPrompt: false
+        }
       }
     })
 

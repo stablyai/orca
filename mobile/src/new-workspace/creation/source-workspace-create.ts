@@ -1,5 +1,4 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   resolveComposerMrBase,
@@ -43,7 +42,7 @@ export type CreateWorkspaceFromComposerArgs = {
   nameIsAutoManaged?: boolean
   note: string | undefined
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
   branchIntentSupported?: boolean | Promise<boolean>
   parent?: WorktreeCreateParent
 }
@@ -118,10 +117,9 @@ export function composerSetupHooksCreateSource(
 
 function resolveComposerAgentLaunch(
   agentId: TuiAgent | undefined,
-  supported: WorktreeCreateAgentLaunch['supported'],
-  prompt?: AgentLaunchPrompt
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
 ): WorktreeCreateAgentLaunch | undefined {
-  return agentId ? { agent: agentId, supported, ...(prompt ? { prompt } : {}) } : undefined
+  return agentId ? { agent: agentId, ...launch } : undefined
 }
 
 async function createWorkItemWorkspace(
@@ -135,11 +133,11 @@ async function createWorkItemWorkspace(
   const { baseBranch, compareBaseRef, pushTarget, branchNameOverride } = selection
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
   const draftUrl = taskItem.source.url?.trim() ?? ''
-  const agentLaunch = resolveComposerAgentLaunch(
-    createdWithAgentId,
-    args.agentLaunchSupported,
-    draftUrl ? { text: draftUrl, delivery: 'draft' } : undefined
-  )
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, {
+    // The Chat or CLI pick is left out: the sheet offers it only for blank and branch creates.
+    supported: args.launch.supported,
+    ...(draftUrl ? { prompt: { text: draftUrl, delivery: 'draft' as const } } : {})
+  })
   const params = buildTaskWorkspaceCreateParams({
     item: taskItem,
     targetRepoId,
@@ -191,7 +189,7 @@ async function createBranchWorkspace(
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.launch)
   const comment = note?.trim()
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
@@ -282,7 +280,7 @@ async function createNewBranchWorkspace(
     note
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.launch)
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const comment = note?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.

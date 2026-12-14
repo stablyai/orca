@@ -174,6 +174,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   })
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
+    chatClient: repoRuntime.structuredChat ? client : null,
+    lockWith,
     runtimeSettings: runtime.runtimeSettings,
     detectedAgentIds: executionTarget.detectedAgentIds
   })
@@ -191,9 +193,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostId,
     repos: repoCatalog.allRepos,
     selectedRepo,
-    selectedAgent: agentSelection.selectedAgent,
-    setSelectedAgent: agentSelection.setSelectedAgent,
-    setAgentOverridden: agentSelection.setAgentOverridden,
+    ...agentSelection,
     runtimeSettings: runtime.runtimeSettings,
     setRuntimeSettings: runtime.setRuntimeSettings,
     detectedAgentIds: executionTarget.detectedAgentIds,
@@ -343,6 +343,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         sshGate={executionTarget.sshGate}
         composer={composer}
         selectedAgent={agentSelection.selectedAgent}
+        surfaceChoice={agentSelection.surfaceChoice}
         showAdvanced={showOptions}
         note={note}
         setupCommand={setupScript.setupCommand}

@@ -57,6 +57,8 @@ export function useNewWorkspaceCreateSubmit(args: {
   repos: readonly MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
   selectedAgent: NewWorktreeAgentOption
+  /** The phone's Chat or CLI pick for that agent; undefined leaves it to the host. */
+  nativeChatDefault: boolean | undefined
   setSelectedAgent: (agent: NewWorktreeAgentOption) => void
   setAgentOverridden: (overridden: boolean) => void
   runtimeSettings: NewWorktreeRuntimeSettings | null
@@ -108,7 +110,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   })
 
   async function create(options: CreateOptions = {}): Promise<void> {
-    const { client, selectedRepo } = args
+    const { client, selectedRepo, nativeChatDefault } = args
     if (!client || !selectedRepo || createInFlightRef.current) {
       return
     }
@@ -221,37 +223,35 @@ export function useNewWorkspaceCreateSubmit(args: {
       const createdWithAgentId =
         args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
       const trimmedNote = args.note.trim() || undefined
+      const shared = {
+        client,
+        setupDecision,
+        approvedSetupHash: setupApproval?.approvedSetupHash,
+        worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
+        launch: { supported: args.getAgentLaunchSupport(), nativeChatDefault },
+        parent: folder?.parent
+      }
       const result = selection
         ? await createWorkspaceFromComposerSource({
-            client,
+            ...shared,
             hostId: args.hostId,
             selection,
             targetRepoId: selectedRepo.id,
-            setupDecision,
-            approvedSetupHash: setupApproval?.approvedSetupHash,
             agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
             workspaceName: trimmedName || undefined,
             note: trimmedNote,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
-            worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
             branchIntentSupported: args.getBranchIntentSupport(
               selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
-            ),
-            parent: folder?.parent
+            )
           })
         : await createBlankWorkspace({
-            client,
+            ...shared,
             repoId: selectedRepo.id,
             baseName,
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
-            comment: trimmedNote,
-            setupDecision,
-            approvedSetupHash: setupApproval?.approvedSetupHash,
-            worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
-            parent: folder?.parent
+            comment: trimmedNote
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
