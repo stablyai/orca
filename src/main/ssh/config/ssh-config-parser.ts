@@ -2,7 +2,11 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { expandSshConfigIncludes } from './ssh-config-include-expander'
+import {
+  expandSshConfigIncludes,
+  SSH_INCLUDE_SCOPE_END,
+  SSH_INCLUDE_SCOPE_START
+} from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
 import { sshHostGlobRegExp } from './ssh-host-glob'
@@ -42,14 +46,30 @@ export function parseSshConfig(content: string): SshConfigHost[] {
   }
   // Why: lines before the first Host apply to every host.
   let current: SshConfigHost[] = [...hostsByAlias.values()]
+  // Why: a wildcard block in an included file applies only where the block holding its Include does.
+  const includeScopes: ((alias: string) => boolean)[] = []
 
   for (const { key, rawValue } of directives) {
+    if (key === SSH_INCLUDE_SCOPE_START) {
+      const block = parseSshConfigDirective(rawValue)
+      includeScopes.push(
+        block?.key === 'host' ? hostBlockMatcher(splitHostPatterns(block.rawValue)) : () => false
+      )
+      continue
+    }
+    if (key === SSH_INCLUDE_SCOPE_END) {
+      includeScopes.pop()
+      continue
+    }
+
     if (key === 'host') {
       const patterns = splitHostPatterns(rawValue)
       // Why: `Host *` and `Host *.corp` are not targets, but their settings reach every alias they match.
       if (patterns.some((pattern) => !pattern.startsWith('!') && /[*?]/.test(pattern))) {
         const matches = hostBlockMatcher(patterns)
-        current = [...hostsByAlias.values()].filter((entry) => matches(entry.host))
+        current = [...hostsByAlias.values()].filter(
+          (entry) => matches(entry.host) && includeScopes.every((inScope) => inScope(entry.host))
+        )
       } else {
         current = concreteHostAliases(patterns).flatMap((alias) => hostsByAlias.get(alias) ?? [])
       }

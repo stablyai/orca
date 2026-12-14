@@ -18,6 +18,10 @@ type IncludeExpansionContext = {
 
 const MAX_INCLUDE_GLOB_MATCHES = 256
 const MAX_INCLUDE_FILE_BYTES = 1024 * 1024
+const DEFAULT_BLOCK = 'Host *'
+// Why: an included file's Host lines replace the block its Include sits in, so the expanded text marks that condition.
+export const SSH_INCLUDE_SCOPE_START = '__orcaincludescopestart'
+export const SSH_INCLUDE_SCOPE_END = '__orcaincludescopeend'
 const TARGET_DEPENDENT_INCLUDE_TOKENS = new Set(['h', 'n', 'p', 'r', 'j', 'k', 'C'])
 
 export function expandSshConfigIncludes(configPath: string): string {
@@ -43,7 +47,7 @@ function expandSshConfigFile(
   filePath: string,
   context: IncludeExpansionContext,
   activeStack: string[],
-  enclosingBlock = 'Host *'
+  enclosingBlock = DEFAULT_BLOCK
 ): string[] {
   const canonicalPath = getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
@@ -76,7 +80,14 @@ function expandSshConfigFile(
       for (const matchedPath of resolveIncludePaths(includeArg, context)) {
         const includedLines = expandSshConfigFile(matchedPath, context, nextStack, currentBlock)
         if (includedLines.length > 0) {
+          const isConditional = currentBlock !== DEFAULT_BLOCK
+          if (isConditional) {
+            expandedLines.push(`${SSH_INCLUDE_SCOPE_START} ${currentBlock.trim()}`)
+          }
           appendExpandedLines(expandedLines, includedLines)
+          if (isConditional) {
+            expandedLines.push(`${SSH_INCLUDE_SCOPE_END} *`)
+          }
           expandedLines.push(currentBlock)
         }
       }

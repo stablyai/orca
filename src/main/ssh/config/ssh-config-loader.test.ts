@@ -595,6 +595,27 @@ describe('ssh config wildcard and top-level defaults', () => {
     ])
   })
 
+  // `ssh -G` prints `correct` for target in each row and `included` for restricted in the first two.
+  it.each([
+    ['Host restricted', 'included'],
+    ['Host restr*', 'included'],
+    ['Match user nobody', undefined]
+  ])('keeps a Host * from a file included under "%s" inside that block', (block, included) => {
+    const home = makeHome()
+    writeFile(home, '.ssh/outer', 'Include inner\n')
+    writeFile(home, '.ssh/inner', 'Host *\n  User included\n')
+    writeFile(
+      home,
+      '.ssh/config',
+      `${block}\n  Include outer\nHost restricted\nHost target\n  User correct\nHost *\n  Port 2200\n`
+    )
+
+    expect(loadUserSshConfig()).toEqual([
+      { host: 'restricted', port: 2200, ...(included ? { user: included } : {}) },
+      { host: 'target', user: 'correct', port: 2200 }
+    ])
+  })
+
   it('does not list wildcard-only blocks as targets', () => {
     expect(
       parseSshConfig(
