@@ -1,5 +1,6 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
+import { appendCodexVoiceTranscript } from './codex-structured-journal-voice-transcripts'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -247,6 +248,15 @@ function createCodexTranslation(
         if (routed) {
           return publishActivity(event, routed)
         }
+      }
+      if (event.method === 'thread/realtime/item/completed') {
+        const row = appendCodexVoiceTranscript(
+          deps.sink,
+          attributionFor,
+          event.threadId,
+          event.params
+        )
+        return publishActivity(event, row)
       }
       if (isCodexProviderRetryFrame(event)) {
         const liveRetryShown =

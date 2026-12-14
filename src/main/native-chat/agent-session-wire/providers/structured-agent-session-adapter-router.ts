@@ -14,6 +14,8 @@ import {
   acquireSessionRoute,
   releaseSessionRoute,
   routeInterruptTurn,
+  routeReadOptions,
+  routeVoiceConversation,
   routeSupportsTurnInterrupt,
   stopSessionRoute,
   type SessionRoute
@@ -167,6 +169,12 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
 
+  startVoiceConversation: NonNullable<Adapter['startVoiceConversation']> = (input) =>
+    routeVoiceConversation(this.live(input.sessionId), input)
+
+  listVoiceConversationVoices = async (id: string) =>
+    (await this.live(id)?.listVoiceConversationVoices?.(id)) ?? null
+
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
     input
   ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
@@ -177,9 +185,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
     this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
 
-  holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
-    false
+  holdsLiveProviderProcess = (id: string, generation: string): boolean =>
+    this.live(id)?.holdsLiveProviderProcess?.(id, generation) ?? false
 
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.
@@ -242,13 +249,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
-    const reader = this.owner(input.sessionId).readOptions
-    if (!reader) {
-      throw new Error(`structured session ${input.sessionId} does not report options`)
-    }
-    return reader(input)
-  }
+  readOptions: NonNullable<Adapter['readOptions']> = (input) =>
+    routeReadOptions(this.owner(input.sessionId), input)
 
   generateText: NonNullable<Adapter['generateText']> = (input) => {
     const { adapter } = this.requireAgent(input)

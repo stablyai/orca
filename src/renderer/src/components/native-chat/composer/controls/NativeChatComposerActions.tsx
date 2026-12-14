@@ -28,6 +28,9 @@ import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRi
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+import { NativeChatCodexVoiceButton } from '../../voice/NativeChatCodexVoiceButton'
+import { useAnyVoiceCallActive } from '../../voice/native-chat-voice-exclusivity'
+import { useNativeChatCodexVoiceControl } from '../../voice/use-native-chat-codex-voice'
 
 export type NativeChatComposerActionsProps = {
   editSession?: { cancel: () => void; saveBlockedReason?: string }
@@ -81,7 +84,7 @@ export type NativeChatComposerActionsProps = {
 export const NativeChatComposerActions = memo(function NativeChatComposerActions({
   editSession,
   attachDisabled,
-  dictationDisabled,
+  dictationDisabled: dictationUnavailable,
   sendDisabled,
   saveReasonId,
   sendBlockedReason,
@@ -117,6 +120,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
+  const voice = useNativeChatCodexVoiceControl()
+  const anyVoiceCallActive = useAnyVoiceCallActive()
+  // Dictation and a voice call in any pane would both capture the microphone.
+  const voiceHoldsMicrophone = anyVoiceCallActive || (!!voice?.call && voice.call.phase !== 'ended')
+  const dictationDisabled = dictationUnavailable || (voiceHoldsMicrophone && !isDictating)
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
     snapshot: sessionOptionsSnapshot,
@@ -298,6 +306,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : []),
     { id: 'dictation', priority: 2, content: dictation },
+    ...(voice && !editSession
+      ? [{ id: 'voice', priority: 2, content: <NativeChatCodexVoiceButton voice={voice} /> }]
+      : []),
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]
       : []),

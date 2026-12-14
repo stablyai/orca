@@ -32,6 +32,7 @@ import type {
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import type { AgentSessionVoiceEvent } from '../../../../shared/agent-session/agent-session-voice-conversation'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
@@ -252,6 +253,17 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     executionOptions?: AgentSessionExecutionOptions
     signal?: AbortSignal
   }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
+  /** The live child's native voice for its own thread; the client owns the media, and `emit`
+   *  receives this attempt's frames until one is terminal. Absent when the agent has none. */
+  startVoiceConversation?(input: {
+    sessionId: string
+    offerSdp: string
+    /** Sent only when the live child lists it; otherwise the provider's default voice speaks. */
+    voice?: string
+    emit: (event: AgentSessionVoiceEvent) => void
+  }): { stop: () => void }
+  /** Voices the live child offers for that voice session; null without a live child or a listing. */
+  listVoiceConversationVoices?(sessionId: string): Promise<string[] | null>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */

@@ -29,6 +29,18 @@ export const speechApi = {
     ipcRenderer.invoke('speech:saveOpenAiApiKey', apiKey),
   clearOpenAiApiKey: (): Promise<{ configured: boolean }> =>
     ipcRenderer.invoke('speech:clearOpenAiApiKey'),
+  getGeminiLiveApiKeyStatus: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }> => ipcRenderer.invoke('speech:getGeminiLiveApiKeyStatus'),
+  saveGeminiLiveApiKey: (
+    apiKey: string
+  ): Promise<{ configured: boolean; protection: SecretAtRestProtection | null }> =>
+    ipcRenderer.invoke('speech:saveGeminiLiveApiKey', apiKey),
+  clearGeminiLiveApiKey: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+  }> => ipcRenderer.invoke('speech:clearGeminiLiveApiKey'),
   getOpenAiCompatibleProvider: (): Promise<OpenAiCompatibleSpeechProviderSummary | null> =>
     ipcRenderer.invoke('speech:getOpenAiCompatibleProvider'),
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider): Promise<void> =>
