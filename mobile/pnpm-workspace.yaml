@@ -3,6 +3,12 @@ allowBuilds:
   # Its postinstall unpacks the prebuilt libsodium the native builds link.
   react-native-libsodium: true
 
+# Enables pnpm's global virtual store outside CI, matching the root workspace.
+pnpmfile: ../config/pnpmfile.cjs
+
+# Link @types/<peer> beside peer dependents (e.g. React/Expo) for global-virtual-store resolution.
+addMissingPeerTypes: true
+
 minimumReleaseAge: 4320
 
 overrides:

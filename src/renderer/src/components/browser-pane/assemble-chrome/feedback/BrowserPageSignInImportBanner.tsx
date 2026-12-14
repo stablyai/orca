@@ -18,6 +18,7 @@ import {
   runBrowserSignInImport,
   useBrowserSignInImportOffer
 } from './browser-sign-in-import-offer-state'
+import { appStoreActions } from '@/store/actions'
 
 // Under this an import reads as instant; past it the button shows it's working.
 const SPINNER_DELAY_MS = 200
@@ -77,7 +78,7 @@ function SignInImportOfferBanner({
     worktreeId,
     clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
   )
-  const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
+  const importCookiesFromBrowser = appStoreActions.importCookiesFromBrowser
   const { site, source } = offer
 
   const respond = (action: 'not-now' | 'never' | 'imported'): Promise<boolean> =>

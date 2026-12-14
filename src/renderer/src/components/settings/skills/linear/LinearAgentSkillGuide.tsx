@@ -26,8 +26,7 @@ type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
   onOpenTaskSources: () => void
   onManageLinearAccess: () => void
-  // Render install/update once inside step 2 instead of duplicating an Agent skill section.
-  skillPanel: ReactNode
+  renderSkillRow: (title: string, description: string) => ReactNode
 }
 
 function SetupStatusIcon({
@@ -116,7 +115,7 @@ export function LinearAgentSkillGuide({
   readiness,
   onOpenTaskSources,
   onManageLinearAccess,
-  skillPanel
+  renderSkillRow
 }: LinearAgentSkillGuideProps): React.JSX.Element {
   const t = useTranslate()
   // Share arithmetic with Task Sources so both setup surfaces agree.
@@ -174,31 +173,26 @@ export function LinearAgentSkillGuide({
           </Button>
         </div>
 
-        <div className="space-y-3 py-3">
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="mt-0.5">
-              <SetupStatusIcon
-                done={readiness.skillInstalled}
-                checking={readiness.skillChecking}
-                unverifiable={readiness.skillUnverifiable}
-              />
-            </div>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-sm font-medium text-foreground">
-                {t(
-                  'auto.components.settings.LinearAgentSkillGuide.setupSkillTitle',
-                  '2. Install the agent skill'
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.LinearAgentSkillGuide.setupSkillBody',
-                  'Gives coding agents /orca-linear for reading, updates, triage, and attaching pull or merge requests.'
-                )}
-              </p>
-            </div>
+        <div className="flex items-start gap-3 py-3">
+          <div className="mt-0.5">
+            <SetupStatusIcon
+              done={readiness.skillInstalled}
+              checking={readiness.skillChecking}
+              unverifiable={readiness.skillUnverifiable}
+            />
           </div>
-          {skillPanel}
+          <div className="min-w-0 flex-1">
+            {renderSkillRow(
+              t(
+                'auto.components.settings.LinearAgentSkillGuide.setupSkillTitle',
+                '2. Install the agent skill'
+              ),
+              t(
+                'auto.components.settings.LinearAgentSkillGuide.setupSkillBody',
+                'Agents use /orca-linear to triage issues, post updates, and link pull or merge requests.'
+              )
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-start gap-3 py-3">

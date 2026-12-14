@@ -51,9 +51,21 @@ export class LarkApiError extends Error {
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
+const isLarkRateLimitError = (error: LarkApiError): boolean =>
+  error.httpStatus === 429 || error.code === RATE_LIMIT_CODE
+
+/** Network failures, timeouts, 5xx and rate limits; other API refusals won't improve on retry. */
+export const isLarkTransientError = (error: unknown): boolean =>
+  !(error instanceof LarkApiError) ||
+  error.httpStatus >= 500 ||
+  error.httpStatus === 408 ||
+  isLarkRateLimitError(error)
+
+export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)
+
 export const isLarkAuthError = (error: unknown): boolean =>
   error instanceof LarkApiError &&
-  (error.httpStatus === 401 || (error.code !== null && AUTH_ERROR_CODES.has(error.code)))
+  (error.httpStatus === 401 || (error.code !== null && isLarkAuthErrorCode(error.code)))
 
 export function isLarkPermissionPendingError(error: unknown): boolean {
   if (!(error instanceof LarkApiError)) {
@@ -231,7 +243,7 @@ export class LarkHttpTransport {
         }
         if (
           error instanceof LarkApiError &&
-          (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE) &&
+          isLarkRateLimitError(error) &&
           rateAttempt < this.maxRateLimitRetries
         ) {
           // A server-sent reset is capped too: a large one would park the send and its caller.

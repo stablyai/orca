@@ -12,6 +12,7 @@ import {
   reuseOrRecomputeGitStatusLineStats
 } from '../../../../shared/git/status/git-status-line-stats-cache'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
@@ -80,7 +81,7 @@ const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
   const text = stderr || (error instanceof Error ? error.message : String(error))
-  return text.slice(0, STATUS_READ_ERROR_MAX_LENGTH)
+  return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
 }
 
 async function runGetStatus(

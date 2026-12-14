@@ -11,13 +11,13 @@ import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { planAgentBinary } from '../../../agent-launch/startup/agent-command-plan'
 import { withStartupUpdatePromptSuppressionEnv } from '../../../agent-launch/startup/agent-startup-update-prompt'
 
-import type { CommandTemplateBackslash } from './commit-message-prompt'
 import {
   getCommitMessageAgentSpec,
   getCommitMessageModel,
-  isCustomAgentId
+  isCustomAgentId,
+  type ClaudeGenerationArgOptions
 } from './commit-message-agent-spec'
-import { planCustomCommand } from './commit-message-prompt'
+import { planCustomCommand, type CommandTemplateBackslash } from './commit-message-prompt'
 import {
   KIMI_VALUE_OPTIONS,
   findRecipeOption,
@@ -115,7 +115,7 @@ function insertAdditionalAgentArgs(args: {
 export function planCommitMessageGeneration(
   input: CommitMessagePlanInput,
   prompt: string,
-  options: { strictMcp?: boolean; legacyToolPolicy?: boolean } = {}
+  options: ClaudeGenerationArgOptions = {}
 ): CommitMessagePlanResult {
   if (isCustomAgentId(input.agentId)) {
     const command = input.customAgentCommand?.trim() ?? ''
@@ -206,6 +206,7 @@ export function planCommitMessageGeneration(
     thinkingLevel: input.thinkingLevel,
     strictMcp: options.strictMcp,
     legacyToolPolicy: options.legacyToolPolicy,
+    omitSessionPersistence: options.omitSessionPersistence,
     toolFree: input.toolFree,
     userArgs: [...prefixArgs, ...recipeArgs]
   })

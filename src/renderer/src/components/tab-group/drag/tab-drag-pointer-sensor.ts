@@ -1,132 +1,40 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type {
   Activators,
-  DistanceMeasurement,
+  DragEndEvent,
   PointerActivationConstraint,
   PointerSensorOptions,
   SensorInstance,
   SensorProps
 } from '@dnd-kit/core'
 import { recordTabDragPointer } from './tab-drag-pointer'
+import {
+  DEFAULT_POINTER_COORDINATES,
+  getOwnerDocument,
+  getPointerCoordinates,
+  hasExceededDistance,
+  isDelayConstraint,
+  isDistanceConstraint,
+  PointerSensorListenerBag,
+  shouldActivateTabDragFromDistanceSample,
+  subtractCoordinates,
+  type PointerCoordinates
+} from './tab-drag-pointer-constraints'
 
-type PointerCoordinates = { x: number; y: number }
+export { shouldActivateTabDragFromDistanceSample }
 
-const DEFAULT_COORDINATES: PointerCoordinates = { x: 0, y: 0 }
-const TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS = 50
-const TAB_DRAG_CONFIRMED_DISTANCE_SAMPLE_COUNT = 2
-
-type ListenerEntry = {
-  eventName: string
-  handler: EventListener
-  options?: AddEventListenerOptions | boolean
-  target: EventTarget
-}
-
-class ListenerBag {
-  private readonly listeners: ListenerEntry[] = []
-
-  add<T extends Event>(
-    target: EventTarget | null,
-    eventName: string,
-    handler: (event: T) => void,
-    options?: AddEventListenerOptions | boolean
-  ): void {
-    if (!target) {
-      return
-    }
-    const listener = handler as EventListener
-    target.addEventListener(eventName, listener, options)
-    this.listeners.push({ eventName, handler: listener, options, target })
-  }
-
-  removeAll = (): void => {
-    for (const { eventName, handler, options, target } of this.listeners) {
-      target.removeEventListener(eventName, handler, options)
-    }
-    this.listeners.length = 0
-  }
-}
-
-function isDistanceConstraint(
-  constraint: PointerActivationConstraint
-): constraint is Extract<PointerActivationConstraint, { distance: DistanceMeasurement }> {
-  return 'distance' in constraint
-}
-
-function isDelayConstraint(
-  constraint: PointerActivationConstraint
-): constraint is Extract<PointerActivationConstraint, { delay: number }> {
-  return 'delay' in constraint
-}
-
-function getOwnerDocument(target: EventTarget | null): Document {
-  if (target instanceof Document) {
-    return target
-  }
-  if (target instanceof Node) {
-    return target.ownerDocument ?? document
-  }
-  return document
-}
-
-function getPointerCoordinates(event: Event): PointerCoordinates | null {
-  if ('clientX' in event && 'clientY' in event) {
-    const pointerEvent = event as PointerEvent
-    return { x: pointerEvent.clientX, y: pointerEvent.clientY }
-  }
-  return null
-}
-
-function subtractCoordinates(
-  start: PointerCoordinates,
-  current: PointerCoordinates
-): PointerCoordinates {
-  return {
-    x: start.x - current.x,
-    y: start.y - current.y
-  }
-}
-
-function hasExceededDistance(delta: PointerCoordinates, measurement: DistanceMeasurement): boolean {
-  const dx = Math.abs(delta.x)
-  const dy = Math.abs(delta.y)
-
-  if (typeof measurement === 'number') {
-    return Math.hypot(dx, dy) > measurement
-  }
-  if ('x' in measurement && 'y' in measurement) {
-    return dx > measurement.x && dy > measurement.y
-  }
-  if ('x' in measurement) {
-    return dx > measurement.x
-  }
-  if ('y' in measurement) {
-    return dy > measurement.y
-  }
-  return false
-}
-
-export function shouldActivateTabDragFromDistanceSample({
-  elapsedMs,
-  overThresholdSampleCount
-}: {
-  elapsedMs: number
-  overThresholdSampleCount: number
-}): boolean {
-  // Require another sample or a short grace period because the first post-focus motion can be stale/coalesced.
-  return (
-    elapsedMs >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS ||
-    overThresholdSampleCount >= TAB_DRAG_CONFIRMED_DISTANCE_SAMPLE_COUNT
-  )
+export type TabDragPointerSensorOptions = PointerSensorOptions & {
+  /** Return true when drag-end teardown waits for a later synchronous `completeEnd()` call. */
+  onHoldEnd?: (event: DragEndEvent, completeEnd: () => void) => boolean
 }
 
 export class TabDragPointerSensor implements SensorInstance {
-  static activators: Activators<PointerSensorOptions> = [
+  static activators: Activators<TabDragPointerSensorOptions> = [
     {
       eventName: 'onPointerDown',
       handler: (
         { nativeEvent: event }: ReactPointerEvent,
-        { onActivation }: PointerSensorOptions
+        { onActivation }: TabDragPointerSensorOptions
       ): boolean => {
         if (!event.isPrimary || event.button !== 0) {
           return false
@@ -144,18 +52,18 @@ export class TabDragPointerSensor implements SensorInstance {
   private readonly document: Document
   private readonly initialCoordinates: PointerCoordinates
   private readonly pointerDownTime = performance.now()
-  private readonly props: SensorProps<PointerSensorOptions>
-  private readonly documentListeners = new ListenerBag()
-  private readonly pointerListeners = new ListenerBag()
-  private readonly windowListeners = new ListenerBag()
+  private readonly props: SensorProps<TabDragPointerSensorOptions>
+  private readonly documentListeners = new PointerSensorListenerBag()
+  private readonly pointerListeners = new PointerSensorListenerBag()
+  private readonly windowListeners = new PointerSensorListenerBag()
   private overThresholdSampleCount = 0
   private timeoutId: number | null = null
 
-  constructor(props: SensorProps<PointerSensorOptions>) {
+  constructor(props: SensorProps<TabDragPointerSensorOptions>) {
     this.props = props
     this.document = getOwnerDocument(props.event.target)
     const pointerDownCoordinates = getPointerCoordinates(props.event)
-    this.initialCoordinates = pointerDownCoordinates ?? DEFAULT_COORDINATES
+    this.initialCoordinates = pointerDownCoordinates ?? DEFAULT_POINTER_COORDINATES
     // Why: replaces the previous gesture's pointer, which outlives it so onDragEnd can read it.
     recordTabDragPointer(pointerDownCoordinates)
     this.handleStart = this.handleStart.bind(this)
@@ -293,6 +201,22 @@ export class TabDragPointerSensor implements SensorInstance {
     this.detach()
     if (!this.activated) {
       this.props.onAbort(this.props.active)
+      this.props.onEnd()
+      return
+    }
+    const { onHoldEnd } = this.props.options
+    const { active, collisions, over, scrollAdjustedTranslate } = this.props.context.current
+    if (onHoldEnd && active && scrollAdjustedTranslate) {
+      const event: DragEndEvent = {
+        activatorEvent: this.props.event,
+        active,
+        collisions,
+        delta: scrollAdjustedTranslate,
+        over
+      }
+      if (onHoldEnd(event, this.props.onEnd)) {
+        return
+      }
     }
     this.props.onEnd()
   }

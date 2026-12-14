@@ -12,10 +12,11 @@ import {
   type StructuredAgentSessionTargetSelection
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  StructuredAgentSessionSendOutcome,
-  StructuredAgentSessionSendSettlement,
-  StructuredAgentSessionSent
+import {
+  installStructuredAgentSessionUploadTeardown,
+  type StructuredAgentSessionSendOutcome,
+  type StructuredAgentSessionSendSettlement,
+  type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
@@ -140,6 +141,9 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.uploadState ? { uploadState: input.uploadState } : {}),
     phase: 'sending',
     issued: false
+  }
+  if (input.uploadState !== undefined) {
+    installStructuredAgentSessionUploadTeardown()
   }
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
