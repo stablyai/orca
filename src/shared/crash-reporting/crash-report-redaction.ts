@@ -4,6 +4,7 @@ import type {
   CrashReportDetailValue
 } from './crash-reporting'
 import {
+  FILE_URL_PATH_SOURCE,
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
@@ -37,6 +38,7 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
 
 // Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
+  new RegExp(FILE_URL_PATH_SOURCE, 'gi'),
   new RegExp(QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   new RegExp(UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,

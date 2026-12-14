@@ -65,6 +65,14 @@ it.each([
   expect(sanitizeCrashReportString(once)).toBe(once)
 })
 
+it('redacts file:// URLs like server-bound diagnostics do', () => {
+  const input =
+    'at file:///Users/alice/projects/app/index.html:3:7 and FILE://server/share/alice/x.log (file:///C:/Users/bob/a.js)'
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe('at [redacted-path] and [redacted-path] ([redacted-path])')
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
 it('caps without splitting an emoji that straddles the limit', () => {
   const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
 
