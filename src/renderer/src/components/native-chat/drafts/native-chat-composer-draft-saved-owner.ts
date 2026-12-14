@@ -1,4 +1,5 @@
 import { trackDraftWrite } from './native-chat-composer-draft-persistence'
+import { announceNativeChatComposerDraftScope } from './native-chat-composer-draft-broadcast'
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
@@ -18,7 +19,11 @@ export function reownSavedNativeChatComposerDraft(
       return saved ? { ...saved, owner } : null
     })
     .then(
-      () => true,
+      () => {
+        // Another window holding this draft would otherwise write the old owner back.
+        announceNativeChatComposerDraftScope(scopeKey)
+        return true
+      },
       (error: unknown) => {
         // The load still applies the new owner when it lands.
         console.warn('[native-chat-drafts] a moved draft could not be re-owned yet', error)
