@@ -57,6 +57,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onDiscard,
   commentCount,
   showPathHint = true,
+  workingFileAbsent = false,
   submoduleExpansion
 }: {
   entryKey: string
@@ -77,6 +78,8 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onDiscard: (entry: GitStatusEntry) => void
   commentCount: number
   showPathHint?: boolean
+  /** Another entry shows this path gone from the working tree. */
+  workingFileAbsent?: boolean
   // When set, the row is a dirty submodule: clicking toggles lazy expansion instead of opening an uninformative gitlink diff.
   submoduleExpansion?: { isExpanded: boolean; onToggle: () => void }
 }): React.JSX.Element {
@@ -102,7 +105,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       currentWorktreeId={currentWorktreeId}
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted'}
+      hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
       connectionId={connectionId}
       onView={() => onOpen(entry)}
       conflictResolutions={conflictResolutions}

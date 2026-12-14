@@ -1,4 +1,5 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -49,7 +50,7 @@ export class TelegramRecentContext {
       ...entry,
       text:
         text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
-          ? `${text.slice(0, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
+          ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
           : text
     }
     const next = [...existing.filter((m) => m.messageId !== clipped.messageId), clipped].slice(

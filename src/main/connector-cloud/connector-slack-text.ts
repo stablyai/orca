@@ -25,26 +25,11 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
   }
 }
 
-const WSL_UNC_OR_URL =
-  /(?<url>(?<![\w.+-])[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s<>[\]{}`"'|*]+)|(?<wsl>(?<![\w./:~$%-])(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s,<>[\]{}`"'|*]+(?:\s+(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s,<>[\]{}`"'|*]+(?=[\\/]))*)+)/gi
-
-/** Redacts local paths, including Windows WSL UNC paths (`\\wsl$\...`, `\\wsl.localhost\...`). */
-function redactCardText(text: string): string {
-  const withoutWslUnc = text.replace(WSL_UNC_OR_URL, (match, ...args) => {
-    const groups = args.at(-1)
-    if (groups && typeof groups === 'object' && 'url' in groups && groups.url !== undefined) {
-      return match
-    }
-    return match.split(/[\\/]+/).findLast(Boolean) ?? '~'
-  })
-  return redactLocalPaths(withoutWslUnc)
-}
-
 /** Redacts chart keys while preserving uniqueness and the 20-code-point limit if two paths collide. */
 function redactUniqueChartLabels(labels: readonly string[]): string[] {
   const used = new Set<string>()
   return labels.map((raw) => {
-    const base = redactCardText(raw)
+    const base = redactLocalPaths(raw)
     if (!used.has(base)) {
       used.add(base)
       return base
@@ -66,22 +51,22 @@ function redactUniqueChartLabels(labels: readonly string[]): string[] {
 function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
   switch (block.type) {
     case 'text':
-      return { ...block, text: redactCardText(block.text) }
+      return { ...block, text: redactLocalPaths(block.text) }
     case 'fields':
       return {
         ...block,
         fields: block.fields.map((field) => ({
-          label: redactCardText(field.label),
-          value: redactCardText(field.value)
+          label: redactLocalPaths(field.label),
+          value: redactLocalPaths(field.value)
         }))
       }
     case 'table':
       return {
         ...block,
-        caption: redactCardText(block.caption),
-        columns: block.columns.map((column) => redactCardText(column)),
+        caption: redactLocalPaths(block.caption),
+        columns: block.columns.map((column) => redactLocalPaths(column)),
         rows: block.rows.map((row) =>
-          row.map((cell) => (typeof cell === 'string' ? redactCardText(cell) : cell))
+          row.map((cell) => (typeof cell === 'string' ? redactLocalPaths(cell) : cell))
         )
       }
     case 'chart': {
@@ -89,7 +74,7 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
         const labels = redactUniqueChartLabels(block.chart.segments.map((segment) => segment.label))
         return {
           ...block,
-          title: redactCardText(block.title),
+          title: redactLocalPaths(block.title),
           chart: {
             ...block.chart,
             segments: block.chart.segments.map((segment, index) => ({
@@ -103,7 +88,7 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
       const names = redactUniqueChartLabels(block.chart.series.map((series) => series.name))
       return {
         ...block,
-        title: redactCardText(block.title),
+        title: redactLocalPaths(block.title),
         chart: {
           ...block.chart,
           categories,
@@ -113,29 +98,29 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
           })),
           ...(block.chart.xLabel === undefined
             ? {}
-            : { xLabel: redactCardText(block.chart.xLabel) }),
+            : { xLabel: redactLocalPaths(block.chart.xLabel) }),
           ...(block.chart.yLabel === undefined
             ? {}
-            : { yLabel: redactCardText(block.chart.yLabel) })
+            : { yLabel: redactLocalPaths(block.chart.yLabel) })
         }
       }
     }
     case 'image':
-      return { ...block, alt: redactCardText(block.alt) }
+      return { ...block, alt: redactLocalPaths(block.alt) }
     case 'divider':
       return block
     case 'links':
       return {
         ...block,
-        links: block.links.map((link) => ({ ...link, label: redactCardText(link.label) }))
+        links: block.links.map((link) => ({ ...link, label: redactLocalPaths(link.label) }))
       }
   }
 }
 
 function slackCard(card: SlackCard): SlackCard {
   return {
-    title: redactCardText(card.title),
-    ...(card.subtitle === undefined ? {} : { subtitle: redactCardText(card.subtitle) }),
+    title: redactLocalPaths(card.title),
+    ...(card.subtitle === undefined ? {} : { subtitle: redactLocalPaths(card.subtitle) }),
     blocks: card.blocks.map(slackCardBlock)
   }
 }

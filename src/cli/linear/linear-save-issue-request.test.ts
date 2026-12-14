@@ -13,11 +13,14 @@ function buildWithEstimate(estimate: string) {
 }
 
 describe('buildSaveIssueRequest --estimate', () => {
-  it.each(['2.5', '-2'])('rejects %s like linear create and estimate set do', async (value) => {
-    await expect(buildWithEstimate(value)).rejects.toThrow(
-      '--estimate must be a non-negative integer'
-    )
-  })
+  it.each(['2.5', '-2', '  '])(
+    'rejects %j like linear create and estimate set do',
+    async (value) => {
+      await expect(buildWithEstimate(value)).rejects.toThrow(
+        '--estimate must be a non-negative integer'
+      )
+    }
+  )
 
   it('keeps null as a clear and passes whole estimates through', async () => {
     await expect(buildWithEstimate('null')).resolves.toMatchObject({ estimate: null })
@@ -68,4 +71,13 @@ describe('buildSaveIssueRequest --description', () => {
       ])
     ).rejects.toThrow('Use either --description or --body, not both')
   })
+})
+
+describe('buildSaveIssueRequest blank nullable flags', () => {
+  it.each(['parent-id', 'project', 'assignee'])(
+    'rejects an empty --%s instead of reading it as omitted',
+    async (flag) => {
+      await expect(build([[flag, '']])).rejects.toThrow(`Missing value for --${flag}`)
+    }
+  )
 })

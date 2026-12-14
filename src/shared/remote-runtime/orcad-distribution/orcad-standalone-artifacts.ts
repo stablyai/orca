@@ -39,6 +39,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
   'claude-external-policy-worker-entry.js',
+  'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',

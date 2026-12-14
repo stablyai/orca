@@ -185,6 +185,18 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3-flash', effort: 'low' })
   })
 
+  it('resumes a model saved since the cursor ran at the level that switch carries', async () => {
+    const { opened, writes } = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-3.1-pro-low","mcp":[]}',
+      intendedOptions: { model: 'gemini-3-flash' }
+    })
+    expect(writes).toEqual([
+      ['model', 'gemini-3-flash'],
+      ['thought_level', 'low']
+    ])
+    expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3-flash', effort: 'low' })
+  })
+
   it('fails start with modelUnavailable before returning a link when the intended model is not offered', async () => {
     const unpinnedFailure = await runSignInReplacement({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'

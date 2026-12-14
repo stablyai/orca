@@ -1,5 +1,6 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
-import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
+import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { readFencedCodeBlock } from './telegram-markdown-code'
 import { replaceInlineLinks } from './telegram-markdown-links'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
@@ -47,10 +48,11 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   let out = escapeTelegramHtml(raw)
-  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  out = out.replace(/~~(.+?)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
+  out = out.replace(/\*\*(?=[^\s*])((?:(?!\*\*).)+)(?<=\S)\*\*/g, '<b>$1</b>')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   return out
 }
 
@@ -278,10 +280,15 @@ export function shouldAttachReplyDocument(markdown: string, chunks: readonly str
 }
 
 export function buildReplyDocumentSummary(markdown: string, maxChars = 600): string {
-  const plain = markdown
-    .replace(/```[\s\S]*?```/g, '[code block]')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const lines = markdown.split(/\r\n?|\n/)
+  const summaryLines: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const codeBlock = readFencedCodeBlock(lines, i)
+    summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
+    i = codeBlock?.nextLine ?? i + 1
+  }
+  const plain = summaryLines.join(' ').replace(/\s+/g, ' ').trim()
   if (plain.length <= maxChars) {
     return plain
   }

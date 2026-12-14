@@ -28,6 +28,7 @@ export async function requireExternalClaudeLaunch(
 export function externalClaudeEnvironment(env: Record<string, string>): Record<string, string> {
   return {
     ...env,
+    CLAUDE_CODE_ARTIFACT: '0',
     CLAUDE_CODE_ENABLE_CFC: '0',
     CLAUDE_CODE_PLUGIN_DIRS: '',
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',

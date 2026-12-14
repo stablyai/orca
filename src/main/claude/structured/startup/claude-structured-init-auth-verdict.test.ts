@@ -7,6 +7,12 @@ import {
   claudeInitializationAuthError,
   createClaudeInitProof
 } from './claude-structured-init-proof'
+import {
+  claudeLaunchExternalAuth,
+  claudeSettingsExternalAuthSnapshot,
+  claudeUsesExternalAuth,
+  syncClaudeExternalAuth
+} from './claude-external-auth'
 import { claudeSessionInitialization } from './claude-structured-session-publication'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
 import { createClaudeStartupOutcome } from './claude-structured-startup-outcome'
@@ -140,6 +146,79 @@ describe('Claude sending a credential in its custom headers', () => {
     ]
   ])('still says it is not signed in with %s', async (_name, launch) => {
     expect(await startVerdict(HEADER_ONLY, launch)).toBeInstanceOf(AgentSessionStartFailure)
+  })
+})
+
+describe('external-auth detection for runtime 401/403 classification', () => {
+  type Case = {
+    env?: Record<string, string>
+    platform?: NodeJS.Platform
+    init?: unknown
+    settings?: unknown
+  }
+  const set = (env: Record<string, string>) => ({ effective: { env } })
+  const acct = (account: Record<string, unknown>) => ({ account })
+  const gw = 'https://gw.example'
+  const fp = { apiProvider: 'firstParty' }
+  const fpOauth = acct({ tokenSource: 'claude.ai', apiKeySource: 'none', ...fp })
+  const fpKey = (apiKeySource: string) => acct({ tokenSource: 'none', apiKeySource, ...fp })
+  const hdr = { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer t' }
+
+  it.each<[string, Case, boolean]>([
+    ['launch gateway', { env: { ANTHROPIC_BASE_URL: gw } }, true],
+    ['settings gateway', { settings: set({ ANTHROPIC_BASE_URL: gw }) }, true],
+    ['custom path', { env: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com/p' } }, true],
+    ['bedrock provider', { init: acct({ apiProvider: 'bedrock' }) }, true],
+    ['auth token', { init: acct({ tokenSource: 'ANTHROPIC_AUTH_TOKEN', ...fp }) }, true],
+    ['api key', { init: fpKey('ANTHROPIC_API_KEY') }, true],
+    ['apiKeyHelper', { init: fpKey('apiKeyHelper') }, true],
+    ['win32 lowercase URL', { env: { anthropic_base_url: gw }, platform: 'win32' }, true],
+    [
+      'Bedrock + Vertex=0',
+      { env: { CLAUDE_CODE_USE_BEDROCK: '1' }, settings: set({ CLAUDE_CODE_USE_VERTEX: '0' }) },
+      true
+    ],
+    ['custom auth header', { settings: set(hdr) }, true],
+    ['first-party OAuth', { init: fpOauth }, false],
+    ['rejected API key veto', { env: { ANTHROPIC_API_KEY: 'sk-bad' }, init: fpOauth }, false],
+    ['POSIX lowercase URL', { env: { anthropic_base_url: gw }, platform: 'linux' }, false],
+    ['prototype env key', { env: { constructor: '1', toString: '1' }, platform: 'linux' }, false],
+    ['default URL', { env: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com/' } }, false],
+    [
+      'settings reset',
+      {
+        env: { ANTHROPIC_BASE_URL: gw },
+        settings: set({ ANTHROPIC_BASE_URL: 'https://api.anthropic.com' })
+      },
+      false
+    ],
+    ['Console /login key', { init: fpKey('/login managed key') }, false]
+  ])('classifies %s as externalAuth=%s', (_name, c, expected) => {
+    expect(
+      claudeUsesExternalAuth({
+        launch: claudeLaunchExternalAuth(c.env, c.platform),
+        initialization: c.init,
+        settings: c.settings
+      })
+    ).toBe(expected)
+  })
+
+  it('does not overwrite usesExternalAuth when background settings read returns null', () => {
+    const session = {
+      usesExternalAuth: true,
+      initialization: { launchExternalAuth: claudeLaunchExternalAuth({}) }
+    }
+    const facts = {
+      initialization: acct({ tokenSource: 'none', ...fp }),
+      init: null,
+      settingsAuthSnapshot: claudeSettingsExternalAuthSnapshot(
+        set({ ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer t' })
+      )
+    }
+    syncClaudeExternalAuth(session, facts)
+    expect(session.usesExternalAuth).toBe(true)
+    syncClaudeExternalAuth(session, facts, null)
+    expect(session.usesExternalAuth).toBe(true)
   })
 })
 

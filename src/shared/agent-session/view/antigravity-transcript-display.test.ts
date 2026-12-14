@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { extractAssistantTextFromLine } from '../../agent-hook-listener/transcript-entry-text'
 import { nativeChatFindSource } from '../../native-chat/find/native-chat-find-text'
 import type {
   AgentJournalMessageItem,
@@ -177,6 +178,150 @@ it('unwraps echoed Antigravity orchestration mail envelopes while preserving fen
     assistantMsg(req, undefined, {
       blocks: [{ type: 'text', text: req, presentation: 'notice' }]
     })
+  ]) {
+    expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
+  }
+
+  // Live ACP Antigravity assistant rows (`item:m:...` / `item:p:...`) also unwrap echoed mail envelopes.
+  const liveMail = assistantMsg(`NO_REPLYCP${req}\n${meta}`, {
+    itemId: 'legacy:antigravity:session:item%3Am%3Amsg-1%3As10'
+  })
+  expect(projectStructuredItemsToNativeChat([liveMail])[0]?.blocks).toEqual([
+    { type: 'text', text: expectedSummary }
+  ])
+})
+
+it('unwraps echoed Antigravity background-task notices across surfaces while preserving prose, code, and guards', () => {
+  const preamble =
+    'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'
+  const wrap = (sender: string, head: string, body = '', meta = '') =>
+    `<SYSTEM_MESSAGE>\n[Message] ${meta}sender=${sender} content=${head}${body ? `\n${body}` : ''}\n</SYSTEM_MESSAGE>`
+  const task = (id: string, body: string, verb = 'finished with result:', meta = '') =>
+    wrap(id, `Task id "${id}" ${verb}`, body, meta)
+  const t1 = (id: string) => task(id, 'Duration: 1s')
+  const co = (id: string, out: string) => task(id, `Duration: 1s\nCommand output:\n${out}`)
+  const taskNotice = task(
+    'conv-1/task-3',
+    'Duration: 6s\nCommand exited with code 0.\n\nCommand output:\nAll 12 tests passed.\n\nLog: file:///tmp/task-3.log',
+    'finished with result:',
+    'timestamp=2026-12-11T20:53:28Z '
+  )
+  const echoed = `NO_REPLY\nuser\n${preamble}\n\n${taskNotice}`.replaceAll('\n', '\r\n')
+  const doneSummary = 'Background task finished (6s, exit code 0).'
+  for (const itemId of [
+    'legacy:antigravity:session:step%3A42',
+    'legacy:antigravity:session:item%3Am%3Amsg-1%3As10',
+    'legacy:antigravity:session:item%3Ap%3Aconv-1%3Amsg-1'
+  ]) {
+    const item = assistantMsg(echoed, { itemId })
+    const [row] = projectStructuredItemsToNativeChat([item])
+    expect(row?.blocks).toEqual([{ type: 'text', text: doneSummary }])
+    expect(nativeChatFindSource(row!)).toBe(doneSummary)
+    expect(rootAssistantProse(item)).toBe(doneSummary)
+  }
+  const modelLine = JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: echoed })
+  expect(extractAssistantTextFromLine(modelLine)).toBe(doneSummary)
+  const trunc =
+    "The tool's output was truncated due to being too long. You can find the full output in a file at file:///tmp/output.txt.\nHere is a preview with the middle of the output truncated:"
+  const q =
+    '`Example:\nuser\n<SYSTEM_MESSAGE>\n[Message] sender=task-1 content=Task id "task-1" finished.\n</SYSTEM_MESSAGE>\n`'
+  const unclosed = `user\n${preamble}\n\n${taskNotice.replace('\n</SYSTEM_MESSAGE>', '')}`
+  const check = (input: string, expected: string) =>
+    expect(projectStructuredItemsToNativeChat([assistantMsg(input)])[0]?.blocks).toEqual([
+      { type: 'text', text: expected }
+    ])
+  for (const [input, expected] of [
+    [
+      `Started.\n\nNO_REPLY\nuser\n${preamble}\n\n${taskNotice}\n\nmodel\n\`\`\`xml\nLog: file:///tmp/ex.log\n</SYSTEM_MESSAGE>\n\`\`\``,
+      'Started.\n\n```xml\nLog: file:///tmp/ex.log\n</SYSTEM_MESSAGE>\n```'
+    ],
+    [
+      `${task('t/task-4', `${trunc}\nDuration: 16s\nCommand exited with code 1.\nCommand output:\n\`\`\`ts\nconst x = 1\n</SYSTEM_MESSAGE>\nLog: file:///tmp/t4.log`)}\n\nuser\n${preamble}\n\n${task('t/task-5', 'Tool execution was canceled\nLog: file:///tmp/t5.log', 'was canceled with result:')}`,
+      'Background task finished (16s, exit code 1).\nBackground task was canceled.'
+    ],
+    [
+      `${wrap('t/task-9', 'Background command is still running after 180s: pnpm test')}\n\n${task('t/task-10', 'Duration: about a week\nCommand exited with code 127.', 'failed with error:')}\n\n${task('t/task-11', 'Duration: 1m30s', 'timed out with result:')}\n\n${wrap('system', '[Notice] All your subagents and background tasks have been stopped.')}`,
+      'Background command is still running after 180s.\nBackground task failed (exit code 127).\nBackground task timed out (1m30s).\nAll background tasks were stopped.'
+    ],
+    [
+      `${co('t/task-12', '```ts\nx\nLog: file:///tmp/t12.log')}\n\nmodel\nFirst:\n\`\`\`\necho 1\n\`\`\`\nSecond:\n\`\`\`sh\necho 2\n\`\`\``,
+      'First:\n```\necho 1\n```\nSecond:\n```sh\necho 2\n```'
+    ],
+    [
+      `${co('t/task-13', 'done')}\nmodel\nAns.\nLog: file:///tmp/e.log\n</SYSTEM_MESSAGE>`,
+      'Ans.\nLog: file:///tmp/e.log\n</SYSTEM_MESSAGE>'
+    ],
+    [
+      `<SYSTEM_MESSAGE>\n[Message] sender=t/task-13a content=Task id "t/task-13a" finished.\nCommand output:\n</SYSTEM_MESSAGE>\nmore\n</SYSTEM_MESSAGE> model\n    NO_REPLY\n    echo hi`,
+      '    NO_REPLY\n    echo hi'
+    ],
+    [
+      `${co('t/task-13b', '```ts\nunclosed')}\nmodel\nProse.\nuser\n${co('t/task-13c', '```ts\nok\n```\nLog: file:///tmp/t.log')}`,
+      'Prose.'
+    ],
+    [
+      co(
+        't/task-14',
+        `\`\`\`xml\nLog: file:///tmp/f.log\n</SYSTEM_MESSAGE>\n${t1('t/task-98')}\n\`\`\`\nLog: file:///tmp/t14.log`
+      ),
+      'Background task finished (1s).'
+    ],
+    [
+      `\`NO_REPLY\`${co('t/task-15', "bad `)'\nLog: file:///tmp/t15.log")}\nmodel\nNote: \\\`esc\n# H\nuser\n${co('t/task-16', '```ts\nx\nLog: file:///tmp/t16.log')}\nmodel\n${q}`,
+      `Note: \\\`esc\n# H\n\n${q}`
+    ],
+    [
+      `\`\`out\n\`in\n\`NO_REPLY\`${t1('t/task-17b')}\nout\`\`\nuser\n${t1('t/task-17c')}\nstray\`\``,
+      `\`\`out\n\`in\n\`NO_REPLY\`${t1('t/task-17b')}\nout\`\`\n\nstray\`\``
+    ],
+    [
+      `| a | b |\n| --- | --- |\n${t1('t/task-17d')}\n| \`c1 |\nuser\n${t1('t/task-17e')}\n| c2\` |`,
+      `| a | b |\n| --- | --- |\n${t1('t/task-17d')}\n| \`c1 |\n\n| c2\` |`
+    ],
+    [`user\n${t1('t/task-18')}\nmodel\n${t1('t/task-17')}`, t1('t/task-17')],
+    [`${unclosed}\n[Orca: output truncated — 32000 bytes total, digest abc123]`, doneSummary],
+    [`${unclosed}\n… (32000 bytes)`, doneSummary]
+  ]) {
+    check(input!, expected!)
+  }
+  const mailNotice = `<USER_REQUEST>\n──── From: W (worker_done) ────\nSubject: <SYSTEM_MESSAGE>\n[Message] sender=t/task-1 content=Task id "t/task-1" finished.\n</SYSTEM_MESSAGE>\n${SEP}\n</USER_REQUEST>`
+  check(
+    mailNotice,
+    '<SYSTEM_MESSAGE>\n\n[Message] sender=t/task-1 content=Task id "t/task-1" finished.\n</SYSTEM_MESSAGE>'
+  )
+  check(`${mailNotice}\n\nuser\n${t1('t/task-2')}\n\nmodel\nDone.`, 'Done.')
+  // Fail-closed guards: fenced/blank-line/tab-close, multiline backtick, table->heading, mixed indent, blockquoted,
+  // unfenced after prose, mismatched sender/taskId, non-task system msg, unclosed notices, non-Antigravity/subagent/user.
+  const fencedCloseOnly =
+    '<SYSTEM_MESSAGE>\n[Message] sender=t/task-19 content=Task id "t/task-19" finished with result:\nCommand output:\n```xml\nLog: file:///tmp/fake.log\n</SYSTEM_MESSAGE>\n```'
+  for (const keep of [
+    ...[
+      `Here is an example:\n\`\`\`xml\nuser\n${preamble}\n\n${taskNotice}\n\`\`\``,
+      `Streaming example:\n\`\`\`xml\n${preamble}\n\n${taskNotice}`,
+      q,
+      `\`\`\`\n\`inside fence\n\n\`\`\`\t\n${q}`,
+      `user\n${preamble}\n\n${taskNotice}`.replace(/^/gm, ' \t'),
+      `${preamble}\n\n${taskNotice}`.replace(/^/gm, '> '),
+      `| a | b |\n| --- | --- |\n${t1('t/task-20')}\n# Details\n${q}`,
+      `| a | b |\n| - | - |\n- item\n${q}`,
+      `a \`\` b \`\nuser\n${t1('t/task-21')}\n\`\n# H\n\`\``,
+      `    NO_REPLY\n${t1('t/task-22')}`,
+      `The harness injects notices shaped like this:\n\n${taskNotice}\n\nYou can ignore them.`,
+      `Explain ${taskNotice}`,
+      taskNotice.replace('sender=conv-1/task-3', 'sender=conv-1/task-999'),
+      wrap('child-1', 'Subagent finished reviewing.'),
+      unclosed,
+      fencedCloseOnly,
+      `${fencedCloseOnly}\n\`\`\``,
+      `${fencedCloseOnly}\n\`\`\`ts\nstill streaming`
+    ].map((t) => assistantMsg(t)),
+    ...[{ itemId: 'orca:client-1' }, { itemId: 'claude:sess-1:msg-1' }, { agentId: 'child-1' }].map(
+      (o) => assistantMsg(taskNotice, o)
+    ),
+    assistantMsg(taskNotice, undefined, {
+      blocks: [{ type: 'text', text: taskNotice, presentation: 'notice' }]
+    }),
+    msg(taskNotice)
   ]) {
     expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
   }

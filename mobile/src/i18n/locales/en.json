@@ -82,13 +82,16 @@
       "chat": "Chat",
       "updateAvailable": "Update available"
     },
-    "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Switch one session from its long-press menu.",
-      "openInChat": "Open agent sessions in chat"
+    "defaultAgentView": {
+      "title": "Default agent view",
+      "chat": "Chat UI",
+      "tui": "TUI",
+      "chatDescription": "Read formatted messages and code.",
+      "tuiDescription": "Control the agent in the terminal."
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch in a chat to change it; it saves here.",
+      "footer": "Pinch to resize text in chat.",
       "size": "Text size",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
@@ -103,10 +106,7 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings",
-      "previewQuestion": "Why is the resume test flaky?",
-      "previewTools": "Read 3 files · Ran pnpm test",
-      "previewAnswer": "The test waits on `setTimeout(0)` while the stream is still flushing, so it passes only when the flush wins."
+      "reset": "Reset text settings"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
@@ -335,6 +335,7 @@
       "failedPolicy": "This update is not allowed by your update policy.",
       "failedServerPolicy": "This server’s administrator policy does not allow this update.",
       "failedVersionMismatch": "The downloaded update changed before installation. Check again before retrying.",
+      "failedRuntimeChanged": "Orca restarted since it was checked. Check again before retrying.",
       "failedGone": "The computer no longer offers this update.",
       "failedDownload": "The download was interrupted.",
       "failedTimeout": "The computer stopped answering about the update.",
@@ -355,13 +356,27 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
-      "updateInstructions": "Update instructions:"
+      "updateInstructions": "Update instructions:",
+      "failure": {
+        "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
+        "installerStartFailed": "Could not start the update installer. Orca remains open.",
+        "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
+        "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
+        "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
+        "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
+      }
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
       "update": "Update",
       "howToUpdate": "How to update",
       "title": "Update Orca on {{host}}"
+    },
+    "removalRefusal": {
+      "useAppHostList": "Remove this host from the host list in the Orca app."
+    },
+    "routeNotice": {
+      "worktreeMissing": "That workspace no longer exists on this host."
     }
   },
   "app": {
@@ -440,7 +455,7 @@
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Phone size keeps CLI tools from redrawing.",
+      "leaveAppFooter": "Timers restore desktop size.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -455,7 +470,7 @@
       "predictiveEchoStyleDim": "Dim",
       "predictiveEchoStyleNone": "None",
       "typingHeading": "Typing",
-      "predictiveEchoFooter": "Predictive local echo shows typed characters immediately on slow connections. Passwords and hidden-cursor screens stay hidden.",
+      "predictiveEchoFooter": "Shows typing before the host replies.",
       "predictiveEcho": "Predictive local echo",
       "predictiveEchoStyle": "Predicted text style"
     },
@@ -610,7 +625,8 @@
       "agentSessionHistory": "Agent history"
     },
     "resume": {
-      "hostConnectionChanged": "Host connection changed. Retry resume."
+      "hostConnectionChanged": "Host connection changed. Retry resume.",
+      "metadataFailed": "Unable to load workspace metadata."
     },
     "interrupted": {
       "failed": "Couldn't resume the interrupted chats.",
@@ -786,6 +802,54 @@
       "failed": "Showed the failure screen.",
       "waiting": "Waited for the host.",
       "offeredGeneration": " (generation {{generation}})"
+    },
+    "analysis": {
+      "healthyViaPath": "Connection is healthy via {{path}}.",
+      "healthy": "Connection is healthy.",
+      "noActionNeeded": "No action needed.",
+      "boundaryNetworkChanged": "the last network change",
+      "boundaryAppResumed": "the app last resumed",
+      "beforeBoundary": "Before {{boundary}}: {{likelyCause}}",
+      "relayResumeRejected": "Relay rejected the saved resume credential.",
+      "relayUnavailable": "Relay service was temporarily unavailable.",
+      "relayUnavailableRetry": "Relay service was temporarily unavailable and asked Orca to retry in {{delay}}.",
+      "keepOpenRetryAuto": "Keep Orca open; recovery should retry automatically.",
+      "suspendedDial": "Connection deadline delivery was delayed; the app may have been suspended.",
+      "suspendedDialNextStep": "Orca is re-dialing to check the connection. Keep the app open while it retries.",
+      "connectedHost": "The connected host",
+      "livenessTimeout": "{{path}} stopped answering authenticated health checks.",
+      "livenessTimeoutNextStep": "Orca closed the stale session and started recovery.",
+      "relaySessionFailed": "The active Relay session closed unexpectedly.",
+      "relaySessionFailedNextStep": "Orca started Relay recovery; the event history includes the cell close reason.",
+      "authRejected": "The desktop rejected this device during authentication.",
+      "authRejectedNextStep": "Confirm the device is still paired; pair it again if the rejection repeats.",
+      "tailscaleTimeout": "The saved Tailscale endpoint did not answer before the connection timeout.",
+      "directTimeout": "The saved direct endpoint did not answer before the connection timeout.",
+      "relayRecoveryInProgress": "Relay recovery is in progress; keep Orca open while it retries.",
+      "checkNetworkAndDesktop": "Check the local/VPN network and confirm the desktop is awake.",
+      "handshakeTimeout": "The endpoint opened, but the encrypted Orca handshake did not finish.",
+      "handshakeTimeoutNextStep": "Confirm the desktop is running a compatible Orca version and retry.",
+      "relayPending": "Relay recovery is selected, but no more specific failure is recorded yet.",
+      "relayPendingNextStep": "Keep this page open while the next recovery event is recorded.",
+      "unknown": "No single failure cause can be determined from the recorded events.",
+      "unknownNextStep": "Run diagnostics and copy the report again after the next connection attempt.",
+      "pathTailscaleDirect": "Tailscale/direct",
+      "pathLanDirect": "LAN/direct",
+      "relayHostOffline": "Relay answered, but the desktop is not connected to it (close code {{code}}, host offline).",
+      "relayHostOfflineNextStep": "Check the desktop is awake, Orca is running, and it is signed in to Orca Cloud.",
+      "relayCredentialRefused": "Relay refused this device’s relay credential (close code {{code}}).",
+      "relayCredentialRefusedNextStep": "Connect once on the desktop's network to refresh Relay access, or re-pair.",
+      "relayUnreachable": "The phone could not reach the Relay cell (transport close {{code}}).",
+      "relayUnreachableNextStep": "Check this phone’s network connection; Relay recovery retries automatically.",
+      "relayDialClosedRetry": "Relay closed the dial with code {{code}}; recovery will retry.",
+      "relayDialClosedNextStep": "Keep Orca open while Relay recovery retries.",
+      "repairPhone": "Re-pair this phone.",
+      "relayDialBeforeCell": "The Relay dial failed before the cell answered."
+    },
+    "hostReachability": {
+      "invalidEndpoint": "invalid endpoint",
+      "cannotReachTailscale": "Cannot reach {{host}} — check Tailscale",
+      "cannotReach": "Cannot reach {{host}}"
     }
   },
   "dictation": {
@@ -802,7 +866,9 @@
       "deleteFailed": "Failed to delete model",
       "updateFailed": "Failed to update dictation settings",
       "cloudModelNeedsKey": "Needs an OpenAI key",
-      "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both."
+      "openAiCompatibleLabel": "OpenAI-compatible",
+      "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both.",
+      "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves."
     },
     "controls": {
       "start": "Dictate",
@@ -965,6 +1031,12 @@
     },
     "computers": {
       "pairComputer": "Pair a computer"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} active",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "workspaceListUnavailable": "Workspace list unavailable"
     }
   },
   "hooks": {
@@ -1144,6 +1216,15 @@
       "thisServer": "this server",
       "keepReachable": "Keep {{server}} reachable",
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
+    },
+    "viewSettings": {
+      "desktopRejected": "The desktop did not take that change."
+    },
+    "worktreeActions": {
+      "removeHostFailed": "Could not remove host. Please try again."
+    },
+    "worktreeDelete": {
+      "trustArchiveScriptFailed": "Failed to trust archive script."
     }
   },
   "webShell": {
@@ -1468,7 +1549,7 @@
       "clearSentNotes": "Clear Sent Notes",
       "openInSession": "Open in Session",
       "loadingSessions": "Loading agent sessions...",
-      "unsentNotes_one": "{{count}} unsent notes",
+      "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "editNote": "Edit note",
       "fileNote": "File note",
@@ -1849,6 +1930,23 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} updates",
+        "memoryUpdated": "Memory updated",
+        "toolAdded": "Tool added",
+        "importDone": "Import finished",
+        "ran": "Ran",
+        "automationCreated": "Automation created",
+        "automationUpdated": "Automation updated",
+        "waitOver": "Wait over"
+      },
+      "botRequest": {
+        "asked": "Asked",
+        "handedTo": "Handed to"
+      },
+      "clientAsk": {
+        "pairedComputer": "Paired computer"
+      },
       "turnDiff": {
         "partial": "Partial diff",
         "changed_one": "Changed {{count}} file",
@@ -1952,12 +2050,35 @@
         "mcpManage": "Manage MCP servers",
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
-        "planSwitch": "Switch to Plan mode"
+        "planSwitch": "Switch to Plan mode",
+        "buildSwitch": "Switch to Build mode"
       },
       "steer": {
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "memoryUpdated": {
+        "title": "Memory updated",
+        "summaryChanges_one": "{{count}} change",
+        "summaryChanges_other": "{{count}} changes",
+        "summaryAdded_one": "{{count}} added",
+        "summaryAdded_other": "{{count}} added",
+        "summaryRemoved_one": "{{count}} removed",
+        "summaryRemoved_other": "{{count}} removed",
+        "summaryNotesChanged_one": "{{count}} note changed",
+        "summaryNotesChanged_other": "{{count}} notes changed",
+        "summarySeparator": ", "
+      },
+      "duration": {
+        "seconds": "{{seconds}}s",
+        "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "General purpose"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2441,7 +2562,9 @@
       "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
-      "stopped": "Stream stopped"
+      "stopped": "Stream stopped",
+      "dialogTitle": "Browser dialog",
+      "failed": "Browser stream failed."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -2455,7 +2578,8 @@
       "certificateChallengeExpired": "This certificate approval expired. Retry the page to request a new one.",
       "certificateChallengeChanged": "The certificate request changed. Retry the page and review the new warning.",
       "certificateProceedFailed": "Orca could not approve this certificate request. Retry the page and try again.",
-      "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one."
+      "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one.",
+      "thisAddress": "this address"
     },
     "pagePrompt": {
       "downloadStarted": "Downloading to {{path}} on the host",
@@ -2490,7 +2614,17 @@
       "openLinkAnonymous": "A page in the browser wants to open another app on this device.",
       "openLink": "Open link",
       "username": "Username",
-      "password": "Password"
+      "password": "Password",
+      "cookieImportTitleSingle": "An agent wants your {{site}} sign-in",
+      "cookieImportTitleMany": "An agent wants sign-ins for {{count}} sites",
+      "cookieImportDescription": "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "cookieRefreshDescription": "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "dontAllow": "Don't allow",
+      "import": "Import",
+      "refresh": "Refresh"
+    },
+    "interactions": {
+      "rightClick": "Right click"
     }
   },
   "files": {
@@ -2687,6 +2821,10 @@
       "timedOutHost": "Timed out waiting for the host",
       "notFound": "File not found on host: {{path}}",
       "directory": "Cannot open directory: {{path}}"
+    },
+    "mediaPreview": {
+      "noPlayableMedia": "This file has no playable media",
+      "tooLarge": "Files larger than {{max}} MB cannot be previewed on mobile"
     }
   },
   "session": {
@@ -2725,6 +2863,7 @@
       "showMoreHint": "Shows the whole message"
     },
     "queuedMessageCardRow": {
+      "automation": "Automation",
       "images_one": "{{count}} image",
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
@@ -3069,7 +3208,8 @@
     "quickCommandLaunch": {
       "editBeforeRunning": "Edit this quick command before running it",
       "defaultLabel": "Quick command",
-      "runFailed": "Couldn't run {{label}}"
+      "runFailed": "Couldn't run {{label}}",
+      "inserted": "{{label}} inserted"
     },
     "routeHelpers": {
       "connecting": "Connecting",
@@ -3471,6 +3611,8 @@
       "answerFirst": "Answer the question or approval first.",
       "backgroundTasksRunning": "Background tasks are still running.",
       "waitForBackgroundTasks": "Wait for the background tasks to finish.",
+      "workerTaskOpen": "This chat still has an open worker task.",
+      "waitForWorkerTask": "Try again after that task ends.",
       "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
       "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
       "agentStillWorking": "The agent is still working.",
@@ -3507,8 +3649,10 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "badge": "Worker",
+      "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
-      "running": "Closes 2 min after it finishes",
+      "running": "Closes 2m after finishing",
       "finished": "Closes in {{countdown}}"
     },
     "terminalMoreKeys": {
@@ -3710,6 +3854,29 @@
       "multilineTrailingBreak": "Ends with a line break, which may press Enter.",
       "multilineConfirmAction": "Send anyway",
       "unbracketedBlocked": "Not sent — review multiline entry before sending"
+    },
+    "agentLaunch": {
+      "reservationTaken": "Couldn't start the agent. Try again.",
+      "startFailed": "Couldn't start the agent.",
+      "tabClosed": "The agent's tab was closed, so the agent was stopped.",
+      "unconfirmed": "Couldn't confirm the agent started. Check the workspace before trying again."
+    },
+    "chatForkFeedback": {
+      "anchorChanged": "Select a tab and try again.",
+      "desktopTabHidden": "{{agentName}} opened in a CLI, but its desktop tab could not be shown. Check open tabs on the host before retrying.",
+      "mayHaveOpened": "{{agentName}} may have opened. Reconnect and check open tabs on the host before retrying.",
+      "openFailed": "Could not open {{agentName}} in a new CLI. Check the chat and host settings, then try again.",
+      "openFailedWithGuidance": "Could not open {{agentName}} in a new CLI. {{guidance}}",
+      "reconnectCheckTabs": "Reconnect and check open tabs on the host before retrying.",
+      "runtimeIncompatible": "Open the chat in a native workspace on its host and try again.",
+      "runtimeRepairRequired": "Review Project Runtime settings on the host and restore native Windows execution for this chat, then try again.",
+      "sourceUnavailable": "Check that the chat has a saved conversation and review the agent's command and settings on the host, then try again."
+    },
+    "terminalSelection": {
+      "selectAll": "Select all"
+    },
+    "terminal": {
+      "inputLabel": "Terminal input"
     }
   },
   "chat": {
@@ -3782,9 +3949,19 @@
       "newerVersionRequired": "This request needs a newer version of Orca.",
       "denyAndSend": "Deny and send",
       "sendAndKeepPlanning": "Send and keep planning",
-      "declineWords": "Or tell {{agent}} what to do instead…",
+      "declineWords": "Tell {{agent}} instead…",
       "declineWordsPlan": "Or tell {{agent}} what to change…",
-      "declineWordsHint": "Your note goes with {{option}}"
+      "declineWordsHint": "Your note goes with {{option}}",
+      "runCommandTitle": "Run this command?",
+      "allowForSession": "Allow for session",
+      "denyAndStop": "Deny and stop",
+      "showAll": "Show all",
+      "showMore": "More",
+      "showLess": "Less",
+      "showMoreReason": "Show full reason",
+      "showLessReason": "Show less of reason",
+      "declineWordsLabel": "Deny and tell {{agent}} what to do instead",
+      "declineWordsPlanLabel": "Keep planning and tell {{agent}} what to change"
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
@@ -3809,7 +3986,15 @@
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention"
+      "foldNeedsAttention": "{{more}}, a message needs attention",
+      "alreadySent": "This message was already sent.",
+      "alreadySentInComposer": "Already sent — your text is still in the composer.",
+      "cannotEdit": "This message can't be edited.",
+      "editInChatBox": "Your edit is in the chat box.",
+      "queueChangedMove": "This queue changed. Try moving the message again.",
+      "reconnectToEdit": "Reconnect to edit.",
+      "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
+      "stoppedBeforeSent": "Stopped before it was sent"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -3886,6 +4071,7 @@
       "xhigh": "Extra high",
       "max": "Max",
       "ultra": "Ultra",
+      "persistent": "Persistent",
       "minimalShort": "Min",
       "mediumShort": "Med",
       "xhighShort": "XHigh",
@@ -3945,7 +4131,6 @@
       "clipboardRejected": "The clipboard rejected the text.",
       "selectText": "Select text",
       "rewind": "Rewind to here",
-      "editAndResend": "Edit & resend",
       "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
@@ -4071,7 +4256,11 @@
       "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
     },
     "sendError": {
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "deliveryUnconfirmed": "Delivery unconfirmed — check chat before retrying",
+      "deliveryUnconfirmedRestored": "Not confirmed. Restored to the box.",
+      "notSentDisconnected": "Message not sent (disconnected)",
+      "skillFileLimit": "Message not sent. Keep at most {{max}} selected skill files and try again."
     },
     "toolActivity": {
       "count_one": "{{count}} tool call",
@@ -4804,12 +4993,12 @@
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",
       "once": "Allow once",
+      "alwaysAllow": "Always allow",
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server",
       "onThisServer": "this server",
       "serverAccess": "Let agents on {{server}} message bots here?",
-      "allow": "Allow",
       "notNow": "Not now"
     },
     "sharedHeld": {
@@ -4829,6 +5018,53 @@
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
       "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+    },
+    "agentSession": {
+      "launchFailed": "Could not open {{agent}} chat.",
+      "launchUnconfirmed": "The {{agent}} chat result could not be confirmed."
+    },
+    "fileAttachment": {
+      "attachFailed": "Couldn't attach that file",
+      "uploadFailed": "Couldn't upload {{name}}",
+      "overLimit": "{{fileName}} is over {{max}} MB",
+      "thatFile": "That file"
+    },
+    "promptSend": {
+      "answerInTerminalView": "Answer this question in terminal view",
+      "answerNotSent": "Answer not sent",
+      "answerNotSentCheckChat": "Answer not sent — check chat before retrying",
+      "answerNotSentDisconnected": "Answer not sent (disconnected)",
+      "answerPartlySent": "Answer partly sent — check chat before retrying",
+      "answerUnconfirmed": "Answer unconfirmed — check chat before retrying",
+      "cancelNotSent": "Cancel not sent",
+      "cancelNotSentDisconnected": "Cancel not sent (disconnected)",
+      "cancelUnconfirmed": "Cancel unconfirmed — check chat before retrying",
+      "responseNotSent": "Response not sent",
+      "responseNotSentDisconnected": "Response not sent (disconnected)",
+      "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Earlier messages can't be loaded.",
+      "loadEarlierFailed": "Couldn't load earlier messages",
+      "tryAgain": "Try Again",
+      "loadingEarlier": "Loading earlier messages"
+    },
+    "approval": {
+      "title": "Allow {{value0}}?",
+      "allow": "Allow",
+      "deny": "Deny",
+      "allowForSession": "Allow for this session",
+      "stop": "Stop",
+      "yes": "Yes",
+      "no": "No",
+      "approvePlan": "Approve plan",
+      "keepPlanning": "Keep planning",
+      "planReviewTitle": "Review proposed plan",
+      "applyFileChangesTitle": "Apply file changes?",
+      "writeAccess": "Write access: {{value0}}",
+      "runCommandTitle": "Run a command?",
+      "approveActionTitle": "Approve this action?",
+      "allowToolCallTitle": "Allow this tool call?"
     }
   },
   "sourceControl": {
@@ -4895,7 +5131,8 @@
       "unsupportedPullRequests": "Creating pull requests is not supported for this repo.",
       "existingReview": "A {{reviewLabel}} already exists for this branch.",
       "forkHeadUnsupported": "Creating a {{reviewLabel}} from this fork is not supported.",
-      "baseNotOnRemote": "Push the base branch before creating a {{reviewLabel}}."
+      "baseNotOnRemote": "Push the base branch before creating a {{reviewLabel}}.",
+      "emptyDescription": "No pull request description generated"
     },
     "hostedReviewCreate": {
       "pushSucceeded": "Push succeeded, but {{shortLabel}} creation failed: {{error}}"
@@ -5128,7 +5365,8 @@
       "sectionTitle": "Committed on Branch"
     },
     "commitMessageAi": {
-      "generateFailed": "Failed to generate commit message"
+      "generateFailed": "Failed to generate commit message",
+      "emptyMessage": "No commit message generated"
     },
     "gitHistory": {
       "justNow": "just now",
@@ -5306,7 +5544,10 @@
       "commandTemplateEmptyDictationCleanup": "Command template is empty for dictation cleanup.",
       "claudeCliCannotRunToolFree": "Claude Code needs an update.",
       "dictationCleanupAgentUnsupported": "Choose a supported agent for AI cleanup in Settings -> Voice -> Cleanup. Supported agents: {{agents}}, or Custom command.",
-      "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command."
+      "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
+      "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
+      "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
+      "dictationReturnedNoText": "{{agent}} returned no text."
     },
     "conflictActions": {
       "resolveFile": "{{action}}: {{path}}",
@@ -5390,6 +5631,21 @@
       "unstageAll": "Unstage all",
       "onThisBranch": "On this branch {{count}}",
       "versusBase": "vs {{base}}"
+    },
+    "diff": {
+      "truncatedPreview": "... diff truncated for mobile preview ..."
+    },
+    "reviewErrors": {
+      "failedToLoadJobLog": "Failed to load job log",
+      "requestFailed": "Request failed",
+      "unableToLoadPrDetails": "Unable to load pull request details.",
+      "connectionChanged": "The Orca server connection changed. Try again.",
+      "targetCheckTimedOut": "Timed out confirming the executing Orca server.",
+      "desktopUpdateRequired": "Update Orca desktop to edit this item or load its repository options."
+    },
+    "createReviewFailure": {
+      "baseAndTitleRequired": "base branch and title are required.",
+      "withDetail": "Create {{shortLabel}} failed: {{detail}}"
     }
   },
   "newWorkspace": {
@@ -5409,7 +5665,19 @@
     "groupProjects_one": "Group · {{count}} project",
     "groupProjects_other": "Group · {{count}} projects",
     "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
-    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another.",
+    "errors": {
+      "connectBeforeCreate": "Connect {{repo}} before creating a workspace.",
+      "sshConnectFailed": "Failed to connect to SSH repository.",
+      "sshStateReadFailed": "Failed to read SSH connection state.",
+      "chooseSetupScript": "Choose whether to run the setup script.",
+      "projectUnavailableOnHost": "This item's project isn't available on this host.",
+      "searchFailed": "Search failed",
+      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating."
+    },
+    "projectTargets": {
+      "hostsConfigured": "{{count}} hosts configured"
+    }
   },
   "tasks": {
     "legacySurface": {
@@ -5530,7 +5798,37 @@
       "changeStatus": "Change status",
       "copyLink": "Copy link",
       "startWorkspace": "Start workspace",
-      "moreActions": "More actions"
+      "moreActions": "More actions",
+      "addCommentFailed": "Failed to add comment",
+      "addLinearCommentFailed": "Failed to add Linear comment",
+      "addReviewCommentFailed": "Failed to add review comment",
+      "copyLinkFailed": "Failed to copy link",
+      "copyTextFailed": "Failed to copy text",
+      "createLinearSubIssueFailed": "Failed to create Linear sub-issue",
+      "createSubIssueFailed": "Failed to create sub-issue",
+      "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
+      "linearSubIssueNotFound": "Sub-issue not found",
+      "loadAssigneesFailed": "Failed to load assignees",
+      "loadFileContentsFailed": "Failed to load file contents",
+      "loadFileContentsUnavailable": "Unable to load file contents for this pull request.",
+      "loadLabelsFailed": "Failed to load labels",
+      "loadLinearSubIssueFailed": "Failed to load Linear sub-issue",
+      "mergeFailed": "Failed to merge",
+      "missingPrHeadSha": "Unable to comment without the PR head SHA.",
+      "refreshChecksFailed": "Failed to refresh checks",
+      "reopenThreadFailed": "Failed to reopen thread",
+      "replyFailed": "Failed to reply",
+      "requestReviewersFailed": "Failed to request reviewers",
+      "rerunChecksFailed": "Failed to rerun checks",
+      "resolveThreadFailed": "Failed to resolve thread",
+      "syncViewedStateFailed": "Failed to sync viewed state with GitHub.",
+      "syncViewedStateUnavailable": "Unable to sync viewed state for this pull request.",
+      "updateGitHubIssueFailed": "Failed to update GitHub issue",
+      "updateGitHubPullRequestFailed": "Failed to update GitHub pull request",
+      "updateGitLabItemFailed": "Failed to update GitLab item",
+      "updateLinearIssueFailed": "Failed to update Linear issue",
+      "updateReviewThreadFailed": "Failed to update review thread",
+      "updateViewedStateFailed": "Failed to update viewed state"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -5900,6 +6198,10 @@
       "teams": "Teams",
       "site": "Site",
       "backToFilter": "Back to Filter",
+      "gitlabInbox": "Inbox source",
+      "gitlabInboxDefault": "Default checkout",
+      "gitlabInboxScope": "All todos for the selected account",
+      "gitlabInboxUnavailable": "Unavailable",
       "which": "Which",
       "show": "Show",
       "whichAfterSearch": "Which (clear the search to change)"
@@ -5907,7 +6209,23 @@
     "itemComments": {
       "noComments": "No comments yet",
       "oneComment": "1 comment",
-      "commentCount": "{{commentCount}} comments"
+      "commentCount": "{{commentCount}} comments",
+      "gitlabTodoKind": "{{target}} todo",
+      "linearTicket": "Linear ticket",
+      "openInGitLab": "Open in GitLab",
+      "openInJira": "Open in Jira",
+      "openInLinear": "Open in Linear",
+      "reopenPullRequest": "Reopen pull request",
+      "closePullRequest": "Close pull request",
+      "reopenIssue": "Reopen issue",
+      "closeIssue": "Close issue",
+      "reopenMergeRequest": "Reopen merge request",
+      "closeMergeRequest": "Close merge request",
+      "resolvedReview": "Resolved review",
+      "review": "Review",
+      "resolvedReviewThread": "Resolved review thread",
+      "reviewThread": "Review thread",
+      "topLevelComment": "Top-level comment"
     },
     "listState": {
       "loading": "Loading tasks…"
@@ -5955,7 +6273,8 @@
       "storageHint": "Your token is stored on this host, encrypted where its OS supports it.",
       "createToken": "Create an API token",
       "failed": "Connection failed",
-      "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead."
+      "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead.",
+      "updateHost": "Update Orca on this host to browse Jira on mobile."
     },
     "github": {
       "needsNewerOrca": "Editing GitHub items needs a newer version.",
@@ -5964,6 +6283,111 @@
     "trackerAccount": {
       "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
+    },
+    "commentSend": {
+      "failed": "Not sent. Try sending it again.",
+      "unconfirmed": "Not confirmed. Check the thread before sending again."
+    },
+    "itemDetail": {
+      "loadFailed": "Failed to load details",
+      "notFound": "Details not found"
+    },
+    "listErrors": {
+      "connectJiraFailed": "Failed to connect Jira",
+      "connectLinearFailed": "Failed to connect Linear",
+      "createLinearIssueFailed": "Failed to create Linear issue",
+      "createProviderIssueFailed": "Failed to create {{provider}} issue",
+      "createTaskFailed": "Failed to create task",
+      "gitlabInboxSourceUnavailable": "Selected inbox source is unavailable.",
+      "loadGitLabTasksFailed": "Failed to load GitLab tasks",
+      "loadGitHubTasksFailed": "Failed to load GitHub tasks",
+      "loadLinearContextFailed": "Failed to load Linear context",
+      "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
+      "loadTasksFailed": "Failed to load tasks",
+      "updateIssueSourceFailed": "Failed to update issue source"
+    },
+    "projectBoard": {
+      "addProjectFailed": "Failed to add project.",
+      "addRepoBeforeCreateWorkspace": "Add the project item repository to Orca before creating a workspace.",
+      "commentNotDeletableOnMobile": "This project comment cannot be deleted from mobile.",
+      "commentNotEditableOnMobile": "This project comment cannot be edited from mobile.",
+      "deleteCommentFailed": "Failed to delete comment",
+      "editCommentFailed": "Failed to edit comment",
+      "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
+      "issueTypeNotEditableOnMobile": "This project issue type cannot be edited from mobile.",
+      "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
+      "loadIssueTypesFailed": "Failed to load issue types",
+      "loadProjectViewFailed": "Failed to load project view",
+      "mergePullRequestFailed": "Failed to merge pull request",
+      "noSupportedViews": "This project has no supported views.",
+      "selectProjectFailed": "Failed to select project",
+      "updateGitHubItemFailed": "Failed to update GitHub item",
+      "updateGitHubStatusFailed": "Failed to update GitHub status",
+      "updateIssueTypeFailed": "Failed to update issue type",
+      "updateItemFailed": "Failed to update item",
+      "updateProjectFieldFailed": "Failed to update project field",
+      "updateStatusFailed": "Failed to update status"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "Failed to load sparse presets.",
+      "saveSparsePresetFailed": "Failed to save sparse preset.",
+      "searchBranchesFailed": "Failed to search branches."
+    },
+    "hostedReview": {
+      "priorityUrgent": "Urgent",
+      "noReviewers": "No reviewers",
+      "unknownHead": "unknown head",
+      "base": "base",
+      "closePullRequestTitle": "Close Pull Request",
+      "closePrConfirm": "Close PR #{{number}}?",
+      "closePrLabel": "Close PR",
+      "reopenPullRequestTitle": "Reopen Pull Request",
+      "reopenPrConfirm": "Reopen PR #{{number}}?",
+      "reopenPrLabel": "Reopen PR",
+      "closeMergeRequestTitle": "Close Merge Request",
+      "closeMrConfirm": "Close MR #{{number}}?",
+      "closeMrLabel": "Close MR",
+      "reopenMergeRequestTitle": "Reopen Merge Request",
+      "reopenMrConfirm": "Reopen MR #{{number}}?",
+      "reopenMrLabel": "Reopen MR",
+      "closeIssueTitle": "Close Issue",
+      "closeIssueConfirm": "Close Issue #{{number}}?",
+      "reopenIssueTitle": "Reopen Issue",
+      "reopenIssueConfirm": "Reopen Issue #{{number}}?"
+    },
+    "jiraFilters": {
+      "reported": "Reported"
+    },
+    "repositories": {
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repositories",
+      "partialLoadFailed_one": "{{failed}} of {{count}} repository failed to load.",
+      "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load.",
+      "localHooks": "local hooks",
+      "repositoryHooks": "repository hooks"
+    },
+    "itemMapping": {
+      "status": {
+        "restricted": "Restricted",
+        "locked": "Locked"
+      },
+      "target": {
+        "gitlabTodo": "GitLab todo"
+      },
+      "gitlabTodoAction": {
+        "assigned": "assigned",
+        "mentioned": "mentioned",
+        "buildFailed": "build failed",
+        "marked": "marked",
+        "approvalRequired": "approval required",
+        "unmergeable": "unmergeable",
+        "directlyAddressed": "directly addressed",
+        "mergeTrainRemoved": "merge train removed",
+        "reviewRequested": "review requested",
+        "reviewSubmitted": "review submitted",
+        "okToMerge": "ok to merge",
+        "memberAccessRequested": "member access requested"
+      }
     }
   },
   "terminal": {
@@ -6008,6 +6432,11 @@
     }
   },
   "bots": {
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}}’s computer is offline",
+      "unshared": "This agent is no longer shared.",
+      "notSent": "Not sent; try again."
+    },
     "link": {
       "updateOrca": "Update Orca",
       "openRequestFailed": "Couldn’t open request",
@@ -6106,8 +6535,6 @@
       "copyPath": "Copy path",
       "pathCopied": "Path copied",
       "copyFailed": "Couldn’t copy",
-      "tidyNightLine": "Each night after 3 AM",
-      "tidyWeekLine": "Once a week, after 3 AM",
       "withAccess": "{{service}} {{people}} with access",
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests",
@@ -6127,7 +6554,9 @@
       "memoryFiles_other": "{{count}} files",
       "none": "None",
       "readFailed": "Couldn’t load",
-      "usingChatDefault": "Using your chat default."
+      "usingChatDefault": "Using your chat default.",
+      "tidyEveryDayLine": "Every day after {{time}}",
+      "tidyEveryWeekLine": "Every 7 days after {{time}}"
     },
     "saveFailed": "Couldn’t save",
     "sheet": {
@@ -6311,7 +6740,12 @@
         "workingCount_other": "{{count}} working",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} needs you",
-        "workingCount": "{{count}} working"
+        "workingCount": "{{count}} working",
+        "filterShow": "Show items from",
+        "filterEverywhere": "Everywhere",
+        "allClearInGroup": "Nothing needs you in {{group}}",
+        "showEverywhere": "Show everywhere",
+        "sourceBotSettings": "Bot settings"
       },
       "closeThread": "Close thread",
       "closedThreads": "Closed threads",
@@ -6778,12 +7212,8 @@
       "nowFailed": "Could not start a tidy-up. Try again.",
       "undoSuperseded": "Memory changed since this tidy-up, so it was left as it is.",
       "undoFailed": "Could not undo the tidy-up.",
-      "everyNight": "Each night",
-      "everyWeek": "Once a week",
       "title": "Memory upkeep",
-      "on": "Tidy memory overnight",
       "turnedOff": "Turned off after 10 tidy-ups in a row failed.",
-      "every": "How often",
       "lastTidied": "Last tidied",
       "never": "Not yet",
       "tidying": "Tidying…",
@@ -6805,8 +7235,16 @@
       "summaryTitle": "Last tidy-up",
       "undoStale": "A newer tidy-up ran since. Review it before undoing.",
       "backToTidyUp": "Back to Memory upkeep",
-      "footerShort": "Changes memory files only. Uses your agent plan.",
-      "undoNoteShort": "Puts MEMORY.md back as it was before this tidy-up."
+      "undoNoteShort": "Puts MEMORY.md back as it was before this tidy-up.",
+      "everyDay": "Every day",
+      "everySevenDays": "Every 7 days",
+      "everyDayAfter": "Every day after {{time}}",
+      "everySevenDaysAfter": "Every 7 days after {{time}}",
+      "usesComputerClock": "Uses the computer’s clock.",
+      "onLabel": "Tidy memory",
+      "schedule": "Schedule",
+      "repeat": "Repeat",
+      "runAfter": "Run after"
     },
     "search": {
       "pausedMatches_one": "{{count}} paused match",
@@ -8065,6 +8503,8 @@
         "createBot": "Create bot…",
         "contact": "Let it contact {{host}}",
         "files": "{{count}} files",
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files",
         "flagLine": "{{flag}}, line {{line}}",
         "off": "Off",
         "suggested": "Suggested · {{when}}",
@@ -8558,7 +8998,8 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
-    }
+    },
+    "newAgentChatUnavailable": "Unavailable"
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
@@ -8570,6 +9011,10 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "bridge": {
+      "envelopeUngranted": "this app version cannot send extra request fields; update the Orca app",
+      "requestOversized": "This action sends too much at once to reach Orca. Try it on fewer files."
     }
   },
   "automations": {
@@ -8716,6 +9161,7 @@
       "copyRunId": "Copy run ID",
       "copyFailed": "Couldn’t copy",
       "searchRuns": "Search runs",
+      "searchAutomations": "Search automations",
       "filter": "Filter",
       "filterActive": "Filter, {{count}} active",
       "reset": "Reset",
@@ -8774,11 +9220,24 @@
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Orca saw it finish."
+      "runCancelled": "Cancelled before Orca saw it finish.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} did not receive this queued prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} could not confirm this run's prompt. Open the chat before running it again.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} could not confirm this run's prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} could not confirm this run's prompt. Open the run before trying again.",
+      "agentInterruptedOpenChat": "{{agent}} was Interrupted. Open the chat or run the automation again.",
+      "agentDidNotComplete": "{{agent}} did not complete this run. Open the chat and try again.",
+      "agentDidNotStartSlept": "{{agent}} did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.",
+      "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
+      "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
+      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again."
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
@@ -8901,7 +9360,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "No usage from {{server}}",
-            "remoteOwnerNotConfigured": "Not configured on {{server}}",
+            "remoteOwnerNotConfigured": "Not configured",
             "claudeUnknownOnHost": "Claude usage isn't available from {{server}}. It may not be signed in there, or it may use API-key billing.",
             "remoteOwnerSignInSavedHere": "Its sign-in is saved on this computer only.",
             "f8b8dbed85": "Usage unavailable",
@@ -9047,7 +9506,45 @@
           "codexResetIdempotencyRequired": "Codex reset idempotency key is required",
           "noSubscriptionApiKeyBilling": "No subscription plan — API key billing",
           "claudeWaitingCredentialRotate": "Claude usage refresh is waiting for the live Claude terminal to rotate its credentials.",
-          "unknown": "Unknown error"
+          "unknown": "Unknown error",
+          "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
+          "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
+          "copilotUnexpectedUsageResponse": "Unexpected response from GitHub Copilot usage API.",
+          "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
+          "grokRefreshCancelled": "Grok usage refresh was cancelled.",
+          "grokCapabilityCheckFailed": "Grok CLI capability check failed",
+          "grokUsageTimedOut": "Grok usage request timed out",
+          "grokUsageUnparseable": "Grok usage response could not be parsed",
+          "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
+          "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
+          "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
+          "opencodeGoUnparseable": "Could not parse OpenCode Go usage response",
+          "opencodeGoNoSubscription": "This OpenCode account has no OpenCode Go subscription. Subscribe at opencode.ai to see Go usage.",
+          "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
+          "opencodeGoApiKeyRejected": "The OpenCode Go API key was rejected. Run /connect in OpenCode, or replace the key in Settings.",
+          "opencodeGoCancelled": "OpenCode Go usage request cancelled",
+          "opencodeGoNoCredentials": "No OpenCode Go API key or session cookie configured",
+          "opencodeCredentialDatabaseUnreadable": "Could not read OpenCode's credential database, so OPENCODE_API_KEY was not used; it may be a Zen key. Add your OpenCode Go key in Settings, or retry.",
+          "antigravityRateLimited": "Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.",
+          "antigravityNotEntitled": "Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.",
+          "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
+          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
+          "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
+          "antigravityUnsupportedSystemProxy": "Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.",
+          "antigravityConflictingSystemProxy": "Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.",
+          "antigravityProxyAuthRequired": "Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.",
+          "antigravityQuotaUnreadable": "Antigravity usage is not available. The CLI could not read this account’s quota.",
+          "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
+          "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
+          "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
+          "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
+          "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },
       "codex": {
@@ -9230,6 +9727,7 @@
     "allWorkspaces": "All workspaces",
     "includingLater": "Including ones added later",
     "appliesToNewNote": "Changes apply to new sessions.",
+    "workspacesBotsHint": "Bots also need “{{setting}}” on in each bot’s Tools settings.",
     "allAgents": "All agents",
     "agentsOf": "{{on}} of {{total}}",
     "workspacesAll": "All",
@@ -9342,5 +9840,60 @@
       "copied": "Copied URL",
       "copyUrl": "Copy image URL"
     }
+  },
+  "hosts": {
+    "endpointLabel": {
+      "unknown": "Unknown endpoint"
+    }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Most capable for the hardest, longest-running tasks",
+      "claudeOpus": "Best for everyday, complex tasks",
+      "claudeSonnet": "Efficient for routine tasks",
+      "claudeHaiku": "Fastest for quick answers",
+      "grok47": "xAI's latest frontier model",
+      "grok46": "xAI's previous frontier model",
+      "grok45": "An earlier xAI frontier model"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
+    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
+    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
+    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "noMergeInProgress": "There is no merge in progress.",
+    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
+    "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
+    "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
+    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
+    "googleSignInCancelled": "The Google sign-in was cancelled.",
+    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
+    "googleSignInNotStarted": "The Google sign-in did not start.",
+    "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
+    "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
+    "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",
+    "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
+    "googleClientFileServiceAccount": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. {{steps}}",
+    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. {{steps}}",
+    "googleClientFileWebClient": "This is a Web app client. Choose a Desktop app client. {{steps}}",
+    "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
+    "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
+    "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
+    "googleReadinessUnreachable": "Couldn't reach Google.",
+    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "commandNotStarted": "The command has not started yet.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
   }
 }

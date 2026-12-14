@@ -227,6 +227,7 @@ export function queuedMessageWithEdit(
     leaveEligible: _leaveEligible,
     memorySource: _run,
     triggeredBy: _trigger,
+    quoted: _quoted,
     ...withoutSkills
   } = body
   const plainBody = { ...withoutSkills, ...(skills?.length ? { skills } : {}) }

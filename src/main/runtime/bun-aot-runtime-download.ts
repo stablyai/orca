@@ -9,6 +9,7 @@ import {
   MAIN_RELEASE_REPO,
   normalizeTagToVersion
 } from '../../shared/updater/release-channel'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 export type BunAotDownloadErrorCode =
   | 'aborted'
@@ -115,7 +116,7 @@ export async function downloadAndVerifyBunAotBinary(options: {
   try {
     let response: Response
     try {
-      response = await fetch(url, { signal, redirect: 'follow' })
+      response = await mainSessionFetch(url, { signal, redirect: 'follow' })
     } catch (error: unknown) {
       throwIfAborted(signal)
       throw new BunAotDownloadError(
@@ -126,7 +127,9 @@ export async function downloadAndVerifyBunAotBinary(options: {
     if (!response.ok || !response.body) {
       throw new BunAotDownloadError(
         'http_error',
-        `HTTP ${String(response.status)} downloading Bun AOT runtime.`,
+        response.status === 404
+          ? 'Bun AOT runtime binary is not available for this Orca release and platform (HTTP 404). Update to the latest release or continue using the standard runtime.'
+          : `HTTP ${String(response.status)} downloading Bun AOT runtime.`,
         response.status
       )
     }
@@ -223,7 +226,7 @@ async function fetchRequiredSha256(url: string, signal: AbortSignal): Promise<st
   throwIfAborted(signal)
   let res: Response
   try {
-    res = await fetch(url, { signal, redirect: 'follow' })
+    res = await mainSessionFetch(url, { signal, redirect: 'follow' })
   } catch (error: unknown) {
     throwIfAborted(signal)
     throw new BunAotDownloadError(

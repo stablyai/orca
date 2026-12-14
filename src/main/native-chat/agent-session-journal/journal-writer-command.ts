@@ -30,6 +30,7 @@ import type {
   JournalDeadGenerationSettlementInput,
   JournalStaleSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalItemAppendInput,
@@ -202,4 +203,4 @@ export type JournalWriterSettlementOperation =
   | { kind: 'dead-generation-settle'; input: JournalDeadGenerationSettlementInput }
   | { kind: 'unheld-turns-settle'; input: JournalUnheldTurnsSettlementInput }
   | { kind: 'start-failure-settle'; input: JournalStartFailureSettlementInput }
-  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput }
+  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput | JournalPromptDeliveredInput }

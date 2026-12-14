@@ -16,6 +16,7 @@ export async function closeAllWatchers(): Promise<void> {
     retry.cancelWait()
   }
   watcherLifecycleState.pendingLocalCapacityRetries.clear()
+  watcherLifecycleState.localSubscribeTimeoutAttempts.clear()
   resetLocalWatchPauseState()
 
   for (const timer of watcherLifecycleState.pendingTeardowns.values()) {

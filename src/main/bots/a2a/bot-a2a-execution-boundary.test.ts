@@ -211,6 +211,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       resolveCommand: () => ({ command: '/synthetic/claude', prefixArgs: [] }),
       resolveAuthPolicy: () => ({ account: 'system' as const }),
       promptSuggestions: () => true,
+      artifactTool: () => true,
       cliFlags: { check: async () => 'supported' as const },
       hasTranscript: async () => false
     }
@@ -243,6 +244,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       'thinking-display': 'summarized'
     })
     expect(external.env).toMatchObject({
+      CLAUDE_CODE_ARTIFACT: '0',
       CLAUDE_CODE_ENABLE_CFC: '0',
       CLAUDE_CODE_PLUGIN_DIRS: '',
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
@@ -264,6 +266,7 @@ it('enforces the external boundary in final launch resolution without stripping 
       chrome: null
     })
     expect(local.launch.options.promptSuggestions).toBe(true)
+    expect(local.env.CLAUDE_CODE_ARTIFACT).toBe('1')
     expect(local.launch.options.verbatimPrompts).toBeUndefined()
     for (const support of ['unknown', 'unsupported'] as const) {
       await expect(

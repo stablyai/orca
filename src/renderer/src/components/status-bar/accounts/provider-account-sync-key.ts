@@ -1,3 +1,4 @@
+import type { CodexStatusAccountSettings } from './status-bar-codex-accounts'
 import type { ClaudeAccountSettings } from './status-bar-claude-accounts'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
@@ -96,5 +97,44 @@ export function getClaudeAccountSettings(
       : next
   claudeProjectionBySettings.set(settings, stable)
   previousClaudeProjection = stable
+  return stable
+}
+
+type CodexSwitcherSettings = CodexStatusAccountSettings &
+  Pick<
+    GlobalSettings,
+    'localAccountRuntime' | 'localAccountWslDistro' | 'localWindowsRuntimeDefault'
+  >
+
+const codexProjectionBySettings = new WeakMap<GlobalSettings, CodexSwitcherSettings>()
+let previousCodexProjection: CodexSwitcherSettings | null = null
+
+export function getCodexSwitcherSettings(
+  settings: GlobalSettings | null | undefined
+): CodexSwitcherSettings | null {
+  if (!settings) {
+    previousCodexProjection = null
+    return null
+  }
+  const cached = codexProjectionBySettings.get(settings)
+  if (cached) {
+    previousCodexProjection = cached
+    return cached
+  }
+  const next: CodexSwitcherSettings = {
+    codexManagedAccounts: settings.codexManagedAccounts,
+    activeCodexManagedAccountId: settings.activeCodexManagedAccountId,
+    activeCodexManagedAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime,
+    managedAccountDisplayNames: { codex: settings.managedAccountDisplayNames?.codex },
+    localAccountRuntime: settings.localAccountRuntime,
+    localAccountWslDistro: settings.localAccountWslDistro,
+    localWindowsRuntimeDefault: settings.localWindowsRuntimeDefault
+  }
+  const stable =
+    previousCodexProjection !== null && sameProviderAccountData(previousCodexProjection, next)
+      ? previousCodexProjection
+      : next
+  codexProjectionBySettings.set(settings, stable)
+  previousCodexProjection = stable
   return stable
 }

@@ -42,7 +42,10 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       contextUsage: true,
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: true,
-      steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
+      steering:
+        spec.dialect.sessionSteering || spec.dialect.promptSteers || spec.dialect.steerCommand
+          ? 'inject'
+          : 'queue',
       approvalEnforcement: 'orca'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),
@@ -58,7 +61,8 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       fallbackModels: () => null,
       effortDefaultsToModel: false,
       listedSelection: spec.dialect.listedSelection,
-      recordedModel: spec.conversationBackend?.recordedModel
+      recordedModel: spec.conversationBackend?.recordedModel,
+      switchedEffort: spec.dialect.switchedEffort
     }
   }
 }

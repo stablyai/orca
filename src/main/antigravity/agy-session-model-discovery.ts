@@ -4,6 +4,7 @@ import {
   agentArgTerminatorIndex,
   removeAgentArgOption
 } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { savedChatAuthIsPersonal, savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
@@ -35,11 +36,12 @@ export function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDi
           : pinnedHome !== undefined
             ? savedChatAuthIsPersonal(options.antigravityChatAuth)
             : !savedChatAuthOverridesAgyHost(options.antigravityChatAuth)
-      const homeArgs = await agyDiscoveryHomeArgs(
-        folder,
-        pinnedHome ?? join(antigravityUserHome(env), '.gemini'),
-        includeUserGatewayConfig === undefined ? undefined : { includeUserGatewayConfig }
-      )
+      const userHome = antigravityUserHome(env)
+      const homeArgs = await agyDiscoveryHomeArgs(folder, pinnedHome ?? join(userHome, '.gemini'), {
+        ...(includeUserGatewayConfig === undefined ? {} : { includeUserGatewayConfig }),
+        env: resolveProviderChildEnv({ env }, process.env),
+        userHome
+      })
       kept.splice(agentArgTerminatorIndex('antigravity', kept), 0, ...homeArgs)
       return kept
     },
