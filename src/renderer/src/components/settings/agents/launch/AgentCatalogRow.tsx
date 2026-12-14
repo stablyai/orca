@@ -17,7 +17,6 @@ import {
   type AgentSessionSourceHomeControl,
   AgentSessionSourceHomeInput
 } from '../../../agent/launch-settings/codex-session-source-home-control'
-import { stringifyAgentDefaultEnvDraft } from '../../../agent/launch-settings/agent-default-env-draft'
 import { liftAgentPermissionArgs } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import {
   AgentPermissionExceptionBadge,
@@ -113,7 +112,7 @@ export function AgentCatalogRow({
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
   const t = useTranslate()
-  const envSummary = environmentNames?.join(' ') ?? stringifyAgentDefaultEnvDraft(envOverride)
+  const envSummary = (environmentNames ?? Object.keys(envOverride)).join(' ')
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
@@ -198,7 +197,8 @@ export function AgentCatalogRow({
           </div>
           <div
             className={cn(
-              'mt-1 truncate font-mono text-2xs text-muted-foreground',
+              'mt-1 font-mono text-2xs text-muted-foreground',
+              cmdOpen ? 'line-clamp-4 wrap-anywhere' : 'truncate',
               !isEnabled && 'opacity-45'
             )}
           >
