@@ -289,20 +289,15 @@ describe('isClaudePaneSafeForIdleSwitch', () => {
     ).toBe(false)
   })
 
-  it('accepts a hidden hook done row only when tied to the live handle and process', () => {
+  it('fails closed on providerSessionOnly retained or ended rows', () => {
     expect(
       isClaudePaneSafeForIdleSwitch(baseInput({ row: baseRow({ providerSessionOnly: true }) }))
-    ).toBe(true)
-    expect(
-      isClaudePaneSafeForIdleSwitch(
-        baseInput({ row: baseRow({ providerSessionOnly: true, terminalHandle: 'other-handle' }) })
-      )
     ).toBe(false)
     expect(
       isClaudePaneSafeForIdleSwitch(
         baseInput({
           row: baseRow({ providerSessionOnly: true, stateStartedAt: 900 }),
-          processStartedAt: 1000
+          processStartedAt: null
         })
       )
     ).toBe(false)

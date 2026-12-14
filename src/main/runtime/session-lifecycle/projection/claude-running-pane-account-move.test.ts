@@ -206,7 +206,7 @@ function createHarness(options: {
   }
 }
 
-describe('OrcaRuntimeWithClaudeRunningPaneAccountMove (PR 1 unheld desktop Ask)', () => {
+describe('OrcaRuntimeWithClaudeRunningPaneAccountMove (unheld desktop Ask)', () => {
   const switchAToB = {
     target: { runtime: 'host' as const },
     before: { state: hostState, accountId: 'acct-a' },

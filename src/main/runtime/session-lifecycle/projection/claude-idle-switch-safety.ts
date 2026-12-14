@@ -69,7 +69,11 @@ export function isClaudePaneSafeForIdleSwitch(input: ClaudeIdleSwitchSafetyInput
   if (row.structuredHost || row.executionHost === 'shared') {
     return false
   }
-  if (row.isReplay === true || row.restoredUnconfirmed === true) {
+  if (
+    row.isReplay === true ||
+    row.restoredUnconfirmed === true ||
+    row.providerSessionOnly === true
+  ) {
     return false
   }
   if (row.observation?.origin !== 'hook' || row.observation.kind !== 'transition') {
@@ -85,17 +89,7 @@ export function isClaudePaneSafeForIdleSwitch(input: ClaudeIdleSwitchSafetyInput
   ) {
     return false
   }
-  if (
-    row.providerSessionOnly === true &&
-    (!row.terminalHandle || row.terminalHandle !== input.terminalHandle)
-  ) {
-    return false
-  }
-  if (
-    input.processStartedAt !== null &&
-    (row.receivedAt < input.processStartedAt ||
-      (row.providerSessionOnly === true && row.stateStartedAt < input.processStartedAt))
-  ) {
+  if (input.processStartedAt !== null && row.receivedAt < input.processStartedAt) {
     return false
   }
   if (
