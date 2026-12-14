@@ -102,14 +102,19 @@ export function checkOrchestrationAccess<P, G>(
   }
 }
 
-/** The same check for a call this Orca sends on to a paired server instead of running it here. */
+/** The same check for a call this Orca sends on to a paired server instead of running it here;
+ *  returns the params it runs with, as a restart-resumed caller names itself now. */
 export function checkDeclaredOrchestrationAccess(
   access: OrchestrationMethodAccessDeclaration,
   params: unknown,
   ctx: RpcContext
-): void {
+): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a registered declaration was built for its method's params, which the dispatcher parsed with that method's schema.
-  checkOrchestrationAccess(access as OrchestrationMethodAccess<unknown, unknown>, params, ctx)
+  return checkOrchestrationAccess(
+    access as OrchestrationMethodAccess<unknown, unknown>,
+    params,
+    ctx
+  ).params
 }
 
 /** A worker resumed after a restart reports as the terminal it runs in now, whatever its brief named. */

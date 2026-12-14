@@ -4,10 +4,10 @@ import type { RpcContext } from '../../../rpc/core'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { OrchestrationError } from '../../orchestration-error'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
-import { callerDispatch } from '../../transfer/worker-transfer-endpoints'
+import { partyReadsMail } from '../../addressing/role-mailbox-reader'
+import { authenticatedTeammateSender } from './teammate-sender-identity'
 import type { SendRecipientWarning } from '../../../rpc/methods/orchestration/messaging/send-recipient-warning'
 import type { SendParams } from '../../../rpc/methods/orchestration/messaging/send-params'
 
@@ -42,7 +42,7 @@ export type QueuedTeammateMail = {
  */
 export function queueTeammateMailHome(
   runtime: OrcaRuntimeService,
-  ctx: Pick<RpcContext, 'orchestrationCaller'>,
+  ctx: Pick<RpcContext, 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'>,
   send: {
     from: string | undefined
     to: string | undefined
@@ -50,6 +50,8 @@ export function queueTeammateMailHome(
     /** Fields of the send no other host can read (a payload, an item, files, --for, --interrupt). */
     localOnly: string[]
     mail: Omit<TeammateMail, 'to'>
+    /** The mail this send replies to, which only its reader may answer. */
+    replyTo?: MessageRow
   }
 ): QueuedTeammateMail | undefined {
   const { to } = send
@@ -65,10 +67,21 @@ export function queueTeammateMailHome(
   ) {
     return undefined
   }
-  const sender = callerDispatch(runtime, ctx, send.from)
-  const peerRun = sender ? db.getPeerRun(sender.runId) : undefined
-  if (!sender || peerRun?.state !== 'open') {
+  const sender = authenticatedTeammateSender(
+    runtime,
+    ctx,
+    send.from,
+    ({ runId }) => db.getPeerRun(runId)?.state === 'open'
+  )
+  if (!sender) {
     return undefined
+  }
+  if (send.replyTo && !partyReadsMail(db, send.replyTo.to_handle, sender.identity)) {
+    throw new OrchestrationError(
+      'forbidden',
+      `${send.replyTo.id} was not sent to you, so you cannot reply to it. No reply was sent.`,
+      NO_EFFECTS
+    )
   }
   if ((send.type ?? 'status') !== 'status' || send.localOnly.length > 0) {
     throw new OrchestrationError(
@@ -78,13 +91,8 @@ export function queueTeammateMailHome(
     )
   }
   const mail = TeammateMail.parse({ ...send.mail, to })
-  const session = ctx.orchestrationCaller?.orcaSessionId
   const row = db.insertMessage({
-    from:
-      send.from ??
-      (session
-        ? `${ORCA_SESSION_ADDRESS_PREFIX}${session}`
-        : `${DISPATCH_PREFIX}${sender.dispatchId}`),
+    from: sender.identity.address,
     to: `run:${sender.runId}`,
     type: 'status',
     subject: `Mail from ${sender.dispatchId} to ${to}: ${mail.subject}`,
@@ -125,7 +133,7 @@ export const LOCAL_ONLY_SEND_FIELDS = [
  *  coordinator, delivered here from the worker on another host it names. */
 export async function teammateSend(
   runtime: OrcaRuntimeService,
-  ctx: Pick<RpcContext, 'orchestrationCaller'>,
+  ctx: Pick<RpcContext, 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'>,
   params: TeammateSendParams
 ): Promise<QueuedTeammateMail | undefined> {
   const send = {

@@ -122,7 +122,9 @@ async function folderChoices(
 /** The .mcp.json a new worktree will have; the checkout's own when git cannot show it. */
 async function readMcpJsonAt(projectDir: string, baseRef: string): Promise<unknown> {
   try {
-    const out = await gitExecFileAsync(['show', `${baseRef}:.mcp.json`], { cwd: projectDir })
+    const out = await gitExecFileAsync(['show', '--end-of-options', `${baseRef}:.mcp.json`], {
+      cwd: projectDir
+    })
     return parseJsonWithoutByteOrderMark(String(out.stdout))
   } catch {
     return readJson(join(projectDir, '.mcp.json'))

@@ -28,8 +28,8 @@ afterEach(() => db.close())
 it("fills in a follow-up the queue recorded first from the send's answer", async () => {
   const runId = db.createRun({
     objective: 'o',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null
+    coordinatorHandle: 'term_coord',
+    coordinatorPaneKey: 'tab:leaf'
   }).id
   const link = openRemoteRunLink(db, runId, SERVER)
   reserveRemotePlacement(db, {
@@ -51,6 +51,7 @@ it("fills in a follow-up the queue recorded first from the send's answer", async
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the forward reads only these members.
   const runtime = {
     getOrchestrationDb: () => db,
+    getTerminalPaneKey: (handle: string) => (handle === 'term_coord' ? 'tab:leaf' : null),
     resolveOrchestrationWorkerServer: async () => SERVER,
     getRuntimeId: () => 'runtime_home',
     readMachineName: () => 'home',

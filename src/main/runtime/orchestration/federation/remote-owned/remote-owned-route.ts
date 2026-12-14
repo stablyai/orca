@@ -89,7 +89,7 @@ export async function routeRemoteOwnedCall(
     const on = startOn(request.method, values, access.server)
     return routeStartByPlacement(routeServerCall, runtime, request, access, values, ctx, on)
   }
-  checkDeclaredOrchestrationAccess(access, params, ctx)
+  const scoped = checkDeclaredOrchestrationAccess(access, params, ctx)
   // The forward carries the ordinary contract, so the server would run a missing receipt anew.
   refuseReplayOnly(request)
   await refuseRemoteItemMail(runtime, request, subject, values)
@@ -132,7 +132,8 @@ export async function routeRemoteOwnedCall(
     ctx,
     request.method,
     subject,
-    values,
+    // As the access check settled the caller: a restart-resumed worker by its terminal now.
+    scoped && typeof scoped === 'object' ? { ...scoped } : values,
     (method, params) => forwardToLink(runtime, subject, method, access, params, forward, person)
   )
   if (request.method === 'orchestration.reply' && subject.questionId) {

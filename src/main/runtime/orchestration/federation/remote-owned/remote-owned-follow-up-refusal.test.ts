@@ -23,7 +23,7 @@ it('names the paired server when it refuses a follow-up for an agent it lacks', 
   const runId = db.createRun({
     objective: 'o',
     coordinatorHandle: 'term_coord',
-    coordinatorPaneKey: null
+    coordinatorPaneKey: 'tab:leaf'
   }).id
   const link = openRemoteRunLink(db, runId, SERVER)
   reserveRemotePlacement(db, {
@@ -43,6 +43,7 @@ it('names the paired server when it refuses a follow-up for an agent it lacks', 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the forward reads only these members.
   const runtime = {
     getOrchestrationDb: () => db,
+    getTerminalPaneKey: (handle: string) => (handle === 'term_coord' ? 'tab:leaf' : null),
     resolveOrchestrationWorkerServer: async () => SERVER,
     getRuntimeId: () => 'runtime_home',
     readMachineName: () => 'home',
