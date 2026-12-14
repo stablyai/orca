@@ -21,10 +21,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
-import type {
-  MobileStructuredHarnessSwitch,
-  MobileStructuredHarnessSwitchPending
-} from '../../agent-session/mobile-structured-agent-session-contract'
+import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
 
 const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
@@ -68,7 +65,7 @@ const targetEntry = (agent: string, catalog: AgentSessionModelCatalogResult) =>
     : null
 
 export function buildTargetSessionOptions(args: {
-  pendingSwitch: MobileStructuredHarnessSwitchPending | null
+  pendingSwitch: MobileStructuredHarnessSwitch['pendingSwitch']
   host: HostModelChoices | null
   disabled: boolean
 }): { descriptors: SessionOptionDescriptor[]; modelLabel: string | undefined } {
