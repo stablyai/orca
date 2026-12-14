@@ -17,6 +17,7 @@ import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
+import { closeWorkspaceBoardWindow } from './workspace-board-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
 import type {
@@ -258,6 +259,7 @@ export function createMainWindow(
       browserManager.setDictationShortcutForwardingPredicate(null)
     }
     closeDashboardPopout()
+    closeWorkspaceBoardWindow()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()

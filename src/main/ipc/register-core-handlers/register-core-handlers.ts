@@ -170,7 +170,7 @@ export async function registerCoreHandlers(
     })
     registerBrowserHandlers(store)
     registerSessionHandlers(store, runtime)
-    registerUIHandlers(store)
+    registerUIHandlers(store, { keybindings })
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>

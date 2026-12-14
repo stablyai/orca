@@ -7,6 +7,7 @@ const WorkspaceKanbanDrawerContent = lazy(() => import('./WorkspaceKanbanDrawerC
 export type WorkspaceKanbanDrawerProps = {
   leftSidebarStyle?: React.CSSProperties
   open: boolean
+  standalone?: boolean
   statusBarVisible: boolean
   dragPreview: boolean
   preserveOpenForMenu: boolean

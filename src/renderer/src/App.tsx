@@ -1,6 +1,8 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
+import { isBoardWindow } from './lib/workspace/ownership/window-ownership-client'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
@@ -58,6 +60,11 @@ import { useAppStore } from './store'
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
 const showsDockBadge = isMac && desktop
+const boardWindow = isBoardWindow()
+const noopBoardCallback = (): void => undefined
+const WorkspaceKanbanDrawerContent = lazy(
+  () => import('./components/sidebar/workspace-board/surface/WorkspaceKanbanDrawerContent')
+)
 
 function AppGlobalKeybindings({
   layout,
@@ -162,7 +169,21 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 {desktop && <SpaceWindowStatePublisher />}
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                {boardWindow ? (
+                  <Suspense fallback={null}>
+                    <WorkspaceKanbanDrawerContent
+                      open
+                      standalone
+                      statusBarVisible={false}
+                      dragPreview={false}
+                      preserveOpenForMenu={false}
+                      onOpenChange={noopBoardCallback}
+                      onMenuOpenChange={noopBoardCallback}
+                    />
+                  </Suspense>
+                ) : (
+                  <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                )}
                 {nativeControls.active && (
                   <TitleBarOverlaySync layout={layout} nativeControls={nativeControls} />
                 )}

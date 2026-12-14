@@ -29783,7 +29783,8 @@
       "importGhosttyConfig": "Import Ghostty Config",
       "importKittyConfig": "Import Kitty Config",
       "pickAppIcon": "Choose app icon",
-      "appIconImage": "App icon image"
+      "appIconImage": "App icon image",
+      "workspaceBoardTitle": "Orca Workspace Board"
     }
   },
   "taskProviders": {
@@ -35359,5 +35360,8 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "workspaceBoard": {
+    "popOut": "Pop out to new window"
   }
 }

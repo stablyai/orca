@@ -4,7 +4,10 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isBoardWindow,
+  routeWorkspaceSelectionToOwner
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
   noteWorktreeRowHoverEnd,
@@ -87,7 +90,7 @@ export function useWorktreeCardActivationActions({
       }
       onWorktreeCardClick?.()
       const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
-      if (isWindowMarker) {
+      if (isWindowMarker || isBoardWindow()) {
         routeWorkspaceSelectionToOwner(worktree.id, executionHostId)
         onActivate?.()
         return

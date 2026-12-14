@@ -31,6 +31,9 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type { KeybindingService } from '../keybindings/keybinding-service'
+import { createOrFocusWorkspaceBoardWindow } from '../window/workspace-board-window'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -65,9 +68,10 @@ function resolveSecondaryBaseChrome(
 /** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
 export function registerUIHandlers(
   store: Store,
-  options?: { windowUIStore?: SecondaryWindowUIStore }
+  options?: { windowUIStore?: SecondaryWindowUIStore; keybindings?: KeybindingService }
 ): void {
   const windowUIStore = options?.windowUIStore ?? appWindowList.ui
+  const nativeSettings = createStoreNativeSettingsProjection(store)
   let lastBroadcastUI: PersistedUIState = store.getUI()
 
   store.onUIChanged((ui) => {
@@ -178,6 +182,16 @@ export function registerUIHandlers(
       return
     }
     webContents?.paste()
+  })
+
+  ipcMain.removeHandler('ui:openWorkspaceBoardPopout')
+  ipcMain.handle('ui:openWorkspaceBoardPopout', (event): void => {
+    if (!isFullTrustUIRenderer(event.sender)) {
+      return
+    }
+    createOrFocusWorkspaceBoardWindow(nativeSettings, {
+      getKeybindings: () => options?.keybindings?.getOverrides()
+    })
   })
 
   ipcMain.removeHandler('ui:performNativeSelectionAction')

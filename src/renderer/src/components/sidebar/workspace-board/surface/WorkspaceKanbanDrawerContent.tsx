@@ -33,6 +33,7 @@ import { appStoreActions } from '@/store/actions'
 export default function WorkspaceKanbanDrawerContent({
   leftSidebarStyle,
   open,
+  standalone = false,
   statusBarVisible,
   dragPreview,
   preserveOpenForMenu,
@@ -175,11 +176,23 @@ export default function WorkspaceKanbanDrawerContent({
     onPinDragTargetChange: setPinDragOver
   })
   const handleWorktreeActivate = useCallback(() => {
-    onOpenChange(false)
-  }, [onOpenChange])
+    if (!standalone) {
+      onOpenChange(false)
+    }
+  }, [onOpenChange, standalone])
   const handleHeaderClose = useCallback(() => {
     // Only the board’s own close paths bypass its explicit drag/outside-dismiss rules.
+    if (!standalone) {
+      onOpenChange(false)
+    }
+  }, [onOpenChange, standalone])
+  const canPopOut =
+    !standalone &&
+    typeof window !== 'undefined' &&
+    typeof window.api?.ui?.openWorkspaceBoardPopout === 'function'
+  const handlePopOut = useCallback(() => {
     onOpenChange(false)
+    void window.api.ui.openWorkspaceBoardPopout?.()
   }, [onOpenChange])
   const {
     handleRenameStatus,
@@ -216,8 +229,17 @@ export default function WorkspaceKanbanDrawerContent({
   })
 
   useWorkspaceKanbanShiftWheelScroll(boardRef, laneScrollerRef, open, isPointerDragActiveRef)
-  useWorkspaceKanbanOutsideDismiss({ open, boardRef, preserveOpenForMenu, onOpenChange })
-  useContextualTour('workspace-board', open && !dragPreview, 'workspace_board_visible')
+  useWorkspaceKanbanOutsideDismiss({
+    open: open && !standalone,
+    boardRef,
+    preserveOpenForMenu,
+    onOpenChange
+  })
+  useContextualTour(
+    'workspace-board',
+    open && !dragPreview && !standalone,
+    'workspace_board_visible'
+  )
 
   return (
     <WorkspaceKanbanDrawerView
@@ -235,6 +257,7 @@ export default function WorkspaceKanbanDrawerContent({
       preserveOpenForMenu={preserveOpenForMenu}
       sidebarOpen={sidebarOpen}
       sidebarWidth={sidebarWidth}
+      standalone={standalone}
       statusBarVisible={statusBarVisible}
       headerProps={{
         selectedCount: renderedSelectedWorktrees.length,
@@ -255,6 +278,7 @@ export default function WorkspaceKanbanDrawerContent({
         onRemoveStatus: handleRemoveStatus,
         onAddStatus: handleAddStatus,
         onFilterMenuOpenChange: onMenuOpenChange,
+        onPopOut: canPopOut ? handlePopOut : undefined,
         onClose: handleHeaderClose
       }}
       laneGridProps={{
