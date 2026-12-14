@@ -4,28 +4,6 @@ import type { FleetHost, FleetHostWorker } from './fleet-dashboard-contract'
 import type { FleetTranslate } from './fleet-dashboard-text'
 import { fleetAgentActivityLabel } from './fleet-host-agents'
 
-/** A host's room in one line: free RAM, load on CPUs, free disk; null before it reported any. */
-export function fleetResourceLine(t: FleetTranslate, host: FleetHost): string | null {
-  const res = host.facts?.resources ?? null
-  if (!res) {
-    return null
-  }
-  const parts = [
-    t('fleet.host.freeOf', '{{free}} free of {{total}}', {
-      free: formatMib(res.ramAvailableMib),
-      total: formatMib(res.ramTotalMib)
-    }),
-    t('fleet.host.cpuText', 'load {{load}} on {{cpus}} CPUs', {
-      load: res.load1?.toFixed(1) ?? t('fleet.notAvailable', 'not available'),
-      cpus: res.cpuCount
-    })
-  ]
-  if (res.diskFreeMib !== null) {
-    parts.push(t('fleet.tree.diskFree', '{{free}} disk free', { free: formatMib(res.diskFreeMib) }))
-  }
-  return parts.join(' · ')
-}
-
 /** A host's usage as the status bar shows it: CPU load, RAM used of total, free disk; null before
  *  it reported any. */
 export function fleetUsageLine(t: FleetTranslate, host: FleetHost): string | null {

@@ -34967,11 +34967,6 @@
       "diskShort": "空き {{value}}",
       "aria": "{{host}} のホスト使用状況: {{summary}}",
       "tooltip": "{{host}} の使用状況",
-      "cpuLabel": "CPU 数",
-      "loadLabel": "負荷 (1 分)",
-      "ramLabel": "メモリ",
-      "ramDetail": "{{total}} 中 {{used}} 使用",
-      "diskLabel": "ディスク空き容量",
       "agentsLabel": "実行中の Agent",
       "openInFleet": "Fleet で表示",
       "menuItem": "ホスト使用状況"

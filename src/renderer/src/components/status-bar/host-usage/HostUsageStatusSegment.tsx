@@ -22,6 +22,8 @@ import { useHostAgents } from '../../fleet/use-host-agents'
 import { HostUsageDetailList } from './HostUsageDetailList'
 import { HostUsageFleetSections } from './HostUsageFleetSections'
 import { useFleetDashboard } from '../../fleet/use-fleet-dashboard'
+import { useFleetHistory } from '../../fleet/use-fleet-history'
+import type { FleetHistory } from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { fleetOffer } from '../../fleet/fleet-coordinators'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -107,22 +109,24 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
         align="end"
         sideOffset={8}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-        className="w-72 max-w-[calc(100vw-2rem)]"
+        className="w-80 max-w-[calc(100vw-2rem)]"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-[11px] font-medium text-foreground">
           <Gauge className="size-3 shrink-0 text-muted-foreground" />
           <span className="truncate">{hostName}</span>
         </div>
-        <HostUsageDetailList
-          resources={res}
-          cpuPercent={cpu}
-          agents={agents}
-          startedToday={startedToday}
-        />
         {coordinates ? (
           <HostUsageFleet
             target={target}
+            details={(history) => (
+              <HostUsageDetailList
+                resources={res}
+                history={history}
+                agents={agents}
+                startedToday={startedToday}
+              />
+            )}
             onOpenHost={(environmentId) => {
               setOpen(false)
               openFleetPage(
@@ -133,7 +137,14 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
               revealFleetHost(environmentId)
             }}
           />
-        ) : null}
+        ) : (
+          <HostUsageDetailList
+            resources={res}
+            history={null}
+            agents={agents}
+            startedToday={startedToday}
+          />
+        )}
         {fleetOn ? (
           <div className="border-t border-border px-2 py-1.5">
             <Button
@@ -156,18 +167,26 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
   )
 }
 
-/** The coordinator's fleet, read once each time the details open. */
+/** The coordinator's fleet and history, read once each time the details open. */
 function HostUsageFleet({
   target,
+  details,
   onOpenHost
 }: {
   target: RuntimeClientTarget
+  details: (history: FleetHistory | null) => React.JSX.Element
   onOpenHost: (environmentId: string) => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const { snapshot } = useFleetDashboard(target, false)
+  const { history } = useFleetHistory(target, snapshot?.at ?? null, true)
   const data = useMemo(
-    () => (snapshot ? { hosts: snapshot.hosts.items, pools: snapshot.pools.items } : null),
-    [snapshot]
+    () => (snapshot ? { hosts: snapshot.hosts.items, pools: snapshot.pools.items, history } : null),
+    [history, snapshot]
   )
-  return data ? <HostUsageFleetSections data={data} onOpenHost={onOpenHost} /> : null
+  return (
+    <>
+      {details(history)}
+      {data ? <HostUsageFleetSections data={data} onOpenHost={onOpenHost} /> : null}
+    </>
+  )
 }

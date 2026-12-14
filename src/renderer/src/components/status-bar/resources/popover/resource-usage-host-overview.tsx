@@ -1,11 +1,9 @@
 import React from 'react'
-import { useTranslate } from '@/i18n/use-translate'
 import { AppSection } from './resource-usage-metrics'
 import { ResourceAppLeakHint } from './resource-usage-app-leak-hint'
 import { ResourceHostPickerRow } from './resource-usage-host-picker-row'
 import { ResourceFleetUsage } from '../fleet/ResourceFleetUsage'
 import { fleetWorkerHosts } from '../fleet/resource-fleet-picks'
-import { coordinatorLabel, localHostLabel } from '../fleet/resource-host-options'
 import type { useResourcePickedHost } from '../use-resource-picked-host'
 
 type PickerProps = React.ComponentProps<typeof ResourceHostPickerRow>
@@ -30,7 +28,6 @@ export function ResourceUsageHostOverview({
   picks: PickerProps['picks']
   picked: ReturnType<typeof useResourcePickedHost>
 }): React.JSX.Element {
-  const t = useTranslate()
   const { pick, fleet } = picked
   return (
     <>
@@ -51,11 +48,7 @@ export function ResourceUsageHostOverview({
         />
       </div>
       {fleet ? (
-        <ResourceFleetUsage
-          coordinatorLabel={coordinatorLabel(fleet, localHostLabel(t))}
-          workers={fleetWorkerHosts(picks, fleet)}
-          pick={pick}
-        />
+        <ResourceFleetUsage fleet={fleet} workers={fleetWorkerHosts(picks, fleet)} pick={pick} />
       ) : null}
     </>
   )

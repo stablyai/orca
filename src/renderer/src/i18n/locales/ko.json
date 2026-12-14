@@ -35001,11 +35001,6 @@
       "diskShort": "{{value}} 남음",
       "aria": "{{host}} 호스트 사용량: {{summary}}",
       "tooltip": "{{host}} 사용량",
-      "cpuLabel": "CPU 수",
-      "loadLabel": "부하 (1분)",
-      "ramLabel": "메모리",
-      "ramDetail": "{{total}} 중 {{used}} 사용",
-      "diskLabel": "디스크 여유 공간",
       "agentsLabel": "실행 중인 에이전트",
       "openInFleet": "Fleet에서 보기",
       "menuItem": "호스트 사용량"

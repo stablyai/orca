@@ -6,7 +6,7 @@ import {
   canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
-import { formatMib } from '../../../../../../shared/orchestration/hosts/host-resources-contract'
+import { hostResourceLevels } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import { usageHostTarget } from '../../host-usage/host-usage-active-host'
 import { useHostUsage } from '../../host-usage/use-host-usage'
 import { HostScopeSelect } from '../../../settings/host-scope/HostScopeSelect'
@@ -17,12 +17,13 @@ import {
   type ResourceFleetPick,
   type ResourceHostKey
 } from '../fleet/resource-fleet-picks'
-import { hostUsageShort, localHostLabel, resourceHostOptions } from '../fleet/resource-host-options'
+import { localHostLabel, resourceHostOptions } from '../fleet/resource-host-options'
+import { HostResourceBars } from '../../../fleet/FleetHostMetricBars'
 import { RESOURCE_ROW_CLS } from './resource-usage-metrics'
 
-/** The host picker above the Resources list, the same one Settings and Fleet use, with the CPU and
- *  memory the status bar reads for the picked host; a fleet worker shows what its coordinator
- *  last heard from it. */
+/** The host picker above the Resources list, the same one Settings and Fleet use, with the
+ *  CPU, memory and disk bars of the picked host as Fleet draws them; a fleet worker shows what
+ *  its coordinator last heard from it. */
 export function ResourceHostPickerRow({
   groups,
   fleets,
@@ -54,43 +55,32 @@ export function ResourceHostPickerRow({
   const reading = useHostUsage(target, contactKey)
   const localLabel = localHostLabel(t)
   const options = resourceHostOptions({ t, groups, fleets, picks, localLabel })
-  const workerResources = pick?.kind === 'worker' ? (pick.host.facts?.resources ?? null) : null
-  const usage = workerResources
-    ? [
-        hostUsageShort(t, workerResources),
-        workerResources.diskFreeMib === null
-          ? null
-          : t('statusBar.hostUsage.diskShort', '{{value}} free', {
-              value: formatMib(workerResources.diskFreeMib)
-            })
-      ]
-        .filter((part) => part !== null)
-        .join(' · ')
-    : reading && !pick
-      ? hostUsageShort(t, reading.resources)
-      : null
+  const resources =
+    pick?.kind === 'worker'
+      ? (pick.host.facts?.resources ?? null)
+      : !pick
+        ? (reading?.resources ?? null)
+        : null
   return (
-    <div
-      className={cn(RESOURCE_ROW_CLS, 'hover:bg-transparent')}
-      data-resource-host={selectedHostId}
-    >
-      <HostScopeSelect
-        value={selectedHostId}
-        options={options}
-        onValueChange={(value) =>
-          onChoose(
-            isFleetPickKey(value)
-              ? value
-              : (canonicalExecutionHostId(value) ?? LOCAL_EXECUTION_HOST_ID)
-          )
-        }
-      />
-      <span className="min-w-0 flex-1" />
-      {usage && (
-        <span className="min-w-0 truncate text-2xs tabular-nums text-muted-foreground">
-          {usage}
-        </span>
-      )}
+    <div data-resource-host={selectedHostId}>
+      <div className={cn(RESOURCE_ROW_CLS, 'hover:bg-transparent')}>
+        <HostScopeSelect
+          value={selectedHostId}
+          options={options}
+          onValueChange={(value) =>
+            onChoose(
+              isFleetPickKey(value)
+                ? value
+                : (canonicalExecutionHostId(value) ?? LOCAL_EXECUTION_HOST_ID)
+            )
+          }
+        />
+      </div>
+      {resources ? (
+        <div className="px-2 pb-1.5" data-resource-host-bars="">
+          <HostResourceBars levels={hostResourceLevels(resources)} />
+        </div>
+      ) : null}
     </div>
   )
 }

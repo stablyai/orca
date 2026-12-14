@@ -1,4 +1,4 @@
-import type { FleetHostResourceSample } from './fleet-host-resource-history-contract'
+import type { HostResourceLevels } from './fleet-host-resource-history-contract'
 import { formatBytes } from '../../text/format-bytes'
 import type { FleetTranslate } from './fleet-dashboard-text'
 
@@ -20,28 +20,24 @@ function ratio(used: number, total: number | null): number | null {
 }
 
 /** One-minute load per core: a CPU's share busy, over 100 when work waits for a core. */
-export function hostCpuPercent(sample: FleetHostResourceSample): number | null {
-  return sample.load1 === null || sample.cpuCount === null || sample.cpuCount <= 0
-    ? null
-    : (sample.load1 / sample.cpuCount) * 100
+export function hostCpuPercent(sample: HostResourceLevels): number | null {
+  const cores = sample.loadCpuCount ?? sample.cpuCount
+  return sample.load1 === null || cores === null || cores <= 0 ? null : (sample.load1 / cores) * 100
 }
 
-export function hostMemoryPercent(sample: FleetHostResourceSample): number | null {
+export function hostMemoryPercent(sample: HostResourceLevels): number | null {
   return sample.ramTotalMib === null || sample.ramAvailableMib === null
     ? null
     : ratio(sample.ramTotalMib - sample.ramAvailableMib, sample.ramTotalMib)
 }
 
-export function hostSlotsPercent(sample: FleetHostResourceSample): number | null {
+export function hostSlotsPercent(sample: HostResourceLevels): number | null {
   return ratio(sample.workers, sample.maxWorkers)
 }
 
 /** CPU, memory, disk and worker slots, each with the detail line under its bar; a metric the
  *  host did not report is left out. */
-export function hostResourceMetrics(
-  t: FleetTranslate,
-  sample: FleetHostResourceSample
-): HostMetric[] {
+export function hostResourceMetrics(t: FleetTranslate, sample: HostResourceLevels): HostMetric[] {
   const metrics: HostMetric[] = []
   if (sample.cpuCount !== null) {
     metrics.push({
@@ -50,10 +46,20 @@ export function hostResourceMetrics(
       detail:
         sample.load1 === null
           ? t('fleet.resources.cores', '{{count}} cores', { count: sample.cpuCount })
-          : t('fleet.resources.load', 'load {{load}} · {{count}} cores', {
-              load: sample.load1.toFixed(1),
-              count: sample.cpuCount
-            })
+          : sample.loadCpuCount !== undefined
+            ? t(
+                'fleet.resources.loadReporting',
+                'load {{load}} · {{reporting}} of {{count}} cores reporting',
+                {
+                  load: sample.load1.toFixed(1),
+                  reporting: sample.loadCpuCount,
+                  count: sample.cpuCount
+                }
+              )
+            : t('fleet.resources.load', 'load {{load}} · {{count}} cores', {
+                load: sample.load1.toFixed(1),
+                count: sample.cpuCount
+              })
     })
   }
   if (sample.ramTotalMib !== null && sample.ramAvailableMib !== null) {

@@ -35580,11 +35580,6 @@
       "diskShort": "{{value}} livres",
       "aria": "Uso do host em {{host}}: {{summary}}",
       "tooltip": "Uso em {{host}}",
-      "cpuLabel": "CPUs",
-      "loadLabel": "Carga (1 min)",
-      "ramLabel": "Memória",
-      "ramDetail": "{{used}} de {{total}} em uso",
-      "diskLabel": "Disco livre",
       "agentsLabel": "Agentes em execução",
       "openInFleet": "Mostrar no Fleet",
       "menuItem": "Uso do host"

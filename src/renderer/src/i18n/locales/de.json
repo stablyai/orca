@@ -34964,11 +34964,6 @@
       "diskShort": "{{value}} frei",
       "aria": "Host-Auslastung auf {{host}}: {{summary}}",
       "tooltip": "Auslastung auf {{host}}",
-      "cpuLabel": "CPUs",
-      "loadLabel": "Last (1 Min.)",
-      "ramLabel": "Arbeitsspeicher",
-      "ramDetail": "{{used}} von {{total}} belegt",
-      "diskLabel": "Freier Speicherplatz",
       "agentsLabel": "Laufende Agenten",
       "openInFleet": "In Fleet anzeigen",
       "menuItem": "Host-Auslastung"

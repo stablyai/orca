@@ -1,5 +1,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import type { FleetHistory } from '../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import {
+  fleetHistorySummary,
+  fleetHistoryWorkIn,
+  type FleetHistoryScope
+} from '../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
 
 /** Busy minutes per hour over the last day, oldest left; parallel work fills a bar sooner. An hour
  *  in which a job failed shows its bar in the destructive color, at least a sliver high. */
@@ -45,4 +51,16 @@ export function FleetActivityStrip({
       })}
     </div>
   )
+}
+
+/** The strip for one host's or pool's finished work, as of the history's own read time. */
+export function FleetScopeActivityStrip({
+  history,
+  scope
+}: {
+  history: FleetHistory
+  scope: FleetHistoryScope
+}): React.JSX.Element {
+  const summary = fleetHistorySummary(fleetHistoryWorkIn(history, scope), Date.parse(history.at))
+  return <FleetActivityStrip hourly={summary.hourly} failedHourly={summary.failedHourly} />
 }

@@ -8,20 +8,26 @@ import {
   type FleetWorkerGroup
 } from '../../../../../shared/orchestration/fleet-dashboard/fleet-worker-groups'
 import {
-  fleetResourceLine,
+  fleetUsageLine,
   fleetWorkersText
 } from '../../../../../shared/orchestration/fleet-dashboard/fleet-worker-text'
+import { hostResourceLevels } from '../../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+import type { FleetHistory } from '../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { fleetPoolMembersText } from '../../../../../shared/orchestration/fleet-dashboard/fleet-pool-members'
 import type {
   FleetHost,
   FleetPool
 } from '../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { FLEET_STATE_DOT } from '../../fleet/FleetWorkerRow'
+import { HostResourceBars } from '../../fleet/FleetHostMetricBars'
+import { FleetScopeActivityStrip } from '../../fleet/FleetActivityStrip'
 import { isHostUsageSectionOpen, setHostUsageSectionOpen } from './host-usage-fleet-expanded'
 
 export type HostUsageFleetData = {
   hosts: readonly FleetHost[]
   pools: readonly FleetPool[]
+  /** The coordinator's finished work; null until read or on an older coordinator. */
+  history: FleetHistory | null
 }
 
 function useSectionOpen(key: string): [boolean, () => void] {
@@ -72,24 +78,29 @@ function SectionToggle({
 
 function WorkerHostRow({
   entry,
+  history,
   onOpen
 }: {
   entry: FleetWorkerEntry
+  history: FleetHistory | null
   onOpen: (environmentId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { host } = entry
-  const stats = [
-    fleetWorkersText(t, host),
-    fleetResourceLine(t, host) ?? t('fleet.tree.noResources', 'no resources reported yet')
-  ].join(' · ')
+  const resources = host.facts?.resources ?? null
+  const workers = fleetWorkersText(t, host)
+  const noResources = t('fleet.tree.noResources', 'no resources reported yet')
+  // Why: the whole card opens the host; the name button carries it for the keyboard.
   return (
-    <li>
+    <li
+      className="flex cursor-pointer flex-col gap-1 rounded px-1 py-1 hover:bg-accent/70"
+      onClick={() => onOpen(host.environmentId)}
+      data-host-usage-host={host.environmentId}
+    >
       <button
         type="button"
-        onClick={() => onOpen(host.environmentId)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-accent/70"
-        title={stats}
+        className="flex w-full min-w-0 items-center gap-1.5 text-left"
+        aria-label={[host.name, workers, fleetUsageLine(t, host) ?? noResources].join(' · ')}
       >
         <span
           className={cn(
@@ -98,11 +109,20 @@ function WorkerHostRow({
           )}
           aria-hidden
         />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-foreground">{host.name}</span>
-          <span className="block truncate text-muted-foreground">{stats}</span>
-        </span>
+        <span className="min-w-0 flex-1 truncate text-foreground">{host.name}</span>
+        <span className="shrink-0 text-muted-foreground tabular-nums">{workers}</span>
       </button>
+      {resources ? (
+        <HostResourceBars levels={hostResourceLevels(resources)} />
+      ) : (
+        <span className="text-muted-foreground">{noResources}</span>
+      )}
+      {history ? (
+        <FleetScopeActivityStrip
+          history={history}
+          scope={{ kind: 'host', environmentId: host.environmentId }}
+        />
+      ) : null}
     </li>
   )
 }
@@ -128,7 +148,12 @@ function PoolGroup({
       {open ? (
         <ul className="ml-3">
           {group.entries.map((entry) => (
-            <WorkerHostRow key={entry.host.environmentId} entry={entry} onOpen={onOpen} />
+            <WorkerHostRow
+              key={entry.host.environmentId}
+              entry={entry}
+              history={data.history}
+              onOpen={onOpen}
+            />
           ))}
         </ul>
       ) : null}
@@ -165,7 +190,12 @@ export function HostUsageFleetSections({
           {machinesOpen ? (
             <ul className="ml-3">
               {workers.map((entry) => (
-                <WorkerHostRow key={entry.host.environmentId} entry={entry} onOpen={onOpenHost} />
+                <WorkerHostRow
+                  key={entry.host.environmentId}
+                  entry={entry}
+                  history={data.history}
+                  onOpen={onOpenHost}
+                />
               ))}
             </ul>
           ) : null}

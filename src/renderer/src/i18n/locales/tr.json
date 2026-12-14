@@ -34967,11 +34967,6 @@
       "diskShort": "{{value}} boş",
       "aria": "{{host}} ana bilgisayar kullanımı: {{summary}}",
       "tooltip": "{{host}} üzerindeki kullanım",
-      "cpuLabel": "CPU sayısı",
-      "loadLabel": "Yük (1 dk)",
-      "ramLabel": "Bellek",
-      "ramDetail": "{{total}} içinden {{used}} kullanımda",
-      "diskLabel": "Boş disk",
       "agentsLabel": "Çalışan ajanlar",
       "openInFleet": "Fleet’te göster",
       "menuItem": "Ana Bilgisayar Kullanımı"

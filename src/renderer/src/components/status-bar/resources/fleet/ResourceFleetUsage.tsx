@@ -7,6 +7,13 @@ import {
 } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-pool-members'
 import type { FleetHost } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { ResourceFleetPick } from './resource-fleet-picks'
+import type { ResourceFleet } from './use-resource-fleets'
+import { coordinatorLabel, localHostLabel } from './resource-host-options'
+import type { FleetHistoryScope } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-history-summary'
+import { COORDINATOR_HOST_ID } from '../../../../../../shared/orchestration/hosts/host-registry-contract'
+import { HostResourceBars } from '../../../fleet/FleetHostMetricBars'
+import { FleetScopeActivityStrip } from '../../../fleet/FleetActivityStrip'
+import { useFleetHistory } from '../../../fleet/use-fleet-history'
 
 function UsageLine({ label, value }: { label: string; value: string }): React.JSX.Element {
   return (
@@ -17,55 +24,43 @@ function UsageLine({ label, value }: { label: string; value: string }): React.JS
   )
 }
 
-function useTotalsLines(members: readonly FleetHost[]): { label: string; value: string }[] {
+function HostsLine({ members }: { members: readonly FleetHost[] }): React.JSX.Element {
   const t = useTranslate()
   const totals = fleetUsageTotals(members)
-  return [
-    {
-      label: t('resourceManager.fleet.hosts', 'Hosts'),
-      value: t(
+  return (
+    <UsageLine
+      label={t('resourceManager.fleet.hosts', 'Hosts')}
+      value={t(
         'resourceManager.fleet.hostsValue',
         '{{busy}} busy · {{idle}} idle · {{workers}} workers',
-        {
-          busy: totals.busy,
-          idle: totals.idle,
-          workers: totals.workers
-        }
-      )
-    },
-    {
-      label: t('statusBar.hostUsage.ramLabel', 'Memory'),
-      value: t('statusBar.hostUsage.ramDetail', '{{used}} of {{total}} used', {
-        used: formatMib(totals.ramUsedMib),
-        total: formatMib(totals.ramTotalMib)
-      })
-    },
-    {
-      label: t('resourceManager.fleet.cpu', 'CPU'),
-      value:
-        totals.cpuPercent === null
-          ? t('resourceManager.fleet.cpuCount', '{{n}} CPUs', { n: totals.cpuCount })
-          : t('resourceManager.fleet.cpuValue', '{{value}}% of {{n}} CPUs', {
-              value: totals.cpuPercent,
-              n: totals.cpuCount
-            })
-    }
-  ]
+        { busy: totals.busy, idle: totals.idle, workers: totals.workers }
+      )}
+    />
+  )
 }
 
-/** The picked fleet's usage across its workers, then the picked pool's or pod's own lines. */
+function pickHistoryScope(pick: ResourceFleetPick | null): FleetHistoryScope {
+  return pick?.kind === 'worker'
+    ? { kind: 'host', environmentId: pick.host.environmentId }
+    : pick?.kind === 'pool'
+      ? { kind: 'pool', pool: pick.name }
+      : { kind: 'host', environmentId: COORDINATOR_HOST_ID }
+}
+
+/** The picked fleet's usage across its workers as bars, then the picked pool's or pod's own
+ *  lines, then the picked host's (or pool's) work history strip. */
 export function ResourceFleetUsage({
-  coordinatorLabel,
+  fleet,
   workers,
   pick
 }: {
-  coordinatorLabel: string
+  fleet: ResourceFleet
   workers: readonly FleetHost[]
   pick: ResourceFleetPick | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const fleetLines = useTotalsLines(workers)
-  const poolLines = useTotalsLines(pick?.kind === 'pool' ? pick.members : [])
+  const fleetLabel = coordinatorLabel(fleet, localHostLabel(t))
+  const { history } = useFleetHistory(fleet.ref.target, fleet.snapshot.at, true)
   return (
     <div
       className="flex flex-col gap-1.5 border-b border-border px-3 py-2 text-2xs"
@@ -73,13 +68,12 @@ export function ResourceFleetUsage({
     >
       <section>
         <h4 className="mb-0.5 font-medium text-foreground">
-          {t('resourceManager.fleet.title', 'Fleet usage · {{name}}', { name: coordinatorLabel })}
+          {t('resourceManager.fleet.title', 'Fleet usage · {{name}}', { name: fleetLabel })}
         </h4>
-        <dl className="flex flex-col gap-0.5">
-          {fleetLines.map((line) => (
-            <UsageLine key={line.label} {...line} />
-          ))}
+        <dl className="mb-1 flex flex-col gap-0.5">
+          <HostsLine members={workers} />
         </dl>
+        <HostResourceBars levels={fleetUsageTotals(workers).resources} />
       </section>
       {pick?.kind === 'pool' ? (
         <section>
@@ -109,10 +103,10 @@ export function ResourceFleetUsage({
                 })()}
               />
             ) : null}
-            {poolLines.slice(1).map((line) => (
-              <UsageLine key={line.label} {...line} />
-            ))}
           </dl>
+          <div className="mt-1">
+            <HostResourceBars levels={fleetUsageTotals(pick.members).resources} />
+          </div>
         </section>
       ) : null}
       {pick?.kind === 'worker' && pick.host.workers.length > 0 ? (
@@ -126,6 +120,14 @@ export function ResourceFleetUsage({
               .join(', ')}
           />
         </dl>
+      ) : null}
+      {history ? (
+        <section data-resource-fleet-history="">
+          <h4 className="mb-0.5 font-medium text-foreground">
+            {t('fleet.history.title', 'History')}
+          </h4>
+          <FleetScopeActivityStrip history={history} scope={pickHistoryScope(pick)} />
+        </section>
       ) : null}
     </div>
   )

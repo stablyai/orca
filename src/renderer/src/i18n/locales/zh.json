@@ -34953,11 +34953,6 @@
       "diskShort": "可用 {{value}}",
       "aria": "{{host}} 的主机用量：{{summary}}",
       "tooltip": "{{host}} 的用量",
-      "cpuLabel": "CPU 数",
-      "loadLabel": "负载（1 分钟）",
-      "ramLabel": "内存",
-      "ramDetail": "已用 {{used}} / {{total}}",
-      "diskLabel": "磁盘可用",
       "agentsLabel": "运行中的 Agent",
       "openInFleet": "在 Fleet 中显示",
       "menuItem": "主机用量"

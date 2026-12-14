@@ -36184,11 +36184,6 @@
       "diskShort": "свободно {{value}}",
       "aria": "Загрузка хоста {{host}}: {{summary}}",
       "tooltip": "Загрузка на {{host}}",
-      "cpuLabel": "ЦП",
-      "loadLabel": "Нагрузка (1 мин)",
-      "ramLabel": "Память",
-      "ramDetail": "занято {{used}} из {{total}}",
-      "diskLabel": "Свободно на диске",
       "agentsLabel": "Запущенные агенты",
       "openInFleet": "Показать во Fleet",
       "menuItem": "Загрузка хоста"

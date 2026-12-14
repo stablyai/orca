@@ -10411,6 +10411,7 @@
       "load": "load {{load}} · {{count}} cores",
       "load_one": "load {{load}} · {{count}} core",
       "load_other": "load {{load}} · {{count}} cores",
+      "loadReporting": "load {{load}} · {{reporting}} of {{count}} cores reporting",
       "usedOf": "{{used}} of {{total}}",
       "free": "{{free}} free",
       "slotsUncapped": "{{used}} running · no cap",

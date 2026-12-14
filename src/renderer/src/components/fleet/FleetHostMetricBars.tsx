@@ -1,10 +1,14 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { FleetHost } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { fleetHostResourceSample } from '../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+import {
+  fleetHostResourceSample,
+  type HostResourceLevels
+} from '../../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import {
   hostMetricTone,
   hostResourceMetrics,
+  type HostMetric,
   type HostMetricId,
   type HostMetricTone
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-host-metrics'
@@ -29,13 +33,14 @@ function percentText(percent: number | null): string {
   return percent === null ? '—' : `${Math.round(percent)}%`
 }
 
-/** A host's CPU, memory, disk and worker slots as bars: percentage right, detail under each. */
-export function FleetHostMetricBars({
-  host,
-  at
+/** Labeled bars, percentage right, detail under each; `compact` fits a popover's width, wrapping
+ *  a long detail instead of cutting it. */
+export function HostMetricBarList({
+  metrics,
+  compact = false
 }: {
-  host: FleetHost
-  at: string
+  metrics: readonly HostMetric[]
+  compact?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const labels: Record<HostMetricId, string> = {
@@ -44,9 +49,16 @@ export function FleetHostMetricBars({
     disk: t('fleet.resources.metric.disk', 'Disk'),
     slots: t('fleet.resources.metric.slots', 'Worker slots')
   }
-  const metrics = hostResourceMetrics(t, fleetHostResourceSample(host, at))
   return (
-    <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-1.5 text-xs">
+    <ul
+      className={cn(
+        'grid',
+        compact
+          ? 'grid-cols-3 gap-x-2.5 gap-y-1 text-2xs'
+          : 'mt-1 grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-1.5 text-xs'
+      )}
+      data-host-metric-bars=""
+    >
       {metrics.map((metric) => {
         const tone = hostMetricTone(metric.percent)
         const width = Math.min(100, Math.max(0, metric.percent ?? 0))
@@ -78,7 +90,12 @@ export function FleetHostMetricBars({
                 style={{ width: `${width}%` }}
               />
             </div>
-            <div className="mt-0.5 truncate text-muted-foreground tabular-nums">
+            <div
+              className={cn(
+                'mt-0.5 text-muted-foreground tabular-nums',
+                compact ? 'break-words' : 'truncate'
+              )}
+            >
               {metric.detail}
             </div>
           </li>
@@ -86,4 +103,24 @@ export function FleetHostMetricBars({
       })}
     </ul>
   )
+}
+
+/** CPU, memory and disk as compact bars, without worker slots: for views that name the worker
+ *  count elsewhere. */
+export function HostResourceBars({ levels }: { levels: HostResourceLevels }): React.JSX.Element {
+  const t = useTranslate()
+  const metrics = hostResourceMetrics(t, levels).filter((metric) => metric.id !== 'slots')
+  return <HostMetricBarList metrics={metrics} compact />
+}
+
+/** A host's CPU, memory, disk and worker slots as bars. */
+export function FleetHostMetricBars({
+  host,
+  at
+}: {
+  host: FleetHost
+  at: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return <HostMetricBarList metrics={hostResourceMetrics(t, fleetHostResourceSample(host, at))} />
 }

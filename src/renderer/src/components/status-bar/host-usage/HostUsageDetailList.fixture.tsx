@@ -14,24 +14,19 @@ const resources = {
 const agents: FleetHostAgents = { agents: [], working: 6, waiting: 2, idle: 38 }
 
 export const hostUsageDetails = defineFixture({
-  width: 288,
+  width: 320,
   render: () => (
-    <div className="w-72 rounded-md border border-border bg-popover">
-      <HostUsageDetailList
-        resources={resources}
-        cpuPercent={34}
-        agents={agents}
-        startedToday={11}
-      />
+    <div className="w-80 rounded-md border border-border bg-popover">
+      <HostUsageDetailList resources={resources} history={null} agents={agents} startedToday={11} />
     </div>
   )
 })
 
 export const hostUsageDetailsAgentsLoading = defineFixture({
-  width: 288,
+  width: 320,
   render: () => (
-    <div className="w-72 rounded-md border border-border bg-popover">
-      <HostUsageDetailList resources={resources} cpuPercent={34} agents={null} startedToday={0} />
+    <div className="w-80 rounded-md border border-border bg-popover">
+      <HostUsageDetailList resources={resources} history={null} agents={null} startedToday={0} />
     </div>
   )
 })

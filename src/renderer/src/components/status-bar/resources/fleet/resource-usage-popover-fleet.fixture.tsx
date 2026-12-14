@@ -5,13 +5,15 @@ import type {
   MemorySnapshot,
   WorktreeMemory
 } from '../../../../../../shared/diagnostics/process-stats-types'
-import type {
-  FleetPool,
-  FleetSnapshot
-} from '../../../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { FIXTURE_AT as AT, fixtureFleetHost as host } from '../../../fleet/fleet-fixture-hosts'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import {
+  HOST_USAGE_FIXTURE_HISTORY,
+  HOST_USAGE_FIXTURE_SNAPSHOT,
+  HOST_USAGE_FIXTURE_STATUS
+} from '../../host-usage/host-usage-fixture-fleet'
 
-// Made-up fleet: this computer coordinates two VMs and a pool of three pods.
+// Made-up fleet: this computer coordinates two build boxes and a pool of two pods.
 const GiB = 1024 * 1024 * 1024
 const MiB = 1024 * 1024
 
@@ -62,84 +64,32 @@ function worktree(repoName: string, name: string, mb: number, terminals: number)
 }
 
 const MEMORY_BY_HOST: Record<string, WorktreeMemory[] | null> = {
-  'vm-1': [
+  'build-box-1': [
     worktree('billing-api', 'retry-webhooks', 1800, 3),
     worktree('billing-api', 'main', 620, 1),
     worktree('atlas-web', 'search-ui', 940, 2)
   ],
-  'pod-a': [worktree('atlas-web', 'flaky-test', 1100, 2)],
-  'vm-2': null
-}
-
-const POOL: FleetPool = {
-  pool: {
-    name: 'sandbox',
-    repoPath: '/work/pools',
-    recipeId: 'pod',
-    maxMembers: 6,
-    memberMaxWorkers: 1,
-    idleSuspendSeconds: 600,
-    accepts: ['light'],
-    labels: {},
-    trust: 'none',
-    recipeFingerprint: 'f',
-    sizes: {
-      light: { recipeId: 'pod', recipeFingerprint: 'f', cpu: 2, memoryMib: 4096, ephemeralMib: 0 }
-    }
-  },
-  members: ['pod-a', 'pod-b', null].map((environmentId, i) => ({
-    instanceId: `sandbox-${['k3f9z', 'q7m2x', 'p0d4c'][i]}`,
-    pool: 'sandbox',
-    sizeClass: 'light' as const,
-    environmentId,
-    state: environmentId ? ('ready' as const) : ('creating' as const),
-    idleSince: null,
-    lastError: null,
-    updatedAt: AT
-  })),
-  waiting: [],
-  headroomAt: null
-}
-
-const SNAPSHOT: FleetSnapshot = {
-  at: AT,
-  coordinator: { mode: 'basic' },
-  hosts: {
-    items: [
-      host('local', 'studio-laptop', 0, { hostClass: 'coordinator' }),
-      host('vm-1', 'build-vm-1', 3),
-      host('vm-2', 'build-vm-2', 0, { leaseState: 'suspect' }),
-      host('pod-a', 'sandbox-k3f9z', 1, {
-        labels: { pool: 'sandbox' },
-        workers: [
-          {
-            dispatchId: 'd1',
-            taskId: null,
-            title: 'Fix flaky search test',
-            agent: 'claude',
-            status: 'running',
-            startedAt: AT
-          }
-        ]
-      }),
-      host('pod-b', 'sandbox-q7m2x', 0, { labels: { pool: 'sandbox' } })
-    ]
-  },
-  pools: { items: [POOL] },
-  projects: { items: [] },
-  events: { items: [] }
+  'ci-pool-0': [worktree('atlas-web', 'flaky-test', 1100, 2)],
+  'build-box-2': null
 }
 
 function stubFleet(pick: string | null): () => void {
   return () => {
+    setLocalRuntimeCapabilitiesForTests([FLEET_HISTORY_RUNTIME_CAPABILITY])
     window.api.memory.getSnapshot = async () => LOCAL_SNAPSHOT
     window.api.pty.listSessions = async () => []
     const runtime: unknown = window.api.runtime
     Reflect.set(window.api, 'runtime', {
       ...(typeof runtime === 'object' ? runtime : {}),
       call: async ({ method, params }: { method: string; params?: { host?: string } }) => {
+        if (method === 'status.get') {
+          return { ok: true, result: HOST_USAGE_FIXTURE_STATUS }
+        }
         if (method === 'orchestration.fleetSnapshot') {
-          return { ok: true, result: SNAPSHOT }
+          return { ok: true, result: HOST_USAGE_FIXTURE_SNAPSHOT }
+        }
+        if (method === 'orchestration.fleetHistory') {
+          return { ok: true, result: HOST_USAGE_FIXTURE_HISTORY }
         }
         if (method === 'orchestration.fleetHostMemory') {
           const rows = MEMORY_BY_HOST[params?.host ?? '']
@@ -187,19 +137,19 @@ const fleetFixture = {
 export const fleetCoordinator380 = defineFixture({ ...fleetFixture, setup: stubFleet('local') })
 export const fleetWorker380 = defineFixture({
   ...fleetFixture,
-  setup: stubFleet('fleet:local/vm-1')
+  setup: stubFleet('fleet:local/build-box-1')
 })
 export const fleetOldWorker380 = defineFixture({
   ...fleetFixture,
-  setup: stubFleet('fleet:local/vm-2')
+  setup: stubFleet('fleet:local/build-box-2')
 })
 export const fleetPool380 = defineFixture({
   ...fleetFixture,
-  setup: stubFleet('fleet:local/pool/sandbox')
+  setup: stubFleet('fleet:local/pool/ci-pool')
 })
 export const fleetPod380 = defineFixture({
   ...fleetFixture,
-  setup: stubFleet('fleet:local/pod-a')
+  setup: stubFleet('fleet:local/ci-pool-0')
 })
 
 export const fleetPickerOpen380 = defineFixture({

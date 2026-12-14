@@ -21,7 +21,7 @@ import {
   type ResourceFleetPick
 } from './resource-fleet-picks'
 
-/** "CPU 34% · 9.1/16 GiB", as the picker row shows the picked host. */
+/** "CPU 34% · 9.1/16 GiB", as the picker lists each host. */
 export function hostUsageShort(t: Translate, res: HostResources): string {
   const cpu = hostCpuLoadPercent(res)
   return [

@@ -35083,11 +35083,6 @@
       "diskShort": "可用 {{value}}",
       "aria": "{{host}} 的主機用量：{{summary}}",
       "tooltip": "{{host}} 的用量",
-      "cpuLabel": "CPU 數",
-      "loadLabel": "負載（1 分鐘）",
-      "ramLabel": "記憶體",
-      "ramDetail": "已用 {{used}} / {{total}}",
-      "diskLabel": "磁碟可用",
       "agentsLabel": "執行中的 Agent",
       "openInFleet": "在 Fleet 中顯示",
       "menuItem": "主機用量"

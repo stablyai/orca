@@ -35578,11 +35578,6 @@
       "diskShort": "{{value}} libres",
       "aria": "Utilisation de l’hôte {{host}} : {{summary}}",
       "tooltip": "Utilisation sur {{host}}",
-      "cpuLabel": "Processeurs",
-      "loadLabel": "Charge (1 min)",
-      "ramLabel": "Mémoire",
-      "ramDetail": "{{used}} sur {{total}} utilisés",
-      "diskLabel": "Disque libre",
       "agentsLabel": "Agents en cours",
       "openInFleet": "Afficher dans Fleet",
       "menuItem": "Utilisation de l’hôte"
