@@ -295,5 +295,8 @@ export function useMobileNativeChatMarkdownLinks({
   }, [client, asksGithub, worktreeId, worktreeHostId])
 
   const openItem = useContext(BotItemNumberOpenContext)
-  return useMemo(() => ({ fileLinks, githubRepo, openItem }), [fileLinks, githubRepo, openItem])
+  return useMemo(
+    () => ({ fileLinks, githubRepo, openItem, linkInlineCodeGitHubReferences: true }),
+    [fileLinks, githubRepo, openItem]
+  )
 }

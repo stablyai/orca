@@ -351,6 +351,7 @@ export function NativeChatMarkdown({
           linkQualifiedGitHubReferences={
             variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
           }
+          linkInlineCodeGitHubReferences={variant === 'document'}
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
           content={
