@@ -19,7 +19,10 @@ function lacksClaudeFunction(protocolVersion: number): boolean {
   )
 }
 
-type Deps = { getLocalPtyProviderStartupPromise: () => Promise<void> | undefined }
+type Deps = {
+  getLocalPtyProviderStartupPromise: () => Promise<void> | undefined
+  runtime?: { ptyRecordOf: (ptyId: string) => { wslDistro?: string | null } | undefined }
+}
 
 export function installPtyClaudeOldTerminalIpcHandler(deps: Deps): void {
   getPtyIpc().handle(
@@ -43,7 +46,10 @@ export function installPtyClaudeOldTerminalIpcHandler(deps: Deps): void {
       const runsAnother =
         target.runtime === 'wsl'
           ? await getClaudeWslProfileRouter()
-              ?.systemDefaultRunsAnotherAccount(target.wslDistro)
+              // A running shell keeps its distro when the workspace's runtime setting changes.
+              ?.systemDefaultRunsAnotherAccount(
+                deps.runtime?.ptyRecordOf(args.id)?.wslDistro || target.wslDistro
+              )
               .catch(() => null)
           : getClaudeProfileRouter()?.systemDefaultRunsAnotherAccount()
       return runsAnother === true
