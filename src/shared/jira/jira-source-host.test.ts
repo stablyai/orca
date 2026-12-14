@@ -27,5 +27,6 @@ describe('resolveJiraSourceHostId', () => {
   it('uses the workspace target host when no group is selected', () => {
     expect(resolveJiraSourceHostId({ workspaceHostId: distroA, group: null })).toBe(distroA)
     expect(resolveJiraSourceHostId({ workspaceHostId: null })).toBe(LOCAL_EXECUTION_HOST_ID)
+    expect(resolveJiraSourceHostId({ workspaceHostId: 'ssh:box' })).toBe(LOCAL_EXECUTION_HOST_ID)
   })
 })
