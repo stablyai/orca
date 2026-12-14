@@ -165,44 +165,92 @@ describe('acquisition path', () => {
     ).rejects.toThrow('agent_session_ownership_unknown')
   })
 
-  it('keeps the launched account when the proof is for a reattached agent', async () => {
-    const store = await open()
-    const launchedUnder = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/first/home' }
-    const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/second/home' }
-    const acquire = async (
-      request: Partial<AgentSessionReserveRequest>,
-      proof: Partial<Parameters<typeof store.proveOwner>[0]>
-    ): Promise<AgentSessionRecord> => {
-      const { record } = await store.reserveOwner(reserveRequest(request))
-      const fence = record.lease.runtimeFence
-      const spawnToken = record.lease.reservedSpawnToken ?? 'spawn-a'
-      await store.commitProcessIdentity({
-        sessionId: record.sessionId,
-        fence,
-        process: processIdentity({ spawnToken }),
-        now: NOW
+  it.each(['relay', 'workload', 'daemon', 'none'])(
+    'checks the last proved account after a crash with run change %s',
+    async (change) => {
+      let store = await open()
+      const sessionId = reserveRequest().sessionId
+      const first = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/a' }
+      const selected = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/b' }
+      const original = {
+        kind: 'relayed' as const,
+        relayId: 'relay-a',
+        workload: 'lease-a',
+        daemon: { instance: 'd1', pid: 500, startedAtMs: 1000 }
+      }
+      const replacement = {
+        ...original,
+        ...(change === 'relay'
+          ? { relayId: 'relay-b' }
+          : change === 'workload'
+            ? { workload: 'lease-b' }
+            : change === 'daemon'
+              ? { daemon: { ...original.daemon, instance: 'd2' } }
+              : {})
+      }
+      const commit = async (placement: typeof original) => {
+        const lease = store.getRecord(sessionId)?.lease
+        const spawnToken = operationId()
+        const { record } = await store.reserveOwner(
+          reserveRequest({
+            expectedFence: lease?.runtimeFence ?? null,
+            probe: lease?.ownerProcess
+              ? { outcome: 'pid-absent' }
+              : { outcome: 'reservation-unused' },
+            spawnToken
+          })
+        )
+        const fence = record.lease.runtimeFence
+        await store.commitProcessIdentity({
+          sessionId,
+          fence,
+          process: processIdentity({ spawnToken }),
+          placement,
+          now: NOW
+        })
+        return fence
+      }
+      const prove = (fence: number, reattach: boolean) => {
+        const home = reattach ? selected : first
+        return store.proveOwner({
+          sessionId,
+          fence,
+          now: NOW,
+          ...(reattach ? { reattached: true as const } : { link: handleLink() }),
+          launchedAccountHome: home,
+          accountAcquisition: {
+            generation: `g${fence}`,
+            recipe: { route: 'managed', accountId: reattach ? 'b' : 'a', home: home.path }
+          }
+        })
+      }
+      await prove(await commit(original), false)
+      const kept = await prove(await commit(original), true)
+      expect(kept.launchedAccount).toEqual({ fence: 2, accountHome: first, accountId: 'a' })
+      expect(kept.acquiredAccount).toMatchObject({
+        fence: 2,
+        generation: 'g2',
+        recipe: { accountId: 'a', home: first.path }
       })
-      return store.proveOwner({
-        sessionId: record.sessionId,
-        fence,
-        now: NOW,
-        ...proof
+      const expectedFence = await commit(replacement)
+      expect(store.getRecord(sessionId)?.launchedAccount).toEqual(kept.launchedAccount)
+      await closeTestAgentSessionRecordStores()
+      store = await open()
+      await store.reconcileOnRestart({ probe: async () => INDETERMINATE, now: NOW + 1 })
+      await store.updateRecord(sessionId, {
+        kind: 'release-unproven',
+        args: { expectedFence, now: NOW + 1 }
       })
+      const recovered = await prove(await commit(replacement), true)
+      if (change === 'none') {
+        expect(recovered.launchedAccount?.accountHome).toEqual(first)
+        expect(recovered.acquiredAccount).toMatchObject({ recipe: { accountId: 'a' } })
+        return
+      }
+      expect(recovered.launchedAccount).toBeUndefined()
+      expect(recovered.acquiredAccount).toBeUndefined()
     }
-
-    const launched = await acquire({}, { link: handleLink(), launchedAccountHome: launchedUnder })
-    expect(launched.launchedAccount).toEqual({ fence: 1, accountHome: launchedUnder })
-    const reattached = await acquire(
-      {
-        expectedFence: 1,
-        probe: { outcome: 'pid-absent' },
-        spawnToken: 'spawn-b',
-        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-2' }
-      },
-      { launchedAccountHome: selectedNow, reattached: true }
-    )
-    expect(reattached.launchedAccount).toEqual({ fence: 2, accountHome: launchedUnder })
-  })
+  )
 
   it('accepts provider proof only for the reserved provider at the current fence', async () => {
     const store = await open()

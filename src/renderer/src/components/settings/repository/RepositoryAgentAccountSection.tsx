@@ -22,7 +22,7 @@ import { searchKeywordTranslator } from '../search/settings-search-keywords'
 export function getRepositoryAgentAccountSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const keyword = searchKeywordTranslator(t)
+  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('settings.repository.agentAccount.title', 'Account'),
     description: t(
@@ -30,9 +30,9 @@ export function getRepositoryAgentAccountSearchEntry(
       'New Claude and Codex terminals, chats, automations and workers in this project use this account, whatever account is active elsewhere. A workspace can choose its own in its details.'
     ),
     keywords: [
-      ...keyword('settings.repository.agentAccount.keywordAccount', 'account'),
-      ...keyword('settings.repository.agentAccount.keywordClaude', 'claude'),
-      ...keyword('settings.repository.agentAccount.keywordCodex', 'codex')
+      ...translateSearchKeyword('settings.repository.agentAccount.keywordAccount', 'account'),
+      ...translateSearchKeyword('settings.repository.agentAccount.keywordClaude', 'claude'),
+      ...translateSearchKeyword('settings.repository.agentAccount.keywordCodex', 'codex')
     ]
   }
 }

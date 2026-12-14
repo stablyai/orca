@@ -171,6 +171,8 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
+  waitReason?: 'no-pty'
   phase:
     | 'connecting'
     | 'connected'

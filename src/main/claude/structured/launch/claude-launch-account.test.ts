@@ -100,7 +100,12 @@ describe('Claude launch pinned to an account System default holds', () => {
 
   it('keeps the configured launch directory spelled as set, trailing slash included', async () => {
     const configured = new ClaudeProfileRouter({
-      getSettings: () => ({}) as ClaudeProfileRouterSettings,
+      getSettings: (): ClaudeProfileRouterSettings => ({
+        claudeManagedAccounts: [],
+        activeClaudeManagedAccountId: null,
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: []
+      }),
       dataRoot: '/data',
       env: { CLAUDE_CONFIG_DIR: ' /home/user/custom/ ' }
     })

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { Button } from '../ui/button'
 import {
@@ -57,7 +58,7 @@ export function ProjectAccountRow({
       ? s.getKnownWorktreeById(draftWorktreeId)?.[agentAccountPinField(agent)]
       : undefined
   )
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const updateRepo = appStoreActions.updateRepo
   const accounts = useHostAgentAccounts(
     agent,
     repo ? { hostId: getRepoExecutionHostId(repo), path: repo.path } : null
