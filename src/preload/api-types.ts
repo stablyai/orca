@@ -87,6 +87,7 @@ import type { PaneAgentRestartUiApi } from './api/window-ui/ui-pane-agent-restar
 import type { HistorySwipeUiApi } from './api/window-ui/ui-history-swipe-api'
 import type { StartupDraftUiApi } from './api/window-ui/ui-startup-draft-api'
 import type { UiWindowApi } from './api/window-ui/ui-window-api'
+import type { WindowOwnershipApi } from './api/window-ui/ownership-api'
 import type { BotLinkEventApi } from './api/bot-link-event-api'
 import type { UpdaterApi } from './api/updater/updater-api'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspaces/workspace-cleanup-api'
@@ -217,6 +218,8 @@ export type PreloadApi = {
   legacyRelayBridge?: LegacyRelayBridgeApi
   /** Desktop only: heavy background work paused after repeated crashes. */
   backgroundWorker?: BackgroundWorkerApi
+  /** Desktop only: multi-window workspace ownership snapshot and cross-window selection. */
+  ownership?: WindowOwnershipApi
   automations: AutomationsApi
   wsl: RuntimeApi['wsl']
   wslMove: WslMoveApi

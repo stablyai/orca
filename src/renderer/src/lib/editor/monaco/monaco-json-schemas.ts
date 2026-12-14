@@ -105,7 +105,7 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
         set.add(toJsonSchemaFileMatch(model.uri))
       }
     }
-    // Keep strict JSON defaults here; JsoncAwareJSONWorker relaxes comments/trailing commas for .jsonc and tsconfig/jsconfig.
+    // Keep strict JSON defaults here; JsoncAwareJSONWorker relaxes comments/trailing commas for JSONC config files.
     const options: Monaco.json.DiagnosticsOptions = {
       validate: true,
       allowComments: false,

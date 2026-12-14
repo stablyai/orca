@@ -10,12 +10,12 @@ import {
 } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-/** Tool lines read as the chat's update rows: 14/20 words, 13/18 numbers and code. */
+/** Tool lines read as the chat's update rows: 14/20 words and marks, 13/18 code. */
 export function toolType(fontScale: number) {
   return {
     row: chatRowType(fontScale),
     code: chatMetaType(fontScale),
-    meta: chatMetaType(fontScale)
+    meta: chatRowType(fontScale)
   }
 }
 
@@ -66,8 +66,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   },
   headerSentenceLive: {
     flexShrink: 0,
-    maxWidth: '72%',
-    color: colors.textPrimary
+    maxWidth: '72%'
   },
   headerMarks: {
     flexShrink: 0

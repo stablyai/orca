@@ -15,6 +15,7 @@ export function getAgentCliUpdateCheckDescription(t: Translate = translate): str
 
 export function getAgentCliUpdateCheckSearchKeywords(): string[] {
   return searchKeywords([
+    { key: 'agentCliUpdate.allMachines', fallback: 'All connected machines' },
     {
       key: 'settings.agents.cliUpdateCheck.keywordCheckForUpdates',
       fallback: 'Check for agent CLI updates'

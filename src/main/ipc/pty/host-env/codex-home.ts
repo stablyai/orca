@@ -18,8 +18,19 @@ import {
   isWslCodexHomeForHost
 } from '../../../pty/shell-startup/codex-home-wsl-env'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isCodexStartupCommand } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { isWslTerminalSpawn } from './wsl-terminal-spawn'
+
+export function isCodexPtyLaunch(
+  launchAgent: TuiAgent | undefined,
+  launchCommand: string | undefined
+): boolean {
+  return (
+    launchAgent === 'codex' || (launchAgent === undefined && isCodexStartupCommand(launchCommand))
+  )
+}
 
 export function shouldSkipCodexHomeEnvForWindowsShell(
   shellPath: string | undefined,

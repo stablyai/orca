@@ -1,6 +1,7 @@
 import { Editor, type EditorOptions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   readNativeChatComposerDraft,
@@ -237,6 +238,32 @@ export function NativeChatComposerEditorOwner({ children }: { children: React.Re
   return <ComposerEditorOwner value={owner}>{children}</ComposerEditorOwner>
 }
 
+// An IME commit moves the caret, but ProseMirror reads it only on a later selectionchange; a props
+// update before then would write the stale selection back over the commit (#66451).
+function readCommittedSelection(view: EditorView): void {
+  const domSelection = view.dom.ownerDocument.getSelection()
+  const anchor = domSelection?.anchorNode
+  const focus = domSelection?.focusNode
+  if (
+    !domSelection ||
+    !anchor ||
+    !focus ||
+    !view.dom.contains(anchor) ||
+    !view.dom.contains(focus)
+  ) {
+    return
+  }
+  const { doc } = view.state
+  // Bias 1 matches ProseMirror's selectionFromDOM, so its later selectionchange read agrees.
+  const selection = TextSelection.between(
+    doc.resolve(view.posAtDOM(anchor, domSelection.anchorOffset, 1)),
+    doc.resolve(view.posAtDOM(focus, domSelection.focusOffset, 1))
+  )
+  if (!selection.eq(view.state.selection)) {
+    view.dispatch(view.state.tr.setSelection(selection))
+  }
+}
+
 export function syncEditorEditable(editor: Editor | null, editable: boolean): void {
   if (editor && !isNativeChatComposerEditorDisposed(editor) && editor.isEditable !== editable) {
     editor.setEditable(editable, false)
@@ -260,6 +287,7 @@ export function useNativeChatComposerEditor(
       // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
       const flush = (): void => {
         if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
+          readCommittedSelection(view)
           entry.editor.setOptions({ editorProps: entry.options.editorProps })
         }
       }

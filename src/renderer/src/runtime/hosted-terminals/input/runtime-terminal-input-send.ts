@@ -5,6 +5,7 @@ import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { captureOwnershipHeldInput } from '../../window-ownership/pty-ownership-release-hold'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 
@@ -43,7 +44,9 @@ function sendRuntimePtyInputWithinLimit(
 ): boolean {
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
-    window.api.pty.write(ptyId, data, inputKind)
+    if (!captureOwnershipHeldInput(ptyId, data, inputKind)) {
+      window.api.pty.write(ptyId, data, inputKind)
+    }
     recordRuntimeTerminalInputForPtyId(ptyId)
     return true
   }
