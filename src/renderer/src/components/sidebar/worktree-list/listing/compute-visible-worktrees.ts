@@ -16,7 +16,6 @@ import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
-import { withoutBotListedAncestors } from '../../../../../../shared/bots/bot-homes'
 import {
   withoutPoppedOutAncestorMap,
   withoutPoppedOutWorktrees
@@ -145,10 +144,7 @@ export function computeVisibleWorktrees(
       opts.thisWindowKey
     ),
     ancestorByIdentity: withoutPoppedOutAncestorMap(
-      withoutBotListedAncestors(
-        getLineageAncestorIndex(worktreesByRepo),
-        opts.botListedWorktreeIdentities
-      ),
+      getLineageAncestorIndex(worktreesByRepo),
       opts.hidePoppedOutWorkspaces,
       opts.windowOwnership,
       resolveHostId,

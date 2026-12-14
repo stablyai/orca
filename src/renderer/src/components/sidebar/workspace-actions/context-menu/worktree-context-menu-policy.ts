@@ -74,7 +74,7 @@ export function hasWorktreeParentLink(
   const storeKey = lineageStoreKeyOfRow(worktree)
   return Boolean(
     getProjectedWorktreeLineage(worktree, lineageById) ||
-    workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)]?.parentWorkspaceKey ||
+    workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)] ||
     // A saved parent on another machine is removable even while it can't be found.
     (storeKey !== undefined &&
       crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||

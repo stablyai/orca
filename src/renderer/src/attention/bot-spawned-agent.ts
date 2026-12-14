@@ -279,21 +279,20 @@ export function readBotWorkspacePlace(
     if (hasOwners && isHome(folder, owners)) {
       return 'home'
     }
-    if (
+    const owned =
       folder.botOwner &&
-      !isTopLevelBotWorkspace(folder) &&
       matchOwner?.({ botOwner: folder.botOwner, hostId: getRepoExecutionHostId(folder) })
-    ) {
-      return 'below-home'
-    }
-    return hasBotFolderAncestor(getFolderWorkspaceHostIdentity(folder)) ? 'below-home' : null
+    return !isTopLevelBotWorkspace(folder) &&
+      (owned || hasBotFolderAncestor(getFolderWorkspaceHostIdentity(folder)))
+      ? 'below-home'
+      : null
   }
   const placeOfWorktree = (worktree: Worktree): BotWorkspacePlace => {
-    if (worktree.botOwner && !isTopLevelBotWorkspace(worktree) && matchOwner?.(worktree)) {
-      return 'below-home'
-    }
-    const identity = getWorktreeHostIdentity(worktree)
-    return hasBotFolderAncestor(identity) || hasStampedOrRemoteBotAncestor(identity)
+    const id = getWorktreeHostIdentity(worktree)
+    return !isTopLevelBotWorkspace(worktree) &&
+      ((worktree.botOwner && matchOwner?.(worktree)) ||
+        hasBotFolderAncestor(id) ||
+        hasStampedOrRemoteBotAncestor(id))
       ? 'below-home'
       : null
   }

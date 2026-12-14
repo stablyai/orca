@@ -137,9 +137,7 @@ export function pruneWorktreeStateForRepo(
   }
   for (const [childKey, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
     const childScope = parseWorkspaceKey(childKey)
-    const parentScope = lineage.parentWorkspaceKey
-      ? parseWorkspaceKey(lineage.parentWorkspaceKey)
-      : null
+    const parentScope = parseWorkspaceKey(lineage.parentWorkspaceKey)
     if (childScope?.type === 'worktree' && belongsToHost(childScope.worktreeId)) {
       delete state.workspaceLineageByChildKey[childKey as WorkspaceKey]
       continue

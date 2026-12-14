@@ -6,7 +6,10 @@ import type {
   WorktreeLineage,
   WorktreeLineageWarning
 } from '../../../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+import type {
+  OrchestrationWorkspaceProvenance,
+  WorkspaceBotOwner
+} from '../../../../shared/worktree/types'
 import { crossStoreCreateLineage } from './runtime-worktree-lineage-recording'
 import type { CrossStoreLineageResolution } from './runtime-worktree-lineage-recording'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
@@ -43,15 +46,11 @@ export type WorktreeLineageResolution = (
       createdByTerminalHandle?: string
     }
   | CrossStoreLineageResolution
-  | {
-      kind: 'none'
-      warnings: WorktreeLineageWarning[]
-      orchestrationRunId?: string
-      taskId?: string
-      coordinatorHandle?: string
-      createdByTerminalHandle?: string
-    }
-) & { botOwner?: WorkspaceBotOwner }
+  | { kind: 'none'; warnings: WorktreeLineageWarning[] }
+) & {
+  botOwner?: WorkspaceBotOwner
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
+}
 
 export type WorktreeLineageCandidate = {
   source: 'env-workspace' | 'cwd-context' | 'terminal-context' | 'orchestration-context'
@@ -93,20 +92,9 @@ export async function resolveRuntimeWorktreeCreateLineage(
     )
   }
   if (input.noParent === true || input.crossStoreParent) {
-    if (input.crossStoreParent) {
-      return crossStoreCreateLineage({ ...input, crossStoreParent: input.crossStoreParent })
-    }
-    const context = input.orchestrationContext
-    return {
-      kind: 'none',
-      warnings: [],
-      ...(context?.taskId ? { taskId: context.taskId } : {}),
-      ...(context?.orchestrationRunId ? { orchestrationRunId: context.orchestrationRunId } : {}),
-      ...(context?.coordinatorHandle ? { coordinatorHandle: context.coordinatorHandle } : {}),
-      ...(context?.taskId && input.callerTerminalHandle
-        ? { createdByTerminalHandle: input.callerTerminalHandle }
-        : {})
-    }
+    return input.crossStoreParent
+      ? crossStoreCreateLineage({ ...input, crossStoreParent: input.crossStoreParent })
+      : { kind: 'none', warnings: [] }
   }
   if (input.parentWorkspace) {
     try {
@@ -272,6 +260,17 @@ export async function resolveRuntimeWorktreeCreateLineage(
       ? { createdByTerminalHandle: input.callerTerminalHandle }
       : {})
   }
+}
+
+export function withLineageProvenance<
+  T extends {
+    botOwner?: WorkspaceBotOwner
+    orchestrationProvenance?: OrchestrationWorkspaceProvenance
+  }
+>(args: T, res?: WorktreeLineageResolution): T {
+  const botOwner = args.botOwner ?? res?.botOwner
+  const orchestrationProvenance = args.orchestrationProvenance ?? res?.orchestrationProvenance
+  return botOwner || orchestrationProvenance ? { ...args, botOwner, orchestrationProvenance } : args
 }
 
 /** Match update/hydrate/projection host boundaries (#12757): reject explicit cross-host parents before create, warn/drop inferred ones; unknown hosts stay permissive. */

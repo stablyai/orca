@@ -176,6 +176,7 @@ describe('readBotWorkspacePlace (desktop muting)', () => {
 
     const explicitTopId = 'repo-demo::/work/wt-explicit-top'
     const childOfExplicitTopId = 'repo-demo::/work/wt-child-of-explicit-top'
+    const reparentedTopId = 'repo-demo::/work/wt-reparented-top'
     const pairedExplicitTopId = 'repo-demo::/work/wt-paired-explicit-top'
     const nestedChildId = 'repo-demo::/work/wt-nested-child'
     const explicitTopFolderId = 'folder-explicit-top'
@@ -200,6 +201,14 @@ describe('readBotWorkspacePlace (desktop muting)', () => {
           }
         }),
         makeWorktree(childOfExplicitTopId),
+        makeWorktree(reparentedTopId, {
+          botOwner: {
+            installationId: INST_ALPHA,
+            botId: BOT_NOVA_ID,
+            how: 'created',
+            placement: 'top-level'
+          }
+        }),
         makeWorktree(pairedExplicitTopId, {
           hostId: pairedHost,
           botOwner: {
@@ -222,12 +231,22 @@ describe('readBotWorkspacePlace (desktop muting)', () => {
           origin: 'orchestration',
           capture: { source: 'orchestration-context', confidence: 'explicit' },
           createdAt: 1
+        },
+        [reparentedTopId]: {
+          worktreeId: reparentedTopId,
+          worktreeInstanceId: `${reparentedTopId}#1`,
+          parentWorktreeId: nestedChildId,
+          parentWorktreeInstanceId: `${nestedChildId}#1`,
+          origin: 'manual',
+          capture: { source: 'manual-action', confidence: 'explicit' },
+          createdAt: 1
         }
       }
     })
 
     expect(readBotWorkspacePlace(state, explicitTopId, { statuses })).toBeNull()
     expect(readBotWorkspacePlace(state, childOfExplicitTopId, { statuses })).toBeNull()
+    expect(readBotWorkspacePlace(state, reparentedTopId, { statuses })).toBeNull()
     expect(
       readBotWorkspacePlace(state, pairedExplicitTopId, { executionHostId: pairedHost, statuses })
     ).toBeNull()

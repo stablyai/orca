@@ -15,11 +15,7 @@ export function worktreesUnderHomes(
   const under = new Map<string, Set<string>>()
   for (const record of Object.values(lineage)) {
     const child = parseWorkspaceKey(record.childWorkspaceKey)
-    if (
-      child?.type !== 'worktree' ||
-      !record.parentWorkspaceKey ||
-      !homes.has(record.parentWorkspaceKey)
-    ) {
+    if (child?.type !== 'worktree' || !homes.has(record.parentWorkspaceKey)) {
       continue
     }
     const ids = under.get(record.parentWorkspaceKey) ?? new Set<string>()

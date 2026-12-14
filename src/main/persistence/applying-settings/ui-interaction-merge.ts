@@ -83,23 +83,20 @@ export function normalizeWorkspaceLineageByChildKey(
         ? lineage.childWorkspaceKey
         : key
     const parentWorkspaceKey = lineage.parentWorkspaceKey
-    const hasParent = typeof parentWorkspaceKey === 'string' && isWorkspaceKey(parentWorkspaceKey)
-    const hasTaskProvenance = Boolean(lineage.taskId || lineage.orchestrationRunId)
     if (
       !isWorkspaceKey(childWorkspaceKey) ||
+      typeof parentWorkspaceKey !== 'string' ||
+      !isWorkspaceKey(parentWorkspaceKey) ||
       childWorkspaceKey !== key ||
-      (hasParent
-        ? childWorkspaceKey === parentWorkspaceKey
-        : parentWorkspaceKey !== undefined || !hasTaskProvenance)
+      childWorkspaceKey === parentWorkspaceKey
     ) {
       continue
     }
     normalized[childWorkspaceKey] = {
       childWorkspaceKey,
       childInstanceId: lineage.childInstanceId ?? null,
-      ...(hasParent
-        ? { parentWorkspaceKey, parentInstanceId: lineage.parentInstanceId ?? null }
-        : {}),
+      parentWorkspaceKey,
+      parentInstanceId: lineage.parentInstanceId ?? null,
       origin: lineage.origin ?? 'cli',
       capture: lineage.capture ?? { source: 'manual-action', confidence: 'inferred' },
       ...(lineage.taskId ? { taskId: lineage.taskId } : {}),

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
+import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
@@ -306,16 +307,16 @@ describe('durable workspace botOwner (step 1)', () => {
       hidden: false,
       hostDown: false
     }
-    const revealOwners = buildBotWorkerOwners([owner], new Map(), rows)
-    expect(ids.map((id) => revealOwners.get(id)?.entryKey)).toEqual([
-      undefined,
-      undefined,
+    const reveal = buildBotWorkerOwners([owner], new Map(), rows)
+    expect(ids.map((i) => reveal.get(i)?.entryKey ?? null)).toEqual([
+      null,
+      null,
       owner.entryKey,
-      undefined
+      null
     ])
   })
 
-  it('keeps the dispatch task and run on a new-top-level worker create from a bot home without nesting', async () => {
+  it('keeps the dispatch task and run on a new-top-level worker create via worktree show without nesting', async () => {
     const { store } = makeInMemoryStore()
     const folder = makeFolder(HOME_NOVA)
     const controller = new BotWorktreeLineageController({
@@ -327,19 +328,20 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
     const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
-    const res = await controller.resolveCreate({
-      noParent: true,
-      callerTerminalHandle: 'term',
-      orchestrationContext: dispatch
+    const create = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
+    const res = await controller.resolveCreate(create)
+    expect(res).toMatchObject({ kind: 'none', botOwner: { placement: 'top-level' } })
+    const row = makeWorktreeRow('repo-demo::/work/wt-home-top', {
+      orchestrationProvenance: res.orchestrationProvenance
     })
-    expect(res).toMatchObject({ kind: 'none', ...dispatch, botOwner: { placement: 'top-level' } })
-    const row = makeWorktreeRow('repo-demo::/work/wt-home-top', { botOwner: res.botOwner })
-    const recorded = recordCreatedWorktreeLineage(store, row, res)
-    expect([recorded.lineage, recorded.workspaceLineage?.parentWorkspaceKey]).toEqual([
-      null,
-      undefined
-    ])
-    expect(recorded.workspaceLineage).toMatchObject(dispatch)
+    const rec = recordCreatedWorktreeLineage(store, row, res)
+    expect([rec.lineage, rec.workspaceLineage]).toEqual([null, null])
+    const shown = await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
+      stub({ store, resolveWorkspaceSelector: async () => row }),
+      `id:${row.id}`
+    )
+    expect(shown.workspaceLineage).toMatchObject(dispatch)
+    expect(shown.workspaceLineage?.parentWorkspaceKey).toBeUndefined()
   })
 
   it('stamps the acting member bot on a group-home create and never stamps a human workspace', async () => {

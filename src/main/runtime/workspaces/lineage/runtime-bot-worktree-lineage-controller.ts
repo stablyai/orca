@@ -98,6 +98,11 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
         ? { ...botCaller.botOwner, placement: 'top-level' as const }
         : botCaller.botOwner
       : undefined
-    return botOwner ? { ...placed, botOwner } : placed
+    const provenance = resolution.orchestrationProvenance
+    return {
+      ...placed,
+      ...(botOwner ? { botOwner } : {}),
+      ...(provenance ? { orchestrationProvenance: provenance } : {})
+    }
   }
 }

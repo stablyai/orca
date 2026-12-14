@@ -249,7 +249,7 @@ type PsRowFacts = {
   hostId?: string | null
   identity?: { key: string }
   parentWorktreeId: string | null
-  workspaceLineage?: { parentWorkspaceKey?: string } | null
+  workspaceLineage?: { parentWorkspaceKey: string } | null
   crossStoreParent?: { parent: CrossStoreParentRef }
 }
 

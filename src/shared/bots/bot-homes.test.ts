@@ -488,8 +488,8 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       expect(target.section).toBe('bots')
     }
 
-    // Real project list builder places explicit top-level + nested child under their project,
-    // keeps legacy/plain agent rows out, and never injects a bot-listed ancestor back into Projects.
+    // Real project list builder places explicit top-level + nested child under their project
+    // and keeps legacy/plain agent rows out.
     const repo1: Repo = {
       id: 'repo-1',
       displayName: 'Repo One',
@@ -499,14 +499,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       connectionId: null,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
-    const reparentedTop = makeWorktree('repo-1::/work/reparented-top', { botOwner: topLevelStamp })
-    const feedWorktrees = [
-      explicitTop,
-      explicitTopChild,
-      reparentedTop,
-      oldStampedTop,
-      childUnderHome
-    ]
+    const feedWorktrees = [explicitTop, explicitTopChild, oldStampedTop, childUnderHome]
     const feedHidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
       rows: feedWorktrees,
       owners: [novaOwner]
@@ -530,8 +523,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       repoMap: new Map([[repo1.id, repo1]]),
       repoOf: (w) => (w.repoId === repo1.id ? repo1 : undefined),
       lineageParentIdentities: new Map([
-        [getWorktreeHostIdentity(explicitTopChild), getWorktreeHostIdentity(explicitTop)],
-        [getWorktreeHostIdentity(reparentedTop), getWorktreeHostIdentity(childUnderHome)]
+        [getWorktreeHostIdentity(explicitTopChild), getWorktreeHostIdentity(explicitTop)]
       ])
     }
     const planned = planSidebarFeedRows(
@@ -559,11 +551,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       [],
       { botListedWorktreeIdentities: feedHidden }
     )
-    expect(planned.visibleWorktrees.map((w) => w.id)).toEqual([
-      explicitTop.id,
-      explicitTopChild.id,
-      reparentedTop.id
-    ])
+    expect(planned.visibleWorktrees.map((w) => w.id)).toEqual([explicitTop.id, explicitTopChild.id])
     const renderedWorktreeRows = planned.plan
       .render(new Set())
       .flatMap((row) =>
@@ -571,8 +559,7 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       )
     expect(renderedWorktreeRows).toEqual([
       { id: explicitTop.id, repoId: repo1.id, depth: 0 },
-      { id: explicitTopChild.id, repoId: repo1.id, depth: 1 },
-      { id: reparentedTop.id, repoId: repo1.id, depth: 0 }
+      { id: explicitTopChild.id, repoId: repo1.id, depth: 1 }
     ])
   })
 })

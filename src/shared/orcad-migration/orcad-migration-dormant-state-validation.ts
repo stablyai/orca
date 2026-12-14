@@ -142,7 +142,7 @@ export function assertOrcadMigrationDormantStateReferences(args: {
     if (
       entry.childWorkspaceKey !== entry.lineage.childWorkspaceKey ||
       !owns(entry.childWorkspaceKey) ||
-      (entry.lineage.parentWorkspaceKey !== undefined && !owns(entry.lineage.parentWorkspaceKey))
+      !owns(entry.lineage.parentWorkspaceKey)
     ) {
       throw new Error('orcad_migration_dormant_workspace_lineage_scope_invalid')
     }

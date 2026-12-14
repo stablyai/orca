@@ -42,7 +42,7 @@ export function printSetParentLine(
 ): void {
   if (parentFields.crossStoreParent && worktree.crossStoreLineage) {
     console.error(formatCrossStoreParentLine(worktree.crossStoreLineage))
-  } else if (parentFields.parentWorktree && worktree.workspaceLineage) {
+  } else if (parentFields.parentWorktree && worktree.workspaceLineage?.parentWorkspaceKey) {
     console.error(formatFolderParentLine(worktree.workspaceLineage))
   }
 }
@@ -62,7 +62,7 @@ export function printLineageSummary(
     console.error(formatCrossStoreParentLine(result.crossStoreLineage))
     return
   }
-  if (result.workspaceLineage?.parentWorkspaceKey) {
+  if (result.workspaceLineage) {
     const { parentWorkspaceKey, capture } = result.workspaceLineage
     console.error(
       `parent: ${parentWorkspaceKey} (${capture.confidence} from ${getLineageSourceLabel(capture.source)})`

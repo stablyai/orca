@@ -52,7 +52,7 @@ export function hasFolderParentRecords(
   const byChild = state.workspaceLineageByChildKey
   if (byChild) {
     for (const key in byChild) {
-      if (Object.hasOwn(byChild, key) && byChild[key].parentWorkspaceKey?.startsWith('folder:')) {
+      if (Object.hasOwn(byChild, key) && byChild[key].parentWorkspaceKey.startsWith('folder:')) {
         return true
       }
     }

@@ -59,14 +59,6 @@ describe('hasWorktreeParentLink', () => {
         origin: 'orchestration',
         capture: { source: 'manual-action', confidence: 'explicit' },
         createdAt: 100
-      },
-      'worktree:acme-widgets::/work/birch-top-level': {
-        childWorkspaceKey: 'worktree:acme-widgets::/work/birch-top-level',
-        origin: 'orchestration',
-        capture: { source: 'orchestration-context', confidence: 'explicit' },
-        taskId: 'task-1',
-        orchestrationRunId: 'run-1',
-        createdAt: 100
       }
     }
 
@@ -75,9 +67,6 @@ describe('hasWorktreeParentLink', () => {
     expect(hasWorktreeParentLink(released, {}, {}, {}, matchAgentOwner)).toBe(false)
     expect(hasWorktreeParentLink(unlistedAgent, {}, {}, {}, matchAgentOwner)).toBe(false)
     expect(hasWorktreeParentLink(topLevelAgent, {}, {}, {}, matchAgentOwner)).toBe(false)
-    expect(
-      hasWorktreeParentLink(topLevelAgent, {}, workspaceLineageByChildKey, {}, matchAgentOwner)
-    ).toBe(false)
     expect(
       hasWorktreeParentLink(lineageChild, {}, workspaceLineageByChildKey, {}, matchAgentOwner)
     ).toBe(true)

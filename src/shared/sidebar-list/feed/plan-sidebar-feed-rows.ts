@@ -39,7 +39,6 @@ import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
-import { withoutBotListedAncestors } from '../../bots/bot-homes'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
 import { prGroupOfReviewFact } from '../feed-facts/workspace-review-facts'
 import { resolveFeedFolderScope } from '../project-window-folder-scope'
@@ -171,9 +170,7 @@ export function planSidebarFeedRows(
       resolveWorktreeHostId
     ),
     ancestorByIdentity: ownershipFilter.filterAncestors(
-      isTabScope
-        ? scopedAncestorByIdentity
-        : withoutBotListedAncestors(scopedAncestorByIdentity, extras.botListedWorktreeIdentities),
+      scopedAncestorByIdentity,
       resolveWorktreeHostId
     ),
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),

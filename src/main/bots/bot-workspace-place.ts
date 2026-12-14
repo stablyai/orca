@@ -225,10 +225,7 @@ export function botOwnerOf(
     const wsEdge = store.getWorkspaceLineage
       ? store.getWorkspaceLineage(workspaceKey)
       : store.getAllWorkspaceLineage?.()[workspaceKey]
-    if (
-      wsEdge?.parentWorkspaceKey &&
-      (!wsEdge.childInstanceId || wsEdge.childInstanceId === childInstanceId)
-    ) {
+    if (wsEdge && (!wsEdge.childInstanceId || wsEdge.childInstanceId === childInstanceId)) {
       const parentScope = parseWorkspaceKey(wsEdge.parentWorkspaceKey)
       if (
         parentScope?.type === 'folder' &&

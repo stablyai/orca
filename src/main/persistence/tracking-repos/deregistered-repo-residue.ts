@@ -100,10 +100,7 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       continue
     }
     addOwnerKey(childKey)
-    const parentKey = state.workspaceLineageByChildKey[childKey].parentWorkspaceKey
-    if (parentKey) {
-      addOwnerKey(parentKey)
-    }
+    addOwnerKey(state.workspaceLineageByChildKey[childKey].parentWorkspaceKey)
   }
   // Never the cross-store parent: its repo id belongs to another store.
   if (state.crossStoreLineageByChildKey) {

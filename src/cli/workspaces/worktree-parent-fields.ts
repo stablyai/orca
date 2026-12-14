@@ -71,24 +71,17 @@ export async function resolveCreateParentFields(
     const callerAgentSessionId = readInjectedAgentSessionId()
     const inferParent =
       !explicitParent.parentWorktree && !explicitParent.parentWorkspace && !noParent
+    const caller = {
+      envParentWorkspace: inferParent ? inferredParent : getEnvParentWorkspace(),
+      callerTerminalHandle: args.callerTerminalHandle,
+      ...(callerAgentSessionId ? { callerAgentSessionId } : {})
+    }
     return {
       ...targetParent,
       ...(inferParent
-        ? await inferCallerCrossStoreParent(
-            client,
-            {
-              envParentWorkspace: inferredParent,
-              callerTerminalHandle: args.callerTerminalHandle,
-              ...(callerAgentSessionId ? { callerAgentSessionId } : {})
-            },
-            args.cwd
-          )
+        ? await inferCallerCrossStoreParent(client, caller, args.cwd)
         : noParent
-          ? await resolveRemoteNoParentBotOwner(client, {
-              envParentWorkspace: getEnvParentWorkspace(),
-              callerTerminalHandle: args.callerTerminalHandle,
-              ...(callerAgentSessionId ? { callerAgentSessionId } : {})
-            })
+          ? await resolveRemoteNoParentBotOwner(client, caller)
           : {})
     }
   }
@@ -102,16 +95,18 @@ export async function resolveCreateParentFields(
   }
 }
 
+type RemoteCallerContext = {
+  envParentWorkspace?: string
+  callerTerminalHandle?: string
+  callerAgentSessionId?: string
+}
+
 /** No parent flag against a server: this machine's Orca resolves the caller's env, terminal and cwd
  * context exactly as its same-machine create would. Short of a valid parent it creates unnested with
  * one note, and noParent keeps the server's own create-time inference from nesting it anyway. */
 async function inferCallerCrossStoreParent(
   client: RuntimeClient,
-  context: {
-    envParentWorkspace: string | undefined
-    callerTerminalHandle: string | undefined
-    callerAgentSessionId?: string
-  },
+  context: RemoteCallerContext,
   cwd: string
 ): Promise<Record<string, unknown>> {
   // Optional nesting must not hold up the server create behind a stalled Orca on this machine.
@@ -186,40 +181,26 @@ async function inferCallerCrossStoreParent(
 /** Remote `--no-parent`: carry durable `botOwner` with `placement: 'top-level'` when an agent runs it. */
 async function resolveRemoteNoParentBotOwner(
   client: RuntimeClient,
-  context: {
-    envParentWorkspace: string | undefined
-    callerTerminalHandle: string | undefined
-    callerAgentSessionId?: string
-  }
+  ctx: RemoteCallerContext
 ): Promise<Record<string, unknown>> {
-  if (
-    !context.envParentWorkspace &&
-    !context.callerTerminalHandle &&
-    !context.callerAgentSessionId
-  ) {
+  if (!ctx.envParentWorkspace && !ctx.callerTerminalHandle && !ctx.callerAgentSessionId) {
     return {}
   }
-  const local = new RuntimeClient(
-    client.userDataPath,
-    CALLER_PARENT_INFERENCE_BUDGET_MS,
-    null,
-    null
-  )
-  try {
-    const resolved = (
-      await local.call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
-        'worktree.resolveCallerParent',
-        context,
-        { timeoutMs: CALLER_PARENT_INFERENCE_BUDGET_MS }
-      )
-    ).result
-    if ('reason' in resolved || !resolved.botOwner) {
-      return {}
-    }
-    return { botOwner: { ...resolved.botOwner, placement: 'top-level' as const } }
-  } catch {
-    return {}
-  }
+  const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
+  const local = new RuntimeClient(client.userDataPath, ms, null, null)
+  const r = await local
+    .call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
+      'worktree.resolveCallerParent',
+      ctx,
+      { timeoutMs: ms }
+    )
+    .then(
+      (res) => res.result,
+      () => null
+    )
+  return r && !('reason' in r) && r.botOwner
+    ? { botOwner: { ...r.botOwner, placement: 'top-level' as const } }
+    : {}
 }
 
 /** `worktree set`'s parent; one in another environment is sent as a verified cross-store ref. */

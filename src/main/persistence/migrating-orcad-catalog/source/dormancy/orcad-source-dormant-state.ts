@@ -137,9 +137,10 @@ export function collectOrcadMigrationSourceDormantState(
   )
   const workspaceLineage = uniqueDestinationRows(
     Object.entries(state.workspaceLineageByChildKey).flatMap(([sourceKey, lineage]) => {
-      const inScope = (value: string | undefined): boolean =>
-        value !== undefined && orcadMigrationOwnerMatchesScope(value, scope)
-      if (![sourceKey, lineage.childWorkspaceKey, lineage.parentWorkspaceKey].some(inScope)) {
+      const touches = [sourceKey, lineage.childWorkspaceKey, lineage.parentWorkspaceKey].some(
+        (value) => orcadMigrationOwnerMatchesScope(value, scope)
+      )
+      if (!touches) {
         return []
       }
       const childWorkspaceKey = unqualifyOrcadMigrationOwnerKey(sourceKey)
@@ -148,8 +149,8 @@ export function collectOrcadMigrationSourceDormantState(
         return []
       }
       if (
-        !inScope(lineage.childWorkspaceKey) ||
-        (lineage.parentWorkspaceKey && !inScope(lineage.parentWorkspaceKey))
+        !orcadMigrationOwnerMatchesScope(lineage.childWorkspaceKey, scope) ||
+        !orcadMigrationOwnerMatchesScope(lineage.parentWorkspaceKey, scope)
       ) {
         return []
       }

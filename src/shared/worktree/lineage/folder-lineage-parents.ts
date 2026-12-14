@@ -1,6 +1,6 @@
 import { folderWorkspaceKey, parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { lineageStoreKeyOfRow, OWN_LINEAGE_STORE_KEY } from './cross-store-lineage-resolution'
-import type { WorkspaceLineage, WorkspaceLineageEdge } from '../lineage-types'
+import type { WorkspaceLineageEdge } from '../lineage-types'
 import type { Worktree } from '../types'
 
 /** What folder resolution reads off a row; folder rows carry their `folder:<id>` key as id. */
@@ -17,14 +17,11 @@ export type FolderLineageRecordOf<Row extends FolderLineageRow = Worktree> = (
 /** What a host reports for a row: its folder workspace parent, unless the record names an earlier
  * workspace at the same path. Other workspace records repeat the worktree lineage and stay off. */
 export function folderLineageEdgeOf(
-  record:
-    | Pick<WorkspaceLineage, 'parentWorkspaceKey' | 'parentInstanceId' | 'childInstanceId'>
-    | null
-    | undefined,
+  record: WorkspaceLineageEdge | null | undefined,
   instanceId: string | undefined
 ): WorkspaceLineageEdge | null {
   if (
-    !record?.parentWorkspaceKey?.startsWith('folder:') ||
+    !record?.parentWorkspaceKey.startsWith('folder:') ||
     (record.childInstanceId && record.childInstanceId !== instanceId)
   ) {
     return null
@@ -130,22 +127,15 @@ export function readInlineFolderLineage(
  * folder parents across twin rows), else a bucket record matching this row's instance, else a
  * bucket record that names no instance. */
 export function pickFolderLineageRecord(
-  bucket: Parameters<typeof folderLineageEdgeOf>[0],
+  bucket: WorkspaceLineageEdge | null | undefined,
   row: InlineFolderLineageRow
 ): WorkspaceLineageEdge | null | undefined {
   const inline = readInlineFolderLineage(row)
   if (inline) {
     return inline
   }
-  const bucketEdge: WorkspaceLineageEdge | undefined = bucket?.parentWorkspaceKey
-    ? {
-        parentWorkspaceKey: bucket.parentWorkspaceKey,
-        parentInstanceId: bucket.parentInstanceId ?? null,
-        childInstanceId: bucket.childInstanceId ?? null
-      }
-    : undefined
-  if (bucketEdge?.childInstanceId && bucketEdge.childInstanceId === row.instanceId) {
-    return bucketEdge
+  if (bucket?.childInstanceId && bucket.childInstanceId === row.instanceId) {
+    return bucket
   }
-  return inline !== undefined ? inline : bucketEdge
+  return inline !== undefined ? inline : bucket
 }

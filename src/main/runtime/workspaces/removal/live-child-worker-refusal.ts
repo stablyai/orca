@@ -107,7 +107,7 @@ export function assertNoLiveChildWorkerForRuntime(
     }
     foldedTargetChildren = new Map()
     for (const [key, row] of Object.entries(store.getAllWorkspaceLineage?.() ?? {})) {
-      if (!row.parentWorkspaceKey || !byKey.has(normKey(row.parentWorkspaceKey))) {
+      if (!byKey.has(normKey(row.parentWorkspaceKey))) {
         continue
       }
       const parsed = parseWorkspaceKey(key)
@@ -136,7 +136,7 @@ export function assertNoLiveChildWorkerForRuntime(
   }
   const lineageOf = (id: string): LineageEdge | undefined => {
     const direct = store.getWorkspaceLineage?.(workspaceKeyOfRow(id))
-    if (direct?.parentWorkspaceKey) {
+    if (direct) {
       return {
         childId: id,
         parentWorkspaceKey: direct.parentWorkspaceKey,

@@ -53,7 +53,7 @@ export function folderParentDefeatsInferredParent(
 ): boolean {
   // Saved worktree rows load unvalidated; a malformed one must not fail the whole load.
   if (
-    !row?.parentWorkspaceKey ||
+    !row ||
     parseWorkspaceKey(row.parentWorkspaceKey)?.type !== 'folder' ||
     legacy?.capture?.confidence !== 'inferred'
   ) {

@@ -9,7 +9,7 @@ import {
   collectAgentWorkspaceSet
 } from '../runtime/workspaces/process-listing/agent-workspace-set'
 import { recordCreatedWorktreeLineage } from '../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
-import { normalizeWorkspaceLineageByChildKey } from '../persistence/applying-settings/ui-interaction-merge'
+import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
 import { readHostBotWorkspacePlace } from './bot-workspace-place'
 import {
   worktreeWorkspaceKey,
@@ -186,8 +186,7 @@ describe('explicit top-level placement from an agent home', () => {
     expect(topWorkerRes).toEqual({
       kind: 'none',
       warnings: [],
-      ...dispatch,
-      createdByTerminalHandle: 'orca_session_id:sess-nova-home',
+      orchestrationProvenance: dispatch,
       botOwner: {
         installationId: INST_ALPHA,
         botId: AGENT_NOVA_ID,
@@ -225,9 +224,15 @@ describe('explicit top-level placement from an agent home', () => {
     // Sidebar lists explicit top-level creates under Projects, while ps attribution & sharing still see Nova.
     const topId = 'repo-demo::/work/wt-home-no-parent'
     const childId = 'repo-demo::/work/wt-home-child'
-    metas[topId] = makeMeta(topId, { botOwner: cliNoParentRes.botOwner })
+    metas[topId] = makeMeta(topId, {
+      botOwner: cliNoParentRes.botOwner,
+      orchestrationProvenance: topWorkerRes.orchestrationProvenance
+    })
     metas[childId] = makeMeta(childId, { botOwner: childWorkerRes.botOwner })
-    const topRow = makeWorktreeRow(topId, { botOwner: cliNoParentRes.botOwner })
+    const topRow = makeWorktreeRow(topId, {
+      botOwner: cliNoParentRes.botOwner,
+      orchestrationProvenance: topWorkerRes.orchestrationProvenance
+    })
     const childRow = makeWorktreeRow(childId, { botOwner: childWorkerRes.botOwner })
     const childrenByParent = new Map<string, readonly Worktree[]>([
       [getFolderWorkspaceHostIdentity(folder), [childRow]]
@@ -290,16 +295,71 @@ describe('explicit top-level placement from an agent home', () => {
     expect(readHostBotWorkspacePlace(store, topId)).toBeNull()
     expect(readHostBotWorkspacePlace(store, childId)).toBe('below-home')
 
-    // Parentless workspaceLineage preserves taskId/orchestrationRunId across reloads and agent worker collection.
+    // No parentless lineage row is ever stored or sent on the wire to older clients;
+    // task provenance lives on the row, is surfaced by worktree show, and is read by worker collection.
     const recordedTop = recordCreatedWorktreeLineage(store, topRow, topWorkerRes)
     expect(recordedTop.lineage).toBeNull()
-    expect(recordedTop.workspaceLineage).toMatchObject(dispatch)
-    expect(recordedTop.workspaceLineage?.parentWorkspaceKey).toBeUndefined()
+    expect(recordedTop.workspaceLineage).toBeNull()
+    const recordedChild = recordCreatedWorktreeLineage(store, childRow, childWorkerRes)
+    expect(recordedChild.workspaceLineage?.parentWorkspaceKey).toBe(`folder:${HOME_NOVA}`)
+
+    const wireLineage = await controller.listWorkspaceLineage()
     const topKey = worktreeWorkspaceKey(topId)
-    expect(normalizeWorkspaceLineageByChildKey(workspaceLineage)[topKey]).toMatchObject(dispatch)
+    expect(wireLineage[topKey]).toBeUndefined()
+    for (const record of Object.values(wireLineage)) {
+      expect(typeof record.parentWorkspaceKey).toBe('string')
+      expect(record.parentWorkspaceKey.length).toBeGreaterThan(0)
+    }
+
+    const shownTop = await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
+      stub({ store, resolveWorkspaceSelector: async () => topRow }),
+      `id:${topId}`
+    )
+    expect(shownTop.workspaceLineage).toMatchObject(dispatch)
+    expect(shownTop.workspaceLineage?.parentWorkspaceKey).toBeUndefined()
+
+    // Task provenance survives Move to Project (botOwner cleared).
+    const releasedTopRow = { ...topRow, botOwner: undefined }
+    const shownReleased =
+      await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
+        stub({ store, resolveWorkspaceSelector: async () => releasedTopRow }),
+        `id:${topId}`
+      )
+    expect(shownReleased.workspaceLineage).toMatchObject(dispatch)
+
     expect(
       collectAgentWorkerWorkspaces(store, [topRow], [AGENT_NOVA_ID]).get(AGENT_NOVA_ID)
     ).toEqual([{ key: topKey, taskId: dispatch.taskId }])
+
+    // Normal (non-agent) coordinator using new-top-level also records orchestrationProvenance without a parentless lineage row.
+    const humanController = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({
+        kind: 'worktree',
+        worktree: makeWorktreeRow('repo-demo::/work/wt-human')
+      }),
+      showTerminal: async () => ({ worktreeId: 'repo-demo::/work/wt-human' }),
+      getSessionWorkspaceKey: async () => 'repo-demo::/work/wt-human'
+    })
+    const humanTopRes = await humanController.resolveCreate({
+      noParent: true,
+      callerTerminalHandle: 'term-human',
+      orchestrationContext: { taskId: 'task-human', orchestrationRunId: 'run-human' }
+    })
+    expect(humanTopRes).toEqual({
+      kind: 'none',
+      warnings: [],
+      orchestrationProvenance: { taskId: 'task-human', orchestrationRunId: 'run-human' }
+    })
+    expect(humanTopRes.botOwner).toBeUndefined()
+    expect(
+      recordCreatedWorktreeLineage(
+        store,
+        makeWorktreeRow('repo-demo::/work/wt-human-top'),
+        humanTopRes
+      ).workspaceLineage
+    ).toBeNull()
 
     // Children created under an explicit top-level workspace inherit top-level placement so they stay nested under it.
     const childFromTopController = new BotWorktreeLineageController({
@@ -326,9 +386,10 @@ describe('explicit top-level placement from an agent home', () => {
       }
     })
 
-    // Profile reload preserves folder botOwner.placement across restarts.
+    // Profile reload preserves folder botOwner.placement and orchestrationProvenance across restarts.
     const topLevelFolder: FolderWorkspace = {
       ...makeFolder('folder-top-level'),
+      orchestrationProvenance: dispatch,
       botOwner: {
         installationId: INST_ALPHA,
         botId: AGENT_NOVA_ID,
@@ -341,5 +402,6 @@ describe('explicit top-level placement from an agent home', () => {
       [stub({ id: 'pg-demo', name: 'Demo', parentPath: '/folders', connectionId: null })]
     )
     expect(reloaded[0]?.botOwner).toEqual(topLevelFolder.botOwner)
+    expect(reloaded[0]?.orchestrationProvenance).toEqual(dispatch)
   })
 })

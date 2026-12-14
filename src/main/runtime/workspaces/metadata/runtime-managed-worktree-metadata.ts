@@ -312,7 +312,7 @@ function currentParentWorkspaceKey(store: RuntimeStore, worktreeId: string): str
     return crossStore.parent.workspaceKey
   }
   const folder = store.getWorkspaceLineage?.(childKey)
-  if (folder?.parentWorkspaceKey) {
+  if (folder) {
     return folder.parentWorkspaceKey
   }
   const parent = store.getWorktreeLineage?.(worktreeId)?.parentWorktreeId
