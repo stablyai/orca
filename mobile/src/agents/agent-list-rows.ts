@@ -88,11 +88,19 @@ export type HostAgents = {
   seenAt?: number
 }
 
+/** The host's agents as this connection reads them now; anything else is what the agents last were. */
+export function liveHostAgents(
+  info: HostWorktreeInfo | undefined,
+  state: ConnectionState | undefined
+): readonly HomeAgentEntry[] | undefined {
+  return state === 'connected' && !info?.catalogUnavailable ? info?.agents : undefined
+}
+
 export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const info = input.worktreeInfo[hostId]
-  const connected = input.hostStates[hostId] === 'connected'
-  // Only this connection's own read may show states; anything else is what the agents last were.
-  const liveAgents = connected && !info?.catalogUnavailable ? info?.agents : undefined
+  const state = input.hostStates[hostId]
+  const connected = state === 'connected'
+  const liveAgents = liveHostAgents(info, state)
   const live = liveAgents !== undefined
   // A WSL host's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>

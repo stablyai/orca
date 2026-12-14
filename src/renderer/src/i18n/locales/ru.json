@@ -392,7 +392,6 @@
       "showHostWindow": "{{host}} (показать окно)",
       "moveHostBackToMain": "{{host}} (вернуть в главное)",
       "floatingTerminal": "Плавающий терминал",
-      "destinationsFailed": "Не удалось загрузить действия окна.",
       "busy": "Рабочее пространство уже перемещается между окнами.",
       "archived": "Архивные рабочие пространства нельзя открыть в новом окне.",
       "notFound": "Рабочее пространство больше недоступно.",
@@ -6899,6 +6898,9 @@
             "retry": "Повторить",
             "retrying": "Повторная попытка…",
             "retryUnavailable": "Пока не удалось восстановить соединение. Повторите попытку чуть позже.",
+            "ownerUnaskedDaemon": "Этот терминал, возможно, всё ещё выполняется старой службой терминала, поэтому Orca не запустила вторую копию. Завершите работу Orca и откройте её снова, чтобы попробовать переподключиться.",
+            "retryStillHeld": "Терминал всё ещё удерживается. Завершите работу Orca и откройте её снова.",
+            "retryRunningElsewhere": "Этот сеанс агента уже запущен в другой вкладке.",
             "openNewTerminal": "Открыть новый терминал",
             "a7e2fd2699": "создайте задачу об ошибке",
             "5c8ce20be6": "Если проблема повторяется,",
@@ -7249,9 +7251,9 @@
           "BrowserTab": {
             "6e0bc8f3a8": "Открыть в браузере",
             "1611a1324b": "Закрыть",
-            "5d6e89891f": "Дублировать вкладку",
-            "911542656f": "Закрепить вкладку",
-            "c5aaee8c39": "Открепить вкладку"
+            "5d6e89891f": "Дублировать",
+            "911542656f": "Закрепить",
+            "c5aaee8c39": "Открепить"
           },
           "EditorFileTab": {
             "3da7445c84": "Переименовать файл {{value0}}"
@@ -7612,6 +7614,8 @@
             "a95969101f_other": "{{value0}} кредита",
             "codexSignInSuccess": "Вход в Codex выполнен",
             "codexSignInError": "Не удалось войти в Codex. Повторите попытку.",
+            "codexSignInSuccessOnRuntime": "Вход в Codex выполнен ({{runtime}})",
+            "codexSignInFailedOnRuntime": "Не удалось войти в Codex ({{runtime}}).",
             "cursorUsageMenu": "Использование Cursor",
             "hiddenUsageProviders": "Также: {{value0}}",
             "zcodeUsageMenu": "Использование ZCode",
@@ -7972,8 +7976,7 @@
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
             "apiKeyEstimate": "API-ключ · прибл.",
-            "apiSpendToday": "сегодня {{value}}",
-            "showingMachine": "Показано использование с {{machine}}"
+            "apiSpendToday": "сегодня {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Обновление {{value0}}/{{value1}}",
@@ -8204,10 +8207,16 @@
           "UsageOptionsMenu": {
             "title": "Параметры использования",
             "machine": "Компьютер",
-            "currentWorkspace": "Текущее рабочее пространство",
             "unreachable": "Не удаётся связаться",
             "show": "Показать",
             "view": "Вид"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Активный",
+            "filterPlaceholder": "Фильтровать компьютеры…",
+            "localActive": "Локальный · Активный",
+            "localBadge": "Локальный",
+            "noMachines": "Нет подходящих компьютеров"
           }
         }
       },
@@ -14706,6 +14715,26 @@
               "6efd8b2174": "Версия PowerShell",
               "94792c10ac": "Оболочка по умолчанию"
             }
+          },
+          "history": {
+            "scopeTitle": "Сохранять историю оболочки отдельно для каждого рабочего пространства",
+            "scopeDescription": "Отключите, чтобы использовать обычную историю оболочки. Изменения применяются к новым сеансам Bash, zsh и fish в macOS, Linux и WSL.",
+            "search": {
+              "shell": "оболочка",
+              "history": "история",
+              "workspace": "рабочее пространство",
+              "worktree": "рабочее дерево",
+              "reverseSearch": "обратный поиск",
+              "autosuggestions": "автоподсказки",
+              "shared": "общая",
+              "isolated": "изолированная",
+              "arrowUp": "стрелка вверх",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {
@@ -16044,6 +16073,7 @@
           "keyDescription": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится локально и шифруется, если это поддерживает операционная система. Orca отправляет ключ только на api.deepseek.com для проверки баланса.",
           "keyHelp": "Ключ используется только для чтения баланса в долларах США или китайских юанях через GET api.deepseek.com/user/balance.",
           "keyOnHostDescription": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится на сервере {{host}} и отправляется оттуда только на api.deepseek.com для проверки баланса.",
+          "keyOnHostDescriptionNoName": "Вставьте API-ключ с platform.deepseek.com. Ключ хранится на удалённом сервере и отправляется оттуда только на api.deepseek.com для проверки баланса.",
           "keyPlaceholder": "Вставьте API-ключ DeepSeek (sk-...)",
           "keySaveFailed": "Не удалось обновить API-ключ DeepSeek.",
           "keySaved": "API-ключ DeepSeek сохранён.",
@@ -16440,6 +16470,11 @@
           "checking": "Проверка {{host}}…",
           "sealedElsewhereForgettable": "Сохранено другим приложением Orca на {{host}}, и это приложение не может прочитать данные. Измените их в том приложении или удалите здесь.",
           "unreadableKey": "Orca на {{host}} не может прочитать сохранённый ключ. Замените или удалите его.",
+          "checkingNoName": "Проверка удалённого сервера…",
+          "outdatedNoName": "Обновите Orca на удалённом сервере, чтобы сохранять ключ там.",
+          "unreachableNoName": "Не удалось подключиться к удалённому серверу, поэтому неизвестно, сохранён ли там ключ.",
+          "sealedElsewhereForgettableNoName": "Сохранено другим приложением Orca на удалённом сервере, и это приложение не может прочитать данные. Измените их в том приложении или удалите здесь.",
+          "unreadableKeyNoName": "Orca на удалённом сервере не может прочитать сохранённый ключ. Замените или удалите его.",
           "miniMaxApiKeyDescription": "Вставьте API-ключ из консоли MiniMax → API keys. Хранится на {{host}} и отправляется оттуда на выбранный адрес API MiniMax для обновления расхода. API-ключ имеет приоритет над cookie."
         },
         "useUsageHostSettings": {
@@ -23815,6 +23850,7 @@
         "claudeBackgroundSessionOwned": "Claude уже ведёт этот разговор в фоновой сессии. Чтобы продолжить здесь, найдите сессию командой `claude agents` и остановите её. Текущая работа прервётся.",
         "codexSystemHomeMissing": "При запуске чата папка Codex для варианта «Системная по умолчанию» отсутствовала. На компьютере, где работает чат, откройте терминал с тем же значением HOME и выполните `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`, используя ту же поддерживаемую версию Codex. Когда Codex создаст ~/.codex, остановите команду и попробуйте снова открыть чат.",
         "sessionBackendChanged": "Вход в Antigravity изменился. Чат продолжится в новом разговоре, в который перенесены прежние сообщения.",
+        "sessionReplacedForMcpServers": "Настройки MCP-серверов в сохранённом разговоре могли устареть, поэтому чат продолжается в новом разговоре с предыдущими сообщениями.",
         "sessionRestoredWithHistory": "Агент {{agent}} не смог снова открыть прежнюю сессию. Чат продолжится в новом разговоре с прежними сообщениями.",
         "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
         "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
@@ -26121,8 +26157,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Закрыть остальные",
-          "muteTab": "Выключить звук вкладки",
-          "unmuteTab": "Включить звук вкладки"
+          "muteTab": "Выключить звук",
+          "unmuteTab": "Включить звук",
+          "moveToSplit": "Переместить в разделённую панель"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Закрыть остальные"
@@ -28261,19 +28298,12 @@
       "prCountSummary": "PR: {{open}} из {{total}}",
       "prPopoverTitle": "Пул-реквесты",
       "refreshPrs": "Обновить пул-реквесты",
-      "createPrShort": "Создать PR",
       "noPr": "Нет PR",
       "prRefreshFailed": "Не удалось обновить состояние пул-реквеста.",
-      "committed": "В {{name}} создан коммит {{hash}}",
-      "pushed": "{{name}} отправлен в {{remote}} ({{branch}})",
       "batchCommitted": "Созданы коммиты: {{summary}}",
       "batchPushed": "Изменения отправлены: {{repos}}",
-      "batchCommitStaged": "Закоммитить изменения в индексе ({{count}})",
-      "batchStageAllAndCommit": "Добавить всё в индекс и закоммитить ({{count}})",
-      "commitStaged": "Закоммитить изменения в индексе",
       "commit": "Коммит",
       "batchCommit": "Коммит ({{count}})",
-      "stageAllAndCommit": "Добавить всё в индекс и закоммитить",
       "commitPlaceholder": "Сообщение коммита",
       "batchPushPr": "Push и PR ({{count}})",
       "includedSummary": "Включено репозиториев: {{included}} из {{total}}",
@@ -28866,7 +28896,6 @@
       "loginNow": "Текущий вход agy",
       "signedInUnread": "В agy выполнен вход",
       "unreadDetail": "Покажите учётную запись, чтобы узнать, какая это. macOS может попросить разрешить доступ к связке ключей.",
-      "unifiedLoginDetail": "Чтобы сменить учётную запись, выполните agy login в терминале.",
       "showAccount": "Показать учётную запись",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · доступна v{{latest}}",
@@ -29056,6 +29085,7 @@
     "remoteCodexAddFailed": "Не удалось добавить учётную запись Codex на {{value0}}.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Вернуть WSL этого сервера к системной учётной записи по умолчанию отсюда пока нельзя.",
+      "claudeSwitchesHostOnly": "Переключает только хост. WSL сохраняет текущую учётную запись Claude.",
       "claudeWslLanesNotReset": "Учётные записи Claude в WSL пока нельзя сбросить отсюда.",
       "codexSystemDefaultIncludingWsl": "Использовать текущий вход в Codex на {{value0}}, включая WSL.",
       "systemDefaultIncludingWsl": "{{value0}} · включая WSL"
@@ -30845,7 +30875,17 @@
       "autoMovedNoticeDetail": "Теперь они открываются с хоста. На боковой панели они перечислены в разделе «Перенесены на хосты WSL».",
       "autoMovedNoticeOk": "ОК",
       "autoStoppedNotice": "Orca прекратила автоматически переносить ваши проекты {{distro}}.",
-      "autoStoppedNoticeDetail": "Проверьте хост {{distro}} в настройках, затем выберите «Проверить снова»."
+      "autoStoppedNoticeDetail": "Проверьте хост {{distro}} в настройках, затем выберите «Проверить снова».",
+      "autoLeftBehindNotice": "Некоторые проекты {{distro}} остались на этом компьютере.",
+      "autoMovedNoticeSkipped_one": "{{count}} проект остался на этом компьютере, так как его папка уже добавлена как проект на хосте WSL. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkipped_few": "{{count}} проекта остались на этом компьютере, так как их папки уже добавлены как проекты на хосте WSL. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkipped_many": "{{count}} проектов остались на этом компьютере, так как их папки уже добавлены как проекты на хосте WSL. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkipped_other": "{{count}} проекта остались на этом компьютере, так как их папки уже добавлены как проекты на хосте WSL. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkippedNamed_one": "{{count}} проект остался на этом компьютере, так как его папка уже добавлена как проект на хосте WSL: {{names}}. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkippedNamed_few": "{{count}} проекта остались на этом компьютере, так как их папки уже добавлены как проекты на хосте WSL: {{names}}. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkippedNamed_many": "{{count}} проектов остались на этом компьютере, так как их папки уже добавлены как проекты на хосте WSL: {{names}}. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkippedNamed_other": "{{count}} проекта остались на этом компьютере, так как их папки уже добавлены как проекты на хосте WSL: {{names}}. Удалите ненужную копию. Чтобы вместо этого сохранить копию с этого компьютера, сначала удалите проект на хосте {{distro}}, затем выберите «Перенести проекты» для этого хоста в Настройках.",
+      "autoMovedNoticeSkippedNamesMore": "{{names}} и ещё {{others}}"
     },
     "bridgePrompt": {
       "label": "Перенести проекты на сервер {{distro}}",
@@ -35923,7 +35963,34 @@
     "modelSectionRequires": "Требуется {{product}} {{version}} или новее",
     "modelSectionSwitchTarget": "Переключиться на {{target}}",
     "modelSectionChannelLag": "Требуется {{product}} {{version}} или новее (в канале — v{{latest}})",
-    "retry": "Повторить"
+    "retry": "Повторить",
+    "allUpToDate": "Все CLI обновлены",
+    "dismiss": "Скрыть",
+    "dismissShortcut": "Скрыть (Esc)",
+    "hideCommand": "Скрыть команду",
+    "hideInstructions": "Скрыть инструкцию",
+    "machinesCount": "{{count}} компьютеров",
+    "machinesCount_one": "{{count}} компьютер",
+    "machinesCount_few": "{{count}} компьютера",
+    "machinesCount_many": "{{count}} компьютеров",
+    "machinesCount_other": "{{count}} компьютера",
+    "popoverTitle": "Обновления CLI",
+    "retryFailedCount": "Повторить неудачные ({{count}})",
+    "retryFailedCount_one": "Повторить неудачное ({{count}})",
+    "retryFailedCount_few": "Повторить неудачные ({{count}})",
+    "retryFailedCount_many": "Повторить неудачные ({{count}})",
+    "retryFailedCount_other": "Повторить неудачные ({{count}})",
+    "runInTerminal": "Запустить в терминале",
+    "runInTerminalWithVersion": "Запустить в терминале ({{versions}})",
+    "showCommand": "Показать команду",
+    "showErrorDetails": "Показать подробности ошибки",
+    "showInstructions": "Показать инструкцию",
+    "updateAllCount": "Обновить все ({{count}})",
+    "updateAllCount_one": "Обновить все ({{count}})",
+    "updateAllCount_few": "Обновить все ({{count}})",
+    "updateAllCount_many": "Обновить все ({{count}})",
+    "updateAllCount_other": "Обновить все ({{count}})",
+    "updateFailedFallback": "Не удалось обновить."
   },
   "backgroundWorkerPaused": {
     "title": "Часть фоновой работы приостановлена после повторяющихся сбоев",
@@ -36412,7 +36479,8 @@
       "computerNeedsUpdate": "На компьютере с этим хостом WSL нужно обновить Orca, чтобы открывать его отсюда.",
       "computerNotConnected": "Компьютер, на котором работает этот хост WSL, не подключён. Переподключитесь к нему и попробуйте снова.",
       "updateFromHostComputer": "Обновите этот хост WSL из Orca на компьютере, где он работает.",
-      "machineCantReach": "{{machine}} сейчас не может связаться с этим хостом WSL. Если он остановлен, запустите его в Orca на {{machine}}, затем попробуйте снова."
+      "machineCantReach": "{{machine}} сейчас не может связаться с этим хостом WSL. Если он остановлен, запустите его в Orca на {{machine}}, затем попробуйте снова.",
+      "stillStarting": "Хост WSL на {{machine}} ещё запускается. Повторите попытку через минуту."
     }
   },
   "installedBundleReplaced": {

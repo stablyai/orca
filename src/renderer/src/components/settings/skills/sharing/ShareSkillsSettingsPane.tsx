@@ -158,7 +158,7 @@ export function ShareSkillsSettingsPane({
 
         {!signedIn ? (
           <section data-settings-row="" className="flex flex-wrap items-center gap-4 py-3">
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 grow basis-48 space-y-1">
               <h3 className="text-sm font-medium">
                 {t('auto.components.settings.shareSkills.signInTitle', 'Sign in to share skills')}
               </h3>

@@ -55,6 +55,85 @@ const installationIdPlatforms =
   process.platform === 'win32' ? (['win32'] as const) : (['darwin', 'win32'] as const)
 
 describe('antigravity per-chat session store', () => {
+  it('copies only the login slot agy reads on a file-store host, with its flag, and never leaves the other slot behind', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-unified-slot-')
+    await mkdir(canonical, { recursive: true })
+    const prepare = () =>
+      prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId: 'chat-unified',
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+        clearOverrideAuthState: false
+      })
+    const slotFiles = async () =>
+      (await readdir(antigravitySessionSlotDir(dataDir, 'chat-unified')))
+        .filter((name) => name.startsWith('antigravity-oauth-token'))
+        .sort()
+    await writeFile(join(canonical, 'antigravity-oauth-token'), '{"account":"legacy"}')
+    await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '{"account":"unified"}')
+
+    // An orphaned unified login is never copied while agy's flag selects legacy.
+    const { slotDir } = await prepare()
+    expect(await slotFiles()).toEqual(['antigravity-oauth-token'])
+
+    // The legacy copy never starts a chat once the flag moved to a unified login agy is mid-write.
+    await writeFile(join(canonical, 'antigravity-oauth-token-unified-session'), '')
+    await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '{"account":')
+    await expect(prepare()).rejects.toThrow('switching accounts')
+    await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '{"account":"unified"}')
+    await prepare()
+    expect(await slotFiles()).toEqual([
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified-session'
+    ])
+    expect(await readFile(join(slotDir, 'antigravity-oauth-token-unified'), 'utf8')).toBe(
+      '{"account":"unified"}'
+    )
+
+    await rm(join(canonical, 'antigravity-oauth-token-unified-session'))
+    await prepare()
+    expect(await slotFiles()).toEqual(['antigravity-oauth-token'])
+
+    // An unchanged copy still clears a stale flag and the other slot's login.
+    await writeFile(join(slotDir, 'antigravity-oauth-token-unified'), '{"account":"stale"}')
+    await writeFile(join(slotDir, 'antigravity-oauth-token-unified-session'), '')
+    await prepare()
+    expect(await slotFiles()).toEqual(['antigravity-oauth-token'])
+    expect(await readFile(join(slotDir, 'antigravity-oauth-token'), 'utf8')).toBe(
+      '{"account":"legacy"}'
+    )
+
+    // An unreadable flag blocks launch rather than keeping the prior slot's login copy.
+    if (process.platform !== 'win32') {
+      const brokenFlag = join(canonical, 'antigravity-oauth-token-unified-session')
+      await symlink(brokenFlag, brokenFlag)
+      await expect(prepare()).rejects.toThrow('switching accounts')
+      await rm(brokenFlag)
+    }
+  })
+
+  it('strips a closed slot holding only a unified login down to its conversations', async () => {
+    const { root } = await makeRoot('orca-agy-unified-strip-')
+    const slot = join(root, 'slot')
+    await mkdir(join(slot, 'conversations'), { recursive: true })
+    const login = [
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified.1-a.tmp',
+      'antigravity-oauth-token-unified-session'
+    ]
+    for (const name of [...login, join('conversations', 'c.db')]) {
+      await writeFile(join(slot, name), '{}')
+    }
+
+    expect(await stripAntigravitySessionSlotDir(slot)).toBe(true)
+    expect(await readdir(slot)).toEqual(['conversations'])
+  })
+
   it('isolates slots, dereferences symlinked settings, preserves keyring mtime and slot MCP tokens, and deletes safely', async () => {
     const { root, dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-slot-')
     const slotA = resolveAntigravitySessionSlot(dataDir, 'chat-a', geminiDir)
