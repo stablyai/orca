@@ -35183,14 +35183,12 @@
       "storage": "Speicherart {{kind}}"
     },
     "action": {
-      "poolBudget": "Budget…",
       "suspendIdle": "Leerlaufende pausieren",
       "edit": "Bearbeiten…",
       "markBack": "Als zurück markieren",
       "markAway": "Als abwesend markieren",
       "undrain": "Leeren beenden",
       "drain": "Leeren…",
-      "budget": "Worker-Budget…",
       "open": "Öffnen",
       "move": "Verschieben…",
       "failed": "Der Koordinator hat abgelehnt: {{reason}}"
@@ -35300,14 +35298,11 @@
     },
     "budgetDialog": {
       "used": "Worker belegen jetzt {{ram}} und {{cpu}} CPUs.",
-      "title": "Worker-Budget auf {{name}}",
       "ram": "Worker-RAM (GiB)",
       "cpu": "Worker-CPUs",
       "max": "Worker gleichzeitig"
     },
     "poolBudgetDialog": {
-      "title": "Budget für Pool {{name}}",
-      "description": "Es gilt das Strengere von diesem und dem Namespace-Kontingent. Mindestens ein Limit ist nötig.",
       "cpu": "CPUs",
       "memory": "Speicher (GiB)",
       "pods": "Pods"

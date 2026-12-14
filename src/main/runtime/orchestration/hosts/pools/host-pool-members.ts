@@ -7,7 +7,12 @@ import {
   moveMember,
   type StoredPoolMember
 } from '../../db/hosts/host-pool-store'
-import { writeHostSettings } from '../../db/hosts/host-registry-store'
+import {
+  getStoredHost,
+  setHostMaxWorkers,
+  writeHostSettings
+} from '../../db/hosts/host-registry-store'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { HostPool } from '../../../../../shared/orchestration/hosts/host-pool-contract'
 import type { WorkWeight } from '../../../../../shared/orchestration/hosts/host-registry-contract'
 import {
@@ -48,6 +53,19 @@ export function poolForClass(pool: HostPool, sizeClass: WorkWeight | null | unde
 /** A light member takes light work only; a heavy one whatever the pool takes. */
 function memberAccepts(pool: HostPool, sizeClass: WorkWeight | null | undefined): WorkWeight[] {
   return sizeClass === 'light' ? ['light'] : pool.accepts
+}
+
+/** Every member's worker limit follows the pool's (an edit applies without remaking them); with
+ *  `from`, only members that still hold that limit. */
+export function syncPoolMemberLimits(db: OrchestrationDb, pool: HostPool, from?: number): void {
+  for (const member of listPoolMembers(db, pool.name)) {
+    if (
+      member.environmentId &&
+      (from === undefined || getStoredHost(db, member.environmentId)?.maxWorkers === from)
+    ) {
+      setHostMaxWorkers(db, member.environmentId, pool.memberMaxWorkers)
+    }
+  }
 }
 
 /** A new member joins the registry as the pool says: its labels plus pool=<name>, no trust. */

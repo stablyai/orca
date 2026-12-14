@@ -16,7 +16,7 @@ import type {
   PoolRemoveParams,
   PoolSetParams
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-host-pool-params'
-import { destroyMember } from './host-pool-members'
+import { destroyMember, syncPoolMemberLimits } from './host-pool-members'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { hostPoolRecipes, type HostPoolRecipePort } from './host-pool-recipe-port'
 import { WORK_WEIGHTS } from '../../../../../shared/orchestration/hosts/host-registry-contract'
@@ -150,7 +150,10 @@ export async function setHostPool(
     recipeFingerprint,
     trust: effectiveTrust,
     maxMembers: params.maxMembers ?? current?.maxMembers ?? 2,
-    memberMaxWorkers: params.memberMaxWorkers ?? current?.memberMaxWorkers ?? 1,
+    memberMaxWorkers:
+      params.memberMaxWorkers === undefined
+        ? (current?.memberMaxWorkers ?? null)
+        : params.memberMaxWorkers,
     idleSuspendSeconds: params.idleSuspendSeconds ?? current?.idleSuspendSeconds ?? 900,
     accepts: params.accepts ?? current?.accepts ?? ['light', 'heavy'],
     labels: params.labels ?? current?.labels ?? {},
@@ -158,6 +161,9 @@ export async function setHostPool(
     ...budgetOf(params, current)
   }
   writeHostPool(db, pool)
+  if (current && current.memberMaxWorkers !== pool.memberMaxWorkers) {
+    syncPoolMemberLimits(db, pool)
+  }
   armPoolSweep(runtime)
   return pool
 }

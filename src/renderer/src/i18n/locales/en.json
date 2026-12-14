@@ -35425,19 +35425,19 @@
       "membersLine": "{{busy}} busy · {{idle}} idle · {{starting}} starting of {{max}}"
     },
     "action": {
-      "poolBudget": "Budget…",
       "suspendIdle": "Suspend idle",
       "edit": "Edit…",
       "markBack": "Mark back",
       "markAway": "Mark away",
       "undrain": "Undrain",
       "drain": "Drain…",
-      "budget": "Worker budget…",
       "open": "Open",
       "move": "Move…",
       "failed": "The coordinator refused: {{reason}}",
       "trust": "Trust…",
-      "shared": "Shared"
+      "shared": "Shared",
+      "workerSettings": "Worker settings…",
+      "poolSettings": "Settings…"
     },
     "host": {
       "ofBudget": "{{used}} of {{limit}}",
@@ -35548,17 +35548,19 @@
     },
     "budgetDialog": {
       "used": "Workers hold {{ram}} and {{cpu}} CPUs now.",
-      "title": "Worker budget on {{name}}",
       "ram": "Worker RAM (GiB)",
       "cpu": "Worker CPUs",
-      "max": "Workers at once"
+      "max": "Workers at once",
+      "settingsTitle": "Worker settings on {{name}}"
     },
     "poolBudgetDialog": {
-      "title": "Budget for pool {{name}}",
-      "description": "The tighter of this and the namespace quota applies. At least one limit is needed.",
       "cpu": "CPUs",
       "memory": "Memory (GiB)",
-      "pods": "Pods"
+      "pods": "Pods",
+      "settingsTitle": "Settings for pool {{name}}",
+      "settingsDescription": "The budget caps what running members ask for together; the tighter of it and the namespace quota applies. Changes apply to running members.",
+      "perMember": "Workers per member",
+      "limitHint": "Off: no limit. Each member takes work while its RAM, CPU and disk have room for it."
     },
     "projectDialog": {
       "title": "Workers at once for {{name}}",
@@ -35641,8 +35643,6 @@
         "namespaceDefault": "the pool name",
         "advanced": "Advanced",
         "agentsPerPod": "Agents per pod",
-        "agentsPerPodHint": "Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.",
-        "auto": "Auto",
         "persistent": "Persistent storage per pod",
         "persistentHint": "Keeps each pod’s workspaces and agent state on its own volume, so a restarted pod resumes its work in place. Off: pods use temporary disk; a restarted pod starts empty and its work moves to another host.",
         "storageSize": "Size (GiB)",
@@ -35660,7 +35660,6 @@
         "editNeedsHelm": "Image, storage and other chart values need a helm upgrade: after saving, the card offers Copy upgrade command. Pods, sizes, limits and trust apply now.",
         "editAppliesNow": "Applies now: the manager picks these up within seconds, no helm needed. Image and storage changes need a helm upgrade.",
         "onDemandAgentsDescription": "The chart installs a small manager that makes pods as agents need them, a few agents per pod, and deletes a pod once its agents ended. Warm pods make starts fast.",
-        "agentsPerPodOnDemandHint": "Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.",
         "modeOnDemandKind": "On demand (pods made per agent)",
         "modeFixedKind": "Fixed pods (StatefulSet)",
         "modeOnDemandHint": "Pods made per agent as work needs them; each goes when its work ends.",
@@ -35669,7 +35668,9 @@
         "volumeReuse": "Reuse",
         "volumeDelete": "Delete",
         "volumeOnRetireHint": "Reuse keeps clones for the next pod; Delete frees the disk when a pod goes.",
-        "volumeFixedKept": "Fixed pods keep their volumes when they go (StatefulSet retention: Retain)."
+        "volumeFixedKept": "Fixed pods keep their volumes when they go (StatefulSet retention: Retain).",
+        "limitOnDemandHint": "Off: no limit. A pod takes agents while its own CPU and RAM requests have room; pods are planned at one agent per 1 CPU and 2 GiB. 1: a pod per agent.",
+        "limitHint": "Off: no limit. A pod takes agents while its free RAM, CPU and disk cover them."
       },
       "workers": {
         "pool": "pool {{name}}",
@@ -35721,7 +35722,6 @@
         "download": "Download archive",
         "podSize": "Per pod",
         "podSizeText": "{{cpu}} CPU · {{ram}} RAM · agents: {{agents}}",
-        "agentsAuto": "auto",
         "disk": "Disk",
         "diskTemporary": "temporary (a restarted pod starts empty)",
         "useCurrentImage": "Use current worker image",
@@ -35744,7 +35744,8 @@
         "needsHelm": "Needs helm upgrade",
         "edit": "Edit pool",
         "imageUpdatedUpgrade": "Image updated. Copy the upgrade command and run it to roll it out.",
-        "onDemandAgents": "{{cpu}} CPU · {{ram}} RAM · {{agents}} agents per pod"
+        "onDemandAgents": "{{cpu}} CPU · {{ram}} RAM · {{agents}} agents per pod",
+        "agentsNoLimit": "no limit"
       },
       "deletePoolDialog": {
         "confirm": "Delete pool",
@@ -36027,6 +36028,10 @@
       "usedOf": "{{used}} of {{total}}",
       "free": "{{free}} free",
       "slotsUncapped": "{{used}} running · no cap"
+    },
+    "workerLimit": {
+      "label": "Limit workers",
+      "hint": "Off: no limit. Work goes here while its RAM, CPU and disk have room for it."
     }
   },
   "hostRunLocation": {

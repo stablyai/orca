@@ -35245,14 +35245,12 @@
       "storage": "儲存空間 {{kind}}"
     },
     "action": {
-      "poolBudget": "預算…",
       "suspendIdle": "暫停閒置成員",
       "edit": "編輯…",
       "markBack": "標示為已返回",
       "markAway": "標示為離開",
       "undrain": "取消清空",
       "drain": "清空…",
-      "budget": "Worker 預算…",
       "open": "開啟",
       "move": "遷移…",
       "failed": "協調器拒絕了：{{reason}}"
@@ -35362,14 +35360,11 @@
     },
     "budgetDialog": {
       "used": "worker 目前占用 {{ram}} 和 {{cpu}} 個 CPU。",
-      "title": "{{name}} 上的 worker 預算",
       "ram": "Worker 記憶體（GiB）",
       "cpu": "Worker CPU",
       "max": "同時執行的 worker"
     },
     "poolBudgetDialog": {
-      "title": "集區 {{name}} 的預算",
-      "description": "此預算與 namespace 配額中較嚴格者生效。至少需要一項限制。",
       "cpu": "CPU",
       "memory": "記憶體（GiB）",
       "pods": "Pod"

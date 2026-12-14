@@ -9917,7 +9917,6 @@
     "budgetDialog": {
       "ram": "Worker 記憶體（GiB）",
       "cpu": "Worker CPU",
-      "max": "同時執行的 worker",
       "title": "{{name}} 上的 worker 預算"
     },
     "dialog": {

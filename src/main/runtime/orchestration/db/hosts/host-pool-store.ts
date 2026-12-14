@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/orchestration/hosts/host-pool-contract'
 import {
   HOST_TRUST_TIERS,
+  MAX_MEMBER_WORKERS,
   WORK_WEIGHTS,
   type WorkWeight
 } from '../../../../../shared/orchestration/hosts/host-registry-contract'
@@ -47,6 +48,9 @@ const PoolConfig = lazyZodSchema(() =>
     recipeId: z.string().min(1),
     maxMembers: z.number().int().min(1).max(64),
     memberMaxWorkers: z.number().int().min(1).max(16),
+    /** The owner's per-member limit, null for none; absent in configs saved before limits were
+     *  opt-in, whose memberMaxWorkers older builds still read. */
+    memberWorkerLimit: z.number().int().min(1).max(MAX_MEMBER_WORKERS).nullable().optional(),
     idleSuspendSeconds: z.number().int().min(0).max(86_400),
     accepts: z.array(z.enum(WORK_WEIGHTS)).min(1),
     labels: z.record(z.string(), z.string()),
@@ -80,6 +84,17 @@ function text(row: Record<string, unknown>, key: string): string | null {
   return typeof value === 'string' ? value : null
 }
 
+/**
+ * A config saved before limits were opt-in holds 1 whether the owner chose it or it was the default
+ * (the two were stored alike); 1 is read as the default, so no limit. Any other number was set.
+ */
+function memberLimitOf(limit: number | null | undefined, legacy: number): number | null {
+  if (limit !== undefined) {
+    return limit
+  }
+  return legacy === 1 ? null : legacy
+}
+
 function poolOf(row: Record<string, unknown>): HostPool | null {
   const name = text(row, 'name')
   if (!name) {
@@ -87,7 +102,11 @@ function poolOf(row: Record<string, unknown>): HostPool | null {
   }
   try {
     const parsed = PoolConfig.safeParse(JSON.parse(text(row, 'config') ?? 'null'))
-    return parsed.success ? { name, ...parsed.data } : null
+    if (!parsed.success) {
+      return null
+    }
+    const { memberWorkerLimit, memberMaxWorkers, ...config } = parsed.data
+    return { name, ...config, memberMaxWorkers: memberLimitOf(memberWorkerLimit, memberMaxWorkers) }
   } catch {
     return null
   }
@@ -130,8 +149,30 @@ export function getHostPool(db: OrchestrationDb, name: string): HostPool | null 
   return row ? poolOf(row) : null
 }
 
+/** Saves once, with the limit as it reads now, each pool whose config predates opt-in limits; the
+ *  pools it saved. */
+export function pinLegacyPoolLimits(db: OrchestrationDb): HostPool[] {
+  return db.db
+    .prepare('SELECT * FROM host_pools ORDER BY name')
+    .all()
+    .flatMap((row) => {
+      const pool = poolOf(row)
+      if (!pool || 'memberWorkerLimit' in JSON.parse(text(row, 'config') ?? '{}')) {
+        return []
+      }
+      writeHostPool(db, pool)
+      return [pool]
+    })
+}
+
 export function writeHostPool(db: OrchestrationDb, pool: HostPool): void {
-  const { name, ...config } = pool
+  const { name, memberMaxWorkers, ...rest } = pool
+  // Older builds read memberMaxWorkers alone, as 1 to 16: they have no unlimited.
+  const config = {
+    ...rest,
+    memberWorkerLimit: memberMaxWorkers,
+    memberMaxWorkers: Math.min(16, memberMaxWorkers ?? 1)
+  }
   db.db
     .prepare(
       `INSERT INTO host_pools (name, config) VALUES (?, ?)

@@ -18,10 +18,7 @@ import {
 
 function maxWorkersText(host: RegisteredHost): string {
   const cap = effectiveMaxWorkers(host)
-  if (cap === null) {
-    return ''
-  }
-  return host.maxWorkers === null ? ` max-workers=auto ${cap}` : ` max-workers=${cap}`
+  return cap === null ? ' max-workers=none (resource fit)' : ` max-workers=${cap}`
 }
 
 function formatHost(host: RegisteredHost): string {

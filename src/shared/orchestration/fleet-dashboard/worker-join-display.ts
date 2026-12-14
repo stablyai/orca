@@ -72,7 +72,7 @@ export function joinablePoolDetailsText(details: JoinablePoolDetails): string {
     `namespace: ${pool.namespace}`,
     `image: ${pool.image}`,
     `members: ${details.members} of ${pool.maxMembers}`,
-    `agentsPerPod: ${pool.memberMaxWorkers ?? 'auto'}`,
+    `agentsPerPod: ${pool.memberMaxWorkers ?? 'no limit'}`,
     `cpu: ${pool.size.cpu}`,
     `memoryMib: ${pool.size.memoryMib}`,
     ...(pool.size.ephemeralMib > 0 ? [`ephemeralMib: ${pool.size.ephemeralMib}`] : []),

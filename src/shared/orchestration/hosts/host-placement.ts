@@ -8,7 +8,14 @@ import { formatHostSelector, hostMatchesSelector, type HostSelector } from './ho
 import { agentRefusal, type HostWithLogins } from './host-agent-fit'
 import type { WorkNeeds } from './host-resources-contract'
 import { capabilityRefusal, fleetRoleRefusal } from './host-fleet-role-contract'
-import { fitSummary, hostUtilization, resourceRefusal, type HostFit } from './host-resource-fit'
+import {
+  fitSummary,
+  hostUtilization,
+  resourceRefusal,
+  unmeteredRefusal,
+  workerCountRefusal,
+  type HostFit
+} from './host-resource-fit'
 
 /** A host as placement sees it: its registry view, its logins, and whether it answered just now. */
 export type PlacementCandidate = HostWithLogins & {
@@ -54,17 +61,17 @@ export type PlacementVerdict =
   | { ok: false; reason: string; considered: PlacementConsidered[]; roomOnly?: boolean }
 
 /**
- * Why the host has no room for this work now (its worker cap, a stale report, its worker budget,
- * RAM or disk), or null when it has. Room may come back as work ends, so a start may wait for it.
+ * Why the host has no room for this work now (its worker limit or runaway ceiling, a stale report,
+ * its worker budget, RAM, disk or CPU), or null when it has. Room may come back as work ends, so a start may wait for it.
  * Applies to named hosts as much as to selectors.
  */
 export function roomRefusal(
   host: PlacementCandidate,
   request: Pick<PlacementRequest, 'needs' | 'reportsNotBefore'>
 ): string | null {
-  const cap = effectiveMaxWorkers(host)
-  if (cap !== null && host.load >= cap) {
-    return `is full (${host.load}/${cap} workers)`
+  const count = workerCountRefusal(host)
+  if (count) {
+    return `is full (${count})`
   }
   if (!request.needs || !host.fit) {
     return null
@@ -98,7 +105,7 @@ function refusal(
     // A cleaned pod takes work again, and a removed one makes room for a new pod.
     return { why: 'is an on-demand pod being removed or cleaned', room: true }
   }
-  const role = fleetRoleRefusal(host)
+  const role = fleetRoleRefusal(host) ?? unmeteredRefusal(host, host.fit)
   if (role) {
     return { why: role, room: false }
   }

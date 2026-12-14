@@ -224,7 +224,7 @@ function FleetHostMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => actions.askBudget(host)}>
-          {t('fleet.action.budget', 'Worker budget…')}
+          {t('fleet.action.workerSettings', 'Worker settings…')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.askTrust(host)}>
           {t('fleet.action.trust', 'Trust…')}

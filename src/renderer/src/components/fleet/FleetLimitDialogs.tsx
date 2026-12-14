@@ -7,9 +7,14 @@ import type {
   FleetProjectLimit
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { FleetDialogFrame, FleetNumberField, readLimit } from './FleetDialogFrame'
+import { FleetWorkerLimitField, readWorkerLimit } from './FleetWorkerLimitField'
+import { MAX_MEMBER_WORKERS } from '../../../../shared/orchestration/hosts/host-registry-contract'
+
 import type { FleetActions } from './use-fleet-actions'
 
 const MIB_PER_GIB = 1024
+/** The highest per-host limit orchestration.hostSet takes. */
+const MAX_HOST_WORKERS = 1000
 
 function gib(mib: number | null | undefined): string {
   return mib === null || mib === undefined ? '' : String(Math.round((mib / MIB_PER_GIB) * 10) / 10)
@@ -19,7 +24,8 @@ function text(value: number | null | undefined): string {
   return value === null || value === undefined ? '' : String(value)
 }
 
-/** The owner's worker budget on one host: RAM and CPU for this coordinator's work, and a cap. */
+/** The owner's worker budget on one host: RAM and CPU for this coordinator's work, and an
+ *  opt-in limit on workers at once. */
 export function FleetBudgetDialog({
   host,
   actions
@@ -31,12 +37,14 @@ export function FleetBudgetDialog({
   const policy = host.room?.policy
   const [ram, setRam] = useState(gib(policy?.workerRamMib))
   const [cpu, setCpu] = useState(text(policy?.workerCpu))
+  const [limited, setLimited] = useState(host.maxWorkers !== null)
   const [max, setMax] = useState(text(host.maxWorkers))
   const [busy, setBusy] = useState(false)
   const values = {
     workerRamMib: readLimit(ram, MIB_PER_GIB),
     workerCpu: readLimit(cpu),
-    maxWorkers: readLimit(max)
+    // 0 stays valid for a host: it takes no work.
+    maxWorkers: readWorkerLimit(limited, max, MAX_HOST_WORKERS, 0)
   }
   const valid = Object.values(values).every((v) => v !== undefined)
   const used = host.room
@@ -47,7 +55,9 @@ export function FleetBudgetDialog({
     : undefined
   return (
     <FleetDialogFrame
-      title={t('fleet.budgetDialog.title', 'Worker budget on {{name}}', { name: host.name })}
+      title={t('fleet.budgetDialog.settingsTitle', 'Worker settings on {{name}}', {
+        name: host.name
+      })}
       description={used}
       confirmLabel={t('fleet.dialog.save', 'Save')}
       busy={busy}
@@ -61,7 +71,7 @@ export function FleetBudgetDialog({
             workerRamMib:
               values.workerRamMib === null ? null : Math.round(values.workerRamMib ?? 0),
             workerCpu: values.workerCpu,
-            maxWorkers: values.maxWorkers === null ? null : Math.round(values.maxWorkers ?? 0)
+            maxWorkers: values.maxWorkers
           })
           .then(() => actions.closeDialog())
       }}
@@ -78,17 +88,26 @@ export function FleetBudgetDialog({
           value={cpu}
           onChange={setCpu}
         />
-        <FleetNumberField
-          label={t('fleet.budgetDialog.max', 'Workers at once')}
+        <FleetWorkerLimitField
+          limited={limited}
+          onLimitedChange={(next) => {
+            setLimited(next)
+            if (next && max.trim() === '') {
+              setMax(String(Math.max(1, host.load)))
+            }
+          }}
           value={max}
           onChange={setMax}
+          invalid={values.maxWorkers === undefined}
+          numberLabel={t('fleet.budgetDialog.max', 'Workers at once')}
         />
       </div>
     </FleetDialogFrame>
   )
 }
 
-/** A pool's budget: what its running members may ask for together. */
+/** A pool's budget (what its running members may ask for together) and its opt-in limit on
+ *  workers per member; both apply to running members. */
 export function FleetPoolBudgetDialog({
   pool,
   actions
@@ -101,23 +120,30 @@ export function FleetPoolBudgetDialog({
   const [cpu, setCpu] = useState(text(budget?.cpu))
   const [memory, setMemory] = useState(gib(budget?.memoryMib))
   const [pods, setPods] = useState(text(budget?.maxPods))
+  const [limited, setLimited] = useState(pool.pool.memberMaxWorkers !== null)
+  const [perMember, setPerMember] = useState(text(pool.pool.memberMaxWorkers))
   const [busy, setBusy] = useState(false)
   const values = {
     cpu: readLimit(cpu),
     memoryMib: readLimit(memory, MIB_PER_GIB),
     maxPods: readLimit(pods)
   }
+  const memberMaxWorkers = readWorkerLimit(limited, perMember, MAX_MEMBER_WORKERS)
+  // A pool grows only within a budget or its quota: one it had is never saved empty.
+  const hasBudget =
+    Object.values(values).some((v) => v !== null && v !== 0) || !!budget?.ephemeralMib
   const valid =
     Object.values(values).every((v) => v !== undefined) &&
-    Object.values(values).some((v) => v !== null && v !== 0)
+    memberMaxWorkers !== undefined &&
+    (hasBudget || !budget)
   return (
     <FleetDialogFrame
-      title={t('fleet.poolBudgetDialog.title', 'Budget for pool {{name}}', {
+      title={t('fleet.poolBudgetDialog.settingsTitle', 'Settings for pool {{name}}', {
         name: pool.pool.name
       })}
       description={t(
-        'fleet.poolBudgetDialog.description',
-        'The tighter of this and the namespace quota applies. At least one limit is needed.'
+        'fleet.poolBudgetDialog.settingsDescription',
+        'The budget caps what running members ask for together; the tighter of it and the namespace quota applies. Changes apply to running members.'
       )}
       confirmLabel={t('fleet.dialog.save', 'Save')}
       busy={busy}
@@ -129,12 +155,17 @@ export function FleetPoolBudgetDialog({
         void actions
           .run('orchestration.poolSet', {
             pool: pool.pool.name,
-            budget: {
-              cpu: positive(values.cpu),
-              memoryMib: values.memoryMib ? Math.round(values.memoryMib) : null,
-              ephemeralMib: budget?.ephemeralMib ?? null,
-              maxPods: values.maxPods ? Math.round(values.maxPods) : null
-            }
+            memberMaxWorkers,
+            ...(hasBudget
+              ? {
+                  budget: {
+                    cpu: positive(values.cpu),
+                    memoryMib: values.memoryMib ? Math.round(values.memoryMib) : null,
+                    ephemeralMib: budget?.ephemeralMib ?? null,
+                    maxPods: values.maxPods ? Math.round(values.maxPods) : null
+                  }
+                }
+              : {})
           })
           .then(() => actions.closeDialog())
       }}
@@ -155,6 +186,23 @@ export function FleetPoolBudgetDialog({
           label={t('fleet.poolBudgetDialog.pods', 'Pods')}
           value={pods}
           onChange={setPods}
+        />
+        <FleetWorkerLimitField
+          limited={limited}
+          onLimitedChange={(next) => {
+            setLimited(next)
+            if (next && perMember.trim() === '') {
+              setPerMember('1')
+            }
+          }}
+          value={perMember}
+          onChange={setPerMember}
+          invalid={memberMaxWorkers === undefined}
+          numberLabel={t('fleet.poolBudgetDialog.perMember', 'Workers per member')}
+          hint={t(
+            'fleet.poolBudgetDialog.limitHint',
+            'Off: no limit. Each member takes work while its RAM, CPU and disk have room for it.'
+          )}
         />
       </div>
     </FleetDialogFrame>

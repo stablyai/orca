@@ -12,6 +12,8 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { FleetDialogFrame } from '../FleetDialogFrame'
+import { FleetWorkerLimitField } from '../FleetWorkerLimitField'
+import { podSlots } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
 import type { JoinablePool } from '../../../../../shared/orchestration/worker-join/worker-join-contract'
 import {
   OnDemandAdvancedFields,
@@ -26,6 +28,7 @@ import {
   joinablePoolEditImpact,
   joinablePoolFormDefaults,
   joinablePoolFormOf,
+  formPodSize,
   podSizePresetOf,
   readJoinablePoolForm,
   workerImageVersionMismatch,
@@ -57,6 +60,9 @@ export function JoinablePoolDialog({
   const [imageEdit, setImageEdit] = useState<string | null>(pool ? pool.image : null)
   const form = { ...typed, image: imageEdit ?? workerImage?.image ?? '' }
   const [busy, setBusy] = useState(false)
+  const [limited, setLimited] = useState(typed.agentsPerPod.trim() !== '')
+  // Ticked with no number would save as no limit.
+  const limitMissing = limited && form.agentsPerPod.trim() === ''
   const read = readJoinablePoolForm(form)
   const onDemand = form.mode === 'on-demand'
   const impact = pool && read.ok ? joinablePoolEditImpact(pool, read.pool) : null
@@ -113,10 +119,10 @@ export function JoinablePoolDialog({
         pool ? t('fleet.join.pool.save', 'Save') : t('fleet.join.pool.confirm', 'Create pool')
       }
       busy={busy}
-      disabled={!read.ok}
+      disabled={!read.ok || limitMissing}
       onClose={onClose}
       onConfirm={() => {
-        if (!read.ok) {
+        if (!read.ok || limitMissing) {
           return
         }
         setBusy(true)
@@ -207,6 +213,28 @@ export function JoinablePoolDialog({
             )}
           </span>
         </div>
+        <FleetWorkerLimitField
+          limited={limited}
+          onLimitedChange={(next) => {
+            setLimited(next)
+            set({ agentsPerPod: next ? String(podSlots(formPodSize(form), null)) : '' })
+          }}
+          value={form.agentsPerPod}
+          onChange={(agentsPerPod) => set({ agentsPerPod })}
+          invalid={limitMissing || (!read.ok && read.field === 'memberMaxWorkers')}
+          numberLabel={t('fleet.join.pool.agentsPerPod', 'Agents per pod')}
+          hint={
+            onDemand
+              ? t(
+                  'fleet.join.pool.limitOnDemandHint',
+                  'Off: no limit. A pod takes agents while its own CPU and RAM requests have room; pods are planned at one agent per 1 CPU and 2 GiB. 1: a pod per agent.'
+                )
+              : t(
+                  'fleet.join.pool.limitHint',
+                  'Off: no limit. A pod takes agents while its free RAM, CPU and disk cover them.'
+                )
+          }
+        />
         {onDemand ? <OnDemandHeavyPodFields field={field} /> : null}
         {field(
           'image',
@@ -244,22 +272,6 @@ export function JoinablePoolDialog({
           <CollapsibleContent>
             <div className="grid gap-3 pt-1">
               {onDemand ? <OnDemandAdvancedFields field={field} /> : null}
-              {field(
-                'agentsPerPod',
-                t('fleet.join.pool.agentsPerPod', 'Agents per pod'),
-                `${
-                  onDemand
-                    ? t(
-                        'fleet.join.pool.agentsPerPodOnDemandHint',
-                        'Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.'
-                      )
-                    : t(
-                        'fleet.join.pool.agentsPerPodHint',
-                        'Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.'
-                      )
-                } ${recommended(t('fleet.join.pool.auto', 'Auto'))}`,
-                t('fleet.join.pool.auto', 'Auto')
-              )}
               <div className="grid gap-1 text-sm">
                 <span>{t('fleet.join.dialog.signIn', 'How agents sign in')}</span>
                 <Select

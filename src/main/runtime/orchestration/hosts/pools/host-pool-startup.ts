@@ -1,6 +1,12 @@
-import { getHostPool, listPoolMembers } from '../../db/hosts/host-pool-store'
 import { hostPoolRecipes, type PoolRuntime } from './host-pool-recipe-port'
-import { destroyMember, finishCreate, resumeMember, suspendMember } from './host-pool-members'
+import { getHostPool, listPoolMembers, pinLegacyPoolLimits } from '../../db/hosts/host-pool-store'
+import {
+  destroyMember,
+  finishCreate,
+  resumeMember,
+  suspendMember,
+  syncPoolMemberLimits
+} from './host-pool-members'
 import { armPoolSweep } from './host-pool-sweep'
 
 /**
@@ -8,10 +14,14 @@ import { armPoolSweep } from './host-pool-sweep'
  * ID, so the recipe returns the same server), then starts the idle timer if any member needs it.
  */
 export async function reconcilePools(runtime: PoolRuntime): Promise<void> {
+  const db = runtime.getOrchestrationDb()
+  // Once: pools saved before limits were opt-in, and their members still on the old default of 1.
+  for (const pool of pinLegacyPoolLimits(db)) {
+    syncPoolMemberLimits(db, pool, 1)
+  }
   if (!hostPoolRecipes()) {
     return
   }
-  const db = runtime.getOrchestrationDb()
   await Promise.all(
     listPoolMembers(db).map(async (member) => {
       const pool = getHostPool(db, member.pool)

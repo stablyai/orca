@@ -90,7 +90,7 @@ describe('onDemandJoin', () => {
     expect(join(worker, 'pool-manager')).toBe(CODES.linkInvalid)
     expect(join(manager)).toBe(CODES.linkInvalid)
     expect(join(manager, 'pool-manager')).toMatchObject({ accepts: [], maxWorkers: null })
-    expect(join(worker)).toMatchObject({ maxWorkers: 1 })
+    expect(join(worker)).toMatchObject({ maxWorkers: null })
   })
 
   it('caps connected pods at max pods plus restart slack', () => {
@@ -136,14 +136,14 @@ describe('onDemandJoin', () => {
     expect(join(worker, undefined, 'rel-p-c', 'token-a')).toBe(CODES.linkInvalid)
     expect(join(worker, undefined, 'rel-p-a', '')).toBe(CODES.linkInvalid)
     const legit = join(worker, undefined, 'rel-p-a', 'token-a')
-    expect(legit).toMatchObject({ maxWorkers: 1 })
+    expect(legit).toMatchObject({ maxWorkers: null })
     // Retired by that join: a second one with the same token is refused.
     expect(join(worker, undefined, 'rel-p-a', 'token-a')).toBe(CODES.linkInvalid)
     // A join that fails after admission gives the token back for the pod's retry.
     if (typeof legit !== 'string') {
       legit.releasePodToken?.()
     }
-    expect(join(worker, undefined, 'rel-p-a', 'token-a')).toMatchObject({ maxWorkers: 1 })
+    expect(join(worker, undefined, 'rel-p-a', 'token-a')).toMatchObject({ maxWorkers: null })
     // After a coordinator restart (retired tokens forgotten), the member row that joined still retires it.
     insertJoinedWorker(db, {
       environmentId: 'env-a',

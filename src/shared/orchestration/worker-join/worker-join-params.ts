@@ -5,6 +5,7 @@ import { HOST_JOIN_LINK_MAX_TTL_SECONDS, JOIN_LINK_KINDS } from './worker-join-c
 import { JOIN_LINK_MAX_CHARACTERS } from './worker-join-link'
 import {
   JOINABLE_POOL_MODES,
+  MAX_POD_SLOTS,
   POOL_MANAGER_LINK_LABEL,
   POOL_VOLUME_ON_RETIRE
 } from './pool-on-demand-settings'
@@ -85,7 +86,8 @@ export const JoinablePoolInputSchema = lazyZodSchema(() =>
       name: poolName(),
       maxMembers: z.number().int().min(1).max(64),
       // null: Auto, agents start while the pod's free RAM, CPU and disk cover them.
-      memberMaxWorkers: z.number().int().min(1).max(16).nullable().default(null),
+      // 16: older builds drop a stored pool with more.
+      memberMaxWorkers: z.number().int().min(1).max(MAX_POD_SLOTS).nullable().default(null),
       accepts: z.array(z.enum(WORK_WEIGHTS)).min(1).default(['light', 'heavy']),
       labels: z.record(z.string().max(63), z.string().max(63)),
       trust: z.enum(HOST_TRUST_TIERS),

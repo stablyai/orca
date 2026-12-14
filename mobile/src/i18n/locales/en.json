@@ -10016,7 +10016,6 @@
     "budgetDialog": {
       "ram": "Worker RAM (GiB)",
       "cpu": "Worker CPUs",
-      "max": "Workers at once",
       "title": "Worker budget on {{name}}"
     },
     "dialog": {
@@ -10061,9 +10060,6 @@
         "workerImage": "this coordinator’s worker image",
         "noWorkerImage": "No worker image known here. Set one with `orca orchestration worker-image-set --image <repository@sha256:...>`, or enter repository@sha256:… (a digest, not a tag).",
         "namespaceDefault": "the pool name",
-        "agentsPerPod": "Agents per pod",
-        "agentsPerPodHint": "Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.",
-        "auto": "Auto",
         "labelsHint": "key=value, separated by commas.",
         "storageSize": "Size (GiB)",
         "diskClass": "Disk class (optional)",
@@ -10077,7 +10073,6 @@
         "save": "Save",
         "editNeedsHelm": "Image, storage and other chart values need a helm upgrade: after saving, the card offers Copy upgrade command. Pods, sizes, limits and trust apply now.",
         "editAppliesNow": "Applies now: the manager picks these up within seconds, no helm needed. Image and storage changes need a helm upgrade.",
-        "agentsPerPodOnDemandHint": "Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.",
         "modeOnDemandHint": "Pods made per agent as work needs them; each goes when its work ends.",
         "modeFixedHint": "A StatefulSet keeps the set number of long-lived pods running, each with its own volume.",
         "volumeOnRetire": "Volume when a pod goes",
@@ -10086,7 +10081,10 @@
         "volumeOnRetireHint": "Reuse keeps clones for the next pod; Delete frees the disk when a pod goes.",
         "volumeFixedKept": "Fixed pods keep their volumes when they go (StatefulSet retention: Retain).",
         "modeOnDemandShort": "On demand",
-        "modeFixedShort": "Fixed pods"
+        "modeFixedShort": "Fixed pods",
+        "agentsPerPodLimit": "Limit agents per pod",
+        "limitOnDemandHint": "Off: no limit. A pod takes agents while its own CPU and RAM requests have room; pods are planned at one agent per 1 CPU and 2 GiB. 1: a pod per agent.",
+        "limitHint": "Off: no limit. A pod takes agents while its free RAM, CPU and disk cover them."
       },
       "workers": {
         "pool": "pool {{name}}",
@@ -10423,6 +10421,10 @@
       "workspaceMemory": "Memory, recent samples",
       "workspacePeak": "peak {{peak}}",
       "workspaceTerminals": "Terminals and agents"
+    },
+    "workerLimit": {
+      "label": "Limit workers",
+      "none": "No limit"
     }
   },
   "hostRunLocation": {

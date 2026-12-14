@@ -35186,14 +35186,12 @@
       "storage": "存储 {{kind}}"
     },
     "action": {
-      "poolBudget": "预算…",
       "suspendIdle": "暂停空闲成员",
       "edit": "编辑…",
       "markBack": "标记为已返回",
       "markAway": "标记为离开",
       "undrain": "取消清空",
       "drain": "清空…",
-      "budget": "Worker 预算…",
       "open": "打开",
       "move": "迁移…",
       "failed": "协调器拒绝了：{{reason}}"
@@ -35303,14 +35301,11 @@
     },
     "budgetDialog": {
       "used": "worker 现在占用 {{ram}} 和 {{cpu}} 个 CPU。",
-      "title": "{{name}} 上的 worker 预算",
       "ram": "Worker 内存（GiB）",
       "cpu": "Worker CPU",
       "max": "同时运行的 worker"
     },
     "poolBudgetDialog": {
-      "title": "池 {{name}} 的预算",
-      "description": "此预算与 namespace 配额中更严格的一个生效。至少需要一个限制。",
       "cpu": "CPU",
       "memory": "内存（GiB）",
       "pods": "Pod"

@@ -71,7 +71,7 @@ export function MobileFleetSheets({
       ? t('fleet.budgetDialog.ram', 'Worker RAM (GiB)')
       : field === 'workerCpu'
         ? t('fleet.budgetDialog.cpu', 'Worker CPUs')
-        : t('fleet.budgetDialog.max', 'Workers at once')
+        : t('fleet.workerLimit.label', 'Limit workers')
   const hostSheet = sheet?.kind === 'host' ? sheet.host : null
   const away = hostSheet
     ? hostSheet.lease?.awayExpected === true || hostSheet.leaseState === 'away'
@@ -173,7 +173,9 @@ export function MobileFleetSheets({
                 icon: field === 'workerRamMib' ? MemoryStick : field === 'workerCpu' ? Cpu : Users,
                 status:
                   budgetValue(sheet.host, field) ??
-                  t('fleet.dialog.emptyNoLimit', 'Empty: no limit'),
+                  (field === 'maxWorkers'
+                    ? t('fleet.workerLimit.none', 'No limit')
+                    : t('fleet.dialog.emptyNoLimit', 'Empty: no limit')),
                 closeBeforePress: true,
                 onPress: () => setSheet({ kind: 'budgetField', host: sheet.host, field })
               }))

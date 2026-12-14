@@ -1,5 +1,9 @@
 import type { HostTrustTier } from '../hosts/host-registry-contract'
-import type { JoinablePool, JoinablePoolInput } from '../worker-join/worker-join-contract'
+import type {
+  JoinablePool,
+  JoinablePoolInput,
+  JoinablePoolSize
+} from '../worker-join/worker-join-contract'
 import { JoinablePoolInputSchema } from '../worker-join/worker-join-params'
 import {
   DEFAULT_ON_DEMAND_SETTINGS,
@@ -96,16 +100,21 @@ export function joinablePoolFormDefaults(workerImage: string | null): JoinablePo
   }
 }
 
+/** The pod size the form's CPU and RAM fields describe (unreadable fields count as 0, no disk). */
+export function formPodSize(form: Pick<JoinablePoolForm, 'cpu' | 'memoryGib'>): JoinablePoolSize {
+  return {
+    cpu: Number(form.cpu) || 0,
+    memoryMib: Math.round((Number(form.memoryGib) || 0) * MIB_PER_GIB),
+    ephemeralMib: 0
+  }
+}
+
 /** The volume size that fits the agents a pod of the form's size runs. */
 export function recommendedStorageGib(
   form: Pick<JoinablePoolForm, 'cpu' | 'memoryGib' | 'agentsPerPod'>
 ): number {
   const agents = Number(form.agentsPerPod.trim())
-  const size = {
-    cpu: Number(form.cpu) || 0,
-    memoryMib: Math.round((Number(form.memoryGib) || 0) * MIB_PER_GIB),
-    ephemeralMib: 0
-  }
+  const size = formPodSize(form)
   return (
     STORAGE_GIB_PER_AGENT * podSlots(size, Number.isInteger(agents) && agents > 0 ? agents : null)
   )

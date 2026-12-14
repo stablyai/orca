@@ -15,11 +15,12 @@ const GIB = 1024
 function host(
   name: string,
   resources: HostResources,
-  fit: Partial<HostFit> = {}
+  fit: Partial<HostFit> = {},
+  maxWorkers: number | null = 100
 ): PlacementCandidate {
   return {
     ...defaultHostSettings(name),
-    maxWorkers: 100,
+    maxWorkers,
     environmentId: name,
     name,
     facts: null,
@@ -102,5 +103,27 @@ describe('resource fit', () => {
       'idle-fixed',
       'idle-pod'
     ])
+  })
+})
+
+describe('placement with no worker limit', () => {
+  it('refuses a start that would overload the CPUs, counting starts the load does not show yet', () => {
+    const request = {
+      selector: { kind: 'any' } as const,
+      weight: 'heavy' as const,
+      needs: workNeeds({ weight: 'heavy' })
+    }
+    const busy = { ...box(15 * GIB), load1: 7 }
+    expect(placeOnHosts([host('a', busy, {}, null)], request).ok).toBe(true)
+    const starting = host('a', busy, { commitments: addNeeds(NO_COMMITMENTS, request.needs) }, null)
+    const verdict = placeOnHosts([starting], request)
+    expect(!verdict.ok && verdict.reason).toContain('host CPU: load 9.0/8 CPUs, 2 needed')
+  })
+
+  it('places nothing on a host that reports no resources unless the owner set a limit', () => {
+    const request = { selector: { kind: 'any' } as const, weight: 'light' as const }
+    const silent = host('old', box(15 * GIB), { resources: null }, null)
+    expect(placeOnHosts([silent], request).ok).toBe(false)
+    expect(placeOnHosts([{ ...silent, maxWorkers: 2 }], request).ok).toBe(true)
   })
 })

@@ -109,6 +109,8 @@ export type HostCommitments = {
   /** The part started after the host's last report (in flight, or too new to show in its free RAM). */
   unseenRamMib: number
   unseenDiskMib: number
+  /** CPUs of that unseen part: the host's load average does not show it yet. */
+  unseenCpu: number
 }
 
 export const NO_COMMITMENTS: HostCommitments = {
@@ -116,7 +118,8 @@ export const NO_COMMITMENTS: HostCommitments = {
   committedDiskMib: 0,
   committedCpu: 0,
   unseenRamMib: 0,
-  unseenDiskMib: 0
+  unseenDiskMib: 0,
+  unseenCpu: 0
 }
 
 export function addNeeds(commitments: HostCommitments, needs: WorkNeeds): HostCommitments {
@@ -125,7 +128,8 @@ export function addNeeds(commitments: HostCommitments, needs: WorkNeeds): HostCo
     committedDiskMib: commitments.committedDiskMib + needs.diskMib,
     committedCpu: commitments.committedCpu + needs.cpu,
     unseenRamMib: commitments.unseenRamMib + needs.ramMib,
-    unseenDiskMib: commitments.unseenDiskMib + needs.diskMib
+    unseenDiskMib: commitments.unseenDiskMib + needs.diskMib,
+    unseenCpu: commitments.unseenCpu + needs.cpu
   }
 }
 

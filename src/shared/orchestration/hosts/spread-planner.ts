@@ -42,7 +42,7 @@ export type PlanPool = {
   sizes?: Partial<Record<WorkWeight, PoolSize>>
   budget?: PoolBudget
   maxMembers: number
-  memberMaxWorkers: number
+  memberMaxWorkers: number | null
   members: PoolMemberUse[]
   /** Members that count against maxMembers (every one not failed). */
   activeMembers: number
@@ -139,13 +139,15 @@ function virtualMember(
       },
       reportedAt: null,
       dedicated: true,
+      cpuByRequests: true,
       policy: { ramReserveMib: 0, diskFloorMib: 0, workerRamMib: null, workerCpu: null },
       commitments: {
         committedRamMib: 0,
         committedDiskMib: 0,
         committedCpu: 0,
         unseenRamMib: 0,
-        unseenDiskMib: 0
+        unseenDiskMib: 0,
+        unseenCpu: 0
       },
       unconfirmedStarts: 0,
       locality: 0,

@@ -12,7 +12,10 @@ import {
   fleetRoleRefusal
 } from '../../../../shared/orchestration/hosts/host-fleet-role-contract'
 import type { PlacementExplanation } from '../../../../shared/orchestration/hosts/host-placement-explain'
-import { fitSummary } from '../../../../shared/orchestration/hosts/host-resource-fit'
+import {
+  fitSummary,
+  unmeteredRefusal
+} from '../../../../shared/orchestration/hosts/host-resource-fit'
 import type { WorkNeeds } from '../../../../shared/orchestration/hosts/host-resources-contract'
 import { HOST_RESOURCES_MAX_AGE_MS } from './host-facts'
 import { listRegisteredHosts } from './host-registry'
@@ -96,7 +99,9 @@ export async function placeOnNamedHost(
         throw placementRefused(`${target.name} is an on-demand pod being removed or cleaned.`)
       }
       const notHere = host
-        ? (fleetRoleRefusal(host) ?? capabilityRefusal(host, target.needs.capabilities))
+        ? (fleetRoleRefusal(host) ??
+          unmeteredRefusal(host, host.fit) ??
+          capabilityRefusal(host, target.needs.capabilities))
         : null
       if (notHere) {
         throw placementRefused(`${target.name} ${notHere}.`)

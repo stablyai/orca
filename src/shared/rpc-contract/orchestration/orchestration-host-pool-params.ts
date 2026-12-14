@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { HOST_TRUST_TIERS, WORK_WEIGHTS } from '../../orchestration/hosts/host-registry-contract'
+import {
+  HOST_TRUST_TIERS,
+  MAX_MEMBER_WORKERS,
+  WORK_WEIGHTS
+} from '../../orchestration/hosts/host-registry-contract'
 
 const poolName = () => z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Pool names are lowercase words')
 
@@ -12,7 +16,8 @@ export const PoolSetParams = lazyZodSchema(() =>
       repoPath: z.string().min(1).max(4096).optional(),
       recipeId: z.string().min(1).max(256).optional(),
       maxMembers: z.number().int().min(1).max(64).optional(),
-      memberMaxWorkers: z.number().int().min(1).max(16).optional(),
+      /** Workers one member takes at once; null removes the limit. */
+      memberMaxWorkers: z.number().int().min(1).max(MAX_MEMBER_WORKERS).nullable().optional(),
       idleSuspendSeconds: z.number().int().min(0).max(86_400).optional(),
       accepts: z.array(z.enum(WORK_WEIGHTS)).min(1).optional(),
       trust: z.enum(HOST_TRUST_TIERS).optional(),

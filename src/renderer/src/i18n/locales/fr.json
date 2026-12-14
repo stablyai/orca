@@ -35804,14 +35804,12 @@
       "storage": "stockage {{kind}}"
     },
     "action": {
-      "poolBudget": "Budget…",
       "suspendIdle": "Suspendre les inactifs",
       "edit": "Modifier…",
       "markBack": "Marquer de retour",
       "markAway": "Marquer absent",
       "undrain": "Arrêter de vider",
       "drain": "Vider…",
-      "budget": "Budget des workers…",
       "open": "Ouvrir",
       "move": "Déplacer…",
       "failed": "Le coordinateur a refusé : {{reason}}"
@@ -35921,14 +35919,11 @@
     },
     "budgetDialog": {
       "used": "Les workers occupent {{ram}} et {{cpu}} CPU en ce moment.",
-      "title": "Budget des workers sur {{name}}",
       "ram": "RAM des workers (Gio)",
       "cpu": "CPU des workers",
       "max": "Workers simultanés"
     },
     "poolBudgetDialog": {
-      "title": "Budget du pool {{name}}",
-      "description": "La plus stricte entre cette limite et le quota du namespace s’applique. Au moins une limite est requise.",
       "cpu": "CPU",
       "memory": "Mémoire (Gio)",
       "pods": "Pods"

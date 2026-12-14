@@ -72,7 +72,7 @@ export function FleetPoolCard({
         </span>
         <div className="ml-auto flex gap-1">
           <Button variant="ghost" size="xs" onClick={() => actions.askPoolBudget(pool)}>
-            {t('fleet.action.poolBudget', 'Budget…')}
+            {t('fleet.action.poolSettings', 'Settings…')}
           </Button>
           <Button variant="ghost" size="xs" onClick={() => actions.askSuspendIdle(pool)}>
             {t('fleet.action.suspendIdle', 'Suspend idle')}

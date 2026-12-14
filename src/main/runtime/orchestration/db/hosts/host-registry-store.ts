@@ -174,6 +174,23 @@ export function writeHostSettings(
     )
 }
 
+/** Sets one host's worker limit (null: none) when it differs, keeping its other settings. */
+export function setHostMaxWorkers(
+  db: OrchestrationDb,
+  environmentId: string,
+  maxWorkers: number | null
+): void {
+  const stored = getStoredHost(db, environmentId)
+  if (!stored || stored.maxWorkers === maxWorkers) {
+    return
+  }
+  db.db
+    .prepare(
+      `UPDATE host_registry SET max_workers = ?, updated_at = datetime('now') WHERE environment_id = ?`
+    )
+    .run(maxWorkers, environmentId)
+}
+
 /**
  * Records what the host said about itself. The first installation ID it reports is its identity;
  * a different one later is another machine (or a re-imaged one) behind the same pairing, so its

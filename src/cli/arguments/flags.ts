@@ -275,7 +275,7 @@ export function getOptionalNullableNumberFlag(
 ): number | null | undefined {
   const value = flags.get(name)
   rejectValuelessFlag(value, name)
-  if (value === 'null') {
+  if (value === 'null' || value === 'none') {
     return null
   }
   return getOptionalNumberFlag(flags, name)

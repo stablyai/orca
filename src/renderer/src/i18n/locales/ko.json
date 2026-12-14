@@ -35220,14 +35220,12 @@
       "storage": "스토리지 {{kind}}"
     },
     "action": {
-      "poolBudget": "예산…",
       "suspendIdle": "유휴 멤버 일시 중지",
       "edit": "편집…",
       "markBack": "복귀로 표시",
       "markAway": "부재로 표시",
       "undrain": "비우기 해제",
       "drain": "비우기…",
-      "budget": "워커 예산…",
       "open": "열기",
       "move": "옮기기…",
       "failed": "코디네이터가 거부했습니다: {{reason}}"
@@ -35337,14 +35335,11 @@
     },
     "budgetDialog": {
       "used": "현재 워커가 {{ram}}와 CPU {{cpu}}개를 사용 중입니다.",
-      "title": "{{name}}의 워커 예산",
       "ram": "워커 RAM(GiB)",
       "cpu": "워커 CPU",
       "max": "동시 워커 수"
     },
     "poolBudgetDialog": {
-      "title": "풀 {{name}}의 예산",
-      "description": "이 예산과 namespace 할당량 중 더 엄격한 쪽이 적용됩니다. 한도가 하나 이상 필요합니다.",
       "cpu": "CPU",
       "memory": "메모리(GiB)",
       "pods": "Pod"

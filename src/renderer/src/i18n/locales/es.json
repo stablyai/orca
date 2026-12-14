@@ -35804,14 +35804,12 @@
       "storage": "almacenamiento {{kind}}"
     },
     "action": {
-      "poolBudget": "Presupuesto…",
       "suspendIdle": "Suspender inactivos",
       "edit": "Editar…",
       "markBack": "Marcar de vuelta",
       "markAway": "Marcar ausente",
       "undrain": "Dejar de vaciar",
       "drain": "Vaciar…",
-      "budget": "Presupuesto de workers…",
       "open": "Abrir",
       "move": "Mover…",
       "failed": "El coordinador lo rechazó: {{reason}}"
@@ -35921,14 +35919,11 @@
     },
     "budgetDialog": {
       "used": "Los workers ocupan ahora {{ram}} y {{cpu}} CPU.",
-      "title": "Presupuesto de workers en {{name}}",
       "ram": "RAM de workers (GiB)",
       "cpu": "CPU de workers",
       "max": "Workers a la vez"
     },
     "poolBudgetDialog": {
-      "title": "Presupuesto del grupo {{name}}",
-      "description": "Se aplica el más estricto entre este y la cuota del namespace. Hace falta al menos un límite.",
       "cpu": "CPU",
       "memory": "Memoria (GiB)",
       "pods": "Pods"

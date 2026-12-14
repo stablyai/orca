@@ -50,6 +50,7 @@ function commitmentsFor(
   let committedCpu = 0
   let unseenRamMib = 0
   let unseenDiskMib = 0
+  let unseenCpu = 0
   let unconfirmedStarts = 0
   // The same list the host's load counts, so every running piece counts once by its needs.
   for (const { work, needs } of activeWorkWithNeeds(db, host.environmentId)) {
@@ -67,6 +68,7 @@ function commitmentsFor(
     if (needs && !(Date.parse(needs.placedAt) < seenBefore)) {
       unseenRamMib += needs.ramMib
       unseenDiskMib += needs.diskMib
+      unseenCpu += needs.cpu
     }
   }
   for (const hold of hostHolds(host.environmentId)) {
@@ -79,9 +81,17 @@ function commitmentsFor(
     committedCpu += hold.needs.cpu
     unseenRamMib += hold.needs.ramMib
     unseenDiskMib += hold.needs.diskMib
+    unseenCpu += hold.needs.cpu
   }
   return {
-    commitments: { committedRamMib, committedDiskMib, committedCpu, unseenRamMib, unseenDiskMib },
+    commitments: {
+      committedRamMib,
+      committedDiskMib,
+      committedCpu,
+      unseenRamMib,
+      unseenDiskMib,
+      unseenCpu
+    },
     unconfirmedStarts
   }
 }
@@ -137,6 +147,7 @@ export function withHostFits(
       reportedAt: host.facts?.observedAt ?? null,
       // A pool member is sized for its work: its own server's RAM is part of that size.
       dedicated: elastic.has(host.environmentId),
+      cpuByRequests: elastic.has(host.environmentId) || host.hostClass === 'ephemeral',
       policy: readResourcePolicy(db, host.environmentId),
       commitments: held.commitments,
       unconfirmedStarts: held.unconfirmedStarts,

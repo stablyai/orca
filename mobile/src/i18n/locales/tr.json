@@ -9923,7 +9923,6 @@
     "budgetDialog": {
       "ram": "Worker RAM'i (GiB)",
       "cpu": "Worker CPU'ları",
-      "max": "Aynı anda worker",
       "title": "{{name}} üzerindeki worker bütçesi"
     },
     "dialog": {

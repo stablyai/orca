@@ -84,19 +84,18 @@ export function defaultHostSettings(environmentId: string): HostSettings {
       }
 }
 
-/** Workers a host takes when the owner set no cap: the coordinator only light work, so no cap. */
-export const AUTO_MAX_WORKERS = 2
+/**
+ * A worker limit is the owner's opt-in: with none, a host takes work while its resources have room.
+ * This ceiling only stops runaway starts on a host with no limit; a limit set above it wins.
+ */
+export const UNLIMITED_WORKERS_CEILING = 64
 
-export function effectiveMaxWorkers(
-  host: Pick<RegisteredHost, 'environmentId' | 'maxWorkers' | 'hostClass'>
-): number | null {
-  if (host.maxWorkers !== null) {
-    return host.maxWorkers
-  }
-  // Pool pods set to Auto take work while their room covers it; resource fit is their only limit.
-  return host.environmentId === COORDINATOR_HOST_ID || host.hostClass === 'ephemeral'
-    ? null
-    : AUTO_MAX_WORKERS
+/** The highest per-member limit a host pool takes (on-demand pods stay at MAX_POD_SLOTS). */
+export const MAX_MEMBER_WORKERS = 64
+
+/** The owner's limit for the host; null: no count limit, resource fit alone decides. */
+export function effectiveMaxWorkers(host: Pick<RegisteredHost, 'maxWorkers'>): number | null {
+  return host.maxWorkers
 }
 
 /** orchestration.hostRemove refusals besides forbidden, not_found and invalid_argument. */

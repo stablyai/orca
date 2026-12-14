@@ -7,8 +7,13 @@ export function poolAgentsPerPod(pool: JoinablePool): number | null {
   return pool.memberMaxWorkers ?? poolManagerStatus(pool.name)?.chart?.agentsPerPod ?? null
 }
 
-/** Agents the pool's pod `name` runs at once, by the size the manager made it with. */
-export function poolPodSlots(pool: JoinablePool, name: string): number {
+/** The limit on agents the pool's pod `name` runs at once, by the size the manager made it with;
+ *  null with Auto, where its size decides by resource fit. */
+export function poolPodSlots(pool: JoinablePool, name: string): number | null {
+  const agentsPerPod = poolAgentsPerPod(pool)
+  if (agentsPerPod === null) {
+    return null
+  }
   const size = poolManagerStatus(pool.name)?.pods.find((p) => p.name === name)?.size ?? pool.size
-  return podSlots(size, poolAgentsPerPod(pool))
+  return podSlots(size, agentsPerPod)
 }

@@ -35186,14 +35186,12 @@
       "storage": "ストレージ {{kind}}"
     },
     "action": {
-      "poolBudget": "予算…",
       "suspendIdle": "アイドルを一時停止",
       "edit": "編集…",
       "markBack": "復帰にする",
       "markAway": "不在にする",
       "undrain": "ドレイン解除",
       "drain": "ドレイン…",
-      "budget": "ワーカー予算…",
       "open": "開く",
       "move": "移動…",
       "failed": "コーディネーターが拒否しました: {{reason}}"
@@ -35303,14 +35301,11 @@
     },
     "budgetDialog": {
       "used": "現在ワーカーは {{ram}} と CPU {{cpu}} 個を使用しています。",
-      "title": "{{name}} のワーカー予算",
       "ram": "ワーカーの RAM（GiB）",
       "cpu": "ワーカーの CPU",
       "max": "同時ワーカー数"
     },
     "poolBudgetDialog": {
-      "title": "プール {{name}} の予算",
-      "description": "この予算と namespace のクォータのうち厳しい方が適用されます。上限が少なくとも 1 つ必要です。",
       "cpu": "CPU",
       "memory": "メモリ（GiB）",
       "pods": "Pod"

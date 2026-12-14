@@ -12,8 +12,8 @@ export type HostPool = {
   recipeId: string
   /** Members at once, running or suspended. */
   maxMembers: number
-  /** Workers (and jobs) one member takes at once. */
-  memberMaxWorkers: number
+  /** Workers (and jobs) one member takes at once; null: no limit, each member's room decides. */
+  memberMaxWorkers: number | null
   /** A member with no work for this long is suspended; 0 keeps members running. */
   idleSuspendSeconds: number
   accepts: WorkWeight[]

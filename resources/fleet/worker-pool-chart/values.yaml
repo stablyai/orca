@@ -17,9 +17,9 @@ pool:
 # agent slots before it adds one, and deletes a pod once its agents ended.
 mode: fixed
 
-# on-demand mode: agents one pod runs at once, each in its own worktree on the pod's volume. Empty or 0:
-# Auto, one per 1 CPU and 2 GiB of the pod's requests (at least 1); 1: a pod per agent. "Agents per
-# pod" set in Orca wins. Size persistence.size for them (about 20 Gi per agent).
+# on-demand mode: a limit on agents one pod runs at once (1 to 16), each in its own worktree on the
+# pod's volume. Empty or 0: no limit, the pod takes agents while its own requests have room (pods are
+# planned at one per 1 CPU and 2 GiB); 1: a pod per agent. "Limit workers" set in Orca wins. Size persistence.size for them (about 20 Gi per agent).
 agentsPerPod: ""
 
 # fixed mode only.

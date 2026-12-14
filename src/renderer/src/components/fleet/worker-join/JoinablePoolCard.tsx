@@ -27,6 +27,10 @@ export function JoinablePoolCard({
   const t = useTranslate()
   const { pool, coordinator } = details
   const onDemand = poolMode(pool) === 'on-demand'
+  // The running chart's agentsPerPod counts for on-demand pods; the pool's own setting wins.
+  const agentsLimit = onDemand
+    ? (pool.memberMaxWorkers ?? details.manager?.chart?.agentsPerPod ?? null)
+    : pool.memberMaxWorkers
   const rows: [string, string][] = [
     [
       t('fleet.join.card.coordinator', 'Coordinator'),
@@ -38,26 +42,23 @@ export function JoinablePoolCard({
       onDemand
         ? t('fleet.join.card.defaultPodSize', 'Default pod')
         : t('fleet.join.card.podSize', 'Per pod'),
-      onDemand
+      onDemand && agentsLimit !== null
         ? t(
             'fleet.join.card.onDemandAgents',
             '{{cpu}} CPU · {{ram}} RAM · {{agents}} agents per pod',
             {
               cpu: pool.size.cpu,
               ram: formatMib(pool.size.memoryMib),
-              agents: podSlots(
-                pool.size,
-                pool.memberMaxWorkers ?? details.manager?.chart?.agentsPerPod ?? null
-              )
+              agents: podSlots(pool.size, agentsLimit)
             }
           )
         : t('fleet.join.card.podSizeText', '{{cpu}} CPU · {{ram}} RAM · agents: {{agents}}', {
             cpu: pool.size.cpu,
             ram: formatMib(pool.size.memoryMib),
             agents:
-              pool.memberMaxWorkers === null
-                ? t('fleet.join.card.agentsAuto', 'auto')
-                : String(pool.memberMaxWorkers)
+              agentsLimit === null
+                ? t('fleet.join.card.agentsNoLimit', 'no limit')
+                : String(agentsLimit)
           })
     ],
     [

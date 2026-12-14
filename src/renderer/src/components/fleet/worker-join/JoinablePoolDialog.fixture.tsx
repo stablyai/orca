@@ -63,12 +63,24 @@ function clickButton(text: string): void {
     ?.click()
 }
 
+function checkboxBeside(text: string): HTMLButtonElement | null | undefined {
+  return [...document.querySelectorAll('label')]
+    .find((label) => label.textContent?.includes(text))
+    ?.querySelector<HTMLButtonElement>('button[role="checkbox"]')
+}
+
+/** Scrolls the form to its "Limit workers" checkbox. */
+async function showLimit(): Promise<void> {
+  checkboxBeside('Limit workers')?.scrollIntoView({ block: 'center' })
+  await settle()
+}
+
 /** Opens Advanced, turns persistent storage on and scrolls the form to it. */
 async function showStorage(turnOn: boolean): Promise<void> {
   clickButton('Advanced')
   await settle()
   if (turnOn) {
-    document.querySelector<HTMLButtonElement>('button[role="checkbox"]')?.click()
+    checkboxBeside('Persistent storage per pod')?.click()
     await settle()
   }
   for (const scroller of document.querySelectorAll<HTMLElement>('.scrollbar-sleek')) {
@@ -114,4 +126,18 @@ export const editOnDemandStorage = defineFixture({
   width: 640,
   render: render(pool),
   interact: () => showStorage(false)
+})
+
+// ci-pool with its opt-in limit of 2 agents per pod ticked.
+export const editLimited = defineFixture({
+  width: 640,
+  render: render({ ...pool, name: 'ci-pool', namespace: 'ci-pool', memberMaxWorkers: 2 }),
+  interact: showLimit
+})
+
+// ci-pool with no limit: pods take agents while their own requests have room.
+export const editUnlimited = defineFixture({
+  width: 640,
+  render: render({ ...pool, name: 'ci-pool', namespace: 'ci-pool' }),
+  interact: showLimit
 })

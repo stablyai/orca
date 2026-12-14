@@ -199,18 +199,18 @@ export function MobileJoinablePoolSheet({
     ...onDemandAdvanced,
     {
       key: 'agentsPerPod',
-      label: t('fleet.join.pool.agentsPerPod', 'Agents per pod'),
+      label: t('fleet.join.pool.agentsPerPodLimit', 'Limit agents per pod'),
       numeric: false,
       hint: onDemand
         ? t(
-            'fleet.join.pool.agentsPerPodOnDemandHint',
-            'Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.'
+            'fleet.join.pool.limitOnDemandHint',
+            'Off: no limit. A pod takes agents while its own CPU and RAM requests have room; pods are planned at one agent per 1 CPU and 2 GiB. 1: a pod per agent.'
           )
         : t(
-            'fleet.join.pool.agentsPerPodHint',
-            'Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.'
+            'fleet.join.pool.limitHint',
+            'Off: no limit. A pod takes agents while its free RAM, CPU and disk cover them.'
           ),
-      placeholder: t('fleet.join.pool.auto', 'Auto')
+      placeholder: t('fleet.workerLimit.none', 'No limit')
     },
     {
       key: 'labels',

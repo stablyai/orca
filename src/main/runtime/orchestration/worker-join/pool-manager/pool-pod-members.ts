@@ -5,7 +5,7 @@ import type {
 } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
 import { podSlots } from '../../../../../shared/orchestration/worker-join/pool-on-demand-settings'
 import { listActiveHostWork } from '../../db/hosts/host-load'
-import { getStoredHost } from '../../db/hosts/host-registry-store'
+import { setHostMaxWorkers } from '../../db/hosts/host-registry-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { activePoolMembers, type StoredJoinedWorker } from '../joined-worker-store'
 import { coordinatorWorkerTunnels } from '../coordinator-worker-tunnels-instance'
@@ -90,20 +90,8 @@ export function membersByPod(
   return { byName, envByName }
 }
 
-/** A joined pod's agent limit follows the pool's setting (an edit applies without a rejoin). */
-function syncPodHostSlots(db: OrchestrationDb, environmentId: string, slots: number): void {
-  const stored = getStoredHost(db, environmentId)
-  if (!stored || stored.maxWorkers === slots) {
-    return
-  }
-  db.db
-    .prepare(
-      `UPDATE host_registry SET max_workers = ?, updated_at = datetime('now') WHERE environment_id = ?`
-    )
-    .run(slots, environmentId)
-}
-
-/** Each joined pod's agent limit follows the pool's agents per pod for its size. */
+/** Each joined pod's agent limit follows the pool's agents per pod for its size; with Auto it has
+ *  none, and its own size (limits and the requests of its agents) decides by resource fit. */
 export function syncPodsSlots(
   db: OrchestrationDb,
   pods: readonly ObservedPoolPod[],
@@ -113,7 +101,11 @@ export function syncPodsSlots(
   for (const pod of pods) {
     const environmentId = envByName.get(pod.name)
     if (environmentId) {
-      syncPodHostSlots(db, environmentId, podSlots(pod.size, agentsPerPod))
+      setHostMaxWorkers(
+        db,
+        environmentId,
+        agentsPerPod === null ? null : podSlots(pod.size, agentsPerPod)
+      )
     }
   }
 }

@@ -2,6 +2,7 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
   getOptionalNonNegativeIntegerFlag,
+  getOptionalNullableNumberFlag,
   getOptionalStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
@@ -25,7 +26,7 @@ function formatPools(result: HostPoolListResult): string {
 
 function poolHead({ pool, members, waiting }: HostPoolStatus): string[] {
   return [
-    `${pool.name}: ${members.length}/${pool.maxMembers} members, ${pool.memberMaxWorkers} worker(s) each, idle suspend ${pool.idleSuspendSeconds}s, recipe ${pool.recipeId} in ${pool.repoPath}${waiting.length ? `, ${waiting.length} start(s) waiting since ${waiting[0]}` : ''}`
+    `${pool.name}: ${members.length}/${pool.maxMembers} members, ${pool.memberMaxWorkers === null ? 'no worker limit per member' : `${pool.memberMaxWorkers} worker(s) each`}, idle suspend ${pool.idleSuspendSeconds}s, recipe ${pool.recipeId} in ${pool.repoPath}${waiting.length ? `, ${waiting.length} start(s) waiting since ${waiting[0]}` : ''}`
   ]
 }
 
@@ -60,7 +61,7 @@ export const ORCHESTRATION_POOL_HANDLERS: Record<string, CommandHandler> = {
       repoPath: getOptionalStringFlag(flags, 'repo'),
       recipeId: getOptionalStringFlag(flags, 'recipe'),
       maxMembers: getOptionalNonNegativeIntegerFlag(flags, 'max-members'),
-      memberMaxWorkers: getOptionalNonNegativeIntegerFlag(flags, 'member-workers'),
+      memberMaxWorkers: getOptionalNullableNumberFlag(flags, 'member-workers'),
       idleSuspendSeconds: idleMinutes === undefined ? undefined : idleMinutes * 60,
       accepts: accepts?.split(',').map((weight) => weight.trim()),
       trust: getOptionalStringFlag(flags, 'trust'),

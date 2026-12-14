@@ -35186,14 +35186,12 @@
       "storage": "depolama {{kind}}"
     },
     "action": {
-      "poolBudget": "Bütçe…",
       "suspendIdle": "Boştakileri askıya al",
       "edit": "Düzenle…",
       "markBack": "Geri döndü olarak işaretle",
       "markAway": "Uzakta olarak işaretle",
       "undrain": "Boşaltmayı bitir",
       "drain": "Boşalt…",
-      "budget": "Worker bütçesi…",
       "open": "Aç",
       "move": "Taşı…",
       "failed": "Koordinatör reddetti: {{reason}}"
@@ -35303,14 +35301,11 @@
     },
     "budgetDialog": {
       "used": "Worker'lar şu anda {{ram}} ve {{cpu}} CPU kullanıyor.",
-      "title": "{{name}} üzerindeki worker bütçesi",
       "ram": "Worker RAM'i (GiB)",
       "cpu": "Worker CPU'ları",
       "max": "Aynı anda worker"
     },
     "poolBudgetDialog": {
-      "title": "{{name}} havuzunun bütçesi",
-      "description": "Bu bütçe ile namespace kotasından daha sıkı olanı geçerlidir. En az bir sınır gerekir.",
       "cpu": "CPU'lar",
       "memory": "Bellek (GiB)",
       "pods": "Pod'lar"

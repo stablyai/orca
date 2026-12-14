@@ -2,6 +2,8 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { refuseWhenWorkerFleetOff } from '../federation/worker-fleet-switch'
 import { createJoinablePool } from '../db/hosts/joinable-pool-store'
+import { setHostMaxWorkers } from '../db/hosts/host-registry-store'
+import { activePoolMembers } from './joined-worker-store'
 import type {
   JoinablePool,
   JoinablePoolDetails,
@@ -43,10 +45,14 @@ export async function updateJoinablePoolAsOwner(
     )
   }
   const coordinator = await resolveCoordinatorJoinEndpoint(runtime)
-  const pool = createJoinablePool(
-    runtime.getOrchestrationDb(),
-    normalizedInput(mergedPoolEdit(current, input))
-  )
+  const db = runtime.getOrchestrationDb()
+  const pool = createJoinablePool(db, normalizedInput(mergedPoolEdit(current, input)))
+  if (poolMode(pool) === 'fixed' && current.memberMaxWorkers !== pool.memberMaxWorkers) {
+    // Its members take the new limit now; on-demand pods follow it on the manager's next sync.
+    for (const member of activePoolMembers(db, pool.name)) {
+      setHostMaxWorkers(db, member.environmentId, pool.memberMaxWorkers)
+    }
+  }
   return poolDetails(runtime, pool, coordinator)
 }
 
