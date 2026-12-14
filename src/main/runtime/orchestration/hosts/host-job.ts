@@ -206,13 +206,34 @@ async function jobTarget(
   return { on: input.on, worktree: input.worktree, command: input.command }
 }
 
-export async function startHostJob(
+// Starts still being placed or launched, by request: a resend joins its own start, never places
+// another (the job is findable by request only once claimed).
+const startsInFlight = new Map<string, Promise<HostJobShow>>()
+
+export function startHostJob(
   runtime: OrcaRuntimeService,
   input: JobStartInput,
   ctx: Pick<RpcContext, 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'>
 ): Promise<HostJobShow> {
-  const db = runtime.getOrchestrationDb()
   const requestKey = `${remoteForwardCallerNamespace(runtime, ctx, input.from)}:${input.request}`
+  const inFlight = startsInFlight.get(requestKey)
+  if (inFlight) {
+    return inFlight
+  }
+  const start = startHostJobOnce(runtime, input, ctx, requestKey).finally(() =>
+    startsInFlight.delete(requestKey)
+  )
+  startsInFlight.set(requestKey, start)
+  return start
+}
+
+async function startHostJobOnce(
+  runtime: OrcaRuntimeService,
+  input: JobStartInput,
+  ctx: Pick<RpcContext, 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'>,
+  requestKey: string
+): Promise<HostJobShow> {
+  const db = runtime.getOrchestrationDb()
   const earlier = findHostJobByRequest(db, requestKey)
   if (earlier) {
     return showHostJob(runtime, earlier.jobId, 0)

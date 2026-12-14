@@ -8,6 +8,7 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import type { HostJob, HostJobShow } from '../../../shared/orchestration/hosts/host-job-contract'
+import { RuntimeClientError } from '../../runtime/connection/types'
 
 // Each show waits this long on the host; --wait repeats it until the job ends (or --timeout).
 const WAIT_STEP_MS = 60_000
@@ -17,6 +18,25 @@ const SHOW_GRACE_MS = 30_000
 const WAIT_QUEUE_MS = 600_000
 // The start answers once the job is placed, so the call outlives its queue by this much.
 const START_GRACE_MS = 60_000
+
+// A start's call covers its queue too: one placed on a pod made for it (probed, its terminal made)
+// can outlast it, so it is sent again under the same request, which finds the job it started.
+const START_RESENDS = 3
+// A show that outlasted its call (a slow host) only reads the job, so it is asked again.
+const SHOW_RETRIES = 3
+
+/** Calls again while the call timed out on this side; the request is keyed, so it runs once. */
+async function againOnTimeout<T>(tries: number, call: () => Promise<T>): Promise<T> {
+  for (let left = tries; ; left -= 1) {
+    try {
+      return await call()
+    } catch (error) {
+      if (!(error instanceof RuntimeClientError && error.code === 'runtime_timeout') || left <= 0) {
+        throw error
+      }
+    }
+  }
+}
 
 function jobLine(job: HostJob): string {
   const exit = job.exitCode === null ? '' : ` exit=${job.exitCode}`
@@ -59,18 +79,21 @@ export const ORCHESTRATION_JOB_HANDLERS: Record<string, CommandHandler> = {
     const queueMs =
       getOptionalNonNegativeIntegerFlag(flags, 'queue-ms') ??
       (flags.has('wait') ? WAIT_QUEUE_MS : undefined)
-    let response = await client.call<HostJobShow>(
-      'orchestration.jobStart',
-      {
-        ...jobWhere(flags),
-        command: getRequiredStringFlag(flags, 'command'),
-        weight: getOptionalStringFlag(flags, 'weight'),
-        repo: getOptionalStringFlag(flags, 'repo'),
-        queueMs,
-        request: getOptionalStringFlag(flags, 'retry-request') ?? randomUUID(),
-        from: getOptionalStringFlag(flags, 'from')
-      },
-      queueMs ? { timeoutMs: queueMs + START_GRACE_MS } : undefined
+    const start = {
+      ...jobWhere(flags),
+      command: getRequiredStringFlag(flags, 'command'),
+      weight: getOptionalStringFlag(flags, 'weight'),
+      repo: getOptionalStringFlag(flags, 'repo'),
+      queueMs,
+      request: getOptionalStringFlag(flags, 'retry-request') ?? randomUUID(),
+      from: getOptionalStringFlag(flags, 'from')
+    }
+    let response = await againOnTimeout(START_RESENDS, () =>
+      client.call<HostJobShow>(
+        'orchestration.jobStart',
+        start,
+        queueMs ? { timeoutMs: queueMs + START_GRACE_MS } : undefined
+      )
     )
     const timeoutMs = getOptionalPositiveIntegerFlag(flags, 'timeout')
     const deadline = timeoutMs === undefined ? null : Date.now() + timeoutMs
@@ -80,10 +103,13 @@ export const ORCHESTRATION_JOB_HANDLERS: Record<string, CommandHandler> = {
         break
       }
       const waitMs = Math.min(WAIT_STEP_MS, left)
-      response = await client.call<HostJobShow>(
-        'orchestration.jobShow',
-        { job: response.result.job.jobId, waitMs },
-        { timeoutMs: waitMs + SHOW_GRACE_MS }
+      const job = response.result.job.jobId
+      response = await againOnTimeout(SHOW_RETRIES, () =>
+        client.call<HostJobShow>(
+          'orchestration.jobShow',
+          { job, waitMs },
+          { timeoutMs: waitMs + SHOW_GRACE_MS }
+        )
       )
     }
     printResult(response, json, formatShow)
