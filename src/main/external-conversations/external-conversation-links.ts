@@ -2,7 +2,7 @@ import {
   orchestrationMailNotice,
   type AgentMessageSource
 } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AutomationBotResultsTo } from '../../shared/automations/automation-definition'
+import { botResultsPlace, type AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
   conversationPlaceText,
@@ -115,17 +115,14 @@ export function botRunResultPlaceText(
   if (resultsTo === 'none' || (resultsTo === 'chat' && runsIn === 'chat')) {
     return null
   }
-  return resultsTo === 'chat'
-    ? 'your Chat'
-    : resultsTo === 'thread'
-      ? threadPost
-        ? conversationPlaceText(threadPost)
-        : 'the thread'
-      : 'channel' in resultsTo
-        ? resultsTo.label
-          ? `Slack (${resultsTo.label})`
-          : `Slack channel ${resultsTo.channel}`
-        : `${resultsTo.label ?? resultsTo.linearIssue} on Linear`
+  if (resultsTo === 'chat') {
+    return 'your Chat'
+  }
+  if (resultsTo === 'thread') {
+    return threadPost ? conversationPlaceText(threadPost) : 'the thread'
+  }
+  const place = botResultsPlace(resultsTo)
+  return 'channel' in resultsTo ? `Slack (${place})` : `${place} on Linear`
 }
 
 export function registerSettlingBotRunPlace(sessionId: string, place: string | null): () => void {

@@ -54,26 +54,18 @@ export function createBackgroundWait(
     enabled: boolean
     power?: Pick<BackgroundRunPower, 'awakeNow'> & Partial<Pick<BackgroundRunPower, 'wallNow'>>
     maxRunningMs?: number
-    maxUnverifiableMs?: number
-    pollMs?: number
     onClear: () => void
     onPoll: () => void
     onStillWaiting?: (turnItemId: string) => void
   }
 ) {
   const maxRunning = opts.maxRunningMs ?? CONVERSATION_WORKERS_MAX_RUNNING_MS
-  const maxUnverifiable = opts.maxUnverifiableMs ?? CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
-  const pollMs = opts.pollMs ?? CONVERSATION_WORKERS_POLL_MS
   const power = {
     awakeNow: opts.power?.awakeNow ?? awakeNow,
     wallNow: opts.power?.wallNow ?? Date.now
   }
   const alerted = new Set<string>()
-  const clocks: Record<'w' | 'u' | 't', ArmedClock | undefined> = {
-    w: undefined,
-    u: undefined,
-    t: undefined
-  }
+  const clocks: Partial<Record<'w' | 'u' | 't', ArmedClock>> = {}
   let pollTimer: ReturnType<typeof setInterval> | undefined
   const off =
     opts.enabled && subscribe
@@ -82,15 +74,13 @@ export function createBackgroundWait(
   const alert = (id: string) => !alerted.has(id) && (alerted.add(id), opts.onStillWaiting?.(id))
   const setClock = (slot: 'w' | 'u' | 't', on: boolean, id: string, ms: number) => {
     const cur = clocks[slot]
-    if (!on) {
+    if (!on || cur?.key !== id) {
       cur?.stop()
       clocks[slot] = undefined
+    }
+    if (!on || cur?.key === id) {
       return
     }
-    if (cur?.key === id) {
-      return
-    }
-    cur?.stop()
     if (ms <= 0) {
       alert(id)
       clocks[slot] = { key: id, stop: () => {} }
@@ -114,18 +104,23 @@ export function createBackgroundWait(
       if (!opts.enabled || !w) {
         return clearAll()
       }
-      const elapsed =
-        w.lastTurnEndedAt !== undefined ? Math.max(0, power.wallNow() - w.lastTurnEndedAt) : 0
-      const left = Math.max(0, maxRunning - elapsed)
+      const left = Math.max(
+        0,
+        maxRunning -
+          (w.lastTurnEndedAt !== undefined ? Math.max(0, power.wallNow() - w.lastTurnEndedAt) : 0)
+      )
       setClock('w', w.workers !== null, w.turnItemId, left)
-      setClock('u', w.workers === 'unverifiable', w.turnItemId, maxUnverifiable)
+      setClock(
+        'u',
+        w.workers === 'unverifiable',
+        w.turnItemId,
+        CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
+      )
       setClock('t', w.tasks, w.turnItemId, left)
-      if (w.workers !== null) {
-        pollTimer ??= setInterval(opts.onPoll, pollMs)
-      } else {
-        clearInterval(pollTimer)
-        pollTimer = undefined
-      }
+      pollTimer =
+        w.workers !== null
+          ? (pollTimer ?? setInterval(opts.onPoll, CONVERSATION_WORKERS_POLL_MS))
+          : (clearInterval(pollTimer), undefined)
     },
     stop: () => (clearAll(), off())
   }
@@ -149,11 +144,9 @@ export function resolveRunBackgroundWork(
   state: RunBackgroundWorkState
 ) {
   const { items } = journal
-  const steered = new Set<string>()
   const openerByTurn = new Map<string, string>()
   for (const s of journal.submissions) {
     if (s.dispatchState !== 'rejected' && s.answeredInTurn?.turnItemId) {
-      steered.add(s.answeredInTurn.turnItemId)
       openerByTurn.set(s.answeredInTurn.turnItemId, agentJournalSubmissionKey(s.clientMessageId))
     }
   }
@@ -191,7 +184,7 @@ export function resolveRunBackgroundWork(
     if (
       (turn.originTurnItemId !== undefined &&
         chainIds.has(turn.originTurnItemId) &&
-        !steered.has(item.itemId)) ||
+        !openerByTurn.has(item.itemId)) ||
       (opener !== undefined && isRunMailBody(opener.body)) ||
       (cut && opener !== undefined && isRestartContinuationBody(opener.body))
     ) {
@@ -207,32 +200,22 @@ export function resolveRunBackgroundWork(
   }
   const last = chain.at(-1)!
   const lastIdx = indexById.get(last.itemId) ?? -1
-  const isUnopened = (s: AgentJournalSnapshot['submissions'][number]) =>
-    s.dispatchState === 'pending' || (s.dispatchState === 'accepted' && !s.answeredInTurn)
-  const pendingMail = journal.submissions.some((s) => {
-    const key = agentJournalSubmissionKey(s.clientMessageId)
-    const opener = userItems.get(key)
-    return (
-      isUnopened(s) &&
-      !openedOpeners.has(key) &&
-      (indexById.get(key) ?? -1) > sentIdx &&
-      opener !== undefined &&
-      isRunMailBody(opener.body)
-    )
-  })
+  const hasPending = (afterIdx: number, check: (k: string, b: AgentJournalItemBody) => boolean) =>
+    journal.submissions.some((s) => {
+      const k = agentJournalSubmissionKey(s.clientMessageId)
+      const opener = userItems.get(k)
+      return (
+        (s.dispatchState === 'pending' || (s.dispatchState === 'accepted' && !s.answeredInTurn)) &&
+        (indexById.get(k) ?? -1) > afterIdx &&
+        opener !== undefined &&
+        check(k, opener.body)
+      )
+    })
+  const pendingMail = hasPending(sentIdx, (k, b) => !openedOpeners.has(k) && isRunMailBody(b))
   const pendingCont =
     cut &&
     (state.queuedContinuation === true ||
-      journal.submissions.some((s) => {
-        const key = agentJournalSubmissionKey(s.clientMessageId)
-        const opener = userItems.get(key)
-        return (
-          isUnopened(s) &&
-          (indexById.get(key) ?? -1) > lastIdx &&
-          opener !== undefined &&
-          isRestartContinuationBody(opener.body)
-        )
-      }))
+      hasPending(lastIdx, (_, b) => isRestartContinuationBody(b)))
 
   const workers =
     state.workerActivity === 'working' || state.workerActivity === 'unverifiable'

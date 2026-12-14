@@ -172,12 +172,9 @@ export function sqliteUtcDateTime(ms: number): string {
 
 function payloadDispatchId(payload: unknown): string | null {
   try {
-    const parsed: unknown = typeof payload === 'string' && payload ? JSON.parse(payload) : null
-    return parsed &&
-      typeof parsed === 'object' &&
-      'dispatchId' in parsed &&
-      typeof parsed.dispatchId === 'string'
-      ? parsed.dispatchId
+    const p: unknown = typeof payload === 'string' && payload ? JSON.parse(payload) : null
+    return p && typeof p === 'object' && 'dispatchId' in p && typeof p.dispatchId === 'string'
+      ? p.dispatchId
       : null
   } catch {
     return null
@@ -200,16 +197,12 @@ export function readBotRunWorkerMail(
     isOrcaSessionId(args.sessionId) ? [formatOrcaSessionAddress(args.sessionId)] : []
   )
   for (const r of dispatches) {
-    if (typeof r.id === 'string') {
-      dispatchIds.add(r.id)
-      handles.add(`dispatch:${r.id}`)
-    }
-    if (typeof r.run_id === 'string') {
-      mailboxes.add(`run:${r.run_id}`)
-    }
-    if (typeof r.assignee_handle === 'string' && r.assignee_handle) {
-      handles.add(r.assignee_handle)
-    }
+    const add = (set: Set<string>, v: unknown, fmt = (s: string) => s) =>
+      typeof v === 'string' && v ? set.add(fmt(v)) : undefined
+    add(dispatchIds, r.id)
+    add(handles, r.id, (id) => `dispatch:${id}`)
+    add(mailboxes, r.run_id, (id) => `run:${id}`)
+    add(handles, r.assignee_handle)
     if (
       typeof r.assignee_orca_session_id === 'string' &&
       isOrcaSessionId(r.assignee_orca_session_id)
