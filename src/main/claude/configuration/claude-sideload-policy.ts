@@ -121,6 +121,25 @@ function readWindowsRegistryPolicy(loadRegistry: () => WindowsNativeRegistryModu
   return false
 }
 
+function anyTrue(checks: readonly Promise<boolean>[]): Promise<boolean> {
+  if (checks.length === 0) {
+    return Promise.resolve(false)
+  }
+  return new Promise((resolve) => {
+    let remaining = checks.length
+    let settled = false
+    const finish = (value: boolean) => {
+      if (!settled && (value || --remaining === 0)) {
+        settled = true
+        resolve(value)
+      }
+    }
+    for (const check of checks) {
+      void check.then(finish, () => finish(false))
+    }
+  })
+}
+
 export type ClaudeSideloadPolicyReaderDeps = {
   platform?: NodeJS.Platform
   now?: () => number
@@ -267,13 +286,13 @@ export function createClaudeSideloadPolicyReader(
 
     const managedFile = claudeManagedSettingsFile(env, platform)
     const managedDropInDir = join(claudeManagedSettingsDir(env, platform), 'managed-settings.d')
-    const [managedBlocked, remoteBlocked] = await Promise.all([
-      readManagedFilesPolicy(managedFile, managedDropInDir),
-      query.machineOnly
-        ? Promise.resolve(false)
-        : readJsonPolicyFile(join(configDir, 'remote-settings.json')).then((v) => v === true)
-    ])
-    if (managedBlocked || remoteBlocked) {
+    const checks: Promise<boolean>[] = [readManagedFilesPolicy(managedFile, managedDropInDir)]
+    if (!query.machineOnly) {
+      checks.push(
+        readJsonPolicyFile(join(configDir, 'remote-settings.json')).then((v) => v === true)
+      )
+    }
+    if (await anyTrue(checks)) {
       return true
     }
 

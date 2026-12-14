@@ -41,30 +41,17 @@ describe('claude-sideload-policy', () => {
 
     const reader = createClaudeSideloadPolicyReader({ platform: 'linux' })
     const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir }
-
-    // Missing files -> false
     expect(await reader.isRefused({ configDir, env })).toBe(false)
-
-    // Explicit false -> false
     await writeFile(join(managedDir, 'managed-settings.json'), '{"disableSideloadFlags":false}')
     expect(await reader.isRefused({ configDir, env })).toBe(false)
-
-    // Malformed JSON -> false
     await writeFile(join(managedDir, 'managed-settings.json'), '{not-json')
     expect(await reader.isRefused({ configDir, env })).toBe(false)
-
-    // Drop-in file sets true -> true
     await writeFile(join(dropInDir, '10-org.json'), '{"disableSideloadFlags":true}')
     expect(await reader.isRefused({ configDir, env })).toBe(true)
-
-    // Direct .json path in CLAUDE_CODE_MANAGED_SETTINGS_PATH
     const directFile = join(root, 'custom-managed.json')
     await writeFile(directFile, '{"disableSideloadFlags":true}')
     expect(
-      await reader.isRefused({
-        configDir,
-        env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: directFile }
-      })
+      await reader.isRefused({ configDir, env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: directFile } })
     ).toBe(true)
   })
 
@@ -107,20 +94,15 @@ describe('claude-sideload-policy', () => {
       readMacOsManagedPreferences: readMacOs
     })
 
-    // Two concurrent calls share one in-flight probe.
+    // Two concurrent calls share one in-flight probe, then memoize for 5 min, then refresh.
     const p1 = reader.isRefused({ configDir, env })
     const p2 = reader.isRefused({ configDir, env })
     await vi.waitFor(() => expect(readMacOs).toHaveBeenCalledTimes(1))
     resolveRead(false)
     expect(await Promise.all([p1, p2])).toEqual([false, false])
-    expect(readMacOs).toHaveBeenCalledTimes(1)
-
-    // Within 5-minute TTL -> memoized.
     now += 60_000
     expect(await reader.isRefused({ configDir, env })).toBe(false)
     expect(readMacOs).toHaveBeenCalledTimes(1)
-
-    // Past 5-minute TTL -> re-reads and observes true.
     now += 5 * 60_000
     readMacOs.mockResolvedValueOnce(true)
     expect(await reader.isRefused({ configDir, env })).toBe(true)
@@ -333,6 +315,30 @@ describe('claude-sideload-policy', () => {
         configDir: join(root, 'cfg'),
         env: { Claude_Code_Managed_Settings_Path: join(root, 'none') }
       })
+    ).toBe(true)
+  })
+
+  it('short-circuits to true when managed-settings.json blocks even if remote-settings.json stalls', async () => {
+    const root = await makeTempDir()
+    const managedDir = join(root, 'managed')
+    const configDir = join(root, 'cfg')
+    await Promise.all([
+      mkdir(managedDir, { recursive: true }),
+      mkdir(configDir, { recursive: true })
+    ])
+    await Promise.all([
+      writeFile(join(managedDir, 'managed-settings.json'), '{"disableSideloadFlags":true}'),
+      writeFile(join(configDir, 'remote-settings.json'), '{}')
+    ])
+    const { readFile } = await import('node:fs/promises')
+    const reader = createClaudeSideloadPolicyReader({
+      platform: 'linux',
+      lookupDeadlineMs: 80,
+      readTextFile: (p) =>
+        p.endsWith('remote-settings.json') ? new Promise<string>(() => {}) : readFile(p, 'utf8')
+    })
+    expect(
+      await reader.isRefused({ configDir, env: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir } })
     ).toBe(true)
   })
 })
