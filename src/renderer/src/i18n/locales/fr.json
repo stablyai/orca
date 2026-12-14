@@ -25692,6 +25692,24 @@
           "description": "La dictée démarre aussitôt tant qu’il est chargé.",
           "always": "Toujours",
           "never": "Jamais"
+        },
+        "readAloud": {
+          "title": "Lecture à voix haute",
+          "description": "Comment Orca lit les réponses de l’agent quand vous appuyez sur Lire à voix haute.",
+          "voiceLabel": "Voix",
+          "voiceDescription": "Utilise les voix de votre système. Suit la voix par défaut du système sauf si vous en choisissez une.",
+          "voiceMissing": "{{voice}} n’est pas installée. La voix par défaut du système est utilisée en attendant.",
+          "voiceUnavailable": "{{voice}} (indisponible)",
+          "systemDefault": "Par défaut du système",
+          "preview": "Écouter",
+          "stopPreview": "Arrêter",
+          "previewText": "Voici comment sonneront les réponses de l’agent.",
+          "rateLabel": "Vitesse",
+          "rateDescription": "Vitesse de lecture des réponses.",
+          "searchDescription": "Choisir la voix et la vitesse de lecture des réponses de l’agent.",
+          "searchKeywordSpeak": "parler",
+          "searchKeywordTts": "synthèse vocale",
+          "searchKeywordSpeed": "vitesse"
         }
       },
       "advanced": {

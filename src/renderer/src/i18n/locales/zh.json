@@ -24653,7 +24653,25 @@
           "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
           "correctionWordOff": "无"
         },
-        "localOnlyNotice": "在任意面板中用说话代替打字。这些设置仅对此电脑生效，{{host}} 会保留自己的设置"
+        "localOnlyNotice": "在任意面板中用说话代替打字。这些设置仅对此电脑生效，{{host}} 会保留自己的设置",
+        "readAloud": {
+          "title": "朗读",
+          "description": "按下“朗读”时 Orca 如何朗读智能体回复。",
+          "voiceLabel": "语音",
+          "voiceDescription": "使用系统语音。除非你选择其他语音，否则跟随系统默认。",
+          "voiceMissing": "{{voice}} 未安装。在其恢复前使用系统默认语音。",
+          "voiceUnavailable": "{{voice}}（不可用）",
+          "systemDefault": "系统默认",
+          "preview": "试听",
+          "stopPreview": "停止",
+          "previewText": "智能体的回复听起来会是这样。",
+          "rateLabel": "语速",
+          "rateDescription": "朗读回复的快慢。",
+          "searchDescription": "选择朗读智能体回复所用的语音和语速。",
+          "searchKeywordSpeak": "说话",
+          "searchKeywordTts": "文字转语音",
+          "searchKeywordSpeed": "语速"
+        }
       },
       "advanced": {
         "localOnlyNotice": "排查问题用的底层兼容性设置。这些设置保存在此电脑上，而不是 {{host}}"

@@ -24653,7 +24653,25 @@
           "always": "常に",
           "never": "しない"
         },
-        "localOnlyNotice": "どのペインでも、入力する代わりに話せます。これらの設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。"
+        "localOnlyNotice": "どのペインでも、入力する代わりに話せます。これらの設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。",
+        "readAloud": {
+          "title": "読み上げ",
+          "description": "「読み上げる」を押したときに Orca が Agent の返信を読み上げる方法。",
+          "voiceLabel": "音声",
+          "voiceDescription": "システムの音声を使います。選択しない限りシステムの既定に従います。",
+          "voiceMissing": "{{voice}} はインストールされていません。戻るまでシステムの既定を使います。",
+          "voiceUnavailable": "{{voice}}（利用不可）",
+          "systemDefault": "システムの既定",
+          "preview": "試聴",
+          "stopPreview": "停止",
+          "previewText": "Agent の返信はこのように聞こえます。",
+          "rateLabel": "速度",
+          "rateDescription": "返信を読み上げる速さ。",
+          "searchDescription": "Agent の返信を読み上げる音声と速度を選びます。",
+          "searchKeywordSpeak": "話す",
+          "searchKeywordTts": "音声合成",
+          "searchKeywordSpeed": "速度"
+        }
       },
       "advanced": {
         "localOnlyNotice": "トラブルシューティングのための低レベルの互換性設定。これらの設定は {{host}} ではなく、このコンピュータに保存されます。"

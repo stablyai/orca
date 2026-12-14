@@ -25638,7 +25638,25 @@
           "removeLabel": "OpenAI-kompatiblen Anbieter entfernen",
           "setUp": "Einrichten"
         },
-        "localOnlyNotice": "Sprich, statt in einem beliebigen Bereich zu tippen. Diese Einstellungen gelten nur für diesen Computer; {{host}} behält seine eigenen."
+        "localOnlyNotice": "Sprich, statt in einem beliebigen Bereich zu tippen. Diese Einstellungen gelten nur für diesen Computer; {{host}} behält seine eigenen.",
+        "readAloud": {
+          "title": "Vorlesen",
+          "description": "Wie Orca Agent-Antworten vorliest, wenn du auf Vorlesen drückst.",
+          "voiceLabel": "Stimme",
+          "voiceDescription": "Nutzt die Stimmen deines Systems. Folgt dem Systemstandard, sofern du keine auswählst.",
+          "voiceMissing": "{{voice}} ist nicht installiert. Bis dahin wird der Systemstandard verwendet.",
+          "voiceUnavailable": "{{voice}} (nicht verfügbar)",
+          "systemDefault": "Systemstandard",
+          "preview": "Probehören",
+          "stopPreview": "Stopp",
+          "previewText": "So klingen Agent-Antworten.",
+          "rateLabel": "Geschwindigkeit",
+          "rateDescription": "Wie schnell Antworten vorgelesen werden.",
+          "searchDescription": "Stimme und Geschwindigkeit zum Vorlesen von Agent-Antworten wählen.",
+          "searchKeywordSpeak": "sprechen",
+          "searchKeywordTts": "Sprachausgabe",
+          "searchKeywordSpeed": "Geschwindigkeit"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Systemnahe Kompatibilitätseinstellungen zur Fehlerbehebung. Diese Einstellungen werden auf diesem Computer gespeichert, nicht auf {{host}}."

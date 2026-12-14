@@ -25659,7 +25659,25 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own."
+        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.",
+        "readAloud": {
+          "title": "Read aloud",
+          "description": "How Orca reads agent replies when you press Read aloud.",
+          "voiceLabel": "Voice",
+          "voiceDescription": "Uses your system’s voices. Follows the system default unless you pick one.",
+          "voiceMissing": "{{voice}} isn’t installed. Using the system default until it’s back.",
+          "voiceUnavailable": "{{voice}} (unavailable)",
+          "systemDefault": "System default",
+          "preview": "Preview",
+          "stopPreview": "Stop",
+          "previewText": "This is how agent replies will sound.",
+          "rateLabel": "Speed",
+          "rateDescription": "How fast replies are read.",
+          "searchDescription": "Pick the voice and speed used to read agent replies aloud.",
+          "searchKeywordSpeak": "speak",
+          "searchKeywordTts": "text to speech",
+          "searchKeywordSpeed": "speed"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."

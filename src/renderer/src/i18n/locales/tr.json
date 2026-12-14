@@ -25641,6 +25641,24 @@
           "edit": "Düzenle",
           "removeLabel": "OpenAI uyumlu sağlayıcıyı kaldır",
           "setUp": "Kur"
+        },
+        "readAloud": {
+          "title": "Sesli okuma",
+          "description": "Sesli oku'ya bastığınızda Orca'nın ajan yanıtlarını nasıl okuduğu.",
+          "voiceLabel": "Ses",
+          "voiceDescription": "Sisteminizin seslerini kullanır. Siz seçmedikçe sistem varsayılanını izler.",
+          "voiceMissing": "{{voice}} yüklü değil. Geri gelene kadar sistem varsayılanı kullanılıyor.",
+          "voiceUnavailable": "{{voice}} (kullanılamıyor)",
+          "systemDefault": "Sistem varsayılanı",
+          "preview": "Dinle",
+          "stopPreview": "Durdur",
+          "previewText": "Ajan yanıtları böyle duyulacak.",
+          "rateLabel": "Hız",
+          "rateDescription": "Yanıtların ne kadar hızlı okunacağı.",
+          "searchDescription": "Ajan yanıtlarını sesli okumak için ses ve hız seçin.",
+          "searchKeywordSpeak": "konuş",
+          "searchKeywordTts": "metinden sese",
+          "searchKeywordSpeed": "hız"
         }
       },
       "advanced": {
