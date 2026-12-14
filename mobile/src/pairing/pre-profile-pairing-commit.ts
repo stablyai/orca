@@ -70,8 +70,6 @@ export async function commitDirectPairingResult(args: {
   journalId?: string
   log: PairingRelayLogger
   isDisposed: () => boolean
-  // Re-arms the pairing watchdog: a slow device-key round trip must not read as a connect timeout.
-  onProgress?: () => void
   dependencies: PairingCommitDependencies
 }): Promise<{ hostId: string }> {
   const { deviceToken, registeredKey } = await finalizeMobilePairingCredential({
@@ -89,7 +87,6 @@ export async function commitDirectPairingResult(args: {
         log: args.log
       })
   })
-  args.onProgress?.()
   assertPairingActive(args.isDisposed)
   await commitPairedHostWithDeviceKey({
     host: { ...directHost(args.offer, args.hostId, args.hostName, args.now), deviceToken },
@@ -97,7 +94,6 @@ export async function commitDirectPairingResult(args: {
     activateDeviceKey: args.dependencies.activateDeviceKey,
     savePairedHost: args.dependencies.savePairedHost
   })
-  args.onProgress?.()
   if (args.journalId) {
     await args.dependencies.clearJournal(args.journalId)
   }
@@ -115,8 +111,6 @@ export async function commitRelayPairingResult(args: {
   status: HostStatusReply | null
   log: PairingRelayLogger
   isDisposed: () => boolean
-  // Re-arms the pairing watchdog: a slow device-key round trip must not read as a connect timeout.
-  onProgress?: () => void
   dependencies: PairingCommitDependencies
 }): Promise<{ hostId: string }> {
   const { deviceToken, registeredKey } = await finalizeMobilePairingCredential({
@@ -134,13 +128,11 @@ export async function commitRelayPairingResult(args: {
         log: args.log
       })
   })
-  args.onProgress?.()
   const updatedJournal = await adoptExchangedToken(
     args.journal,
     deviceToken,
     args.dependencies.saveJournal
   )
-  args.onProgress?.()
   assertPairingActive(args.isDisposed)
   await args.dependencies.writeCredentialBundle(
     promotePairingJournalCredential({ journal: updatedJournal, installed: args.installed })
@@ -151,7 +143,6 @@ export async function commitRelayPairingResult(args: {
     activateDeviceKey: args.dependencies.activateDeviceKey,
     savePairedHost: args.dependencies.savePairedHost
   })
-  args.onProgress?.()
   await args.dependencies.clearJournal(updatedJournal.metadata.journalId)
   recordWinnerDescriptor(args.dependencies.recordDescriptorFromStatus, args.hostId, args.status)
   return { hostId: args.hostId }

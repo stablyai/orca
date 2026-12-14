@@ -40,6 +40,7 @@ import {
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
 import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
+import { createPairingStageDeadline } from './pairing-stage-deadline'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -101,38 +102,24 @@ export function startPreProfilePairing(args: {
   const clients = new Set<PairingCandidateClient>()
   let disposed = false
   let timedOut = false
-  let timer: ReturnType<typeof setTimeout> | null = null
+  const deadline = createPairingStageDeadline(args.timeoutMs, () => {
+    timedOut = true
+    dispose()
+  })
 
   const dispose = (): void => {
     if (disposed) {
       return
     }
     disposed = true
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
+    deadline.stop()
     for (const client of clients) {
       client.close()
     }
     clients.clear()
   }
 
-  // Re-armed by every pairing stage: a slow relay dial must not consume the commit's budget.
-  const armDeadline = (): void => {
-    if (disposed) {
-      return
-    }
-    if (timer) {
-      clearTimeout(timer)
-    }
-    timer = setTimeout(() => {
-      timedOut = true
-      dispose()
-    }, args.timeoutMs)
-  }
-
-  armDeadline()
+  deadline.arm()
 
   let savedJournalId: string | null = null
   const result = runPairing(
@@ -141,7 +128,7 @@ export function startPreProfilePairing(args: {
     dependencies,
     clients,
     () => disposed,
-    armDeadline,
+    deadline.arm,
     (journalId) => {
       savedJournalId = journalId
     }
@@ -156,10 +143,7 @@ export function startPreProfilePairing(args: {
       if (savedJournalId) {
         dependencies.releaseJournal(savedJournalId)
       }
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      deadline.stop()
       for (const client of clients) {
         client.close()
       }
@@ -268,7 +252,6 @@ async function runPairing(
       status: winner.status,
       log,
       isDisposed,
-      onProgress,
       dependencies
     })
   }
@@ -303,7 +286,6 @@ async function runPairing(
       journalId: journal.metadata.journalId,
       log,
       isDisposed,
-      onProgress,
       dependencies
     })
   }
@@ -328,7 +310,6 @@ async function runPairing(
     status: winner.status,
     log,
     isDisposed,
-    onProgress,
     dependencies
   })
 }
