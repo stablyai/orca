@@ -19,6 +19,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
 const SEARCH_KEYWORDS = ['copilot', 'github', 'aic', 'ai credits', 'usage', 'rate limit']
@@ -103,12 +104,11 @@ export function CopilotAccountsSection(): React.JSX.Element {
         source: null,
         mismatchLogin: null,
         error:
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.settings.CopilotAccountsSection.statusLoadFailed',
-                'Unable to read Copilot CLI sign-in'
-              )
+          readIpcErrorDetail(error) ??
+          translate(
+            'auto.components.settings.CopilotAccountsSection.statusLoadFailed',
+            'Unable to read Copilot CLI sign-in'
+          )
       })
     }
   }, [])

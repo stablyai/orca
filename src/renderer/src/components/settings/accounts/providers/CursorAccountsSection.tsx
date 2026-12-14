@@ -14,6 +14,7 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import { AccountProvider } from '../account-provider'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const CURSOR_USAGE_DASHBOARD_URL = 'https://cursor.com/dashboard/spending'
 const SEARCH_KEYWORDS = ['cursor', 'usage', 'plan', 'spend', 'billing', 'rate limit']
@@ -75,7 +76,7 @@ export function CursorAccountsSection(): React.JSX.Element {
         credentialSource: null,
         planType: null,
         tokenFresh: false,
-        error: error instanceof Error ? error.message : 'Unable to read Cursor sign-in'
+        error: readIpcErrorDetail(error) ?? 'Unable to read Cursor sign-in'
       })
     }
   }, [])

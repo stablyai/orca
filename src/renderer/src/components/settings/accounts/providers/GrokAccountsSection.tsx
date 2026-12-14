@@ -13,6 +13,7 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import { AccountProvider } from '../account-provider'
 import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
@@ -34,7 +35,7 @@ export function GrokAccountsSection(): React.JSX.Element {
         email: null,
         teamId: null,
         tokenFresh: false,
-        error: error instanceof Error ? error.message : 'Unable to read Grok sign-in'
+        error: readIpcErrorDetail(error) ?? 'Unable to read Grok sign-in'
       })
     } finally {
       setLoading(false)
