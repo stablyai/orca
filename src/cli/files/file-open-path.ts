@@ -52,8 +52,8 @@ function relativePathInsideRealRoot(
     : null
 }
 
-// `./` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` segments.
-const CWD_RELATIVE_PREFIX = /^\.(?:[\\/]|$)/
+// `./`, `../` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` and `..` segments.
+const CWD_RELATIVE_PREFIX = /^\.\.?(?:[\\/]|$)/
 
 export async function resolveFilePath(
   ctx: HandlerContext,

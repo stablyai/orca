@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createWorkspaceChatSplitSelector, type WorkspaceChatSplit } from './workspace-chat-split'
@@ -52,6 +53,25 @@ function makeState(): AppState {
 }
 
 describe('workspace chat split ownership', () => {
+  it('hides the split when a workspace or just its pinned tab moves to another window', () => {
+    const state = makeState()
+    const key = workspaceIdentityOf('local', 'folder:second')
+    const select = (tabIds: string[]) =>
+      createWorkspaceChatSplitSelector(split, {
+        claims: [],
+        ownerByWorkspace: {},
+        splitByWorkspace: { [key]: [{ windowKey: 'secondary', tabIds }] }
+      })(state)
+    expect(select(['unrelated'])).toHaveLength(2)
+    expect(select(['chat-b'])).toBeNull()
+    expect(
+      createWorkspaceChatSplitSelector(split, {
+        claims: [],
+        ownerByWorkspace: { [key]: 'secondary' }
+      })(state)
+    ).toBeNull()
+  })
+
   it('never replaces a pinned chat with a newly selected tab or a different host', () => {
     const state = makeState()
     const select = createWorkspaceChatSplitSelector(split)

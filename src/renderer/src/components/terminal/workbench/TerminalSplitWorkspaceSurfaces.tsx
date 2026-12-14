@@ -6,6 +6,7 @@ import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-def
 import type { TerminalController } from './use-terminal-controller'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   createWorkspaceChatSplitSelector,
   useWorkspaceChatSplitStore
@@ -39,7 +40,11 @@ export function TerminalSplitWorkspaceSurfaces({
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
   const split = useWorkspaceChatSplitStore((state) => state.split)
-  const selectSplitEntries = useMemo(() => createWorkspaceChatSplitSelector(split), [split])
+  const ownership = useWindowOwnershipSnapshot()
+  const selectSplitEntries = useMemo(
+    () => createWorkspaceChatSplitSelector(split, ownership),
+    [split, ownership]
+  )
   const splitEntries = useAppStore(selectSplitEntries)
   if (!anyMountedWorktreeHasLayout) {
     return null

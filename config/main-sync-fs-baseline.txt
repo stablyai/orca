@@ -155,7 +155,6 @@
 2 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
 3 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 7 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
-1 src/main/daemon/endpoint/publication/daemon-endpoint-probe.ts
 3 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
 2 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 3 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
@@ -233,7 +232,7 @@
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
-7 src/main/jcode/hook-service.ts
+5 src/main/jcode/hook-service.ts
 7 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
 13 src/main/kimi/hook-service.ts
@@ -494,7 +493,7 @@
 9 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
 2 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-share-path-resolution.ts # realpathSync.native of a drive root, only on Windows for a drive-letter config target in a promotion pass that writes back or holds values back, so a drive mapped to a distro share is never written (#45247)
-2 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts
+1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts
 4 src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts
 1 src/main/wsl/host-lifecycle/wsl-host-early-wake.ts
 1 src/main/wsl/host-lifecycle/wsl-orphan-holder-release.ts

@@ -2,6 +2,7 @@ import React from 'react'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeCardFrameGeometry } from './worktree-card-frame-geometry'
@@ -46,9 +47,12 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     handleDragStart,
     handleDragEnd,
     handleContextMenuSelect,
-    contentIndent
+    contentIndent,
+    windowMarkerLabel,
+    windowMarkerOwnerKey
   } = card
-  const isSleeping = useIsSleepingWorktree(worktree.id)
+  const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
+  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
@@ -96,7 +100,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
-          : !isActiveSurface && 'worktree-sidebar-card-hover',
+          : isWindowMarker
+            ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+            : !isActiveSurface && 'worktree-sidebar-card-hover',
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
           'scroll-to-current-workspace-reveal-highlight',
@@ -105,13 +111,17 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         titleRenaming && '!border-transparent !bg-transparent !shadow-none !ring-0',
         isDeleting && 'opacity-50 grayscale cursor-not-allowed',
         // Dim disconnected runtimes only; ancestor opacity would make the SSH control’s error tint/spinner illegible.
-        isRuntimeDisconnected && !isDeleting && 'opacity-60'
+        isRuntimeDisconnected && !isDeleting && !isWindowMarker && 'opacity-60'
       )}
       data-worktree-card-surface="true"
+      data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
+      data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
-        isActiveSurface && !isLineageDropTarget ? activeSurfaceVariant : undefined
+        !isWindowMarker && isActiveSurface && !isLineageDropTarget
+          ? activeSurfaceVariant
+          : undefined
       }
       data-worktree-card-selected={
         (isMultiSelected && !isActiveSurface && !isLineageDropTarget) || undefined
@@ -151,19 +161,20 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     </div>
   )
 
-  const cardTrigger = affiliateListMode ? (
-    cardBody
-  ) : (
-    <WorktreeContextMenu
-      worktree={worktree}
-      selectedWorktrees={selectedWorktrees}
-      onContextMenuSelect={handleContextMenuSelect}
-      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-    >
-      {cardBody}
-    </WorktreeContextMenu>
-  )
+  const cardTrigger =
+    affiliateListMode || isWindowMarker ? (
+      cardBody
+    ) : (
+      <WorktreeContextMenu
+        worktree={worktree}
+        selectedWorktrees={selectedWorktrees}
+        onContextMenuSelect={handleContextMenuSelect}
+        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      >
+        {cardBody}
+      </WorktreeContextMenu>
+    )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0

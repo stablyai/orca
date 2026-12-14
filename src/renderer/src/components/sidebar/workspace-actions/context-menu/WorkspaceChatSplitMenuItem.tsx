@@ -2,6 +2,7 @@ import { useMemo, type ComponentType, type ReactNode } from 'react'
 import { Columns2 } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   createWorkspaceChatSplitSelector,
@@ -28,7 +29,11 @@ export function WorkspaceChatSplitMenuItem({
 }) {
   const t = useTranslate()
   const split = useWorkspaceChatSplitStore((state) => state.split)
-  const selectEntries = useMemo(() => createWorkspaceChatSplitSelector(split), [split])
+  const ownership = useWindowOwnershipSnapshot()
+  const selectEntries = useMemo(
+    () => createWorkspaceChatSplitSelector(split, ownership),
+    [split, ownership]
+  )
   const entries = useAppStore(selectEntries)
   const available = useAppStore((state) => {
     const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
@@ -37,8 +42,8 @@ export function WorkspaceChatSplitMenuItem({
       !state.activePendingCreationId &&
       activeId !== null &&
       activeId !== worktreeId &&
-      selectedWorkspaceChat(state, activeId) !== null &&
-      selectedWorkspaceChat(state, worktreeId)?.owner === owner
+      selectedWorkspaceChat(state, activeId, ownership) !== null &&
+      selectedWorkspaceChat(state, worktreeId, ownership)?.owner === owner
     )
   })
   if (!available || entries?.some((entry) => entry.worktreeId === worktreeId)) {
