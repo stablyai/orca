@@ -5,7 +5,7 @@ import {
 import { sliceCandidatePastRootSegments } from '../../file-access/cross-platform-path'
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
-import { readDollarNameRange } from './terminal-dollar-name-path'
+import { readDollarNameRanges } from './terminal-dollar-name-path'
 import {
   hasPathSeparator,
   LOCAL_PATH_CHAR,
@@ -182,13 +182,10 @@ function detectLocalPathLinks(
       paths.push(link)
     }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
-    const dollarPath =
-      rawStart < dollarPathEndIndex ? null : readDollarNameRange(lineText, rawStart, matchEndIndex)
+    const dollarPaths =
+      rawStart < dollarPathEndIndex ? [] : readDollarNameRanges(lineText, rawStart, matchEndIndex)
     const growthStarts: { range: DetectedTerminalFileLinkRange; rawEndIndex: number }[] = []
-    for (const start of [
-      { range, rawEndIndex: matchEndIndex },
-      ...(dollarPath ? [dollarPath] : [])
-    ]) {
+    for (const start of [{ range, rawEndIndex: matchEndIndex }, ...dollarPaths]) {
       const path = start.range
       // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
       const unglued = trimGluedNonAsciiProse(path)
@@ -199,7 +196,7 @@ function detectLocalPathLinks(
       const wordGluedDrive = readWordGluedDriveRange(lineText, path, previousMatchEndIndex)
       // Why: `"-IC:\Program Files\a.h"` grows from the glued drive too; the host keeps the reading that exists.
       growthStarts.push(start, ...(wordGluedDrive ? [{ ...start, range: wordGluedDrive }] : []))
-      const dollarReading = start === dollarPath ? path : null
+      const dollarReading = path === range ? null : path
       for (const reading of [dollarReading, unglued, proseCut, scoped, wordGluedDrive]) {
         const readingLink = reading ? toParsedTerminalFileLink(reading) : null
         if (readingLink) {
@@ -212,7 +209,7 @@ function detectLocalPathLinks(
         repoRootPaths.push(gitDiffLink)
       }
     }
-    dollarPathEndIndex = Math.max(dollarPathEndIndex, dollarPath?.rawEndIndex ?? 0)
+    dollarPathEndIndex = Math.max(dollarPathEndIndex, dollarPaths[0]?.rawEndIndex ?? 0)
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
       const literalLink = toParsedTerminalFileLink(literalRange)
