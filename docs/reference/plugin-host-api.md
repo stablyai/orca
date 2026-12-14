@@ -405,7 +405,7 @@ Clears a chat agent's conversation in place, as typing /clear in it does: same t
 
 ### `agent.compact`
 
-Compacts a chat agent's conversation, as typing /compact in it does. A busy chat, or an agent Orca has no /compact for, refuses it. Chats only. Capability: `agent:control`; surfaces: worker.
+Compacts a chat agent's conversation, as typing /compact in it does; `unconfirmed`, since it finishes later in the chat. A working chat queues it behind the current turn, as its composer does. A chat waiting on a prompt or running background tasks, or an agent Orca has no /compact for, refuses it. Chats only. Capability: `agent:control`; surfaces: worker.
 
 ```ts
 (params: { paneKey: string }) => { status: "done" | "unconfirmed" | "refused" }

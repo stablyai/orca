@@ -48,6 +48,9 @@ export type ConversationCommandParams = {
   userSend?: true
   /** /compact only: Orca compacts an idle chat on its own. */
   idle?: true
+  /** The caller's standing (a plugin's approval): checked again under the session's serialized
+   *  admission, right before the command changes the chat; a throw refuses it there. */
+  assertActive?: () => void
 }
 export function runStructuredConversationCommand(
   context: StructuredAgentSessionMutationContext,
@@ -136,6 +139,7 @@ async function clearUnderSerialize(
         if (blocked) {
           return { ok: false, refusal: blocked }
         }
+        params.assertActive?.()
         await context.stopAgent(sessionId, { cause: 'context-clear' })
         const stopped = store.requireWritableRecord(sessionId)
         const fence = stopped.lease.runtimeFence
@@ -160,6 +164,8 @@ async function clearUnderSerialize(
         if (!ctx.operationReceipt) {
           throw new Error('agent_session_clear_receipt_missing')
         }
+        // Revoked while the agent stopped: it stays stopped, but the conversation is not cleared.
+        params.assertActive?.()
         await ctx.journal.write(
           { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
           () => ({ receipt: ctx.operationReceipt })

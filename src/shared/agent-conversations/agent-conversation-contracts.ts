@@ -136,14 +136,17 @@ export type AgentWaitVerdict =
   | { status: 'fenced'; reason: string }
   | { status: 'refused'; reason: string; message?: string }
 
-/** `orca agent clear|compact`. `done` with state `unknown`: the host accepted it but can't yet
- *  confirm it ran; `refused`: the chat did not run it (busy, a pending prompt, ...). */
+/** `orca agent clear|compact`. `done` states: `completed`, a clear that committed; `started`, a
+ *  compaction the agent took, which finishes later in the chat; `queued`, a compaction queued behind
+ *  the chat's working turn, as its composer queues one; `unknown`, taken but not yet confirmed to
+ *  run. `refused`: nothing in the conversation changed (busy, a pending prompt, no /compact, or the
+ *  agent rejected the command). */
 export type AgentConversationCommandResult =
   | {
       status: 'done'
       orcaSessionId: string
       command: 'clear' | 'compact'
-      state: 'completed' | 'unknown'
+      state: 'completed' | 'started' | 'queued' | 'unknown'
     }
   | {
       status: 'refused'

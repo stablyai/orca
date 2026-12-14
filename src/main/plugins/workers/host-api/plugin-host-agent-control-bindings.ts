@@ -12,7 +12,10 @@ import { pluginHostEffect as effect } from './plugin-host-runtime-call'
 
 const commandAnswer = lazyZodSchema(() =>
   z.discriminatedUnion('status', [
-    z.object({ status: z.literal('done'), state: z.enum(['completed', 'unknown']) }),
+    z.object({
+      status: z.literal('done'),
+      state: z.enum(['completed', 'started', 'queued', 'unknown'])
+    }),
     z.object({ status: z.literal('refused'), message: z.string() })
   ])
 )
@@ -34,6 +37,7 @@ async function runChatCommand(
     ctx.scope.log?.(`agent.${command}: ${answer.message}`)
     return { status: 'refused' }
   }
+  // Only a committed clear is done; a compaction that started or queued finishes later.
   return { status: answer.state === 'completed' ? 'done' : 'unconfirmed' }
 }
 

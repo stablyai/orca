@@ -48,20 +48,55 @@ async function start() {
     runtime: state.runtime,
     methods: AGENT_CONVERSATION_METHODS
   })
-  const clear = async (): Promise<AgentConversationCommandResult> => {
-    const response = await dispatcher.dispatch({
-      id: 'rpc-clear',
-      authToken: 'test-token',
-      method: 'agent.clear',
-      params: { id: `orca_session_id:${CHAT}` }
-    })
+  // A plugin's call, as the plugin host dispatches it: `assertActive` throws once approval is revoked.
+  let approved = true
+  const plugin = {
+    key: 'test.control',
+    name: 'Control',
+    assertActive: () => {
+      if (!approved) {
+        throw new Error('plugin approval revoked')
+      }
+    }
+  }
+  const run = async (
+    command: 'clear' | 'compact',
+    asPlugin = false
+  ): Promise<AgentConversationCommandResult> => {
+    const response = await dispatcher.dispatch(
+      {
+        id: `rpc-${command}`,
+        authToken: 'test-token',
+        method: `agent.${command}`,
+        params: { id: `orca_session_id:${CHAT}` }
+      },
+      asPlugin ? { plugin } : undefined
+    )
     if (!response.ok) {
       throw new Error(`${response.error.code}: ${response.error.message}`)
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent.clear answers this type
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent.clear and agent.compact answer this type
     return response.result as AgentConversationCommandResult
   }
-  return { rig: current, clear }
+  return {
+    rig: current,
+    clear: (asPlugin?: boolean) => run('clear', asPlugin),
+    compact: (asPlugin?: boolean) => run('compact', asPlugin),
+    revoke: () => {
+      approved = false
+    },
+    restore: () => {
+      approved = true
+    }
+  }
+}
+
+/** The host's agent stop, which a clear awaits under the chat's serialized admission. */
+function hostStopAgent(rig: QueuedMessageTestRig) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host's private lifetime owns stopAgent; the spy wraps it.
+  return Reflect.get(rig.host, 'lifetime') as {
+    stopAgent: (...args: unknown[]) => Promise<unknown>
+  }
 }
 
 it("clears an idle chat through its own /clear, with an envelope the chat's host accepts", async () => {
@@ -103,4 +138,86 @@ it('a working chat refuses the clear, and its conversation is left as it was', a
   await current.host.flushStreamedEvents(CHAT)
   expect(await clear()).toMatchObject({ status: 'refused', command: 'clear' })
   expect(current.store.getConversation(CHAT)?.conversationCommand).toBeUndefined()
+})
+
+it('a plugin revoked while the agent stops does not commit the clear', async () => {
+  const { rig: current, clear, revoke, restore } = await start()
+  const lifetime = hostStopAgent(current)
+  const stopAgent = lifetime.stopAgent.bind(lifetime)
+  const stop = vi.spyOn(lifetime, 'stopAgent').mockImplementation(async (...args) => {
+    revoke()
+    return stopAgent(...args)
+  })
+  await expect(clear(true)).rejects.toThrow('plugin approval revoked')
+  expect(stop).toHaveBeenCalledTimes(1)
+  expect(current.store.getConversation(CHAT)?.conversationCommand).toBeUndefined()
+
+  // The refused clear holds nothing: once approved again, the chat clears.
+  stop.mockImplementation(stopAgent)
+  restore()
+  expect(await clear(true)).toMatchObject({ status: 'done', state: 'completed' })
+})
+
+it('a plugin revoked before the serialized admission neither stops the agent nor clears', async () => {
+  const { rig: current, clear, revoke } = await start()
+  const stop = vi.spyOn(hostStopAgent(current), 'stopAgent')
+  // Passes the runtime's check, then is revoked before the host's.
+  let checks = 0
+  vi.spyOn(current.host, 'conversationCommand').mockImplementationOnce((caller, params) => {
+    checks += 1
+    revoke()
+    return current.host.conversationCommand(caller, params)
+  })
+  await expect(clear(true)).rejects.toThrow('plugin approval revoked')
+  expect(checks).toBe(1)
+  expect(stop).not.toHaveBeenCalled()
+  expect(current.store.getConversation(CHAT)?.conversationCommand).toBeUndefined()
+})
+
+it('a plugin revoked before its compaction is admitted sends nothing', async () => {
+  const { rig: current, compact, revoke } = await start()
+  vi.spyOn(current.host, 'conversationCommand').mockImplementationOnce((caller, params) => {
+    revoke()
+    return current.host.conversationCommand(caller, params)
+  })
+  await expect(compact(true)).rejects.toThrow('plugin approval revoked')
+  expect(await current.drafts(CHAT)).toEqual([])
+  expect(current.dispatch).not.toHaveBeenCalled()
+})
+
+it('an idle compaction reports that it started, not that it finished', async () => {
+  const { compact } = await start()
+  expect(await compact()).toMatchObject({ status: 'done', command: 'compact', state: 'started' })
+})
+
+it("a working chat's compaction queues behind its turn, as its composer's does", async () => {
+  const { rig: current, compact } = await start()
+  const id = await current.workingSend()
+  await current.settleAccepted(id, 'turn-live')
+  current.providerEvents().appendLifecycleBatch!(
+    'turn-live:running',
+    [
+      {
+        kind: 'item',
+        identity: {
+          provider: 'codex',
+          threadId: HOST_TEST_THREAD,
+          turnId: 'turn-live',
+          ordinal: 0
+        },
+        body: {
+          kind: 'turn',
+          turnId: 'turn-live',
+          userItemId: agentJournalSubmissionKey(id),
+          state: 'running',
+          startedAt: HOST_TEST_NOW
+        },
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    ],
+    { lifecycle: true }
+  )
+  await current.host.flushStreamedEvents(CHAT)
+  expect(await compact()).toMatchObject({ status: 'done', command: 'compact', state: 'queued' })
+  expect(await current.drafts(CHAT)).toHaveLength(1)
 })

@@ -31,10 +31,16 @@ async function runCommand(
   printResult(response, json, () => {
     const done = result
     const id = `${ORCA_SESSION_ADDRESS_PREFIX}${done.orcaSessionId}`
-    const did = command === 'clear' ? 'Cleared' : 'Compacted'
-    return done.state === 'completed'
-      ? `${did} ${id}.`
-      : `Orca took the /${command} for ${id} but can't confirm it ran yet; check with \`orca agent read\`.`
+    switch (done.state) {
+      case 'completed':
+        return `Cleared ${id}.`
+      case 'started':
+        return `Started compacting ${id}; it finishes in the chat.`
+      case 'queued':
+        return `Queued /compact for ${id}; it runs after the current turn.`
+      case 'unknown':
+        return `Orca took the /${command} for ${id} but can't confirm it ran yet; check with \`orca agent read\`.`
+    }
   })
 }
 

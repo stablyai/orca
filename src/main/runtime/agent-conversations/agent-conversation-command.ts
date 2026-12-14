@@ -16,7 +16,6 @@ import {
   structuredCallerFor
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { resolveRunningAgentChat } from './agent-conversation-chat-target'
-import { AgentConversationRefusal } from './agent-conversation-refusal'
 
 /** `orca agent clear|compact`: the chat's own /clear or /compact, as its composer runs them: same
  *  tab and Orca session ID, refused while the chat is busy. Never reveals or focuses the chat. */
@@ -33,15 +32,22 @@ export async function runAgentConversationCommand(
     `A terminal agent's /${command} is typed in its terminal.`
   )
   const host = await requireInstalledStructuredHost(ctx, sessionId)
+  // A plugin's approval is checked again here, after the waits above, and by the host under the
+  // chat's serialized admission, right before the command changes the chat.
+  const assertActive = ctx.plugin?.assertActive
+  assertActive?.()
   const store = host.deps.store
   if (
     command === 'compact' &&
     host.deps.agents.capabilities(store.requireWritableRecord(sessionId).provider)?.compact !== true
   ) {
-    throw new AgentConversationRefusal(
-      CODES.commandUnsupported,
-      `Agent ${orcaSessionId} has no /compact in Orca. ${nothing}`
-    )
+    return {
+      status: 'refused',
+      orcaSessionId,
+      command,
+      code: CODES.commandUnsupported,
+      message: `Agent ${orcaSessionId} has no /compact in Orca. ${nothing}`
+    }
   }
   const result = await host.conversationCommand(structuredCallerFor(ctx), {
     envelope: {
@@ -58,7 +64,8 @@ export async function runAgentConversationCommand(
         fields: agentSessionConversationCommandFields(command)
       })
     },
-    command
+    command,
+    ...(assertActive ? { assertActive } : {})
   })
   if (!result.ok) {
     return {
@@ -69,14 +76,22 @@ export async function runAgentConversationCommand(
       message: `${result.refusal.message} ${nothing}`
     }
   }
-  if (result.value.error) {
+  const { value } = result
+  // `unknown`: taken, but it may still run, so it is not a refusal.
+  if (value.state === 'unknown') {
+    return { status: 'done', orcaSessionId, command, state: 'unknown' }
+  }
+  if (value.error) {
     return {
       status: 'refused',
       orcaSessionId,
       command,
       code: CODES.commandFailed,
-      message: result.value.error
+      message: value.error
     }
   }
-  return { status: 'done', orcaSessionId, command, state: result.value.state }
+  // A clear is done when it answers; a compaction has only started (or, behind a working turn,
+  // queued as its composer queues it) and finishes later in the chat.
+  const state = command === 'clear' ? 'completed' : value.queued ? 'queued' : 'started'
+  return { status: 'done', orcaSessionId, command, state }
 }

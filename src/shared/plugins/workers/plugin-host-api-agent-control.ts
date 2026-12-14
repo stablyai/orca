@@ -13,8 +13,11 @@ const agentConversationCommandParams = lazyZodSchema(() =>
 )
 const agentConversationCommandResult = lazyZodSchema(() =>
   z.object({
-    /** `done`: it ran. `unconfirmed`: Orca took it but can't confirm it ran yet. `refused`: the
-     *  chat was busy (working, waiting on a prompt, running background tasks) and nothing changed. */
+    /** `done`: the clear committed. `unconfirmed`: Orca took it but can't confirm it finished: a
+     *  compaction that started or queued behind a turn, or an outcome not known yet. `refused`:
+     *  nothing in the conversation changed, because the chat was busy (working, waiting on a
+     *  prompt, running background tasks), has no /compact, or the agent rejected the command; a
+     *  refused clear may already have stopped the chat's agent. The reason goes to the log. */
     status: z.enum(['done', 'unconfirmed', 'refused'])
   })
 )
@@ -35,7 +38,7 @@ export const PLUGIN_AGENT_CONTROL_API = {
   }),
   'agent.compact': spec({
     summary:
-      "Compacts a chat agent's conversation, as typing /compact in it does. A busy chat, or an agent Orca has no /compact for, refuses it. Chats only.",
+      "Compacts a chat agent's conversation, as typing /compact in it does; `unconfirmed`, since it finishes later in the chat. A working chat queues it behind the current turn, as its composer does. A chat waiting on a prompt or running background tasks, or an agent Orca has no /compact for, refuses it. Chats only.",
     since: 10,
     proposed: true,
     scope: 'any-workspace',
