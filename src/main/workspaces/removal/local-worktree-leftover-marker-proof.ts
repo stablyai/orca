@@ -56,6 +56,11 @@ export async function assertRemainingMarkerBelongsToRepoWorktree(
   const before = await readCheckoutMarkerState(path, opts)
   throwIfSignalAborted(signal)
   if (before.kind === 'absent') {
+    // `.git` vanished during read-only watcher teardown while a directory still sits at `path`;
+    // treat as a swapped-in folder even if the filesystem reused the freed directory inode.
+    if (leftover.marker.kind === 'file') {
+      throw differentCheckoutAtPathError(path)
+    }
     return {
       forbidAnyMarker: true,
       // Never recursively sweep a markerless folder: both marker-lost and markerless admissions only allow empty rmdir.
@@ -93,7 +98,7 @@ export async function assertRemainingMarkerBelongsToRepoWorktree(
   }
   const expectedRoot = rootAfter.identity ?? rootBefore.identity
   if (after.kind === 'absent') {
-    return { forbidAnyMarker: true, requireMarker: true, ...(expectedRoot ? { expectedRoot } : {}) }
+    throw differentCheckoutAtPathError(path)
   }
   if (after.kind !== 'file' || after.identity !== before.identity) {
     throw differentCheckoutAtPathError(path)

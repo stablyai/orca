@@ -42,6 +42,7 @@ import { createPluginContentPacks } from './contributions/plugin-content-pack-re
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './activation/plugin-refresh-settlement'
+import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
 import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
 import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
@@ -61,8 +62,8 @@ export class PluginService {
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
   private refreshChain: Promise<void> = Promise.resolve()
-  private contentPacksReady = false
   private disposed = false
+  private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
     deactivate: (pluginKey) => this.workerController.deactivate(pluginKey),
@@ -72,6 +73,7 @@ export class PluginService {
   constructor(options: PluginServiceOptions) {
     this.options = options
     this.contentPacks = createPluginContentPacks(this.contentVerifier, options)
+    this.reconciled = new PluginReconciledRevisions(this.contentPacks, options)
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     const resolveApproved = (pluginKey: string, allowRefreshPause = false) =>
       this.findApprovedPlugin(pluginKey, allowRefreshPause)
@@ -173,7 +175,7 @@ export class PluginService {
     if (this.disposed) {
       return
     }
-    this.contentPacksReady = false
+    this.reconciled.beginRefresh()
     if (!enabled) {
       this.panels.revokeAll()
     }
@@ -190,12 +192,9 @@ export class PluginService {
     }
     // Publish identity before shutdown so triggers cannot restart old code.
     this.installed.discovered = next
-    await this.contentPacks.reconcile(
-      next,
-      (plugin) => isPluginApproved(enabled, plugin, consentLists),
-      this.options.getKeybindings?.()
+    await this.reconciled.reconcile(next, (plugin) =>
+      isPluginApproved(enabled, plugin, consentLists)
     )
-    this.contentPacksReady = true
     const nextSpecs = collectApprovedWorkerSpecs(next, (plugin) => this.isRuntimeApproved(plugin))
     // Notify before slow shutdown so feature-off unmounts panels immediately.
     this.notifyChanged(true)
@@ -248,10 +247,11 @@ export class PluginService {
 
   private isRuntimeApproved(plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean {
     return (
-      (allowRefreshPause || this.contentPacksReady) &&
+      (!plugin.isDev || this.options.getDevPluginPaths().includes(plugin.rootDir)) &&
       this.activationState(plugin) === 'approved' &&
       !this.contentPacks.error(plugin.pluginKey) &&
-      !pluginPolicyBlockError(this.options, plugin.pluginKey)
+      !pluginPolicyBlockError(this.options, plugin.pluginKey) &&
+      (allowRefreshPause || this.reconciled.isReconciled(plugin))
     )
   }
 
@@ -320,13 +320,10 @@ export class PluginService {
   }
 
   private async performActivationStateReconciliation(): Promise<void> {
-    this.contentPacksReady = false
-    await this.contentPacks.reconcile(
+    await this.reconciled.reconcile(
       this.installed.discovered,
-      (plugin) => this.activationState(plugin) === 'approved',
-      this.options.getKeybindings?.()
+      (plugin) => this.activationState(plugin) === 'approved'
     )
-    this.contentPacksReady = true
     const nextSpecs = collectApprovedWorkerSpecs(this.installed.discovered, (plugin) =>
       this.isRuntimeApproved(plugin)
     )

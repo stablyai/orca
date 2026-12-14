@@ -1,3 +1,4 @@
+import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -23,12 +24,14 @@ import {
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
+import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
-  event: IpcMainInvokeEvent,
+  event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
@@ -40,6 +43,16 @@ export async function handleSettingsSet(
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
   delete sanitizedArgs.floatingTerminalTrustedCwds
+  // Only the main-process UNC confirmation dialog may persist trusted UNC hosts.
+  delete sanitizedArgs.allowedUncHosts
+  // Cooldowns, handled cut identities and floors are written only by the host's account operations.
+  delete sanitizedArgs.accountCooldowns
+  delete sanitizedArgs.automaticAccountSwitchHandledCuts
+  delete sanitizedArgs.automaticAccountSwitchFloors
+  delete sanitizedArgs.automaticAccountSwitchHistory
+  const changesCli =
+    'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
+  const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
@@ -99,6 +112,12 @@ export async function handleSettingsSet(
   if ('uiLanguage' in args) {
     sanitizedArgs.uiLanguage = normalizeUiLanguage(args.uiLanguage)
   }
+  if ('giteaApiBaseUrl' in args) {
+    sanitizedArgs.giteaApiBaseUrl = normalizeGiteaApiBaseUrlSetting(args.giteaApiBaseUrl)
+  }
+  if ('defaultWorktreeHostId' in args) {
+    sanitizedArgs.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(args.defaultWorktreeHostId)
+  }
   if ('mobilePairingCustomAddress' in args) {
     sanitizedArgs.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
       args.mobilePairingCustomAddress
@@ -108,9 +127,6 @@ export async function handleSettingsSet(
     sanitizedArgs.mobilePairingCustomAddresses = normalizeMobilePairingCustomAddresses(
       args.mobilePairingCustomAddresses
     )
-  }
-  if (args.theme) {
-    nativeTheme.themeSource = args.theme
   }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =
@@ -130,11 +146,15 @@ export async function handleSettingsSet(
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
-  const result =
-    'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+  const result = saveConsent
+    ? await saveConsent(event.sender.id)
+    : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
+        'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
+  if (args.theme) {
+    nativeTheme.themeSource = store.getSettings().theme
+  }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

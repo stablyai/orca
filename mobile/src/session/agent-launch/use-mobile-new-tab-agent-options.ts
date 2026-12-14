@@ -68,7 +68,7 @@ export function useMobileNewTabAgentOptions(args: {
       return
     }
     if (!settingsSignalled) {
-      reloadNewTabSettings(queryClient, hostId, target.exec)
+      reloadNewTabSettings(queryClient, hostId, target.exec, client)
     }
     const queryKey = hostQueryKey(hostId, detectedAgentsQuery.family, target, input)
     const cached = queryClient.getQueryState<MobileDetectedAgents>(queryKey)
@@ -123,7 +123,7 @@ export function useMobileNewTabAgentOptions(args: {
     [detected, loadState, settings.data]
   )
   const agents = useMemo(() => listed.map((option) => option.agent), [listed])
-  const { surfaces, surfaceChoice } = useMobileAgentSurfaceChoice({
+  const { surfaces, surfaceChoice, picked } = useMobileAgentSurfaceChoice({
     client,
     connected,
     structuredHost:
@@ -139,10 +139,11 @@ export function useMobileNewTabAgentOptions(args: {
         ? listed.map((option) => ({
             ...option,
             cliOnly: !surfaces.canChat(option.agent),
-            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent)
+            nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent),
+            terminalView: picked === 'terminal'
           }))
         : listed,
-    [listed, surfaces]
+    [listed, picked, surfaces]
   )
   return { loadState, options, surfaceChoice }
 }

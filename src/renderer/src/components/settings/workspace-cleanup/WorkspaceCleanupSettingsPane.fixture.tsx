@@ -3,6 +3,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { getDefaultWorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { useAppStore } from '@/store'
+import { SettingsSection } from '../section-layout/SettingsSection'
 import { WorkspaceCleanupSettingsPane } from './WorkspaceCleanupSettingsPane'
 
 const settings = {
@@ -58,13 +59,22 @@ function setup(): void {
 function Pane(): React.JSX.Element {
   const current = useAppStore((state) => state.settings)
   return (
-    <WorkspaceCleanupSettingsPane
-      hostScope={{ target: { kind: 'local' }, available: true }}
-      settings={current}
-      updateSettings={(updates) =>
-        useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
-      }
-    />
+    <div className="settings-view-shell px-4">
+      <SettingsSection
+        id="workspace-cleanup"
+        title="Workspace Cleanup"
+        description="Remove workspaces you're done with. Before removing anything, Orca checks again for unsaved work."
+        forceVisible
+      >
+        <WorkspaceCleanupSettingsPane
+          hostScope={{ target: { kind: 'local' }, available: true }}
+          settings={current}
+          updateSettings={(updates) =>
+            useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
+          }
+        />
+      </SettingsSection>
+    </div>
   )
 }
 

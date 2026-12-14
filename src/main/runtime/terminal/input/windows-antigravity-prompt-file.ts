@@ -1,22 +1,39 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   buildAgentPromptPasteBytes,
   getTerminalPasteIngestMs
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { reportSecurePathHardening } from '../../../../shared/secure-storage/secure-path-hardening-report'
+import { restrictWindowsDirectoryAsync } from '../../../../shared/secure-storage/secure-path-windows-acl'
+import { createWindowsCredentialStage } from '../../../../shared/secure-storage/windows-credential-file-io'
+import { loadWindowsSecurityAsync } from '../../../../shared/secure-storage/windows-security-addon'
 import { wrapTerminalBracketedPasteText } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  discardWindowsAntigravityPromptFile,
+  resolveWindowsAntigravityPromptDirectories,
+  scheduleWindowsAntigravityPromptSweep,
+  sweepStaleWindowsAntigravityPromptFiles,
+  WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME,
+  WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX,
+  WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS
+} from './windows-antigravity-prompt-file-tracker'
+
+export {
+  discardWindowsAntigravityPromptFile,
+  sweepStaleWindowsAntigravityPromptFiles,
+  WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME,
+  WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX,
+  WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS
+}
 
 /** Windows agy corrupts bracketed pastes past 4,096 UTF-16 code units; keep margin below it (#53937). */
 export const WINDOWS_ANTIGRAVITY_PASTE_MAX_UTF16_UNITS = 4_000
-export const WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME = 'orca-antigravity-prompts'
-export const WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX = 'prompt-'
-export const WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS = 24 * 60 * 60 * 1000
 
 export type ResolvedTerminalAgentPromptWrite = {
   filePath: string | null
@@ -37,7 +54,7 @@ type AntigravityPromptTargetPty = Pick<
   | 'launchCommandAgent'
 >
 
-let staleSweepStarted = false
+let reportedMissingWindowsAcl = false
 
 export function isWslTerminalPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'isWsl' | 'wslDistro' | 'worktreeId'> | undefined
@@ -97,26 +114,39 @@ export async function prepareWindowsAntigravityPromptWrite(args: {
       pasteIngestMs: getTerminalPasteIngestMs(args.platform, pasteByteLength)
     }
   }
-  const directory = args.directory ?? join(tmpdir(), WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME)
-  if (!staleSweepStarted && args.directory === undefined) {
-    staleSweepStarted = true
-    setTimeout(() => {
-      void sweepStaleWindowsAntigravityPromptFiles({ directory })
-    }, 0).unref?.()
+  if (args.signal?.aborted) {
+    throw new Error('request_aborted')
   }
-  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const defaultDirs =
+    args.directory === undefined ? resolveWindowsAntigravityPromptDirectories() : null
+  const directory = args.directory ?? defaultDirs!.primary
+  if (defaultDirs) {
+    scheduleWindowsAntigravityPromptSweep({
+      directories: defaultDirs.legacy
+        ? [defaultDirs.primary, defaultDirs.legacy]
+        : [defaultDirs.primary]
+    })
+  }
+  const enforceWindowsAcl = await ensureWindowsPromptDirectory(directory)
+  if (args.signal?.aborted) {
+    throw new Error('request_aborted')
+  }
   const filePath = join(
     directory,
     `${WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX}${Date.now()}-${randomBytes(6).toString('hex')}.md`
   )
   try {
-    await writeFile(filePath, args.prompt, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+    const restricted = await createWindowsCredentialStage(filePath, args.prompt, false, false)
+    if (enforceWindowsAcl && !restricted) {
+      throw new Error('windows_antigravity_prompt_file_acl_failed')
+    }
     if (args.signal?.aborted) {
-      await discardWindowsAntigravityPromptFile(filePath)
       throw new Error('request_aborted')
     }
   } catch (error) {
-    await discardWindowsAntigravityPromptFile(filePath)
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      await discardWindowsAntigravityPromptFile(filePath)
+    }
     throw error
   }
   const pointer = buildWindowsAntigravityPromptFilePointer(filePath)
@@ -129,36 +159,29 @@ export async function prepareWindowsAntigravityPromptWrite(args: {
   return { filePath, prompt: pointer, pastePayload, pasteByteLength, pasteIngestMs }
 }
 
-export async function discardWindowsAntigravityPromptFile(filePath: string): Promise<void> {
-  await rm(filePath, { force: true }).catch(() => undefined)
-}
-
-export async function sweepStaleWindowsAntigravityPromptFiles(args?: {
-  directory?: string
-  now?: number
-}): Promise<void> {
-  const directory = args?.directory ?? join(tmpdir(), WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME)
-  const now = args?.now ?? Date.now()
-  let names: string[]
-  try {
-    names = await readdir(directory)
-  } catch {
-    return
+async function ensureWindowsPromptDirectory(directory: string): Promise<boolean> {
+  const existing = await lstat(directory).catch(() => null)
+  if (existing && !existing.isDirectory()) {
+    throw new Error('windows_antigravity_prompt_directory_not_directory')
   }
-  await Promise.all(
-    names.map(async (name) => {
-      if (!name.startsWith(WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX) || !name.endsWith('.md')) {
-        return
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const dirInfo = await lstat(directory)
+  if (!dirInfo.isDirectory()) {
+    throw new Error('windows_antigravity_prompt_directory_not_directory')
+  }
+  const security = await loadWindowsSecurityAsync()
+  if ('error' in security) {
+    if (process.platform === 'win32') {
+      if (!reportedMissingWindowsAcl) {
+        reportedMissingWindowsAcl = true
+        reportSecurePathHardening(directory, 'addon', security.error)
       }
-      const filePath = join(directory, name)
-      try {
-        const info = await stat(filePath)
-        if (now - info.mtimeMs > WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS) {
-          await rm(filePath, { force: true })
-        }
-      } catch {
-        // Raced another cleanup pass.
-      }
-    })
-  )
+      throw new Error('windows_antigravity_prompt_acl_unavailable')
+    }
+    return false
+  }
+  if (!(await restrictWindowsDirectoryAsync(directory))) {
+    throw new Error('windows_antigravity_prompt_directory_acl_failed')
+  }
+  return true
 }

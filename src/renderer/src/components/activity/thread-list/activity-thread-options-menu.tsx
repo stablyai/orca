@@ -99,13 +99,7 @@ export function ActivityThreadOptionsMenu({
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground"
-              aria-label={optionsLabel}
-            >
+            <Button type="button" variant="ghost-muted" size="icon-xs" aria-label={optionsLabel}>
               <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
             </Button>
           </DropdownMenuTrigger>

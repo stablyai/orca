@@ -1,5 +1,6 @@
 ---
 title: Design Mode
+description: Click or annotate any element in Orca's built-in browser to send its DOM, computed CSS, screenshot, and notes directly to your coding agent.
 ---
 
 import { ImagePlaceholder } from '@/components/docs/prose'
@@ -7,13 +8,13 @@ import { ImagePlaceholder } from '@/components/docs/prose'
 Design Mode turns the Orca browser into a pointer-to-code tool. Toggle it on, click any UI element on the rendered page, and the element drops into the agent chat as rich context — with its DOM, computed styles, and a screenshot.
 
 <ImagePlaceholder
-  src="/docs/orca-design-mode.gif"
+  src="/docs/videos/orca-design-mode.mp4"
   caption="Design Mode: click a button, it lands in the agent chat"
 />
 
 ## Turn it on
 
-Click the **Design Mode** toggle in the browser toolbar. Your cursor becomes a picker; hovering highlights the element under it.
+Click **Annotate** in the browser toolbar. Its arrow menu also offers **Grab page element** and **Draw on screenshot**. The floating palette also works on remote browser pages, whether rendered on this device or streamed from the server. Switch tools with `A`, `G`, or `D`, and choose **Done** or press `Esc` to exit. Your cursor becomes a picker; hovering highlights the element under it. The **Annotate page element** action is also available as a rebindable shortcut under [Settings → Shortcuts](/docs/settings).
 
 ## Drop into chat
 
@@ -25,6 +26,16 @@ Click an element. Orca captures:
 - The source file/line if a dev-mode source map is available.
 
 All of that ships into the active agent terminal as one attachment, and you type what you want changed.
+
+## Review page annotations
+
+Use the annotation tray to keep several notes on the page before sending them to the agent. Hover a note and choose **Edit** to change its comment or intent inline; choose **Save** or **Cancel** when you're done.
+
+Send and Copy provide a short summary for each note by default, and notes can include pasted images. To include the full page details, select **Include page details** in the Send menu; Orca remembers the choice for that browser pane.
+
+Unsent text notes return after a reload or restart. Closing a tab with unsent notes asks before discarding them. A desktop agent can read them before you send using `orca tab annotations`.
+
+After a prompt is delivered, Orca removes the annotations it sent. Notes you add or edit while delivery is in progress stay on the page.
 
 ## Use the result
 

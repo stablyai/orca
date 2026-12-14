@@ -5,7 +5,7 @@ import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
-import { isConversationReport } from './external-conversation-turn-opener'
+import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
@@ -15,10 +15,8 @@ import {
   endAdoptedTurn,
   endMirroredTurn,
   endRepliedTurn,
-  legacyTurnWords,
   readOnce,
   turnFailure,
-  turnReply,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
 
@@ -164,6 +162,9 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
+      if (this.workers.hasTasks(paneKey)) {
+        void this.workers.check(paneKey, 'tasks')
+      }
       return
     }
     if (
@@ -295,19 +296,18 @@ export class ChatTurns {
       return end.leave.settle()
     }
     void news.readTurn().then(async (turn) => {
-      const reply = turnReply(linked.link, turn)
       const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
+      // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
+      // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
+      const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended })
+      const { reported } = originEnd
       const fill = this.deps.replyFill?.()
-      const replied = await endRepliedTurn(end, turn, linked.link, links, fill)
+      const reportLink = reported ? () => this.deps.linkedFor(paneKey)?.link : undefined
+      const replied = await endRepliedTurn(end, turn, linked.link, links, fill, reportLink)
       if (replied === 'told') {
         return
       }
-      const words = legacyTurnWords(turn, linked.link, replied, reply)
-      // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
-      // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
-      const opener = turn.opener ?? turn.latestOpener
-      const reported =
-        origin === 'local' && !shared && Boolean(opener && isConversationReport(opener.body))
+      const words = originEnd.words(replied)
       if (!heard && !reported) {
         // Only a turn adopted for a prompt before a restart or watch gap ends here.
         if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
@@ -317,12 +317,14 @@ export class ChatTurns {
         return end.leave.settle()
       }
       const [workLinks] = await Promise.all([links(), this.workers.check(paneKey, 'turn-ended')])
-      if (generation !== this.generation) {
-        return
+      // Check both captured destination and live link synchronously right before emitting.
+      if (!live() || !originEnd.matches(this.deps.linkedFor(paneKey) ?? undefined)) {
+        return live() ? end.leave.settle() : undefined
       }
       // Owner words steered in and posted to the thread go before the answer.
       ;(mirrored ? mirrored.release : this.deps.emit)({
         ...ended,
+        turnId: originEnd.turnId,
         ...end.turnFor(turn),
         origin: reported ? 'delivery' : origin,
         ...(words ? { lastAssistantMessage: words } : {}),

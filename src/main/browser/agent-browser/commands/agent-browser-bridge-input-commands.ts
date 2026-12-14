@@ -3,7 +3,10 @@ import type {
   BrowserScrollResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { AgentBrowserBridgeCoreCommands } from './agent-browser-bridge-core-commands'
-import { SELECT_OPTION_TARGET_FUNCTION } from '../../cdp/input/browser-element-functions'
+import {
+  READ_ELEMENT_VALUE_FUNCTION,
+  SELECT_OPTION_TARGET_FUNCTION
+} from '../../cdp/input/browser-element-functions'
 import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
 
 export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridgeCoreCommands {
@@ -74,6 +77,16 @@ export abstract class AgentBrowserBridgeInputCommands extends AgentBrowserBridge
       worktreeId,
       browserPageId,
       async (sessionName) => {
+        if (what === 'value' && selector) {
+          const target = await this.captureElement(sessionName, selector, { pointAtTarget: false })
+          return await this.callElementFunction(
+            sessionName,
+            target,
+            selector,
+            'read value of',
+            READ_ELEMENT_VALUE_FUNCTION
+          )
+        }
         const args = ['get', what]
         if (selector) {
           args.push(selector)

@@ -10,7 +10,8 @@ export function extractAntigravityUserRequest(content: string): string | undefin
   const opener = '<USER_REQUEST>'
   const startIndex = content.indexOf(opener)
   const bodyStartIndex = startIndex === -1 ? -1 : startIndex + opener.length
-  const endIndex = bodyStartIndex === -1 ? -1 : content.indexOf('</USER_REQUEST>', bodyStartIndex)
+  const closerIndex = bodyStartIndex === -1 ? -1 : content.lastIndexOf('</USER_REQUEST>')
+  const endIndex = bodyStartIndex === -1 || closerIndex < bodyStartIndex ? -1 : closerIndex
   const text =
     bodyStartIndex === -1 || endIndex === -1 ? content : content.slice(bodyStartIndex, endIndex)
   const trimmed = text.trim()

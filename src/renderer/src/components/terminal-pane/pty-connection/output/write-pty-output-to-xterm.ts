@@ -104,12 +104,21 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
-    const onParsed = presentInteractiveSynchronizedFrame
+    const holdForeground = synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+    const reconcilePredictiveEcho =
+      foregroundOutput && !holdForeground && session.predictiveEcho?.needsReconcile() === true
+    const baseOnParsed = presentInteractiveSynchronizedFrame
       ? () => {
           startupWrite?.onParsed()
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const onParsed = reconcilePredictiveEcho
+      ? () => {
+          baseOnParsed?.()
+          session.predictiveEcho?.reconcileAfterParse()
+        }
+      : baseOnParsed
     const latencySensitive =
       !foreground ||
       parseHiddenStartupOutput ||
@@ -135,10 +144,16 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           return
         }
         session.streamPosition.invalidate({ grounded: true })
+        session.predictiveEcho?.reset()
         if (firstDrop && session.markHiddenOutputRestoreAfterGap(ptyId, generation)) {
           session.salvageRendererQueriesFromDiscardedRestoreData(
             collectDiscardedBacklogQueries(chunks, startIndex)
           )
+          return
+        }
+        // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
+        for (let index = startIndex; index < chunks.length; index++) {
+          session.respondToDiscardedPixelSizeQueries(chunks[index].data)
         }
       },
       latencySensitive,
@@ -158,7 +173,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         (latencySensitive ||
           synchronizedForegroundScan.unmatchedEnd ||
           synchronizedForegroundScan.endedFrameTogglesCursor),
-      holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+      holdForeground
     })
   }
 

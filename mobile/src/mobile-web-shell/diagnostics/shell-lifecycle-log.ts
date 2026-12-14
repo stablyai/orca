@@ -59,9 +59,11 @@ export function traceShellStep(
     case 'manifest-read':
     case 'fetch-progress':
     case 'download-staged':
+    case 'download-deferred':
     case 'download-failed':
     case 'shell-failed':
     case 'retry-pressed':
+    case 'route-unsupported':
     case 'page-painted':
     case 'page-back-claim':
     case 'page-ready-deadline':
@@ -186,6 +188,14 @@ function eventLines(
           `reason=${event.reason}${event.reclaimed === true ? ' reclaimed=yes' : ''}`
         )
       ]
+    case 'route-unsupported':
+      return [
+        pageLine(
+          'warn',
+          'Web shell: page build does not support this route',
+          `build=${buildPrefix(before.state.buildId)}`
+        )
+      ]
     case 'page-painted':
       // Keep one healthy-open line; activatedMs measures flow-to-activation, not flow-to-paint.
       return before.pagePainted
@@ -222,6 +232,7 @@ function eventLines(
     case 'manifest-read':
     case 'fetch-progress':
     case 'download-staged':
+    case 'download-deferred':
     case 'activated':
     case 'remounted':
     case 'page-back-claim':

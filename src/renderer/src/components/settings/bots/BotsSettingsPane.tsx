@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -33,6 +34,7 @@ export function BotsSettingsPane({
   const accounts = useBotSettingsAccounts(computers)
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
   const enabled = !blocked && settings.botsEnabled !== false
+  const sharingOffered = useTeamSharingOffered()
   const query = useAppStateValue((state) => state.settingsSearchQuery)
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
@@ -54,19 +56,19 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div>
         {enableRow}
-        {enabled ? (
+        {enabled && sharingOffered ? (
           <SettingsSwitchRow
-            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
+            label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
             description={t(
-              'settings.bots.askNewHomeChatDescription',
-              'Confirm before New Home Chat replaces the conversation a bot carries.'
+              'settings.bots.askRemoveAccessDescription',
+              'Confirm before someone you shared a bot with loses access.'
             )}
-            checked={!settings.skipNewHomeChatConfirm}
+            checked={!settings.skipRemoveAccessConfirm}
             onChange={() =>
-              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
+              updateSettings({ skipRemoveAccessConfirm: !settings.skipRemoveAccessConfirm })
             }
           />
         ) : null}

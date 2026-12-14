@@ -206,7 +206,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
               accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}
             />
           </ListGroup>
-          {/* A group's create and a work item's terminal-only create don't take the pick. */}
+          {/* A group's create and a work item's create don't take the pick. */}
           {props.surfaceChoice &&
           !gated &&
           props.optionsAvailable &&

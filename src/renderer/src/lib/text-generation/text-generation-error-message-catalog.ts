@@ -127,6 +127,24 @@ export const TEXT_GENERATION_ERROR_COPY: Record<
       TEXT_GENERATION_FAILURE_COPY.emptyJiraSummaryWithDetail,
       values
     ),
+  agentAccountPrepareFailed: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.agentAccountPrepareFailed',
+      TEXT_GENERATION_FAILURE_COPY.agentAccountPrepareFailed,
+      values
+    ),
+  branchNameEmptyAfterSanitization: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.branchNameEmptyAfterSanitization',
+      TEXT_GENERATION_FAILURE_COPY.branchNameEmptyAfterSanitization,
+      values
+    ),
+  dictationReturnedNoText: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.dictationReturnedNoText',
+      TEXT_GENERATION_FAILURE_COPY.dictationReturnedNoText,
+      values
+    ),
   commitMessageUnparseable: (values) =>
     translate(
       'sourceControl.textGeneration.errors.commitMessageUnparseable',

@@ -225,6 +225,7 @@ it('moves a retry back to the server after a server attempt and a stopped retry 
     const d2 = await home.call('orchestration.workerStart', {
       task: s1.taskId,
       from: 'term_coord',
+      worktree: 'current',
       retryOf: s1.dispatchId
     })
     if (!isStartReceipt(d2)) {

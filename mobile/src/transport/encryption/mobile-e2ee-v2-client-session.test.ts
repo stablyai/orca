@@ -15,20 +15,23 @@ vi.mock('expo-crypto', () => ({
 }))
 
 import { deriveSharedKey } from './e2ee'
-import { MobileE2EEV2ClientSession } from './mobile-e2ee-v2-client-session'
-import {
-  MobileE2EEAuthenticationError,
-  MobileE2EEV2PhysicalChannel
-} from './mobile-e2ee-v2-physical-channel'
+import { PairedE2EEV2ClientSession } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
 import { pairedE2EENativeCodec, providePairedE2EENativeBindings } from './paired-e2ee-native-codec'
+import { createPairedE2EEClientHandshake } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import {
+  PairedE2EEAuthenticationError,
+  PairedE2EEV2PhysicalChannel
+} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
+import { websocketPayloadToUint8SyncOrAsync } from './websocket-payload-bytes'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
 const client = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(2))
 
 function setup() {
-  const session = MobileE2EEV2ClientSession.create({
+  const session = PairedE2EEV2ClientSession.create({
+    primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
     desktopPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
     transport: 'relay',
     relayHostId: 'AbCdEf0123_-xyZ9',
@@ -81,15 +84,24 @@ function desktopTextFrame(
 }
 
 function createPhysicalChannel() {
-  const { session, ready, schedule } = setup()
+  const { ready, schedule } = setup()
   const texts: string[] = []
   const errors: Error[] = []
   let authenticated = false
-  const channel = new MobileE2EEV2PhysicalChannel({
-    session,
+  const channel = new PairedE2EEV2PhysicalChannel({
+    handshake: createPairedE2EEClientHandshake({
+      primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+      hostPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+      framing: 'v2',
+      transport: 'relay',
+      relayHostId: 'AbCdEf0123_-xyZ9',
+      clientNonce: new Uint8Array(32).fill(3),
+      clientKeyPair: client
+    }),
     socket: { OPEN: 1, readyState: 1, bufferedAmount: 0, send: () => {} },
-    deviceToken: 'token',
+    credential: { kind: 'token', deviceToken: 'token' },
     decodeBinary: async (raw) => (raw instanceof Uint8Array ? raw : null),
+    inflateFrame: () => null,
     onAuthenticated: () => {
       authenticated = true
     },
@@ -173,6 +185,124 @@ describe('mobile E2EE v2 client session', () => {
     ])
   })
 
+  it('decodes sync binary payloads in one microtask and preserves FIFO order and dispose isolation for async Blobs', async () => {
+    const { ready, schedule } = setup()
+    const binaries: Uint8Array[] = []
+    const errors: Error[] = []
+    let authenticated = false
+    const channel = new PairedE2EEV2PhysicalChannel({
+      handshake: createPairedE2EEClientHandshake({
+        primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+        hostPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+        framing: 'v2',
+        transport: 'relay',
+        relayHostId: 'AbCdEf0123_-xyZ9',
+        clientNonce: new Uint8Array(32).fill(3),
+        clientKeyPair: client
+      }),
+      socket: { OPEN: 1, readyState: 1, bufferedAmount: 0, send: () => {} },
+      credential: { kind: 'token', deviceToken: 'token' },
+      decodeBinary: websocketPayloadToUint8SyncOrAsync,
+      inflateFrame: () => null,
+      onAuthenticated: () => {
+        authenticated = true
+      },
+      onText: () => {},
+      onBinary: (plaintext) => binaries.push(plaintext),
+      onError: (error) => errors.push(error)
+    })
+
+    const sealBinary = (bytes: Uint8Array, counter: bigint): Uint8Array =>
+      sealMobileE2EEV2Frame({
+        payload: bytes,
+        key: schedule.desktopToMobileKey,
+        sessionId: schedule.sessionId,
+        direction: 'desktop-to-mobile',
+        payloadKind: 'binary',
+        counter
+      })
+
+    channel.start()
+    await channel.handleMessage(JSON.stringify(ready))
+    await channel.handleMessage(
+      desktopTextFrame(
+        JSON.stringify({
+          type: 'e2ee_authenticated',
+          v: 2,
+          transcriptHashB64: Buffer.from(schedule.transcriptHash).toString('base64')
+        }),
+        schedule,
+        0n
+      )
+    )
+    expect(authenticated).toBe(true)
+
+    const b64Frame = sealBinary(new Uint8Array([10]), 1n)
+    const p1 = channel.handleMessage({ base64: Buffer.from(b64Frame).toString('base64') })
+    await Promise.resolve()
+    expect(binaries).toEqual([new Uint8Array([10])])
+    await p1
+
+    const uint8Frame = sealBinary(new Uint8Array([20]), 2n)
+    const p2 = channel.handleMessage(uint8Frame)
+    await Promise.resolve()
+    expect(binaries).toEqual([new Uint8Array([10]), new Uint8Array([20])])
+    await p2
+
+    const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
+      const copy = new ArrayBuffer(bytes.byteLength)
+      new Uint8Array(copy).set(bytes)
+      return copy
+    }
+
+    const arrayBufFrame = sealBinary(new Uint8Array([30]), 3n)
+    const p3 = channel.handleMessage(toArrayBuffer(arrayBufFrame))
+    await Promise.resolve()
+    expect(binaries).toEqual([new Uint8Array([10]), new Uint8Array([20]), new Uint8Array([30])])
+    await p3
+
+    // An async Blob payload followed by a sync Uint8Array frame must deliver in strict FIFO order.
+    let resolveBlob!: (buf: ArrayBuffer) => void
+    const asyncBlob = {
+      arrayBuffer: () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveBlob = resolve
+        })
+    }
+    const blobFrame = sealBinary(new Uint8Array([40]), 4n)
+    const afterBlobFrame = sealBinary(new Uint8Array([50]), 5n)
+    const p4 = channel.handleMessage(asyncBlob)
+    const p5 = channel.handleMessage(afterBlobFrame)
+    await Promise.resolve()
+    expect(binaries.length).toBe(3)
+    resolveBlob(toArrayBuffer(blobFrame))
+    await Promise.all([p4, p5])
+    expect(binaries).toEqual([
+      new Uint8Array([10]),
+      new Uint8Array([20]),
+      new Uint8Array([30]),
+      new Uint8Array([40]),
+      new Uint8Array([50])
+    ])
+
+    // Disposing while an async Blob decode is in flight must drop the late completion.
+    let resolveStale!: (buf: ArrayBuffer) => void
+    const staleBlob = {
+      arrayBuffer: () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveStale = resolve
+        })
+    }
+    const staleFrame = sealBinary(new Uint8Array([60]), 6n)
+    const pendingStale = channel.handleMessage(staleBlob)
+    await Promise.resolve()
+    channel.dispose()
+    resolveStale(toArrayBuffer(staleFrame))
+    await pendingStale
+    expect(binaries.length).toBe(5)
+    expect(errors).toEqual([])
+  })
+
   it('adopts native boxKeyPair ({ publicKey, secretKey }) and falls back to JS if it throws', () => {
     try {
       const pair = nacl.box.keyPair()
@@ -242,24 +372,34 @@ describe('mobile E2EE v2 client session', () => {
   })
 
   it('authenticates with device-key proof without deviceToken and exposes structured auth rejection codes', async () => {
-    const { session, ready, schedule } = setup()
+    const { ready, schedule } = setup()
     const sent: (string | Uint8Array)[] = []
     let authenticated = false
     const errors: Error[] = []
-    const channel = new MobileE2EEV2PhysicalChannel({
-      session,
+    const handshake = createPairedE2EEClientHandshake({
+      primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+      hostPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+      framing: 'v2',
+      transport: 'relay',
+      relayHostId: 'AbCdEf0123_-xyZ9',
+      clientNonce: new Uint8Array(32).fill(3),
+      clientKeyPair: client
+    })
+    const channel = new PairedE2EEV2PhysicalChannel({
+      handshake,
       socket: {
         OPEN: 1,
         readyState: 1,
         bufferedAmount: 0,
         send: (frame) => sent.push(frame)
       },
-      authCredential: {
+      credential: {
         kind: 'device-key',
         deviceId: 'fork-device-1',
         signProof: (transcriptHashB64) => `proof:${transcriptHashB64}`
       },
       decodeBinary: async () => null,
+      inflateFrame: () => null,
       onAuthenticated: () => {
         authenticated = true
       },
@@ -270,8 +410,9 @@ describe('mobile E2EE v2 client session', () => {
 
     channel.start()
     await channel.handleMessage(JSON.stringify(ready))
+    const transcriptHashB64 = Buffer.from(schedule.transcriptHash).toString('base64')
     expect(channel.getAuthKind()).toBe('device-key')
-    expect(channel.getTranscriptHashB64()).toBe(session.transcriptHashB64)
+    expect(channel.getTranscriptHashB64()).toBe(transcriptHashB64)
 
     const authFrameText = sent[1]
     expect(typeof authFrameText).toBe('string')
@@ -290,9 +431,9 @@ describe('mobile E2EE v2 client session', () => {
     expect(parsedAuth).toEqual({
       type: 'e2ee_auth',
       v: 2,
-      transcriptHashB64: session.transcriptHashB64,
+      transcriptHashB64,
       deviceId: 'fork-device-1',
-      deviceProofB64: `proof:${session.transcriptHashB64}`
+      deviceProofB64: `proof:${transcriptHashB64}`
     })
     expect('deviceToken' in parsedAuth).toBe(false)
 
@@ -310,8 +451,8 @@ describe('mobile E2EE v2 client session', () => {
     expect(authenticated).toBe(false)
     expect(errors).toHaveLength(1)
     const authError = errors[0]
-    expect(authError).toBeInstanceOf(MobileE2EEAuthenticationError)
-    if (authError instanceof MobileE2EEAuthenticationError) {
+    expect(authError).toBeInstanceOf(PairedE2EEAuthenticationError)
+    if (authError instanceof PairedE2EEAuthenticationError) {
       expect(authError.code).toBe('device_revoked')
       expect(authError.deviceId).toBe('fork-device-1')
     }

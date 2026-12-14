@@ -10,6 +10,7 @@ import {
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../../shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
 
@@ -53,7 +54,7 @@ export type BrowserPageContextMenuActions = {
 function searchLabelText(selection: string): string {
   const collapsed = selection.replace(/\s+/g, ' ').trim()
   return collapsed.length > SEARCH_LABEL_MAX_CHARS
-    ? `${collapsed.slice(0, SEARCH_LABEL_MAX_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(collapsed, SEARCH_LABEL_MAX_CHARS - 1)}…`
     : collapsed
 }
 

@@ -30,7 +30,12 @@ export function useMobileAgentSurfaceChoice(args: {
   prefetch: boolean
   /** Hide the switch until the host has listed its chat agents; a launch before that still sends the saved pick. */
   requireListedChatAgents?: boolean
-}): { surfaces: NewTabAgentSurfaces | null; surfaceChoice: NewTabAgentSurfaceChoice | null } {
+}): {
+  surfaces: NewTabAgentSurfaces | null
+  surfaceChoice: NewTabAgentSurfaceChoice | null
+  /** The stored pick itself; null until one was made, where `surfaceChoice` shows the host's default. */
+  picked: AgentLaunchSurface | null
+} {
   const { structuredHost, agents, open } = args
   // The host runs an agent as a chat only when its agents list has it.
   const registered = useMobileRegisteredAgents(
@@ -79,7 +84,7 @@ export function useMobileAgentSurfaceChoice(args: {
     () => (surfaces && offered ? { selected: surfaces.selected, onSelect } : null),
     [offered, onSelect, surfaces]
   )
-  return { surfaces, surfaceChoice }
+  return { surfaces, surfaceChoice, picked: picked.value }
 }
 
 /** Absent on hosts older than the field, which keep deciding each launch themselves. */

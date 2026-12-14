@@ -25,11 +25,13 @@ export type WindowsJobObjectApi = {
     environment: string,
     searchPath: string,
     pipePrefix: string,
-    onExit: (code: number) => void
+    onExit: (code: number, releasedAtMs?: number) => void
   ) => WindowsSuspendedSpawn
   resumeSpawned?: (process: unknown) => boolean
   /** False once it has exited. */
   terminateSpawned?: (process: unknown) => boolean
+  /** Holds one handle from creation-time check through TerminateProcess. */
+  terminateProcessByIdentity?: (pid: number, creationTimeMs: number) => boolean
 }
 
 /** The job exports, or null off Windows or with an addon built before them. */

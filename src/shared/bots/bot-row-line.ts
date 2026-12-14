@@ -16,12 +16,20 @@ export type BotRowPlace = { source: ConnectorSource | null; label: string }
 
 export type BotRowLine =
   | { kind: 'paused' }
+  /** A paired server's agents wait for the owner to let them message its agents. */
+  | { kind: 'permissionNeeded' }
   /** Its Chat's or a thread's agent is starting, before any turn is attached. */
   | { kind: 'reading' }
   /** A turn is under way and the bot has posted no status of its own yet; never the agent's name. */
-  | { kind: 'replying'; place: BotRowPlace | null }
+  | { kind: 'replying'; place: BotRowPlace | null; paneKey?: string }
   /** `place` names the thread when the thread began the latest turn, or the side chat; null in Home Chat. */
-  | { kind: 'activity'; place: BotRowPlace | null; text: string; at: number | null }
+  | {
+      kind: 'activity'
+      place: BotRowPlace | null
+      text: string
+      at: number | null
+      paneKey?: string
+    }
   /** Its chats and threads are quiet; this many of its runs and workers wait on the owner. */
   | { kind: 'needYouElsewhere'; count: number }
   /** Its chats and threads are quiet; this many of its runs and workers are working. */
@@ -55,12 +63,16 @@ export type BotRowLineReader<R> = {
 
 export type BotRowLineInput<R> = {
   paused: boolean
+  /** It shows a paired server's prompt in its Home chat. */
+  pairedServerAsk?: boolean
   /** Its Chat's and threads' sessions whose agent is starting. */
   startingSessionIds?: ReadonlySet<string>
   /** Agent rows of its home: its own chats and threads speak for it; the rest (automation runs,
    *  Look around) only count as needing the owner or working. */
   rows: readonly R[]
   chatSessionId: string | null
+  /** When its Chat began (Bot.chatStartedAt): what other chats finished before is the old conversation's. */
+  chatStartedAt?: number
   links: readonly BotRowLineLink[]
   /** Its own side chats, once read; until then, and from an older host, they count as the rest do. */
   chats?: readonly BotRowLineChat[]
@@ -85,7 +97,8 @@ function threadPlace(link: BotRowLineLink): BotRowPlace {
 }
 
 /** Paused; else what needs the owner, its chats' or threads' first, then the rest's; else what is
- *  working, the same way; else its newest activity; a wait only when none says anything. */
+ *  working, the same way; else its newest activity since its Chat began; a wait only when none says
+ *  anything. */
 export function selectBotRowLine<R>(
   input: BotRowLineInput<R>,
   read: BotRowLineReader<R>
@@ -93,10 +106,13 @@ export function selectBotRowLine<R>(
   if (input.paused) {
     return { kind: 'paused' }
   }
+  if (input.pairedServerAsk) {
+    return { kind: 'permissionNeeded' }
+  }
   const chatKey = input.chatSessionId ? chatPaneKey(input.chatSessionId) : null
   const linkByPaneKey = new Map(input.links.map((link) => [link.paneKey, link]))
   const sideChatByPaneKey = new Map((input.chats ?? []).map((chat) => [chat.paneKey, chat]))
-  const candidates: { row: R; place: BotRowPlace | null }[] = []
+  const candidates: { row: R; place: BotRowPlace | null; paneKey: string }[] = []
   const others: R[] = []
   for (const row of input.rows) {
     if (read.subagent(row)) {
@@ -107,12 +123,16 @@ export function selectBotRowLine<R>(
     const sideChat = sideChatByPaneKey.get(paneKey)
     if (paneKey === chatKey) {
       // First, so Home Chat wins a tie.
-      candidates.unshift({ row, place: null })
+      candidates.unshift({ row, place: null, paneKey })
     } else if (link) {
       // A turn begun in Orca (typed, another chat's mail, an automation) is not the thread's, as Slack agrees.
-      candidates.push({ row, place: link.lastTurn === 'conversation' ? threadPlace(link) : null })
+      candidates.push({
+        row,
+        place: link.lastTurn === 'conversation' ? threadPlace(link) : null,
+        paneKey
+      })
     } else if (sideChat) {
-      candidates.push({ row, place: { source: null, label: sideChat.title } })
+      candidates.push({ row, place: { source: null, label: sideChat.title }, paneKey })
     } else {
       others.push(row)
     }
@@ -128,11 +148,11 @@ export function selectBotRowLine<R>(
       candidates.filter(({ row }) => only(row)),
       ({ row }) => read.updatedAt(row)
     )
-  const say = (pick: { row: R; place: BotRowPlace | null }): BotRowLine => {
+  const say = (pick: { row: R; place: BotRowPlace | null; paneKey: string }): BotRowLine => {
     const text = read.status(pick.row, input.now)
     return text
-      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row) }
-      : { kind: 'replying', place: pick.place }
+      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row), paneKey: pick.paneKey }
+      : { kind: 'replying', place: pick.place, paneKey: pick.paneKey }
   }
   const asking = newestOf(read.needsYou)
   if (asking) {
@@ -156,13 +176,32 @@ export function selectBotRowLine<R>(
   if (workingElsewhere > 0) {
     return { kind: 'workingElsewhere', count: workingElsewhere }
   }
-  const said = newestOf((row) => read.status(row, input.now) !== null)
+  const chatStartedAt = input.chatStartedAt ?? 0
+  // The Home's own rows are always its conversation's: an adopted continuation may reply before its stamp.
+  const said = newestOf(
+    (row) =>
+      read.status(row, input.now) !== null &&
+      (read.paneKey(row) === chatKey || (read.at(row) ?? read.updatedAt(row)) > chatStartedAt)
+  )
   if (said) {
     return say(said)
   }
   // A deadline that has passed is the wait's end, not a wait.
   const [wait, ...moreWaits] = input.waits.filter((w) => w.by === undefined || w.by > input.now)
   return wait ? { kind: 'wait', wait, more: moreWaits.length } : null
+}
+
+/** The non-Home chat pane a row's line previews (side chat or thread), or undefined when the line
+ *  is Home Chat or does not preview a single chat. */
+export function botRowPreviewPaneKey(
+  line: BotRowLine | null | undefined,
+  chatSessionId: string | null | undefined
+): string | undefined {
+  if (!line || (line.kind !== 'activity' && line.kind !== 'replying') || !line.paneKey) {
+    return undefined
+  }
+  const homeKey = chatSessionId ? chatPaneKey(chatSessionId) : null
+  return line.paneKey !== homeKey ? line.paneKey : undefined
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -205,6 +244,8 @@ export function botRowLineText(
   switch (line.kind) {
     case 'paused':
       return t('bots.row.paused', 'Paused')
+    case 'permissionNeeded':
+      return t('bots.row.permissionNeeded', 'Permission needed')
     case 'reading':
       return t('bots.row.reading', 'Reading your message')
     case 'replying':

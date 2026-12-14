@@ -2,6 +2,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import { notPendingMessage } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 
 export type PreservedBranchCleanupTarget = {
   worktreeId: string
@@ -74,7 +75,7 @@ export function getPreservedBranchCleanupTarget(
       )
   const target = exactTarget ?? (legacyMatches.length === 1 ? legacyMatches[0] : undefined)
   if (!target || target.branchName !== branchName || target.head !== expectedHead) {
-    throw new Error(`No preserved branch cleanup is pending for "${branchName}".`)
+    throw new Error(notPendingMessage(branchName))
   }
   return target
 }

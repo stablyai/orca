@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   askMainToStartPane,
   claimFreshPaneStart,
@@ -10,10 +10,6 @@ import {
   takePaneStartAtFirstConnect,
   whenPaneStartOwnerSettles
 } from './pane-start-owner'
-
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
 

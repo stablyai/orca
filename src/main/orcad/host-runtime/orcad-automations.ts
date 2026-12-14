@@ -1,5 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { AutomationService } from '../../automations/automation-service'
 import { createRuntimeAutomationService } from '../../automations/runtime-automation-service'
 import type { OrcadUsageClients } from './orcad-usage-service'
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
@@ -13,7 +14,7 @@ export function startOrcadAutomations(
   store: Store,
   usage: OrcadUsageClients,
   registerCleanup: (cleanup: () => void) => void
-): void {
+): AutomationService {
   const service = createRuntimeAutomationService({
     store,
     runtime,
@@ -24,6 +25,7 @@ export function startOrcadAutomations(
   // Stop before final profile flush so runs cannot persist afterward.
   registerCleanup(() => service.stop())
   service.start()
+  return service
 }
 
 export function stopOrcadAutomationScheduler(): void {

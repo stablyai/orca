@@ -24,9 +24,11 @@ export function renderSmartWorkspaceNameInput(
     selectedSource,
     setSelectedSourceNode,
     onClearSelectedSource,
+    nameInputFocusRing,
     cancelLocalInputFocusFrame,
     localInputFocusFrameRef,
     localInputRef,
+    inputId,
     openSelectedSource,
     onPlainEnter,
     ActiveInputIcon,
@@ -181,10 +183,13 @@ export function renderSmartWorkspaceNameInput(
         )}
       />
       <Input
+        id={inputId}
         ref={setInputNode}
         data-workspace-name-input="true"
         value={value}
+        focusFeedback={nameInputFocusRing.focusFeedback}
         onPointerDown={() => {
+          nameInputFocusRing.onPointerDown()
           if (!disabled && mode !== 'text') {
             markSourcePopoverUserEngaged()
             setOpen(true)
@@ -225,6 +230,7 @@ export function renderSmartWorkspaceNameInput(
           }
         }}
         onFocus={(event) => {
+          nameInputFocusRing.onFocus()
           // Open results only for field-to-field moves; keep dialog autofocus suppressed.
           if (!isComposerFieldToFieldFocus(event)) {
             setEmojiCursor(event.currentTarget.selectionStart)
@@ -234,7 +240,9 @@ export function renderSmartWorkspaceNameInput(
           markSourcePopoverUserEngaged()
           tryOpenSourcePopover()
         }}
+        onBlur={nameInputFocusRing.onBlur}
         onKeyDown={(event) => {
+          nameInputFocusRing.onKeyDown()
           // Why: the enclosing cmdk root would otherwise take Home/End for list jumps.
           if (isCommandInputCaretKey(event)) {
             event.stopPropagation()
