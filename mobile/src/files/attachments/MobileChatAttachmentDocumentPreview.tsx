@@ -30,8 +30,10 @@ import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
+import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
 import {
   MobilePreviewSourceTabs,
+  previewSourceSwitchLabels,
   type MobilePreviewMode
 } from '../preview/documents/MobilePreviewSourceTabs'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
@@ -44,9 +46,9 @@ import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
 } from './mobile-chat-attachment-read'
 import {
-  readMobileChatAttachmentMarkdown,
-  type MobileChatAttachmentMarkdownContent
-} from './mobile-chat-attachment-markdown-read'
+  readMobileChatAttachmentDocument,
+  type MobileChatAttachmentDocumentContent
+} from './mobile-chat-attachment-document-read'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useState,
@@ -57,7 +59,7 @@ const useAttachmentTextPreview = createAttachmentTextPreviewHook({
 type State =
   | { status: 'loading' }
   | { status: 'waiting' }
-  | ({ status: 'ready' } & MobileChatAttachmentMarkdownContent)
+  | ({ status: 'ready' } & MobileChatAttachmentDocumentContent)
   | { status: 'error'; message: string }
 
 function ChatAttachmentPagedSource({
@@ -89,10 +91,12 @@ function ChatAttachmentPagedSource({
   return <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
 }
 
-export function MobileChatAttachmentMarkdownPreview({
-  params
+export function MobileChatAttachmentDocumentPreview({
+  params,
+  kind
 }: {
   params: MobileFilePreviewRouteParams
+  kind: 'markdown' | 'html'
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
@@ -128,7 +132,7 @@ export function MobileChatAttachmentMarkdownPreview({
     }
     const controller = new AbortController()
     setState({ status: 'loading' })
-    void readMobileChatAttachmentMarkdown(read, path, controller.signal).then(
+    void readMobileChatAttachmentDocument(read, path, controller.signal).then(
       (result) => !controller.signal.aborted && setState({ status: 'ready', ...result }),
       (error: unknown) =>
         !controller.signal.aborted &&
@@ -165,6 +169,10 @@ export function MobileChatAttachmentMarkdownPreview({
     [clientState, forceReconnect, params.hostId, retry, state.status]
   )
   const hasContent = state.status === 'ready' && state.content.length > 0
+  const labels =
+    state.status === 'ready' && hasContent
+      ? previewSourceSwitchLabels({ ...state, kind }, false, t)
+      : null
   const canCopy = state.status === 'ready' && !state.truncated && state.content.length > 0
   const copy = useCallback(() => {
     if (state.status !== 'ready' || state.truncated || state.content.length === 0) {
@@ -220,10 +228,10 @@ export function MobileChatAttachmentMarkdownPreview({
     body = (
       <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
     )
-  } else if (mode === 'source') {
-    body = state.truncated ? (
-      <ChatAttachmentPagedSource path={path} read={read} hostId={params.hostId} />
-    ) : (
+  } else if (state.truncated && (kind === 'html' || mode === 'source')) {
+    body = <ChatAttachmentPagedSource path={path} read={read} hostId={params.hostId} />
+  } else if (kind === 'html' || mode === 'source') {
+    const renderSource = () => (
       <MobileFilePreviewSourceText
         relativePath={name}
         content={state.content}
@@ -231,6 +239,12 @@ export function MobileChatAttachmentMarkdownPreview({
         byteLength={state.byteLength}
       />
     )
+    body =
+      kind === 'html' ? (
+        <MobileHtmlPreview html={state.content} mode={mode} renderSource={renderSource} />
+      ) : (
+        renderSource()
+      )
   } else {
     body = (
       <ScrollView
@@ -289,16 +303,8 @@ export function MobileChatAttachmentMarkdownPreview({
             ) : null
           }
           accessory={
-            hasContent ? (
-              <MobilePreviewSourceTabs
-                mode={mode}
-                onModeChange={setMode}
-                previewLabel={t(
-                  'files.fileMarkdownPreview.viewPreview',
-                  'View rendered Markdown preview'
-                )}
-                sourceLabel={t('files.fileMarkdownPreview.viewSource', 'View Markdown source')}
-              />
+            labels ? (
+              <MobilePreviewSourceTabs mode={mode} onModeChange={setMode} {...labels} />
             ) : null
           }
         />

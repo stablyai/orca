@@ -22,7 +22,11 @@ export {
   type OwnershipAgentLaunchRoute,
   type OwnershipSessionForkLaunchPayload,
   type OwnershipWorkItemDirectLaunchPayload,
-  type OwnershipWorktreeCreationLaunchPayload
+  type OwnershipWorktreeCreationComposerDraft,
+  type OwnershipWorktreeCreationComposerDraftImage,
+  type OwnershipWorktreeCreationLaunchPayload,
+  type OwnershipWorktreeCreationPreparePayload,
+  type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 
 export type ClaimCause = 'user' | 'agent'

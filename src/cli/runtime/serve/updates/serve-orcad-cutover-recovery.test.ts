@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, existsSync } from 'node:fs'
 import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
 import {
   captureOrcadActivationSnapshot,
@@ -51,10 +52,10 @@ async function strandCutover(
   }
 ) {
   const stranded = spawn(process.execPath, ['-e', STRANDED_SERVER, profile.paths.lock], {
-    stdio: 'ignore'
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc']
   })
   children.push(stranded)
-  await vi.waitFor(() => expect(existsSync(profile.paths.lock)).toBe(true))
+  await once(stranded, 'message')
   const slotOpts = supervisedOrcadSlotOptions({ ...profile, host: HOST })
   const real = (await readOrcadCandidateProcess(stranded.pid!))!
   await writeFile(
