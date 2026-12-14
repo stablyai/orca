@@ -2,6 +2,7 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../../store/index'
+import { resolveAgentPaneAuthorityKey } from '../../../store/slices/agent-status/pane-authority/agent-pane-authority'
 import type { PendingAgentStatusEvent } from './agent-status-bridge-types'
 import {
   createAgentStatusPaneRoutingIndex,
@@ -93,11 +94,12 @@ export function pruneMissingLocalRowsAfterReconnect(
   burstQueue: readonly AgentStatusIpcPayload[]
 ): void {
   const store = useAppStore.getState()
+  // Replay resolves moved panes to their owner, so the keep set must too.
   const keep = new Set([
-    ...entries.map((e) => e.paneKey),
-    ...pendingEvents.map((e) => e.data.paneKey),
-    ...burstQueue.map((e) => e.paneKey),
-    ...liveDuringPull
+    ...entries.map((e) => resolveAgentPaneAuthorityKey(e.paneKey)),
+    ...pendingEvents.map((e) => resolveAgentPaneAuthorityKey(e.data.paneKey)),
+    ...burstQueue.map((e) => resolveAgentPaneAuthorityKey(e.paneKey)),
+    ...[...liveDuringPull].map(resolveAgentPaneAuthorityKey)
   ])
   const toRemove: string[] = []
   for (const [paneKey, existing] of store.agentStatusByPaneKey.entries()) {

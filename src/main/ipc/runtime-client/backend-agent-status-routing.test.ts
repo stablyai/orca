@@ -166,10 +166,12 @@ describe('backend agentStatus IPC & hook intake routing', () => {
     )
     let inFlightHostSends = 0
     let maxInFlightHostSends = 0
+    let holdHostSend: Promise<void> | null = null
     const hostSend = async (senderId: number | null, channel: string, args: unknown[]) => {
       inFlightHostSends += 1
       maxInFlightHostSends = Math.max(maxInFlightHostSends, inFlightHostSends)
       try {
+        await holdHostSend
         await forwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
           op: 'send',
           senderId,
@@ -272,6 +274,26 @@ describe('backend agentStatus IPC & hook intake routing', () => {
     )
     ipcListeners.get('agentStatus:drop')?.forEach((fn) => fn(mainWin.event, PANE_1))
     expect(await liveKeys(mainWin.event)).toEqual([PANE_2])
+
+    // A push still queued behind an in-flight send must not resurrect a dismissed row.
+    const held = Promise.withResolvers<void>()
+    holdHostSend = held.promise
+    mainWin.sender.send.mockClear()
+    await post(
+      { hook_event_name: 'UserPromptSubmit', session_id: 's3', prompt: 'a' },
+      PANE_1,
+      'tab-1'
+    )
+    await post(
+      { hook_event_name: 'PreToolUse', session_id: 's3', tool_name: 'Bash' },
+      PANE_1,
+      'tab-1'
+    )
+    ipcListeners.get('agentStatus:drop')?.forEach((fn) => fn(mainWin.event, PANE_1))
+    holdHostSend = null
+    held.resolve()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(sent(mainWin)).not.toContainEqual(expect.objectContaining({ paneKey: PANE_1 }))
 
     windows.delete(mainWin.webContentsId)
     popoutWin.sender.send.mockClear()

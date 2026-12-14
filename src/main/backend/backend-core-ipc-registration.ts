@@ -89,20 +89,28 @@ export function installBackendAgentStatusPublisher(opts: {
   const { runtime, agentHookServer, hostSend, registerCleanup } = opts
   let disposed = false
   let sendTail: Promise<void> = Promise.resolve()
-  const enqueue = (channel: BackendCoreIpcHostSendChannel, args: unknown[]): void => {
+  // A dismissal must not be undone by a status captured before it but still queued.
+  const queuedSends = new Set<{ paneKey?: string; dropped?: true }>()
+  const enqueue = (channel: BackendCoreIpcHostSendChannel, args: unknown[], paneKey?: string) => {
+    const queued: { paneKey?: string; dropped?: true } = { paneKey }
+    queuedSends.add(queued)
     sendTail = sendTail.then(async () => {
-      if (!disposed) {
+      queuedSends.delete(queued)
+      if (!disposed && !queued.dropped) {
         await hostSend(null, channel, args)
       }
     })
   }
+  const stopDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
+    queuedSends.forEach((queued) => queued.paneKey === paneKey && (queued.dropped = true))
+  })
   agentHookServer.setListener((row) => {
     if (!row.providerSessionOnly && !row.structuredHost) {
       syncBackendSyntheticTitle(runtime, row.paneKey, row.payload.agentType, row.payload.state)
     }
     const push = buildAgentStatusWindowPush(row, runtime)
     if (push) {
-      enqueue('agentStatus:set', [push])
+      enqueue('agentStatus:set', [push], row.paneKey)
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
@@ -135,6 +143,7 @@ export function installBackendAgentStatusPublisher(opts: {
   registerCleanup(() => {
     disposed = true
     stopAwake()
+    stopDrop()
     agentHookServer.setListener(null)
     agentHookServer.setPaneStatusClearListener(null)
     setMigrationUnsupportedPtyListener(null)

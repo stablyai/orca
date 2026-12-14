@@ -83,21 +83,19 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const hostSend = (
+  const hostSend = async (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
     sendArgs: unknown[]
-  ): Promise<void> =>
-    control
+  ): Promise<void> => {
+    await control
       .call(
         BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
         { op: 'send', senderId, channel, args: sendArgs },
         abortSignal
       )
-      .then(
-        () => {},
-        () => {}
-      )
+      .catch(() => {})
+  }
   const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
