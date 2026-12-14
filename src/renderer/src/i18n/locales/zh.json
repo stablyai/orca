@@ -27717,27 +27717,17 @@
       "signInLinkCopied": "已复制登录链接，请在隐私窗口中打开它以使用其他账户登录",
       "signInLinkCopyFailed": "无法复制链接",
       "switchSessions": {
-        "busy": "工作中",
-        "idle": "空闲",
         "keyword": {
           "restart": "重启",
           "running": "运行中"
         },
-        "dontAskAgain": "不再询问（自动重启）",
-        "keep": "保持不变",
-        "restartOne": "重启会话",
         "title": "已切换到 {{account}}",
-        "dontAskAgainHint": "可在设置 → AI 服务商账户中关闭此选项",
         "listLabel": "待重启的 Claude 会话",
         "settingTitle": "Claude 在终端中运行期间切换账户时",
         "settingDescription": "空闲会话会自动在新账号上恢复。忙碌中的会话会继续运行并提供重启选项。",
         "session": "Claude 会话",
         "restartingOther": "正在 {{account}} 上重启 {{count}} 个 Claude 会话",
         "restartingOne": "正在 {{account}} 上重启 1 个 Claude 会话",
-        "groupOnAccount": "在 {{account}} 上运行",
-        "groupElsewhere": "不在 {{account}} 上",
-        "groupCantMove": "无法移动",
-        "selectGroup": "选择 {{group}} 中的所有会话",
         "reasonWsl": "WSL 终端",
         "reasonOwnFolder": "使用你自己的 Claude 文件夹",
         "reasonUnknownAccount": "账户未知",
@@ -27745,7 +27735,6 @@
         "notMovedOne": "另有 1 个会话未移动",
         "notMovedOther": "另有 {{count}} 个会话未移动",
         "review": "查看",
-        "restartCount_other": "重启 {{count}} 个会话",
         "reviewBody_other": "{{count}} 个 Claude 会话未移至 {{next}}",
         "body_other": "{{count}} 个 Claude 会话仍在 {{previous}} 上运行。重启后，各对话将在 {{next}} 上继续。忙碌的会话会中断当前工作并立即重启",
         "reasonSharedSession": "在另一个窗格中也已打开",
@@ -27764,8 +27753,7 @@
         "restartNowOther": "重启 {{count}} 个",
         "reasonHooksOff": "Claude 状态钩子已关闭",
         "reviewBody_one": "有 {{count}} 个 Claude 会话未切换至 {{next}}。",
-        "body_one": "{{count}} 个 Claude 会话仍在使用 {{previous}} 运行。重启后将在 {{next}} 上继续对话。忙碌中的会话会停止当前工作并立即重启。",
-        "restartCount_one": "重启 {{count}} 个会话"
+        "body_one": "{{count}} 个 Claude 会话仍在使用 {{previous}} 运行。重启后将在 {{next}} 上继续对话。忙碌中的会话会停止当前工作并立即重启。"
       },
       "oauthUsage": {
         "title": "Claude 用量轮询",

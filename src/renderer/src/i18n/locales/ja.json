@@ -27717,27 +27717,17 @@
       "signInLinkCopied": "サインインリンクをコピーしました。別のアカウントでサインインするには、プライベートウィンドウで開いてください。",
       "signInLinkCopyFailed": "リンクをコピーできませんでした。",
       "switchSessions": {
-        "busy": "作業中",
-        "idle": "アイドル",
         "keyword": {
           "restart": "再起動",
           "running": "実行中"
         },
         "title": "{{account}} に切り替えました",
-        "dontAskAgainHint": "これは、「設定」→「AI プロバイダーアカウント」でオフにできます。",
-        "dontAskAgain": "今後は確認しない（自動で再起動する）",
         "listLabel": "再起動する Claude セッション",
-        "restartOne": "セッションを再起動",
-        "keep": "そのままにする",
         "session": "Claude セッション",
         "settingDescription": "待機中のセッションは新しいアカウントで自動的に再開します。実行中のセッションは維持され、再起動オプションが表示されます。",
         "settingTitle": "ターミナルで Claude を実行中にアカウントを切り替える場合",
         "restartingOne": "{{account}} で Claude セッションを 1 件再起動中",
         "restartingOther": "{{account}} で Claude セッションを {{count}} 件再起動中",
-        "groupOnAccount": "{{account}} で実行中",
-        "groupElsewhere": "{{account}} 以外",
-        "groupCantMove": "移動できません",
-        "selectGroup": "{{group}} のセッションをすべて選択",
         "reasonWsl": "WSL ターミナル",
         "reasonOwnFolder": "独自の Claude フォルダーを使用",
         "reasonUnknownAccount": "アカウント不明",
@@ -27745,7 +27735,6 @@
         "notMovedOne": "他の 1 件のセッションは移動されませんでした。",
         "notMovedOther": "他の {{count}} 件のセッションは移動されませんでした。",
         "review": "確認",
-        "restartCount_other": "{{count}} 件のセッションを再起動",
         "reviewBody_other": "{{count}} 件の Claude セッションは {{next}} に移動されませんでした。",
         "body_other": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。再起動すると、各会話が {{next}} で続行されます。処理中のセッションは現在の作業を中断してすぐに再起動します。",
         "reasonSharedSession": "別のペインでも開いています",
@@ -27764,8 +27753,7 @@
         "restartNowOther": "{{count}} 件を再起動",
         "reasonHooksOff": "Claude のステータスフックがオフです",
         "reviewBody_one": "{{count}} 件の Claude セッションは {{next}} に移動されませんでした。",
-        "body_one": "{{count}} 件の Claude セッションが {{previous}} でまだ実行中です。再起動すると {{next}} で会話を続行します。処理中のセッションは現在の作業を停止して今すぐ再起動します。",
-        "restartCount_one": "{{count}} 件のセッションを再起動"
+        "body_one": "{{count}} 件の Claude セッションが {{previous}} でまだ実行中です。再起動すると {{next}} で会話を続行します。処理中のセッションは現在の作業を停止して今すぐ再起動します。"
       },
       "oauthUsage": {
         "title": "Claude の使用量の定期取得",
