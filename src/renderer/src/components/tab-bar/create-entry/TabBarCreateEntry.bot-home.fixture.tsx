@@ -1,3 +1,5 @@
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
@@ -49,6 +51,8 @@ let runtimeBeforeCase: PropertyDescriptor | undefined
 
 function recordBotRpcs(targetBot: Bot = bot): void {
   sentRpcs.length = 0
+  // This computer runs agent chats, as the app's own host does.
+  setLocalRuntimeCapabilitiesForTests([STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY])
   runtimeBeforeCase = Object.getOwnPropertyDescriptor(window.api, 'runtime')
   stubBots([targetBot], undefined, {
     results: { 'bots.session.start': { sessionId: 'side-chat' } },
@@ -187,7 +191,7 @@ export const noQuery = searchCase('', () => {
     (item) => item.textContent?.trim() ?? ''
   )
   expect(
-    items[0] === 'Claude Code' &&
+    items[0] === 'Claude' &&
       items.includes('Codex') &&
       !items.some((text) => text.includes('New Home Chat')),
     `An empty search leads with side-chat agents (items: ${JSON.stringify(items)})`
@@ -201,20 +205,20 @@ export const oneAgent = searchCase(
     const items = [...document.querySelectorAll('[role="menuitem"]')].map(
       (item) => item.textContent?.trim() ?? ''
     )
-    expect(items[0] === 'Claude Code', `Single agent leads (items: ${JSON.stringify(items)})`)
+    expect(items[0] === 'Claude', `Single agent leads (items: ${JSON.stringify(items)})`)
   },
   { agents: ['claude'] }
 )
 
-/** 20+ agents with a long bot name in a narrow window: header truncates and list scrolls. */
+/** Every agent installed, a long bot name, a narrow window: unsearched, it lists only the agents
+ *  whose side chat can start now, as the workspace + menu does, and the header truncates. */
 export const manyNarrowLong = searchCase(
   '',
   () => {
-    const scroller = document.querySelector<HTMLElement>('[data-agent-picker-results]')
     const items = [...document.querySelectorAll('[data-agent-picker-results] [role="menuitem"]')]
     expect(
-      items.length >= 20 && Boolean(scroller && scroller.scrollHeight > scroller.clientHeight),
-      `20+ agents scroll in narrow view (count=${items.length})`
+      items.length > 0 && items.every((item) => !item.hasAttribute('data-disabled')),
+      `Only startable side chats list (${items.map((item) => item.textContent).join(', ')})`
     )
   },
   { bot: longNameBot, agents: ALL_AGENTS, width: 260, height: 480 }
@@ -226,7 +230,7 @@ export const codex = searchCase('codex', async () => {
   const labels = resultLabels()
   expect(labels[0] === 'Codex', 'The Codex side chat ranks first')
   expect(
-    !labels.some((label) => label === 'New Home Chat' || label === 'Claude Code'),
+    !labels.some((label) => label === 'New Home Chat' || label === 'Claude'),
     'No other chat matches "codex"'
   )
   expect(
@@ -261,7 +265,7 @@ export const home = searchCase('home', () => {
 /** A word no chat has: no agent rows at all. */
 export const noChatMatch = searchCase('readme', () => {
   expect(
-    !resultLabels().some((label) => ['Claude Code', 'Codex', 'Gemini', 'OpenCode'].includes(label)),
+    !resultLabels().some((label) => ['Claude', 'Codex', 'Gemini', 'OpenCode'].includes(label)),
     'No side chat matches "readme"'
   )
 })

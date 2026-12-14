@@ -120,17 +120,23 @@ export function buildTabAgentLaunchOptionsFromRows(
   })
 }
 
+function defaultSurfaceRow(entry: AgentPickerEntry): NewTabAgentMenuRow | undefined {
+  return entry.rows.find((row) =>
+    entry.defaultSurface === 'chat'
+      ? row.kind === 'chat'
+      : row.kind === 'cli' || row.kind === 'terminal'
+  )
+}
+
+/** Each entry's search result, from its default surface's row unless `resultRow` picks another. */
 export function buildAgentPickerLaunchOptions(
   entries: readonly AgentPickerEntry[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {},
-  t?: Translate
+  t?: Translate,
+  resultRow: (entry: AgentPickerEntry) => NewTabAgentMenuRow | undefined = defaultSurfaceRow
 ): TabAgentLaunchOption[] {
   return entries.flatMap((entry) => {
-    const row = entry.rows.find((row) =>
-      entry.defaultSurface === 'chat'
-        ? row.kind === 'chat'
-        : row.kind === 'cli' || row.kind === 'terminal'
-    )
+    const row = resultRow(entry)
     return row
       ? buildTabAgentLaunchOptionsFromRows([row], commandOverrides, t).map((option) => {
           const aliases = new Set(option.aliases)

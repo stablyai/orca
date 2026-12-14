@@ -6,9 +6,9 @@ import {
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import {
   botAgentChoices,
-  botHomeOffers,
   botAgentsNotRunnable,
-  botNewChatAgents,
+  botChatRows,
+  hostNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
   type BotAgentMenuModel
@@ -17,14 +17,14 @@ import {
 const settled = (
   rows: NewTabAgentMenuRow[],
   detectedIds: string[] | null = rows.map((row) => row.agent)
-): BotAgentMenuModel => ({ state: 'settled', rows, detection: { detectedIds } })
+): Extract<BotAgentMenuModel, { state: 'settled' }> => ({
+  state: 'settled',
+  rows,
+  detection: { detectedIds }
+})
 
-describe('botNewChatAgents', () => {
-  it('lists nothing while the menu is still learning the host', () => {
-    expect(botNewChatAgents({ agent: 'claude' }, { state: 'loading' })).toEqual([])
-  })
-
-  it('lists only the agents enabled here, the bot’s own first', () => {
+describe('hostNewChatAgents', () => {
+  it('lists the agents a bot chat can run here or says why not, never install-first chats', () => {
     const model = settled(
       [
         { kind: 'chat', agent: 'claude' },
@@ -32,14 +32,15 @@ describe('botNewChatAgents', () => {
         { kind: 'chat-unavailable', agent: 'cursor', reason: 'not-on-host' },
         // Offers to install the agent first: not one the user has.
         { kind: 'chat', agent: 'grok', setup: true },
-        { kind: 'chat', agent: 'kimi', setup: true }
+        // A CLI with no chat: a bot can't run it.
+        { kind: 'cli', agent: 'pi' }
       ],
-      ['claude', 'gemini', 'cursor']
+      ['claude', 'gemini', 'cursor', 'pi']
     )
-    expect(botNewChatAgents({ agent: 'gemini' }, model)).toEqual([
-      { agent: 'gemini' },
+    expect(hostNewChatAgents(model)).toEqual([
       { agent: 'claude' },
-      { agent: 'cursor', unavailable: 'not-on-host' }
+      { agent: 'cursor', unavailable: 'not-on-host' },
+      { agent: 'gemini' }
     ])
   })
 
@@ -51,44 +52,19 @@ describe('botNewChatAgents', () => {
       hostChatAnswer: () => 'yes',
       chatProgram: () => 'available'
     })
-    const agents = botNewChatAgents({ agent: 'claude' }, settled(rows, ['claude', 'codex'])).map(
-      (entry) => entry.agent
-    )
+    const agents = hostNewChatAgents(settled(rows, ['claude', 'codex'])).map((entry) => entry.agent)
     expect(agents).toContain('claude')
     expect(agents).not.toContain('codex')
   })
-
-  it('falls back to the bot’s own agent when none is enabled', () => {
-    const setupOnly = settled([{ kind: 'chat', agent: 'grok', setup: true }], [])
-    expect(botNewChatAgents({ agent: 'claude' }, setupOnly)).toEqual([
-      { agent: 'claude', unavailable: 'not-installed' }
-    ])
-    expect(botNewChatAgents({ agent: 'claude' }, settled([], null))).toEqual([
-      { agent: 'claude', unavailable: 'check-failed' }
-    ])
-  })
 })
 
-it('offers its owner every workspace tab, and this computer’s agents', () => {
-  const here = settled([{ kind: 'chat', agent: 'claude' }])
-  expect(botHomeOffers({ agent: 'claude' }, here, null)).toEqual({
-    agents: [{ agent: 'claude' }],
-    workspaceTabs: 'all'
-  })
-})
-
-it('offers a shared agent its owner’s agents, its own first, and a teammate’s tabs', () => {
-  // This computer's own agents don't matter: the chat runs on the owner's.
-  const here = settled([{ kind: 'chat', agent: 'claude' }])
-  const ownerAgents = [{ agent: 'claude' as const }, { agent: 'codex' as const }]
-  expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents })).toEqual({
-    agents: [{ agent: 'codex' }, { agent: 'claude' }],
-    workspaceTabs: 'teammate'
-  })
-  // Until the owner's computer answers, the agent's own.
-  expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents: null }).agents).toEqual([
-    { agent: 'codex' }
-  ])
+it('keeps a bot chat agent’s CLI row, so the + menu reads readiness as the workspace’s', () => {
+  const rows: NewTabAgentMenuRow[] = [
+    { kind: 'chat-unavailable', agent: 'cursor', reason: 'too-old' },
+    { kind: 'cli', agent: 'cursor' },
+    { kind: 'chat', agent: 'grok', setup: true }
+  ]
+  expect(botChatRows(rows)).toEqual(rows.slice(0, 2))
 })
 
 describe('botAgentChoices', () => {

@@ -11,8 +11,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { OpenAgentSettingsMenuItem } from '../agent/launch-menu/OpenAgentSettingsMenuItem'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
-import { botHomeOffers } from '../../../../shared/bots/bot-agent-choices'
-import { BotNewChatMenuItems } from './BotNewChatMenuItems'
+import { BotNewChatMenuItems, botSideChatEntries } from './BotNewChatMenuItems'
 
 const bot: Bot = {
   id: 'release-helper',
@@ -33,8 +32,9 @@ const bot: Bot = {
   updatedAt: 0
 }
 
-// The user has three agents on this host, one whose chat this host can't run, and has turned one
-// off in Agent settings (no row); every other agent only offers to install itself first.
+// The user has three agents on this host, one whose chat this host can't run, one whose CLI is too
+// old for chat, and has turned one off in Agent settings (no row); every other agent only offers to
+// install itself first.
 const SETUP_ONLY: TuiAgent[] = [
   'grok',
   'omp',
@@ -60,13 +60,15 @@ const rows: NewTabAgentMenuRow[] = [
   { kind: 'chat', agent: 'codex' },
   ...SETUP_ONLY.map((agent) => ({ kind: 'chat' as const, agent, setup: true as const })),
   { kind: 'chat-unavailable', agent: 'cursor', reason: 'not-on-host' },
-  { kind: 'cli', agent: 'opencode', chat: true }
+  { kind: 'chat-unavailable', agent: 'copilot', reason: 'too-old' },
+  { kind: 'cli', agent: 'opencode', chat: true },
+  { kind: 'cli', agent: 'copilot' }
 ]
 const model: NewTabAgentMenuModel = {
   state: 'settled',
   rows,
   detection: {
-    detectedIds: ['claude', 'codex', 'cursor', 'opencode', 'gemini'],
+    detectedIds: ['claude', 'codex', 'cursor', 'opencode', 'copilot', 'gemini'],
     isLoading: false,
     detectionFailed: false,
     isRefreshing: false,
@@ -75,12 +77,8 @@ const model: NewTabAgentMenuModel = {
   }
 }
 
-function menuCase(
-  width: number,
-  options: { bot?: Bot; offers?: ReturnType<typeof botHomeOffers> } = {}
-) {
+function menuCase(width: number, options: { bot?: Bot } = {}) {
   const targetBot = options.bot ?? bot
-  const targetOffers = options.offers ?? botHomeOffers(targetBot, model, null)
   return defineFixture({
     width: width + 40,
     render: () => (
@@ -89,7 +87,12 @@ function menuCase(
           <DropdownMenu defaultOpen modal={false}>
             <DropdownMenuTrigger>New</DropdownMenuTrigger>
             <DropdownMenuContent align="start" style={{ width }}>
-              <BotNewChatMenuItems bot={targetBot} offers={targetOffers} />
+              <BotNewChatMenuItems
+                bot={targetBot}
+                entries={botSideChatEntries(targetBot, model, null)}
+                teammate={false}
+                model={model}
+              />
               <DropdownMenuSeparator />
               <OpenAgentSettingsMenuItem variant="create" />
             </DropdownMenuContent>

@@ -12,9 +12,9 @@ import {
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
-import { botHomeOffers, type BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import { BotNewChatMenuItems } from '../../bots/BotNewChatMenuItems'
+import { BotNewChatMenuItems, botSideChatEntries } from '../../bots/BotNewChatMenuItems'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
@@ -158,8 +158,18 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onOpenFileTab
   }
 
-  const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
-  const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
+  const teammate = sharedBot !== null
+  // A teammate's terminals, pages and files open in their own workspace on the owner's computer, so
+  // they get the owner's tabs but not Agent settings (this computer's).
+  const workspaceTabs = teammate ? 'teammate' : 'all'
+  const ownerAgents = sharedBot?.ownerAgents ?? null
+  const botEntries = React.useMemo(
+    () =>
+      bot && !terminalOnly
+        ? botSideChatEntries(bot, agentMenu, teammate ? { ownerAgents } : null)
+        : null,
+    [bot, terminalOnly, agentMenu, teammate, ownerAgents]
+  )
 
   return (
     <>
@@ -176,7 +186,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={bot && botOffers && !terminalOnly ? { bot, agents: botOffers.agents } : null}
+            botHome={bot && botEntries ? { bot, entries: botEntries } : null}
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
@@ -192,11 +202,12 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
         </>
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
-      {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
+      {bot && botEntries && showStaticCreateMenuItems ? (
         <>
           <BotNewChatMenuItems
             bot={bot}
-            offers={botOffers}
+            entries={botEntries}
+            teammate={teammate}
             workspaceId={worktreeId}
             model={agentMenu}
             runLaunch={launchAgentRow}

@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
-import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
 import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
-import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
-import type { Bot } from '../../../../../shared/bot-types'
+import { isBotAgent, type Bot } from '../../../../../shared/bot-types'
+import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  agentMenuRowSupportsChat,
+  type NewTabAgentMenuRow
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   buildAgentPickerLaunchOptions,
   type TabAgentLaunchOption
@@ -29,8 +32,8 @@ export function TabBarAgentPickerEntry({
   ...props
 }: PickerEntryProps & {
   /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat.
-   *  `agents` are the ones its + menu offers (a shared agent's are its owner's). */
-  botHome?: { bot: Bot; agents: BotNewChatAgent[] } | null
+   *  `entries` are the ones its + menu lists (a shared agent's are its owner's). */
+  botHome?: { bot: Bot; entries: readonly AgentPickerEntry[] } | null
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
   const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
@@ -50,29 +53,26 @@ export function TabBarAgentPickerEntry({
 
 function BotChatPickerEntry({
   bot,
-  agents,
+  entries,
   overrides,
   onLaunchAgentOption,
   ...props
 }: Omit<PickerEntryProps, 'inventory' | 'hideAgents'> & {
   bot: Bot
-  agents: BotNewChatAgent[]
+  entries: readonly AgentPickerEntry[]
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat } = useBotNewChatLaunch(bot, props.worktreeId)
-  // The offered agents are a new array on every parent render; keep them until what
-  // they say changes, so only a real inventory or availability change rebuilds the options.
-  const agentsKey = agents
-    .map(({ agent, unavailable }) => (unavailable ? `${agent}:${unavailable}` : agent))
-    .join(',')
-  const [offered, setOffered] = useState({ key: agentsKey, agents })
-  if (offered.key !== agentsKey) {
-    setOffered({ key: agentsKey, agents })
-  }
+  // A side chat takes only an agent, so its results open no model setup (no `pickerEntry`).
   const agentOptions = useMemo(
-    () => buildBotNewChatSearchOptions(bot, offered.agents, overrides, t),
-    [bot, offered.agents, overrides, t]
+    () =>
+      buildAgentPickerLaunchOptions(entries, overrides, t, botChatResultRow).flatMap((option) =>
+        isBotAgent(option.agent)
+          ? [{ ...option, pickerEntry: undefined, botChat: { bot, agent: option.agent } }]
+          : []
+      ),
+    [bot, entries, overrides, t]
   )
   const launch = (option: TabAgentLaunchOption): boolean | void | Promise<boolean> => {
     if (!option.botChat) {
@@ -82,4 +82,12 @@ function BotChatPickerEntry({
     return true
   }
   return <TabBarCreateEntry {...props} agentOptions={agentOptions} onLaunchAgentOption={launch} />
+}
+
+/** A side chat is a chat: its result is the agent's chat row, or why it has none. */
+function botChatResultRow(entry: AgentPickerEntry): NewTabAgentMenuRow | undefined {
+  return (
+    entry.rows.find(agentMenuRowSupportsChat) ??
+    entry.rows.find((row) => row.kind === 'chat-unavailable')
+  )
 }
