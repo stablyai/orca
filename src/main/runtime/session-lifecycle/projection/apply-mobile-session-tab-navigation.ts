@@ -6,8 +6,7 @@ import {
 import {
   savedPickLags,
   withLivePickHistory,
-  withSavedActiveSessionTab,
-  withSavedActiveTerminalPane
+  withSavedShownTab
 } from '../../session-tabs/layout/saved-active-session-tab'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as MobileSessionPreservation } from '../../session-tabs/restoration/mobile-session-publication-preservation'
@@ -244,7 +243,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       snapshot,
       selectMobileSessionTab({ ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 }, tab)
     )
-    this.persistHeadlessActiveSessionTab(worktreeId, tab, next)
+    this.persistHeadlessActiveSessionTab(worktreeId, tab, next, 'pick')
     snapshots.hostPicks.credit(ticket, () =>
       this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
     )
@@ -281,14 +280,15 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       activeTab
     )
     const nextSnapshot = withLivePickHistory(snapshot, selected)
-    this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot)
+    this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot, 'pick')
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
   }
 
   protected persistHeadlessActiveSessionTab(
     worktreeId: string,
     tab: RuntimeMobileSessionSnapshotTab,
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    cause: 'pick' | 'show' = 'show'
   ): void {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
     if (!session || !this.store?.setWorkspaceSession) {
@@ -296,9 +296,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     }
     this.setWorkspaceSessionForWorktree(
       worktreeId,
-      tab.type === 'terminal'
-        ? withSavedActiveTerminalPane(session, worktreeId, tab, snapshot.activeGroupId)
-        : withSavedActiveSessionTab(session, worktreeId, tab)
+      withSavedShownTab(session, worktreeId, tab, snapshot.activeGroupId, cause)
     )
   }
 

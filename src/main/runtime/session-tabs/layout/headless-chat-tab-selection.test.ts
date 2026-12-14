@@ -19,9 +19,11 @@ import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-app
 afterEach(settleTeammateRig)
 
 /** A windowless host with one terminal and three chats, the terminal the host's pick. */
-async function headlessHost() {
+async function headlessHost({ mainOwnsLayout = true } = {}) {
   const r = await rig()
-  publishHeadlessRuntimeGraph(r.runtime)
+  if (mainOwnsLayout) {
+    publishHeadlessRuntimeGraph(r.runtime)
+  }
   startTerminalsOnTheHost(r)
   const worktree = `id:${r.workspace}`
   const terminalRow = (await openTerminal(r, 'owner-desk')).id
@@ -72,7 +74,7 @@ async function headlessHost() {
     lastTerminal: terminal
   })
   const onTerminal = { listed: terminalRow, saved: terminal, lastTerminal: terminal }
-  return { r, worktree, a, b, c, pick, holdNext, selection, chat, terminalRow, onTerminal }
+  return { r, worktree, a, b, c, pick, holdNext, list, selection, chat, terminalRow, onTerminal }
 }
 
 it("saves a headless host's chat pick, and on closing it the tab the desktop would show", async () => {
@@ -162,4 +164,33 @@ it("saves the owner's pick in a teammate's Home beside an open desktop window", 
   await chatTabCommandsSettled()
   const groups = r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION).tabGroups?.[home]
   expect(groups?.map((group) => group.activeTabId)).toEqual([structuredAgentSessionTabId(first)])
+})
+
+it('leaves a focused terminal creation out of the saved pick history', async () => {
+  const host = await headlessHost()
+  await host.pick(`agent-session:${host.b}`)
+  const made = z.object({ tab: z.object({ parentTabId: z.string() }) }).parse(
+    await host.r.call('owner-desk', 'session.tabs.createTerminal', {
+      worktree: host.worktree,
+      activate: true,
+      navigation: 'host'
+    })
+  )
+  await chatTabCommandsSettled()
+  const groups = host.r.profile.getWorkspaceSession('local').tabGroups?.[host.r.workspace]
+  expect(groups?.[0]?.recentTabIds).toContain(structuredAgentSessionTabId(host.b))
+  expect(groups?.[0]?.recentTabIds).not.toContain(made.tab.parentTabId)
+})
+
+it('keeps the earlier history when a terminal pick rebuilds the group', async () => {
+  const host = await headlessHost({ mainOwnsLayout: false })
+  for (const tabId of [`agent-session:${host.c}`, `agent-session:${host.a}`, host.terminalRow]) {
+    await host.pick(tabId)
+  }
+  const [group] = (await host.list(host.r.workspace)).tabGroups ?? []
+  expect(group?.recentTabIds?.slice(-3)).toEqual([
+    expect.stringContaining(host.c),
+    expect.stringContaining(host.a),
+    host.terminalRow.split('::')[0]
+  ])
 })

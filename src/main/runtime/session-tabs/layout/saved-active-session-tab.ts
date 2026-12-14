@@ -19,21 +19,36 @@ function withRecentPick<G extends { activeTabId: string | null; recentTabIds?: s
   return { ...group, activeTabId: tabId, recentTabIds: [...recent, tabId] }
 }
 
-/** Records in the live groups the pick `after` made over `before`. */
+/** Records the pick `after` made over `before` in the shown group. A rebuilt group that dropped its
+ *  history takes the one it had before. */
+function withPickHistory<
+  G extends { id: string; activeTabId: string | null; recentTabIds?: string[] }
+>(before: readonly G[] | undefined, after: readonly G[], shownGroupId: string | null): G[] {
+  return after.map((group) => {
+    const was = before?.find((candidate) => candidate.id === group.id)
+    return group.id === shownGroupId && group.activeTabId
+      ? withRecentPick(
+          {
+            ...group,
+            activeTabId: was?.activeTabId ?? null,
+            recentTabIds: group.recentTabIds ?? was?.recentTabIds
+          },
+          group.activeTabId
+        )
+      : group
+  })
+}
+
 export function withLivePickHistory(
   before: RuntimeMobileSessionTabsSnapshot,
   after: RuntimeMobileSessionTabsSnapshot
 ): RuntimeMobileSessionTabsSnapshot {
-  if (!after.tabGroups) {
-    return after
-  }
-  const tabGroups = after.tabGroups.map((group) => {
-    const was = before.tabGroups?.find((candidate) => candidate.id === group.id)
-    return group.id === after.activeGroupId && group.activeTabId
-      ? withRecentPick({ ...group, activeTabId: was?.activeTabId ?? null }, group.activeTabId)
-      : group
-  })
-  return { ...after, tabGroups }
+  return after.tabGroups
+    ? {
+        ...after,
+        tabGroups: withPickHistory(before.tabGroups, after.tabGroups, after.activeGroupId)
+      }
+    : after
 }
 
 /** The saved tab id of a listed row; chat and browser rows are listed under other ids. */
@@ -90,7 +105,7 @@ export function withSavedActiveSessionTab(
     tabGroups: {
       ...session.tabGroups,
       [worktreeId]: session.tabGroups![worktreeId]!.map((group) =>
-        group === owner ? withRecentPick(group, savedId) : group
+        group === owner ? { ...group, activeTabId: savedId } : group
       )
     },
     activeGroupIdByWorktree: { ...session.activeGroupIdByWorktree, [worktreeId]: owner.id }
@@ -98,7 +113,7 @@ export function withSavedActiveSessionTab(
 }
 
 /** Selects a terminal pane in the saved layout, in the group the host shows. */
-export function withSavedActiveTerminalPane(
+function withSavedActiveTerminalPane(
   session: WorkspaceSessionState,
   worktreeId: string,
   tab: RuntimeMobileSessionTerminalTab,
@@ -126,7 +141,7 @@ export function withSavedActiveTerminalPane(
           tabGroups: {
             ...session.tabGroups,
             [worktreeId]: session.tabGroups[worktreeId].map((group) =>
-              group.id === activeGroupId ? withRecentPick(group, tab.parentTabId) : group
+              group.id === activeGroupId ? { ...group, activeTabId: tab.parentTabId } : group
             )
           }
         }
@@ -141,4 +156,41 @@ export function withSavedActiveTerminalPane(
       : {}),
     terminalLayoutsByTabId: nextLayouts
   }
+}
+
+function withSavedPickHistory(
+  before: WorkspaceSessionState,
+  after: WorkspaceSessionState,
+  worktreeId: string
+): WorkspaceSessionState {
+  const groups = after.tabGroups?.[worktreeId]
+  return groups
+    ? {
+        ...after,
+        tabGroups: {
+          ...after.tabGroups,
+          [worktreeId]: withPickHistory(
+            before.tabGroups?.[worktreeId],
+            groups,
+            after.activeGroupIdByWorktree?.[worktreeId] ?? null
+          )
+        }
+      }
+    : after
+}
+
+/** Saves the tab the host shows. Only a client's pick enters the group's history; a create or close
+ *  just shows the tab. */
+export function withSavedShownTab(
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  row: RuntimeMobileSessionSnapshotTab,
+  activeGroupId: string | null,
+  cause: 'pick' | 'show'
+): WorkspaceSessionState {
+  const shown =
+    row.type === 'terminal'
+      ? withSavedActiveTerminalPane(session, worktreeId, row, activeGroupId)
+      : withSavedActiveSessionTab(session, worktreeId, row)
+  return cause === 'pick' ? withSavedPickHistory(session, shown, worktreeId) : shown
 }
