@@ -864,6 +864,18 @@
     }
   },
   "fleet": {
+    "resources": {
+      "agentCount_one": "{{count}} agent",
+      "agentCount_other": "{{count}} agents",
+      "chart": {
+        "loadCaption_one": "load {{load}} · peak {{peak}} · {{count}} core",
+        "loadCaption_other": "load {{load}} · peak {{peak}} · {{count}} cores"
+      },
+      "cores_one": "{{count}} core",
+      "cores_other": "{{count}} cores",
+      "load_one": "load {{load}} · {{count}} core",
+      "load_other": "load {{load}} · {{count}} cores"
+    },
     "usage": {
       "summary_one": "{{memory}} · CPU {{cpu}}% in {{count}} workspace",
       "summary_other": "{{memory}} · CPU {{cpu}}% in {{count}} workspaces",

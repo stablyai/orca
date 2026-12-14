@@ -24,6 +24,7 @@ export function MobileFleetSelfHost({
   expansionKey,
   title,
   subtitle,
+  detail,
   lowDisk,
   agents,
   onOpenUsage,
@@ -33,6 +34,8 @@ export function MobileFleetSelfHost({
   expansionKey: string
   title: string
   subtitle: string | undefined
+  /** The host's bars under its line. */
+  detail?: ReactNode
   lowDisk: ReactNode
   agents: FleetHostAgents | null
   onOpenUsage: (() => void) | null
@@ -58,6 +61,7 @@ export function MobileFleetSelfHost({
       <ListRow
         title={title}
         subtitle={subtitle}
+        detail={detail}
         expanded={open}
         accessory={
           <View style={styles.accessory}>

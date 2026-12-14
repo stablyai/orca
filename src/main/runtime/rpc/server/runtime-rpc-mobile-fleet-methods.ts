@@ -9,6 +9,7 @@ const MOBILE_FLEET_RPC_METHODS = [
   'orchestration.fleetSubscribe',
   'orchestration.fleetRefresh',
   'orchestration.fleetHostMemory',
+  'orchestration.fleetHostResourceHistory',
   // Read-only: the session header's host chip shows a server's class, labels and trust.
   'orchestration.hostList',
   // Read-only: the bot and automation editors' "Runs on" choices.

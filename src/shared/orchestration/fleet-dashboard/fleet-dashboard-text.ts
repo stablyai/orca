@@ -24,13 +24,16 @@ export function fleetHostStateLabel(
     case 'lost':
       return t('fleet.state.lost', 'Lost')
     case null:
-      if (host.workers.length === 1) {
-        return t('fleet.state.workerRunning', '1 worker running')
-      }
-      return host.workers.length > 1
-        ? t('fleet.state.workersRunning', '{{n}} workers running', { n: host.workers.length })
-        : t('fleet.state.noPlaced', 'No placed workers')
+      break
   }
+  // No lease, or a row from a coordinator that leaves it and its workers out.
+  const running = Array.isArray(host.workers) ? host.workers.length : 0
+  if (running === 1) {
+    return t('fleet.state.workerRunning', '1 worker running')
+  }
+  return running > 1
+    ? t('fleet.state.workersRunning', '{{n}} workers running', { n: running })
+    : t('fleet.state.noPlaced', 'No placed workers')
 }
 
 /** When the host was last heard from: its lease probe or its latest facts, whichever is newer (an

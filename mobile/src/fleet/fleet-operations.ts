@@ -201,6 +201,17 @@ export const fleetHostMemoryRead = bindDeferredRpcOperation(
   })
 )
 
+// A paired computer's own usage by workspace, in the same shape; it needs no Fleet.
+export const hostOwnMemoryRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'diagnostics.memory',
+    method: 'diagnostics.memory',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('host-own-memory', z.unknown())
+  })
+)
+
 // Read with readFleetHostReclaimScan; the coordinator scans the host when a person opens it.
 export const fleetHostReclaimScan = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -253,5 +264,16 @@ export const runsOnChoicesRead = bindDeferredRpcOperation(
         )
       })
     )
+  })
+)
+
+// One host's last hour of samples, from the coordinator's memory; no host is asked.
+export const fleetHostResourceHistoryRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'orchestration.fleet-host-resource-history',
+    method: 'orchestration.fleetHostResourceHistory',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('fleet-host-resource-history', z.unknown())
   })
 )

@@ -13,6 +13,11 @@ export function recordHostInstallation(hostId: string, installationId: string | 
   }
 }
 
+/** The Orca installation a paired host last reported this launch; null before it answers. */
+export function hostInstallationId(hostId: string): string | null {
+  return installationByHost.get(hostId) ?? null
+}
+
 export function setHostPairingRefused(hostId: string, refused: boolean): void {
   if (refusedHosts.has(hostId) !== refused) {
     if (refused) {

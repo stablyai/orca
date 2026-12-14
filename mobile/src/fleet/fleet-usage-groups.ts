@@ -69,3 +69,14 @@ export function groupFleetUsage(
 export function largest(values: readonly number[]): number {
   return values.reduce((max, value) => Math.max(max, value), 0)
 }
+
+/** A host's summed usage over its workspaces. */
+export function fleetUsageTotal(worktrees: readonly WorktreeMemory[]): {
+  cpu: number
+  memory: number
+} {
+  return worktrees.reduce(
+    (sum, wt) => ({ cpu: sum.cpu + wt.cpu, memory: sum.memory + wt.memory }),
+    { cpu: 0, memory: 0 }
+  )
+}

@@ -14,14 +14,12 @@ import {
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   fleetGroupLoad,
+  fleetHostName,
   groupFleetWorkers,
   type FleetWorkerEntry,
   type FleetWorkerGroup
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-groups'
-import {
-  fleetUsageLine,
-  fleetWorkersText
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
+import { fleetHostResourceSample } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import {
   fleetAgentsSummary,
   type FleetHostAgents
@@ -46,6 +44,27 @@ import type { FleetUsageHost } from './use-mobile-fleet-host-memory'
 import type { FleetReclaimHost } from './use-mobile-fleet-reclaim'
 import { fleetHostLowDisk, MobileLowDiskChip } from './MobileFleetLowDisk'
 import { MobileFleetSelfHost } from './MobileFleetSelfHost'
+import { MobileHostMetricBars } from './MobileHostMetricBars'
+import { hostResourceMetrics } from './host-resource-metrics'
+
+/** A row's CPU, memory, disk and worker bars, as Resources draws them. */
+function FleetHostBars({ host, at }: { host: FleetHost; at: string }) {
+  const t = useMobileTranslation()
+  return (
+    <MobileHostMetricBars
+      compact
+      metrics={hostResourceMetrics(t, fleetHostResourceSample(host, at))}
+    />
+  )
+}
+
+function noResourcesText(t: FleetTranslate, host: FleetHost): string | null {
+  return host.facts?.resources ? null : t('fleet.tree.noResources', 'no resources reported yet')
+}
+
+function joinedLine(parts: (string | null)[]): string | undefined {
+  return parts.filter((part): part is string => part !== null).join(' · ') || undefined
+}
 
 /** The Hosts tab as a tree: this coordinator and its room, its workers by machine and by pool,
  *  then the other coordinators this phone reads, each opening its own Fleet. */
@@ -86,7 +105,7 @@ export function MobileFleetWorkerTree({
     () => groupFleetWorkers(snapshot.hosts.items, snapshot.pools.items, joined ?? []),
     [joined, snapshot]
   )
-  const lowDisk = (host: FleetHost, name = host.name) =>
+  const lowDisk = (host: FleetHost, name = fleetHostName(host)) =>
     onOpenReclaim && fleetHostLowDisk(host) ? (
       <MobileLowDiskChip
         hostName={name}
@@ -109,18 +128,16 @@ export function MobileFleetWorkerTree({
         title={fleetCoordinatorLabel(t, snapshot.coordinator, nowMs)}
         subtitle={
           self
-            ? [
+            ? joinedLine([
                 t('fleet.host.version', 'Orca {{version}}', {
                   version: self.facts?.appVersion ?? t('fleet.notAvailable', 'not available')
                 }),
                 agents ? fleetAgentsSummary(t, agents) : null,
-                fleetUsageLine(t, self),
-                fleetWorkersText(t, self)
-              ]
-                .filter((part): part is string => part !== null)
-                .join(' · ')
+                noResourcesText(t, self)
+              ])
             : undefined
         }
+        detail={self ? <FleetHostBars host={self} at={snapshot.at} /> : undefined}
         lowDisk={self ? lowDisk(self, hostName) : undefined}
         agents={agents}
         onOpenUsage={onOpenUsage ? () => onOpenUsage({ id: 'local', name: hostName }) : null}
@@ -132,6 +149,7 @@ export function MobileFleetWorkerTree({
         })}
         empty={t('fleet.tree.noMachines', 'No machine works for this coordinator yet.')}
         groups={tree.machines}
+        at={snapshot.at}
         onOpen={open}
         lowDisk={lowDisk}
       />
@@ -141,6 +159,7 @@ export function MobileFleetWorkerTree({
         })}
         empty={t('fleet.tree.noPods', 'No pod or pool member works for this coordinator yet.')}
         groups={tree.pooled}
+        at={snapshot.at}
         onOpen={open}
         lowDisk={lowDisk}
       />
@@ -155,14 +174,13 @@ export function MobileFleetWorkerTree({
             {tree.remote.map((entry) => (
               <ListRow
                 key={entry.host.environmentId}
-                title={entry.host.name}
-                subtitle={[
+                title={fleetHostName(entry.host)}
+                subtitle={joinedLine([
                   t('fleet.role.remoteLine', 'Remote host · not a fleet worker'),
-                  fleetUsageLine(t, entry.host),
+                  noResourcesText(t, entry.host),
                   computerUseText(t, entry.host)
-                ]
-                  .filter((part): part is string => part !== null)
-                  .join(' · ')}
+                ])}
+                detail={<FleetHostBars host={entry.host} at={snapshot.at} />}
                 value={fleetHostStateLabel(t, entry.host)}
                 valueColor={fleetStateColor(colors, entry.host)}
                 accessory={lowDisk(entry.host)}
@@ -196,12 +214,14 @@ function WorkerPart({
   title,
   empty,
   groups,
+  at,
   onOpen,
   lowDisk
 }: {
   title: string
   empty: string
   groups: FleetWorkerGroup[]
+  at: string
   onOpen: (entry: FleetWorkerEntry) => void
   lowDisk: (host: FleetHost) => ReactNode
 }) {
@@ -236,11 +256,9 @@ function WorkerPart({
           ...group.entries.map((entry) => (
             <ListRow
               key={entry.host.environmentId}
-              title={entry.host.name}
-              subtitle={[
-                fleetWorkersText(t, entry.host),
-                fleetUsageLine(t, entry.host) ??
-                  t('fleet.tree.noResources', 'no resources reported yet'),
+              title={fleetHostName(entry.host)}
+              subtitle={joinedLine([
+                noResourcesText(t, entry.host),
                 entry.host.fleetRole === 'stopping'
                   ? t('fleet.role.leaving', 'Leaving the fleet')
                   : null,
@@ -248,9 +266,8 @@ function WorkerPart({
                 entry.joined && !entry.joined.connected
                   ? t('fleet.join.workers.offline', 'not connected')
                   : null
-              ]
-                .filter((part): part is string => part !== null)
-                .join(' · ')}
+              ])}
+              detail={<FleetHostBars host={entry.host} at={at} />}
               value={fleetHostStateLabel(t, entry.host)}
               valueColor={fleetStateColor(colors, entry.host)}
               accessory={lowDisk(entry.host)}

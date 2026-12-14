@@ -3,6 +3,7 @@ import { Pressable, Text, type HostInstance } from 'react-native'
 import {
   CalendarClock,
   ChevronLeft,
+  Gauge,
   Link,
   List,
   MoreHorizontal,
@@ -13,6 +14,7 @@ import {
   UserCircle
 } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
+import { hostUsagePath } from '../fleet/host-usage-route'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
 import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -185,6 +187,14 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
       disabled: disconnected,
       closeBeforePress: true,
       onPress: () => actions.navigateFromHostList(`${hostPath}/accounts`)
+    },
+    {
+      id: 'usage',
+      label: t('hostScreen.hostScreenHeader.usage', 'Usage'),
+      icon: Gauge,
+      disabled: disconnected,
+      closeBeforePress: true,
+      onPress: () => actions.navigateFromHostList(hostUsagePath(hostId))
     },
     ...(fleet
       ? [

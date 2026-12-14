@@ -33,7 +33,17 @@ function poolOf(
   joined: JoinedWorker | null,
   members: ReadonlyMap<string, string>
 ): string | null {
-  return joined?.pool ?? members.get(host.environmentId) ?? host.labels.pool ?? null
+  return joined?.pool ?? members.get(host.environmentId) ?? host.labels?.pool ?? null
+}
+
+// A coordinator on another build may leave a row's optional parts out: never let one row throw.
+function listOf<T>(value: readonly T[] | null | undefined): readonly T[] {
+  return Array.isArray(value) ? value : []
+}
+
+/** The host's name, or its id when a row leaves the name out. */
+export function fleetHostName(host: Pick<FleetHost, 'name' | 'environmentId'>): string {
+  return typeof host.name === 'string' && host.name !== '' ? host.name : host.environmentId
 }
 
 function appendTo(
@@ -52,7 +62,8 @@ function appendTo(
   )
 }
 
-const byLabel = (a: FleetWorkerGroup, b: FleetWorkerGroup): number => a.label.localeCompare(b.label)
+const byLabel = (a: FleetWorkerGroup, b: FleetWorkerGroup): number =>
+  String(a.label).localeCompare(String(b.label))
 
 /** A coordinator's workers (every host but itself), grouped by machine or by pool; remote hosts
  *  only apart, without worker rows. */
@@ -62,20 +73,26 @@ export function groupFleetWorkers(
   joined: readonly JoinedWorker[]
 ): FleetWorkerTree {
   const members = new Map<string, string>()
-  for (const pool of pools) {
-    for (const member of pool.members) {
-      if (member.environmentId) {
-        members.set(member.environmentId, pool.pool.name)
+  for (const pool of listOf(pools)) {
+    const name = pool?.pool?.name
+    for (const member of listOf(pool?.members)) {
+      if (name && member?.environmentId) {
+        members.set(member.environmentId, name)
       }
     }
   }
   const joinedById = new Map(
-    joined.filter((w) => w.state === 'joined').map((w) => [w.environmentId, w])
+    listOf(joined)
+      .filter((w) => w?.state === 'joined' && typeof w.environmentId === 'string')
+      .map((w) => [w.environmentId, w])
+  )
+  const rows = listOf(hosts).filter(
+    (host): host is FleetHost => typeof host?.environmentId === 'string'
   )
   // A joined worker and a paired server on one box share a group: the joined one's machine key,
   // found by machine name, else the name itself.
   const keyByName = new Map<string, string>()
-  for (const host of hosts) {
+  for (const host of rows) {
     const join = joinedById.get(host.environmentId)
     const name = host.facts?.machineName
     if (join && name && !keyByName.has(name)) {
@@ -85,7 +102,7 @@ export function groupFleetWorkers(
   const machines = new Map<string, FleetWorkerGroup>()
   const pooled = new Map<string, FleetWorkerGroup>()
   const remote: FleetWorkerEntry[] = []
-  for (const host of hosts) {
+  for (const host of rows) {
     if (host.environmentId === COORDINATOR_HOST_ID) {
       continue
     }
@@ -106,16 +123,16 @@ export function groupFleetWorkers(
       : machine
         ? (keyByName.get(machine) ?? `name:${machine}`)
         : host.environmentId
-    appendTo(machines, key, 'machine', machine ?? host.name, entry)
+    appendTo(machines, key, 'machine', machine ?? fleetHostName(host), entry)
   }
   return {
     machines: [...machines.values()].sort(byLabel),
     pooled: [...pooled.values()].sort(byLabel),
-    remote: remote.toSorted((a, b) => a.host.name.localeCompare(b.host.name))
+    remote: remote.toSorted((a, b) => fleetHostName(a.host).localeCompare(fleetHostName(b.host)))
   }
 }
 
 /** Workers running across a group's hosts. */
 export function fleetGroupLoad(group: FleetWorkerGroup): number {
-  return group.entries.reduce((sum, entry) => sum + entry.host.load, 0)
+  return group.entries.reduce((sum, entry) => sum + (entry.host.load ?? 0), 0)
 }

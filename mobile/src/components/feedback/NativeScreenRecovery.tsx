@@ -85,6 +85,9 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
 
 type NativeScreenErrorBoundaryProps = {
   children: ReactNode
+  /** Draws the crash in place (a Home tab) instead of the whole-screen recovery; `logRoute` names it in the log. */
+  fallback?: (props: { error: Error; retry: () => Promise<void> }) => ReactNode
+  logRoute?: string
 }
 
 type NativeScreenErrorBoundaryState = {
@@ -114,7 +117,16 @@ export class NativeScreenErrorBoundary extends Component<
     void this.retry()
   }
 
+  override componentDidCatch(error: unknown): void {
+    if (this.props.fallback) {
+      recordNativeRenderError(error, this.props.logRoute ?? '')
+    }
+  }
+
   override render() {
+    if (this.state.error && this.props.fallback) {
+      return this.props.fallback({ error: this.state.error, retry: this.retry })
+    }
     if (this.state.error) {
       return (
         <NativeScreenRecovery

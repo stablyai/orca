@@ -1,4 +1,4 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useEffect, useState } from 'react'
 import Animated, {
   ReduceMotion,
@@ -18,6 +18,9 @@ import { HOME_EASE_OUT, type HomeTabId } from './home-tabs'
 
 export const HOME_TAB_BAR_HEIGHT = 52
 
+// Below this share of the width a tab's label steps down a point, so six labels fit a 375 pt phone.
+const COMPACT_TAB_WIDTH = 66
+
 export function MobileHomeTabBar(props: {
   tabs: readonly HomeTabId[]
   active: HomeTabId
@@ -30,10 +33,13 @@ export function MobileHomeTabBar(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const { width } = useWindowDimensions()
+  const compact = (width - 2 * spacing.xs) / props.tabs.length < COMPACT_TAB_WIDTH
   const labels: Record<HomeTabId, string> = {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.agents', 'Agents'),
+    fleet: t('home.tabs.fleet', 'Fleet'),
     usage: t('home.tabs.usage', 'Usage'),
     automations: t('home.tabs.automations', 'Automations')
   }
@@ -55,6 +61,7 @@ export function MobileHomeTabBar(props: {
           label={labels[tab]}
           selected={tab === props.active}
           badge={badges[tab] ?? 0}
+          compact={compact}
           onPress={() => props.onSelect(tab)}
         />
       ))}
@@ -67,6 +74,7 @@ function TabButton(props: {
   label: string
   selected: boolean
   badge: number
+  compact: boolean
   onPress: () => void
 }) {
   const colors = useMobileColors()
@@ -89,7 +97,12 @@ function TabButton(props: {
         <Icon size={24} color={tint} active={props.selected} />
         <TabBadge count={props.badge} />
       </View>
-      <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+      <Text
+        style={[styles.label, props.compact && styles.labelCompact, { color: tint }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+      >
         {props.label}
       </Text>
     </Pressable>
@@ -162,6 +175,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
   label: type.tabLabel,
+  labelCompact: { fontSize: 10, letterSpacing: -0.1 },
   // Over the glyph's top-right shoulder, with room past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {
     position: 'absolute',

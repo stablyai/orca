@@ -7,6 +7,7 @@ import { installAttachedLifecycle } from '../workers/attach/attached-lifecycle'
 import { onWorkerSettled } from '../db/worker-dispatch/worker-settle-observers'
 import { noteRoomFreed } from './host-placement-wait'
 import { armWorkUsageSampler } from './work-usage-sampler'
+import { armFleetHostSampler } from '../fleet-dashboard/fleet-refresh'
 
 let wakesInstalled = false
 
@@ -22,5 +23,6 @@ export async function reconcileHostRegistry(runtime: OrcaRuntimeService): Promis
   }
   armGatewayCertRenewal(runtime)
   armWorkUsageSampler(runtime)
+  armFleetHostSampler(runtime)
   await Promise.all([reconcileJobs(runtime), reconcilePools(runtime)])
 }

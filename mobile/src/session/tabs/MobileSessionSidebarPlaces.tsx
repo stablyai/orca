@@ -1,8 +1,10 @@
 import { useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
-import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
+import { Folder, Gauge, GitBranch, ListChecks } from 'lucide-react-native'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useRouteHandoff } from '../../navigation/route-handoff'
+import { hostUsagePath } from '../../fleet/host-usage-route'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -28,7 +30,7 @@ type Place = {
   onPress: () => void
 }
 
-/** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
+/** The workspace's places: a bot's Items, else Source control and Files; then Checks and Resources. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
@@ -39,6 +41,7 @@ export function MobileSessionSidebarPlaces({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const router = useRouteHandoff()
   const {
     hostId,
     worktreeId,
@@ -106,11 +109,17 @@ export function MobileSessionSidebarPlaces({
       : []),
     ...(showChecksAction
       ? [panel('pr', t('session.headerMoreActionsSheet.checks', 'Checks'), ListChecks)]
-      : [])
+      : []),
+    // The workspace's host as Fleet › Resources shows it, this workspace marked.
+    {
+      key: 'resources',
+      label: t('session.sidebar.resources', 'Resources'),
+      icon: Gauge,
+      current: false,
+      opensPage: true,
+      onPress: go(() => router.push(hostUsagePath(hostId, worktreeId)))
+    }
   ]
-  if (places.length === 0) {
-    return null
-  }
   return (
     <View style={styles.places}>
       {places.map((item) => (

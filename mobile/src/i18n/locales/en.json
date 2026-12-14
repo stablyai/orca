@@ -984,7 +984,8 @@
       "usage": "Usage",
       "agents": "Agents",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, choose another computer"
+      "chooseComputer": "{{desktop}}, choose another computer",
+      "fleet": "Fleet"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1037,6 +1038,16 @@
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
       "workspaceListUnavailable": "Workspace list unavailable"
+    },
+    "fleetTab": {
+      "showFleetOf": "Show the Fleet of",
+      "offTitle": "No computer has Fleet on",
+      "offMessage": "Turn on Fleet in Settings → Experimental on the computer that coordinates your hosts. Its hosts, VMs and pools show here.",
+      "view": {
+        "hosts": "Hosts",
+        "resources": "Resources"
+      },
+      "crashTitle": "Fleet could not be shown"
     }
   },
   "hooks": {
@@ -1078,7 +1089,8 @@
       "sharedLinks": "Shared links",
       "mcpServers": "MCP servers",
       "fleet": "Fleet",
-      "openFleetHint": "Opens this computer's Fleet: its resources and workers"
+      "openFleetHint": "Opens this computer's Fleet: its resources and workers",
+      "usage": "Usage"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -3828,7 +3840,8 @@
       "backTo": "Back to {{title}}",
       "needsYou": "Needs you",
       "files": "Files",
-      "otherWorkspaces": "Other workspaces"
+      "otherWorkspaces": "Other workspaces",
+      "resources": "Resources"
     },
     "terminalChatContinuation": {
       "busy": "Another chat or terminal is opening. Wait, then try again.",
@@ -10287,7 +10300,17 @@
       "workspaceCount_other": "{{count}} workspaces",
       "terminalCount": "{{count}} terminals",
       "summary": "{{memory}} · CPU {{cpu}}% in {{count}} workspaces",
-      "workspaceCount": "{{count}} workspaces"
+      "workspaceCount": "{{count}} workspaces",
+      "offline": "Unreachable: this host is offline, so its usage is unknown.",
+      "noComputers": "Pair a computer to see its usage by workspace.",
+      "via": "via {{computer}}",
+      "state": {
+        "reading": "Reading…",
+        "old": "Update Orca",
+        "unreachable": "Unreachable"
+      },
+      "hosts": "Hosts",
+      "accounts": "Agent account usage"
     },
     "trustDialog": {
       "kept": "{{name}} is still at {{tier}}: the coordinator did not keep the change.",
@@ -10351,6 +10374,65 @@
       "hostMissing": "{{name}} (unavailable)",
       "poolMissing": "Pool {{name}} (unavailable)",
       "missingHint": "{{name}} isn’t in the fleet now, so runs can’t start there. Pick another place."
+    },
+    "removeHost": {
+      "menu": "Remove host…",
+      "title": "Remove {{name}}?",
+      "description": "Its history stays in Fleet history. It cannot come back unless you add it again.",
+      "confirm": "Remove host",
+      "forceShort": "Stop and remove",
+      "busy": "Workers still run there. Removing it stops them.",
+      "removing": "Removing…",
+      "offline": "Not connected to the coordinator."
+    },
+    "resources": {
+      "title": "Resources",
+      "now": "Now",
+      "lastHour": "Last hour",
+      "noHistory": "History is kept by a coordinator with Fleet on. Turn on Fleet in Settings → Experimental on this computer.",
+      "readingHistory": "Reading the last hour…",
+      "historyError": "The coordinator did not answer: {{reason}}",
+      "historyEmpty": "No samples yet. The coordinator reads its hosts every 30 s.",
+      "historyOld": "Update Orca on the coordinator to see a host’s last hour.",
+      "cores": "{{count}} cores",
+      "cores_one": "{{count}} core",
+      "cores_other": "{{count}} cores",
+      "load": "load {{load}} · {{count}} cores",
+      "load_one": "load {{load}} · {{count}} core",
+      "load_other": "load {{load}} · {{count}} cores",
+      "usedOf": "{{used}} of {{total}}",
+      "free": "{{free}} free",
+      "slotsUncapped": "{{used}} running · no cap",
+      "metric": {
+        "cpu": "CPU",
+        "memory": "Memory",
+        "disk": "Disk",
+        "slots": "Worker slots"
+      },
+      "chart": {
+        "hourAgo": "1 h ago",
+        "now": "now",
+        "cpu": "CPU and load",
+        "loadCaption": "load {{load}} · peak {{peak}} · {{count}} cores",
+        "loadCaption_one": "load {{load}} · peak {{peak}} · {{count}} core",
+        "loadCaption_other": "load {{load}} · peak {{peak}} · {{count}} cores",
+        "peakOf": "peak {{peak}} of {{total}}",
+        "peakRunning": "peak {{peak}} running",
+        "earlier": "earlier"
+      },
+      "scope": {
+        "workspace": "This workspace",
+        "all": "All"
+      },
+      "workspaceCpu": "{{cpu}}% of one core",
+      "workspaceCpuOf": "{{cpu}}% of one core · {{count}} cores",
+      "workspaceIdle": "No terminals or agents run in this workspace now.",
+      "agentCount_one": "{{count}} agent",
+      "agentCount_other": "{{count}} agents",
+      "agentCount": "{{count}} agents",
+      "workspaceMemory": "Memory, recent samples",
+      "workspacePeak": "peak {{peak}}",
+      "workspaceTerminals": "Terminals and agents"
     }
   },
   "hostRunLocation": {

@@ -3,6 +3,7 @@ import {
   FLEET_HOST_MEMORY_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { FLEET_HISTORY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/fleet-dashboard/fleet-history-contract'
+import { FLEET_HOST_RESOURCE_HISTORY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import { FLEET_HOST_RECLAIM_RUNTIME_CAPABILITY } from '../../../shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
 import { WORKER_JOIN_CAPABILITY } from '../../../shared/orchestration/worker-join/worker-join-contract'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
@@ -31,7 +32,8 @@ export function fleetRuntimeCapabilities(settings: FleetSettings): RuntimeCapabi
           FLEET_DASHBOARD_RUNTIME_CAPABILITY,
           FLEET_HOST_MEMORY_RUNTIME_CAPABILITY,
           FLEET_HOST_RECLAIM_RUNTIME_CAPABILITY,
-          FLEET_HISTORY_RUNTIME_CAPABILITY
+          FLEET_HISTORY_RUNTIME_CAPABILITY,
+          FLEET_HOST_RESOURCE_HISTORY_RUNTIME_CAPABILITY
         ]
       : []),
     ...(workerFleetOn(() => settings) ? [WORKER_JOIN_CAPABILITY] : [])

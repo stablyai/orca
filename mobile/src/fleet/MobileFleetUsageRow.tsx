@@ -55,6 +55,10 @@ type RowProps = {
   expanded?: boolean
   onPress?: () => void
   mono?: boolean
+  /** Shown in place of the numbers and bars when the row has no reading, e.g. "Unreachable". */
+  status?: { text: string; color?: string }
+  /** The workspace a person came to see, marked. */
+  highlighted?: boolean
 }
 
 /** One row of the usage table: name, CPU and memory, with a bar for each under the name. */
@@ -74,14 +78,16 @@ export function MobileFleetUsageRow(props: RowProps) {
       accessibilityLabel={[
         props.title,
         props.subtitle,
-        t('fleet.usage.cpu', 'CPU {{value}}%', { value: cpuValue(props.cpu) }),
-        memory
+        ...(props.status
+          ? [props.status.text]
+          : [t('fleet.usage.cpu', 'CPU {{value}}%', { value: cpuValue(props.cpu) }), memory])
       ]
         .filter(Boolean)
         .join(', ')}
       style={({ pressed }) => [
         styles.row,
         { paddingLeft: LIST_ROW_PADDING + props.level * INDENT },
+        props.highlighted && styles.highlighted,
         pressed && styles.pressed
       ]}
     >
@@ -97,25 +103,39 @@ export function MobileFleetUsageRow(props: RowProps) {
             {props.subtitle}
           </Text>
         ) : null}
-        <View style={styles.bars}>
-          <View style={styles.track}>
-            <View
-              style={[styles.fill, styles.cpuFill, { width: share(props.cpu, props.maxCpu) }]}
-            />
+        {props.status ? null : (
+          <View style={styles.bars}>
+            <View style={styles.track}>
+              <View
+                style={[styles.fill, styles.cpuFill, { width: share(props.cpu, props.maxCpu) }]}
+              />
+            </View>
+            <View style={styles.track}>
+              <View
+                style={[
+                  styles.fill,
+                  styles.memFill,
+                  { width: share(props.memory, props.maxMemory) }
+                ]}
+              />
+            </View>
           </View>
-          <View style={styles.track}>
-            <View
-              style={[styles.fill, styles.memFill, { width: share(props.memory, props.maxMemory) }]}
-            />
-          </View>
-        </View>
+        )}
       </View>
-      <Text style={[styles.metric, { width: CPU_WIDTH }]} numberOfLines={1}>
-        {cpu}
-      </Text>
-      <Text style={[styles.metric, { width: MEM_WIDTH }]} numberOfLines={1}>
-        {memory}
-      </Text>
+      {props.status ? (
+        <Text style={[styles.metric, props.status.color ? { color: props.status.color } : null]}>
+          {props.status.text}
+        </Text>
+      ) : (
+        <>
+          <Text style={[styles.metric, { width: CPU_WIDTH }]} numberOfLines={1}>
+            {cpu}
+          </Text>
+          <Text style={[styles.metric, { width: MEM_WIDTH }]} numberOfLines={1}>
+            {memory}
+          </Text>
+        </>
+      )}
     </Pressable>
   )
 }
@@ -146,6 +166,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: LIST_ROW_PADDING
   },
   pressed: { backgroundColor: colors.translucentFill },
+  highlighted: { backgroundColor: colors.choiceSelectedFill },
   chevron: { width: CHEVRON, alignItems: 'center' },
   name: { flex: 1, minWidth: 0, gap: 2 },
   title: { ...type.rowTitle, color: colors.textPrimary },

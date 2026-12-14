@@ -36,6 +36,11 @@ export const FleetSubscribeParams = lazyZodSchema(() =>
 /** host: a host name or id, or `local` for this coordinator. */
 export const FleetHostMemoryParams = lazyZodSchema(() => z.object({ host: host() }).strict())
 
+/** One host's last hour of CPU, memory, disk and worker slots, as the coordinator sampled it. */
+export const FleetHostResourceHistoryParams = lazyZodSchema(() =>
+  z.object({ host: host() }).strict()
+)
+
 /** Space's reclaim list on one fleet host; `local` is this coordinator. */
 export const FleetHostReclaimScanParams = lazyZodSchema(() =>
   z.object({ host: host(), idleDays: z.number().int().min(1).max(365).optional() }).strict()

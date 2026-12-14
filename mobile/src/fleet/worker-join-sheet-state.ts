@@ -30,3 +30,14 @@ export function useWorkerJoinSheets(): WorkerJoinSheets {
   const [sheet, setSheet] = useState<WorkerJoinSheet | null>(null)
   return useMemo(() => ({ sheet, open: setSheet, close: () => setSheet(null) }), [sheet])
 }
+
+/** Runs onLink (state setters only) once each time linkIntent turns true; in render, so the stale tab never paints. */
+export function useJoinLinkIntent(linkIntent: boolean, onLink: () => void): void {
+  const [seen, setSeen] = useState(false)
+  if (linkIntent !== seen) {
+    setSeen(linkIntent)
+    if (linkIntent) {
+      onLink()
+    }
+  }
+}

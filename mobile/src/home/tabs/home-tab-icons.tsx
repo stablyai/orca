@@ -1,5 +1,6 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
 import Svg, { Ellipse, Path } from 'react-native-svg'
+import { Network } from 'lucide-react-native'
 import type { HomeTabId } from './home-tabs'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
@@ -108,10 +109,16 @@ function AutomationsIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
+// Desktop Fleet's lucide glyph; a heavier stroke marks it active, as lucide has no solid face.
+function FleetIcon({ size, color, active }: HomeTabIconProps) {
+  return <Network size={size} color={color} strokeWidth={active ? 2.25 : 1.5} />
+}
+
 export const HOME_TAB_ICONS: Record<HomeTabId, (props: HomeTabIconProps) => React.JSX.Element> = {
   feed: FeedIcon,
   bots: BotsIcon,
   agents: AgentsIcon,
+  fleet: FleetIcon,
   usage: UsageIcon,
   automations: AutomationsIcon
 }
