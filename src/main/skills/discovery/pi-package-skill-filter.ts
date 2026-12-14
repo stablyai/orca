@@ -7,7 +7,7 @@ import {
   normalizePiSkillPattern,
   PI_MANIFEST_GLOB_NOCASE
 } from './pi-package-skill-glob'
-import { inspectPiSkillDir, isPathWithinPackageRoot } from './pi-package-source-path'
+import { inspectPiSkillDir, isAbsent, isPathWithinPackageRoot } from './pi-package-source-path'
 
 // Pi walks package trees without limits; these bound a hostile tree so it reads as incomplete, not empty.
 const MAX_PI_PACKAGE_WALK_DIRS = 4_096
@@ -119,7 +119,11 @@ async function expandGlobEntry(
   return result
 }
 
-async function resolveExactEntry(packageRoot: string, entry: string): Promise<string | null> {
+async function resolveExactEntry(
+  walk: Walk,
+  packageRoot: string,
+  entry: string
+): Promise<string | null> {
   const resolved = resolve(packageRoot, normalizePiSkillPattern(entry))
   if (!isPathWithinPackageRoot(packageRoot, resolved)) {
     return null
@@ -129,7 +133,12 @@ async function resolveExactEntry(packageRoot: string, entry: string): Promise<st
   }
   const isFile = await stat(resolved).then(
     (info) => info.isFile(),
-    () => false
+    (error: unknown) => {
+      if (walk.strict && !isAbsent(error)) {
+        throw error
+      }
+      return false
+    }
   )
   return isFile ? dirname(resolved) : null
 }
@@ -145,7 +154,7 @@ async function manifestEntryRoots(
       .filter((entry) => !isOverridePattern(entry))
       .map(async (entry) => {
         if (!hasGlobMeta(entry)) {
-          const exact = await resolveExactEntry(packageRoot, entry)
+          const exact = await resolveExactEntry(walk, packageRoot, entry)
           return exact ? [exact] : []
         }
         const { dirs, skillDirs } = await expandGlobEntry(walk, packageRoot, entry)
@@ -165,7 +174,7 @@ async function manifestEntrySkillDirs(
       .filter((entry) => !isOverridePattern(entry))
       .map(async (entry) => {
         if (!hasGlobMeta(entry)) {
-          const exact = await resolveExactEntry(packageRoot, entry)
+          const exact = await resolveExactEntry(walk, packageRoot, entry)
           return exact ? collectSkillDirs(walk, exact) : []
         }
         const { dirs, skillDirs } = await expandGlobEntry(walk, packageRoot, entry)

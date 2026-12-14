@@ -73,8 +73,8 @@ async function discoverDeletePiPackageRoots(
     roots: [...new Map(groups.flat().map((root) => [root.path, root])).values()],
     unverified: [
       ...unavailable.map((root) => root.path),
-      ...(stopped.includes(true) ? [home] : []),
-      ...otherCwds.filter((_, index) => stopped[index])
+      // The repo path itself stays out: inspecting it would start the distro, and cwd scopes its skills out.
+      ...(stopped.includes(true) ? [home] : [])
     ],
     failed
   }

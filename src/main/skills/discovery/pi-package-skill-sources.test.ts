@@ -167,6 +167,7 @@ describe('discoverPiPackageSkillSources', () => {
     expect(matchesPiSkillPattern(dir('skills/Foo'), ['skills/foo'])).toBe(false)
     expect(matchesPiSkillPattern(dir('skills/test'), ['skills/{lint,test}'])).toBe(true)
     expect(matchesPiSkillGlob('['.repeat(200_000), '[')).toBe(false)
+    expect(matchesPiSkillPattern(dir('skills/x'), ['{'.repeat(200_000)])).toBe(false)
 
     const root = await createTempDir()
     const home = join(root, 'home')
@@ -472,6 +473,25 @@ describe('discoverPiPackageSkillSources', () => {
         ).rejects.toThrow()
       } finally {
         await chmod(locked, 0o755)
+      }
+
+      const exact = join(home, '.pi', 'agent', 'npm', 'node_modules', 'exact')
+      await writeSkills(exact, ['hidden'])
+      await writeFile(
+        join(exact, 'package.json'),
+        JSON.stringify({ pi: { skills: ['hidden/SKILL.md'] } })
+      )
+      await writeFile(
+        join(home, '.pi', 'agent', 'settings.json'),
+        JSON.stringify({ packages: ['npm:exact'] })
+      )
+      await chmod(join(exact, 'hidden'), 0o000)
+      try {
+        await expect(
+          discoverPiPackageSkillSources({ homeDir: home, cwd, env: {}, forDeleteProtection: true })
+        ).rejects.toThrow()
+      } finally {
+        await chmod(join(exact, 'hidden'), 0o755)
       }
     }
   })

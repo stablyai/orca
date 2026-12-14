@@ -12,6 +12,7 @@ export function normalizePiSkillPattern(pattern: string): string {
 const MAX_PI_GLOB_SEGMENT_LENGTH = 1_024
 const MAX_PI_BRACE_EXPANSIONS = 64
 const tokenCache = new Map<string, GlobSegmentToken[] | null>()
+const braceCache = new Map<string, string[]>()
 
 function tokenizeGlobSegment(segment: string): GlobSegmentToken[] | null {
   let cached = tokenCache.get(segment)
@@ -183,6 +184,14 @@ export function matchesPiSkillPattern(
 
 /** minimatch's `{a,b}` alternatives; a group without a top-level comma stays literal. */
 export function expandBraces(pattern: string): string[] {
+  // The length cap bounds the per-brace suffix scans below.
+  if (pattern.length > MAX_PI_GLOB_SEGMENT_LENGTH || !pattern.includes('{')) {
+    return [pattern]
+  }
+  const cached = braceCache.get(pattern)
+  if (cached) {
+    return cached
+  }
   const results: string[] = []
   const expand = (value: string): void => {
     if (results.length >= MAX_PI_BRACE_EXPANSIONS) {
@@ -214,5 +223,9 @@ export function expandBraces(pattern: string): string[] {
     results.push(value)
   }
   expand(pattern)
+  if (braceCache.size >= 512) {
+    braceCache.clear()
+  }
+  braceCache.set(pattern, results)
   return results
 }

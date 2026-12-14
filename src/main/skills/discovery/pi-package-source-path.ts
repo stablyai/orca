@@ -250,7 +250,7 @@ export function resolvePiPackageRoot(args: {
   }
 }
 
-const isAbsent = (error: unknown): boolean =>
+export const isAbsent = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 
 export async function inspectPiSkillDir(
