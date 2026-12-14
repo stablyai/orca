@@ -2,7 +2,10 @@ import { unlinkSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
-import { isDaemonProcessConfirmedExited } from './daemon-live-handover-gate'
+import {
+  isDaemonProcessConfirmedExited,
+  waitForDaemonEndpointAndProcessDead
+} from './daemon-live-handover-gate'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import {
@@ -242,34 +245,4 @@ async function waitForDaemonEndpointProvenDead(
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   return endpointIsProvenDead(await probeSocketConnect(socketPath))
-}
-
-async function waitForDaemonEndpointAndProcessDead(
-  socketPath: string,
-  pidPath: string,
-  observedPid: number | undefined,
-  timeoutMs: number
-): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  let connectedChecks = 0
-  while (Date.now() < deadline) {
-    const outcome = await probeSocketConnect(socketPath)
-    if (endpointIsProvenDead(outcome)) {
-      if (await isDaemonProcessConfirmedExited(pidPath, observedPid)) {
-        return true
-      }
-    } else if (outcome === 'connected') {
-      connectedChecks += 1
-      if (connectedChecks >= 2) {
-        return false
-      }
-    } else {
-      connectedChecks = 0
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-  return (
-    endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
-    (await isDaemonProcessConfirmedExited(pidPath, observedPid))
-  )
 }

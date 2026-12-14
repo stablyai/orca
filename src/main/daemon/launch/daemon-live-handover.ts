@@ -7,8 +7,8 @@ import {
 } from '../protocol/daemon-protocol-version'
 import {
   classifyHandoverFailureDetail,
+  confirmHandoverIncumbentExited,
   describeHandoverDeclineReason,
-  isHandoverEndpointAndProcessDead,
   liveHandoverDeclineReason,
   logKeepingRunningDaemon,
   type LiveHandoverAttemptResult
@@ -34,6 +34,7 @@ export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 
 const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
 const HANDOVER_RPC_TIMEOUT_MS = 15_000
+const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
 
 export function createSameProtocolHandoverAttempt(
   params: Omit<
@@ -83,12 +84,23 @@ export async function trySameProtocolDaemonHandover(params: {
   onIncumbentExitedBeforeConnect?: () => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
+  const confirmIncumbentExited = (): Promise<boolean> =>
+    confirmHandoverIncumbentExited({
+      socketPath: params.socketPath,
+      pidPath: params.pidPath,
+      incumbentPid: params.incumbentPid,
+      timeoutMs: INCUMBENT_EXIT_DRAIN_WAIT_MS,
+      onExited: params.onIncumbentExitedBeforeConnect
+    })
   const declineReason = await liveHandoverDeclineReason('same-protocol', {
     runtimeDir: params.runtimeDir,
     daemonPidPath: params.pidPath
   })
   if (declineReason) {
-    logKeepingRunningDaemon(declineReason)
+    // On Linux, an idle daemon that already retired unlinks its PID/host files, causing a scope decline before connect.
+    if (!(await confirmIncumbentExited())) {
+      logKeepingRunningDaemon(declineReason)
+    }
     return null
   }
   const protocolVersion = params.protocolVersion ?? PROTOCOL_VERSION
@@ -214,16 +226,7 @@ export async function trySameProtocolDaemonHandover(params: {
     }
     await abortExportedHandover(incumbent, exportedBundlePath, importAmbiguous)
     await abortStaged(!rebound && !incumbentRetired && !importAmbiguous)
-    if (
-      !incumbentConnected &&
-      (await isHandoverEndpointAndProcessDead(
-        params.socketPath,
-        params.pidPath,
-        params.incumbentPid
-      ))
-    ) {
-      params.onIncumbentExitedBeforeConnect?.()
-      console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
+    if (!incumbentConnected && (await confirmIncumbentExited())) {
       return null
     }
     logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))

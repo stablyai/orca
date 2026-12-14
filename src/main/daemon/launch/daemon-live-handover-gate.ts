@@ -17,6 +17,12 @@ import {
   isTerminalHostScopeUnit,
   readProcessCgroup
 } from '../process-scopes/terminal-host-scope'
+import type { DaemonProcessHandle } from './daemon-spawner'
+
+export type LiveHandoverAttemptResult =
+  | { status: 'handed-over'; handle: DaemonProcessHandle }
+  | { status: 'incumbent-exited' }
+  | { status: 'declined' }
 
 async function readPidFromRecord(pidPath: string): Promise<number | null> {
   try {
@@ -162,9 +168,10 @@ export async function isDaemonProcessConfirmedExited(
   pidPath: string,
   knownPid?: number
 ): Promise<boolean> {
-  if (knownPid !== undefined) {
-    return inspectProcessLiveness(knownPid).status === 'exited'
+  if (knownPid !== undefined && inspectProcessLiveness(knownPid).status !== 'exited') {
+    return false
   }
+  // Always inspect pidPath too so a concurrent fresh replacement daemon's live PID is never treated as exited.
   try {
     const parsed = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
     if (!parsed) {
@@ -172,28 +179,60 @@ export async function isDaemonProcessConfirmedExited(
     }
     return inspectProcessLiveness(parsed.pid).status === 'exited'
   } catch (error) {
-    // Orderly daemon retirement unlinks its PID file (ENOENT) on exit.
+    // Orderly daemon retirement unlinks pidPath (ENOENT) on exit.
     return hasErrorCode(error, 'ENOENT')
   }
 }
 
-export async function isHandoverEndpointAndProcessDead(
+export async function waitForDaemonEndpointAndProcessDead(
   socketPath: string,
   pidPath: string,
-  knownPid?: number
+  knownPid: number | undefined,
+  timeoutMs: number
 ): Promise<boolean> {
-  if (!endpointIsProvenDead(await probeSocketConnect(socketPath))) {
-    return false
+  const deadline = Date.now() + timeoutMs
+  let connectedChecks = 0
+  while (Date.now() < deadline) {
+    const outcome = await probeSocketConnect(socketPath)
+    if (endpointIsProvenDead(outcome)) {
+      if (await isDaemonProcessConfirmedExited(pidPath, knownPid)) {
+        return true
+      }
+    } else if (outcome === 'connected') {
+      connectedChecks += 1
+      if (connectedChecks >= 2) {
+        return false
+      }
+    } else {
+      connectedChecks = 0
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  return await isDaemonProcessConfirmedExited(pidPath, knownPid)
+  return (
+    endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
+    (await isDaemonProcessConfirmedExited(pidPath, knownPid))
+  )
 }
 
-import type { DaemonProcessHandle } from './daemon-spawner'
-
-export type LiveHandoverAttemptResult =
-  | { status: 'handed-over'; handle: DaemonProcessHandle }
-  | { status: 'incumbent-exited' }
-  | { status: 'declined' }
+export async function confirmHandoverIncumbentExited(params: {
+  socketPath: string
+  pidPath: string
+  incumbentPid?: number
+  timeoutMs: number
+  onExited?: () => void
+}): Promise<boolean> {
+  const exited = await waitForDaemonEndpointAndProcessDead(
+    params.socketPath,
+    params.pidPath,
+    params.incumbentPid,
+    params.timeoutMs
+  )
+  if (exited) {
+    params.onExited?.()
+    console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
+  }
+  return exited
+}
 
 export function logKeepingRunningDaemon(reason: string): void {
   console.warn(
