@@ -9,7 +9,7 @@ export const STRUCTURED_AGENT_SESSION_MOVE_METHOD = defineLayoutWriteMethod({
   name: 'agentSession.move',
   permission: 'workspace',
   share: 'not-shared',
-  callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'refused', teammate: 'refused' },
   params: MoveParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
