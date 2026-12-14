@@ -8,6 +8,13 @@ import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/rec
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
 import { isSignedOutContinueBlockedOnHost, onwardAdapterMethods } from './automatic-switch-onward'
+import {
+  rememberTerminalOnward,
+  resolveTerminalOnwardAccount,
+  takeTerminalOnward,
+  withTerminalOnwardCut
+} from '../../runtime/terminal/recovery/terminal-usage-limit-onward'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -190,5 +197,228 @@ describe('automatic-switch-onward invariants', () => {
     )
     expect(holdsC.verdict('chat-1', cut, NOW).resetsAt).toBe(NOW + 2 * HOUR)
     expect(holdsC.ready('chat-1', cut, NOW + 15_000)).toBe(false)
+  })
+
+  it('tracks terminal replacement sign-in refusal through TerminalUsageLimit without retrying on timeout/ambiguous/success', async () => {
+    const map = new Map()
+    const orig = { chain: 0, turnItemId: 't1', turnEndedAt: NOW - 1_000, resetsAt: NOW + HOUR }
+    const pane = {
+      agent: 'codex' as const,
+      paneKey: 'tab:leaf',
+      pty: { ptyId: 'pty-b', incarnationId: 'inc-2' },
+      session: null
+    }
+    const terminal = {
+      agents: ['codex'] as const,
+      resumes: true,
+      hostAccount: () => 'b',
+      panes: async () => [],
+      paneForKey: () => pane,
+      paneAccount: () => 'b'
+    }
+    rememberTerminalOnward(
+      map,
+      'tab:leaf',
+      'codex',
+      terminal,
+      { ptyId: 'pty-a', incarnationId: 'inc-1' },
+      'a',
+      orig
+    )
+    const row = {
+      paneKey: 'tab:leaf',
+      agentType: 'codex' as const,
+      state: 'done' as const,
+      stateStartedAt: NOW + 500,
+      prompt: '',
+      mainAgent: {
+        state: 'done' as const,
+        stateStartedAt: NOW + 500,
+        outcome: 'failure' as const,
+        failure: { error: 'unauthorized' }
+      }
+    }
+    const onward = takeTerminalOnward(map, 'tab:leaf', row, { ...unblockedAdapter, terminal })
+    expect(onward).toMatchObject({
+      provider: 'codex',
+      ptyId: 'pty-b',
+      incarnationId: 'inc-2',
+      accountId: 'b',
+      signedOutAt: NOW + 500
+    })
+    const onwardAccount = vi.fn(() => 'b')
+    expect(
+      resolveTerminalOnwardAccount(
+        onward!,
+        { onwardAccount },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only reads pty.ptyId and pty.incarnationId
+        pane as never,
+        'b'
+      )
+    ).toBe('b')
+    expect(onwardAccount).toHaveBeenCalledWith(onward!.cutId, undefined, 'b')
+    const cut = withTerminalOnwardCut(
+      { id: 'terminal:tab:leaf', cut: orig, home: { variable: 'CODEX_HOME', path: '/tmp/a' } },
+      orig,
+      onward!,
+      'b'
+    )
+    expect(cut.record).toBeUndefined()
+    expect(cut.onward).toEqual({ accountId: 'b', signedOutAt: NOW + 500 })
+    // Ambiguous turn-end, untyped exit, or accepted work clears pending onward without retrying.
+    for (const badRow of [
+      { ...row, turnEndDisposition: 'ambiguous' as const },
+      { ...row, mainAgent: { ...row.mainAgent, failure: { error: 'timeout' } } },
+      {
+        ...row,
+        mainAgent: {
+          state: 'done' as const,
+          stateStartedAt: NOW + 600,
+          outcome: 'success' as const
+        }
+      }
+    ]) {
+      rememberTerminalOnward(
+        map,
+        'tab:leaf',
+        'codex',
+        terminal,
+        { ptyId: 'pty-a', incarnationId: 'inc-1' },
+        'a',
+        orig
+      )
+      expect(
+        takeTerminalOnward(map, 'tab:leaf', badRow, { ...unblockedAdapter, terminal })
+      ).toBeNull()
+      expect(map.size).toBe(0)
+    }
+    // Same sourceAccountId is never armed for onward hop.
+    rememberTerminalOnward(
+      map,
+      'tab:leaf',
+      'codex',
+      terminal,
+      { ptyId: 'pty-a', incarnationId: 'inc-1' },
+      'b',
+      orig
+    )
+    expect(map.size).toBe(0)
+    // End-to-end through TerminalUsageLimit.observe(): continued: false never arms onward hop.
+    let hookRow = {
+      ...row,
+      stateStartedAt: NOW,
+      mainAgent: {
+        state: 'done' as const,
+        stateStartedAt: NOW,
+        outcome: 'failure' as const,
+        failure: { error: 'usage_limit' }
+      }
+    }
+    let activeHost = 'a'
+    let currentPane = { ...pane, pty: { ptyId: 'pty-a', incarnationId: 'inc-1' } }
+    const switchFn = vi.fn<AutomaticSwitchAdapter['switch']>(async () => {
+      activeHost = 'b'
+      currentPane = { ...pane, pty: { ptyId: 'pty-b', incarnationId: 'inc-2' } }
+      return {
+        id: 'terminal:tab:leaf',
+        cut: orig,
+        home: { variable: 'CODEX_HOME' as const, path: '/tmp/a' },
+        movedTo: 'b',
+        handled: []
+      }
+    })
+    let followupResult = false
+    const tul = new TerminalUsageLimit({
+      now: () => NOW + 1_000,
+      isSwitchingEnabled: () => true,
+      readHookRow: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook row fixture for TerminalUsageLimit
+        hookRow as never,
+      phaseOf: () => 'done',
+      readCooldowns: () => ({ a: NOW + HOUR }),
+      hostLaunchHome: async () => ({ variable: 'CODEX_HOME', path: '/tmp/a' }),
+      paneMover: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mover stub for TerminalUsageLimit
+        ({
+          noteLimitedPane: () => ({ followupAccepted: Promise.resolve(followupResult) }),
+          unnoteLimitedPane: () => {},
+          whenIdle: async () => {},
+          movePane: async () => true,
+          followupAccepted: () => Promise.resolve(followupResult),
+          clearHolderSnapshots: () => {}
+        }) as never,
+      adapters: () =>
+        new Map([
+          [
+            'codex',
+            {
+              ...unblockedAdapter,
+              onwardAccount,
+              switch: switchFn,
+              terminal: {
+                agents: ['codex'],
+                resumes: true,
+                hostAccount: () => activeHost,
+                limit: (r) =>
+                  r.mainAgent?.failure?.error === 'usage_limit' ? { resetsAt: NOW + HOUR } : null,
+                panes: async () => [],
+                paneForKey: () =>
+                  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane stub
+                  currentPane as never,
+                paneAccount: (p) => (p.pty.ptyId === 'pty-a' ? 'a' : 'b')
+              }
+            }
+          ]
+        ])
+    })
+    const doneChange = {
+      kind: 'moved' as const,
+      paneKey: 'tab:leaf',
+      from: 'working' as const,
+      to: 'done' as const,
+      workspace: null
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
+    tul.observe(doneChange as never)
+    await tul.awaitLimitSwitch('tab:leaf', NOW)
+    expect(switchFn).toHaveBeenCalledTimes(1)
+    // Because followupAccepted resolved false, typed auth refusal must NOT trigger a second switch.
+    hookRow = { ...row, stateStartedAt: NOW + 500 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
+    tul.observe(doneChange as never)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(switchFn).toHaveBeenCalledTimes(1)
+    // When followupAccepted resolves true, typed auth refusal triggers onward switch via adapter.onwardAccount.
+    followupResult = true
+    activeHost = 'a'
+    currentPane = { ...pane, pty: { ptyId: 'pty-a', incarnationId: 'inc-3' } }
+    hookRow = {
+      ...row,
+      stateStartedAt: NOW + 1_000,
+      mainAgent: {
+        state: 'done' as const,
+        stateStartedAt: NOW + 1_000,
+        outcome: 'failure' as const,
+        failure: { error: 'usage_limit' }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
+    tul.observe(doneChange as never)
+    await tul.awaitLimitSwitch('tab:leaf', NOW + 1_000)
+    expect(switchFn).toHaveBeenCalledTimes(2)
+    hookRow = { ...row, stateStartedAt: NOW + 1_500 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
+    tul.observe(doneChange as never)
+    // Worker turn-stop reports wait on this registered onward outcome.
+    const onwardOutcome = tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)
+    expect(onwardOutcome).not.toBeNull()
+    await onwardOutcome
+    expect(switchFn).toHaveBeenCalledTimes(3)
+    expect(switchFn.mock.calls[2][0].cuts[0].onward).toEqual({
+      accountId: 'b',
+      signedOutAt: NOW + 500
+    })
+    expect(switchFn.mock.calls[2][0].cuts[0].record).toBeUndefined()
   })
 })

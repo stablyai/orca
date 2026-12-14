@@ -7,9 +7,9 @@ import ts from 'typescript-api'
 import {
   diffCounts,
   formatCountBaseline,
-  listTrackedFiles,
   parseCountBaseline,
   pruneCountBaseline,
+  readTrackedSourcesMatching,
   totalCount
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
@@ -86,6 +86,7 @@ export const RATCHETS = [
       'setForWorktree',
       'persistPtyBinding',
       'retirePtyBinding',
+      'retireTerminalSurfaceRows',
       'moveTerminalLeafToNewTab',
       'admitTerminalPane',
       'withdrawTerminalPane',
@@ -99,7 +100,6 @@ export const RATCHETS = [
       'removeWorkspaceSessionOwnerEverywhere',
       'removeWorkspaceSessionOwnersEverywhere',
       'removeWorkspaceSessionOwnerInPartition',
-      'deleteScannedSessionFieldsForOwners',
       'removeRepoFromWorkspaceSession',
       'removeRepoFromHostWorkspaceSessions',
       'applyPreparedOrcadMigrationWorkspaceSession',
@@ -436,17 +436,13 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
 
 export function collectCurrentCounts(ratchet, root = process.cwd()) {
   const counts = new Map()
-  for (const rel of listTrackedFiles(root, [ratchet.scanRoot]).filter(isScannedPath)) {
-    if (ratchet.allowed(rel)) {
-      continue
-    }
-    let text
-    try {
-      text = fs.readFileSync(path.join(root, rel), 'utf8')
-    } catch {
-      // Deleted in the working tree but still tracked.
-      continue
-    }
+  const needles = [...ratchet.writerNames, ...ratchet.assignedFields]
+  for (const [rel, text] of readTrackedSourcesMatching(
+    root,
+    [ratchet.scanRoot],
+    needles,
+    (file) => isScannedPath(file) && !ratchet.allowed(file)
+  )) {
     const found = countLayoutWrites(text, ratchet, rel)
     if (found > 0) {
       counts.set(rel, found)

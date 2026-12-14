@@ -41,7 +41,7 @@ export type NativeChatLiveSession = NativeChatSession & {
   /** A parked view keeps shared history until it returns or unmounts. */
   /** Shared source initial autofill ends after a deliberate return; browsing stays per view. */
   initialHistoryAutoLoad?: boolean
-  retainHistory?: () => () => void
+  retainHistory?: () => (keepLoaded?: boolean) => void
   /** Release browsed pages at the reader's own return to the newest reply. */
   trimHistory?: () => void
   /** Use raw read phase for history decisions; a working hook can hide loading in session status. */

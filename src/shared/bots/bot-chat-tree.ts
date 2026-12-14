@@ -188,9 +188,14 @@ export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): st
 /** A manual fold; a chat with none starts folded. */
 export type BotChatFold = 'open' | 'folded'
 
+/** Prefix shared by every chat fold key of one bot on one host. */
+export function botChatFoldPrefix(hostId: string, botId: string): string {
+  return `${hostId}\u0000${botId}\u0000`
+}
+
 /** One chat of one bot on one host: bot ids are per host, chat ids per bot. */
 export function botChatFoldKey(hostId: string, botId: string, chatId: string): string {
-  return `${hostId}\u0000${botId}\u0000${chatId}`
+  return `${botChatFoldPrefix(hostId, botId)}${chatId}`
 }
 
 /** Folds kept; the oldest choices go first past this. */
