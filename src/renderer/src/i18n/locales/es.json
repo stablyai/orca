@@ -13351,8 +13351,8 @@
             }
           },
           "history": {
-            "scopeTitle": "Separar el historial de bash, zsh y fish por espacio de trabajo",
-            "scopeDescription": "Mantiene el historial de comandos separado entre espacios de trabajo para bash, zsh y fish. PowerShell y el Símbolo del sistema no se ven afectados. Los cambios se aplican a las nuevas sesiones de terminal.",
+            "scopeTitle": "Guardar el historial de la shell por espacio de trabajo",
+            "scopeDescription": "Desactiva esta opción para usar el historial habitual de tu shell. Los cambios se aplican a las nuevas sesiones de Bash, zsh y fish en macOS, Linux y WSL.",
             "search": {
               "shell": "shell",
               "history": "historial",

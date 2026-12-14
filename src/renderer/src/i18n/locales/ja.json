@@ -13163,8 +13163,8 @@
             }
           },
           "history": {
-            "scopeTitle": "ワークスペースごとに bash・zsh・fish の履歴を分離",
-            "scopeDescription": "bash、zsh、fish のコマンド履歴をワークスペースごとに分離します。PowerShell とコマンド プロンプトには影響しません。変更は新しいターミナルセッションに適用されます。",
+            "scopeTitle": "ワークスペースごとにシェルの履歴を保存",
+            "scopeDescription": "オフにするとシェルの通常の履歴を使用します。変更は macOS、Linux、WSL 上の新しい Bash、zsh、fish セッションに適用されます。",
             "search": {
               "shell": "シェル",
               "history": "履歴",

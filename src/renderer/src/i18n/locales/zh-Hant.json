@@ -14234,8 +14234,8 @@
             }
           },
           "history": {
-            "scopeTitle": "依工作區隔離 bash、zsh 和 fish 歷史記錄",
-            "scopeDescription": "讓 bash、zsh 和 fish 的命令歷史記錄在各工作區之間保持獨立。PowerShell 和命令提示字元不受影響。變更會套用至新的終端機工作階段。",
+            "scopeTitle": "依工作區儲存 Shell 歷史記錄",
+            "scopeDescription": "關閉後會使用 Shell 原有的歷史記錄。變更會套用至 macOS、Linux 和 WSL 上新開的 Bash、zsh 和 fish 工作階段。",
             "search": {
               "shell": "shell",
               "history": "歷史記錄",

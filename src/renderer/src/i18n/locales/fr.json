@@ -14018,8 +14018,8 @@
             }
           },
           "history": {
-            "scopeTitle": "Séparer l'historique de bash, zsh et fish par espace de travail",
-            "scopeDescription": "Conserve un historique des commandes distinct pour chaque espace de travail dans bash, zsh et fish. PowerShell et l'Invite de commandes ne sont pas concernés. Les modifications s'appliquent aux nouvelles sessions de terminal.",
+            "scopeTitle": "Enregistrer l’historique du shell par espace de travail",
+            "scopeDescription": "Désactivez cette option pour utiliser l’historique habituel de votre shell. Les modifications s’appliquent aux nouvelles sessions Bash, zsh et fish sous macOS, Linux et WSL.",
             "search": {
               "shell": "shell",
               "history": "historique",

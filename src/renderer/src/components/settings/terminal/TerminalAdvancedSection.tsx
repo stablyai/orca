@@ -19,6 +19,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
 import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -263,7 +264,13 @@ export function TerminalAdvancedSection({
         />
       </SearchableSetting>
 
-      <TerminalShellHistorySetting settings={settings} updateSettings={updateSettings} />
+      {hostScope && !isWebClientLocation() ? (
+        <TerminalShellHistorySetting
+          key={hostScope.target.kind === 'environment' ? hostScope.target.environmentId : 'local'}
+          hostScope={hostScope}
+          settings={settings}
+        />
+      ) : null}
 
       {showWindowsPowerShellImplementation &&
       matchesSettingsSearch(searchQuery, windowsPowerShellEntries) ? (

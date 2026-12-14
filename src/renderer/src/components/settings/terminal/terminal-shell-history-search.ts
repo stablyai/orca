@@ -8,13 +8,16 @@ export function getTerminalShellHistorySearchEntry(t: Translate = translate): Se
   return {
     title: t(
       'auto.components.settings.terminal.history.scopeTitle',
-      'Scope bash, zsh, and fish history by workspace'
+      'Save shell history by workspace'
     ),
     description: t(
       'auto.components.settings.terminal.history.scopeDescription',
-      'Keeps command history separate between workspaces for bash, zsh, and fish. PowerShell and Command Prompt are unaffected. Changes apply to new terminal sessions.'
+      'Turn off to use your shell’s usual history. Changes apply to new Bash, zsh, and fish sessions on macOS, Linux, and WSL.'
     ),
     keywords: [
+      'terminalScopeHistoryByWorktree',
+      'fish_history',
+      'zsh-autosuggestions',
       ...translateSearchKeyword('auto.components.settings.terminal.history.search.shell', 'shell'),
       ...translateSearchKeyword(
         'auto.components.settings.terminal.history.search.history',

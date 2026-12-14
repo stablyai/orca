@@ -14231,8 +14231,8 @@
             }
           },
           "history": {
-            "scopeTitle": "Befehlsverlauf von bash, zsh und fish pro Arbeitsbereich trennen",
-            "scopeDescription": "Hält den Befehlsverlauf von bash, zsh und fish für jeden Arbeitsbereich getrennt. PowerShell und die Eingabeaufforderung sind nicht betroffen. Änderungen gelten für neue Terminal-Sitzungen.",
+            "scopeTitle": "Shell-Verlauf pro Arbeitsbereich speichern",
+            "scopeDescription": "Deaktiviere diese Option, um den üblichen Verlauf deiner Shell zu verwenden. Änderungen gelten für neue Bash-, zsh- und fish-Sitzungen unter macOS, Linux und WSL.",
             "search": {
               "shell": "Shell",
               "history": "Verlauf",

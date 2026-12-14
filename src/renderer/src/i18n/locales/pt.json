@@ -7030,8 +7030,8 @@
             }
           },
           "history": {
-            "scopeTitle": "Separar o histórico do bash, zsh e fish por espaço de trabalho",
-            "scopeDescription": "Mantém um histórico de comandos separado para cada espaço de trabalho no bash, zsh e fish. O PowerShell e o Prompt de Comando não são afetados. As alterações valem para novas sessões de terminal.",
+            "scopeTitle": "Salvar o histórico do shell por espaço de trabalho",
+            "scopeDescription": "Desative para usar o histórico habitual do shell. As alterações valem para novas sessões de Bash, zsh e fish no macOS, Linux e WSL.",
             "search": {
               "shell": "shell",
               "history": "histórico",

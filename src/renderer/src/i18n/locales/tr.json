@@ -14237,8 +14237,8 @@
             }
           },
           "history": {
-            "scopeTitle": "Çalışma alanına göre bash, zsh ve fish geçmişini ayır",
-            "scopeDescription": "Komut geçmişini bash, zsh ve fish için her çalışma alanında ayrı tutar. PowerShell ve Komut İstemi bundan etkilenmez. Değişiklikler yeni terminal oturumlarında geçerli olur.",
+            "scopeTitle": "Kabuk geçmişini çalışma alanına göre kaydet",
+            "scopeDescription": "Kabuğun normal geçmişini kullanmak için bu seçeneği kapatın. Değişiklikler macOS, Linux ve WSL üzerindeki yeni Bash, zsh ve fish oturumlarında geçerli olur.",
             "search": {
               "shell": "kabuk",
               "history": "geçmiş",

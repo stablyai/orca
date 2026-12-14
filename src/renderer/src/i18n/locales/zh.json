@@ -13124,8 +13124,8 @@
             }
           },
           "history": {
-            "scopeTitle": "按工作区隔离 bash、zsh 和 fish 历史记录",
-            "scopeDescription": "按工作区分别保存 bash、zsh 和 fish 的命令历史记录。PowerShell 和命令提示符不受影响。更改将应用于新的终端会话。",
+            "scopeTitle": "按工作区保存 Shell 历史记录",
+            "scopeDescription": "关闭后使用 Shell 原有的历史记录。更改将应用于 macOS、Linux 和 WSL 上新开的 Bash、zsh 和 fish 会话。",
             "search": {
               "shell": "Shell",
               "history": "历史记录",
