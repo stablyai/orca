@@ -102,6 +102,7 @@ export function TerminalMacKeyboardSection({
           ])}
           control={
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('auto.components.settings.TerminalPane.0a10420e1a', 'Option as Alt')}
               value={settings.terminalMacOptionAsAlt}
               onChange={(option) => updateSettings({ terminalMacOptionAsAlt: option })}

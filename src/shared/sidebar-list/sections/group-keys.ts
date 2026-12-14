@@ -32,6 +32,8 @@ export function isProjectOrPinnedSectionGroupKey(key: string): boolean {
 
 export const ALL_GROUP_KEY = 'all'
 
+export const OTHER_WINDOWS_GROUP_KEY = 'other-windows'
+
 export const LINEAGE_GROUP_PREFIX = 'lineage:'
 
 export function getLineageGroupKey(worktreeId: string): string {

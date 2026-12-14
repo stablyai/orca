@@ -60,7 +60,7 @@ export function findFolderWorkspaceRecord(
 
 const groupIndexes = new WeakMap<CatalogGroups, FolderHostGroupIndex>()
 
-function folderGroupIndex(catalog: CatalogGroups): FolderHostGroupIndex {
+export function folderGroupIndex(catalog: CatalogGroups): FolderHostGroupIndex {
   let index = groupIndexes.get(catalog)
   if (!index) {
     index = buildFolderHostGroupIndex(catalog)
@@ -129,7 +129,7 @@ export function resolveQualifiedIndexedFolderWorkspace<W extends FolderHostWorks
   if (!result) {
     const copies = cache.rows.get(folderWorkspaceId)
     result = resolveQualifiedFolderWorkspaceResult(
-      { ...state, folderWorkspaces: copies ?? [] },
+      { repos: state.repos, projectGroups: state.projectGroups, folderWorkspaces: copies ?? [] },
       folderWorkspaceId,
       executionHostId,
       copies && state.projectGroups ? folderGroupIndex(state.projectGroups) : undefined

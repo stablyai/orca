@@ -165,6 +165,7 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
         <Pressable
           style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
           onPress={() => onRetryDirectory(item.relativePath)}
+          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
             path: item.relativePath
           })}
@@ -243,6 +244,7 @@ function FolderPagingRow(props: {
         <Pressable
           style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
           onPress={() => onShowMore(item.relativePath)}
+          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
             path: item.relativePath
           })}
@@ -257,6 +259,7 @@ function FolderPagingRow(props: {
     <Pressable
       style={({ pressed }) => [styles.row, { paddingLeft }, pressed && styles.rowPressed]}
       disabled={busy}
+      accessibilityRole="button"
       onPress={() => onShowMore(item.relativePath)}
     >
       <View style={styles.iconSlot}>
@@ -332,6 +335,7 @@ function TreeRow(props: {
         pressed && !disabled && styles.rowPressed,
         disabled && styles.rowDisabled
       ]}
+      accessibilityRole="button"
       // Unpreviewable files still long-press for their actions, so the row stays enabled.
       accessibilityState={{ disabled, expanded: isDirectory ? isExpanded : undefined }}
       onLongPress={() => {
